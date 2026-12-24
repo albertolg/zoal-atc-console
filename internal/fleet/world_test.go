@@ -185,9 +185,13 @@ func worldTimetable(t *testing.T, flights ...worldFlight) *timetable.Timetable {
 		require.NoError(t, err)
 		require.NoError(t, w.Close())
 		exec(`INSERT INTO tracks (flight_id, points_zjson) VALUES (?, ?)`, f.ID, packed.Bytes())
+		cells := map[string]bool{}
 		for _, p := range f.Track {
 			cell := timetable.CellOf(p[1].(float64), p[2].(float64))
-			exec(`INSERT OR IGNORE INTO flight_cells (cell, flight_id) VALUES (?, ?)`, cell.String(), f.ID)
+			cells[cell.String()] = true
+		}
+		for cell := range cells {
+			exec(`INSERT INTO flight_cells (cell, flight_id) VALUES (?, ?)`, cell, f.ID)
 		}
 	}
 	day, err := timetable.Open(path)
