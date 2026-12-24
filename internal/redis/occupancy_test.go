@@ -141,3 +141,16 @@ func TestAChannelsWaitsAreKeptAndReadAsTheirP95(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 6, n, "a shorter window holds fewer")
 }
+
+// A clock a little behind makes a transmission seem to go out before it was
+// ready. That is no wait, and not one that pulls the others down.
+func TestAWaitIsNeverLessThanNone(t *testing.T) {
+	store := occupancyStore(t)
+	const ground = contract.FrequencyHz(121_900_000)
+	now := time.Now()
+	require.NoError(t, store.Waited(t.Context(), ground, frequency.Site{}, "tx-1", now, -time.Second))
+	wait, count, err := store.WaitedFor(t.Context(), ground, frequency.Site{}, time.Minute, now)
+	require.NoError(t, err)
+	assert.Equal(t, 1, count)
+	assert.Zero(t, wait)
+}

@@ -243,3 +243,127 @@ func TestControllerTimersAndCustodyKeepTheirKeys(t *testing.T) {
 	}
 	assert.ElementsMatch(t, want, written)
 }
+
+// Routing sends the pilot's next call to the position they were told to
+// contact, when the handoff named one.
+func TestTheHandedStationIsTheOneTheLastHandoffNamed(t *testing.T) {
+	store := custodyStore(t)
+	require.NoError(t, store.Handed(t.Context(), "flight-a", contract.RoleCenter, " CZUL_CTR ", 0, time.Time{}))
+	station, handed, err := store.HandedStation(t.Context(), "flight-a")
+	require.NoError(t, err)
+	assert.True(t, handed)
+	assert.Equal(t, "CZUL_CTR", station)
+
+	require.NoError(t, store.Handed(t.Context(), "flight-a", contract.RoleTower, "", 0, time.Time{}))
+	_, handed, err = store.HandedStation(t.Context(), "flight-a")
+	require.NoError(t, err)
+	assert.False(t, handed)
+}
+
+// A record names a flight and a controller there is. Anything else is refused
+// and leaves nothing behind.
+func TestCustodyOfNobodyIsRefused(t *testing.T) {
+	store := custodyStore(t)
+	ctx := t.Context()
+	const nobody = contract.Role("apron")
+	require.Error(t, store.Note(ctx, " ", contract.RoleTower, "CYOW", ""))
+	require.Error(t, store.Note(ctx, "flight-a", nobody, "CYOW", ""))
+	require.Error(t, store.Handed(ctx, "", contract.RoleTower, "", 0, time.Time{}))
+	require.Error(t, store.Handed(ctx, "flight-a", nobody, "", 0, time.Time{}))
+	require.Error(t, store.Awaiting(ctx, "flight-a", nobody, 118_100_000))
+	_, _, err := store.Facility(ctx, "", contract.RoleTower)
+	require.Error(t, err)
+	_, _, err = store.Facility(ctx, "flight-a", nobody)
+	require.Error(t, err)
+
+	// An instruction said on no channel is not one a call can answer.
+	require.NoError(t, store.Awaiting(ctx, "flight-a", contract.RoleTower, 0))
+
+	roles, err := store.Roles(ctx, "flight-a")
+	require.NoError(t, err)
+	assert.Empty(t, roles)
+	_, handed, err := store.HandedTo(ctx, "flight-a")
+	require.NoError(t, err)
+	assert.False(t, handed)
+	_, _, waiting, err := store.AwaitingReply(ctx, "flight-a")
+	require.NoError(t, err)
+	assert.False(t, waiting)
+}
+
+// During a rollout another build may have written a role or a shape this one
+// does not know. That is nobody, not an error that stops a turn being routed.
+func TestCustodyThisBuildCannotReadIsNobody(t *testing.T) {
+	client, _ := redisClients(t)
+	store := redisstore.NewCustodyStore(client)
+	ctx := t.Context()
+	set := func(family, value string) {
+		require.NoError(t, client.Raw().Set(ctx, client.Key(family, "flight-a"), value, time.Minute).Err())
+	}
+	require.NoError(t, client.Raw().SAdd(ctx, client.Key("controller-interest", "flight-a"), "apron", "tower").Err())
+	roles, err := store.Roles(ctx, "flight-a")
+	require.NoError(t, err)
+	assert.Equal(t, []contract.Role{contract.RoleTower}, roles)
+
+	set("controller-handed", "apron")
+	_, handed, err := store.HandedTo(ctx, "flight-a")
+	require.NoError(t, err)
+	assert.False(t, handed)
+
+	for _, value := range []string{"tower", "tower|", "tower|soon", "tower|0", "apron|118100000"} {
+		set("controller-awaiting-readback", value)
+		_, _, waiting, err := store.AwaitingReply(ctx, "flight-a")
+		require.NoError(t, err)
+		assert.False(t, waiting, "%q", value)
+	}
+}
+
+// A turn from no known flight has no history, and asking is not a failure.
+func TestNoFlightHasNoCustody(t *testing.T) {
+	store := custodyStore(t)
+	ctx := t.Context()
+	_, held, err := store.Station(ctx, " ", contract.RoleTower)
+	require.NoError(t, err)
+	assert.False(t, held)
+	worked, err := store.WorkedStations(ctx, " ")
+	require.NoError(t, err)
+	assert.Empty(t, worked)
+	station, channel, err := store.HandedContact(ctx, " ")
+	require.NoError(t, err)
+	assert.Empty(t, station)
+	assert.Zero(t, channel)
+	_, handed, err := store.HandedTo(ctx, " ")
+	require.NoError(t, err)
+	assert.False(t, handed)
+	_, _, waiting, err := store.AwaitingReply(ctx, " ")
+	require.NoError(t, err)
+	assert.False(t, waiting)
+	require.NoError(t, store.Forget(ctx, " "))
+}
+
+// Not knowing who has an aircraft is different from nobody having it: a turn
+// is retried on the first and routed afresh on the second.
+func TestCustodyWithNoRedisIsAnErrorAndNotNobody(t *testing.T) {
+	client, _ := redisClients(t)
+	store := redisstore.NewCustodyStore(client)
+	require.NoError(t, client.Close())
+	ctx := t.Context()
+	for name, ask := range map[string]func() error{
+		"note":     func() error { return store.Note(ctx, "flight-a", contract.RoleTower, "CYOW", "CYOW_TWR") },
+		"roles":    func() error { _, err := store.Roles(ctx, "flight-a"); return err },
+		"facility": func() error { _, _, err := store.Facility(ctx, "flight-a", contract.RoleTower); return err },
+		"station":  func() error { _, _, err := store.Station(ctx, "flight-a", contract.RoleTower); return err },
+		"worked":   func() error { _, err := store.WorkedStations(ctx, "flight-a"); return err },
+		"forget":   func() error { return store.Forget(ctx, "flight-a") },
+		"handed": func() error {
+			return store.Handed(ctx, "flight-a", contract.RoleTower, "CYOW_TWR", 118_800_000, time.Now())
+		},
+		"handed contact": func() error { _, _, err := store.HandedContact(ctx, "flight-a"); return err },
+		"handed station": func() error { _, _, err := store.HandedStation(ctx, "flight-a"); return err },
+		"handed channel": func() error { _, _, err := store.HandedChannel(ctx, "flight-a"); return err },
+		"handed to":      func() error { _, _, err := store.HandedTo(ctx, "flight-a"); return err },
+		"awaiting":       func() error { return store.Awaiting(ctx, "flight-a", contract.RoleTower, 118_800_000) },
+		"answered":       func() error { return store.Answered(ctx, "flight-a", contract.RoleTower) },
+	} {
+		assert.ErrorContains(t, ask(), "flight-a", name)
+	}
+}

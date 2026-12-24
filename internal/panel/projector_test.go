@@ -133,3 +133,61 @@ func TestTilesAreNotRedrawnForEveryReport(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, len(before), len(after), "the second report inside the interval drew nothing")
 }
+
+// lease is which flights somebody holds the socket of.
+type lease map[string]bool
+
+func (l lease) Holder(_ context.Context, flightID string) (string, uint64, bool) {
+	return "console-a", 1, l[flightID]
+}
+
+// The bay is the aircraft connected now, counted at most once in BayFor however
+// many reports arrive, and each flight is shown the callsign it will be called
+// by: the one it filed.
+func TestTheBayCountsWhoIsConnectedAndNotForEveryReport(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	store, held := redisstore.NewFlightStore(f.redis, 0), lease{"flight-1": true, "flight-2": true}
+	now := time.Now().UTC()
+	for _, id := range []string{"flight-1", "flight-2", "flight-gone"} {
+		require.NoError(t, store.Observe(t.Context(), flight.Observation{FlightID: id, Callsign: "N1", ObservedAt: now}))
+	}
+	flights := flight.New(store, held, flight.FlightsConfig{Filed: flight.FiledFunc(
+		func(context.Context, string) (string, bool, error) { return "ACA21", true, nil })})
+	projector, err := panel.NewProjector(flights, f.streams, panel.ProjectorConfig{
+		Consumer: "test", Interval: time.Second, BayFor: 5 * time.Second, Now: func() time.Time { return now },
+	}, quiet())
+	require.NoError(t, err)
+	shown := &tiles{streams: f.streams, projector: projector}
+
+	pushed := shown.report(t, &wire.TelemetrySnapshot{})
+	assert.JSONEq(t, `{"count":2}`, string(pushed[panel.FacilityEvent]))
+	assert.JSONEq(t, `{"hasSession":true,"callsign":"ACA21"}`, string(pushed[panel.FlightEvent]))
+
+	delete(held, "flight-2")
+	now = now.Add(4 * time.Second)
+	pushed = shown.report(t, &wire.TelemetrySnapshot{AirportID: "CYOW"})
+	assert.JSONEq(t, `{"count":2}`, string(pushed[panel.FacilityEvent]), "the count is remembered")
+	assert.Contains(t, string(pushed[panel.TelemetryEvent]), `"airport":"CYOW"`, "and the aircraft's own numbers are not")
+
+	now = now.Add(time.Second)
+	pushed = shown.report(t, &wire.TelemetrySnapshot{})
+	assert.JSONEq(t, `{"count":1}`, string(pushed[panel.FacilityEvent]))
+}
+
+// A tile is one frame of a picture redrawn every second. One that could not be
+// sent, or a report with nothing to draw, never holds up the queue.
+func TestAReportThatCannotBeDrawnIsLetGo(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	stream := &failing{Streams: f.streams, refused: []string{gateway.EgressStream("flight-1")}}
+	projector, err := panel.NewProjector(flight.New(redisstore.NewFlightStore(f.redis, 0), &heldBy{}, flight.FlightsConfig{}),
+		stream, panel.ProjectorConfig{Consumer: "test"}, quiet())
+	require.NoError(t, err)
+	for id, payload := range map[string]string{
+		"1-0": `{"flight_id":"flight-1","state":{}}`, "2-0": `{"flight_id":"flight-2"}`, "3-0": `[]`,
+	} {
+		require.NoError(t, projector.Process(t.Context(), event.Delivery{EntryID: id, Event: event.Envelope{
+			ID: id, Type: event.TypePluginTelemetry, SchemaVersion: event.SchemaVersionV1, Payload: json.RawMessage(payload)}}))
+	}
+	assert.ElementsMatch(t, []string{"1-0", "2-0", "3-0"}, stream.acked)
+	assert.Empty(t, f.onStream(t, gateway.EgressStream("flight-2")), "a report with no state draws nothing")
+}

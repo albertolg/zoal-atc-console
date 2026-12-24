@@ -13,6 +13,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/event"
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 	"github.com/x-z7a/zoal-atc-console/internal/panel/conversation"
+	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 	"github.com/x-z7a/zoal-atc-console/internal/turn"
 )
 
@@ -93,4 +94,38 @@ func TestWhatIsSaidOnAFrequencyIsHeardByEveryoneTunedToIt(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, nothing, elsewhere+" is on another frequency or not connected")
 	}
+}
+
+// Datalink is not on the air. Neither the request nor the answer is anybody
+// else's to read, and both are still in the pilot's own record.
+func TestWhatIsSentByDatalinkIsHeardByNobodyElse(t *testing.T) {
+	record, streams := newRecord(t)
+	now := time.Now().UTC()
+	w := worker(t, record, streams, onTheFrequency(now))
+
+	request, err := event.New("turn-1:stt-completed", event.TypeTurnCompleted, now, turn.Completed{
+		TurnID: "turn-1", Source: turn.SourceMenu, Selection: "clearance", FlightID: "flight-1", Ordinal: 1, CompletedAt: now,
+		Radio:      turn.RadioCapture{FrequencyHz: ground},
+		Transcript: turn.Transcript{Text: "request clearance", Confidence: 1, Provider: "pilot", Model: "menu", Datalink: true},
+	})
+	require.NoError(t, err)
+	require.NoError(t, w.Process(t.Context(), turn.CompletedStream, event.Delivery{EntryID: "1-0", Event: request}))
+	answer, err := event.New("tx-1:outcome", event.TypeControllerOutcome, now.Add(time.Second), atcruntime.OutcomeEvent{
+		Role: contract.RoleDelivery, FlightID: "flight-1",
+		Outcome: contract.Outcome{Transmission: &contract.Transmission{
+			ID: "tx-1", Role: contract.RoleDelivery, Text: "cleared to CYYZ", FrequencyHz: ground, Datalink: true,
+		}},
+	})
+	require.NoError(t, err)
+	require.NoError(t, w.Process(t.Context(), transmission.AiredStream, event.Delivery{EntryID: "2-0", Event: answer}))
+
+	mine, err := record.Read(t.Context(), "flight-1", 0)
+	require.NoError(t, err)
+	require.Len(t, mine, 2)
+	assert.Equal(t, ground, mine[1].FrequencyHz)
+	other, err := record.Read(t.Context(), "flight-2", 0)
+	require.NoError(t, err)
+	assert.Empty(t, other)
+	shown, _ := pushed(t, streams, "flight-2")
+	assert.Empty(t, shown)
 }

@@ -61,3 +61,21 @@ func TestAChannelIsOwedWhatWasSaidOnIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, owed)
 }
+
+// Something said to nobody holds the channel for nobody, and a hearing given no
+// length still ends: a listener that never answers must not close a frequency.
+func TestAHearingAlwaysEndsAndNeedsSomebodyToHearIt(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewHearingStore(client)
+	const ground = 121900000
+	require.NoError(t, store.Expect(t.Context(), "unheard", ground, frequency.Site{}, nil, time.Minute))
+	owed, err := store.OwedOn(t.Context(), ground, frequency.Site{})
+	require.NoError(t, err)
+	assert.Empty(t, owed)
+
+	require.NoError(t, store.Expect(t.Context(), "tx-1", ground, frequency.Site{}, []string{"real-a"}, 0))
+	left, err := client.Raw().PTTL(t.Context(), client.Key("frequency", "hearing", "tx-1")).Result()
+	require.NoError(t, err)
+	assert.Positive(t, left)
+	assert.LessOrEqual(t, left, frequency.LongestHearing)
+}

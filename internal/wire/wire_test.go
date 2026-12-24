@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 
@@ -169,6 +170,7 @@ func TestRadioTuneValidatesTheVHFBand(t *testing.T) {
 	// The aircraft discards an out-of-band tune silently, so the console has to
 	// be the one that notices.
 	assert.NoError(t, (&RadioTune{FrequencyMHz: 118.8}).Validate())
+	assert.Error(t, (&RadioTune{FrequencyMHz: math.NaN()}).Validate())
 	assert.NoError(t, (&RadioTune{FrequencyMHz: VHFMaxMHz}).Validate())
 	assert.Error(t, (&RadioTune{FrequencyMHz: 999.999}).Validate())
 	assert.Error(t, (&RadioTune{FrequencyMHz: 117.9}).Validate())

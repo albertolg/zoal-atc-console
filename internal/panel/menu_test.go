@@ -1,6 +1,7 @@
 package panel_test
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -51,6 +52,74 @@ func TestAPressNeedsItsKey(t *testing.T) {
 		Payload: json.RawMessage(`{"sentence":"request taxi"}`),
 	})
 	assert.False(t, answer.OK)
+}
+
+// lastTurn is the newest turn the pilots made.
+func (f *facility) lastTurn(t *testing.T) turn.Completed {
+	t.Helper()
+	entries := f.onStream(t, turn.CompletedStream)
+	require.NotEmpty(t, entries)
+	var completed turn.Completed
+	require.NoError(t, json.Unmarshal(entries[len(entries)-1].Event.Payload, &completed))
+	return completed
+}
+
+// A press in the pilot's language carries both: the English every controller
+// reads, and what the cockpit said aloud. The role whose menu drew the button
+// goes with it, for a channel two roles share.
+func TestAPressInThePilotsLanguageIsStillReadInEnglish(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	answer := f.ask(t, gateway.PanelRequest{
+		RequestID: 7, Action: panel.ActionPilotCall, Radio: radioOn(121900000),
+		Payload: json.RawMessage(`{"key":"taxi","sentence":"request taxi","said":" demande roulage ","role":"ground"}`),
+	})
+	require.True(t, answer.OK, answer.Error)
+	completed := f.lastTurn(t)
+	assert.Equal(t, "request taxi", completed.Transcript.Text)
+	assert.Equal(t, "demande roulage", completed.Transcript.Said)
+	assert.Equal(t, "ground", completed.SelectionRole)
+}
+
+// The radio the HUD read at the click is the one the call is made on, because
+// the pilot may have retuned since the last telemetry. A radio it did not name
+// properly is no fact, and the gateway's stands.
+func TestACallIsMadeOnTheRadioReadAtTheClick(t *testing.T) {
+	for name, tc := range map[string]struct {
+		radio string
+		com   int
+		on    contract.FrequencyHz
+	}{
+		"named":           {`"transmit_com":2,"frequency_hz":118350000`, 2, 118350000},
+		"no channel":      {`"transmit_com":2`, 1, 121900000},
+		"no such radio":   {`"transmit_com":3,"frequency_hz":118350000`, 1, 121900000},
+		"radio not named": {`"frequency_hz":118350000`, 1, 121900000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFacility(t, panel.WorkerConfig{})
+			for action, words := range map[string]string{
+				panel.ActionSubmitText: `"text":"request taxi"`,
+				panel.ActionPilotCall:  `"key":"taxi","sentence":"request taxi"`,
+			} {
+				answer := f.ask(t, gateway.PanelRequest{RequestID: 1, Action: action, Radio: radioOn(121900000),
+					Payload: json.RawMessage("{" + words + "," + tc.radio + "}")})
+				require.True(t, answer.OK, answer.Error)
+				completed := f.lastTurn(t)
+				assert.Equal(t, tc.on, completed.Radio.FrequencyHz, action)
+				assert.Equal(t, tc.com, completed.Radio.TransmitCOM, action)
+				assert.True(t, completed.Radio.Certain)
+			}
+		})
+	}
+}
+
+// With no radio tuned there is no position to ask. The cockpit is told why
+// rather than refused, and routing is asked nothing.
+func TestAMenuWithNoRadioTunedIsNobodys(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	answer := f.ask(t, gateway.PanelRequest{RequestID: 9, Action: panel.ActionPilotMenu})
+	require.True(t, answer.OK, answer.Error)
+	assert.JSONEq(t, `{"accepted":false,"reason":"no radio tuned"}`, string(answer.Payload))
+	assert.Empty(t, f.onStream(t, routing.MenuRequestStream))
 }
 
 // Asking for the menu makes no call: it is a request routing puts in front of
@@ -107,6 +176,69 @@ func TestAMenuIsPushedToTheCockpit(t *testing.T) {
 	assert.JSONEq(t, `{"frequencyHz":121900000,"role":"ground","station":"CYOW_GND","revision":4,
 		"nextFrequencyHz":118800000,"items":[{"key":"readback:abc","label":"Read back",
 		"sentence":"taxi via A, AC21","readback":true}]}`, string(pushed.Payload))
+}
+
+const menuStream = atcruntime.ControllerMenuStream
+
+// aMenu is Ground's to flight-1, with one call in it.
+func aMenu() atcruntime.MenuEvent {
+	return atcruntime.MenuEvent{
+		Role: contract.RoleGround, FlightID: "flight-1", FrequencyHz: 121900000, At: time.Now().UTC(),
+		Menu: contract.Menu{Items: []contract.MenuItem{{Key: "taxi", Label: "Taxi"}}},
+	}
+}
+
+// A choice a call offers is drawn under it, and everything the position said
+// about each one reaches the cockpit: which is expected, and which goes by
+// datalink.
+func TestAMenusChoicesAreCarriedWhole(t *testing.T) {
+	menu := aMenu()
+	menu.Menu.Items = []contract.MenuItem{{Key: "taxi", Label: "Taxi", Expected: true, Options: []contract.MenuItem{
+		{Key: "taxi:a", Label: "With A", Sentence: "taxi, information A", Said: "roulage, information A"},
+		{Key: "taxi:pdc", Label: "By datalink", Sentence: "taxi", Datalink: true},
+	}}}
+	body, err := json.Marshal(panel.ViewOfMenu(menu).Items)
+	require.NoError(t, err)
+	assert.JSONEq(t, `[{"key":"taxi","label":"Taxi","expected":true,"options":[
+		{"key":"taxi:a","label":"With A","sentence":"taxi, information A","said":"roulage, information A"},
+		{"key":"taxi:pdc","label":"By datalink","sentence":"taxi","datalink":true}]}]`, string(body))
+}
+
+// brokenFence cannot say what a cockpit was last sent.
+type brokenFence struct{}
+
+func (*brokenFence) Send(context.Context, atcruntime.MenuEvent) (bool, error) { return false, errDown }
+
+// A menu whose order could not be checked is sent: one out of order costs a
+// button, and none costs every button.
+func TestAMenuIsSentWhereItsOrderCannotBeChecked(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	carrier, err := panel.NewMenuCarrier(f.streams, panel.MenuCarrierConfig{Consumer: "test", Fence: &brokenFence{}}, quiet())
+	require.NoError(t, err)
+	envelope, err := event.New("menu-1", event.TypeControllerMenu, time.Now(), aMenu())
+	require.NoError(t, err)
+	require.NoError(t, carrier.Process(t.Context(), event.Delivery{EntryID: "1-0", Event: envelope}))
+	assert.Equal(t, []string{"taxi"}, f.menusSent(t))
+}
+
+// A menu that could not be sent is left for another console, and one nobody
+// could ever send is not left on the queue.
+func TestOnlyAMenuThatCanStillBeSentIsKept(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	stream := &failing{Streams: f.streams, refused: []string{gateway.EgressStream("flight-1")}}
+	carrier, err := panel.NewMenuCarrier(stream, panel.MenuCarrierConfig{Consumer: "test"}, quiet())
+	require.NoError(t, err)
+	envelope, err := event.New("menu-1", event.TypeControllerMenu, time.Now(), aMenu())
+	require.NoError(t, err)
+	require.ErrorIs(t, carrier.Process(t.Context(), event.Delivery{EntryID: "1-0", Event: envelope}), errDown)
+
+	nobodys := envelope
+	nobodys.Payload = json.RawMessage(`{"role":"ground"}`)
+	garbled := envelope
+	garbled.Payload = json.RawMessage(`[]`)
+	require.NoError(t, carrier.Process(t.Context(), event.Delivery{EntryID: "2-0", Event: nobodys}))
+	require.NoError(t, carrier.Process(t.Context(), event.Delivery{EntryID: "3-0", Event: garbled}))
+	assert.Equal(t, []string{"2-0", "3-0"}, stream.acked)
 }
 
 // menusSent is the first item's key of every menu sent to flight-1, in order.

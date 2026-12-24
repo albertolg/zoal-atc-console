@@ -73,6 +73,111 @@ func TestAFailedClaimCanBeRetried(t *testing.T) {
 	assert.Equal(t, uint64(7), ordinal)
 }
 
+// A turn that could not be placed or gated later is refused when the button
+// goes down, and one refused is not left open.
+func TestATurnThatCannotBePlacedIsNotOpened(t *testing.T) {
+	radio := turn.RadioCapture{FrequencyHz: 121900000, ObservedAt: time.Unix(9, 0), Certain: true}
+	for name, spoil := range map[string]func(*turn.Started){
+		"no flight":                     func(s *turn.Started) { s.FlightID = " " },
+		"no capture time":               func(s *turn.Started) { s.CapturedAt = time.Time{} },
+		"a certain radio on no channel": func(s *turn.Started) { s.Radio.FrequencyHz = 0 },
+		"a certain radio seen at no time": func(s *turn.Started) {
+			s.Radio.ObservedAt = time.Time{}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			open, err := turn.NewOpenTurns(fixedOrder(1))
+			require.NoError(t, err)
+			start := turn.Started{TurnID: "turn", FlightID: "flight", Radio: radio, CapturedAt: time.Unix(10, 0)}
+			spoil(&start)
+			require.Error(t, open.Begin(start))
+			_, _, err = open.Claim(t.Context(), "turn")
+			assert.ErrorIs(t, err, turn.ErrNotOpen)
+		})
+	}
+
+	open, err := turn.NewOpenTurns(fixedOrder(1))
+	require.NoError(t, err)
+	assert.Error(t, open.Begin(turn.Started{FlightID: "flight", CapturedAt: time.Unix(10, 0)}), "a turn with no name")
+	assert.NoError(t, open.Begin(turn.Started{TurnID: "turn", FlightID: "flight", CapturedAt: time.Unix(10, 0)}),
+		"a radio the client did not name is uncertain, not refused")
+}
+
+// The radio is frozen when the button goes down: a second start for the same
+// turn, after the pilot has retuned, does not move it.
+func TestAStartSentTwiceKeepsTheFirstRadio(t *testing.T) {
+	open, err := turn.NewOpenTurns(fixedOrder(1))
+	require.NoError(t, err)
+	start := turn.Started{TurnID: "turn", FlightID: "flight", CapturedAt: time.Unix(10, 0),
+		Radio: turn.RadioCapture{FrequencyHz: 121900000, ObservedAt: time.Unix(9, 0), Certain: true}}
+	require.NoError(t, open.Begin(start))
+	retuned := start
+	retuned.Radio.FrequencyHz = 118700000
+	require.Error(t, open.Begin(retuned))
+
+	claimed, _, err := open.Claim(t.Context(), "turn")
+	require.NoError(t, err)
+	assert.Equal(t, start, claimed)
+}
+
+// Two transcripts for one turn cannot both close it: the second is told the
+// first is still being placed, so the turn is published once.
+func TestATurnBeingClosedIsNotClosedTwice(t *testing.T) {
+	order := &heldOrder{asked: make(chan struct{}), answer: make(chan error)}
+	open, err := turn.NewOpenTurns(order)
+	require.NoError(t, err)
+	require.NoError(t, open.Begin(turn.Started{TurnID: "turn", FlightID: "flight", CapturedAt: time.Unix(10, 0)}))
+
+	first := make(chan error, 1)
+	go func() {
+		_, _, err := open.Claim(context.Background(), "turn")
+		first <- err
+	}()
+	<-order.asked
+	_, _, err = open.Claim(t.Context(), "turn")
+	assert.ErrorIs(t, err, turn.ErrFinishing)
+	order.answer <- nil
+	assert.NoError(t, <-first)
+}
+
+// A pilot who cancels while the turn's place is being asked for has cancelled
+// it, even where the asking failed and the turn would have been kept to retry.
+func TestATurnCancelledWhileItsPlaceFailedStaysCancelled(t *testing.T) {
+	order := &heldOrder{asked: make(chan struct{}), answer: make(chan error)}
+	open, err := turn.NewOpenTurns(order)
+	require.NoError(t, err)
+	require.NoError(t, open.Begin(turn.Started{TurnID: "turn", FlightID: "flight", CapturedAt: time.Unix(10, 0)}))
+
+	first := make(chan error, 1)
+	go func() {
+		_, _, err := open.Claim(context.Background(), "turn")
+		first <- err
+	}()
+	<-order.asked
+	open.Cancel("turn")
+	down := errors.New("redis down")
+	order.answer <- down
+	require.ErrorIs(t, <-first, down)
+	_, _, err = open.Claim(t.Context(), "turn")
+	assert.ErrorIs(t, err, turn.ErrNotOpen)
+}
+
+func TestTurnsCannotBeOpenedWithNothingToOrderThem(t *testing.T) {
+	_, err := turn.NewOpenTurns(nil)
+	assert.Error(t, err)
+}
+
+// heldOrder answers only when the test says so.
+type heldOrder struct {
+	asked  chan struct{}
+	answer chan error
+}
+
+func (o *heldOrder) Assign(context.Context, string, string) (uint64, error) {
+	o.asked <- struct{}{}
+	return 1, <-o.answer
+}
+
 type fixedOrder uint64
 
 func (o fixedOrder) Assign(context.Context, string, string) (uint64, error) { return uint64(o), nil }

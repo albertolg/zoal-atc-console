@@ -44,4 +44,8 @@ func TestAFrequencyIsHeardOnlyWithinRadioRange(t *testing.T) {
 		"nobody real hears Memphis, so it is worked as fast as it decides")
 	assert.True(t, flight.Audible(everyone, ottawa.ID, ground, flight.DefaultFreshness, now))
 	assert.Empty(t, flight.Listening(everyone, memphis.ID, ground, flight.DefaultFreshness, now))
+
+	near := at("near", ground, 45.326, -75.646, 366, true)
+	overheard := flight.Listening(append(everyone, near), ottawa.ID, ground, flight.DefaultFreshness, now)
+	assert.Equal(t, []flight.Record{near}, overheard, "the others in range, and never the aircraft itself")
 }

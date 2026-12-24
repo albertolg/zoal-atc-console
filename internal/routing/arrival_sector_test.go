@@ -117,3 +117,34 @@ func TestAnArrivalIsHandedToTheSectorOfItsGate(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found, "only Approach is split by gate (%v)", other)
 }
+
+// unlabelled is Toronto on a dataset whose airport does not list its channels,
+// so what the positions are called is all there is to compare.
+type unlabelled struct{ arrivals }
+
+func (u *unlabelled) Airport(ctx context.Context, icao string) (*navdata.Airport, bool, error) {
+	airport, found, err := u.arrivals.Airport(ctx, icao)
+	if found {
+		airport.Frequencies = nil
+	}
+	return airport, found, err
+}
+
+func TestWithNoPublishedLabelsTheNamesSayWhetherTheGatesSplitIt(t *testing.T) {
+	working := func(names ...string) bool {
+		var stations []navdata.PublishedStation
+		for i, name := range names {
+			stations = append(stations, navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleApproach,
+				FrequencyHz: torontoArrivals[i], Name: name})
+		}
+		d, err := routing.NewDirectory(&unlabelled{arrivals{dataset(stations...)}}, routing.DirectoryConfig{})
+		require.NoError(t, err)
+		gate := corners["LINNG"]
+		_, found, err := d.Working(t.Context(), "CYYZ", contract.RoleApproach,
+			contract.AircraftState{LatitudeDeg: gate.LatitudeDeg, LongitudeDeg: gate.LongitudeDeg, AltitudeFtMSL: 10000})
+		require.NoError(t, err)
+		return found
+	}
+	assert.True(t, working("Toronto Arrival", "toronto arrival "), "one name: the gates are the split")
+	assert.False(t, working("Arrival North", "Arrival South"), "two names: the names are, and the gates say nothing")
+}

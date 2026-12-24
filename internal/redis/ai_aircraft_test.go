@@ -55,3 +55,51 @@ func TestAKeptAircraftIsFencedOnTheFleetEpoch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, kept)
 }
+
+// An aircraft nobody saved again before it lapsed is not flown on, and does not
+// stay on the list of those that are.
+func TestAnAircraftWhoseRecordLapsedLeavesTheFleet(t *testing.T) {
+	client := isolatedClient(t)
+	store, err := redisstore.NewAIAircraftStore(client, time.Minute)
+	require.NoError(t, err)
+	for _, id := range []string{"ai-1", "ai-2"} {
+		_, err := store.Save(t.Context(), id, 1, []byte(id), time.Now())
+		require.NoError(t, err)
+	}
+	require.NoError(t, client.Raw().Del(t.Context(), client.Key("ai-aircraft", "{fleet}", "ai-1")).Err())
+
+	kept, err := store.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, kept, 1)
+	assert.Equal(t, "ai-2", kept[0].FlightID)
+	listed, err := client.Raw().SMembers(t.Context(), client.Key("ai-aircraft", "{fleet}")).Result()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"ai-2"}, listed)
+}
+
+// An operator's request lands on any console and is carried out by the one that
+// flies the fleet: in the order asked, and once each.
+func TestTheFleetsRequestsAreTakenInOrderAndOnce(t *testing.T) {
+	client := isolatedClient(t)
+	store, err := redisstore.NewAIAircraftStore(client, time.Minute)
+	require.NoError(t, err)
+	_, waiting, err := store.NextRequest(t.Context())
+	require.NoError(t, err)
+	assert.False(t, waiting)
+
+	require.NoError(t, store.Request(t.Context(), []byte("board")))
+	require.NoError(t, store.Request(t.Context(), []byte("remove")))
+	left, err := client.Raw().PTTL(t.Context(), client.Key("ai-aircraft", "{fleet}", "requests")).Result()
+	require.NoError(t, err)
+	assert.Positive(t, left, "a request nobody took must not surprise anybody an hour later")
+
+	for _, want := range []string{"board", "remove"} {
+		body, waiting, err := store.NextRequest(t.Context())
+		require.NoError(t, err)
+		require.True(t, waiting)
+		assert.Equal(t, want, string(body))
+	}
+	_, waiting, err = store.NextRequest(t.Context())
+	require.NoError(t, err)
+	assert.False(t, waiting)
+}

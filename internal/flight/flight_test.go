@@ -321,3 +321,58 @@ func TestAPilotWhoseReportsStoppedOnTheChannelIsPausedForAWhile(t *testing.T) {
 	gone.Connected = false
 	assert.False(t, paused(gone), "disconnected")
 }
+
+// A pilot's own call after the last report is their last word on where they
+// are: reports that stopped on one channel do not hold its line for a pilot
+// who has since called on another, and that other's line does wait for them.
+func TestAPausedPilotIsOnTheChannelTheyLastCalledOn(t *testing.T) {
+	now := time.Now()
+	called := flight.Record{
+		Connected: true, ActiveFrequencyHz: groundChannel, ObservedAt: now.Add(-25 * time.Second),
+		KeyedHz: 118_600_000, KeyedAt: now.Add(-20 * time.Second),
+	}
+	assert.True(t, called.Paused(118_600_000, 0, 30*time.Second, now))
+	assert.False(t, called.Paused(groundChannel, 0, 30*time.Second, now))
+	assert.False(t, called.Paused(0, 0, 30*time.Second, now), "no channel is nobody's")
+	assert.False(t, called.Paused(118_600_000, 0, 5*time.Second, now), "past the grace they are gone")
+}
+
+// leases is who holds each flight, where anybody does.
+type leases map[string]string
+
+func (l leases) Holder(_ context.Context, flightID string) (string, uint64, bool) {
+	console, held := l[flightID]
+	return console, 7, held
+}
+
+// Everybody listed carries what one flight asked for by name does: who holds
+// it now, what its plan calls it, and, where the console holding it went
+// without a word, that it went when it was last heard from.
+func TestEveryFlightListedIsJoinedWithItsLeaseAndItsPlan(t *testing.T) {
+	projected := store(t)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	for id, seen := range map[string]time.Time{"held": at, "lost": at.Add(-5 * time.Second)} {
+		require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+			FlightID: id, Callsign: id, ObservedAt: seen, ActiveFrequencyHz: groundChannel,
+			Ownship: contract.AircraftState{LatitudeDeg: 45.32, LongitudeDeg: -75.67},
+		}))
+	}
+	flights := flight.New(projected, leases{"held": "console-a"},
+		flight.FlightsConfig{Filed: filedAs(map[string]string{"held": " ACA123 "})})
+
+	records, err := flights.List(t.Context())
+	require.NoError(t, err)
+	require.Len(t, records, 2)
+	byID := map[string]flight.Record{}
+	for _, record := range records {
+		byID[record.ID] = record
+	}
+	held, lost := byID["held"], byID["lost"]
+	assert.True(t, held.Connected)
+	assert.Equal(t, "console-a", held.Console)
+	assert.Equal(t, "ACA123", held.Callsign)
+	assert.False(t, lost.Connected)
+	assert.Empty(t, lost.Console)
+	assert.Equal(t, "lost", lost.Callsign)
+	assert.True(t, lost.DisconnectedAt.Equal(at.Add(-5*time.Second)), "gone at %v", lost.DisconnectedAt)
+}

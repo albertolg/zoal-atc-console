@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -162,4 +163,70 @@ func TestRedisRemembersTheTurnARoleHasWorkedThrough(t *testing.T) {
 	require.NoError(t, err)
 	assert.EqualValues(t, 8, snapshot.WorkedThrough)
 	assert.EqualValues(t, 1, snapshot.Version, "a turn that decided nothing keeps the version")
+}
+
+// A role that keeps its memory per position has one record at each, and "new
+// flight" finds them all by asking which positions of that role hold one.
+func TestEachPositionRemembersAFlightForItself(t *testing.T) {
+	first, second := redisClients(t)
+	a, b := redisstore.NewControllerStateStore(first), redisstore.NewControllerStateStore(second)
+	commit := func(role contract.Role, station, body string) {
+		t.Helper()
+		result, err := a.Commit(t.Context(), atcruntime.CommitRequest{
+			Ref:     atcruntime.StateRef{FlightID: "flight-1", Role: role, Station: station},
+			EventID: "event-1", Body: json.RawMessage(body), Turn: atcruntime.CommittedTurn{StateVersion: 1},
+		})
+		require.NoError(t, err)
+		require.Equal(t, atcruntime.CommitApplied, result.Status, "one position's inbox is not another's")
+	}
+	commit(contract.RoleCenter, "CZYZ_CTR", `{"at":"toronto"}`)
+	commit(contract.RoleCenter, "CZUL_CTR", `{"at":"montreal"}`)
+	commit(contract.RoleTower, "CYOW_TWR", `{"at":"ottawa"}`)
+	commit(contract.RoleCenter, "", `{"at":"role-wide"}`)
+
+	positions, err := b.Positions(t.Context(), "flight-1", contract.RoleCenter)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"CZUL_CTR", "CZYZ_CTR"}, positions)
+	positions, err = b.Positions(t.Context(), "flight-2", contract.RoleCenter)
+	require.NoError(t, err)
+	assert.Empty(t, positions)
+
+	for station, body := range map[string]string{"CZYZ_CTR": `{"at":"toronto"}`, "CZUL_CTR": `{"at":"montreal"}`, "": `{"at":"role-wide"}`} {
+		snapshot, err := b.Load(t.Context(), atcruntime.StateRef{FlightID: "flight-1", Role: contract.RoleCenter, Station: station})
+		require.NoError(t, err)
+		assert.JSONEq(t, body, string(snapshot.Body))
+	}
+
+	ttl := func(tag string) time.Duration {
+		left, err := first.Raw().PTTL(t.Context(), first.Key("controller", tag, "state")).Result()
+		require.NoError(t, err)
+		return left
+	}
+	assert.LessOrEqual(t, ttl("{center:CZYZ_CTR:flight-1}"), 2*time.Hour, "a position left behind forgets")
+	assert.Greater(t, ttl("{center:flight-1}"), 20*time.Hour, "the role-wide record lasts the flight")
+}
+
+// An input delivered again answers with what was decided the first time, not
+// with what this console decided meanwhile, and changes nothing.
+func TestACommitRepeatedAnswersWithTheFirstDecision(t *testing.T) {
+	first, second := redisClients(t)
+	a, b := redisstore.NewControllerStateStore(first), redisstore.NewControllerStateStore(second)
+	ref := atcruntime.StateRef{FlightID: "flight-1", Role: contract.RoleGround}
+	request := atcruntime.CommitRequest{
+		Ref: ref, EventID: "event-1", Body: json.RawMessage(`{"n":1}`),
+		Turn: atcruntime.CommittedTurn{StateVersion: 1, Outcome: contract.Outcome{NoActionReason: "first"}},
+	}
+	_, err := a.Commit(t.Context(), request)
+	require.NoError(t, err)
+
+	request.Body = json.RawMessage(`{"n":2}`)
+	request.Turn.Outcome.NoActionReason = "second"
+	result, err := b.Commit(t.Context(), request)
+	require.NoError(t, err)
+	assert.Equal(t, atcruntime.CommitDuplicate, result.Status)
+	assert.Equal(t, "first", result.Turn.Outcome.NoActionReason)
+	snapshot, err := b.Load(t.Context(), ref)
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, snapshot.Version)
+	assert.JSONEq(t, `{"n":1}`, string(snapshot.Body))
 }

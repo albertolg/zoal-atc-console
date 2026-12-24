@@ -271,11 +271,11 @@ func (s *FlightStore) Captured(ctx context.Context, flightID string, ordinal uin
 
 func (s *FlightStore) Load(ctx context.Context, flightID string) (flight.Record, bool, error) {
 	fields, err := s.redis.Raw().HGetAll(ctx, s.key(flightID)).Result()
-	if errors.Is(err, redisgo.Nil) || len(fields) == 0 {
-		return flight.Record{}, false, nil
-	}
 	if err != nil {
 		return flight.Record{}, false, fmt.Errorf("redis flight: load %s: %w", flightID, err)
+	}
+	if len(fields) == 0 {
+		return flight.Record{}, false, nil
 	}
 	return recordFrom(flightID, fields), true, nil
 }

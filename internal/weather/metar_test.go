@@ -108,3 +108,173 @@ func TestWindComponentsChooseARunway(t *testing.T) {
 	assert.InDelta(t, wind.CrosswindOn(250), wind.CrosswindOn(70), 0.001,
 		"the crosswind is the same size on either end")
 }
+
+func reported(t *testing.T, line string) contract.Observation {
+	t.Helper()
+	observation, ok := weather.ParseReport(line, issued, issued)
+	require.True(t, ok, line)
+	return observation
+}
+
+func TestWindInMetresPerSecondIsReadInKnots(t *testing.T) {
+	wind := reported(t, "ZBAA 271800Z 03005G11MPS 9999 Q1010").Wind
+	assert.Equal(t, 30, wind.DirectionDeg)
+	assert.Equal(t, 10, wind.SpeedKts)
+	assert.Equal(t, 21, wind.GustKts)
+}
+
+func TestASwingingWindKeepsItsMeanAndItsBounds(t *testing.T) {
+	wind := reported(t, "CYOW 271800Z 24012KT 210V270 15SM").Wind
+	assert.Equal(t, 240, wind.DirectionDeg)
+	assert.Equal(t, 210, wind.VariableFromDeg)
+	assert.Equal(t, 270, wind.VariableToDeg)
+	assert.False(t, wind.Variable, "it has a direction, unlike VRB")
+}
+
+// Calm is every runway into wind, so a broken sensor must never be read as it.
+func TestAWindThatCannotBeReadIsNotCalm(t *testing.T) {
+	for _, group := range []string{"/////KT", "///00KT", "24OO5KT", "240G15KT", "24012GXXKT", "ABC12KT", "012KT"} {
+		assert.Equal(t, contract.Wind{}, reported(t, "CYOW 271800Z "+group+" 15SM").Wind, group)
+	}
+}
+
+func TestVisibilityInFractionsOfAMile(t *testing.T) {
+	for group, metres := range map[string]int{
+		"1 1/2SM": 2414,
+		"M1/4SM":  402,
+		"2SM":     3219,
+		"0800":    800,
+		"1/0SM":   0,
+		"X/2SM":   0,
+	} {
+		assert.Equal(t, metres, reported(t, "KJFK 271751Z 18004KT "+group+" A2995").VisibilityMeters, group)
+	}
+}
+
+func TestAReportedLayerIsItsCoverItsBaseAndWhetherItIsConvective(t *testing.T) {
+	observation := reported(t, "KJFK 271751Z 18004KT 10SM TSRA FEW008 BKN020CB OVC060 BKN/// XXX010 A2995")
+	assert.Equal(t, []contract.CloudLayer{
+		{Cover: "FEW", BaseFtAGL: 800},
+		{Cover: "BKN", BaseFtAGL: 2000, Convective: true},
+		{Cover: "OVC", BaseFtAGL: 6000},
+	}, observation.Clouds, "a layer with no height is no layer")
+	assert.Equal(t, 2000, observation.CeilingFtAGL())
+
+	assert.Empty(t, reported(t, "KJFK 271751Z 18004KT 10SM CLR A2995").Clouds)
+}
+
+func TestATemperatureStandsWithoutItsDewpoint(t *testing.T) {
+	observation := reported(t, "KJFK 271751Z 18004KT 20/ A2995")
+	require.NotNil(t, observation.TemperatureC)
+	assert.Equal(t, 20, *observation.TemperatureC)
+	assert.Nil(t, observation.DewpointC, "zero would be a dewpoint nobody measured")
+
+	observation = reported(t, "KJFK 271751Z 18004KT /////  //// A2995")
+	assert.Nil(t, observation.TemperatureC)
+}
+
+// A pilot sets what is read out, so a pressure that is not one is left unsaid.
+func TestAPressureThatCannotBeReadIsLeftUnsaid(t *testing.T) {
+	for _, group := range []string{"A////", "Q10X3", "A299", "B2992"} {
+		observation := reported(t, "KJFK 271751Z 18004KT "+group)
+		assert.Zero(t, observation.AltimeterInHg, group)
+		assert.Zero(t, observation.AltimeterHPa, group)
+		assert.Empty(t, observation.AltimeterUnit, group)
+	}
+}
+
+// Remarks repeat the shapes of the report with other meanings.
+func TestNothingInTheRemarksIsRead(t *testing.T) {
+	observation := reported(t, "KJFK 271751Z 18004KT 10SM A2995 RMK 36050KT 1/4SM FG OVC001 A2800")
+	assert.Equal(t, 180, observation.Wind.DirectionDeg)
+	assert.Equal(t, 16093, observation.VisibilityMeters)
+	assert.InDelta(t, 29.95, observation.AltimeterInHg, 0.001)
+	assert.Empty(t, observation.Phenomena)
+	assert.Empty(t, observation.Clouds)
+}
+
+func TestOnlyPresentWeatherIsKeptAsWeather(t *testing.T) {
+	observation := reported(t, "EGLL 271750Z 24012KT 3000 R27L/1200 +TSRAGR VCSH RAXX RAB Q1012 NOSIG")
+	assert.Equal(t, []string{"+TSRAGR", "VCSH"}, observation.Phenomena)
+}
+
+func TestAReportWithItsKindInFrontIsTheSameReport(t *testing.T) {
+	for _, kind := range []string{"METAR", "SPECI"} {
+		observation := reported(t, kind+" CYOW 271800Z 20014KT")
+		assert.Equal(t, "CYOW", observation.Station)
+		assert.Equal(t, issued, observation.ObservedAt)
+	}
+}
+
+func TestALineWithNoStationIsNoReport(t *testing.T) {
+	for _, line := range []string{
+		"", "CYOW", "METAR CYOW", "METAR", "OTT 271800Z 20014KT", "1234 271800Z 20014KT", "cyow 271800Z 20014KT",
+	} {
+		_, ok := weather.ParseReport(line, issued, issued)
+		assert.False(t, ok, "%q", line)
+	}
+}
+
+func TestATimeThatIsNoTimeIsTheDeliverys(t *testing.T) {
+	for _, group := range []string{"321800Z", "001800Z", "272400Z", "271860Z", "271800", "20014KT", "27//00Z"} {
+		assert.Equal(t, issued, reported(t, "CYOW "+group+" A2981").ObservedAt, group)
+	}
+}
+
+func TestAReportsDayIsTheLastDayThatHadIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		group           string
+		delivered, want time.Time
+	}{
+		"across a month too short to have the day": {"302350Z",
+			time.Date(2026, 3, 1, 0, 30, 0, 0, time.UTC), time.Date(2026, 1, 30, 23, 50, 0, 0, time.UTC)},
+		"across the year": {"312350Z",
+			time.Date(2027, 1, 1, 0, 30, 0, 0, time.UTC), time.Date(2026, 12, 31, 23, 50, 0, 0, time.UTC)},
+		"a station whose clock is a little fast": {"280005Z",
+			time.Date(2026, 8, 27, 23, 55, 0, 0, time.UTC), time.Date(2026, 8, 28, 0, 5, 0, 0, time.UTC)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// With no issue time the moment it was read places it.
+			observation, ok := weather.ParseReport("CYOW "+test.group+" 20014KT", time.Time{}, test.delivered)
+			require.True(t, ok)
+			assert.Equal(t, test.want, observation.ObservedAt)
+		})
+	}
+}
+
+// A trend is what the field expects, written in the groups that say what it
+// has. Read as one report, a clear morning at Heathrow became a gale.
+func TestAForecastIsNotTheWeatherNow(t *testing.T) {
+	for _, trend := range []string{
+		"TEMPO 28020G35KT 2000 SHRA BKN008", "BECMG 28020KT 3000 BR OVC004", "NOSIG 28020KT",
+		"TEMPO FM1830 28020G35KT 2000 RMK 1/4SM",
+	} {
+		observation := reported(t, "EGLL 271750Z 24012KT 9999 SCT030 18/10 Q1012 "+trend)
+		assert.Equal(t, contract.Wind{DirectionDeg: 240, SpeedKts: 12}, observation.Wind, trend)
+		assert.Equal(t, 10000, observation.VisibilityMeters, trend)
+		assert.Zero(t, observation.CeilingFtAGL(), trend)
+		assert.Empty(t, observation.Phenomena, trend)
+	}
+}
+
+// A station with nothing to report has not reported a calm clear day, which
+// would replace the last weather it did report.
+func TestAStationWithNoReportHasMadeNone(t *testing.T) {
+	for _, line := range []string{"EGLL 271750Z NIL", "METAR EGLL NIL"} {
+		_, ok := weather.ParseReport(line, issued, issued)
+		assert.False(t, ok, line)
+	}
+}
+
+func TestACorrectionIsReadWhereverItSaysSo(t *testing.T) {
+	for _, line := range []string{"METAR COR CYOW 271800Z 20014KT", "METAR CYOW 271800Z COR 20014KT"} {
+		observation := reported(t, line)
+		assert.Equal(t, "CYOW", observation.Station, line)
+		assert.Equal(t, 200, observation.Wind.DirectionDeg, line)
+	}
+}
+
+func TestVisibilityBeyondWhatIsMeasuredIsStillVisibility(t *testing.T) {
+	assert.Equal(t, 9656, reported(t, "KJFK 271751Z 18004KT P6SM").VisibilityMeters)
+	assert.Equal(t, 402, reported(t, "KJFK 271751Z 18004KT M1/4SM").VisibilityMeters)
+}

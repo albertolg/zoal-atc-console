@@ -229,7 +229,7 @@ func (s *Streams) ReadNew(ctx context.Context, stream, group, consumer string, c
 	if err != nil {
 		return nil, fmt.Errorf("redis streams: read %s/%s: %w", stream, group, err)
 	}
-	return decodeStreams(streams)
+	return decodeStreams(streams), nil
 }
 
 func (s *Streams) ClaimStale(ctx context.Context, stream, group, consumer string, minIdle time.Duration, count int64) ([]event.Delivery, error) {
@@ -255,7 +255,7 @@ func (s *Streams) ClaimStale(ctx context.Context, stream, group, consumer string
 		}
 		start = next
 	}
-	return decodeMessages(claimed)
+	return decodeMessages(claimed), nil
 }
 
 // Hold renews this consumer's claim on entries it is still working on, so
@@ -295,7 +295,7 @@ func (s *Streams) Take(ctx context.Context, stream, group, consumer string, minI
 	if err != nil {
 		return nil, fmt.Errorf("redis streams: take %s/%s: %w", stream, group, err)
 	}
-	return decodeMessages(messages)
+	return decodeMessages(messages), nil
 }
 
 // Release gives entries this consumer will not finish back to the group, so
@@ -340,47 +340,39 @@ func (s *Streams) Ack(ctx context.Context, stream, group string, entryIDs ...str
 	return nil
 }
 
-func decodeStreams(streams []redisgo.XStream) ([]event.Delivery, error) {
+func decodeStreams(streams []redisgo.XStream) []event.Delivery {
 	var deliveries []event.Delivery
 	for _, stream := range streams {
-		decoded, err := decodeMessages(stream.Messages)
-		if err != nil {
-			return nil, err
-		}
-		deliveries = append(deliveries, decoded...)
+		deliveries = append(deliveries, decodeMessages(stream.Messages)...)
 	}
-	return deliveries, nil
+	return deliveries
 }
 
-func decodeMessages(messages []redisgo.XMessage) ([]event.Delivery, error) {
+// decodeMessages is each entry with the envelope it carries, or with an empty
+// one where it carries none that can be read.
+//
+// An unreadable entry is still delivered, under its entry ID. It is of no type
+// any worker takes, so the worker reading the stream sets it aside as it does
+// every other message it cannot use. Failing the read instead failed the
+// entries beside it as well, and since stale work is claimed before new work is
+// read, one bad entry stopped its whole group until somebody deleted it.
+func decodeMessages(messages []redisgo.XMessage) []event.Delivery {
 	deliveries := make([]event.Delivery, 0, len(messages))
 	for _, message := range messages {
-		value, ok := message.Values["envelope"]
-		if !ok {
-			return nil, fmt.Errorf("redis streams: entry %s has no envelope", message.ID)
-		}
-		var encoded []byte
-		switch value := value.(type) {
-		case string:
-			encoded = []byte(value)
-		case []byte:
-			encoded = value
-		default:
-			encoded = []byte(fmt.Sprint(value))
-		}
+		delivery := event.Delivery{EntryID: message.ID}
 		var envelope event.Envelope
-		if err := json.Unmarshal(encoded, &envelope); err != nil {
-			return nil, fmt.Errorf("redis streams: decode entry %s: %w", message.ID, err)
+		if encoded, ok := message.Values["envelope"].(string); ok && json.Unmarshal([]byte(encoded), &envelope) == nil {
+			delivery.Event = envelope
 		}
-		deliveries = append(deliveries, event.Delivery{EntryID: message.ID, Event: envelope})
+		deliveries = append(deliveries, delivery)
 	}
-	return deliveries, nil
+	return deliveries
 }
 
 func decodeFlow(messages []redisgo.XMessage) ([]event.FlowRecord, error) {
 	records := make([]event.FlowRecord, 0, len(messages))
 	for _, message := range messages {
-		stream := fmt.Sprint(message.Values["stream"])
+		stream, _ := message.Values["stream"].(string)
 		value, ok := message.Values["envelope"]
 		if !ok || stream == "" {
 			return nil, fmt.Errorf("redis streams: flow entry %s is incomplete", message.ID)
@@ -469,10 +461,7 @@ func (s *Streams) Tail(ctx context.Context, stream string, count int64) ([]event
 	if err != nil {
 		return nil, fmt.Errorf("redis streams: tail of %s: %w", stream, err)
 	}
-	deliveries, err := decodeMessages(messages)
-	if err != nil {
-		return nil, err
-	}
+	deliveries := decodeMessages(messages)
 	for left, right := 0, len(deliveries)-1; left < right; left, right = left+1, right-1 {
 		deliveries[left], deliveries[right] = deliveries[right], deliveries[left]
 	}

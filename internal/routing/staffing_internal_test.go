@@ -12,6 +12,8 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
 // Toronto's three Ground positions, as forRole returns them.
@@ -243,4 +245,54 @@ func (r *racingStaffing) Staffed(ctx context.Context, facility string, role cont
 		return Staffed{CheckedAt: noon.Add(-time.Hour), Revision: 3}, nil
 	}
 	return r.memoryStaffing.Staffed(ctx, facility, role)
+}
+
+// torontoField is where Toronto is.
+type torontoField struct{}
+
+func (*torontoField) Airport(context.Context, string) (*navdata.Airport, bool, error) {
+	return &navdata.Airport{ICAO: "CYYZ", LatitudeDeg: 43.6772, LongitudeDeg: -79.6306}, true, nil
+}
+
+// besideAnother is a load where the channel is slow only for another field on
+// the same frequency, out of radio range of Toronto.
+type besideAnother struct {
+	fixedLoad
+	other frequency.Site
+}
+
+func (b *besideAnother) WaitedFor(_ context.Context, channel contract.FrequencyHz, site frequency.Site, _ time.Duration, _ time.Time) (time.Duration, int, error) {
+	if site.Reaches(b.other, channel) {
+		return time.Minute, 40, nil
+	}
+	return 0, 40, nil
+}
+
+// A queue on another field's 121.9 opens nothing at Toronto (#1384).
+func TestAnotherFieldsQueueDoesNotOpenAPosition(t *testing.T) {
+	now := noon
+	d := staffedDirectory(&memoryStaffing{records: map[string]Staffed{}}, nil, &now)
+	d.fields = &torontoField{}
+
+	d.load = &besideAnother{other: frequency.FieldSite(geo.At(49.1947, -123.1825))}
+	assert.Equal(t, torontoGround[:1], d.staffed(t.Context(), "CYYZ", contract.RoleGround, torontoGround), "Vancouver's queue")
+
+	now = now.Add(staffingCheck)
+	d.load = &besideAnother{other: frequency.FieldSite(geo.At(43.68, -79.63))}
+	assert.Equal(t, torontoGround[:2], d.staffed(t.Context(), "CYYZ", contract.RoleGround, torontoGround), "its own")
+}
+
+// unwritable keeps no record.
+type unwritable struct{ memoryStaffing }
+
+func (*unwritable) Replace(context.Context, string, contract.Role, int64, Staffed) (bool, error) {
+	return false, errors.New("unreachable")
+}
+
+// A split nobody else could read of is not one: every position is named, as
+// before there was staffing.
+func TestStaffingThatCannotBeRecordedNamesEveryPosition(t *testing.T) {
+	d := &Directory{staffing: &unwritable{memoryStaffing{records: map[string]Staffed{}}}, load: fixedLoad{},
+		now: func() time.Time { return noon }}
+	assert.Equal(t, torontoGround, d.staffed(t.Context(), "CYYZ", contract.RoleGround, torontoGround))
 }

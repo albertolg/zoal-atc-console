@@ -219,6 +219,8 @@ func (w *Worker) push(ctx context.Context, flightID, id string, frame wire.Frame
 }
 
 // line turns one event into one thing said, or reports that it was neither.
+// The channel it answers is the one others heard it on, and none for datalink,
+// which is not on the air: the line is its own pilot's and nobody else's.
 func (w *Worker) line(envelope event.Envelope) (string, string, Entry, contract.FrequencyHz, bool) {
 	switch envelope.Type {
 	case event.TypeTurnCompleted:
@@ -242,7 +244,8 @@ func (w *Worker) line(envelope event.Envelope) (string, string, Entry, contract.
 			// they heard themselves say, and a model reads the English.
 			entry.Text, entry.English = said, text
 		}
-		return completed.TurnID + ":said", completed.FlightID, entry, completed.Radio.FrequencyHz, true
+		return completed.TurnID + ":said", completed.FlightID, entry,
+			onAir(completed.Radio.FrequencyHz, completed.Transcript.Datalink), true
 
 	case event.TypeControllerOutcome:
 		var outcome atcruntime.OutcomeEvent
@@ -263,9 +266,17 @@ func (w *Worker) line(envelope event.Envelope) (string, string, Entry, contract.
 			Kind: SpeakerATC, Text: spoken.Said(), English: english(*spoken), Language: language(*spoken), At: at,
 			SpokenBy: outcome.Role, TurnID: envelope.CorrelationID,
 			Station: outcome.StationID, FrequencyHz: spoken.FrequencyHz,
-		}, spoken.FrequencyHz, true
+		}, onAir(spoken.FrequencyHz, spoken.Datalink), true
 	}
 	return "", "", Entry{}, 0, false
+}
+
+// onAir is the channel a line was heard on, or none for one sent by datalink.
+func onAir(channel contract.FrequencyHz, datalink bool) contract.FrequencyHz {
+	if datalink {
+		return 0
+	}
+	return channel
 }
 
 // english is a transmission's English where the pilot heard another language.

@@ -60,3 +60,33 @@ func TestADeadConsumerIsForgottenAndALiveOneKept(t *testing.T) {
 	assert.ElementsMatch(t, []string{"console-holding", "console-live"}, names,
 		"pruning took a consumer holding work, or one still reading")
 }
+
+// A console joins some fifty groups, and leaves its name in every one.
+func TestADeadConsumerIsForgottenInEveryGroup(t *testing.T) {
+	client, _ := redisClients(t)
+	streams := redisstore.NewStreams(client)
+	ctx := t.Context()
+	for stream, groups := range map[string][]string{"plugin-presence": {"flights", "recording"}, "stt-completed": {"routing"}} {
+		for _, group := range groups {
+			require.NoError(t, streams.EnsureGroup(ctx, stream, group))
+			_, err := streams.ReadNew(ctx, stream, group, "console-dead", 1, time.Millisecond)
+			require.NoError(t, err)
+		}
+	}
+	// A stream nobody reads has nobody to forget.
+	published(t, streams, "stt-dead-letter", 1)
+
+	pruned, err := streams.PruneConsumers(ctx, 0)
+	require.NoError(t, err)
+	assert.Equal(t, 3, pruned)
+	stats, err := streams.Stats(ctx, "stt-dead-letter")
+	require.NoError(t, err)
+	assert.Equal(t, []redisstore.StreamStat{{Stream: "stt-dead-letter", Entries: 1}}, stats)
+	pruned, err = streams.PruneConsumers(ctx, 0)
+	require.NoError(t, err)
+	assert.Zero(t, pruned)
+
+	require.NoError(t, client.Close())
+	_, err = streams.PruneConsumers(ctx, 0)
+	require.Error(t, err)
+}

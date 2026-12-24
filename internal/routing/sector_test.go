@@ -328,3 +328,18 @@ func TestAQuestionItsCallerAbandonedIsAskedAgain(t *testing.T) {
 	_, _, _ = directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
 	assert.Equal(t, 2, model.calls)
 }
+
+// Inside the terminal complex a compass point is which side of a building the
+// aircraft is parked on, and naming one got Ground North for an aircraft that
+// was plainly Ground Center's.
+func TestAnAircraftInTheMiddleOfTheFieldIsGivenNoCompassPoint(t *testing.T) {
+	model := &answering{reply: "119100000", confidence: 0.9}
+	station, found, err := sectored(t, model).Working(
+		t.Context(), "CYYZ", contract.RoleGround, offField(45, 300, true))
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "Ground Center", station.Name)
+	require.Len(t, model.prompts, 1)
+	assert.Contains(t, model.prompts[0], "in the middle of the field")
+	assert.NotContains(t, model.prompts[0], "northeast")
+}

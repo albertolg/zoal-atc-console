@@ -149,6 +149,7 @@ func Modules(roles []contract.Role, deps Dependencies) []contract.Module {
 			Levels: deps.Levels, Sizes: deps.Sizes, Plans: deps.Plans, Fixes: deps.Fixes,
 			Strips: deps.Strips, Jurisdictions: deps.Jurisdictions,
 			Exchanges: deps.Exchanges, Terrain: deps.Terrain, Nearby: deps.Nearby,
+			Wake: deps.Wake,
 		}),
 		contract.RoleCenter: center.New(center.Dependencies{
 			VariedPhrasing: deps.VariedPhrasing,

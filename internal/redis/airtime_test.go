@@ -297,3 +297,83 @@ func TestARealPilotIsAnsweredAheadOfTheConsolesOwnAircraft(t *testing.T) {
 
 	assert.Equal(t, []string{"alert", "pilot", "ai-1", "ai-2"}, drainOrder(t, store, "console-a"))
 }
+
+// A console that restarts, or takes over, finds what was left unsaid by asking
+// which stations have a line, whoever put it there.
+func TestAStationIsListedWhileSomethingWaitsForIt(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewAirtimeStore(client, 0)
+	lined := func() []string {
+		t.Helper()
+		stations, err := store.Lined(t.Context())
+		require.NoError(t, err)
+		return stations
+	}
+	assert.Empty(t, lined())
+
+	base := time.Now().Truncate(time.Millisecond)
+	require.NoError(t, store.Wait(t.Context(), queued("gnd-1", transmission.DutyRoutine, base)))
+	tower := queued("twr-1", transmission.DutyRoutine, base)
+	tower.Station = "CYOW_TWR"
+	require.NoError(t, store.Wait(t.Context(), tower))
+	assert.ElementsMatch(t, []string{"CYOW_GND", "CYOW_TWR"}, lined())
+
+	held, err := store.Claim(t.Context(), "CYOW_GND", "console-a", time.Minute)
+	require.NoError(t, err)
+	require.True(t, held)
+	require.Equal(t, []string{"gnd-1"}, drainOrder(t, store, "console-a"))
+	assert.Equal(t, []string{"CYOW_TWR"}, lined(), "nothing is owed on Ground any more")
+
+	// Nothing has been queued for Tower in longer than a queue is kept.
+	index := client.Key("airtime-stations")
+	require.NoError(t, client.Raw().ZAdd(t.Context(), index,
+		scoredAt(time.Now().Add(-redisstore.DefaultAirtimeRetention-time.Minute), "CYOW_TWR")).Err())
+	assert.Empty(t, lined())
+	left, err := client.Raw().ZRange(t.Context(), index, 0, -1).Result()
+	require.NoError(t, err)
+	assert.Equal(t, []string{"CYOW_GND"}, left, "a station nobody hosts leaves the index")
+}
+
+// A place in line whose words are gone must not stop the ones behind it.
+func TestAPlaceInLineWithNoWordsIsPassedOver(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewAirtimeStore(client, 0)
+	base := time.Now().Truncate(time.Millisecond)
+	require.NoError(t, store.Wait(t.Context(), queued("lost", transmission.DutyRoutine, base)))
+	require.NoError(t, store.Wait(t.Context(), queued("kept", transmission.DutyRoutine, base.Add(time.Second))))
+	bodies := client.Key("airtime-body", "CYOW_GND")
+	require.NoError(t, client.Raw().HDel(t.Context(), bodies, "lost").Err())
+	held, err := store.Claim(t.Context(), "CYOW_GND", "console-a", time.Minute)
+	require.NoError(t, err)
+	require.True(t, held)
+
+	_, found, err := store.Next(t.Context(), "CYOW_GND", "console-a")
+	require.NoError(t, err)
+	assert.False(t, found)
+	assert.Equal(t, []string{"kept"}, drainOrder(t, store, "console-a"))
+
+	require.NoError(t, store.Wait(t.Context(), queued("torn", transmission.DutyRoutine, base)))
+	require.NoError(t, client.Raw().HSet(t.Context(), bodies, "torn", "{").Err())
+	_, found, err = store.Next(t.Context(), "CYOW_GND", "console-a")
+	require.Error(t, err, "words that cannot be read are reported, not said")
+	assert.False(t, found)
+}
+
+func TestAMicrophoneIsTakenBySomebodySomewhereForAWhile(t *testing.T) {
+	store := airtimeStore(t)
+	for name, claim := range map[string]struct {
+		station, consumer string
+		lease             time.Duration
+	}{
+		"no station": {"", "console-a", time.Minute},
+		"no console": {"CYOW_GND", " ", time.Minute},
+		"no lease":   {"CYOW_GND", "console-a", 0},
+	} {
+		held, err := store.Claim(t.Context(), claim.station, claim.consumer, claim.lease)
+		assert.Error(t, err, name)
+		assert.False(t, held, name)
+	}
+	held, err := store.Claim(t.Context(), "CYOW_GND", "console-b", time.Minute)
+	require.NoError(t, err)
+	assert.True(t, held, "a refused claim holds nothing")
+}

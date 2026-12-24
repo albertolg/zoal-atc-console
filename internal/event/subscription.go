@@ -88,6 +88,9 @@ func (s *Subscription) Pass(ctx context.Context, port Stream, handle Handler) er
 // reading. A failure is returned; a context that ended is not one.
 func (s *Subscription) Follow(ctx context.Context, port Stream, handle Handler, after ...func(context.Context) error) error {
 	if err := port.EnsureGroup(ctx, s.Stream, s.Group); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return err
 	}
 	for ctx.Err() == nil {
@@ -114,6 +117,9 @@ func (s *Subscription) Follow(ctx context.Context, port Stream, handle Handler, 
 func FollowEach(ctx context.Context, port Stream, subscriptions []Subscription, handle func(Subscription) Handler) error {
 	for _, subscription := range subscriptions {
 		if err := port.EnsureGroup(ctx, subscription.Stream, subscription.Group); err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
 			return err
 		}
 	}

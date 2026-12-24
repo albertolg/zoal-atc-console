@@ -1,6 +1,7 @@
 package cifp_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -97,4 +98,168 @@ APPCH:050,I,I05, ,AVTEK,CY,P,C,EE H, ,   ,HM, ,YYZ,CY,D, ,      ,0130,0210,0130,
 	assert.Equal(t, 230, missed[1].SpeedKts)
 	assert.Equal(t, "-", missed[1].SpeedRule)
 	assert.Equal(t, contract.FixHolding, missed[1].Role)
+}
+
+// altered is a published row with one part of it changed, for a value the rows
+// kept here do not happen to carry. The change has to be found, so that a test
+// cannot pass on the row as it was.
+func altered(t *testing.T, row, from, to string) string {
+	t.Helper()
+	require.Contains(t, row, from)
+	return strings.Replace(row, from, to, 1)
+}
+
+// Rows of CYOW4 and CAPTL5 as CYOW.dat writes them.
+const (
+	ottawaClimb  = "SID:010,1,CYOW4,RW07, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,0710,    ,+,00780,     ,18000, ,   ,    ,   , , , , , , , , ;"
+	ottawaVector = "SID:020,1,CYOW4,RW04, , , , , E  , ,   ,VM, , , , , ,      ,    ,    ,0390,    , ,     ,     ,     , ,   ,    ,   , , , , , , , , ;"
+	kanikCeiling = "STAR:020,4,CAPTL5,ELSUB,KANIK,CY,E,A,E   , ,   ,TF, , , , , ,      ,    ,    ,    ,    ,-,FL230,     ,     , ,   ,    ,   , , , , , , , , ;"
+)
+
+func onlyLeg(t *testing.T, row string) contract.ProcedureLeg {
+	t.Helper()
+	procedures := cifp.Parse(row)
+	require.Len(t, procedures, 1)
+	require.Len(t, procedures[0].Segments, 1)
+	require.Len(t, procedures[0].Segments[0].Legs, 1)
+	return procedures[0].Segments[0].Legs[0]
+}
+
+// ARINC numbers a departure's route types outward and an arrival's inward, so
+// the same letter is a different part of each. Read the wrong way round, an
+// arrival is flown from the runway to the airway.
+func TestRouteTypesPutEachProcedureInItsFlyingOrder(t *testing.T) {
+	kinds := func(rows ...string) []contract.SegmentKind {
+		procedures := cifp.Parse(strings.Join(rows, "\n"))
+		require.Len(t, procedures, 1)
+		var out []contract.SegmentKind
+		for _, segment := range procedures[0].Segments {
+			out = append(out, segment.Kind)
+		}
+		return out
+	}
+	// The conventional, RNAV and FMS families.
+	for _, family := range []string{"123", "456", "FMS"} {
+		t.Run(family, func(t *testing.T) {
+			sid := func(routeType byte, transition string) string {
+				return altered(t, ottawaClimb, ",1,CYOW4,RW07,", ","+string(routeType)+",CYOW4,"+transition+",")
+			}
+			star := func(routeType byte, transition string) string {
+				return altered(t, kanikCeiling, ",4,CAPTL5,ELSUB,", ","+string(routeType)+",CAPTL5,"+transition+",")
+			}
+			assert.Equal(t,
+				[]contract.SegmentKind{contract.SegmentRunway, contract.SegmentCommon, contract.SegmentEnroute},
+				kinds(sid(family[0], "RW07"), sid(family[1], " "), sid(family[2], "ELSUB")))
+			assert.Equal(t,
+				[]contract.SegmentKind{contract.SegmentEnroute, contract.SegmentCommon, contract.SegmentRunway},
+				kinds(star(family[0], "ELSUB"), star(family[1], " "), star(family[2], "RW07")))
+		})
+	}
+}
+
+// An engine-out departure is not a way anybody is cleared, so its legs must not
+// be flown as though they were the runway's.
+func TestAnEngineOutDepartureIsNotARouteOffTheRunway(t *testing.T) {
+	engineOut := altered(t, altered(t, ottawaClimb, ",1,CYOW4", ",0,CYOW4"), "0710", "1500")
+	procedures := cifp.Parse(engineOut + "\n" + ottawaClimb)
+	require.Len(t, procedures, 1)
+	require.Len(t, procedures[0].Segments, 1)
+	require.Len(t, procedures[0].Segments[0].Legs, 1)
+	assert.Equal(t, 71, procedures[0].Segments[0].Legs[0].CourseDeg, "the ordinary departure's")
+}
+
+func TestARouteTypeNobodyDefinesNamesTheProcedureAndDrawsNoRoute(t *testing.T) {
+	for _, row := range []string{
+		altered(t, kanikCeiling, ",4,CAPTL5", ",Z,CAPTL5"),
+		altered(t, ottawaClimb, ",1,CYOW4,RW07,", ",Z,CYOW4,ELSUB,"),
+	} {
+		procedures := cifp.Parse(row)
+		require.Len(t, procedures, 1)
+		assert.Equal(t, []string{"ELSUB"}, procedures[0].Transitions)
+		assert.Empty(t, procedures[0].Segments)
+	}
+}
+
+// A heading said on the radio is magnetic. One the file gives as true, or that
+// is no heading at all, is left unsaid.
+func TestOnlyAMagneticCourseIsAHeadingToSay(t *testing.T) {
+	for published, want := range map[string]int{
+		"0390": 39, "0394": 39, "0395": 40, "3600": 360,
+		"039T": 0, "3610": 0, "-390": 0, "0X90": 0, "    ": 0,
+	} {
+		leg := onlyLeg(t, altered(t, ottawaVector, "0390", published))
+		assert.Equal(t, want, leg.CourseDeg, "published as %q", published)
+	}
+}
+
+func TestARestrictionIsAnAltitudeAndWhichSideOfIt(t *testing.T) {
+	for name, test := range map[string]struct {
+		published string
+		feet      int
+		rule      string
+	}{
+		"a flight level is hundreds of feet": {"-,FL230", 23000, "-"},
+		"above":                              {"+,07000", 7000, "+"},
+		"between":                            {"B,07000", 7000, "B"},
+		"no sign means at":                   {" ,07000", 7000, "@"},
+		"none":                               {" ,     ", 0, ""},
+		"words are not an altitude":          {"+,UNKNN", 0, ""},
+		"nor is half a flight level":         {"+,FL   ", 0, ""},
+		"nor is the ground":                  {"+,00000", 0, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			leg := onlyLeg(t, altered(t, kanikCeiling, "-,FL230", test.published))
+			assert.Equal(t, "KANIK", leg.Fix)
+			assert.Equal(t, test.feet, leg.AltitudeFt)
+			assert.Equal(t, test.rule, leg.AltitudeRule, "a rule with no altitude restricts nothing")
+		})
+	}
+}
+
+func TestASpeedWithNoSignIsTheSpeedToFly(t *testing.T) {
+	const blank = "FL230,     ,     , ,   ,"
+	leg := onlyLeg(t, altered(t, kanikCeiling, blank, "FL230,     ,     , ,250,"))
+	assert.Equal(t, 250, leg.SpeedKts)
+	assert.Equal(t, "@", leg.SpeedRule)
+
+	leg = onlyLeg(t, kanikCeiling)
+	assert.Zero(t, leg.SpeedKts)
+	assert.Empty(t, leg.SpeedRule)
+}
+
+// The first altitude a departure reaches is the lowest floor it publishes, in
+// whatever order the rows come. A ceiling below that is not a climb.
+func TestADepartureClimbsToItsLowestFloor(t *testing.T) {
+	higher := altered(t, ottawaClimb, "+,00780", "+,05000")
+	ceiling := altered(t, ottawaClimb, "+,00780", "-,00500")
+
+	for _, rows := range [][]string{{higher, ceiling, ottawaClimb}, {ottawaClimb, ceiling, higher}} {
+		procedures := cifp.Parse(strings.Join(rows, "\n"))
+		require.Len(t, procedures, 1)
+		assert.Equal(t, 780, procedures[0].ClimbToFt)
+	}
+
+	procedures := cifp.Parse(ceiling)
+	require.Len(t, procedures, 1)
+	assert.Zero(t, procedures[0].ClimbToFt)
+}
+
+// Only a leg that ends when ATC says so is a vector. One that ends at an
+// altitude is flown without anybody's help.
+func TestADepartureIsVectoredOnlyWhereALegWaitsForATC(t *testing.T) {
+	for path, want := range map[string]bool{"VM": true, "FM": true, "VA": false, "VI": false, "VD": false} {
+		procedures := cifp.Parse(altered(t, ottawaVector, "VM", path))
+		require.Len(t, procedures, 1)
+		assert.Equal(t, want, procedures[0].RadarVectored, path)
+	}
+}
+
+func TestARowCutShortOrWithNoNameIsNoProcedure(t *testing.T) {
+	procedures := cifp.Parse(strings.Join([]string{
+		"SID:010,1,CYOW5,RW07, , , ,",
+		altered(t, ottawaClimb, "CYOW4", "     "),
+		ottawaClimb,
+	}, "\n"))
+	require.Len(t, procedures, 1)
+	assert.Equal(t, "CYOW4", procedures[0].Ident)
 }

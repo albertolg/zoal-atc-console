@@ -90,7 +90,7 @@ func ParseSite(written string) (Site, bool) {
 	var numbers [3]float64
 	for i := range numbers {
 		value, err := strconv.ParseFloat(parts[i], 64)
-		if err != nil {
+		if err != nil || math.IsNaN(value) || math.IsInf(value, 0) {
 			return Site{}, false
 		}
 		numbers[i] = value

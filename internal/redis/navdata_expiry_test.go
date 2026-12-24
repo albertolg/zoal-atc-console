@@ -1,9 +1,11 @@
 package redis_test
 
 import (
+	"strconv"
 	"testing"
 	"time"
 
+	redisgo "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -55,4 +57,37 @@ func TestTheActiveDatasetIsKeptAndTheReplacedOneExpires(t *testing.T) {
 	assert.Equal(t, "dataset-b", previous)
 	assert.Equal(t, time.Duration(-1), ttl(chunk("dataset-b")))
 	assert.InDelta(t, time.Hour.Seconds(), ttl(chunk("dataset-a")).Seconds(), 5, "and the one before it is left to expire")
+}
+
+// A whole world's dataset is thousands of chunks, read back a page at a time.
+// Every one of them is kept, not only the first page.
+func TestEveryChunkOfALargeDatasetIsKept(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewNavdataStore(client, 0, time.Hour)
+	const chunks = 2500
+	key := func(i int) string {
+		return client.Key("navdata", "chunk", "{dataset-a}", string(navdata.KindAirports), strconv.Itoa(i))
+	}
+	pipe := client.Raw().Pipeline()
+	for i := range chunks {
+		pipe.Set(t.Context(), key(i), "chunk", time.Hour)
+	}
+	_, err := pipe.Exec(t.Context())
+	require.NoError(t, err)
+
+	_, err = store.Activate(t.Context(), "dataset-a")
+	require.NoError(t, err)
+	left := make([]*redisgo.DurationCmd, chunks)
+	for i := range chunks {
+		left[i] = pipe.TTL(t.Context(), key(i))
+	}
+	_, err = pipe.Exec(t.Context())
+	require.NoError(t, err)
+	expiring := 0
+	for _, ttl := range left {
+		if ttl.Val() != -1 {
+			expiring++
+		}
+	}
+	assert.Zero(t, expiring, "chunks of the dataset in use that will lapse under it")
 }

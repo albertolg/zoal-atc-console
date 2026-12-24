@@ -321,3 +321,37 @@ func TestAnEmptyRouteIsGranted(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, reservation.Granted, "an aircraft already where it is going asks for no pavement")
 }
+
+// A route is refused whole when any part of it cannot be taken as asked, and
+// what the index still lists after a place lapsed is not held.
+func TestARouteIsRefusedBeforeAnyOfItIsTaken(t *testing.T) {
+	store := zoneStore(t)
+	until := time.Now().Add(time.Minute)
+	nameless := route("flight-1", until, "A1", "A2", "A3")
+	nameless[1].Place = ""
+	lapsed := route("flight-1", until, "A1", "A2", "A3")
+	lapsed[1].Until = time.Now().Add(-time.Second)
+	for name, zones := range map[string][]contract.SurfaceZone{"a place with no name": nameless, "a place already lapsed": lapsed} {
+		granted, err := store.Reserve(t.Context(), zones)
+		require.Error(t, err, name)
+		assert.False(t, granted.Granted, name)
+	}
+	held, err := store.Held(t.Context(), "CYOW", "flight-1")
+	require.NoError(t, err)
+	assert.Empty(t, held)
+	require.NoError(t, store.Release(t.Context(), "CYOW", "flight-1"), "holding nothing, there is nothing to give back")
+}
+
+func TestPavementGoneFromUnderItsIndexIsNotHeld(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewZoneStore(client)
+	taxi := route("flight-1", time.Now().Add(time.Minute), "A1", "A2", "A3")
+	granted, err := store.Reserve(t.Context(), taxi)
+	require.NoError(t, err)
+	require.True(t, granted.Granted)
+	require.NoError(t, client.Raw().Del(t.Context(), client.Key("surface-zone", "CYOW:"+taxi[0].Place)).Err())
+
+	held, err := store.Held(t.Context(), "CYOW", "flight-1")
+	require.NoError(t, err)
+	assert.ElementsMatch(t, placesOf(taxi[1:]), placesOf(held))
+}

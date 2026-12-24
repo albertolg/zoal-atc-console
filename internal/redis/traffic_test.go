@@ -160,3 +160,26 @@ func TestTrafficLedgerAgreesWithTheMemoryLedger(t *testing.T) {
 		})
 	}
 }
+
+// Somebody long gone is taken out of the store, and one only briefly quiet is
+// kept for when it is heard again.
+func TestAParticipantLongGoneIsForgotten(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewTrafficStore(client)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	for id, ago := range map[string]time.Duration{"gone": 11 * time.Second, "quiet": 5 * time.Second, "fresh": 0} {
+		_, err := store.PutParticipant(t.Context(), traffic.Participant{FlightID: id, ObservedAt: now.Add(-ago)})
+		require.NoError(t, err)
+	}
+	applied, err := store.PutParticipant(t.Context(), traffic.Participant{ObservedAt: now})
+	require.NoError(t, err)
+	assert.False(t, applied, "nobody in particular is not traffic")
+
+	participants, err := store.Participants(t.Context(), now, time.Second)
+	require.NoError(t, err)
+	require.Len(t, participants, 1)
+	assert.Equal(t, "fresh", participants[0].FlightID)
+	kept, err := client.Raw().HKeys(t.Context(), client.Key("traffic", "participants")).Result()
+	require.NoError(t, err)
+	assert.ElementsMatch(t, []string{"quiet", "fresh"}, kept)
+}

@@ -21,6 +21,7 @@ type RotatingWriter struct {
 	maxBackups int
 	file       *os.File
 	size       int64
+	closed     bool
 }
 
 func OpenRotatingWriter(path string, maxBytes int64, maxBackups int) (*RotatingWriter, error) {
@@ -45,16 +46,27 @@ func OpenRotatingWriter(path string, maxBytes int64, maxBackups int) (*RotatingW
 	return w, nil
 }
 
+// Write appends one record, rotating first where it would not fit.
+//
+// A rotation that fails does not cost the record or the ones after it: the
+// writer goes on with the file it has, over its size, and tries again once
+// another file's worth has been written. Trying on every record would push a
+// backup out each time.
 func (w *RotatingWriter) Write(body []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if w.file == nil {
+	if w.closed {
 		return 0, errors.New("logging: write to closed log")
 	}
-	if w.size > 0 && w.size+int64(len(body)) > w.maxBytes {
-		if err := w.rotate(); err != nil {
+	if w.file != nil && w.size > 0 && w.size+int64(len(body)) > w.maxBytes {
+		// A rotation that failed leaves no file open.
+		_ = w.rotate()
+	}
+	if w.file == nil {
+		if err := w.open(false); err != nil {
 			return 0, err
 		}
+		w.size = 0
 	}
 	written, err := w.file.Write(body)
 	w.size += int64(written)
@@ -64,6 +76,7 @@ func (w *RotatingWriter) Write(body []byte) (int, error) {
 func (w *RotatingWriter) Close() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.closed = true
 	if w.file == nil {
 		return nil
 	}
@@ -73,10 +86,13 @@ func (w *RotatingWriter) Close() error {
 }
 
 func (w *RotatingWriter) rotate() error {
-	if err := w.file.Close(); err != nil {
+	// Gone whatever Close answers: a file that failed to close is not one to
+	// write to again.
+	err := w.file.Close()
+	w.file = nil
+	if err != nil {
 		return fmt.Errorf("logging: close before rotation: %w", err)
 	}
-	w.file = nil
 
 	if w.maxBackups == 0 {
 		if err := os.Remove(w.path); err != nil && !errors.Is(err, os.ErrNotExist) {

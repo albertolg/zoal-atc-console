@@ -3,6 +3,7 @@ package wire
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 )
 
 // Frames the console sends to an aircraft.
@@ -135,7 +136,7 @@ func (*RadioTune) FrameType() string { return TypeRadioTune }
 // frequencies are discarded silently on the far side, so catching it here is
 // the difference between an error and a mystery.
 func (r *RadioTune) Validate() error {
-	if r.FrequencyMHz < VHFMinMHz || r.FrequencyMHz > VHFMaxMHz {
+	if math.IsNaN(r.FrequencyMHz) || r.FrequencyMHz < VHFMinMHz || r.FrequencyMHz > VHFMaxMHz {
 		return fmt.Errorf("wire: frequency %.3f MHz is outside the VHF band %.1f-%.3f",
 			r.FrequencyMHz, VHFMinMHz, VHFMaxMHz)
 	}
@@ -171,6 +172,8 @@ func toAircraft(kind string) Frame {
 		return &STTContext{}
 	case TypeTaxiRoute:
 		return &TaxiRoute{}
+	case TypeTraffic:
+		return &Traffic{}
 	}
 	return nil
 }

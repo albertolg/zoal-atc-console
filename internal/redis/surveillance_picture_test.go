@@ -81,3 +81,30 @@ func TestSurveillancePictureRejectsAnOlderHAWriter(t *testing.T) {
 	require.Len(t, got.Tracks, 1)
 	assert.Equal(t, "participant:new", got.Tracks[0].ID)
 }
+
+// The dashboard lists the areas somebody is still watching, in one order. An
+// area whose picture lapsed is gone from the list, not shown as it last was.
+func TestAnAreaWhosePictureLapsedIsNoLongerListed(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewSurveillancePictureStore(client, 0)
+	for _, area := range []string{"KBOS", "CYYZ", "CYOW"} {
+		saved, err := store.SavePicture(t.Context(), surveillance.Picture{FacilityID: area, Revision: 1, ObservedAt: time.Now()})
+		require.NoError(t, err)
+		require.True(t, saved)
+	}
+	require.NoError(t, client.Raw().Del(t.Context(), client.Key("surveillance", "picture", hashedKey("CYYZ"))).Err())
+
+	pictures, err := store.Pictures(t.Context())
+	require.NoError(t, err)
+	var listed []string
+	for _, picture := range pictures {
+		listed = append(listed, picture.FacilityID)
+	}
+	assert.Equal(t, []string{"CYOW", "KBOS"}, listed)
+	_, found, err := store.Picture(t.Context(), "CYYZ")
+	require.NoError(t, err)
+	assert.False(t, found)
+	indexed, err := client.Raw().SIsMember(t.Context(), client.Key("surveillance", "pictures"), "CYYZ").Result()
+	require.NoError(t, err)
+	assert.False(t, indexed)
+}

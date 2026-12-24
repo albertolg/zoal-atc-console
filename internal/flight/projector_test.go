@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -92,4 +93,67 @@ func TestThePilotsLanguageIsKeptWithTheFlight(t *testing.T) {
 		record, found, err := projected.Load(t.Context(), "parisien")
 		return err == nil && found && record.Language == contract.LanguageEnglish
 	}, 5*time.Second, 20*time.Millisecond)
+}
+
+// Only a radio the cockpit read for certain is where a pilot keyed up. One
+// inferred from telemetry is a guess, and kept as a fact it would send the
+// next reply to a channel the pilot may never have been on.
+func TestOnlyACertainRadioIsKeptAsWhereThePilotKeyedUp(t *testing.T) {
+	projected, streams := projecting(t)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	publish(t, streams, turn.CompletedStream, "certain", event.TypeTurnCompleted, turn.Completed{
+		FlightID: "talker", Ordinal: 1,
+		Radio: turn.RadioCapture{FrequencyHz: groundChannel, ObservedAt: at, Certain: true},
+	})
+	publish(t, streams, turn.CompletedStream, "inferred", event.TypeTurnCompleted, turn.Completed{
+		FlightID: "talker", Ordinal: 2,
+		Radio: turn.RadioCapture{FrequencyHz: 118_600_000, ObservedAt: at.Add(time.Second)},
+	})
+
+	var record flight.Record
+	require.Eventually(t, func() bool {
+		var err error
+		record, _, err = projected.Load(t.Context(), "talker")
+		return err == nil && record.TurnsCaptured == 2
+	}, 5*time.Second, 20*time.Millisecond)
+	assert.Equal(t, groundChannel, record.KeyedHz)
+	assert.True(t, record.KeyedAt.Equal(at), "keyed at %v", record.KeyedAt)
+}
+
+// An aircraft that disconnected is recorded as gone when it said it went. The
+// last connection's goodbye arriving after a new one was made is not the new
+// one's.
+func TestADisconnectionIsRecordedForItsOwnConnection(t *testing.T) {
+	projected, streams := projecting(t)
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	arrive := func(id string, epoch uint64) {
+		publish(t, streams, gateway.PresenceStream, id, event.TypePluginConnected,
+			gateway.Connected{FlightID: "flyer", InstallationID: id, Epoch: epoch, At: at})
+	}
+	leave := func(id string, epoch uint64, when time.Time) {
+		publish(t, streams, gateway.PresenceStream, id, event.TypePluginDisconnected,
+			gateway.Disconnected{FlightID: "flyer", Epoch: epoch, At: when})
+	}
+	loaded := func(ready func(flight.Record) bool) {
+		require.Eventually(t, func() bool {
+			record, found, err := projected.Load(t.Context(), "flyer")
+			return err == nil && found && ready(record)
+		}, 5*time.Second, 20*time.Millisecond)
+	}
+
+	arrive("first", 1)
+	arrive("second", 2)
+	leave("late-goodbye", 1, at.Add(time.Second))
+	// Behind the goodbye on the same stream, so once it is seen the goodbye
+	// has been too.
+	publish(t, streams, gateway.PresenceStream, "marker", event.TypePluginConnected,
+		gateway.Connected{FlightID: "marker", At: at})
+	require.Eventually(t, func() bool {
+		_, found, err := projected.Load(t.Context(), "marker")
+		return err == nil && found
+	}, 5*time.Second, 20*time.Millisecond)
+	loaded(func(record flight.Record) bool { return record.DisconnectedAt.IsZero() })
+
+	leave("goodbye", 2, at.Add(2*time.Second))
+	loaded(func(record flight.Record) bool { return record.DisconnectedAt.Equal(at.Add(2 * time.Second)) })
 }

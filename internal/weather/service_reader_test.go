@@ -4,13 +4,18 @@ import (
 	"context"
 	"crypto/md5"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
@@ -128,4 +133,152 @@ func TestServerRefusesAFileThatFailsItsChecksum(t *testing.T) {
 	if len(store.seen) != 0 {
 		t.Fatalf("recorded %d stations from a corrupt file", len(store.seen))
 	}
+}
+
+// web answers the reader's requests from memory, by URL.
+type web struct {
+	answer func(*http.Request) (status int, body string, err error)
+}
+
+func (w *web) Do(request *http.Request) (*http.Response, error) {
+	status, body, err := w.answer(request)
+	if err != nil {
+		return nil, err
+	}
+	return &http.Response{
+		StatusCode: status, Status: http.StatusText(status), Body: io.NopCloser(strings.NewReader(body)),
+	}, nil
+}
+
+const oneFile = `{"products":{"metar":[
+	{"url":"","checksum":"blank","created_at_datetime":"2026-11-27T23:30:04+00:00"},
+	{"url":"https://weather.test/new.txt","checksum":"","created_at_datetime":"2026-11-27T23:15:04+00:00"}]}}`
+
+// published is a service with that manifest and that file.
+func published(listing, file string) *web {
+	return &web{answer: func(request *http.Request) (int, string, error) {
+		if strings.HasSuffix(request.URL.Path, "/new.txt") {
+			return http.StatusOK, file, nil
+		}
+		return http.StatusOK, listing, nil
+	}}
+}
+
+func readerOf(t *testing.T, store Store, service *web) *ServiceReader {
+	t.Helper()
+	reader, err := NewServiceReader(store, ServiceReaderConfig{
+		Manifest: "https://weather.test/manifest/", HTTP: service, Every: time.Millisecond,
+		Now: func() time.Time { return time.Date(2026, 11, 27, 23, 20, 0, 0, time.UTC) },
+	}, nil)
+	require.NoError(t, err)
+	return reader
+}
+
+func TestAServiceThatCannotBeReadRecordsNothing(t *testing.T) {
+	away := errors.New("no route to host")
+	for name, service := range map[string]*web{
+		"unreachable": {answer: func(*http.Request) (int, string, error) { return 0, "", away }},
+		"the manifest is refused": {answer: func(*http.Request) (int, string, error) {
+			return http.StatusServiceUnavailable, oneFile, nil
+		}},
+		"the file is gone": {answer: func(request *http.Request) (int, string, error) {
+			if strings.HasSuffix(request.URL.Path, "/new.txt") {
+				return http.StatusNotFound, serviceFile, nil
+			}
+			return http.StatusOK, oneFile, nil
+		}},
+		"the manifest is not JSON":    published("<html>", serviceFile),
+		"the manifest names no METAR": published(`{"products":{"nomads":[]}}`, serviceFile),
+		"the file is far too large":   published(oneFile, serviceFile+strings.Repeat("\n", metarFileLimit)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := &memoryStore{}
+			applied, err := readerOf(t, store, service).Fetch(t.Context())
+			require.Error(t, err)
+			assert.Zero(t, applied)
+			assert.Empty(t, store.seen)
+		})
+	}
+}
+
+// brittleStore refuses the first observation it is given.
+type brittleStore struct {
+	memoryStore
+	refused error
+}
+
+func (b *brittleStore) Record(ctx context.Context, observation contract.Observation) (bool, error) {
+	if err := b.refused; err != nil {
+		b.refused = nil
+		return false, err
+	}
+	return b.memoryStore.Record(ctx, observation)
+}
+
+// A file counts as read once all of it is stored. Marked any earlier, the
+// stations that were not would wait for the next file.
+func TestAFileTheStoreRefusedIsReadAgain(t *testing.T) {
+	sum := md5.Sum([]byte(serviceFile))
+	listing := strings.Replace(oneFile, `"checksum":""`, `"checksum":"`+hex.EncodeToString(sum[:])+`"`, 1)
+	away := errors.New("redis is away")
+	store := &brittleStore{refused: away}
+	reader := readerOf(t, store, published(listing, serviceFile))
+
+	_, err := reader.Fetch(t.Context())
+	require.ErrorIs(t, err, away)
+	applied, err := reader.Fetch(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, 2, applied)
+	applied, err = reader.Fetch(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, -1, applied, "and now it has been read")
+}
+
+// One bad answer from the service is not the end of the weather, and the
+// console stopping is not a failure.
+func TestTheReaderKeepsAskingUntilTheConsoleStops(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	good := published(oneFile, serviceFile)
+	asked := 0
+	waiting := make(chan struct{})
+	store := &memoryStore{}
+	reader := readerOf(t, store, &web{answer: func(request *http.Request) (int, string, error) {
+		asked++
+		switch asked {
+		case 1:
+			return http.StatusBadGateway, "", nil
+		case 2, 3:
+			return good.answer(request)
+		default:
+			// The console stops in the middle of this request.
+			close(waiting)
+			<-request.Context().Done()
+			return 0, "", request.Context().Err()
+		}
+	}})
+
+	done := make(chan error, 1)
+	go func() { done <- reader.Run(ctx) }()
+	select {
+	case <-waiting:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reader stopped asking")
+	}
+	assert.Equal(t, 240, store.seen["CYUL"].Wind.DirectionDeg, "the answer after the bad one was recorded")
+	assert.Contains(t, store.seen, "KJFK")
+
+	stop()
+	select {
+	case err := <-done:
+		assert.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the reader did not stop with its context")
+	}
+}
+
+func TestAReaderWithNowhereToRecordIsRefused(t *testing.T) {
+	reader, err := NewServiceReader(nil, ServiceReaderConfig{}, nil)
+	require.Error(t, err)
+	assert.Nil(t, reader)
 }

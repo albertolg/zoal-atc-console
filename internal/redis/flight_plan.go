@@ -37,11 +37,18 @@ func (s *FlightPlanStore) key(flightID string) string {
 
 // saveScript keeps the newer plan. A refresh is a pilot saying "this one now",
 // so a late write from a slow instance must not put back the plan they replaced.
+//
+// Times are compared with their fractions written out in full: RFC 3339 drops
+// trailing zeros, and "14:00:00Z" sorts after "14:00:00.5Z".
 var saveScript = redisgo.NewScript(`
+local function instant(written)
+  local fraction = string.match(written, '%.(%d+)') or ''
+  return string.sub(written, 1, 19) .. fraction .. string.rep('0', 9 - #fraction)
+end
 local held = redis.call('GET', KEYS[1])
 if held then
   local previous = cjson.decode(held)
-  if previous.filed_at and previous.filed_at > ARGV[2] then
+  if previous.filed_at and instant(previous.filed_at) > instant(ARGV[2]) then
     return 0
   end
 end
@@ -53,12 +60,13 @@ func (s *FlightPlanStore) Save(ctx context.Context, plan flightplan.Plan) error 
 	if err := plan.Validate(); err != nil {
 		return err
 	}
+	plan.FiledAt = plan.FiledAt.UTC()
 	body, err := json.Marshal(plan)
 	if err != nil {
 		return fmt.Errorf("redis flight plan: encode: %w", err)
 	}
 	err = saveScript.Run(ctx, s.redis.Raw(), []string{s.key(plan.FlightID)},
-		string(body), plan.FiledAt.UTC().Format(time.RFC3339Nano), s.ttl.Milliseconds()).Err()
+		string(body), plan.FiledAt.Format(time.RFC3339Nano), s.ttl.Milliseconds()).Err()
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis flight plan: save for %s: %w", plan.FlightID, err)
 	}

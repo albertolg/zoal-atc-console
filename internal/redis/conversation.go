@@ -134,18 +134,51 @@ func (s *ConversationStore) Read(ctx context.Context, flightID string, limit int
 	return entries, nil
 }
 
-// Clear empties one flight's record and marks where the new one begins. The
-// seen set is kept, so a redelivered line from the old flight still counts as
-// recorded, and the mark drops one from before it that is only now being
-// processed — a controller's answer committed just before the pilot pressed
-// "new flight" would otherwise open the next flight's chat.
+// sinceScript moves the mark the new flight's record begins at. Only forwards:
+// an older session's end, delivered again after a newer one, must not let that
+// session's late lines back in.
+var sinceScript = redisgo.NewScript(`
+local since = redis.call('GET', KEYS[1])
+if since and tonumber(since) > tonumber(ARGV[1]) then
+  redis.call('PEXPIRE', KEYS[1], ARGV[2])
+  return 0
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+return 1
+`)
+
+// Clear drops what was said in one flight's record before from, and marks where
+// the new one begins. The seen set is kept, so a redelivered line from the old
+// flight still counts as recorded, and the mark drops one from before it that
+// is only now being processed — a controller's answer committed just before the
+// pilot pressed "new flight" would otherwise open the next flight's chat.
+//
+// Lines from after it stay. The end of a session and the words said since
+// arrive on their own streams, so the new flight's first call can be in the
+// record already, and the seen set would keep it from ever being written again.
 func (s *ConversationStore) Clear(ctx context.Context, flightID string, from time.Time) error {
 	if strings.TrimSpace(flightID) == "" {
 		return errors.New("redis conversation: flight is required")
 	}
+	// The mark first: once it stands, nothing older can be added behind the
+	// read below.
+	err := sinceScript.Run(ctx, s.redis.Raw(), []string{s.sinceKey(flightID)},
+		from.UnixMilli(), s.ttl.Milliseconds()).Err()
+	if err != nil {
+		return fmt.Errorf("redis conversation: mark a new flight for %s: %w", flightID, err)
+	}
+	values, err := s.redis.Raw().LRange(ctx, s.key(flightID), 0, -1).Result()
+	if err != nil {
+		return fmt.Errorf("redis conversation: clear for %s: %w", flightID, err)
+	}
 	pipe := s.redis.Raw().TxPipeline()
-	pipe.Set(ctx, s.sinceKey(flightID), from.UnixMilli(), s.ttl)
-	pipe.Del(ctx, s.key(flightID))
+	for _, value := range values {
+		var entry conversation.Entry
+		// One that cannot be read is an older console's, so an older flight's.
+		if json.Unmarshal([]byte(value), &entry) != nil || entry.At.UnixMilli() < from.UnixMilli() {
+			pipe.LRem(ctx, s.key(flightID), 0, value)
+		}
+	}
 	if _, err := pipe.Exec(ctx); err != nil {
 		return fmt.Errorf("redis conversation: clear for %s: %w", flightID, err)
 	}

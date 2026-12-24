@@ -1,6 +1,7 @@
 package redis_test
 
 import (
+	"strconv"
 	"sync"
 	"testing"
 
@@ -108,4 +109,22 @@ func TestVoicesAreSharedEvenlyOnceTheyRunOut(t *testing.T) {
 		used[voice]++
 	}
 	assert.Equal(t, map[int]int{1: 2, 2: 2, 3: 2}, used)
+}
+
+// A centre has no airport, so its voice is not chosen around the voices of
+// every other position that has none: each keeps to itself, and keeps its own.
+func TestAStationWithNoFieldIsItsOwnFacility(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewVoiceStore(client)
+	voices := map[string]int{}
+	for _, station := range []string{"CZYZ_CTR", "CZUL_CTR"} {
+		voice, err := store.Voice(t.Context(), " ", station, []int{7, 8, 9})
+		require.NoError(t, err)
+		voices[station] = voice
+	}
+	for station, voice := range voices {
+		held, err := client.Raw().HGetAll(t.Context(), client.Key("voices", station)).Result()
+		require.NoError(t, err)
+		assert.Equal(t, map[string]string{station: strconv.Itoa(voice)}, held)
+	}
 }

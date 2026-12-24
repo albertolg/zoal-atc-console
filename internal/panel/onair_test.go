@@ -10,6 +10,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
@@ -55,5 +56,30 @@ func TestARealPilotsCallHoldsTheChannel(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, !tc.held, window.After(now.Add(time.Minute)), "its readback window used by the call")
 		})
+	}
+}
+
+// A channel is one number and many radios. A call at Ottawa holds 121.9 for the
+// aircraft in range of it, and not for one tuned to 121.9 at Memphis.
+func TestACallHoldsTheChannelOnlyWhereItIsHeard(t *testing.T) {
+	ottawa := atTheGate()
+	ottawa.record.Ownship.LatitudeDeg, ottawa.record.Ownship.LongitudeDeg = 45.322, -75.667
+	f := newFacility(t, panel.WorkerConfig{})
+	occupancy := redisstore.NewOccupancyStore(f.redis)
+	f.refuse(t, panel.WorkerConfig{Occupancy: occupancy, Flights: ottawa}, nil)
+
+	now := time.Now().UTC()
+	require.True(t, f.ask(t, gateway.PanelRequest{RequestID: 1, Action: panel.ActionSubmitText, At: now,
+		Radio: radioOn(121900000), Payload: json.RawMessage(`{"text":"Ottawa Ground, request taxi"}`)}).OK)
+	for name, tc := range map[string]struct {
+		at   geo.Point
+		held bool
+	}{
+		"across the field": {geo.Point{LatitudeDeg: 45.32, LongitudeDeg: -75.65}, true},
+		"at Memphis":       {geo.Point{LatitudeDeg: 35.04, LongitudeDeg: -89.98}, false},
+	} {
+		free, err := occupancy.QuietFrom(t.Context(), 121900000, frequency.FieldSite(tc.at), now)
+		require.NoError(t, err)
+		assert.Equal(t, tc.held, free.After(now), name)
 	}
 }

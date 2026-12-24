@@ -109,8 +109,11 @@ func poisonNumber(key string, f float64) float64 {
 		return f + signed(h)*float64(25000*(1+h%40))
 	case strings.Contains(k, "squawk") || strings.Contains(k, "code"):
 		return float64(int(h%8)*1000 + int((h>>3)%8)*100 + int((h>>6)%8)*10 + int((h>>9)%8))
+	case k == "tracks":
+		// How many there are, not which way one is going.
+		return f
 	case strings.Contains(k, "heading") || strings.Contains(k, "track") || strings.Contains(k, "course") ||
-		strings.Contains(k, "bearing"):
+		strings.Contains(k, "bearing") || k == "hdg" || k == "trk" || k == "true_deg" || k == "truedeg":
 		return math.Mod(f+float64(40+h%280), 360)
 	case strings.Contains(k, "speed") || strings.HasSuffix(k, "_kts"):
 		return math.Max(0, math.Round(f*(0.6+float64(h%80)/100)))
@@ -127,7 +130,9 @@ func poisonString(key, s string) string {
 	switch {
 	case s == "":
 		return s
-	case k == "fix" || k == "ident" || k == "waypoint" || k == "fixes" || k == "via" ||
+	case k == "squawk":
+		return scrambleSquawk(s)
+	case k == "fix" || k == "next" || k == "toward" || k == "transition" || k == "ident" || k == "waypoint" || k == "fixes" || k == "via" ||
 		strings.Contains(k, "procedure") || k == "sid" || k == "star" || k == "airway" || k == "approach":
 		return scramble(s)
 	case k == "route" || k == "filed_route" || k == "cleared_route":
@@ -160,6 +165,18 @@ func scramble(s string) string {
 			out[i] = 'a' + (c-'a'+step)%26
 		case c >= '0' && c <= '9':
 			out[i] = '0' + (c-'0'+step)%10
+		}
+	}
+	return string(out)
+}
+
+// scrambleSquawk is another transponder code, which has no 8 or 9 in it.
+func scrambleSquawk(s string) string {
+	h := seed(s)
+	out := []byte(s)
+	for i, c := range out {
+		if c >= '0' && c <= '7' {
+			out[i] = '0' + (c-'0'+byte(1+(h>>(uint(i)*3))%7))%8
 		}
 	}
 	return string(out)

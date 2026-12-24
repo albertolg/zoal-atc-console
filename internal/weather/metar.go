@@ -57,6 +57,10 @@ func ParseReport(line string, issued, now time.Time) (contract.Observation, bool
 	if fields[0] == "METAR" || fields[0] == "SPECI" {
 		fields = fields[1:]
 	}
+	// A correction can say so before the station as well as after the time.
+	if len(fields) > 0 && fields[0] == "COR" {
+		fields = fields[1:]
+	}
 	if len(fields) < 2 || !isStation(fields[0]) {
 		return contract.Observation{}, false
 	}
@@ -72,15 +76,21 @@ func ParseReport(line string, issued, now time.Time) (contract.Observation, bool
 
 	for i := 0; i < len(rest); i++ {
 		token := rest[i]
-		// Remarks are a free-text region with its own conventions. Nothing
-		// past here is read.
-		if token == "RMK" || token == "RMKS" {
+		// Remarks are a free-text region with its own conventions, and a trend
+		// is a forecast written in the same groups as the observation: read
+		// on, and the wind expected in an hour becomes the wind now. Nothing
+		// past either is read.
+		if endsObservation(token) {
 			break
 		}
 		switch {
 		case token == "AUTO":
 			observation.Auto = true
-		case token == "COR" || token == "NIL":
+		case token == "NIL":
+			// The station saying it has no report. An observation with nothing
+			// in it would replace the last real one.
+			return contract.Observation{}, false
+		case token == "COR":
 		case token == "CAVOK":
 			observation.CAVOK, observation.VisibilityMeters = true, 10000
 		case parseWind(token, &observation.Wind):
@@ -98,6 +108,16 @@ func ParseReport(line string, issued, now time.Time) (contract.Observation, bool
 		}
 	}
 	return observation, observation.Station != ""
+}
+
+// endsObservation is whether a token begins what follows the observation: the
+// trend forecast or the remarks.
+func endsObservation(token string) bool {
+	switch token {
+	case "RMK", "RMKS", "TEMPO", "BECMG", "NOSIG":
+		return true
+	}
+	return false
 }
 
 func isStation(token string) bool {
@@ -119,7 +139,7 @@ func isStation(token string) bool {
 // day is used to decide whether the report belongs to the previous one. A
 // report timestamped the 31st arriving on the 1st is last month's.
 func parseObservedAt(token string, issued, now time.Time) (time.Time, bool) {
-	if len(token) != 7 || token[6] != 'Z' {
+	if len(token) != 7 || token[6] != 'Z' || !digits(token[:6]) {
 		return time.Time{}, false
 	}
 	day, hour, minute := atoi(token[0:2]), atoi(token[2:4]), atoi(token[4:6])
@@ -200,7 +220,9 @@ func isVariableRange(token string) bool {
 func parseVisibility(token string, all []string, index int, observation *contract.Observation) bool {
 	if before, ok := strings.CutSuffix(token, "SM"); ok {
 		body := before
-		body = strings.TrimPrefix(body, "M")
+		// "Less than" and "more than", where the station measures no further:
+		// M1/4SM, P6SM. The distance written is the one a controller reads out.
+		body = strings.TrimPrefix(strings.TrimPrefix(body, "M"), "P")
 		miles, ok := parseMiles(body)
 		if !ok {
 			return false

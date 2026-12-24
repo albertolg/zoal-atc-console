@@ -17,7 +17,9 @@ type Stream interface {
 	Ack(context.Context, string, string, ...string) error
 }
 
-// Delivery identifies one transport entry carrying an envelope.
+// Delivery identifies one transport entry carrying an envelope. An entry whose
+// envelope could not be read is delivered with an empty one, of no type a
+// worker takes, so it is set aside like any message its reader cannot use.
 type Delivery struct {
 	EntryID string
 	Event   Envelope

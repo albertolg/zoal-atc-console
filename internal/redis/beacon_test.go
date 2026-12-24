@@ -205,3 +205,70 @@ func TestAFlightsCodeIsFoundByTheFlight(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, held, "a released code is nobody's")
 }
+
+// A facility with every code it can reach in use has nothing to give, and
+// says so rather than sharing one or failing the clearance.
+func TestAFullPoolGivesNoCode(t *testing.T) {
+	client, _ := redisClients(t)
+	store := redisstore.NewBeaconStore(client)
+	pipe := client.Raw().Pipeline()
+	for value := range 4096 {
+		pipe.Set(t.Context(), client.Key("beacon")+fmt.Sprintf(":code:%04o", value), "somebody", time.Minute)
+	}
+	_, err := pipe.Exec(t.Context())
+	require.NoError(t, err)
+
+	code, ok, err := store.Assign(t.Context(), "flight-1", "1541")
+	require.NoError(t, err)
+	assert.False(t, ok)
+	assert.Empty(t, code)
+	_, held, err := store.Held(t.Context(), "flight-1")
+	require.NoError(t, err)
+	assert.False(t, held)
+
+	// One given back is found, past the end of the pool and round again.
+	require.NoError(t, store.Release(t.Context(), "somebody", "0021"))
+	code, ok, err = store.Assign(t.Context(), "flight-1", "7601")
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, "0021", code)
+}
+
+// A flight whose code went to another aircraft no longer has it, whatever its
+// own record says, and asking again gets it a different one.
+func TestACodeAnotherFlightTookIsNotHeldByTheFirst(t *testing.T) {
+	client, _ := redisClients(t)
+	store := redisstore.NewBeaconStore(client)
+	code, _, err := store.Assign(t.Context(), "flight-1", "1541")
+	require.NoError(t, err)
+	require.NoError(t, client.Raw().Del(t.Context(), client.Key("beacon")+":code:"+code).Err())
+	taken, _, err := store.Assign(t.Context(), "flight-2", code)
+	require.NoError(t, err)
+	require.Equal(t, code, taken)
+
+	_, held, err := store.Held(t.Context(), "flight-1")
+	require.NoError(t, err)
+	assert.False(t, held)
+	again, ok, err := store.Assign(t.Context(), "flight-1", code)
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.NotEqual(t, code, again)
+}
+
+func TestACodeRedisDidNotAnswerForIsNotAssigned(t *testing.T) {
+	client, _ := redisClients(t)
+	store := redisstore.NewBeaconStore(client)
+	_, ok, err := store.Assign(t.Context(), " ", "1541")
+	require.Error(t, err, "a code for nobody would be held by nobody")
+	assert.False(t, ok)
+
+	require.NoError(t, client.Close())
+	_, ok, err = store.Assign(t.Context(), "flight-1", "1541")
+	require.Error(t, err)
+	assert.False(t, ok)
+	require.Error(t, store.Release(t.Context(), "flight-1", "1541"))
+	_, _, err = store.HeldBy(t.Context(), "1541")
+	require.Error(t, err)
+	_, _, err = store.Held(t.Context(), "flight-1")
+	require.Error(t, err)
+}

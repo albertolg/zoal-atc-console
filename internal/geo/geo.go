@@ -116,7 +116,7 @@ func (p *Point) Ahead(trackDeg, groundspeedKts float64, elapsed time.Duration) P
 	heading := trackDeg * math.Pi / 180
 	return At(
 		p.LatitudeDeg+meters*math.Cos(heading)/metersPerDegreeLatitude,
-		p.LongitudeDeg+meters*math.Sin(heading)/(metersPerDegreeLatitude*math.Cos(p.LatitudeDeg*math.Pi/180)),
+		wrapped(p.LongitudeDeg+meters*math.Sin(heading)/(metersPerDegreeLatitude*math.Cos(p.LatitudeDeg*math.Pi/180))),
 	)
 }
 
@@ -144,6 +144,15 @@ func eastwardDegrees(from, to float64) float64 {
 		return difference + 360
 	}
 	return difference
+}
+
+// wrapped is a longitude carried past the date line, as the one it is on the
+// other side. One already in range is returned exactly as it was.
+func wrapped(longitudeDeg float64) float64 {
+	if longitudeDeg >= -180 && longitudeDeg <= 180 {
+		return longitudeDeg
+	}
+	return math.Mod(math.Mod(longitudeDeg+180, 360)+360, 360) - 180
 }
 
 func radians(deg float64) float64 { return deg * math.Pi / 180 }

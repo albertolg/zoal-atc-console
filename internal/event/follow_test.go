@@ -116,3 +116,15 @@ func TestAFailureAfterAPassStopsTheStepsBehindIt(t *testing.T) {
 	require.ErrorIs(t, err, broken)
 	assert.False(t, ran)
 }
+
+// A console told to stop while it is still joining its streams has stopped, not
+// failed.
+func TestStoppingWhileJoiningAStreamIsNotAFailure(t *testing.T) {
+	for name, follow := range followers() {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			assert.NoError(t, follow(ctx, &refusing{group: ctx.Err()}, unasked(t)))
+		})
+	}
+}

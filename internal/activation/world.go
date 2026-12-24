@@ -36,7 +36,7 @@ func (w *Worker) Reported(ctx context.Context, delivery event.Delivery) error {
 		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
 	}
 	bucket := report.ObservedAt.UnixMilli() / w.config.WorldInterval.Milliseconds()
-	if !w.fresh(report.FlightID, bucket) {
+	if w.told(report.FlightID, bucket) {
 		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
 	}
 	// A report taken over from a console that stopped can be hours old, and
@@ -68,19 +68,26 @@ func (w *Worker) Reported(ctx context.Context, delivery event.Delivery) error {
 			return err
 		}
 	}
+	// Only now. Marked before it was published, a report that failed on the
+	// way was taken for one already carried when it was delivered again.
+	w.tell(report.FlightID, bucket)
 	return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
 }
 
-// fresh reports whether this flight has already had a world change published
+// told reports whether this flight has already had a world change published
 // for this window by this console.
-func (w *Worker) fresh(flightID string, bucket int64) bool {
+func (w *Worker) told(flightID string, bucket int64) bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if last, seen := w.reported[flightID]; seen && last >= bucket {
-		return false
-	}
-	w.reported[flightID] = bucket
-	return true
+	last, seen := w.reported[flightID]
+	return seen && last >= bucket
+}
+
+// tell records that it has.
+func (w *Worker) tell(flightID string, bucket int64) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.reported[flightID] = max(w.reported[flightID], bucket)
 }
 
 // followSessions carries the pilot saying the journey is over to the roles that

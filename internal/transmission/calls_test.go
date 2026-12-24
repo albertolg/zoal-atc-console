@@ -133,3 +133,47 @@ func TestAPilotSpeaksWithItsOperatorsAccent(t *testing.T) {
 		assert.Contains(t, transmission.VoicesFor(call.accent), got[0].Voice, call.flight)
 	}
 }
+
+// The relay follows the calls as they are made. A setting that cannot be read
+// is a setting that is off, so no real pilot's voice goes out to others on the
+// strength of a failure, and a call with no words or no channel is nobody's.
+func TestTheRelayFollowsTheCallsAndKeepsPrivateWhatItIsNotSureOf(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	streams := redisstore.NewStreams(sharedRedis(t))
+	const ground = contract.FrequencyHz(121900000)
+	calls, err := transmission.NewCalls(&aFrequency{records: []flight.Record{
+		tunedIn(now, "ai:JZA450", ground), tunedIn(now, "real-a", ground), tunedIn(now, "real-b", ground),
+	}}, streams, transmission.CallsConfig{Consumer: "test", ReadBlock: 20 * time.Millisecond,
+		Now: func() time.Time { return now },
+		Settings: contract.SettingsFunc(func(context.Context, string, contract.Role) (bool, error) {
+			return true, errDown
+		})},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, err)
+	announced, err := calls.Announce(t.Context(), "ai:JZA450", "blank", ground, "  ")
+	require.NoError(t, err)
+	assert.Zero(t, announced)
+	announced, err = calls.Announce(t.Context(), "ai:JZA450", "nowhere", 0, "Ottawa Ground, request taxi")
+	require.NoError(t, err)
+	assert.Zero(t, announced)
+
+	for _, call := range []event.Delivery{
+		called(t, "real-a", turn.SourceAircraft, "Ottawa Ground, ready to taxi.", ground, now),
+		called(t, "ai:JZA450", turn.SourceMenu, "Ottawa Ground, request pushback.", ground, now),
+	} {
+		_, err := streams.Publish(t.Context(), turn.CompletedStream, call.Event)
+		require.NoError(t, err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- calls.Run(ctx) }()
+	defer func() { stop(); require.NoError(t, <-done) }()
+
+	var heard []wire.ATCReply
+	require.Eventually(t, func() bool {
+		heard = append(heard, heardBy(t, streams, "real-b")...)
+		return len(heard) > 0
+	}, 5*time.Second, 20*time.Millisecond)
+	require.Len(t, heard, 1)
+	assert.Equal(t, "Ottawa Ground, request pushback.", heard[0].Text, "the AI pilot's, and not the real one's before it")
+}

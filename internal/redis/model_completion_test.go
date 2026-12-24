@@ -46,3 +46,20 @@ func TestModelCompletionIsCanonicalAcrossConsoleInstances(t *testing.T) {
 	assert.Empty(t, loaded.Raw, "provider transport evidence belongs in the process log, not Redis")
 	assert.True(t, canonical.CompletedAt.Equal(loaded.CompletedAt))
 }
+
+// An answer that is not one is never made canonical: every other console would
+// read it back in place of asking the model.
+func TestAnEmptyCompletionIsNotShared(t *testing.T) {
+	store := redisstore.NewModelCompletionStore(isolatedClient(t), 0)
+	empty := judgedCompletion()
+	empty.Text = ""
+	_, err := store.SaveIfAbsent(t.Context(), "fingerprint", empty)
+	require.Error(t, err)
+	_, found, err := store.Load(t.Context(), "fingerprint")
+	require.NoError(t, err)
+	assert.False(t, found)
+
+	saved, err := store.SaveIfAbsent(t.Context(), "fingerprint", judgedCompletion())
+	require.NoError(t, err)
+	assert.Equal(t, "one", saved.Model, "and does not stand in the way of a real one")
+}

@@ -246,3 +246,55 @@ func TestATurnThatArrivedAnywayOutranksItsRefusal(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, released, "already released, and not released twice")
 }
+
+// A turn with no place in the order would be parked where nothing reaches it.
+func TestATurnWithNoPlaceInTheOrderIsRefused(t *testing.T) {
+	s := sequencer(t)
+	now := time.Now()
+	for _, turn := range []struct {
+		flight  string
+		ordinal uint64
+	}{{" ", 1}, {"flight-1", 0}} {
+		_, err := s.Offer(t.Context(), turn.flight, turn.ordinal, []byte("words"), now, now)
+		require.Error(t, err)
+		_, err = s.Assigned(t.Context(), turn.flight, turn.ordinal, now)
+		require.Error(t, err)
+		_, err = s.Abandon(t.Context(), turn.flight, turn.ordinal, now)
+		require.Error(t, err)
+	}
+	released, err := s.Sweep(t.Context(), now.Add(time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, released)
+}
+
+// Of a run handed out and partly published, only the rest goes again.
+func TestOnlyTheUnassignedPartOfARunIsReleasedAgain(t *testing.T) {
+	s := sequencer(t)
+	clock := time.Now()
+	patient := clock.Add(time.Hour)
+	for ordinal, words := range map[uint64]string{2: "second", 3: "third"} {
+		_, err := s.Offer(t.Context(), "flight-1", ordinal, []byte(words), patient, clock)
+		require.NoError(t, err)
+	}
+	released, err := s.Offer(t.Context(), "flight-1", 1, []byte("first"), patient, clock)
+	require.NoError(t, err)
+	require.Equal(t, []uint64{1, 2, 3}, ordinals(released))
+	_, err = s.Assigned(t.Context(), "flight-1", 1, clock)
+	require.NoError(t, err)
+
+	released, err = s.Sweep(t.Context(), clock.Add(31*time.Second))
+	require.NoError(t, err)
+	assert.Equal(t, []uint64{2, 3}, ordinals(released))
+}
+
+// The turn has to be read again, so a Redis that did not take it is an error.
+func TestATurnRedisDidNotTakeIsAnError(t *testing.T) {
+	client, _ := redisClients(t)
+	s := redisstore.NewSequencerStore(client)
+	require.NoError(t, client.Close())
+	now := time.Now()
+	_, err := s.Offer(t.Context(), "flight-1", 1, []byte("words"), now, now)
+	require.ErrorContains(t, err, "flight-1")
+	_, err = s.Sweep(t.Context(), now)
+	require.Error(t, err)
+}
