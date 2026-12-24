@@ -1,0 +1,63 @@
+# Pilot button variants. Placeholders carry the existing callsign and values.
+# Requests begin after the station name. Readbacks vary their opening clause.
+
+{1}, request taxi
+= {1}, ready to taxi
+= {1}, ready for taxi
+
+{1}, request taxi, runway {2}
+= {1}, request taxi to runway {2}
+= {1}, ready to taxi, runway {2}
+
+{1}, ready for departure, runway {2}
+= {1}, runway {2}, ready for departure
+
+{1}, ready for departure
+= {1}, ready to depart
+
+{1}, inbound for landing, runway {2}
+= {1}, inbound for a full stop, runway {2}
+
+{1}, inbound for landing
+= {1}, inbound for a full stop
+
+{1}, request IFR clearance to {2}
+= {1}, ready to copy IFR clearance to {2}
+= {1}, IFR clearance to {2}, please
+
+{1}, request {2}, {3}
+= {1}, {3}, requesting {2}
+
+{1}, request {2}
+= {1}, requesting {2}
+= {1}, {2}, please
+
+cleared to {1}
+= we're cleared to {1}
+
+climbing to {1}
+= climb and maintain {1}
+
+descending to {1}
+= descend and maintain {1}
+
+heading {1}
+= flying heading {1}
+
+holding position
+= we'll hold position
+
+holding short of {1}
+= will hold short of {1}
+
+taxi to {1}
+= taxiing to {1}
+
+runway {1}
+= for runway {1}
+
+turning left heading {1}
+= left turn heading {1}
+
+turning right heading {1}
+= right turn heading {1}

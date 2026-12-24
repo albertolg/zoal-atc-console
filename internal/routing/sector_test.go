@@ -1,0 +1,330 @@
+package routing_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
+	"github.com/x-z7a/zoal-atc-console/internal/routing"
+)
+
+// Toronto's real split, which is what a live flight ran into twice: three
+// Ground positions on three numbers, and nothing in the console able to say
+// which one works an aeroplane on the south apron.
+//
+//	1053 121900 Ground South
+//	1053 121650 Ground North
+//	1053 119100 Ground Center
+//	1056 128800 Departures
+//	1056 127575 Departures
+//
+// Departure is in the fixture on purpose. Toronto publishes both of its
+// departure sectors under the same word, so the names carry no split at all and
+// this has to say so rather than pick one.
+
+const (
+	yyzLat = 43.6772
+	yyzLon = -79.6306
+)
+
+type toronto struct{ published }
+
+func (*toronto) Airport(_ context.Context, icao string) (*navdata.Airport, bool, error) {
+	if strings.ToUpper(icao) != "CYYZ" {
+		return nil, false, nil
+	}
+	return &navdata.Airport{
+		ICAO: "CYYZ", Name: "Toronto Lester B Pearson Intl",
+		LatitudeDeg: yyzLat, LongitudeDeg: yyzLon, ElevationFt: 569,
+	}, true, nil
+}
+
+func (*toronto) Manifest() navdata.Manifest {
+	return navdata.Manifest{DatasetID: "test-dataset"}
+}
+
+func pearson() *toronto {
+	return &toronto{dataset(
+		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121900000, Name: "Ground South"},
+		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121650000, Name: "Ground North"},
+		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleGround, FrequencyHz: 119100000, Name: "Ground Center"},
+		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleDeparture, FrequencyHz: 128800000, Name: "Departures"},
+		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleDeparture, FrequencyHz: 127575000, Name: "Departures"},
+		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleTower, FrequencyHz: 118350000, Name: "Tower South"},
+	)}
+}
+
+// answering is a model that replies with one frequency, and records what it was
+// asked so the question itself can be tested.
+type answering struct {
+	reply      string
+	confidence float64
+	prompts    []string
+	ids        []string
+	calls      int
+	bare       bool
+	fenced     bool
+	fail       error
+}
+
+func (a *answering) Invoke(_ context.Context, request contract.ModelRequest) (contract.ModelResponse, error) {
+	a.calls++
+	a.prompts = append(a.prompts, request.Prompt)
+	a.ids = append(a.ids, request.ID)
+	if a.fail != nil {
+		return contract.ModelResponse{}, a.fail
+	}
+	body, err := json.Marshal(map[string]any{
+		"frequency_hz": a.reply, "confidence": a.confidence,
+	})
+	if a.fenced {
+		return contract.ModelResponse{
+			RequestID: request.ID, Task: request.Task,
+			Text:     fmt.Sprintf("```json\n{\"frequency_hz\": %s, \"confidence\": %v}\n```", a.reply, a.confidence),
+			Provider: "test", Model: "sector", CompletedAt: time.Now(),
+		}, nil
+	}
+	if a.bare {
+		// How the configured model actually answers: a JSON number, not the
+		// string the schema line asks for.
+		body = []byte(fmt.Sprintf(`{"frequency_hz": %s, "confidence": %v}`, a.reply, a.confidence))
+		err = nil
+	}
+	if err != nil {
+		return contract.ModelResponse{}, err
+	}
+	return contract.ModelResponse{
+		RequestID: request.ID, Task: request.Task, Text: string(body),
+		Provider: "test", Model: "sector", CompletedAt: time.Now(),
+	}, nil
+}
+
+func sectored(t *testing.T, model contract.LanguageModel) *routing.Directory {
+	t.Helper()
+	d, err := routing.NewDirectory(pearson(), routing.DirectoryConfig{SectorModel: model})
+	require.NoError(t, err)
+	return d
+}
+
+// A point that many metres on the given bearing from the field, which is how
+// these place an aircraft on one end of Toronto or the other.
+func offField(bearingDeg, meters float64, onGround bool) contract.AircraftState {
+	const metersPerDegreeLat = 111320.0
+	north := meters * cosDeg(bearingDeg) / metersPerDegreeLat
+	east := meters * sinDeg(bearingDeg) / (metersPerDegreeLat * cosDeg(yyzLat))
+	return contract.AircraftState{
+		LatitudeDeg: yyzLat + north, LongitudeDeg: yyzLon + east, OnGround: onGround,
+	}
+}
+
+func TestTheSouthApronIsGroundSouth(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 0.92}
+	station, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, contract.FrequencyHz(121900000), station.FrequencyHz)
+	assert.Equal(t, "Ground South", station.Name)
+}
+
+// What the model is actually asked. The published names go in verbatim, and
+// where the aeroplane is arrives as words rather than as coordinates.
+func TestTheQuestionCarriesThePublishedNamesAndAPlace(t *testing.T) {
+	model := &answering{reply: "121650000", confidence: 0.9}
+	_, _, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	require.NoError(t, err)
+	require.Len(t, model.prompts, 1)
+
+	prompt := model.prompts[0]
+	assert.Contains(t, prompt, `"Ground South"`)
+	assert.Contains(t, prompt, `"Ground North"`)
+	assert.Contains(t, prompt, `"Ground Center"`)
+	assert.Contains(t, prompt, "121900000")
+	assert.Contains(t, prompt, "on the ground")
+	assert.Contains(t, prompt, "north of the airport reference point")
+	assert.NotContains(t, prompt, fmt.Sprintf("%f", yyzLat),
+		"the geometry is done before the question, not inside it")
+}
+
+// Two aircraft in the same part of the same field ask one question. The id the
+// model layer fingerprints is built from the question rather than from the
+// aeroplane, which is what keeps a provider off the path of every handoff.
+func TestTheSameCornerOfTheFieldAsksTheSameQuestion(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 0.92}
+	d := sectored(t, model)
+	_, _, err := d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(182, 1400, true))
+	require.NoError(t, err)
+	_, _, err = d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(178, 1600, true))
+	require.NoError(t, err)
+
+	require.Len(t, model.ids, 2)
+	assert.Equal(t, model.ids[0], model.ids[1],
+		"one cached answer serves both, because the id is the question")
+	assert.Contains(t, model.ids[0], "test-dataset", "and a rebuilt dataset asks again")
+	assert.Contains(t, model.ids[0], "CYYZ")
+	assert.Contains(t, model.ids[0], "ground")
+}
+
+// The other end of the field is a different question.
+func TestTheOtherEndOfTheFieldAsksADifferentQuestion(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 0.92}
+	d := sectored(t, model)
+	_, _, err := d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err)
+	_, _, err = d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	require.NoError(t, err)
+
+	require.Len(t, model.ids, 2)
+	assert.NotEqual(t, model.ids[0], model.ids[1])
+}
+
+// Toronto publishes both departure sectors as "Departures". The names carry no
+// split, the model says so, and this answers nothing rather than sending every
+// aircraft to whichever was written first.
+func TestNamesThatCarryNoSplitAnswerNothing(t *testing.T) {
+	model := &answering{reply: "128800000", confidence: 0.1}
+	_, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleDeparture, offField(90, 2000, false))
+	require.NoError(t, err)
+	assert.False(t, found, "the caller falls back to the channel it would have named")
+}
+
+// A frequency that is not one of the published candidates is not an answer,
+// however confidently it was said.
+func TestAFrequencyThatIsNotPublishedIsNotAnAnswer(t *testing.T) {
+	model := &answering{reply: "124025000", confidence: 0.99}
+	_, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
+// A provider that is down is not an error a controller has to handle. It is one
+// fewer fact, and the caller already knows what to do without it.
+func TestAProviderThatFailsCostsNothing(t *testing.T) {
+	model := &answering{fail: fmt.Errorf("ollama unreachable")}
+	_, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err, "a controller never sees this as a failure")
+	assert.False(t, found)
+}
+
+// One position for the role is not a question, so nothing is asked.
+func TestOnePositionIsNeverAskedAbout(t *testing.T) {
+	model := &answering{reply: "118350000", confidence: 0.99}
+	_, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleTower, offField(180, 1500, true))
+	require.NoError(t, err)
+	assert.False(t, found)
+	assert.Zero(t, model.calls, "no provider call at an ordinary field")
+}
+
+// Neither is a console with no model configured.
+func TestNoModelAsksNobody(t *testing.T) {
+	d, err := routing.NewDirectory(pearson(), routing.DirectoryConfig{})
+	require.NoError(t, err)
+	_, found, err := d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
+// An aircraft twenty miles out is not on anybody's apron, and the field's own
+// split says nothing about it.
+func TestAnAircraftWellAwayFromTheFieldIsNotPlaced(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 0.92}
+	_, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(180, 40000, false))
+	require.NoError(t, err)
+	assert.False(t, found)
+	assert.Zero(t, model.calls)
+}
+
+// The positions this console must never treat as a location.
+func TestABrokenPositionIsNotPlaced(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 0.92}
+	for _, broken := range []contract.AircraftState{
+		{LatitudeDeg: 0, LongitudeDeg: 0, OnGround: true},
+		{},
+	} {
+		_, found, err := sectored(t, model).Working(
+			context.Background(), "CYYZ", contract.RoleGround, broken)
+		require.NoError(t, err)
+		assert.False(t, found)
+	}
+	assert.Zero(t, model.calls)
+}
+
+// A field the dataset has no position for is not a field to invent one at.
+func TestAnUnknownFieldAnswersNothing(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 0.92}
+	_, found, err := sectored(t, model).Working(
+		context.Background(), "CYOW", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err)
+	assert.False(t, found)
+	assert.Zero(t, model.calls)
+}
+
+func cosDeg(degrees float64) float64 { return math.Cos(degrees * math.Pi / 180) }
+func sinDeg(degrees float64) float64 { return math.Sin(degrees * math.Pi / 180) }
+
+// The model answers with a bare number rather than the quoted string the schema
+// line asks for. Refusing that made a prompt the model was getting completely
+// right look like one that never worked.
+func TestAFrequencyAnsweredAsANumberIsTheSameAnswer(t *testing.T) {
+	model := &answering{reply: "121900000", confidence: 1.0, bare: true}
+	station, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, contract.FrequencyHz(121900000), station.FrequencyHz)
+}
+
+// And a reply fenced in markdown is still a reply, because the object is found
+// by its braces rather than by the shape of the message around it.
+func TestAFencedReplyIsStillRead(t *testing.T) {
+	model := &answering{reply: "121650000", confidence: 0.95, fenced: true}
+	station, found, err := sectored(t, model).Working(
+		context.Background(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, contract.FrequencyHz(121650000), station.FrequencyHz)
+}
+
+// On 6 December the provider timed out for half an hour and every aircraft at
+// Atlanta asked it the same question again. A failure keeps its fallback for a
+// while; another question is still asked.
+func TestAQuestionTheProviderFailedIsNotAskedAgainAtOnce(t *testing.T) {
+	model := &answering{fail: fmt.Errorf("deadline exceeded")}
+	directory := sectored(t, model)
+	for range 3 {
+		_, found, err := directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+		require.NoError(t, err)
+		assert.False(t, found)
+	}
+	assert.Equal(t, 1, model.calls)
+
+	_, _, err := directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	require.NoError(t, err)
+	assert.Equal(t, 2, model.calls, "the other end of the field is another question")
+}
+
+// A caller that gave up says nothing about the provider.
+func TestAQuestionItsCallerAbandonedIsAskedAgain(t *testing.T) {
+	model := &answering{fail: context.Canceled}
+	directory := sectored(t, model)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, _, _ = directory.Working(ctx, "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	_, _, _ = directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	assert.Equal(t, 2, model.calls)
+}

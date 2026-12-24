@@ -1,0 +1,169 @@
+package runwayinuse
+
+import (
+	"context"
+	"hash/fnv"
+	"math"
+	"strings"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
+)
+
+// pickUse is the use of the named flow an aircraft is given for what it is
+// doing (#1066). The candidates are the flow's uses for the operation, on
+// runways the field has; of those, the ones its class may use, and of those
+// the ones its procedure serves, and of those the one it planned, each
+// narrowing only where something is left.
+// A departure takes the nearest threshold to where it is, because that is the
+// taxi; an arrival is spread across them by its flight ID, which keeps it on
+// one runway however it moves. Ties and an aircraft with neither go by the
+// flow's own order. Nothing for a query about the field, or a flow with no use
+// for the operation.
+func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQuery, class string) (navdata.FlowRule, bool) {
+	if query.Operation == contract.RunwayForField || flowName == "" {
+		return navdata.FlowRule{}, false
+	}
+	thresholds := map[string]geo.Point{}
+	for _, runway := range airport.Surface.Runways {
+		for _, end := range runway.Ends {
+			thresholds[contract.NormalizeRunway(end.Ident)] = geo.At(end.LatitudeDeg, end.LongitudeDeg)
+		}
+	}
+	var candidates []navdata.FlowRule
+	for _, flow := range airport.Flows {
+		if flow.Name != flowName {
+			continue
+		}
+		for _, rule := range flow.Runways {
+			if _, exists := thresholds[contract.NormalizeRunway(rule.Runway)]; exists && usedFor(rule, string(query.Operation)) {
+				candidates = append(candidates, rule)
+			}
+		}
+	}
+	narrow := func(keep func(navdata.FlowRule) bool) {
+		var kept []navdata.FlowRule
+		for _, rule := range candidates {
+			if keep(rule) {
+				kept = append(kept, rule)
+			}
+		}
+		if len(kept) > 0 {
+			candidates = kept
+		}
+	}
+	if class != "" {
+		narrow(func(rule navdata.FlowRule) bool {
+			if len(rule.Classes) == 0 {
+				return true
+			}
+			for _, allowed := range rule.Classes {
+				if strings.EqualFold(strings.TrimSpace(allowed), class) {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	if name := strings.TrimSpace(query.Procedure); name != "" {
+		for _, procedure := range airport.Procedures {
+			if !strings.EqualFold(procedure.Ident, name) {
+				continue
+			}
+			narrow(func(rule navdata.FlowRule) bool { return procedure.Serves(rule.Runway) })
+			break
+		}
+	}
+	if planned := contract.NormalizeRunway(airport.Surface.CurrentRunway(query.Runway)); planned != "" {
+		narrow(func(rule navdata.FlowRule) bool { return contract.NormalizeRunway(rule.Runway) == planned })
+	}
+	switch {
+	case len(candidates) == 0:
+		return navdata.FlowRule{}, false
+	case query.Operation == contract.RunwayDeparture && query.Position != nil:
+		best, bestMeters := candidates[0], math.Inf(1)
+		for _, rule := range candidates {
+			if meters := query.Position.SurfaceMeters(thresholds[contract.NormalizeRunway(rule.Runway)]); meters < bestMeters {
+				best, bestMeters = rule, meters
+			}
+		}
+		return best, true
+	case query.Operation == contract.RunwayArrival && query.FlightID != "":
+		h := fnv.New32a()
+		_, _ = h.Write([]byte(query.FlightID))
+		return candidates[h.Sum32()%uint32(len(candidates))], true
+	}
+	return candidates[0], true
+}
+
+// usedFor is whether a flow's runway use is for the operation.
+func usedFor(rule navdata.FlowRule, operation string) bool {
+	for _, op := range rule.Operations {
+		if strings.EqualFold(strings.TrimSpace(op), operation) {
+			return true
+		}
+	}
+	return false
+}
+
+// AircraftClasses says what an aircraft type is to a flow's runway uses,
+// in apt.dat's words: heavy for a heavy or super wake category, then jets,
+// turboprops, props or helos by its engine. Empty where neither is known.
+func AircraftClasses(wake contract.WakeCategories, sizes contract.AircraftSizes) func(context.Context, string) string {
+	return func(ctx context.Context, designator string) string {
+		if wake != nil {
+			if category, found := wake.WakeCategory(ctx, designator); found &&
+				(category == contract.WakeHeavy || category == contract.WakeSuper) {
+				return "heavy"
+			}
+		}
+		if sizes == nil {
+			return ""
+		}
+		size, found := sizes.AircraftSize(ctx, designator)
+		if !found {
+			return ""
+		}
+		switch size.Engine {
+		case "jet":
+			return "jets"
+		case "turboprop":
+			return "turboprops"
+		case "piston":
+			return "props"
+		case "helicopter", "turboshaft":
+			return "helos"
+		}
+		return ""
+	}
+}
+
+// departureFrequency is the frequency the chosen flow publishes for its
+// departures: the first runway use in it that departs and names one, then any
+// use of the chosen runway that names one. Montreal's 06 flow lands 06L and
+// departs 06R on 124.65, and the departure frequency is the 06R one whichever
+// end the console chose.
+func departureFrequency(flows []navdata.Flow, name, runway string) contract.FrequencyHz {
+	for _, flow := range flows {
+		if flow.Name != name || name == "" {
+			continue
+		}
+		for _, rule := range flow.Runways {
+			if rule.FrequencyHz == 0 {
+				continue
+			}
+			for _, operation := range rule.Operations {
+				if strings.EqualFold(strings.TrimSpace(operation), "departures") {
+					return rule.FrequencyHz
+				}
+			}
+		}
+		for _, rule := range flow.Runways {
+			if rule.FrequencyHz != 0 && contract.NormalizeRunway(rule.Runway) == contract.NormalizeRunway(runway) {
+				return rule.FrequencyHz
+			}
+		}
+	}
+	return 0
+}

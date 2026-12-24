@@ -1,0 +1,270 @@
+# Published facts and the world picture
+
+A controller decides from facts it does not own: where the airport's taxiways
+are, who owns the sky at a point, what traffic is nearby, what the wind is.
+These packages produce those facts. Controllers read them through read-only
+ports in `atc/contract` and never import these packages.
+
+| Fact | Produced by | Reaches a controller as |
+| --- | --- | --- |
+| Airports, taxi diagrams, procedures, fixes, airspace | `navdata` | `contract.Surfaces`, `Airports`, `Fixes`, `Declination` via `navdata.Controller…`; `Stations`, `Airspace`, `Jurisdictions`, `TerminalAreas`, `Sectors` via `routing.Directory` |
+| Nearby traffic | `surveillance` | `Input.World` (a `contract.WorldView`), assembled by `surveillance.Around` |
+| Weather | `weather` | `contract.Weather` |
+| Runway in use | `runwayinuse` over navdata flows and the weather | `contract.Configuration` |
+| ATIS | `atis` | `contract.ATIS` |
+| Filed plan | `flightplan` | `contract.FlightPlans` |
+| Wake category, wingspan | `aircraft` | `contract.WakeCategories`, `AircraftSizes` |
+| Operator radio name | `airline` | `contract.Telephony` |
+
+## `internal/navdata`
+
+Turns an X-Plane installation folder into an immutable, versioned dataset
+stored in Redis. Which file it believes for what, and why, is in
+[Where published facts come from](navdata.md).
+
+### Build pipeline
+
+1. **Survey** ([`source.go`](../../internal/navdata/source.go)). `Locate` and
+   `Survey` find every readable source file under the installation. Each
+   `Source` has a `Kind` (airports, navaids, fixes, airways, holds, MSA, MORA,
+   procedures, airspace, ATC, and others) and an `Origin`. Precedence is
+   custom scenery before global, and an installed navigation cycle before the
+   shipped data.
+2. **Fingerprint** ([`manifest.go`](../../internal/navdata/manifest.go),
+   [`cycle.go`](../../internal/navdata/cycle.go)). Every source is hashed.
+   `DatasetID` is a SHA-256 over the schema version, parser version, cycle and
+   source hashes, computed before anything is parsed. Same inputs, same ID.
+3. **Build once** ([`build.go`](../../internal/navdata/build.go)).
+   `Builder.Ensure` returns immediately if that ID already exists. Otherwise
+   it takes a build lease, parses, writes chunks, writes the manifest and
+   switches the active pointer. The previous dataset stays for rollback.
+4. **Store** ([`chunk.go`](../../internal/navdata/chunk.go),
+   [`store.go`](../../internal/navdata/store.go)). Data is stored as
+   compressed chunks, one per airport plus shared ones, each with a checksum
+   in the manifest. `DecodeChunk` refuses bytes that do not match.
+
+### Parsers
+
+| File | Reads | Produces |
+| --- | --- | --- |
+| [`apt.go`](../../internal/navdata/apt.go) | `apt.dat` | `Airport`: runways, taxi network, stands, frequencies, authored `Flow`s |
+| [`frequency.go`](../../internal/navdata/frequency.go) | frequency rows | `Frequency` with a `Service`. The controller role comes from the published name, not the row code |
+| [`surface.go`](../../internal/navdata/surface.go) | the taxi network | the `contract.Surface` a Ground controller routes over, with derived holding positions |
+| [`atc.go`](../../internal/navdata/atc.go) | `atc.dat` | `Facility` and `Volume`, from the installed cycle or else the copy X-Plane ships: tower, terminal and centre controllers with their airspace polygons |
+| [`channel.go`](../../internal/navdata/channel.go) | facilities plus airports | `ClaimChannels` removes from a centre's list the channels a field publishes as another position's |
+| [`openair.go`](../../internal/navdata/openair.go) | `airspace.txt` | `ControlledAirspace` |
+| [`terminal_area.go`](../../internal/navdata/terminal_area.go) | that airspace plus airports | `TerminalFacilities` gives a field's approach and departure positions the published volumes over it |
+| [`oceanic.go`](../../internal/navdata/oceanic.go) | a built-in table | oceanic positions and HF channels, which no file publishes |
+| [`nav.go`](../../internal/navdata/nav.go) | `earth_*.dat` | `Fix`, `Navaid`, `Airway`, `Hold`, `MinimumSafeAltitude`, `MORACell`, `AirportMeta` |
+| [`internal/cifp/cifp.go`](../../internal/navdata/internal/cifp/cifp.go) | CIFP files | `contract.Procedure` with legs: fix, path terminator, course, altitude |
+| `navigraph*.go` | the Little Navmap Navigraph SQLite export, when present | extra frequencies, FIR outlines, magnetic declination grid, localizers, procedures. It only adds to what `apt.dat` publishes |
+
+### Read side
+
+[`dataset.go`](../../internal/navdata/dataset.go), with the positions a field or
+a facility publishes in [`station.go`](../../internal/navdata/station.go).
+`Open` loads the active
+manifest; chunks load lazily and are cached per process. The methods other
+packages use most:
+
+- `Airport`, `Surface`, `Airports`, `Index` — airport data.
+- `PublishedStations`, `EnrouteStations` — positions and their frequencies.
+- `ControllingFacility`, `CoveringFacilities`, `TerminalCovers` — who owns the
+  sky at a point. Airspace nests, so the smallest containing volume wins;
+  `CoveringFacilities` lists all of them because published volumes overlap.
+- `Fix`, `SafeAltitudes`, `Variation` — navigation lookups.
+
+`make test-xplane` checks what is read from a real installation.
+
+## `internal/surveillance`
+
+Builds one canonical traffic picture from each aircraft's report of itself.
+
+| File | Contents |
+| --- | --- |
+| [`worker.go`](../../internal/surveillance/worker.go) | `Worker` reads `plugin-telemetry`, files each aircraft's report into every nearby cell, rebuilds those cells' pictures and publishes a change notice. |
+| [`tracks.go`](../../internal/surveillance/tracks.go) | `Participant`, one aircraft's report of itself, and `Tracks`, the picture's tracks made from them. |
+| [`area.go`](../../internal/surveillance/area.go) | `Cell` and the two-degree partition. |
+| [`picture.go`](../../internal/surveillance/picture.go) | `Picture`, `PictureStore` and `Health()`. |
+| [`around.go`](../../internal/surveillance/around.go) | `Around` builds the `contract.WorldView` a controller receives: the aircraft's own state, the tracks in its cell with its own track removed, and the surveillance health. Routing and activation both call it, so a transcript input and a timer input see the same picture. |
+
+How it works:
+
+- **Every aircraft reports itself.** A real pilot's telemetry or an AI
+  aircraft's trajectory is one `Participant`, and its track's identity is its
+  flight. Nothing a simulator's TCAS saw is read.
+- **Partition by area.** A report is filed into the two-degree cell the
+  reporter is in and every cell within 40 NM, so the picture of any cell holds
+  every reporter within reach of it.
+- **Derived, not accumulated.** `surveillance.Reports` stores what each
+  aircraft last said. The picture is rebuilt from it, at most once a second per
+  area.
+- **Staleness.** A participant silent for 15 s is marked stale; a stale track
+  is dropped after two minutes.
+- **Fencing.** Redis fences reporter timestamps and picture revisions so late
+  work from another console cannot overwrite newer data.
+
+### Every aircraft is a participant
+
+There are no non-participants (decided 26 November;
+`docs/architecture/traffic.md`). Every aircraft near a pilot is another pilot
+or one the console flies, and the picture is each aircraft's report of itself:
+a real pilot's telemetry, an AI aircraft's trajectory at the present. Nothing a
+simulator's TCAS saw is read from any client, so a multiplayer layer's
+injected traffic, which flooded frequencies with alerts, is not on it. The
+picture is what each aircraft does and never what it was told, so a
+controller watching an AI aircraft's track can still catch it disobeying.
+
+Ownship telemetry carries participant callsign, ICAO aircraft type, Mode S and
+pressure altitude when the simulator supplies them. A flight level is compared
+with the pressure altitude, which is what Mode C reports; the geometric
+altitude is a different number by the day's pressure and temperature, and at
+FL380 on a cold day it put a level aircraft 308 feet low. A track's identity
+is its flight. Reject non-finite, out-of-range and null-island
+positions at ingestion even though the current plugin also filters them; the
+console cannot assume every connected client is current or correct.
+
+Two things the surveillance worker must keep doing. An aircraft that stops
+reporting goes stale before it is dropped, because gone and silent are
+different. And Redis fences reporter timestamps and picture revisions so late
+work from one HA instance cannot replace a newer position or facility
+projection.
+
+The picture is partitioned by area, not by the simulator's nearest airport: a
+report is filed into the two-degree cell the reporter is in and into every
+other cell within 40 NM of it, so the picture of the cell an aircraft is in
+holds every reporter within reach of it. A controller sees the sky around its
+aircraft, not the traffic that happens to share a nearest field.
+
+## `internal/weather`
+
+Observations come from X-Plane's weather service, and from the simulator's own
+weather that each plugin sends.
+
+- [`service_reader.go`](../../internal/weather/service_reader.go) —
+  `ServiceReader` fetches the service's newest METAR file, as described below.
+- [`metar.go`](../../internal/weather/metar.go) — `ParseBundle` reads the
+  whole real-weather file; `ParseReport` reads one METAR into a
+  `contract.Observation`. Anything it cannot parse is left unset rather than
+  guessed.
+- [`worker.go`](../../internal/weather/worker.go) — `Worker` reads
+  `plugin-weather` and records the newest observation per station. The store
+  fences on observation time, so repeats from many aircraft are harmless.
+
+Weather comes from X-Plane's weather service (`weather.ServiceReader`, #1226):
+every fifteen minutes a live console asks the manifest the simulator itself
+reads for the newest METAR file, downloads it when its checksum changes, and
+records every station, so a field nobody is flying near still has its weather.
+The client's own copy, sent every ten minutes, and the conditions at the
+aircraft every telemetry tick are still read, and observations are fenced on
+observation time, so whichever report is newer stands. A replay does not fetch.
+`-weather-service=false` leaves only the clients' files. What a station did not
+report is left unset rather than guessed.
+
+## `internal/runwayinuse`
+
+Which runway a field is using, as one answer every role reads.
+
+- [`select.go`](../../internal/runwayinuse/select.go) — `Select` chooses a
+  runway from one observation: the airport's authored flows first, then wind
+  against the runways when no flow applies.
+- [`settle.go`](../../internal/runwayinuse/settle.go) — `Settle` weighs that
+  choice against the field's recorded decision, so a field turns only when the
+  wind has convincingly moved.
+- [`runwayinuse.go`](../../internal/runwayinuse/runwayinuse.go) — `Fields`
+  implements `contract.Configuration`, recording the decision in Redis so every
+  console reads the same one.
+- [`pick.go`](../../internal/runwayinuse/pick.go) — which runway of that
+  configuration an aircraft is given, and its departure frequency.
+- [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
+  wind runway of a field whose files would choose another.
+- [`change.go`](../../internal/runwayinuse/change.go) — a field turning round,
+  published on `field-runway-changed`.
+
+### Why one recorded answer
+
+The runway in use is a facility fact, not a controller's opinion:
+`contract.Configuration` answers it from the airport's own authored flows and
+its own reported weather, and Ground and Tower read the same answer. It also
+carries the departure frequency the flow publishes for departures — apt.dat
+writes one on every runway use, Montreal 124.65 off 06 and 120.425 off 24 —
+which is the one a clearance names; Tower hands a departure to the frequency on
+its strip, so the two never disagree. The answer is per aircraft
+(`contract.RunwayQuery`, #1066): a flow publishes several runways for an
+operation — Toronto's north-east flow departs 05 and 06L and lands 05 and 06R —
+and of the uses for what the aircraft is doing, those its class may make and its
+procedure serves, the one its filed plan names where the flow uses it
+(SimBrief's planned runway, a timetable flight's recorded one), and otherwise
+the nearest for a departure and for an arrival one spread by its flight ID, so
+it stays put as it moves. Every role asks with the filed plan
+(`contract.FiledQuery`), so they agree. Which configuration the field works is
+decided once and recorded (`internal/runwayinuse`, `redis.RunwayDecisionStore`,
+#1230): the first console to ask after a new observation weighs it
+(`runwayinuse.Settle`), and the field turns only when two observations in a row
+favour the other configuration, or at once with more than five knots behind the
+runway in use (FAA JO 7110.65 3-5-1). Each report on its own turned a field on
+the boundary between flows round and back inside an hour. Which runway of that
+configuration an aircraft gets is still computed for the aircraft, so every role
+and console asking about one aircraft agrees; a role keeps a runway it has
+already given in its own state. A turn is published on `field-runway-changed`,
+and activation puts it in front of every role whose last facility for an
+aircraft is that field, as a world change of kind `runway_changed` carrying the
+world, so each rechecks what it gave at once rather than at the next report; the
+ATIS letter follows the runway. On each channel one aircraft tuned there is
+marked (`WorldEvent.Announce`), and Ground, Tower or Approach says "attention
+all aircraft, runway change, runway … now in use" to it, which everybody on the
+frequency hears (#1237). That announcement is the one transmission allowed to
+name no aircraft: `CategoryBroadcast`, which the runtime refuses if it wants a
+readback or instructs anything. A field that publishes neither gets the
+question, because there is nothing to send anybody to.
+
+A field's runway uses name a departure frequency each, and the runway in use
+carries the departure frequency of its flow: Montreal departs 06 on 124.65 and
+24 on 120.425. Delivery clears with it and Tower hands a departure to the
+frequency on its strip, so the pilot hears one departure frequency, the one the
+field publishes for the runway.
+
+## `internal/atis`
+
+- [`atis.go`](../../internal/atis/atis.go) — `Service.Current(airport)`
+  assembles the broadcast from the field's observation and runway
+  configuration. The package maintains the information letter: `Material` is a
+  fingerprint of the categorised conditions, and the letter advances only when
+  that fingerprint changes, not on every new METAR. Letters are stored in
+  Redis so every console says the same one.
+
+A field that publishes no ATIS frequency has no broadcast, and `Current`
+reports that as "not found" rather than as an error.
+
+## `internal/flightplan`
+
+- [`flightplan.go`](../../internal/flightplan/flightplan.go) — `Plan`
+  (callsign, origin, destination, cruise altitude, aircraft type, route
+  string, navlog fixes), `Store` and `Fetcher`.
+- [`simbrief.go`](../../internal/flightplan/simbrief.go) — `SimBrief.Fetch`
+  retrieves the pilot's latest OFP using the SimBrief ID from the plugin's
+  hello. `-flight-plans=false` turns it off.
+
+The `panel` worker fetches and stores a plan when the pilot's panel asks.
+Controllers read it through `contract.FlightPlans`, adapted in
+`cmd/console/controllers.go`.
+
+`internal/flightplan` fetches the pilot's SimBrief OFP — one of two outbound
+calls this console makes, beside the weather service, off with
+`-flight-plans=false`. `contract.FlightPlans` carries the destination, cruise,
+type and route string to a controller, and the planner's navlog points in order
+so a vector ends toward the next point the aircraft has not passed rather than
+one behind it. Delivery stops asking a pilot who already filed where they are
+going and how high.
+
+## `internal/aircraft` and `internal/airline`
+
+Embedded published tables, regenerated by scripts rather than edited by hand.
+
+- `aircraft.Doc8643()` — wake turbulence category per ICAO type designator
+  (ICAO Doc 8643). Regenerate with `scripts/fetch-doc8643.sh`.
+- `aircraft.FAACharacteristics()` — wingspan per type, from the FAA Aircraft
+  Characteristics Database. Regenerate with `scripts/fetch-faa-acd.sh`.
+- `airline.Designators()` — radio telephony name per three-letter operator
+  designator, from FAA JO 7340.2. Regenerate with `scripts/fetch-7340-2.sh`.
+  This is why DAL141 is spoken as "Delta one forty-one".

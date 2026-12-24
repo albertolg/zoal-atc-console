@@ -1,0 +1,25 @@
+# Runway preferences the simulator's data does not carry.
+#
+# A field's own authored flows (apt.dat 1100 rows) always come first. Where a
+# field authors none and the wind is below five knots, the console uses its
+# calm wind runway (FAA JO 7110.65 3-5-1), which it otherwise derives from the
+# published approaches: the end of the longest runway with a precision
+# approach, then the most approaches, then by name. That derivation is wrong
+# where a field prefers a runway for reasons the files do not record, such as
+# noise, terrain or the side its terminal is on. Each entry here corrects one
+# such field.
+#
+# This is the one place aviation data is typed by hand (CLAUDE.md). Say where
+# each entry comes from, and prefer a published source to a decision.
+#
+# airports:
+#   ICAO:
+#     calm_wind: runway end used when the wind is below five knots
+#     source: where that is published
+
+airports:
+  KSAN:
+    calm_wind: "27"
+    # The only ILS is to 09, which the derivation would choose; the field
+    # operates west flow on 27 except in easterly wind.
+    source: "operator decision 28 November 2026 (#1172); published source to be confirmed"

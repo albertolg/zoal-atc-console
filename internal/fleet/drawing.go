@@ -1,0 +1,105 @@
+package fleet
+
+import (
+	"context"
+	"time"
+
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
+	"github.com/x-z7a/zoal-atc-console/internal/traffic"
+	"github.com/x-z7a/zoal-atc-console/internal/wire"
+)
+
+// How often each AI aircraft's newest sample is written for drawing, by what
+// it is doing (docs/architecture/traffic.md, "How often: measured"). Once a
+// second, which the cockpit's smoother draws within a fifth of a metre and,
+// with the nosewheel's turn eased in (#1141), within 1.4 degrees of heading in
+// a taxi corner; twice a second pushed back, which a tug still turns at
+// once; every five seconds standing still, well inside the fifteen a cockpit
+// waits before it drops a target. Each sample is the Lead ahead of the clock,
+// so a cockpit always holds the next one.
+const (
+	drawEvery       = 500 * time.Millisecond
+	drawEveryMoving = time.Second
+	drawEveryStill  = 5 * time.Second
+)
+
+// drawInterval is how often a flight is written for drawing.
+func drawInterval(f *motion.Flight) time.Duration {
+	s := f.State
+	switch {
+	case f.Phase == motion.PhasePushback:
+		return drawEvery
+	case s.OnGround && s.GroundspeedKts == 0 && f.Phase != motion.PhaseTakeoff:
+		return drawEveryStill
+	default:
+		return drawEveryMoving
+	}
+}
+
+// identify is how a flown flight is drawn.
+func (f *sky) identify(flightID, callsign, icaoType string, modeS uint32) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if flown, found := f.flights[flightID]; found {
+		flown.who = traffic.Participant{FlightID: flightID, Callsign: callsign, ICAOType: icaoType, ModeS: modeS,
+			Destination: flown.destination}
+	}
+}
+
+// draw writes the newest sample, ahead of the clock, of every flight due
+// one (drawInterval).
+func (f *sky) draw(ctx context.Context) {
+	if f.drawn == nil {
+		return
+	}
+	now := time.Now()
+	f.mu.Lock()
+	var out []traffic.Participant
+	for _, flown := range f.flights {
+		newest, ok := flown.trajectory.Newest()
+		if !ok || flown.who.FlightID == "" {
+			continue
+		}
+		// A tick's slack, so a flight due every drawEvery is not skipped
+		// for being a millisecond early.
+		if now.Sub(flown.drawnAt) < drawInterval(flown.flight)-drawEvery/4 {
+			continue
+		}
+		flown.drawnAt = now
+		p := flown.who
+		p.State, p.ObservedAt = drawnState(newest.State), newest.At
+		out = append(out, p)
+	}
+	f.mu.Unlock()
+	for _, p := range out {
+		_, _ = f.drawn.PutParticipant(ctx, p)
+	}
+}
+
+// drawnState is a motion state as a cockpit draws it: its attitude and
+// configuration and lights as the flight set them (motion/attitude.go,
+// motion/lights.go).
+func drawnState(s motion.State) traffic.State {
+	lights := wire.LightNav
+	if s.Beacon {
+		lights |= wire.LightBeacon
+	}
+	if s.Strobe {
+		lights |= wire.LightStrobe
+	}
+	if s.TaxiLight {
+		lights |= wire.LightTaxi
+	}
+	if s.LandingLights {
+		lights |= wire.LightLanding
+	}
+	track := s.HeadingDeg
+	if s.Backward {
+		// Pushed back: moving the way the tail points.
+		track = motion.Wrap360(s.HeadingDeg + 180)
+	}
+	return traffic.State{LatDeg: s.Position.LatitudeDeg, LonDeg: s.Position.LongitudeDeg, AltFtMSL: s.AltitudeFt,
+		HeadingDeg: s.HeadingDeg, TrackDeg: track, PitchDeg: s.PitchDeg, RollDeg: s.RollDeg,
+		GroundspeedKts: s.GroundspeedKts, VerticalSpeedFPM: s.VerticalSpeedFPM, OnGround: s.OnGround,
+		Gear: s.Gear, Flaps: s.Flaps, Speedbrake: s.Speedbrake, Thrust: s.Thrust, Lights: lights}
+}

@@ -1,0 +1,56 @@
+# Oceanic's sentences in Italian (contract.Messages). Every key and placeholder
+# is English's (en.txt); the pilot still speaks and types in English, and every
+# check reads the English. The words are ENAC's Italian phraseology (circular
+# ATM-08B, appendix 1), which speaks to a crew in the plural: "autorizzati".
+
+flight_level = livello di volo {digits}
+thousands = {digits}
+hundreds_1 = cento
+hundreds_2 = duecento
+hundreds_3 = trecento
+hundreds_4 = quattrocento
+hundreds_5 = cinquecento
+hundreds_6 = seicento
+hundreds_7 = settecento
+hundreds_8 = ottocento
+hundreds_9 = novecento
+level_feet = {level} piedi
+level_altitude_feet = altitudine {level} piedi
+maintain = mantenete {level}
+climb_to = salite a {level}
+descend_to = scendete a {level}
+climb_bare = salite a {level}
+descend_bare = scendete a {level}
+climb_maintain = salite e mantenete {level}
+descend_maintain = scendete e mantenete {level}
+
+readability_five = leggibilità cinque.
+say_again = ripetete.
+say_level = riportate livello richiesto.
+report_received = ricevuto, riporto di posizione ricevuto.
+report_received_next = ricevuto, riporto di posizione ricevuto, riportate {fix}.
+verify_level = verificate livello, vi osservo a {level}.
+unable = impossibilitati.
+unable_expect = impossibilitati, ve lo darà {position}.
+contact = contattate {position}.
+contact_on = contattate {position} {frequency}.
+negative = negativo. {instruction}
+verify_readback = verificate la rilettura. {instruction}
+stand_by = stand by.
+say_request = riportate la vostra richiesta.
+no_information = impossibilitati, Oceanico non ha informazioni al riguardo.
+
+roger_mayday = ricevuto mayday.
+roger_pan = ricevuto pan pan.
+roger_mayday_intentions = ricevuto mayday, riportate intenzioni.
+roger_pan_intentions = ricevuto pan pan, riportate intenzioni.
+roger_mayday_nature = ricevuto mayday, riportate natura dell'emergenza e intenzioni.
+roger_pan_nature = ricevuto pan pan, riportate natura dell'emergenza e intenzioni.
+roger_intentions = ricevuto, riportate intenzioni.
+squawking_emergency = vi osservo con codice di emergenza, riportate natura dell'emergenza e intenzioni.
+
+fact_reported = avete riportato {level}
+fact_next_fix = il vostro prossimo punto di riporto è {fix}
+fact_reports = ho {count} riporti di posizione da voi
+instead_report = impossibilitati, trasmettete il riporto di posizione con il vostro livello e lo stimato per il prossimo punto.
+instead_level = impossibilitati, riportate il livello che richiedete.

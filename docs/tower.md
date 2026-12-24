@@ -1,0 +1,1654 @@
+# Hardening Tower
+
+What is wrong with the Tower controller, what the evidence for it is, and what
+was done about it.
+
+The rule this document works under is in `CLAUDE.md`: a finding whose fix lives
+outside `internal/atc/tower` stops and asks.
+
+## T1 — "roger", and the pilot went and found Ground themselves
+
+**Inside tower. Found flying it, 2026-09-18.** Landed at Toronto, reported clear
+of the runway, and was answered with one word.
+
+```
+16:07:07 TOWER  AC21, runway three three left, wind zero one zero at one one, cleared to land.
+16:07:54 PILOT  Clear to land runway 33L, AC21.
+16:09:18        tower.runway_released          (no transmission, no handoff)
+16:10:02 PILOT  Tower runway exit AC21.
+16:10:02 TOWER  AC21, roger.
+16:10:46        transcript assigned to CYYZ_GND   <- the pilot found Ground on their own
+```
+
+Two defects, and the second only bites because of the first.
+
+### The release is silent, and it took the handoff with it
+
+Giving a runway back is not a transmission — deliberately, because an aircraft
+that has landed and switched to Ground must not leave the pavement held. So
+`observe` watched the rollout, saw the aeroplane clear of the runway, and gave
+the pavement back. But the aircraft was on 119.300 at the time, and this field's
+Tower is 118.350:
+
+```
+16:08:50 world_changed | flight freq 119300000 | station CYYZ_TWR 118350000
+```
+
+So `released` took its silent branch — `!input.OnFrequency()` — and the handoff
+to Ground that goes with a release never happened. Fine on its own: you cannot
+talk to somebody who is not listening.
+
+What is not fine is that the release **consumed the state the handoff needed**.
+`HoldsPavement` was cleared, and `vacated` opened with:
+
+```go
+if state.HoldsPavement == "" {
+	return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
+}
+```
+
+So when the pilot came back on frequency and said the one thing that should have
+produced a handoff, the controller had already forgotten it owed one.
+
+**Fixed.** The pavement and the pilot are two different questions. The runway is
+given back where this position still holds it, and the handoff happens because
+the pilot said they are clear of the runway — which is the fact that makes them
+Ground's. `workedThisArrival` is the guard: this position either still holds the
+pavement or has a landing clearance standing, so a stranger reporting clear on a
+frequency Tower never cleared them on is still just acknowledged.
+
+### A field with three Ground positions got nothing at all
+
+Toronto publishes three:
+
+```
+ground  Ground South   121.900
+ground  Ground North   121.650
+ground  Ground Center  119.100
+```
+
+`channelFor` returns nothing when a field publishes more than one position for a
+role, and both handoff paths then fell back to silence. So even with the first
+defect fixed, every arrival at a large airport would have been answered "roger"
+— the rule that protects pilots at ambiguous fields was making the busiest
+fields worse than the simple ones.
+
+Naming the wrong Ground is worse than naming none. Saying nothing at all is
+worse than both: a pilot told "contact Ground" looks the number up on the chart
+or the ATIS, and a pilot told "roger" does not know they have been released.
+
+First fixed as "the name alone where the field publishes several", which was
+still wrong and the next flight said so: Approach handed the aircraft to Tower
+with no frequency, the pilot picked one of Toronto's two, and picked the one
+nothing was listening on.
+
+**Fixed properly.** The frequency is the one **this console will answer on**.
+`routing.Directory.Resolve` takes the first position published for a role, so
+the console staffs exactly one frequency per role per field and every other one
+the field publishes is silence. Naming none was never the safe answer it looked
+like — it was asking the pilot to guess between a frequency that works and one
+that does not.
+
+The same rule now holds in Tower, Approach and Center, and it is checked against
+the real dataset rather than argued:
+
+```
+=== CYYZ ===
+  tower     published=2  routing answers 118350000  handoff says 118350000  agree=true
+  ground    published=3  routing answers 121900000  handoff says 121900000  agree=true
+  approach  published=1  routing answers 132800000  handoff says 132800000  agree=true
+```
+
+Approach also took the *last* matching position where routing takes the first,
+so the two could have disagreed even about which one.
+
+Both regression tests were checked against the old behaviour rather than
+assumed.
+
+## T2 — a crossing handoff became the runway this position departs them from
+
+**Inside tower. Found flying it at CYYZ, 2026-09-23. Fixed.**
+
+`ExpectedRunway` is the runway this position will launch an aircraft from. It
+is what resolves a transmission that names no runway — "ready for departure" —
+and what the pilot is told when they ask which runway they are expecting.
+
+`groundHandoff` recorded it from the coordination's runway, one line before it
+read the coordination's purpose:
+
+```go
+if !samePavement(state.ExpectedRunway, on.spoken) {
+    rec.add(eventExpectedRunway, expectedRunway{Runway: on.spoken})
+}
+// Why the aircraft is coming, which decides everything this position does
+// with it afterwards. A departure stays; a crossing is put over the
+// pavement and given back.
+if purpose, destination := coordinatedPurpose(event); purpose == handoffForCrossing {
+```
+
+A crossing handoff's runway is **a runway in the way of somewhere else**. Ground
+offered a crossing of 15L with `destination: 05`, and this position wrote down
+that it expected to depart the aircraft from 15L — the runway it was about to
+put the aeroplane over and hand straight back.
+
+What it cost, on one field, across three positions:
+
+- the pilot who later called for departure was worked on the runway they had
+  just been crossed over;
+- Departure took `departureRunway` from the handoff that followed and had 15L
+  for an aircraft that departed 05;
+- so P8's unasked turn read the 15 runway transition of the SID, and P13's
+  evidence was filed against the wrong rows until the pilot said so.
+
+The destination was in the payload the whole time. The fix is to read the
+purpose first and let a departure handoff be the only one that names a
+departure runway.
+
+**Nothing needs it during a crossing.** `saidRunway` already prefers
+`Crossing.Runway`, which is the end Ground asked about and is expecting back,
+and `Crossing.Destination` carries where the taxi was going. A crossing that
+arrives while a departure runway is already recorded leaves it alone, which is
+the same rule from the other direction: a crossing never names one, so it never
+overwrites one either.
+
+It also does not *clear* a stale value, and that is deliberate. An aircraft
+crossing on its way to a runway this position has already been told about is
+still expecting that runway, and a crossing is not evidence against it.
+
+**Why it survived to be found.** Ground never sent the departure handoff for 05
+that would have corrected it: G40 stranded the aircraft at the threshold, the
+pilot called this position directly, and this position answered from the value
+the crossing had left. Two findings deep, and the ordering here is the one that
+put a wrong runway in three places.
+
+## T3 — a runway being crossed was cleared for takeoff
+
+**Inside tower. Found by replaying the CYYZ flight. Fixed.**
+
+```
+TOWER  AC21, cross runway one five left.
+PILOT  Hold short of runway 15L traffic on the runway AC21.
+TOWER  AC21, runway one five left, wind zero eight zero at one two gusting
+       one niner, cleared for takeoff.
+```
+
+The aircraft was departing 05. The judge read a runway and a hold short as a
+departure request, and `departure()` never asked whether that runway was the
+one the aircraft was only here to cross. Model judgement extracts meaning; it
+must not be able to turn a crossing into a takeoff.
+
+The pavement now decides. A departure request naming the pavement of a standing
+crossing is the crossing: before it is issued it goes through `cross()`, and
+after, the clearance the pilot already holds is repeated. It is keyed on the
+pavement rather than on a crossing merely existing, so "ready for departure 05"
+after crossing 15L is untouched.
+
+## T4 — a crossing read back was answered "stand by", then "unable"
+
+**Inside tower. Flown at CYYZ, 2026-09-24. Fixed.**
+
+```
+20:57:54 TOWER  AC21, cross runway one five left.
+20:58:36 PILOT  Toronto Tower AC21 requests crossing runway 15L.
+20:58:36 TOWER  AC21, stand by.
+20:58:45 PILOT  Cross runway 15L, AC21.
+20:58:45 TOWER  AC21, stand by.
+   ...
+21:22:56 TOWER  AC21, cross runway one five right.
+21:23:39 PILOT  Cross Runway 15R AC21.
+21:23:39 TOWER  AC21, stand by.
+21:24:19 TOWER  AC21, unable, Tower has no information on that.
+```
+
+The only readback Tower knew was a takeoff or landing clearance, and its judge
+had no intent for asking to cross. Both readbacks and the repeated request were
+judged `off_procedure` and went to the answer pass, which stands the pilot by
+and then finds nothing on the sheet about a runway crossing.
+
+A crossing is a clearance onto this position's pavement and is now read back
+like one. Until it has been, a turn the judge calls `readback` or
+`off_procedure` is checked against the crossing's own words first: correct is
+silence, wrong is the crossing again, and a check that could not decide is
+"say again". The judge gains `crossing_request`, and a crossing readback among
+its examples; asking again once the crossing has gone out is answered with the
+crossing, not a stand-by.
+
+## T5 — a crossing of 15R was watched on 15L
+
+**Inside tower for the watch; the shared key is open. Found replaying CYYZ,
+2026-09-24. Fixed here.**
+
+The pilot crossed 15R four metres from its centreline and Tower answered
+`tower_crossing_not_started` throughout, so it never gave the aircraft back to
+Ground. `contract.PavementName` keeps a pair of ends as digits only, so both
+Toronto parallels, 15L/33R and 15R/33L, are the pavement "15/33"; resolving that
+to a runway found the first match, 15L. The crossing is now watched on the end
+this position cleared ("15R"), which names one runway.
+
+**The key itself is now fixed, in `atc/contract`.** It was the runway
+authority's too: a hold on 15L and a hold on 15R were one hold, so a crossing of
+one blocked the other and a takeoff from one blocked a landing on the other.
+`NormalizeRunway` now keeps each end's letter in a paired name, so the
+parallels are "15L/33R" and "15R/33L" — two pavements, two holds. Watching the
+crossing by the cleared end stays, because it is the right question either way.
+
+## T6 — ready for 33L after crossing 33R was told to cross 33R, four times
+
+**Inside tower. Flown at CYYZ, 2026-09-25. Fixed.**
+
+```
+13:27:05 TOWER  AC21, cross runway three three right.
+13:28:34 TOWER  AC21, contact Ground one two one point niner.
+13:29:16 PILOT  Toronto Tower AC21 hold short of runway 33L, ready for departure.
+13:29:16 TOWER  AC21, cross runway three three right.
+13:30:30 PILOT  Toronto tower AC21 holds shorter runway 33L, ready for departure.
+13:30:30 TOWER  AC21, cross runway three three right.
+   ... again at 13:30:58 and 13:37:30; the pilot never got their runway.
+```
+
+Two things together. The crossing was released and the aircraft handed back to
+Ground, but `state.Crossing` was kept. And T3's guard — a departure request for
+the runway being crossed is answered with the crossing — compared pavement
+keys, which for Toronto's parallels are both "15/33" (see T5). So a request for
+33L matched the finished crossing of 33R.
+
+A crossing is now over when its runway is given back as crossed, and the guard
+compares the physical runway ("15L/33R" against "15R/33L") rather than the
+pavement key.
+
+## T7 — an arrival checking in on the ILS was told "go ahead"
+
+Flying into CYUL, "Montreal Tower, AC21, ILS 06L with you" at three thousand
+feet on the localizer was judged an opening call and answered "Tower, go ahead".
+The pilot had to call again on short final to be cleared to land.
+
+An aircraft that is airborne when it calls this position is an arrival, and an
+opening call from one goes to the landing clearance — the same decision an
+inbound report gets, including every refusal when the runway is not available.
+On the ground an opening call is still "go ahead". The judge prompt also names
+an arrival checking in on the approach as an inbound report.
+
+## T8 — cleared across 32, and never handed back to Ground
+
+Out of Ottawa, "cross runway three two" was never followed by "contact Ground":
+the crossing ended, the runway was given back, and nothing was said. Tower hands
+an aircraft back only while it has not handed it anywhere, and `HandedTo` still
+held the previous flight's arrival going to Ground at Montreal — Tower, like
+Departure, Approach, Center and Oceanic, never forgot a flight when the pilot
+pressed "new flight", because only Delivery and Ground acted on the session
+ending. The same field would silence the second of two crossings in one flight,
+since only a takeoff or landing clearance ever cleared it.
+
+Every role now wipes its state when a session ends, as Ground did after G39, and
+a crossing clearance means this position is working the aircraft again.
+
+## T9 — cleared for takeoff with an aircraft on a one-mile final
+
+At Ottawa, "Ottawa Tower AC21 hold short of runway 14 ready for departure" was
+answered "runway one four, wind one eight zero at three, cleared for takeoff".
+PD2238, a DH8D, was 1.1 miles from the threshold of 14 at that moment: on the
+centreline to within a few metres, tracking 126 against the runway's 126,
+descending through 700 feet at 142 knots, and it landed about forty seconds
+later. The console saw it the whole time.
+
+The two questions a runway clearance asked were what is on the pavement and
+whether the authority has already given it away. An arrival Tower has not
+cleared answers neither: it is not on the runway yet, and nobody here reserved
+it. FAA JO 7110.65 3-9-6 separates a departure from an arrival by the arrival
+not crossing the landing threshold until the departure is airborne and past the
+end, so an aircraft on short final has the runway already.
+
+A takeoff clearance and a runway crossing are now refused while an airborne
+aircraft is inside three miles of either threshold, within 450 metres of the
+extended centreline and tracking within thirty degrees of the landing direction
+— "hold short of runway one four, traffic one mile final". Three miles is about
+the time a departure needs to line up, roll and lift off at the approach speeds
+this traffic flies. An aircraft climbing away from the runway, or crossing the
+approach, is not on final.
+
+## T10 — a departure calling back was cleared to land
+
+Out of Ottawa, Tower cleared AC21 for takeoff on 14 and handed it to Departure
+on 128.175. The pilot swapped to the tower's second channel, 118.8, instead,
+and called "Ottawa departure, AC21 with you" climbing through a thousand feet.
+T7 reads an airborne check-in on this frequency as an arrival, so the aircraft
+that had just left 14 was cleared to land on it, sent around ten seconds later
+for traffic on the runway, and then told to continue.
+
+An airborne aircraft this position handed to Departure is a departure on the
+wrong frequency. Whatever it calls with, it hears the handoff again — "contact
+Departure one two eight point one seven five" — and nothing is cleared. The
+repeat is Departure's only: an aircraft handed back to Ground after a crossing
+comes back to ask for its departure, and that is still answered as one.
+## T11 — no line up and wait
+
+Tower had two answers to a departure that was ready: cleared for takeoff, or
+hold short. A departure behind another one that had the runway — cleared and not
+yet rolling, or on its roll — was held at the line and had to call again, which
+is not how a busy tower runs a runway.
+
+Line up and wait (FAA JO 7110.65 3-9-4) is now the third answer. A departure
+whose runway is held by a preceding departure, or has an aircraft rolling along
+it, hears "runway one four, line up and wait" — an instruction read back like a
+clearance, which reserves nothing. While it waits, this position watches the
+runway, and the moment nothing is on it, nothing is on final to it and the
+authority lets this aircraft have it, the takeoff clearance goes out unasked.
+
+It is never used in front of an arrival: traffic on final is still "hold short,
+traffic one mile final", and something stopped on the runway is still "hold
+short, traffic on the runway". Lining up behind an arrival that has just
+landed is T12; informing a lined-up aircraft of traffic landing behind it is
+still left for the next pass.
+
+## T12 — held short for an arrival, then never called back
+
+At Ottawa: "hold short of runway three two, traffic two mile final". The DH8D
+landed and turned off, and nothing more was said until the pilot asked again
+four minutes later, when the answer was an immediate takeoff clearance. Line up
+and wait (T11) only answered a pilot who asked while a departure was ahead of
+them; nobody worked the departure that was told to wait.
+
+A departure this position holds short — traffic on final, something on the
+runway, the runway given to somebody else — is now owed a departure and worked
+on every position report while it waits at the line on this frequency: still
+traffic on final, it waits; the arrival on the runway rolling out, "runway three
+two, line up and wait" (FAA JO 7110.65 3-9-4); the runway free and the
+authority giving it to this aircraft, "cleared for takeoff". An aircraft that
+taxies away from the line is not cleared, and the debt goes with any clearance,
+handoff or new session.
+
+## T13 — a heavy cleared off right behind a heavy
+
+Found by the four-aircraft convoy replay out of Ottawa (5 October), the first
+time this console sequenced several controllable departures on one runway. Line
+up and wait worked: AC22 was told "runway two five, line up and wait" while AC21
+departed and cleared for takeoff once AC21 was airborne. What did not exist is
+any wake turbulence interval. AC23 was cleared for takeoff about thirty seconds
+after AC24 lifted off — both A330s, both wake category Heavy, and AC24 perhaps a
+mile and a half ahead.
+
+What applies. The two-minute departure interval behind a heavy (FAA JO 7110.65
+3-9-6; ICAO PANS-ATM 5.8.3 in Canada) is for a lighter aircraft behind it. A
+heavy behind a heavy is governed by the radar wake minimum instead — four miles
+directly behind (5-5-4) — which thirty seconds does not give either.
+
+The categories come from ICAO Doc 8643 (chosen over the filed plan's item 9,
+which only participants that filed through SimBrief carry): `internal/aircraft`
+embeds each designator's category with the publication's source, fetch date and
+checksum, regenerated by `scripts/fetch-doc8643.sh`, and reaches Tower through
+`contract.WakeCategories`. The aircraft's own type now travels on
+`contract.AircraftState`, where the flight projection had been dropping it.
+
+Before any takeoff clearance — the pilot's call, an aircraft lined up and
+waiting, a held departure worked as the runway clears — Tower looks for an
+airborne aircraft ahead on the runway's departure path (within two miles of the
+extended centreline, ten miles out). Behind a heavy a heavy needs four miles, a
+medium five and a light six; behind a super, six, seven and eight. Inside it
+the departure is lined up and waits, and is cleared once the leader has the
+distance. Behind a medium or a light only runway separation applies. A leader
+whose type ICAO does not publish imposes nothing; a follower whose type is not
+published is taken as medium.
+
+## T14 — a departure climbing out was cleared to land
+
+Found by the convoy rerun with T13 in place. AC23 was lined up and waiting
+behind AC24's wake and — being a replayed copy that cannot obey — took off
+without its takeoff clearance. Climbing through 642 feet it said "128.175 AC23",
+the model read a call, and Tower answered "AC23, runway two five, wind two six
+zero at one one, cleared to land", taking the runway for an arrival as it did.
+
+Two rules were missing. Tower read anything airborne on its frequency as an
+arrival (T7's fix), which is right for an aircraft it has never worked and
+wrong for one it is departing. And an aircraft lined up and waiting was watched
+for the runway to clear and nothing else, so one already in the air was told
+"cleared for takeoff" by the next look at it.
+
+An aircraft this position has as a departure — held short, lined up, cleared
+off or holding the runway to leave — is now handed to Departure once it is
+airborne (FAA JO 7110.65 3-9-9), from a call or from the next look at it,
+whichever comes first. The runway goes back if it held one. The pilot hears
+"contact Departure", never a landing clearance.
+
+This is the replay's doing more than a pilot's: a live departure that leaves
+without a takeoff clearance is a pilot deviation, and Tower does not yet say so.
+
+## T15 — a heavy cleared off behind a medium with nothing between them
+
+Flown live at CYOW on 22 October. AC21, an A339, was cleared for takeoff on 32
+behind an E195 that had just departed the same runway. T13's wake intervals
+apply only behind a heavy or a super, and behind a medium Tower gave nothing
+but runway separation. Departure's first call after radar contact was the E195
+at one o'clock, one mile, 2,200 feet, and its second a traffic alert.
+
+Successive departures off one runway are separated by radar once airborne: one
+mile where the leader's course diverges by fifteen degrees or more immediately
+after takeoff, otherwise the terminal minimum of three miles (FAA JO 7110.65
+5-8-3, 5-5-4). Tower now applies that before every takeoff clearance, alongside
+the wake minimum and taking the larger, through the same check T13 built, so
+the pilot's call, the line-up release and a held departure all wait the same
+way: lined up, cleared once the leader has the distance. It applies behind any
+type, published or not. A leader counts while it is on the departure path,
+pointing within 45 degrees of the runway and below 5,000 feet above the
+aircraft waiting. A crossing aircraft or one well above is the radar
+controller's to separate, not a reason to hold a departure.
+
+Tower does not assign a diverging heading to use the one-mile minimum. A
+departure heading is a facility procedure this console holds nothing about, so
+it waits for three miles rather than inventing one.
+
+## T16 — the arrival told to contact the departure controller it left two hours before
+
+Flown live CYOW to CYYZ on 22 October. On final for 05 at Toronto, cleared for
+the ILS, the pilot called Toronto Tower and was told "contact Departure one two
+eight point one seven five". That was Ottawa Tower's handoff off 32 two hours
+earlier. A flight keeps one ID for its whole journey, so the tower it left and
+the tower it lands at share one record. The record still said "handed to
+Departure", and the rule that sends a departure still calling Tower back to
+Departure (T10) fired at the wrong airport.
+
+Tower's record now says which airport it is about. The first input from a field
+records it, and an input from another field's tower clears everything else
+first, the way "new flight" does. A record written before this change has no
+field, is stamped with the next one it hears from, and is not cleared.
+
+Only on the frequency. Every role keeps hearing position reports for a flight it
+has worked, filed under whichever airport is nearest, and a reset on those wiped
+Tower's record each time the aircraft passed a field. An input clears the record
+only when the aircraft is on this position's frequency at the other field.
+
+Not this role, and recorded for theirs: no role's record says which airport it
+belongs to. Ground at CYYZ still held Ottawa's taxi to 32 and "handed to
+Tower" when this aircraft landed.
+
+## T17 — a takeoff readback answered with a crossing already finished
+
+Flown live at CYYZ on 22 October. The aircraft was crossed over 33R, reported
+"crossed, runway 33R", and was sent back to Ground. It taxied to 33L, was
+cleared for takeoff, and its readback "cleared for takeoff, runway 33L" was
+answered "negative, cross runway three three right".
+
+A crossing was taken off the record only when Tower saw the aircraft clear the
+pavement (T6). This one ended with the pilot's report and the hand-back
+instead, so it stayed on record, issued and never read back. A readback is
+checked against an open crossing before anything else, so the takeoff
+readback was compared with the crossing.
+
+Handing the aircraft on, to Ground or anyone, now ends the crossing, and so
+does issuing a takeoff or landing clearance, which is what the aircraft is
+doing on the runway from then on.
+
+## T18 — handed to a departure frequency the clearance had not named
+
+The other half of Delivery's D65: Montreal Tower sent AC21 to 124.65 after its
+clearance had said 120.425, because Tower chose among the field's two
+departure positions by where the aircraft was. A pilot cleared with a
+departure frequency has it written down and set on the second radio. Tower now
+reads the strip and hands a departure to the frequency it was cleared with,
+while that is still one of this field's departure positions; a strip from
+another field, or a frequency nobody here publishes a departure position on,
+falls back to the channel it always chose.
+
+## T18 — a departure handed to a frequency its clearance never named
+
+Out of Montreal on 25 October, AC21 was cleared with departure frequency
+120.425 and Tower, with the aircraft off the end of 06L, said "contact
+Departure one two four point six five": Tower asked which of Montreal's two
+departure positions works an aircraft where it is, and got a different answer
+from the one Delivery got at the gate. The pilot has the cleared frequency
+written down and set on the second radio. Tower now hands a departure to the
+frequency on its strip, while that frequency is one of this field's departure
+positions, and asks the sector question only when the strip names none. Delivery
+now clears with the runway's published departure frequency (D65), so the
+strip's is the right one as well as the one the pilot has.
+
+## T19 — "hold short, traffic on the runway", then "line up and wait"
+
+Flown live out of CYUL on 25 October. AC21 called ready at the 24L hold line
+behind PD2466, a DH8D that had just started its takeoff: 2 knots on 222°, the
+direction of 24L, when the pilot keyed up, and 29 knots three seconds later.
+Tower answered the call with "hold short of runway two four left, traffic on the
+runway" — the DH8D was on the runway and below the 40 knots that counts as
+rolling — and its next look at the world, four milliseconds later, found it
+rolling and said "line up and wait". A departure starting its takeoff from this
+end of the runway (within 600 m of the threshold, moving down it within 30° of
+its direction) is now one to line up behind, as a rolling one already was.
+Traffic moving toward this end is still traffic on the runway.
+
+## T20 — no initial heading for diverging departures
+
+The same flight: AC21 took off 1.2 minutes behind the DH8D off the same runway,
+three miles behind it on a common course, which is the interval Tower already
+held for (5-8-3, 5-5-4). Neither aircraft had a procedure to fly, so both flew
+the runway heading, the faster aircraft closed on the turboprop, and Departure's
+first look found it a mile behind at the same altitude. Three miles at takeoff
+is not three miles a minute later behind a slower aircraft.
+
+FAA JO 7110.65 5-8-3 separates successive departures off one runway by course:
+one mile where the courses diverge by 15° or more immediately after takeoff,
+given as an initial heading with the takeoff clearance (5-8-2). NAV CANADA's
+radar departure rule (ATC MANOPS 541.2, as quoted by the TSB) asks for radar
+identification within a mile of the runway end and radar separation from there,
+and a diverging course is how a tower provides it.
+
+Tower now gives a departure with no procedure to fly, and an airborne departure
+ahead of it on a common course (within 15° of the runway heading), a heading 20°
+off the runway heading toward the first fix on its cleared route — further, in
+5° steps, if that is not 15° off the leader's course: "runway two four left,
+wind ..., turn right heading two six five, cleared for takeoff." The interval it
+holds for is then measured against that heading, so the minimum is one mile
+rather than three; wake turbulence minima still apply as before. A departure
+cleared on a published procedure is not turned off it, because that would amend
+a clearance Tower did not issue, and waits for the three miles instead. With no
+first fix to turn toward, or one straight ahead, no side is the right one and
+the interval decides as before.
+
+## T21 — the heading is the runway's published fan, and magnetic
+
+T20 as first built turned the aircraft twenty degrees off the runway's heading
+measured from the runway's own coordinates — a true course, said as a heading.
+At Montreal, about fourteen degrees west, that is a turn fourteen degrees wrong.
+Every heading is now magnetic, converted with the field's published variation,
+and a field whose variation is not known gets no heading and waits for the
+interval instead.
+
+Which heading is the field's own where the field publishes one. A tower's
+initial headings come from its letter of agreement with the radar facility, and
+no file carries one; but the departure procedures published for the same runway
+are written from the same agreement, and their opening legs — the first
+published heading or course that is not the runway's, or the course to the
+first fix where the procedure turns straight to one — are the directions
+departures off that runway fan out in. Tower now chooses from that fan: the
+published heading that diverges by 15° from the leader and lies nearest the
+first fix on the cleared route, said exactly as published. Only a runway with no
+departure procedure at all falls back to twenty degrees toward the first fix.
+
+## T22 — a jet behind a slower aircraft on the same course waits longer
+
+Three miles at takeoff is not three miles two minutes later behind a slower
+aircraft. 5-8-3 tells the controller to consider known aircraft performance,
+and a tower does it by holding a jet for longer: the follower's published engine
+class (the FAA Aircraft Characteristics Database) says it is a jet, it is taken
+to climb at the 250 knots 14 CFR 91.117 limits it to below 10,000 feet, and the
+radar minimum on a common course grows by what that closes on the leader's
+observed groundspeed in two minutes — two and a third miles behind a turboprop
+at 180 knots. A turboprop or a piston behind something slower is not modelled:
+their climb speeds overlap too much to reason about from a class. Departure
+catches what this misses (P33).
+
+## T23 — the landing clearance said four times
+
+Into Miami, 25 October: "Air Canada twenty-one, runway zero niner, wind zero
+four zero at one one gusting two three, cleared to land", read back as "CLNC,
+runway 09, Air Canada 21" — whisper's rendering of "cleared to land". The judge
+called it an opening call, and Tower answered an opening call from an aircraft
+holding a landing clearance by saying the clearance again; three times, and
+then a readback reminder. An airborne arrival saying the runway back, or no
+runway, while its landing clearance waits for a readback is reading it back, and
+now goes to the readback check rather than being answered as a new call. A
+takeoff clearance is left alone: "confirm cleared for takeoff?" is a question,
+and an airborne departure's call is its handoff.
+
+## T24 — no handoff to Ground after landing
+
+Same landing: AC21 rolled out, turned off and stopped 73 metres from the 09
+centreline. Tower counts an arrival clear at 150 metres, so it watched an
+aircraft "still on the runway" for a minute and a half; the pilot asked
+"requests frequency change to Miami Ground", which Tower had no act for and
+stood by, and then went to Ground on their own. An arrival stopped off the
+pavement — beyond the 50 metres that is on the runway, below three knots — has
+turned off and is waiting to be told where to go, and is now handed to Ground
+like one 150 metres away. A `frequency_change_request` from a landed arrival
+this position worked is answered with Ground as well.
+
+## T25 — an arrival on final told to line up and wait
+
+Into Ottawa, 26 October: Approach handed AC21 to Tower on the RNAV 25 at 1,350
+feet and 125 knots, and the pilot called "Ottawa Tower, Air Canada 21, ANF for
+runway 25" — whisper's rendering of "on final". The judge read a runway and an
+opening as a departure request at 0.95, and Tower answered "runway two five,
+line up and wait"; seconds later it saw the aircraft airborne, took that for a
+departure that had rolled, and sent it to Departure on 128.175. An airborne
+aircraft is never asking for a takeoff, so a departure request from one with a
+reported position off the ground now goes where an airborne check-in already
+went: the arrival, which still sends this position's own departure on.
+
+Approach's handoff also reached Tower as station `KRDU_TWR_2` rather than
+`CYOW_TWR`. Approach named no station on its handoff, as Departure, Center and
+Oceanic do, and activation placed a coordination by where the aircraft was — the
+nearest airport was CPK7, which publishes no Tower, and the airspace lookup over
+the aircraft answered a Raleigh tower position — so Tower never held the arrival
+it was handed. Approach now names the position it sent the pilot to, and
+activation delivers a handoff to the position it names when the handing
+controller's field or the aircraft's publishes it.
+
+## T26 — "hold short, traffic on the runway", then "cleared for takeoff"
+
+Out of Ottawa, 26 October 17:00Z: AC21 called ready at the 25 hold line while
+AC889, an A330 that had landed on 25, was turning off at 7 knots about two
+kilometres down the runway. Tower answered "hold short of runway two five,
+traffic on the runway". The call had spent 16 seconds with the model, so the
+world change behind it had already seen the A330 leave the pavement, and
+"runway two five, cleared for takeoff" went out four milliseconds later. Line up
+and wait is what a departure is given "when takeoff clearances cannot be issued
+because of traffic", and traffic information may be omitted for "another
+aircraft which has landed on or is taking off the runway" (FAA JO 7110.65
+3-9-4). Traffic on the ground more than 600 metres down the runway from this
+end, moving and not coming back toward it, is now traffic to line up behind, as
+a departure starting its roll already was (T19). The takeoff clearance follows
+when the runway is free. Traffic that is stopped, or coming back toward this end,
+is still traffic on the runway.
+
+## T27 — cleared for the wrong runway, and Ground asked for twice
+
+Into Cincinnati, 26 October 17:57Z. Approach cleared AC21 for the ILS 18L and
+handed it over with the runway on the handoff. Tower handled only Ground's
+handoff, so Approach's was recorded and nothing more. "Cincinnati Tower, Air
+Canada 21, with you on final" was cleared to land on runway two seven, the
+field's runway in use, and the pilot had to say 18L to get the right
+clearance. Approach's handoff now sets the runway the arrival is expected on,
+and an arrival that names none lands on that one.
+
+After landing, Tower decided "contact Ground one two one point seven" at
+18:00:24. Thirty seconds later the pilot asked for Ground and was told "stand
+by". A frequency-change request from an aircraft already sent to Ground is now
+answered with the handoff again.
+
+Recorded and left: neither the handoff nor the "stand by" after it reached the
+aircraft. The last delivery from that console was at 18:00:23. Both
+transmissions were still waiting when a new console started at 18:02:28, by
+which time the pilot had retuned. The old console's log went with its
+container, so why its transmission worker stopped is not known. The worker is
+outside this role.
+
+## T28 — "continue, traffic on the runway", and the landing clearance never came
+
+Into Toronto, 27 October 01:33Z. AC21 checked in on a four-mile final for 33L,
+and Tower answered "runway three three left, continue, traffic on the runway".
+The traffic turned off. Nothing here was waiting for that: Tower kept no record
+that it owed an arrival a clearance, so every look after the call said "holds
+no runway for this aircraft", and AC21 was never cleared to land. The pilot's
+acknowledgement, "runway 33L, continue approach, traffic on runway", was judged
+a remark and stood by.
+
+"Continue" is a promise that the landing clearance is coming (FAA JO 7110.65
+3-10-5).
+
+What changed:
+- **Tower remembers it.** An arrival told to continue is now recorded as owed
+  its clearance, the way a departure held short is owed its takeoff.
+- **The clearance comes when the runway does.** It is issued the moment the
+  runway is free and the runway authority gives it.
+- **Short final with the runway occupied is a go-around.** If the aircraft
+  reaches short final with the runway still occupied, it is sent around.
+- **The acknowledgement is not a call.** The pilot acknowledging the continue
+  is answered with silence.
+
+## T29 — the takeoff readback answered "go ahead"
+
+Replay of KCVG–CYYZ, 27 October 00:44Z. "Runway two seven, cleared for takeoff"
+came back as "Air 4T, runway 27, Air Canada 21": whisper's "cleared for
+takeoff". The judge called it an opening call, and Tower answered "Tower, go
+ahead", as if the pilot holding a takeoff clearance had only just called. The
+same thing happened live. T23 fixed this for a landing clearance and left the
+takeoff alone, because an airborne departure's call is its handoff. On the
+ground the reasoning does not apply. An aircraft on the ground holding a
+takeoff or line-up clearance not yet read back, calling Tower with that runway
+or none, is reading it back, and the readback check decides whether it was a
+good one.
+
+## Not this role
+
+- The aircraft was on 119.300 throughout, which is not a published CYYZ
+  frequency at all — not a tower, ground, delivery, departure, approach or ATIS
+  channel of that field. Why a pilot ends up there, and whether anything should
+  notice, is a question about the frequency the plugin reports and about
+  `internal/routing`, not about Tower. Recorded here so the next pass has it.
+
+
+## T30 — Chicago, 27 October: a go-around answered "roger"
+
+A pilot going around was answered "roger" and nothing else: no instruction, and
+no word about who to talk to next, while Approach still believed the aircraft
+was Tower's. Now an airborne go-around is told what to fly and handed back —
+"roger, fly the published missed approach, contact Approach (frequency)" for an
+arrival Approach cleared for an instrument approach, whose clearance already
+authorises it (FAA JO 7110.65 4-8-9), and "fly runway heading" for one on a
+visual approach, which has none. The handoff tells Approach the arrival did not
+land, and Approach sequences it again (A28). A field with no Approach keeps the
+aircraft here.
+
+## T31 — Haneda, 28 October: lined up and waiting behind a stream that never closed
+
+AC21, an A319, was told to line up and wait on 34R at 23:26:52 and was still
+waiting three and a half minutes later. Every look ended
+`tower_line_up_wake_turbulence`. Nothing was on the runway or on final. The
+simulator's departures off 05 turn onto the 34R departure path and cross it
+level at 1,900 feet and 160 knots, about a minute and a half apart. JL45, JL91
+and NH641 were each three to five miles ahead in turn, and each was
+accelerating to 250 knots and climbing by seven miles.
+
+The minimum was three miles for successive departures plus the overtake 5-8-3
+asks a tower to allow for, worked out as a jet climbing at 250 knots against
+the leader's observed 160 for two minutes: three more miles, six in all. The
+gaps in that stream are never six miles. The overtake was written for a DH8D
+ahead of a jet out of Montreal. That is a difference between two types'
+performance, and a jet flying slowly for a moment is not one. Now a jet ahead
+is taken to climb at a jet's speed, so a jet behind it gets the three miles.
+A turboprop, a piston or an unpublished type ahead is still taken at its
+observed speed. Against the recording, AC21 would have been cleared at about
+23:27:30, with NH641 3.1 miles ahead.
+
+## T32 — Incheon, 30 October: crossed 33L and sent back to Ground at 33R
+
+AC21 was taxied to 33R, which meant crossing 33L, and was handed to Tower at
+the 33L hold line. Tower said "cross runway three three left". Once the
+aircraft was across, Tower said "contact Ground one two one point seven". The
+aircraft was then at the 33R hold line, a few hundred metres on, at its
+departure runway. Ground had nothing left to do and said "contact Tower one one
+eight point two". That was two frequency changes for nothing, and confused
+exchanges on both frequencies in between.
+
+When the crossing is between parallels and the departure runway is the next
+one, a tower clears the aircraft across and stops it at the departure runway:
+"cross runway three three left, hold short of runway three three right" (FAA JO
+7110.65 3-7-2). It keeps the aircraft, because the next thing it does is
+depart.
+
+Fixed:
+
+- **The clearance.** Where Ground lent the aircraft to cross a runway on its
+  way to another, and that other runway is parallel (within 30°) with its
+  departure threshold within 800 m of the aircraft at the crossing, the
+  crossing clearance names it as the hold short. It is measured to the
+  threshold, where the takeoff roll starts, and not to the nearest pavement:
+  crossing 33L at midfield puts 33R 400 m away and its departure end 2 km
+  down a taxiway, and that taxi is Ground's. At Incheon the crossing was 540 m
+  from 33R's threshold.
+- **After the crossing.** Once the aircraft is across, the crossed runway is
+  given back, the aircraft stays here, expected for the departure runway, and
+  nothing is said.
+- **Ground.** Tower sends `tower.taxi_complete`. Ground records the aircraft
+  as transferred for departure, drops the loan and says nothing.
+
+Not changed:
+
+- **Distant parallels, and a crossing far from the departure end.** Toronto's
+  33L and 33R are about a kilometre apart, and a crossing at midfield anywhere
+  leaves a long taxi. Both still go back to Ground, as before.
+- **Intersecting runways.** A crossing of a runway that intersects the
+  departure runway also still goes back to Ground.
+
+## T33 — "hold short of runway 33R" from the 33L hold line
+
+Out of Incheon on 30 October, AC21, lent by Ground to cross 33L for 33R,
+called "Tower, Air Canada 21, hold short of runway 33R" while holding short of
+33L. Tower answered "cross runway three three left, hold short of runway three
+three right". The clearance was right, because it came from Ground's record,
+but nothing was said about the runway the pilot had named. A pilot who believes
+they are at a different runway is how runway incursions start, and a
+controller who can see the aircraft corrects it.
+
+The departure path was worse. A departure request resolves its runway from what
+the pilot says, so "holding short 33R, ready" from the 33L hold line would have
+been answered with a line-up or takeoff clearance on 33R.
+
+Fixed: Tower places an aircraft on the ground at the runway it is holding short
+of, the nearest within 300 m, and compares that with the runway the pilot named.
+Where they differ and the named runway is not within 300 m either:
+
+- **Crossing.** The crossing it was lent for is given with the correction in
+  front: "negative, you are holding short of runway three three left, cross
+  runway three three left, hold short of runway three three right".
+- **Departure request.** It is corrected and nothing is cleared: "negative, you
+  are holding short of runway three three left, not runway three three right".
+
+An aircraft within 300 m of both runways, as between very close parallels, is
+not corrected, because its position cannot tell which one it means.
+
+## T34 — four transmissions in twelve seconds around the takeoff clearance
+
+Out of Incheon on 30 October:
+
+| Time | Who | Said |
+|---|---|---|
+| 14:55:36 | Tower | "runway three three right, line up and wait" |
+| 14:55:48 | Pilot | "Line up and wait, Air Canada 21" (no runway) |
+| 14:55:48 | Tower | "negative. runway three three right, line up and wait" |
+| 14:56:04.1 | Tower | "runway three three right … cleared for takeoff" |
+| 14:56:04.8 | Tower | "verify readback. … cleared for takeoff" |
+| 14:56:08 | Pilot | "runway 33R, line up and …" (the line-up readback) |
+| 14:56:08 | Tower | "negative. … cleared for takeoff" |
+| 14:56:12 | Tower | "verify readback. … cleared for takeoff" |
+
+Two defects:
+
+- **Reminders for replaced clearances.** A readback timer belongs to one
+  clearance, but the reminder spoke whichever clearance was standing when it
+  fired. The first line-up's timer, never cancelled when the line-up was
+  reissued, fired 0.6 s after the takeoff clearance and asked the pilot to
+  verify it. The reissued line-up's timer fired 4 s after the takeoff
+  clearance was said again.
+- **A clearance on top of an unanswered one.** The aircraft lined up and the
+  runway came free while the reissued line-up was still unanswered, so the
+  takeoff clearance went out. The pilot's line-up readback, already being
+  spoken, then arrived after it, was checked against the takeoff clearance, and
+  was answered "negative".
+
+Fixed:
+
+- **Reminders.** A readback reminder speaks only if its timer belongs to the
+  clearance standing. A replaced clearance's deadline is silent.
+- **Takeoff after line-up.** The takeoff clearance for an aircraft lined up and
+  waiting waits for the line-up to be read back. Once both reminders have
+  gone unanswered it is given anyway, so a silent aircraft is not held on the
+  runway forever.
+
+Unchanged: a line-up readback without the runway is still answered "negative"
+and the line-up said again. The runway in a line-up or takeoff readback is the
+one this position requires.
+
+## T35 — cleared to land behind an arrival still on final, then sent around
+
+Into Chengdu on 30 October, AC21 called Tower nine miles out on the 20R final
+and was cleared to land at 16:13:03. 3U8768 was then on a 2.2 NM final to the
+same runway at 2,140 feet. The runway was clear, and nothing held it in the
+authority, because 3U8768 was simulator traffic and not one of this console's
+aircraft. It landed, rolled out at walking pace about a mile down the runway,
+and at 16:15:40, with AC21 1.9 NM out, Tower said "go around, traffic on the
+runway".
+
+Under ICAO procedure, which Chengdu works to, a landing clearance is not issued
+to the following aircraft until the preceding landing aircraft has landed and
+vacated (Doc 4444 7.10). The aircraft behind is told to continue and is
+cleared when the runway is free. The FAA's anticipated separation (7110.65
+3-10-6) is the exception, and it comes with traffic information.
+
+Fixed: when an aircraft calls for landing and another is airborne on the same
+final ahead of it (aligned, within 450 m of the centreline, nearer the
+threshold, up to 20 NM), Tower says "runway (runway), continue, traffic (n)
+mile final" and owes the clearance. The continue watcher waits until the
+aircraft ahead has landed and the runway is clear, and then clears the aircraft
+without being asked. The go-around for an aircraft still on the runway at short
+final is unchanged.
+
+## T36 — an intersection departure cleared as if it were full length
+
+With G65 a pilot can ask Ground for an intersection departure. Ground routes
+them to "runway one five left at Kilo". Tower's takeoff clearance still said
+"runway one five left, cleared for takeoff", to an aircraft 675 m down the
+runway.
+
+FAA JO 7110.65 3-9-10 requires the controller to state the intersection when
+clearing an aircraft for takeoff from one: "RUNWAY (number) AT (taxiway
+designator) CLEARED FOR TAKEOFF". Line up and wait follows the same rule
+(3-9-4): "RUNWAY (number) AT (taxiway designator), LINE UP AND WAIT". These
+were checked against the current published text. A full-length departure is
+the runway alone. "Full length" is said only when another aircraft is waiting
+at an intersection of the same runway, which this position does not yet
+model.
+
+Ground's handoff now carries the intersection, as an additive field. Tower
+records it with the runway it expects the aircraft on, from a departure
+handoff or from a crossing that ends at the departure runway. Tower names it in
+the takeoff clearance and in line up and wait only when the aircraft is
+cleared on that runway. Tower never decides an intersection itself. Only a
+pilot asking Ground for one puts it there, and a handoff without one leaves
+the expected intersection empty.
+
+## T37 — landed after the go-around, and never sent to Ground
+
+Into Chengdu (2026-11-02, AC21), Tower cleared the aircraft to land on 20L at
+03:28:44. At 03:29:34 it sent the aircraft around, because MU6643 was on the
+runway. The pilot landed anyway. The go-around had taken the clearance and
+given the runway back, so from then on observe answered
+`tower_holds_no_runway_for_this_aircraft` and never noticed the roll-out.
+"Runway vacated" at 03:31:40 was answered "roger". "Request frequency change to
+ground" at 03:31:58 was stood by, because neither answer counted this position
+as the one that had worked the arrival.
+
+The pilot should have flown the go-around, but that was their decision. Once
+the aircraft is on the runway, Tower's job is still to get it off and over to
+Ground (7110.65 3-10-9 on runway exiting, 2-1-17 on transfer of
+communications).
+
+**Fixed.**
+- The go-around now records the runway the aircraft was sent around from
+  (`WentAroundFrom`).
+- Observe now works an arrival that was sent around and is on the ground with
+  no handoff. It stays silent while the aircraft is on the runway, and hands it
+  to Ground once clear, the way a normal arrival is handed over.
+- `workedThisArrival` counts a go-around this position issued, so "clear of the
+  runway" and "request Ground" both get "contact Ground".
+
+## T38 — "contact Ground." at a field that publishes no Ground
+
+Into Hanoi Noi Bai (2026-11-02, AC21), the pilot reported clear of the runway
+at 16:42:15 and heard "Air Canada twenty-one, contact Ground." with no
+frequency. The simulator's data for VVNB lists Delivery, Tower (118.4 and
+118.9), Approach and ATIS, and no Ground. The real field has one; the data
+does not. So no Ground position existed. Tower handed the aircraft to it
+anyway and named no number, because there was none.
+
+A facility may combine positions on one controller and one frequency
+(FAA JO 7210.3). A tower with no ground controller does ground control itself.
+7110.65 2-1-17 gives the words for keeping a pilot who expects a frequency
+change on this one: "REMAIN THIS FREQUENCY". "Contact Ground" without a number
+is allowed only when the pilot knows which frequency is in use, and here
+there was none to know.
+
+**Fixed.**
+- **Routing:** at a towered field that publishes no Ground, `routing.Directory.At`
+  binds the Ground role to each Tower position, on that position's channel,
+  marked `CombinedWith: tower`. A field with no Delivery binds Delivery the
+  same way, to Ground or to Tower. Each role is still its own controller; only
+  the position and channel are shared, which is what a combined position
+  already means here. An untowered field gets nothing.
+- **Routing:** a call nobody handed on a combined channel goes to the
+  published position, so an aircraft on final calling the tower is not
+  answered by Ground. A call from a pilot who was sent to the combined role
+  goes to that role, on the custody path too.
+- **Tower, Ground and Delivery:** when the next position is on this position's
+  own frequency, they say "remain this frequency" instead of "contact …".
+  Ground sends a clearance request on a combined channel to Delivery with a
+  handoff, so the next call is Delivery's.
+
+## T39 — an aircraft waiting at a crossing was "traffic on the runway"
+
+Hanoi, 3 November 2026, 17:43Z. AC21 was at the 11R hold line and called
+ready. Tower answered "hold short of runway one one right, traffic on the
+runway." The traffic was VJ156, an A321 stopped 2.2 km down 11R and 54 m from
+the centreline of a 45 m runway. That is 31 m beyond the pavement edge,
+waiting at the hold line of a mid-field crossing. Tower counts anything within
+75 m of the centreline as on the runway (`occupiedMeters`). The downfield
+exception from T26 only covers traffic that is moving, so a stopped aircraft
+at a holding point blocked the departure.
+
+AC21 read the hold back word for word: "hold short of runway 11R, traffic on
+runway, Air Canada 21." Tower answered "say again." A hold short is an
+instruction that requires a readback (FAA JO 7110.65 3-7-2), but Tower keeps
+it as `HeldShort` rather than as a clearance. Its readback handler looked only
+for a clearance, found none, and asked for the transmission again.
+
+Fixed:
+
+- **A stopped aircraft clear of the pavement is holding short.** It must be
+  more than 20 m beyond the runway edge, from the published width (45 m where
+  none is published). Such an aircraft is no longer an occupant, for
+  departures, landings and the go-around check alike. A moving one inside
+  75 m still counts, because it may be entering.
+- **A hold short read back is checked against the hold.** The reason given
+  with it is advice and does not have to come back. A correct readback is
+  silence, a wrong one hears the hold again, and an unverified one is "say
+  again".
+
+What happened next is not this console's to fix. Twenty-four seconds later
+VJ156, a non-participant AI aircraft that hears nobody, crossed the runway on
+its own. Tower then saw it moving across downfield and would have lined AC21
+up behind it under T26.
+
+## T40 — "go ahead" to a pilot already waiting
+
+Queenstown, 10 November 2026; the Ground half is G69. On a field whose Ground
+is bound to the tower's channel, the pilot's call at the hold line goes to
+Ground, and Ground hands the aircraft over. Tower then greeted the pilot as a
+new contact. It said "go ahead" to somebody who had already called, which is
+the second call FAA JO 7110.65 3-9-1 does not ask a pilot to make. Takeoff is
+cleared on the call the pilot made. It is never cleared before the pilot says
+they are ready.
+
+Fixed: a hand-over with `sameFrequency` counts as contact established. With
+`ready` as well, Tower answers the call Ground received. It clears the
+departure through the ordinary departure path, with the runway checks, holds
+and wind, or it clears the crossing. In both cases it accepts the aircraft in
+the same outcome. A shared hand-over without `ready` waits for the pilot's
+own call, as before, without a greeting.
+
+## T41 — the arrival handed to a Ground on the other side of the Tasman
+
+Sydney, 10 November 2026, 18:42Z. ANZ1551 vacated 34L and Tower said
+"contact Ground one two one point seven". The coordination behind it named no
+position. Activation therefore resolved Ground by custody: the position Ground
+had last worked the flight from, which was Queenstown's combined
+`NZQN_TWR_GND` four hours earlier. Sydney Ground, which the pilot called a
+minute later, never received the handoff. Every position report Ground was
+sent for the rest of the flight went to Queenstown and was "not addressable".
+
+**Fixed.**
+
+- **Tower:** a handoff now names the position on the channel Tower told the
+  pilot to call (`stationOn`). This applies to Ground after landing, and to
+  Departure or Approach when Tower hands an aircraft on.
+- **Activation:** a role's custody, and its last facility, count only while
+  the aircraft is within that position's reach. This is the same rule routing
+  applies to a call (`routing.Directory.Reaches`). The change is outside this
+  role and was asked for explicitly.
+
+## T41 — the arrival handed to a Ground on the other side of the Tasman
+
+Sydney, 10 November 2026, 18:42Z. ANZ1551 vacated 34L and Tower said
+"contact Ground one two one point seven". The coordination behind it named no
+position. Activation therefore resolved Ground by custody: the position Ground
+had last worked the flight from, which was Queenstown's combined
+`NZQN_TWR_GND` four hours earlier. Sydney Ground, which the pilot called a
+minute later, never received the handoff. Every position report Ground was
+sent for the rest of the flight went to Queenstown and was "not addressable".
+
+**Fixed.**
+
+- **Tower:** a handoff now names the position on the channel Tower told the
+  pilot to call (`stationOn`). This applies to Ground after landing, and to
+  Departure or Approach when Tower hands an aircraft on.
+- **Activation:** a role's custody, and its last facility, count only while
+  the aircraft is within that position's reach. This is the same rule routing
+  applies to a call (`routing.Directory.Reaches`). The change is outside this
+  role and was asked for explicitly.
+
+## T42 — "contact Departure" at a field that has none
+
+Thunder Bay, 14 November 2026: Tower cleared AC4418 for takeoff on 25 and, when
+it was airborne, said "contact Departure" with no frequency. CYQT publishes no
+Departure. The pilot guessed Winnipeg Center and was sent back to Tower (C76).
+
+At a field with only a tower, departures go to the radar position over it
+(FAA JO 7110.65 3-9-9): its Approach if it has one, otherwise the centre.
+
+**Fixed.** Tower is given the jurisdiction port. With no Departure published,
+it hands the departure to the field's Approach, or else to the centre whose
+sky the aircraft is in, by name and frequency, and tells that centre the
+aircraft is its own.
+
+## T43 — no departure release at a field the centre works
+
+Thunder Bay, 14 November 2026: Tower cleared AC4418 for takeoff with nobody
+above knowing it was coming. An IFR departure is the radar controller's once
+airborne, so the tower lets one go only on that controller's release (FAA JO
+7110.65 4-3-4).
+
+**Fixed.** Where the field's Departure is worked from a centre's channel, an IFR
+departure ready at the line is told "hold short of runway two five, hold for
+release", and Tower asks that seat by coordination. The seat answers
+"released", and the takeoff clearance follows. Asked again meanwhile, the pilot
+is still holding for release, and no second request is made. An answer that
+does not come in 15 seconds releases the aircraft anyway: silence is not a
+refusal, as in the handoff protocol. Departure always releases; holding a
+departure for traffic already airborne is a decision about two aircraft and is
+not modelled. Fields with their own Departure keep no release.
+
+## T44 — sent around for a departure already climbing away
+
+Springfield, 14 November 2026: AAL4393 was told "continue, traffic three mile
+final", then at two miles "go around, traffic on the runway". The traffic,
+OZT282, was 1,254 metres down runway 14, 250 feet up and climbing at 67
+knots. It was past the far end of the 2,443-metre runway before AAL4393 was a
+mile out, and over a kilometre beyond it when AAL4393 would have crossed the
+threshold.
+
+Tower asked two wrong questions. It counted anything over the pavement as on
+it, because "height is deliberately not part of this" — although the field's
+published elevation was available all along. And it asked whether the runway
+was clear at two miles, where FAA JO 7110.65 3-10-3 asks whether separation
+will exist when the arrival crosses the threshold. That means the preceding
+departure has crossed the runway end or, airborne, is 6,000 feet down the
+runway where either aircraft is Category III. 3-10-6 lets the landing
+clearance be issued in anticipation of exactly that.
+
+**Fixed.** For an arrival, an airborne aircraft (100 feet above the field and
+not reported on the ground) going away down the runway is not traffic on it
+if it will be 6,000 feet down it, or past its end, when the arrival crosses
+the threshold. Anything else on the runway, such as a landed aircraft rolling
+out or one lined up, is still traffic, and the arrival continues. It is sent
+around only inside one mile, about 300 feet on a three-degree path and above
+a Category I decision height, and not at two. 7110.65 sets no point for that.
+
+Deliberately not changed:
+
+- **Distance minima for a landed aircraft.** 3-10-3 a allows 3,000 or 4,500
+  feet behind a landed aircraft by day, but only for Category I and II
+  arrivals. An airliner still needs the landed aircraft clear of the runway.
+- **Daylight.** 3-10-3's distance minima are a daylight provision, and the
+  departure rule here is applied at any hour.
+- **Visual approaches.** They are not the lever for this. Approach already
+  clears them when the field reports visual conditions, but a visual approach
+  changes spacing in the air (7-2-1, 7-4-3), not the runway rule at the
+  threshold.
+
+
+## T45 — a repeated readback of the clearance
+
+Out of Ottawa on 20 November 2026 Departure went round a loop with AC42 over
+a readback it had already accepted (Departure P54). Tower checked a repeat of
+a clearance already read back as though it were the first readback. A correct
+one got silence, which leaves the pilot asking. One the check could not judge
+got "say again", which asks for the readback again, for as long as the model
+stayed unsure.
+
+A repeat of a clearance already read back is now answered
+(`repeatedReadback`).
+
+The rule, the same as Departure's (P54 in `docs/departure.md`):
+- **Correct:** "readback correct", an advisory that wants no readback, so
+  the exchange ends.
+- **A different value:** a correction, waiting for its own readback.
+- **Only something left out:** silence. The whole of it already came back.
+- **The check can't say:** silence. Asking a third time is not an answer.
+
+A runway read back wrong is still corrected: a takeoff or landing clearance
+read back wrong is never let stand.
+
+Tests (`repeated_readback_test.go`).
+
+
+## T46 — a held departure asked to call ready again
+
+In a load run at CYYZ on 27 November 2026, JZA542 departing Billy Bishop
+(CYTZ) pressed "ready for departure" 72 times and the same readback 70 times
+in 35 minutes. Tower transmitted 74 times on 118.2, and that load alone opened
+CYTZ's second Tower position (#1123).
+
+The cause was two things on the menu of a departure held short (`HeldShort`):
+- **"Ready" stayed the expected call.** It is offered whenever a departure on
+  the ground has no clearance, and a held one has none. The AI pilot pressed
+  it, and Tower held it again with a new hold short to read back. This is
+  T28's arrival again: #1083 made "inbound" unexpected once Tower had told
+  the arrival to continue.
+- **The hold short stayed owed after it was read back.** `owedPhrase` offered
+  it for as long as the departure was held, because a correct readback was
+  answered with silence and recorded nothing. The AI pilot refused to read
+  it back into silence and logged it 71 times.
+
+Now:
+- A held departure is expected to say nothing more. Tower works it from the
+  hold as the runway clears (`workTheHeldDeparture`). The button stays.
+- A correct hold-short readback records `tower.hold_short_read_back`, which
+  marks `HeldShort.ReadBack`, and the hold short is no longer owed. Being held
+  again starts a new hold short, owed again.
+
+What Tower said to JZA542 was not kept, so the hold's reason at CYTZ is not
+known. Why one departure was held for 35 minutes is left open.
+
+Test: `TestAHeldDepartureIsExpectedToSayNothingMore` (`menu_test.go`).
+
+## T47 — cleared to land nine miles out, on no final
+
+Into Santa Ana (KSNA) on 28 November 2026, Approach handed SKW3911 to Tower
+ten miles west of the field, heading 061 at 2,650 feet, on no final for 20R. It
+called inbound at 03:29:42, nine miles out, and Tower answered "runway two zero
+right, wind one three zero at three, cleared to land" and took the runway for
+it. `arrival` cleared any airborne aircraft that called once the runway was
+free and nothing was ahead on the final, however far out it was. The
+clearance held 02L/20R against every departure for the minutes the aircraft
+needed to get there.
+
+Now a landing clearance waits until the aircraft is within six miles of the
+runway (`landingClearanceMeters`). An arrival calling from farther out is told
+"runway two zero right, continue" and recorded as `Continuing`, and
+`workTheContinuingArrival` clears it, unasked, once it is close enough and the
+runway is free. This is the same promise T28 and T35 keep. An aircraft whose
+position cannot be measured is cleared as before.
+
+In the same exchange SKW3911's AI pilot decided to go around a second after
+the clearance. That was #1160 making "going around" the expected call for
+every cleared arrival, and #1165 fixed it. EJA860 went around twice on a
+four-mile final into KSNA for the same reason.
+
+Approach handing over an aircraft heading 061, ten miles out and not set up
+for 20R, was Approach's finding: A68 in `docs/approach.md`.
+
+Test: `TestNoLandingClearanceForAnArrivalStillFarOut` (`landing_distance_test.go`).
+
+## T48 — two departures from one hold line, both lined up
+
+At Los Angeles (KLAX) on 29 November 2026, SWA2527 was at the 06R hold line
+on E17 and UAL1768 was stopped behind it, nose to tail. An arrival was rolling
+out on 06R. At 02:54:54 UAL1768 called ready and was told "runway zero six
+right, line up and wait". A second later the held-departure worker told
+SWA2527 the same thing, and both lined up on 06R with UAL1768 behind it.
+Each departure is decided for itself, and line up and wait reserves nothing,
+so neither decision knew the other aircraft was at the same line. Line up and
+wait is for the departure that is next to go (FAA JO 7110.65 3-9-4).
+
+Now `queuedBehind` looks for another aircraft on the ground within 150 m that
+is off the pavement but nearer the runway. When there is one, a departure that
+calls ready is told "hold short of runway …, traffic departing" and recorded as
+held short. It is neither lined up nor cleared for takeoff through the aircraft
+in front, and `workTheHeldDeparture` stays silent until the one ahead is on its
+roll, then lines it up. An aircraft already on the pavement is still a question
+for the occupancy check, not the queue.
+
+A number two that called in the few seconds while the first was lining up,
+moving slowly and already aligned, could still be read as lined up behind a
+departure starting its roll (T19's `linedUpToDepart`). That gap is closed in
+the runway authority (#1229, option 1). Line up and wait now takes the place it
+waits in, `contract.LineUpSpot` at the end the aircraft departs from, held
+under its own key beside the pavement's. The spot is taken before the words are
+said and extended on every report while the aircraft waits. It is given back
+when the aircraft is cleared for takeoff, and when its session ends; otherwise
+it lapses after three minutes. A departure that finds the spot taken is told
+"hold short of runway …, traffic departing" and recorded as held short, so the
+held-departure worker lines it up once the spot is free. Tests:
+`lineup_spot_test.go`, and `runway_test.go` in `internal/redis`.
+
+The aircraft being nose to tail at the line was the AI traffic's taxi
+following (`internal/aipilot/motion/follow.go`), which only looked straight off the
+nose and missed an aircraft round the corner of the route. It now looks along
+the route still to taxi as well.
+
+Tests: `queue_test.go`.
+
+## T49 — at the old end when the field turns round
+
+29 November 2026 (#1230, following #1225). The runway in use is the field's,
+and a new METAR can turn it round while a departure is waiting at the old end.
+#1230 chose for Tower to depart such an aircraft from where it is. Ground now
+re-taxis an aircraft still on its way (G78), so what reaches Tower at the old
+end is one already handed over there, or one that called Tower directly.
+
+What Ground hands over names the runway (`ExpectedRunway`), and that was
+already right: "runway two five, wind zero seven zero at eight, cleared for
+takeoff", with the wind telling the pilot what they are departing into. An
+arrival on final to the new end holds it short, by the opposite-direction check
+that came out of San Diego.
+
+Naming no runway and with no handoff, though, the departure was given the end
+in use. Holding short of 25 with 07 in use, it was told "runway zero seven,
+cleared for takeoff", a runway length away. With an arrival six miles out on
+final to 07, that clearance was not held either, because the check looked for
+traffic on final to 07, which is behind a departure off 07.
+
+**Fixed.** `endHeldAt`: an aircraft holding short of the pavement in use, at
+the end that is not in use, is given the end it is at, and from there the
+ordinary checks apply. Only the pavement in use: an aircraft at the hold line
+of a runway it is crossing is never cleared off that runway. A tailwind limit,
+past which the aircraft would be sent back to Ground for the new runway, is not
+built: the wind is said and the pilot may decline.
+
+Tests: `runway_change_test.go`.
+
+## T50 — a runway change said to every aircraft one at a time
+
+29 November 2026 (#1237). When the field turned round, Tower told each
+aircraft it was working on its own ("runway change, …"), and an aircraft with
+nothing to change heard nothing about it at all. A real tower controller says it once to
+the frequency: "attention all aircraft, runway change, runway zero seven now in
+use".
+
+**Fixed.** Activation marks one aircraft per channel, tuned to it, to tell the
+frequency through (`WorldEvent.Announce`). Every aircraft on the channel hears
+what is said to that one. Tower says "attention all aircraft, runway change,
+runway … now in use", in the pilot's language, with the runway the field names
+for a broadcast. When it has something to say to that aircraft, the
+announcement comes first in the same transmission, which still names the
+aircraft and still wants its readback. When it has nothing, the announcement
+goes out alone as a `broadcast`. The runtime lets a broadcast through without
+a callsign only while it asks for no readback and carries no instruction.
+
+Tests: `announce_test.go`.
+
+## T51 — a departure lined up and waiting, passed over for eleven minutes
+
+At Van Nuys (KVNY) on 29 November 2026, between 22:22 and 22:52Z, everything
+used runway 16R. The South Winds flow sends jets and turboprops to 16R, and
+16L only to props and helicopters. A console restart at 22:20 parked six AI
+departures at once, each already past its call time, so all six called
+together. At the same time arrivals kept coming in.
+
+- **Lined up and passed over.** KOW513 was told "runway one six right, line
+  up and wait" at 22:29:30 and cleared for takeoff at 22:40:58. Line up and
+  wait held only its spot (T48), never the pavement. The pavement went to
+  whoever asked first once it came free. While KOW513 waited, Tower cleared
+  N168SW to land (22:30:37), PFT318 for takeoff from its hold line (22:35:56)
+  and EJA984 to land (22:38:45). KOW513's outcomes over those eleven minutes
+  cycle through `tower_line_up_runway_still_held`, `…_traffic_on_final` and
+  `…_runway_still_occupied`.
+- **Arrivals sent around.** EJA984 (22:29), N269ZR (22:44) and EJA873 (22:51)
+  were each sent around for "traffic on the runway". A departure had been lined
+  up in front of an arrival that then reached the three miles that hold a
+  departure on the runway (`departureFinal`), and neither could go.
+- **Told every two seconds.** PFT318 and PXT578 were held short because the
+  spot was taken. On every telemetry report, the held-departure worker told
+  them again: "hold short of runway one six right, traffic departing", 125
+  times between them, by voice on 120.2.
+
+A pilot taxiing to 16R was held by Ground behind this queue from 22:30 to
+22:46.
+
+**Fixed.**
+- **The spot is the runway's queue.** Everybody else who would use the pavement
+  takes the spot first (`claimSpot`). A departure cleared from a hold line rolls
+  through it and gives it back with the takeoff clearance. An arrival cleared to
+  land holds the spot at its landing end until it is on the ground, so nothing
+  lines up in front of it. A departure that finds the spot taken holds short,
+  with the reason the holder gives ("traffic departing", "landing traffic"). An
+  arrival that finds it taken is told to continue, and is cleared without
+  calling again once the departure has rolled. Giving the pavement back also
+  gives back any spot this flight holds at either end.
+- **No line-up in front of an arrival close in.** A departure is not told to
+  line up and wait while an arrival is inside `landingClearanceMeters` (six
+  miles) of the end it departs from. It holds short, "traffic five mile final",
+  and goes between arrivals.
+- **Told once.** A departure already held short of the runway is not told again
+  by a report. A pilot who asks is still answered.
+
+Tests: `lineup_queue_test.go`.
+
+## T52 — two things in one breath, and Tower heard one of them
+
+Delivery and Ground read a transmission as up to three acts and answer the one
+their own priority puts first. Tower read exactly one, so whichever act the
+model happened to choose made the others disappear. Measured against
+`qwen4:35b-a3b-q4_K_M` with `tower-corpus-v1` (`make test-model`), three passes:
+
+| Prompt | Heard |
+| --- | --- |
+| `tower-judge-v6`, one act | 24 of 33 |
+| `tower-judge-v7`, acts in `also` | 33 of 33 |
+
+Every miss under v6 was a compound call:
+- "how do you read, and we're holding short two five ready to go" came back
+  `off_procedure`, so a departure ready at the line was stood by.
+- "clear of runway two five at bravo, can we go to ground" came back as the
+  frequency change, and the runway vacated went unheard.
+- "cleared to land two five, going around" kept the go-around but lost the
+  readback.
+
+No single-act call regressed.
+
+What changed:
+- **Several acts.** The judge may name up to two more acts under `also`, and
+  a fourth act fails the reading.
+- **Tower decides the order.** `intent.priority` ranks the acts: the
+  go-around first, because it is happening rather than being asked for, then
+  readback, runway vacated, crossing, departure, inbound, frequency change,
+  radio check, off-procedure, contact.
+- **Doubt.** A mumbled first act with a confident go-around behind it is the
+  go-around, never "say again"; `hearing.doubted` is decided after the acts
+  are ordered.
+- **A broken `also` tail** keeps the first act, unless the tail names a
+  go-around.
+- **Recorded, not dropped.** The acts not answered are on the turn's event and
+  in `State.AlsoHeard`.
+
+Tests: `hearing_test.go`, `hearing_internal_test.go`, `acceptance_test.go`
+(`-tags model`).
+
+## T53 — a mayday on final, and Tower had no word for it (#1312)
+
+**Found** 2 December 2026, auditing the controller packages for the style
+pass: Delivery, Ground, Departure, Approach, Center and Oceanic each had an
+`emergency.go`, and Tower had none. Its judge listed no distress or urgency
+intent, so "mayday mayday mayday, engine fire, five mile final runway two
+five" could only be judged as whatever else it said — an inbound report at
+best, `unknown` and a stand-by at worst. The sentences were already in the
+catalogue (#1028) and nothing said them.
+
+**Standard.** FAA JO 7110.65 10-2-1: assistance starts as soon as there is
+enough to act on — who, the nature, and the pilot's desires. 2-1-4: an
+aircraft in distress has priority.
+
+**Closed by** `tower-judge-v8` and `emergency.go`:
+- `distress` and `urgency` are intents, ranked above everything else in a
+  transmission, the go-around included for distress. Fire, smoke or an engine
+  failure is distress without the word.
+- An airborne arrival that names a runway, or already holds a landing
+  clearance, is cleared to land on it at once, prefaced "roger mayday" or
+  "roger pan pan". The runway is taken through the authority like any
+  arrival's, so a runway somebody is on is still refused, with the emergency
+  recorded.
+- Anything else is asked for its intentions, and for the nature when the
+  pilot did not say it. Nothing already issued is cancelled for the pilot;
+  only an unanswered readback reminder is stopped, so it does not talk over
+  the emergency.
+- Distress once declared is not downgraded by a later pan-pan.
+- It is answered before the check that sends an airborne departure back to
+  Departure, because a mayday is answered on whatever frequency it is called.
+
+**Measured** with `tower-corpus-v2` (four emergency calls added to v1's
+eleven) on qwen4:35b-a3b-q4_K_M: 45 of 45 over three passes. The v7 prompt has no
+emergency intent, so it cannot hear any of the four by construction.
+
+**Left open.** A runway that is occupied is still refused to an aircraft in
+distress, with "continue" and the reason. A real tower would clear the runway
+for it — send the departure on it off, hold others — which is a decision
+about another aircraft and needs the runway authority to know about priority (#1321).
+
+## T54 — a mayday told to continue behind a departure that never moved (#1321)
+
+**Found** 2 December 2026, closing T53. An arrival in distress on final to a
+runway another aircraft held heard "roger mayday, runway two five, continue,
+traffic on the runway", and nothing was said to the traffic. A departure
+lined up and waiting stays there while anything is on final (T34), so the
+aircraft in distress was the one sent around when it reached the threshold.
+
+**Standard.** FAA JO 7110.65 2-1-4: an aircraft in distress has the right of
+way over all other air traffic. A tower is one controller working every
+aircraft on its runway, and makes the runway available.
+
+**Closed by** `priority.go`, and one additive field outside Tower, which the
+user chose (option 1 of #1321, delivered through "address another flight"):
+- `contract.CoordinationEffect.FlightID` names the aircraft a coordination is
+  about when that is not the one the outcome was decided for, and
+  `internal/activation` delivers it with that flight's own world. Only a
+  position telling its own role may use it; anything else is dropped with a
+  warning.
+- An arrival in distress refused the runway tells Tower, about the aircraft
+  holding it, `tower.emergency_traffic`. A pan-pan does not.
+- That aircraft's own activation decides what it would on any runway it had
+  to give up:
+  - lined up and waiting: "exit runway two five, emergency traffic on final";
+  - cleared for takeoff and not rolling: "cancel takeoff clearance, exit
+    runway two five, …" on the runway, "… hold position, …" short of it;
+  - rolling at 40 knots or more, or airborne: nothing, because stopping it at
+    speed is the greater danger;
+  - an arrival ahead: nothing, because it is off the runway sooner than it
+    could be sent around.
+  The clearance is withdrawn and the runway and the line-up spot are given
+  back. The instruction is kept in `GaveWay` so its readback is checked,
+  rather than answered "say again" for want of a clearance.
+- The arrival in distress was told to continue, and its landing clearance
+  follows when the runway is free (T28).
+
+**Left open.** If the runway is still occupied when the aircraft in distress
+reaches the go-around point, it is sent around like any arrival. A real
+controller would give it the traffic and leave the decision to the pilot.
+
+## T55 — Los Angeles: "continue" half a mile behind the arrival ahead
+
+**Found** 8 December 2026. DAL996 reached Tower 0.4 miles behind SKW5390 on the
+06L final (Approach's part is A84), was told "continue, traffic three mile
+final", and was sent around at 17:02:07, over the threshold.
+
+An arrival was sent around only for something on the pavement. One still in the
+air ahead kept it continuing, however close.
+
+**Standard.** FAA JO 7110.65 3-10-3: an arrival does not cross the threshold
+until the one ahead has landed and is clear of the runway. A mile is half a
+minute at approach speed, and a landed airliner needs longer than that.
+
+**Closed by** `tooCloseBehind`: on a three-mile final or closer, less than a
+mile behind an airborne arrival and within 1,000 feet of its height, a
+continuing arrival is sent around for landing traffic. Tests:
+`in_trail_test.go`.
+
+## T56 — Long Beach and Burbank: a crossing that never started never ended (#1402)
+
+**Found** 8 December 2026. Four departures cleared across a runway had gone on
+toward their own, and Tower still held the runway for each two hours later. A
+crossing begins when the aircraft is seen within 50 metres of the runway, and
+these never were: at KLGB the taxi to 30 goes round the end of 26L, and at KBUR
+the only hold line for 26 on the way to 15 is on its far side.
+
+**Closed by** `leftTheLine`: a cleared crossing is also over once the aircraft
+is more than 300 metres from the runway and 150 metres farther from it than
+when it was cleared. An aircraft waiting at its line (T5) is neither. Test:
+`TestACrossingNeverSeenOnTheRunwayEndsOnceTheAircraftHasGone`.
+
+**Left open.** Aircraft at Burbank still cross 26 before they are cleared,
+because the near-side hold line is not in the diagram (#1402).
+
+## T57 — nothing watched the ground
+
+**Found** 15 December 2026, building `docs/architecture/terrain.md`. Tower read
+an aircraft's height against the threshold and against other aircraft, and
+never against the ground. An arrival flying itself into the ground two miles
+short of the runway heard nothing. And an arrival going around from a visual
+approach is told "fly runway heading", which is a heading of Tower's own that
+nothing compared with the hill at the end of it.
+
+**Standard.**
+- FAA JO 7110.65 2-1-6: "LOW ALTITUDE ALERT (call sign), CHECK YOUR ALTITUDE
+  IMMEDIATELY", a first priority (2-1-2), and no further alert once the pilot
+  says action is being taken.
+- NAV CANADA, IFR Phraseology: "low altitude alert, verify your altitude
+  immediately, (unit name) altimeter (reading)".
+- ICAO Doc 4444 12.6.1.1: "low altitude warning, check your altitude
+  immediately, QNH is (number)". 15.7.4.2: an aircraft that is not being
+  vectored is told of the warning and to check its level.
+- CAP 413 5.10: "terrain alert, check your altitude, QNH 1006".
+- Doc 4444 8.6.5.2 and FAA JO 7110.65 5-6-1: whoever gives a heading keeps it
+  clear of the ground.
+
+**Closed by** `tower/terrain.go`, on the terrain port and
+`contract.TerrainWatch`, which holds the figures and why.
+- Every position report of an aircraft on the frequency is looked at before
+  anything else Tower does with it. An alert is said alone, and the landing
+  clearance, the runway and the handoff are worked on the next report.
+- It is said once, and again only after the aircraft has been clear of the
+  ground. One the cockpit never played is said once more.
+- The altimeter is said only from a report less than ninety minutes old, and no
+  minimum altitude is said: an arrival on final is below it and meant to be.
+- What the pilot says within a minute of it is the answer, and gets silence
+  rather than "say again" or a landing clearance read to them again. If it does
+  read back the clearance still owed, it is taken as that.
+- `runwayHeadingClears`: where a climb at 200 feet a mile along the runway
+  heading is not at the minimum over that ground three minutes on, and the
+  runway has a published approach, the arrival is told to fly the published
+  missed approach.
+- An aircraft sent on to a position on this same channel is that position's to
+  warn, so that it is not warned twice.
+- With no port, no mesh or an error, Tower does what it did before.
+
+Tests: `terrain_test.go`, and `contract/terrain_alert_test.go` for the figures.
+
+**Left open.**
+- A field with no diagram or no published elevation is not watched. Without the
+  runway, every landing there looks like the ground coming up.
+- Nothing is said within a mile of the runway, and an arrival with a shallow
+  path is told late or not at all: of 4,091 runways with a published
+  glideslope, a steady one degree from six miles raised the alert at 741, and
+  three degrees to a point a mile and a half short at 4,072.
+- The heading Tower gives a departure to diverge from the one ahead is not
+  checked against the ground.
+- The Spanish, French and Italian words are translations of Doc 4444's. No
+  state's own phraseology was read for them.
+
+## T58: "remain this frequency", and then nothing (#1460)
+
+**What happened.** Into Tuxtla, where Tower and Ground are one controller on 118.6,
+N508SB asked to taxi after landing and was not answered (G91). This position had
+handed the aircraft to Ground, and takes what it cannot place from an aircraft it
+has handed on for a goodbye.
+
+**What changed** (`call_for_ground.go`). On the ground and sent to Ground on this
+same channel, a call this position has no act for, an opening call, a crossing
+request and a call in doubt are given to Ground to answer. Nothing is said here,
+and that silence also ends the wait that brought the call, so the next one goes
+straight to Ground.
+
+- "Clear of three two, request taxi to gate five" is one call with two parts. The
+  runway is given back, and Ground gets the aircraft and the call together. It is
+  no longer answered "remain this frequency", which had the pilot ask again.
+- A readback alone, a frequency change, a radio check and an emergency are this
+  position's, as before.
+- Where Ground has a channel of its own nothing changes.
+
+**Tests.** `call_for_ground_test.go`.
+
+## T59: "check your altitude" as the wheels left the ground
+
+**What happened.** Out of Christchurch on 16 December ANZ115 lifted off at 18:17:23.8
+and half a second later was told "low altitude warning, check your altitude
+immediately". It was seven feet up at 150 knots, and climbing at over 1,000 feet a
+minute two seconds after that.
+
+**Why.** An aircraft climbing at 300 feet a minute is not warned (T57), but an
+airliner's rate is under that for the first second or two off the ground. Five of the
+six takeoffs recorded from real cockpits have two or three reports that would have
+been warned, and none has now. Flown on for 40 seconds at the rate it
+had, it was 35 feet up, and 1.7 miles on, past the mile round the runway where being
+low is expected. The test for a liftoff flew at 60 knots, which never gets that far.
+Positions are looked at every two seconds, so it was chance which takeoffs were
+warned.
+
+**What changed** (`contract.TerrainWatch`, so Departure too). An aircraft that is not
+landing, is within a mile of the runway and under 300 feet over the field, and is not
+sinking at 300 feet a minute or more, is taken to be climbing away. One settling back,
+or still low a mile past the runway, is warned as before.
+
+**Tests.** `contract/terrain_alert_test.go`, with the two moments from that flight, and
+`TestADepartureLiftingOffIsNotWarned`.
+
+## T60: too low for the runway it was cleared to, landing on the parallel
+
+**What was wrong.** Found with A98. An arrival is measured against the runway it was
+cleared to, whichever it is on. Cleared for one of two parallels and landing on the
+other, whose threshold is a mile short of the first's, it was told its altitude was low
+on a normal glidepath: 127 of 1,052 landings flown so, and none of those on the runway
+they were cleared to.
+
+**What changed** (`terrain.go`, `groundAhead`). One too low for its own runway is looked
+at again on the one it is lined up with. Landing on the wrong runway is not a matter of
+altitude, and this says nothing about it.
+
+**Tests.** `TestALandingOnTheOtherParallelIsNotWarned`.
+
+## T61: across the runway, at its departure hold line, and still "crossing"
+
+**What happened.** At Washington National on 17 December eleven departures to 19
+stopped moving and none took off; the one human pilot there waited four and a half
+minutes behind them. AAL909 had been cleared across 15 at 16:57, taxied to the 19 hold
+line and stopped. That line is 138 metres from 15's centreline. A crossing ended
+beyond 150, so for half an hour this position read AAL909 as still on 15 every two
+seconds. It was not handed back, not expected for 19, and not offered "ready for
+departure", and the queue stood behind it.
+
+**Standard.**
+- AIM 4-3-20: an aircraft is clear of a runway when all of it is past the holding
+  position marking. A fixed distance is not what is painted.
+- FAA JO 7110.65 3-7-2: an aircraft is cleared across one runway and held short of the
+  next in one clearance.
+
+**What changed** (`far_side.go`).
+- A crossing ends when the aircraft is on the other side from where it was cleared and
+  past the hold line there by 20 metres, half an airliner, or stopped past it. 150
+  metres still ends it, and is the only test where the field publishes no line.
+- Seen on the other side, it has crossed, whether or not it was ever reported on the
+  pavement. The 300 metres of T56 stays for a route that goes round the end.
+- T32 kept an aircraft to depart only from a parallel. It is now kept for an
+  intersecting runway too, when that runway's hold line is on the far side, within 400
+  metres of the crossing and 800 of the threshold, with no third runway between:
+  "cross runway one five, hold short of runway one niner".
+
+**Tests.** `far_side_test.go`, on the Washington diagram, with the positions the
+aircraft had.
+
+## T62: cleared across with nowhere to go
+
+**What happened.** The same queue. Behind AAL909, AAL601 was cleared across and stopped
+73 metres from 15, its tail inside the hold line. N87ME was cleared across after it and
+stopped on the runway, 37 metres from the centreline, and 15 was shut to the seven
+behind it: "hold short of runway one five, traffic on the runway".
+
+**Why.** A crossing asked whether the runway was free, and never whether there was room
+on the other side.
+
+**What changed** (`noRoomBeyond`). Before the runway is taken, the taxiway from the far
+edge of it to the far hold line, and 85 metres on, has to be free of aircraft on the
+ground. Otherwise it is "hold short of runway one five, traffic on the far side", and
+the crossing is given without asking again when there is room, as for any other reason.
+
+**Left as it is.** Which way the aircraft turns past the line is Ground's route, which
+this position does not have, so traffic on any taxiway leading on from it counts. A
+long queue standing across the exit holds a crossing until it moves. Where the diagram
+has no line on both sides nothing is asked, as before.
+
+**Tests.** `far_side_test.go`.

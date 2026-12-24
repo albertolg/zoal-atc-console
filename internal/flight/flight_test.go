@@ -1,0 +1,323 @@
+package flight_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/flight"
+	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
+	"github.com/x-z7a/zoal-atc-console/test/redistest"
+)
+
+const groundChannel contract.FrequencyHz = 121_800_000
+
+// lease is a stand-in for the ownership store, so a test can put a flight on a
+// console or take it off one without a socket existing.
+type lease struct {
+	console string
+	epoch   uint64
+	held    bool
+}
+
+func (l *lease) Holder(context.Context, string) (string, uint64, bool) {
+	return l.console, l.epoch, l.held
+}
+
+func store(t *testing.T) *redisstore.FlightStore {
+	t.Helper()
+	client, err := redisstore.Open(t.Context(), redisstore.Config{
+		Addr: redistest.Addr(), Prefix: redistest.Prefix(t),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	return redisstore.NewFlightStore(client, 0)
+}
+
+func TestConnectednessComesFromTheLeaseAndNotFromStorage(t *testing.T) {
+	projected := store(t)
+	held := &lease{console: "console-a", epoch: 7, held: true}
+	flights := flight.New(projected, held, flight.FlightsConfig{})
+	require.NoError(t, projected.Opened(t.Context(), "N172SP", "install-1", 0, time.Now()))
+
+	record, found, err := flights.Get(t.Context(), "N172SP")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.True(t, record.Connected)
+	assert.Equal(t, "console-a", record.Console)
+	assert.Equal(t, uint64(7), record.Epoch)
+
+	// The console holding it is killed outright and never gets to say so. A
+	// stored flag would leave this flight connected to an instance that no
+	// longer exists, on every dashboard, until the record aged out.
+	held.held = false
+	record, _, err = flights.Get(t.Context(), "N172SP")
+	require.NoError(t, err)
+	assert.False(t, record.Connected)
+	assert.Empty(t, record.Console)
+	assert.Zero(t, record.Epoch)
+}
+
+func TestAddressabilityNeedsAFreshReportOnTheRightChannel(t *testing.T) {
+	now := time.Now()
+	tuned := flight.Record{
+		Connected: true, ActiveFrequencyHz: groundChannel, ObservedAt: now.Add(-2 * time.Second),
+	}
+	assert.True(t, tuned.Addressable(groundChannel, flight.DefaultFreshness, now))
+
+	assert.False(t, tuned.Addressable(118_600_000, flight.DefaultFreshness, now),
+		"a controller may not speak to a flight that is not on its frequency")
+
+	stale := tuned
+	stale.ObservedAt = now.Add(-time.Minute)
+	assert.False(t, stale.Addressable(groundChannel, flight.DefaultFreshness, now),
+		"a minute of silence is not evidence the pilot is still listening")
+
+	gone := tuned
+	gone.Connected = false
+	assert.False(t, gone.Addressable(groundChannel, flight.DefaultFreshness, now))
+}
+
+// Into Minneapolis the telemetry stopped for seventeen seconds and the pilot
+// pressed "field in sight" on 119.3 in the middle of it. The call is the
+// cockpit's own reading of its radio, so the reply goes to that channel; a
+// telemetry frame after it saying another channel wins.
+func TestAPilotsOwnCallMakesThemAddressableOnItsChannel(t *testing.T) {
+	now := time.Now()
+	paused := flight.Record{
+		Connected: true, ActiveFrequencyHz: groundChannel, ObservedAt: now.Add(-15 * time.Second),
+		KeyedHz: groundChannel, KeyedAt: now.Add(-time.Second),
+	}
+	require.False(t, (&flight.Record{
+		Connected: true, ActiveFrequencyHz: groundChannel, ObservedAt: paused.ObservedAt,
+	}).Addressable(groundChannel, flight.DefaultFreshness, now), "the telemetry alone is stale")
+	assert.True(t, paused.Addressable(groundChannel, flight.DefaultFreshness, now),
+		"a pilot who called a second ago on the channel is listening on it")
+	assert.False(t, paused.Addressable(118_600_000, flight.DefaultFreshness, now))
+
+	long := paused
+	long.KeyedAt = now.Add(-time.Minute)
+	assert.False(t, long.Addressable(groundChannel, flight.DefaultFreshness, now),
+		"a call a minute ago is no more evidence than telemetry a minute ago")
+
+	retuned := paused
+	retuned.ActiveFrequencyHz, retuned.ObservedAt = 118_600_000, now
+	assert.False(t, retuned.Addressable(groundChannel, flight.DefaultFreshness, now),
+		"telemetry after the call says the pilot has left")
+
+	gone := paused
+	gone.Connected = false
+	assert.False(t, gone.Addressable(groundChannel, flight.DefaultFreshness, now))
+}
+
+// The keyed radio is kept newest first, because turns arrive at least once and
+// out of order on recovery.
+func TestTheNewestKeyedRadioIsKept(t *testing.T) {
+	projected := store(t)
+	newer := time.Now().Truncate(time.Millisecond)
+	require.NoError(t, projected.Captured(t.Context(), "N172SP", 2,
+		flight.Keyed{FrequencyHz: groundChannel, At: newer}))
+	require.NoError(t, projected.Captured(t.Context(), "N172SP", 1,
+		flight.Keyed{FrequencyHz: 118_600_000, At: newer.Add(-5 * time.Second)}))
+	require.NoError(t, projected.Captured(t.Context(), "N172SP", 3, flight.Keyed{}))
+
+	record, found, err := projected.Load(t.Context(), "N172SP")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, groundChannel, record.KeyedHz)
+	assert.True(t, record.KeyedAt.Equal(newer), "keyed at %v, want %v", record.KeyedAt, newer)
+	assert.Equal(t, uint64(3), record.TurnsCaptured)
+}
+
+// Presence and telemetry are separate streams with separate consumers, and
+// nothing orders them against each other. A slow entry must not overwrite a
+// newer position with a stale one.
+func TestAnOlderObservationDoesNotOverwriteANewerOne(t *testing.T) {
+	projected := store(t)
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
+	newer := time.Now().Truncate(time.Millisecond)
+	older := newer.Add(-5 * time.Second)
+
+	require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+		FlightID: "N172SP", Callsign: "JIA5419", AircraftType: "SR22", ModeS: 0x1F,
+		ActiveFrequencyHz: groundChannel, ObservedAt: newer,
+		Ownship: contract.AircraftState{AltitudeFtMSL: 3000},
+	}))
+	require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+		FlightID: "N172SP", Callsign: "WRONG", AircraftType: "CRJ7", ModeS: 0xCAFE,
+		ActiveFrequencyHz: 118_600_000, ObservedAt: older,
+		Ownship: contract.AircraftState{AltitudeFtMSL: 100},
+	}))
+
+	record, found, err := flights.Get(t.Context(), "N172SP")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, groundChannel, record.ActiveFrequencyHz)
+	assert.Equal(t, "JIA5419", record.Callsign)
+	assert.Equal(t, "SR22", record.AircraftType)
+	assert.Equal(t, 0x1F, record.ModeS)
+	assert.InDelta(t, 3000, record.Ownship.AltitudeFtMSL, 1e-9)
+}
+
+// The transponder code arrives on every telemetry tick and was decoded and
+// dropped for as long as nothing asked for it. A controller that assigns a code
+// has to be able to see whether the aircraft is squawking it.
+func TestTheProjectionCarriesTheCodeTheAircraftIsSquawking(t *testing.T) {
+	projected := store(t)
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
+	require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+		FlightID: "N172SP", Callsign: "JIA5419", ObservedAt: time.Now(),
+		ActiveFrequencyHz: groundChannel,
+		Ownship: contract.AircraftState{
+			LatitudeDeg: 45.32, LongitudeDeg: -75.67, AltitudeFtMSL: 374,
+			OnGround: true, SquawkCode: 4231,
+		},
+	}))
+
+	record, found, err := flights.Get(t.Context(), "N172SP")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, 4231, record.Ownship.SquawkCode)
+	assert.True(t, record.Ownship.OnGround)
+	assert.InDelta(t, 45.32, record.Ownship.LatitudeDeg, 1e-9)
+	assert.InDelta(t, -75.67, record.Ownship.LongitudeDeg, 1e-9)
+	assert.InDelta(t, 374, record.Ownship.AltitudeFtMSL, 1e-9)
+}
+
+func TestAFlightNobodyHasHeardFromIsNotFound(t *testing.T) {
+	flights := flight.New(store(t), &lease{}, flight.FlightsConfig{})
+	_, found, err := flights.Get(t.Context(), "never-flew")
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
+// The strip outranks the simulator. An aircraft whose sim reports its tail
+// number while its plan says ACA123 is ACA123 on the radio, and on a frequency
+// with several pilots on it being called the wrong thing is the same as not
+// being called at all.
+func TestAFiledCallsignOutranksTheSimulators(t *testing.T) {
+	projected := store(t)
+	require.NoError(t, projected.Opened(t.Context(), "N172SP", "install-1", 0, time.Now()))
+	flights := flight.New(projected, &lease{held: true},
+		flight.FlightsConfig{Filed: filedAs(map[string]string{"N172SP": "ACA123"})})
+
+	record, found, err := flights.Get(t.Context(), "N172SP")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "ACA123", record.Callsign)
+}
+
+// Most aircraft in a simulator have filed nothing, and they are worked anyway.
+func TestWithNothingFiledTheSimulatorsAnswerStands(t *testing.T) {
+	projected := store(t)
+	require.NoError(t, projected.Opened(t.Context(), "N172SP", "install-1", 0, time.Now()))
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{Filed: filedAs(nil)})
+
+	record, found, err := flights.Get(t.Context(), "N172SP")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Empty(t, record.Callsign, "the projection has none, and none is invented")
+}
+
+type filedCallsigns map[string]string
+
+func filedAs(m map[string]string) filedCallsigns { return m }
+
+func (f filedCallsigns) Callsign(_ context.Context, flightID string) (string, bool, error) {
+	callsign, found := f[flightID]
+	return callsign, found, nil
+}
+
+// Everything a controller is told about its own aircraft comes back out of the
+// store. Indicated airspeed and pressure altitude were projected and then not
+// written, so no controller could see how fast an aircraft was going and a
+// flight level was compared with the geometric altitude even after the plugin
+// sent the pressure one; the aircraft type was kept on the record but not on
+// the ownship a controller reads it from.
+func TestTheProjectionCarriesSpeedTypeAndPressureAltitude(t *testing.T) {
+	projected := store(t)
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
+	require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+		FlightID: "ACA21", Callsign: "ACA21", AircraftType: "A319", ObservedAt: time.Now(),
+		ActiveFrequencyHz: groundChannel,
+		Ownship: contract.AircraftState{
+			LatitudeDeg: 43.5, LongitudeDeg: -79.4, AltitudeFtMSL: 37692,
+			IndicatedAirspeedKts: 260, AircraftType: "A319",
+			PressureAltitudeFt: 38000, PressureAltitudeKnown: true,
+		},
+	}))
+
+	record, found, err := flights.Get(t.Context(), "ACA21")
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.InDelta(t, 260, record.Ownship.IndicatedAirspeedKts, 1e-9)
+	assert.Equal(t, "A319", record.Ownship.AircraftType)
+	assert.True(t, record.Ownship.PressureAltitudeKnown)
+	assert.InDelta(t, 38000, record.Ownship.PressureAltitudeFt, 1e-9)
+	assert.InDelta(t, 38000, record.Ownship.ReadoutFt(true), 1e-9)
+}
+
+// What the instruments are set to is written to the record and read back out
+// of it, because a field not written there is a field no controller has.
+func TestTheProjectionCarriesTheCockpit(t *testing.T) {
+	projected := store(t)
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
+	selected, baro, mode := 39000.0, 29.92, 3
+	require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+		FlightID: "ACA255", Callsign: "ACA255", ObservedAt: time.Now(), ActiveFrequencyHz: groundChannel,
+		Ownship: contract.AircraftState{LatitudeDeg: 46.98, LongitudeDeg: -82.29, AltitudeFtMSL: 38748,
+			Cockpit: &contract.Cockpit{SelectedAltitudeFt: &selected, BaroSettingInHg: &baro, TransponderMode: &mode}},
+	}))
+	record, found, err := flights.Get(t.Context(), "ACA255")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.NotNil(t, record.Ownship.Cockpit)
+	assert.InDelta(t, 39000, *record.Ownship.Cockpit.SelectedAltitudeFt, 1e-9)
+	assert.InDelta(t, 29.92, *record.Ownship.Cockpit.BaroSettingInHg, 1e-9)
+	assert.Nil(t, record.Ownship.Cockpit.SelectedHeadingDeg)
+	assert.Equal(t, 3, *record.Ownship.Cockpit.TransponderMode)
+
+	require.NoError(t, projected.Observe(t.Context(), flight.Observation{
+		FlightID: "ACA255", Callsign: "ACA255", ObservedAt: time.Now().Add(time.Second), ActiveFrequencyHz: groundChannel,
+		Ownship: contract.AircraftState{LatitudeDeg: 46.98, LongitudeDeg: -82.29},
+	}))
+	record, _, err = flights.Get(t.Context(), "ACA255")
+	require.NoError(t, err)
+	assert.Nil(t, record.Ownship.Cockpit, "a frame with no cockpit leaves none, not the last one")
+}
+
+func TestAChannelIsAudibleOnlyToARealPilotOnIt(t *testing.T) {
+	now := time.Now()
+	on := func(id string, hz contract.FrequencyHz) flight.Record {
+		return flight.Record{ID: id, Connected: true, ActiveFrequencyHz: hz, ObservedAt: now}
+	}
+	const channel = contract.FrequencyHz(121900000)
+	ai := on(flight.SimulatedPrefix+"JZA450", channel)
+	assert.False(t, flight.Audible([]flight.Record{ai}, ai.ID, channel, flight.DefaultFreshness, now), "only the console's own aircraft")
+	assert.False(t, flight.Audible([]flight.Record{ai, on("real", 118800000)}, ai.ID, channel, flight.DefaultFreshness, now),
+		"a real pilot on another channel")
+	stale := on("real", channel)
+	stale.ObservedAt = now.Add(-time.Minute)
+	assert.False(t, flight.Audible([]flight.Record{ai, stale}, ai.ID, channel, flight.DefaultFreshness, now), "one not heard from lately")
+	assert.True(t, flight.Audible([]flight.Record{ai, on("real", channel)}, ai.ID, channel, flight.DefaultFreshness, now))
+}
+
+func TestAPilotWhoseReportsStoppedOnTheChannelIsPausedForAWhile(t *testing.T) {
+	now := time.Now()
+	const channel = contract.FrequencyHz(121900000)
+	silent := func(for_ time.Duration, hz contract.FrequencyHz) flight.Record {
+		return flight.Record{ID: "ACA252", Connected: true, ActiveFrequencyHz: hz, ObservedAt: now.Add(-for_)}
+	}
+	paused := func(r flight.Record) bool { return r.Paused(channel, 10*time.Second, 30*time.Second, now) }
+	assert.False(t, paused(silent(time.Second, channel)), "still reporting: addressable, not paused")
+	assert.True(t, paused(silent(20*time.Second, channel)))
+	assert.False(t, paused(silent(time.Minute, channel)), "silent past the grace: gone")
+	assert.False(t, paused(silent(20*time.Second, 118800000)), "last heard on another channel")
+	gone := silent(20*time.Second, channel)
+	gone.Connected = false
+	assert.False(t, paused(gone), "disconnected")
+}

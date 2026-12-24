@@ -1,0 +1,124 @@
+# Delivery's sentences in English, the canonical language (contract.Messages).
+#
+# Each line is a key and the words Delivery says for it. A placeholder in
+# braces is a value phraseology.go fills in, already said in this language: a
+# code, a level, a frequency, a name. Nothing here decides anything, and every
+# other language in this directory must use exactly the placeholders English
+# uses for the same key.
+#
+# English is what every check in the console reads (the readback check, the
+# callsign check, the exchanges a model is shown), so a change here is a
+# change to the phraseology and the tests that pin it.
+
+# Values said inside sentences.
+flight_level = flight level {digits}
+thousands = {digits} thousand
+hundreds_1 = one hundred
+hundreds_2 = two hundred
+hundreds_3 = three hundred
+hundreds_4 = four hundred
+hundreds_5 = five hundred
+hundreds_6 = six hundred
+hundreds_7 = seven hundred
+hundreds_8 = eight hundred
+hundreds_9 = niner hundred
+level_feet = {level} feet
+level_altitude_feet = altitude {level} feet
+climb_maintain = climb and maintain {level}
+climb_maintain_bare = climb and maintain
+climb_to = climb to {level}
+climb_bare = climb {level}
+maintain = maintain {level}
+expect = expect {level}
+altimeter = altimeter {digits}
+qnh = QNH {digits}
+squawk = squawk {code}
+airport = {name} airport
+runway_left = left
+runway_right = right
+runway_center = center
+named_departure = {name} departure
+that_departure = that departure
+named_transition = {name} transition
+element_squawk = squawk
+element_altitude = altitude
+element_destination = destination
+
+# Whole sentences and the clauses a clearance is built from.
+readable = you are readable.
+unreadable = you are unreadable.
+verify_callsign = verify callsign.
+say_again_callsign = say again your callsign.
+unreadable_say_again = you are unreadable, say again.
+say_again = say again.
+say_which_rules = say again, IFR or VFR.
+emergency = roger {declaration}, say intentions.
+ifr_cancellation_received = IFR cancellation received.
+cancellation_received = cancellation received.
+nothing_to_cancel = no clearance to cancel.
+say_what_unable = say what you are unable.
+departure_frequency = departure frequency {frequency}
+no_departure_frequency = no departure frequency assigned, expect it from Tower.
+cleared_to = cleared to {destination}
+nothing_issued = no clearance issued.
+unable_contact = unable, contact {position}
+unable_taxi_here = unable, request taxi on this frequency
+unable_contact_departure = unable, contact Departure {frequency}.
+unable_departures_only = unable, Delivery clears departures from this field only.
+not_at_field = unable, I do not show you at {place}. Say your position.
+special_vfr_contact_tower = unable, special VFR, contact Tower {frequency}.
+special_vfr_not_ours = unable, special VFR is not Delivery's to give.
+delivery_only = unable, Delivery only.
+go_ahead = Delivery, go ahead.
+stand_by = stand by.
+say_destination = say destination airport identifier.
+unknown_destination = unable, {identifier} is not an airport I have. Say destination airport identifier.
+say_altitude = say requested altitude.
+say_departure = say the departure you are requesting, or advise no SID.
+unable_departure_not_published = unable, that departure is not published here
+unable_departure_runway = unable {departure}, departures are using runway {runway}
+unable_departure_runway_in_use = unable {departure} from the runway in use
+unable_departure_transition = unable, that transition is not published on the {departure}
+unable_departure_not_joining = unable {departure}, it does not join your filed route
+unable_departure_not_ifr = unable, a departure procedure is issued with an IFR clearance
+unable_departure_now = unable {departure} at this time
+clearance_unchanged = your clearance is unchanged
+void = clearance void if not off by {time}, if not off by {time} advise not later than {advise} of intentions
+void_expired = your clearance is void. Say intentions by {time}.
+amended_clearance = amended clearance
+then_as_filed = then as filed
+as_filed = as filed
+climb_via_sid = climb via SID
+climb_via_sid_to = climb via SID to {level}
+expect_after_departure = expect {level} {minutes} minutes after departure
+expect_then_after_departure = expect {level}, {minutes} minutes after departure
+advise_information = advise you have information {letter}
+negative = negative, {words}.
+read_back = read back {element}.
+readback_correct = readback correct.
+verify_readback = verify clearance readback. {clearance}
+readback_correct_remain = readback correct, remain this frequency.
+readback_correct_contact = readback correct. Contact {position} when ready to taxi.
+readback_correct_contact_on = readback correct. Contact {position} {frequency} when ready to taxi.
+verify_squawk = verify squawk {code}.
+roger = roger.
+say_request = say your request.
+no_information = unable, Delivery has no information on that.
+
+# Facts reported when a pilot asks (answer.go) and what to do instead (explain.go).
+fact_transition_altitude = transition altitude {level}
+fact_route = route {route}
+fact_clearance_limit = cleared to {name}
+fact_departure_frequency = departure frequency {frequency}
+fact_ground = ground is on {frequency}
+fact_elevation = field elevation {feet}
+fact_information = current information {letter}
+fact_filed_destination = you filed to {identifier}
+fact_filed_level = you filed {level}
+fact_squawking = I see you squawking {code}
+instead_clearance = unable, request your IFR clearance with your destination.
+instead_vfr = unable, for a VFR departure say your direction of flight and requested altitude.
+instead_ground = unable, that is Ground's.
+instead_ground_on = unable, that is Ground's, ground is on {frequency}.
+instead_tower = unable, that is Tower's.
+instead_tower_on = unable, that is Tower's, tower is on {frequency}.

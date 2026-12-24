@@ -1,0 +1,54 @@
+# Oceanic's sentences in English, the canonical language (contract.Messages).
+# Every other language here uses exactly the placeholders English uses.
+
+flight_level = flight level {digits}
+thousands = {digits} thousand
+hundreds_1 = one hundred
+hundreds_2 = two hundred
+hundreds_3 = three hundred
+hundreds_4 = four hundred
+hundreds_5 = five hundred
+hundreds_6 = six hundred
+hundreds_7 = seven hundred
+hundreds_8 = eight hundred
+hundreds_9 = niner hundred
+level_feet = {level} feet
+level_altitude_feet = altitude {level} feet
+maintain = maintain {level}
+climb_to = climb to {level}
+descend_to = descend to {level}
+climb_bare = climb {level}
+descend_bare = descend {level}
+climb_maintain = climb and maintain {level}
+descend_maintain = descend and maintain {level}
+
+readability_five = readability five.
+say_again = say again.
+say_level = say requested level.
+report_received = roger, position report received.
+report_received_next = roger, position report received, report {fix}.
+verify_level = verify level, showing {level}.
+unable = unable.
+unable_expect = unable, expect it from {position}.
+contact = contact {position}.
+contact_on = contact {position} {frequency}.
+negative = negative. {instruction}
+verify_readback = verify readback. {instruction}
+stand_by = stand by.
+say_request = say your request.
+no_information = unable, Oceanic has no information on that.
+
+roger_mayday = roger mayday.
+roger_pan = roger pan pan.
+roger_mayday_intentions = roger mayday, say intentions.
+roger_pan_intentions = roger pan pan, say intentions.
+roger_mayday_nature = roger mayday, say nature of emergency and intentions.
+roger_pan_nature = roger pan pan, say nature of emergency and intentions.
+roger_intentions = roger, say intentions.
+squawking_emergency = I show you squawking emergency, say nature of emergency and intentions.
+
+fact_reported = you reported {level}
+fact_next_fix = your next reporting point is {fix}
+fact_reports = I have {count} position reports from you
+instead_report = unable, send your position report with your level and the estimate for your next fix.
+instead_level = unable, say the level you are requesting.

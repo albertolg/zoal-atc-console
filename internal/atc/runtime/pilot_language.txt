@@ -1,0 +1,253 @@
+# The calls a pilot makes by button, clause by clause, in the languages a
+# pilot may choose to be answered in.
+#
+# A button's sentence is "Station, callsign, clause, clause...". Each clause
+# after the callsign is matched here as a whole; {1} and {2} stand for a value
+# the role put there — a runway, a fix, a level — and are carried across, with
+# a level's "flight level" and "feet" said in the language. A sentence with a
+# clause that is not here is said in English: no button says half a call in
+# another language.
+#
+# Only what the pilot hears themselves say changes. The English sentence is
+# still what reaches the controller.
+
+radio check
+es = prueba de radio
+fr = essai radio
+it = prova radio
+
+say again
+es = repita
+fr = répétez
+it = ripetete
+
+request taxi
+es = solicito rodaje
+fr = demande roulage
+it = richiediamo rullaggio
+
+request taxi to runway {1}
+es = solicito rodaje a la pista {1}
+fr = demande roulage vers la piste {1}
+it = richiediamo rullaggio per la pista {1}
+
+runway {1}
+es = pista {1}
+fr = piste {1}
+it = pista {1}
+
+request pushback
+es = solicito remolque
+fr = demande repoussage
+it = richiediamo pushback
+
+request taxi to the gate
+es = solicito rodaje al puesto
+fr = demande roulage vers le poste
+it = richiediamo rullaggio al gate
+
+holding short runway {1}
+es = en espera de la pista {1}
+fr = au point d'arrêt piste {1}
+it = attendiamo in prossimità della pista {1}
+
+request IFR clearance
+es = solicito autorización IFR
+fr = demande clairance IFR
+it = richiediamo autorizzazione IFR
+
+request IFR clearance to {1}
+es = solicito autorización IFR a {1}
+fr = demande clairance IFR pour {1}
+it = richiediamo autorizzazione IFR per {1}
+
+request VFR departure
+es = solicito salida VFR
+fr = demande départ VFR
+it = richiediamo partenza VFR
+
+request no SID
+es = solicito salida sin SID
+fr = demande départ sans SID
+it = richiediamo partenza senza SID
+
+request the {1} departure
+es = solicito la salida {1}
+fr = demande le départ {1}
+it = richiediamo la partenza {1}
+
+passing {1} for {2}
+es = pasando {1} para {2}
+fr = passant {1} pour {2}
+it = attraversiamo {1} per {2}
+
+passing {1}
+es = pasando {1}
+fr = passant {1}
+it = attraversiamo {1}
+
+request climb to {1}
+es = solicito ascenso a {1}
+fr = demande montée {1}
+it = richiediamo salita a {1}
+
+request descent to {1}
+es = solicito descenso a {1}
+fr = demande descente {1}
+it = richiediamo discesa a {1}
+
+request {1} approach
+es = solicito aproximación {1}
+fr = demande approche {1}
+it = richiediamo avvicinamento {1}
+
+request {1} approach runway {2}
+es = solicito aproximación {1} pista {2}
+fr = demande approche {1} piste {2}
+it = richiediamo avvicinamento {1} pista {2}
+
+field in sight
+es = aeródromo a la vista
+fr = terrain en vue
+it = campo in vista
+
+field in sight runway {1}
+es = aeródromo a la vista, pista {1}
+fr = terrain en vue, piste {1}
+it = campo in vista, pista {1}
+
+missed approach
+es = aproximación frustrada
+fr = approche interrompue
+it = mancato avvicinamento
+
+clear of the runway
+es = pista libre
+fr = piste dégagée
+it = pista liberata
+
+ready for departure
+es = listo para salir
+fr = prêt au départ
+it = pronti alla partenza
+
+inbound for landing
+es = en aproximación para aterrizar
+fr = en approche pour atterrir
+it = in avvicinamento per atterraggio
+
+going around
+es = motor y al aire
+fr = remise des gaz
+it = riattacchiamo
+
+position
+es = posición
+fr = position
+it = posizione
+
+next {1}
+es = próximo {1}
+fr = prochain {1}
+it = prossimo {1}
+
+confirm squawk
+es = confirme código de transpondedor
+fr = confirmez le code transpondeur
+it = confermate squawk
+
+confirm cleared altitude
+es = confirme altitud autorizada
+fr = confirmez l'altitude autorisée
+it = confermate altitudine autorizzata
+
+say departure frequency
+es = indique frecuencia de salida
+fr = donnez la fréquence départ
+it = riportate frequenza partenze
+
+say current information
+es = indique la información en vigor
+fr = donnez l'information en vigueur
+it = riportate informazioni in vigore
+
+request altimeter
+es = solicito reglaje altimétrico
+fr = demande le calage altimétrique
+it = richiediamo regolaggio altimetrico
+
+say ground frequency
+es = indique frecuencia de rodadura
+fr = donnez la fréquence sol
+it = riportate frequenza Ground
+
+confirm landing runway
+es = confirme pista de aterrizaje
+fr = confirmez la piste d'atterrissage
+it = confermate pista di atterraggio
+
+say ceiling
+es = indique el techo
+fr = donnez le plafond
+it = riportate base delle nubi
+
+say tower frequency
+es = indique frecuencia de torre
+fr = donnez la fréquence tour
+it = riportate frequenza torre
+
+confirm runway in use
+es = confirme pista en servicio
+fr = confirmez la piste en service
+it = confermate pista in uso
+
+request wind check
+es = solicito comprobación de viento
+fr = demande le vent
+it = richiediamo il vento
+
+confirm assigned level
+es = confirme nivel asignado
+fr = confirmez le niveau assigné
+it = confermate livello assegnato
+
+request destination weather
+es = solicito meteorología del destino
+fr = demande la météo à destination
+it = richiediamo condizioni meteorologiche a destinazione
+
+say expected arrival
+es = indique la llegada prevista
+fr = donnez l'arrivée prévue
+it = riportate arrivo previsto
+
+say landing runway
+es = indique pista de aterrizaje
+fr = donnez la piste d'atterrissage
+it = riportate pista di atterraggio
+
+confirm assigned heading
+es = confirme rumbo asignado
+fr = confirmez le cap assigné
+it = confermate prua assegnata
+
+confirm taxi route
+es = confirme ruta de rodaje
+fr = confirmez le cheminement
+it = confermate percorso di rullaggio
+
+confirm hold short
+es = confirme punto de espera
+fr = confirmez le point d'arrêt
+it = confermate punto attesa
+
+confirm next fix
+es = confirme próximo punto
+fr = confirmez le prochain point
+it = confermate prossimo punto
+
+# Last, because every more particular request above is one of these.
+request {1}
+es = solicito {1}
+fr = demande {1}
+it = richiediamo {1}

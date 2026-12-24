@@ -1,0 +1,402 @@
+package traffic
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
+	"github.com/x-z7a/zoal-atc-console/internal/event"
+	"github.com/x-z7a/zoal-atc-console/internal/flight"
+	"github.com/x-z7a/zoal-atc-console/internal/gateway"
+	"github.com/x-z7a/zoal-atc-console/internal/wire"
+)
+
+// PublisherGroup is the publisher's consumer group on the telemetry stream.
+const PublisherGroup = "traffic-publishers"
+
+// Flights is the part of the flight projection the publisher reads: whether a
+// flight's client asked for traffic.
+type Flights interface {
+	Get(ctx context.Context, flightID string) (flight.Record, bool, error)
+}
+
+// Ledger is what each cockpit has been sent, shared by every console that
+// publishes traffic. Telemetry is split between the consoles reading it, so a
+// pilot's reports land on any of them in turn: a memory of what was sent kept
+// by each one sent every sample once per console, and a frame once per
+// console each interval (#1334). Kept once for all of them, adding a console
+// adds capacity and nothing to any cockpit.
+type Ledger interface {
+	// Frame claims pilot's next frame of the aircraft near them, unless one
+	// was claimed less than interval before now. near is every target in
+	// range with the version it would be sent at; the plan names those the
+	// cockpit does not already hold at that version, and those it holds that
+	// are no longer near, and records near as what it holds.
+	Frame(ctx context.Context, pilot string, now time.Time, interval time.Duration, near []Version) (Plan, bool, error)
+	// Relayed records that target went to pilot on its own, as a relay, and
+	// returns the sequence of the frame carrying it.
+	Relayed(ctx context.Context, pilot, target string) (uint64, error)
+	// RelayDue claims the relay of pilot's report observed at observed: at
+	// most one each interval, whichever console reads it.
+	RelayDue(ctx context.Context, pilot string, observed time.Time, interval time.Duration) (bool, error)
+}
+
+// Version is a target as a cockpit holds it: an AI aircraft by the time of
+// its sample, so a new sample is news; a pilot by nothing (At zero), because
+// each of their reports is relayed as it arrives and a frame only introduces
+// one the cockpit has never had.
+type Version struct {
+	ID string
+	At int64
+}
+
+// Plan is one frame's worth of news for a cockpit.
+type Plan struct {
+	Seq     uint64
+	Send    []string
+	Removed []string
+}
+
+// PublisherConfig tunes the publisher. Zero values take the defaults.
+type PublisherConfig struct {
+	Consumer string
+	// Interval is the fastest a flight is sent a frame of the AI aircraft
+	// near it.
+	Interval time.Duration
+	// RangeNM and MaxTargets bound what a pilot is sent: nearest first, at
+	// most this many.
+	RangeNM    float64
+	MaxTargets int
+	// ParticipantMaxAge drops a pilot whose aircraft has gone quiet.
+	ParticipantMaxAge time.Duration
+	// RelayInterval is the fastest one pilot's reports are relayed to the
+	// others. Telemetry is 5 Hz on the ground for ATC's sake; drawn on the
+	// simulator's clock (#1129), a pilot sent about 2 Hz is drawn as well as
+	// one sent every report (docs/architecture/traffic.md, "How often:
+	// measured"), and the relay is the term that grows with the square of the
+	// pilots. Just under half a second, so a 2 Hz feed passes untouched.
+	RelayInterval time.Duration
+	// Destination is where a real pilot filed to, for the tag others see;
+	// nil, or "", draws them without one.
+	Destination func(ctx context.Context, flightID string) string
+	event.Pace
+	Now func() time.Time
+}
+
+// How far behind its own clock a cockpit draws each kind of target
+// (docs/architecture/traffic.md, "Drawing"). An AI aircraft's samples arrive
+// ahead of the time they are for, so it is drawn at the present; a real
+// pilot's arrive late, so it is drawn in the recent past and smoothed.
+const (
+	AIRenderDelay          = 0 * time.Millisecond
+	ParticipantRenderDelay = 1500 * time.Millisecond
+)
+
+// Publisher turns telemetry into traffic. A real pilot's report is stored and
+// relayed at once to every pilot near them who draws traffic; it is also that
+// pilot's cue to be sent a frame of the AI aircraft near them. AI aircraft
+// are stored by whoever flies them (PutParticipant under a simulated flight
+// ID, at a sample time ahead of the clock), never from their telemetry. It
+// decides nothing: it says where everybody is.
+type Publisher struct {
+	store   Store
+	sent    Ledger
+	flights Flights
+	stream  event.Stream
+	config  PublisherConfig
+	log     *slog.Logger
+}
+
+func NewPublisher(store Store, sent Ledger, flights Flights, stream event.Stream, cfg PublisherConfig, log *slog.Logger) (*Publisher, error) {
+	if store == nil || sent == nil || flights == nil || stream == nil {
+		return nil, fmt.Errorf("traffic: store, ledger, flights and stream are required")
+	}
+	if strings.TrimSpace(cfg.Consumer) == "" {
+		return nil, fmt.Errorf("traffic: publisher consumer is required")
+	}
+	if cfg.Interval <= 0 {
+		cfg.Interval = 500 * time.Millisecond
+	}
+	if cfg.RangeNM <= 0 {
+		cfg.RangeNM = 30
+	}
+	if cfg.MaxTargets <= 0 {
+		cfg.MaxTargets = 120
+	}
+	if cfg.ParticipantMaxAge <= 0 {
+		cfg.ParticipantMaxAge = 15 * time.Second
+	}
+	if cfg.RelayInterval <= 0 {
+		cfg.RelayInterval = 450 * time.Millisecond
+	}
+	cfg.Pace = cfg.Pace.Or(32)
+	if cfg.Now == nil {
+		cfg.Now = func() time.Time { return time.Now().UTC() }
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Publisher{store: store, sent: sent, flights: flights, stream: stream, config: cfg, log: log}, nil
+}
+
+func (p *Publisher) Run(ctx context.Context) error {
+	return (&event.Subscription{
+		Stream: gateway.TelemetryStream, Group: PublisherGroup,
+		Consumer: p.config.Consumer, Pace: p.config.Pace,
+	}).Follow(ctx, p.stream, event.Each(p.Process))
+}
+
+// Process handles one telemetry delivery. A failure to publish is logged, not
+// returned: a frame is superseded by the next one a second later, and holding
+// the stream for it would only make every pilot's traffic late.
+func (p *Publisher) Process(ctx context.Context, delivery event.Delivery) error {
+	ack := func() error {
+		return p.stream.Ack(ctx, gateway.TelemetryStream, PublisherGroup, delivery.EntryID)
+	}
+	report, ok := event.Read[gateway.TelemetryReport](delivery.Event, event.TypePluginTelemetry)
+	if !ok || report.FlightID == "" || report.State == nil {
+		return ack()
+	}
+	if flight.Simulated(report.FlightID) {
+		// Drawn from its trajectory, ahead of the clock, not from this.
+		return ack()
+	}
+	observed := report.ObservedAt
+	if observed.IsZero() {
+		observed = p.config.Now()
+	}
+	me := participantFrom(report.FlightID, report.State, observed)
+	me.SampledAt = report.SampledAt
+	if p.config.Destination != nil {
+		me.Destination = p.config.Destination(ctx, report.FlightID)
+	}
+	if _, err := p.store.PutParticipant(ctx, me); err != nil {
+		p.log.Warn("traffic participant not stored", "flight_id", report.FlightID, "error", err)
+	}
+	pilots, err := p.store.Participants(ctx, p.config.Now(), p.config.ParticipantMaxAge)
+	if err != nil {
+		p.log.Warn("traffic participants not read", "error", err)
+	}
+	if p.relayDue(ctx, report.FlightID, observed) {
+		p.relay(ctx, me, pilots)
+	}
+	if p.draws(ctx, report.FlightID) {
+		p.send(ctx, me, pilots)
+	}
+	return ack()
+}
+
+// draws is whether a flight's client asked for traffic.
+func (p *Publisher) draws(ctx context.Context, flightID string) bool {
+	record, found, err := p.flights.Get(ctx, flightID)
+	return err == nil && found && record.Can(wire.CapabilityTraffic)
+}
+
+// relay sends one real pilot's report, the moment it arrives, to every other
+// real pilot within range who draws traffic: a partial frame holding that
+// one target.
+func (p *Publisher) relay(ctx context.Context, me Participant, pilots []Participant) {
+	target := participantTarget(me)
+	for _, other := range pilots {
+		if other.FlightID == me.FlightID || flight.Simulated(other.FlightID) {
+			continue
+		}
+		if motion.DistanceNM(me.State.position(), other.State.position()) > p.config.RangeNM {
+			continue
+		}
+		if !p.draws(ctx, other.FlightID) {
+			continue
+		}
+		seq, err := p.sent.Relayed(ctx, other.FlightID, target.ID)
+		if err != nil {
+			// Sent all the same: a frame the next one repeats is better
+			// than a pilot left out of the picture.
+			p.log.Warn("traffic relay not recorded", "flight_id", other.FlightID, "error", err)
+		}
+		p.publish(ctx, other.FlightID, seq, []wire.TrafficAircraft{target}, nil)
+	}
+}
+
+// relayDue is whether a pilot's report at observed is relayed: at most one
+// each RelayInterval, across every console. A ledger that cannot be read
+// relays it: a repeat is better than a pilot frozen in the others' cockpits.
+func (p *Publisher) relayDue(ctx context.Context, flightID string, observed time.Time) bool {
+	due, err := p.sent.RelayDue(ctx, flightID, observed, p.config.RelayInterval)
+	if err != nil {
+		p.log.Warn("traffic relay not claimed", "flight_id", flightID, "error", err)
+		return true
+	}
+	return due
+}
+
+// send builds and publishes the frame of the AI aircraft near me, and says
+// which targets, of either kind, have gone: out of range, or silent. The
+// real pilots in range are not in it, because each was relayed as it
+// reported, and a repeat would only be an older sample.
+func (p *Publisher) send(ctx context.Context, me Participant, pilots []Participant) {
+	near := p.near(me, pilots)
+	versions := make([]Version, 0, len(near))
+	byID := make(map[string]wire.TrafficAircraft, len(near))
+	for _, t := range near {
+		v := Version{ID: t.ID}
+		if t.Kind == wire.TrafficKindAI {
+			v.At = t.TMs
+		}
+		versions = append(versions, v)
+		byID[t.ID] = t
+	}
+	plan, due, err := p.sent.Frame(ctx, me.FlightID, p.config.Now(), p.config.Interval, versions)
+	if err != nil {
+		// The next report, a fifth of a second away, asks again.
+		p.log.Warn("traffic frame not claimed", "flight_id", me.FlightID, "error", err)
+		return
+	}
+	if !due {
+		return
+	}
+	targets := make([]wire.TrafficAircraft, 0, len(plan.Send))
+	for _, id := range plan.Send {
+		targets = append(targets, byID[id])
+	}
+	removed := append([]string(nil), plan.Removed...)
+	sort.Strings(removed)
+	p.publish(ctx, me.FlightID, plan.Seq, targets, removed)
+}
+
+func (p *Publisher) publish(ctx context.Context, flightID string, seq uint64, targets []wire.TrafficAircraft, removed []string) {
+	now := p.config.Now()
+	frame := wire.NewTraffic(seq, now.UnixMilli(), targets, removed)
+	envelope, err := gateway.NewEgressEnvelope(
+		fmt.Sprintf("traffic:%s:%d:%d", flightID, now.UnixMilli(), seq),
+		now, flightID, 0, frame)
+	if err != nil {
+		p.log.Warn("traffic frame not built", "flight_id", flightID, "error", err)
+		return
+	}
+	if _, err := p.stream.Publish(ctx, gateway.EgressStream(flightID), envelope); err != nil {
+		p.log.Warn("traffic frame not sent", "flight_id", flightID, "error", err)
+	}
+}
+
+// near is every aircraft within range of me, nearest first, at most
+// MaxTargets: the other pilots and the AI aircraft. Never me.
+func (p *Publisher) near(me Participant, everyone []Participant) []wire.TrafficAircraft {
+	type candidate struct {
+		target wire.TrafficAircraft
+		range_ float64
+	}
+	var candidates []candidate
+	for _, other := range everyone {
+		if other.FlightID == me.FlightID {
+			continue
+		}
+		d := motion.DistanceNM(me.State.position(), other.State.position())
+		if d > p.config.RangeNM {
+			continue
+		}
+		t := participantTarget(other)
+		if flight.Simulated(other.FlightID) {
+			t = aiTarget(other)
+		}
+		candidates = append(candidates, candidate{t, d})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].range_ != candidates[j].range_ {
+			return candidates[i].range_ < candidates[j].range_
+		}
+		return candidates[i].target.ID < candidates[j].target.ID
+	})
+	if len(candidates) > p.config.MaxTargets {
+		candidates = candidates[:p.config.MaxTargets]
+	}
+	out := make([]wire.TrafficAircraft, 0, len(candidates))
+	for _, c := range candidates {
+		out = append(out, c.target)
+	}
+	return out
+}
+
+// participantFrom is a pilot's drawable state from their own telemetry.
+func participantFrom(flightID string, s *wire.TelemetrySnapshot, observed time.Time) Participant {
+	or := func(v *float64, fallback float64) float64 {
+		if v == nil {
+			return fallback
+		}
+		return *v
+	}
+	state := State{
+		LatDeg: s.LatitudeDeg, LonDeg: s.LongitudeDeg, AltFtMSL: s.AltitudeFtMSL,
+		HeadingDeg: s.HeadingTrueDeg, TrackDeg: or(s.TrackDeg, s.HeadingTrueDeg),
+		PitchDeg: or(s.PitchDeg, 0), RollDeg: or(s.RollDeg, 0),
+		GroundspeedKts: s.GroundspeedKts, VerticalSpeedFPM: s.VerticalSpeedFPM,
+		OnGround: s.OnGround,
+		Gear:     or(s.Gear, boolRatio(s.OnGround)), Flaps: or(s.Flaps, 0),
+		Speedbrake: or(s.Speedbrake, 0), Thrust: or(s.Thrust, 0),
+		Lights: wire.LightNav | wire.LightBeacon,
+	}
+	if s.Lights != nil {
+		state.Lights = *s.Lights
+	}
+	return Participant{
+		FlightID: flightID, ModeS: uint32(s.ModeS) & 0xFFFFFF,
+		Callsign: s.Callsign, ICAOType: s.ICAOType, Livery: s.Livery,
+		State: state, ObservedAt: observed,
+	}
+}
+
+func boolRatio(b bool) float64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func participantTarget(p Participant) wire.TrafficAircraft {
+	t := stateTarget("participant:"+p.FlightID, wire.TrafficKindParticipant, p.DrawnAt(), p.State)
+	t.ModeS, t.ICAOType, t.Livery, t.Callsign = p.ModeS, p.ICAOType, p.Livery, p.Callsign
+	t.Destination = p.Destination
+	t.RenderDelayMs = ParticipantRenderDelay.Milliseconds()
+	return t
+}
+
+// aiTarget is an AI aircraft as drawn: its newest sample, ahead of the clock.
+func aiTarget(p Participant) wire.TrafficAircraft {
+	t := stateTarget(p.FlightID, wire.TrafficKindAI, p.ObservedAt, p.State)
+	t.ModeS, t.ICAOType, t.Livery, t.Callsign = p.ModeS, p.ICAOType, p.Livery, p.Callsign
+	t.Airline = Airline(p.Callsign)
+	t.Destination = p.Destination
+	t.RenderDelayMs = AIRenderDelay.Milliseconds()
+	return t
+}
+
+// Airline is the operator designator a callsign starts with, for the model
+// a cockpit draws: "JZA" of "JZA450", nothing for a registration.
+func Airline(callsign string) string {
+	if len(callsign) < 4 {
+		return ""
+	}
+	for i := range 3 {
+		if callsign[i] < 'A' || callsign[i] > 'Z' {
+			return ""
+		}
+	}
+	if callsign[3] < '0' || callsign[3] > '9' {
+		return ""
+	}
+	return callsign[:3]
+}
+
+func stateTarget(id, kind string, at time.Time, s State) wire.TrafficAircraft {
+	return wire.TrafficAircraft{
+		ID: id, Kind: kind, TMs: at.UnixMilli(),
+		LatDeg: s.LatDeg, LonDeg: s.LonDeg, AltFtMSL: s.AltFtMSL,
+		HeadingDeg: s.HeadingDeg, PitchDeg: s.PitchDeg, RollDeg: s.RollDeg,
+		GroundspeedKts: s.GroundspeedKts, VerticalSpeedFPM: s.VerticalSpeedFPM, TrackDeg: s.TrackDeg,
+		OnGround: s.OnGround, Gear: s.Gear, Flaps: s.Flaps, Speedbrake: s.Speedbrake, Thrust: s.Thrust,
+		Lights: s.Lights,
+	}
+}

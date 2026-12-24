@@ -1,0 +1,84 @@
+package redis
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	redisgo "github.com/redis/go-redis/v9"
+
+	"github.com/x-z7a/zoal-atc-console/internal/flightplan"
+)
+
+// planTTL outlives a flight. A plan filed before pushback is still the plan on
+// arrival four hours later, and a pilot who reconnects has not refiled.
+const planTTL = 24 * time.Hour
+
+// FlightPlanStore holds the plan filed for one flight, canonically, so every
+// console in a fleet clears the same aircraft to the same place.
+type FlightPlanStore struct {
+	redis *Client
+	ttl   time.Duration
+}
+
+func NewFlightPlanStore(client *Client, ttl time.Duration) *FlightPlanStore {
+	if ttl <= 0 {
+		ttl = planTTL
+	}
+	return &FlightPlanStore{redis: client, ttl: ttl}
+}
+
+func (s *FlightPlanStore) key(flightID string) string {
+	return s.redis.Key("flight-plan", flightID)
+}
+
+// saveScript keeps the newer plan. A refresh is a pilot saying "this one now",
+// so a late write from a slow instance must not put back the plan they replaced.
+var saveScript = redisgo.NewScript(`
+local held = redis.call('GET', KEYS[1])
+if held then
+  local previous = cjson.decode(held)
+  if previous.filed_at and previous.filed_at > ARGV[2] then
+    return 0
+  end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[3])
+return 1
+`)
+
+func (s *FlightPlanStore) Save(ctx context.Context, plan flightplan.Plan) error {
+	if err := plan.Validate(); err != nil {
+		return err
+	}
+	body, err := json.Marshal(plan)
+	if err != nil {
+		return fmt.Errorf("redis flight plan: encode: %w", err)
+	}
+	err = saveScript.Run(ctx, s.redis.Raw(), []string{s.key(plan.FlightID)},
+		string(body), plan.FiledAt.UTC().Format(time.RFC3339Nano), s.ttl.Milliseconds()).Err()
+	if err != nil && !errors.Is(err, redisgo.Nil) {
+		return fmt.Errorf("redis flight plan: save for %s: %w", plan.FlightID, err)
+	}
+	return nil
+}
+
+func (s *FlightPlanStore) Get(ctx context.Context, flightID string) (flightplan.Plan, bool, error) {
+	if strings.TrimSpace(flightID) == "" {
+		return flightplan.Plan{}, false, errors.New("redis flight plan: flight is required")
+	}
+	body, err := s.redis.Raw().Get(ctx, s.key(flightID)).Result()
+	if errors.Is(err, redisgo.Nil) {
+		return flightplan.Plan{}, false, nil
+	}
+	if err != nil {
+		return flightplan.Plan{}, false, fmt.Errorf("redis flight plan: read for %s: %w", flightID, err)
+	}
+	var plan flightplan.Plan
+	if err := json.Unmarshal([]byte(body), &plan); err != nil {
+		return flightplan.Plan{}, false, fmt.Errorf("redis flight plan: decode for %s: %w", flightID, err)
+	}
+	return plan, true, nil
+}

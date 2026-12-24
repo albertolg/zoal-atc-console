@@ -1,0 +1,318 @@
+package tower
+
+import (
+	"math"
+	"strings"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
+)
+
+// The far side of a runway an aircraft is crossing: whether it has got there,
+// and whether there is room for it.
+//
+// Out of Washington National on 17 December AAL909 was cleared across 15 on its
+// way to 19 and stopped, as it should, at the 19 hold line. That line is 138
+// metres from 15's centreline, and an aircraft was off a runway it crossed only
+// beyond vacatedMeters, so this position held it as crossing for half an hour:
+// nobody told it anything, and it was offered nothing to say. Three more were
+// cleared across behind it with nowhere to go, and the last of them stopped on
+// 15 and shut it to seven others (T61, T62).
+
+const (
+	// tailClearMeters is how far past the hold line an aircraft is before the
+	// whole of it is: half an airliner's length. An aircraft is clear of a
+	// runway when all of it is past the holding position (AIM 4-3-20).
+	tailClearMeters = 20.0
+	// roomMeters is how far past the far hold line has to be free for another
+	// aircraft to cross and get its tail over the line: itself past the line,
+	// and the gap it stops at behind the one ahead.
+	roomMeters = 85.0
+	// onTaxiwayMeters is how far from a taxiway's centreline an aircraft is
+	// still standing on it, rather than on a stand or a taxiway beside it.
+	onTaxiwayMeters = 20.0
+	// farLineMeters is the longest way across a runway from one hold line to
+	// the other.
+	farLineMeters = 500.0
+	// adjacentHoldMeters is how far from an aircraft at the crossing the hold
+	// line of an intersecting departure runway can be, and the crossing end
+	// there. At Washington National the 19 line is 337 metres from the 15 line
+	// on Juliett, most of it the runway itself.
+	adjacentHoldMeters = 400.0
+)
+
+// sideOf is which side of the runway's centreline a place is on, -1 or 1, and
+// 0 where the runway cannot say.
+func sideOf(runway contract.Runway, at geo.Point) int {
+	if len(runway.Ends) != 2 || !at.Usable() {
+		return 0
+	}
+	from := runway.Ends[0].Position()
+	east, north := from.OffsetMeters(runway.Ends[1].Position())
+	x, y := from.OffsetMeters(at)
+	switch cross := x*north - y*east; {
+	case cross > 0:
+		return 1
+	case cross < 0:
+		return -1
+	default:
+		return 0
+	}
+}
+
+// overTheRunway reports a crossing aircraft on the other side of the runway
+// from where it was cleared. False for a crossing from before the side was kept.
+func overTheRunway(crossing Crossing, runway contract.Runway, ownship contract.AircraftState) bool {
+	side := sideOf(runway, ownship.Position())
+	return crossing.IssuedSide != 0 && side != 0 && side != crossing.IssuedSide
+}
+
+// acrossAndClear reports a crossing aircraft off the runway it crossed: past
+// the hold line on the far side, all of it or stopped there, or farther than
+// vacatedMeters where the field publishes no line.
+func acrossAndClear(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	if meters > vacatedMeters {
+		return true
+	}
+	if !overTheRunway(crossing, runway, ownship) {
+		return false
+	}
+	line, found := holdLineNear(surface, runway, ownship.Position())
+	if !found {
+		return false
+	}
+	lineMeters, measurable := metersFromRunway(runway, stateAt(line.Position()))
+	if !measurable {
+		return false
+	}
+	return meters >= lineMeters+tailClearMeters ||
+		(meters >= lineMeters && ownship.GroundspeedKts <= stoppedKts)
+}
+
+// holdLineNear is the hold line for this runway nearest a place, on the side of
+// the runway the place is on.
+func holdLineNear(surface contract.Surface, runway contract.Runway, at geo.Point) (contract.SurfaceNode, bool) {
+	best, bestMeters, found := contract.SurfaceNode{}, 0.0, false
+	side := sideOf(runway, at)
+	for _, node := range surface.Nodes {
+		if !holdsFor(node, runway) || sideOf(runway, node.Position()) != side {
+			continue
+		}
+		nodePosition := node.Position()
+		meters := nodePosition.SurfaceMeters(at)
+		if meters > heldShortMeters || (found && meters >= bestMeters) {
+			continue
+		}
+		best, bestMeters, found = node, meters, true
+	}
+	return best, found
+}
+
+func holdsFor(node contract.SurfaceNode, runway contract.Runway) bool {
+	return node.Kind == contract.SurfaceRunwayHold && runway.Designates(node.Runway)
+}
+
+func stateAt(at geo.Point) contract.AircraftState {
+	return contract.AircraftState{LatitudeDeg: at.LatitudeDeg, LongitudeDeg: at.LongitudeDeg}
+}
+
+// holdLineBeyond reports that the hold line of the runway the aircraft is
+// taxiing to is just across the one it is crossing: on the far side, near the
+// departure end, with no other runway in between.
+func holdLineBeyond(surface contract.Surface, crossing, next pavement, ownship contract.AircraftState) bool {
+	threshold, _, found := ends(next)
+	here := ownship.Position()
+	side := sideOf(crossing.runway, here)
+	if !found || side == 0 {
+		return false
+	}
+	for _, node := range surface.Nodes {
+		at := node.Position()
+		if !holdsFor(node, next.runway) || sideOf(crossing.runway, at) != -side ||
+			at.SurfaceMeters(here) > adjacentHoldMeters ||
+			at.SurfaceMeters(threshold.Position()) > adjacentRunwayMeters {
+			continue
+		}
+		if !runwayBetween(surface, crossing, next, here, at) {
+			return true
+		}
+	}
+	return false
+}
+
+// runwayBetween reports a third runway on the way from one place to another.
+func runwayBetween(surface contract.Surface, crossing, next pavement, from, to geo.Point) bool {
+	for _, runway := range surface.Runways {
+		if len(runway.Ends) != 2 || strings.EqualFold(runway.Name(), crossing.runway.Name()) ||
+			strings.EqualFold(runway.Name(), next.runway.Name()) {
+			continue
+		}
+		way := contract.Runway{Ends: []contract.RunwayEnd{
+			{LatitudeDeg: from.LatitudeDeg, LongitudeDeg: from.LongitudeDeg},
+			{LatitudeDeg: to.LatitudeDeg, LongitudeDeg: to.LongitudeDeg},
+		}}
+		if sideOf(runway, from)*sideOf(runway, to) < 0 &&
+			sideOf(way, runway.Ends[0].Position())*sideOf(way, runway.Ends[1].Position()) < 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// taxiSegment is a piece of taxiway the crossing aircraft needs.
+type taxiSegment struct{ from, to geo.Point }
+
+// noRoomBeyond is an aircraft standing where this one has to go to be clear of
+// the runway: between the pavement and the far hold line, or on the taxiway
+// just past it. Cleared across behind it, this one would stop on the runway.
+//
+// Which way the aircraft turns past the line is Ground's route and is not known
+// here, so every taxiway leading on from it counts, except one that leads only
+// to a stand or back to this runway. Where the field's diagram does not say how
+// the runway is crossed, nothing is asked.
+func noRoomBeyond(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
+	segments := farSide(surface, on.runway, input.World.Ownship.Position())
+	for _, track := range input.World.Tracks {
+		if !track.OnGround || flightOf(track) == input.Flight.ID {
+			continue
+		}
+		at := track.Position()
+		for _, segment := range segments {
+			if at.MetersFromSegment(segment.from, segment.to) <= onTaxiwayMeters {
+				return track, true
+			}
+		}
+	}
+	return contract.Track{}, false
+}
+
+// farSide is the taxiway an aircraft at this hold line needs on the far side of
+// the runway: from the edge of the pavement to the hold line there, and
+// roomMeters past it.
+func farSide(surface contract.Surface, runway contract.Runway, here geo.Point) []taxiSegment {
+	near, found := holdLineNear(surface, runway, here)
+	if !found {
+		return nil
+	}
+	nodes := make(map[string]contract.SurfaceNode, len(surface.Nodes))
+	for _, node := range surface.Nodes {
+		nodes[node.ID] = node
+	}
+	next := map[string][]string{}
+	for _, edge := range surface.Edges {
+		if edge.OnRunway {
+			continue
+		}
+		next[edge.From] = append(next[edge.From], edge.To)
+		if !edge.OneWay {
+			next[edge.To] = append(next[edge.To], edge.From)
+		}
+	}
+	way := wayAcross(runway, nodes, next, near)
+	if way == nil {
+		return nil
+	}
+	var out []taxiSegment
+	used := map[string]bool{}
+	far := -sideOf(runway, near.Position())
+	for i, id := range way {
+		used[id] = true
+		if i == 0 {
+			continue
+		}
+		node := nodes[way[i-1]]
+		to := nodes[id]
+		if segment, beyond := offThePavement(runway, far, node.Position(), to.Position()); beyond {
+			out = append(out, segment)
+		}
+	}
+	return append(out, onwards(runway, nodes, next, used, way[len(way)-1])...)
+}
+
+// wayAcross is the shortest taxi from this hold line over the runway to the
+// first one on the other side.
+func wayAcross(runway contract.Runway, nodes map[string]contract.SurfaceNode, next map[string][]string, near contract.SurfaceNode) []string {
+	side := sideOf(runway, near.Position())
+	meters, before, done := map[string]float64{near.ID: 0}, map[string]string{}, map[string]bool{}
+	for {
+		at, best := "", math.Inf(1)
+		for id, so := range meters {
+			if !done[id] && (so < best || (so == best && id < at)) {
+				at, best = id, so
+			}
+		}
+		if at == "" || best > farLineMeters {
+			return nil
+		}
+		done[at] = true
+		node := nodes[at]
+		if holdsFor(node, runway) && sideOf(runway, node.Position()) == -side {
+			way := []string{at}
+			for at != near.ID {
+				at = before[at]
+				way = append([]string{at}, way...)
+			}
+			return way
+		}
+		for _, to := range next[at] {
+			node := nodes[at]
+			nodePosition := node.Position()
+			neighbour := nodes[to]
+			so := best + nodePosition.SurfaceMeters(neighbour.Position())
+			if known, seen := meters[to]; !seen || so < known {
+				meters[to], before[to] = so, at
+			}
+		}
+	}
+}
+
+// offThePavement is the part of a segment on the far side of the runway and off
+// its pavement. What is on the pavement is the occupant's question.
+func offThePavement(runway contract.Runway, far int, from, to geo.Point) (taxiSegment, bool) {
+	const steps = 20
+	edge := halfWidthMeters(runway)
+	for i := 0; i <= steps; i++ {
+		part := float64(i) / steps
+		at := geo.At(from.LatitudeDeg+(to.LatitudeDeg-from.LatitudeDeg)*part,
+			from.LongitudeDeg+(to.LongitudeDeg-from.LongitudeDeg)*part)
+		meters, measurable := metersFromRunway(runway, stateAt(at))
+		if measurable && meters > edge+onTaxiwayMeters && sideOf(runway, at) == far {
+			return taxiSegment{from: at, to: to}, true
+		}
+	}
+	return taxiSegment{}, false
+}
+
+// onwards is every taxiway leading on from the far hold line, as far as
+// roomMeters of it.
+func onwards(runway contract.Runway, nodes map[string]contract.SurfaceNode, next map[string][]string, used map[string]bool, from string) []taxiSegment {
+	type step struct {
+		id   string
+		left float64
+	}
+	var out []taxiSegment
+	for ahead := []step{{from, roomMeters}}; len(ahead) > 0; {
+		at := ahead[0]
+		ahead = ahead[1:]
+		current := nodes[at.id]
+		here := current.Position()
+		for _, id := range next[at.id] {
+			node := nodes[id]
+			if used[id] || node.Kind == contract.SurfaceParking || holdsFor(node, runway) {
+				continue
+			}
+			there, meters := node.Position(), here.SurfaceMeters(node.Position())
+			if meters > at.left {
+				part := at.left / meters
+				there = geo.At(here.LatitudeDeg+(there.LatitudeDeg-here.LatitudeDeg)*part,
+					here.LongitudeDeg+(there.LongitudeDeg-here.LongitudeDeg)*part)
+			} else if used[id] = true; node.Kind != contract.SurfaceRunwayHold {
+				// Past another runway's hold line is that runway, and what is
+				// on it is not standing in the way here.
+				ahead = append(ahead, step{id, at.left - meters})
+			}
+			out = append(out, taxiSegment{from: here, to: there})
+		}
+	}
+	return out
+}

@@ -1,0 +1,3401 @@
+# Hardening Ground Control
+
+What the Ground controller does today, which real-world duties are missing, and
+the scenario plan and implementation record for closing the gap. The accepted
+profile below authorizes only the phased work it names; every unmodeled fact
+continues to withhold positive movement authority.
+
+The audit was performed on 2026-08-31 against the current `internal/atc/ground`
+package, its then-current tests, the Ground use-case catalog, the v1 state machine at
+`~/Documents/ATC`, and the current public
+[FAA Order JO 7110.65BB](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/),
+effective 2026-07-09. The primary procedural sources are:
+
+- [Chapter 3, Section 7 — Taxi and Ground Movement Procedures](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_7.html)
+- [Chapter 3, Section 1 — Airport Traffic Control, General](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_1.html)
+- [Chapter 3, Section 3 — Airport Conditions](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_3.html)
+- [Chapter 3, Section 6 — Airport Surface Detection Procedures](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_6.html)
+- [Chapter 3, Section 11 — Helicopter Operations](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap3_section_11.html)
+- [Chapter 2, Section 1 — General Control](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap2_section_1.html)
+- [Chapter 2, Section 4 — Radio and Interphone Communications](https://www.faa.gov/air_traffic/publications/atpubs/atc_html/chap2_section_4.html)
+
+FAA procedure is the first acceptance profile for this controller. Local
+facility directives and letters of agreement can alter position ownership,
+frequencies, runway-use coordination, low-visibility procedures, and ramp
+boundaries. Those must be represented as explicit profile facts; the controller
+must not invent them from an airport identifier or from the LLM.
+
+Per `CLAUDE.md`, any eventual fix outside `internal/atc/ground` stops and asks.
+This document labels those dependencies instead of silently assigning them to
+Ground.
+
+## Audit conclusion
+
+The two reported failures are confirmed:
+
+1. Ground transfers a departure to Tower, or requests an intermediate runway
+   crossing, only after the pilot explicitly reports holding short. A world
+   update showing that the aircraft has reached the assigned hold point does not
+   trigger either action.
+2. Ground receives participant, stale-participant, non-participant, and unknown
+   tracks in `World.Tracks`, but never reads them. It can therefore route two
+   participants head-on, taxi through an observed non-participant, or omit an
+   FAA-style `follow A321`, hold, give-way, or traffic instruction.
+
+The second issue is larger than adding traffic words to the prompt. The current
+controller decides one flight at a time and keeps only per-flight private state.
+It has no shared record of surface routes, movement authority, queues, or
+conflicting instructions. Surveillance can show where another aircraft is now,
+but not what another Ground instance already told it to do. Realistic
+multi-aircraft behavior therefore needs both traffic-aware Ground policy and a
+shared, fenced surface-authority contract.
+
+The audit found 27 material gaps. The highest-risk ones are automatic runway
+boundary handling, traffic-aware multi-aircraft sequencing, exact Ground–Tower
+crossing coordination, operationally valid routes, surface surveillance
+quality, runway-incursion detection, emergency priority, readback integrity,
+and real-model acceptance coverage.
+
+“Enough room” has a deliberate boundary. Ground must use known traffic and
+conditions to avoid issuing conflicting movement instructions and must provide
+traffic, follow, hold, or caution information when appropriate. FAA 3-6-3 also
+leaves visual navigation and avoidance of parked or taxiing aircraft, vehicles,
+and persons with the pilot. The simulation should not claim guaranteed wingtip
+clearance unless it has aircraft dimensions, pavement geometry, obstacles, and
+fresh enough position evidence to make that claim.
+
+## Current implementation
+
+The package has useful foundations:
+
+- deterministic airport-diagram routing with one-way edges and a preference to
+  avoid runway pavement;
+- outbound and inbound taxi instructions;
+- a hold at the first runway encountered and sequential handling of later
+  runway holds;
+- a pilot-requested progressive-taxi mode;
+- Tower approval before a Ground-issued crossing instruction;
+- a conservative wait when Tower does not answer;
+- exact currently modeled taxi/crossing readbacks, transaction-fenced bounded
+  reminders, and delivery-result compensation for those instructions;
+- an own-aircraft runway-proximity alert; and
+- a runway-in-use fact rather than an LLM-selected runway.
+
+Its language boundary now also accepts `distress` and `urgency`, preserves up to
+three acts from one transmission, and applies deterministic emergency priority
+after language judgement. Explicit callsign mismatches and unusable transcript
+capture fence movement-bearing acts. Required Ground readbacks include the
+callsign, assigned departure runway, and every hold-short or crossing runway;
+any route or destination the pilot supplies is also checked. The configured
+real model is exercised by a tagged corpus through the production prompt and
+parser; routing and authority remain deterministic policy.
+
+The executable catalog now covers the full Ground use-case inventory with
+implemented, partial, missing, or deferred status mapped to the findings and
+milestones below. Traceability tests require every G1–G27 finding to land in the
+catalog and require every active spoken use case to have clean, colloquial, and
+plausibly STT-damaged corpus evidence.
+
+## FAA duty inventory
+
+This table is the bounded answer to “all situations.” It covers duties that can
+reach, constrain, or be observed by a civil Ground position at an FAA towered
+airport. Military-only rules, non-towered advisory service, and airline/ramp
+business functions remain explicit profiles rather than being mixed into the
+first controller.
+
+| Duty family | FAA basis | Current status | Finding |
+|---|---|---|---|
+| Establish position and issue a specific movement route | 3-1-7, 3-7-1, 3-7-2 | Partial: ownship is snapped to the nearest node or pilot-stated origin; route is graph-only | G6, G7, G12 |
+| Confirm the departure runway and handle an intersection departure | 3-7-1, 3-7-2, 3-1-4 | Partial runway selection; no intersection-departure length or Tower notification | G5 |
+| Hold short, obtain acknowledgment, and monitor compliance | 2-4-3, 3-7-2, 3-7-4 | Partial: hold readback and centerline-distance alert for own flight only | G11, G19 |
+| Transfer a departure to Tower at the runway | 2-1-14 through 2-1-17, local directive | Reactive only after a pilot report; no accepted transfer | G1, G23 |
+| Cross or otherwise use a runway with Local/Tower authority | 3-1-3, 3-7-2 | Partial: no crossing point and no explicit completion notice/profiled visual aid | G3, G4 |
+| Cross each runway separately and hold after crossing as needed | 3-7-2 | Partial: later holds exist, but point, geometry, delivery, and completion contracts are incomplete | G3, G4, G24 |
+| Sequence known surface traffic; follow, hold, give way, or provide traffic | 3-1-1, 3-1-6, 3-7-1 through 3-7-4 | Missing; all world tracks are ignored | G2, G8 |
+| Control multiple participant aircraft without conflicting authorities | 2-1-1, 2-1-2, 3-1-1 | Missing shared surface authority and frequency sequencing | G2, G8, G27 |
+| Account for non-participant and unidentified traffic | 3-1-1, 3-1-6, 3-6-2 through 3-6-4 | Missing | G2, G12 |
+| Progressive taxi by request, controller need, field condition, or low visibility | 3-7-2 | Partial: pilot-requested only | G9, G14 |
+| Stop, amend, cancel, reroute, expedite, or recover a lost/wrong-turn aircraft | 2-1-5, 2-1-18, 3-7-2 | Mostly missing | G9, G18 |
+| Protect for jet blast, prop wash, rotor wash, and abnormal power | 3-7-3, 3-11-1 | Missing | G17 |
+| Support wheeled, hover-, and air-taxi helicopter/powered-lift operations | 3-11-1 | Missing | G17 |
+| Hold for approach/departure areas, ILS critical areas, POFZ, and OCS | 3-7-2, 3-7-5, 3-7-6 | Missing facts and policy | G15 |
+| Use current closures, construction, braking, contamination, lighting, disabled-aircraft, and ash information | 3-3-1 through 3-3-3, 3-1-14 | Missing | G16 |
+| Control vehicles, equipment, and personnel on the movement area | 3-7-1, 3-7-2 | Missing entity/input model | G13 |
+| Use surface detection, identify tracks, handle false/unidentified targets, and respond to safety logic | 3-6-1 through 3-6-4 | Partial world picture; no source quality, identity lifecycle, or alert input | G11, G12 |
+| Observe and relay aircraft abnormalities or unsafe airport conditions | 3-1-10, 3-3-1 | Missing | G16, G22 |
+| Handle emergency, distress, urgent, medical, minimum-fuel, and priority movements | 2-1-2, 2-1-4, 2-1-6, Chapter 10 | Partial: own-flight distress/urgency preempts routine acts and is acknowledged; station/facility priority and recovery are missing | G22 |
+| Correct callsign/readback errors, similar callsigns, blocked or deceptive communications | 2-4-3, 2-4-6, 2-4-8 through 2-4-15 | Partial: modeled readback elements and explicit identity mismatches are fenced; facility-wide and session evidence are incomplete | G19, G20, G27 |
+| Coordinate ramp/nonmovement-area boundaries, pushback, tow, deicing, gate return, or long tarmac delay | 3-1-15 and facility directives | Not modeled; ownership is profile-dependent | G10, G16 |
+| Apply local runway-use, split-position, combined-position, low-visibility, and LOA procedure | 1-1-10, 2-4-1, 3-1-3 | No operational profile beyond published role/frequency | G23, G27 |
+
+## Findings
+
+### G1 — reaching a runway boundary does not advance the operation
+
+**Inside Ground for detection; cross-package for the accepted transfer.**
+
+`holdShortReport` is the only path that either sends `ground.handoff` for the
+departure runway or asks Tower for an intermediate crossing. `observe` watches
+for an incursion and progressive-taxi steps, but it never recognizes “the
+aircraft has arrived and stopped at the assigned hold point.” If the pilot does
+what they were told without making an extra report, the flight remains on
+Ground indefinitely.
+
+The deterministic behavior should distinguish:
+
+- approaching an intermediate runway: issue or preserve the hold, then request
+  the crossing at the profiled coordination point;
+- stopped at an intermediate runway: request/continue waiting for Tower, once;
+- approaching the assigned departure runway: arrange the Tower transfer early
+  enough that the frequency change is useful;
+- stopped at the departure runway: complete the transfer even without the
+  phrase “holding short”; and
+- moving across the line without authority: safety alert, not handoff.
+
+Position alone is not proof that the aircraft is holding. The decision needs
+hold-line geometry, along-route progress, speed, direction, instruction state,
+and evidence freshness. Duplicate world events must not repeat handoffs or
+crossing requests.
+
+
+**Partly closed after a live flight.** An aircraft that had been taxied to
+runway 07 sat at the hold line until the pilot called Ground to say so, and was
+then sent to Tower. Ground could see it arrive the whole time. Reaching the
+runway it was taxied to now hands the aircraft over without being asked, once,
+and only when it has stopped — an aeroplane still rolling up to the line has not
+finished arriving. A hold short on the way somewhere else is untouched: that is
+a crossing to coordinate, and giving the aircraft to Tower there would abandon
+it halfway.
+
+What remains of G1 is every other boundary event: leaving a hold short after a
+crossing, arriving at a gate, and the runway-vacated report an arrival makes.
+
+
+**The first attempt at it did not fire, and the reason is worth keeping.** It
+measured the aircraft against the one holding position the route had planned
+through, within ninety metres. A field of any size has several ways onto one
+runway, a pilot stops at whichever the taxi actually reached, and a hold node
+is the end of a taxi segment in the airport's own data while an aeroplane stops
+with its nose at the line and reports a datum well behind it. Measured that
+way, an aircraft parked at the hold short is never seen to arrive.
+
+It now takes the nearest holding position protecting the runway it was sent to,
+at a distance wide enough for the difference between a charted node and a
+parked aeroplane. What it will not do is drop the requirement that the aircraft
+has stopped, because a handoff spoken to a moving aeroplane is one the pilot
+answers and then interrupts.
+
+**A field publishing one channel twice is not publishing two.** Ground said
+"contact Tower" with no frequency, because it counted the published positions
+for a role rather than the distinct frequencies they name. CYOW publishes its
+tower more than once and every entry says the same number. Genuinely different
+frequencies still get the role and no number: choosing between them is deciding
+which controller a pilot talks to, which belongs to the facility.
+
+
+**The handoff then went out twice.** Two consoles working one station both
+produced the outcome for one world change and queued it two hundred
+milliseconds apart, and the pilot heard "contact Tower" twice. The station
+arbiter deduplicated a transmission still waiting its turn and not one already
+said: the first had gone out and been taken off the queue before the second was
+offered, so there was nothing left to recognise it by. A station now remembers
+what it has said for as long as it would have kept something unsaid.
+
+That is a fault in the arbiter rather than in this handoff, and it was reachable
+by anything two consoles both decide. Ground found it because Ground is where
+the same world change reliably produces the same answer on both.
+
+**And the frequency was still missing, for a different reason than the last
+one.** Counting distinct frequencies rather than positions was right, and CYOW
+publishes its tower on genuinely different ones, so the rule correctly declined
+to choose. What settles it is the published boundary: whoever owns the sky the
+aeroplane is sitting in is the position it is being sent to, which is the same
+question the radar controllers already ask and the reason a departure could name
+Tower's frequency while Ground could not. With no boundary to ask, several
+frequencies still get the role and no number.
+
+### G2 — Ground ignores every other aircraft
+
+**Ground policy plus cross-package shared state.**
+
+`World.Tracks` contains participant, stale-participant, non-participant, and
+unknown tracks. No Ground path reads it. The current router can consequently:
+
+- give two participant aircraft the same taxiway in opposite directions;
+- clear one across the projected path of another;
+- send an aircraft into a blocked intersection or queue;
+- omit known traffic when instructing a hold;
+- fail to say `follow Airbus A321` for observed, unambiguous traffic; and
+- treat an empty picture and a broken/stale picture the same way.
+
+FAA 3-7-1 permits a `follow` instruction for observed movement-area traffic but
+prohibits a conditional runway instruction such as crossing “behind” landing or
+departing traffic. The planner must keep those concepts separate. `Follow` also
+does not confer runway authority; FAA 3-7-2 requires an explicit crossing and
+any necessary hold instruction as well.
+
+Non-participant traffic must constrain the participant Ground controls even
+though the controller cannot address the non-participant through this session.
+Unknown or stale intent should produce a hold/traffic advisory or an explicit
+unknown outcome, not a fabricated route prediction.
+
+**Partly closed in #612.** A target on the planned route that this console
+cannot name, or cannot place any more, now holds the aircraft with "hold
+position" and a traffic advisory. An identified target seen a moment ago does
+not, deliberately: taxiing behind one is a queue, and 3-7-1's answer to it is a
+follow instruction rather than a hold. `Follow`, give-way, and sequencing an
+identified aircraft remain open, and they need the observed traffic to become
+addressable evidence rather than an obstacle.
+
+**The follow is built now, and with it the answer to traffic coming the other
+way.** There are three answers where there were two, and the missing one was
+the ordinary case: an aircraft taxiing the same way as the one being routed is
+a queue, and a queue is what an airport is most of the time.
+
+- A target this position cannot name, cannot place any more, or that is not an
+  aeroplane holds the aircraft. Unchanged.
+- An identified aircraft **coming the other way** down the same pavement holds
+  it too. That is the first line of the list above — two participants given one
+  taxiway in opposite directions — and it produced nothing at all until now.
+- An identified aircraft **going the same way** is a leader, and the taxi is
+  issued behind it with a follow. It is described by type where there is one
+  and by callsign otherwise: the type is what a pilot can actually see, and a
+  callsign is painted nowhere the aircraft behind can read it.
+- One this console can name neither way holds instead. A pilot told to follow
+  something unnameable has nothing to look for, and the hold it would have
+  replaced is the safe answer.
+
+Direction is asked only of a target that is moving, because `GroundTrackDeg` is
+meaningless otherwise and a stopped aeroplane ahead is one to taxi up behind
+whatever its last report carried. The boundary is a right angle and deliberately
+generous: a taxiway is not straight, a reported track wanders, and the question
+is "is this coming at me" rather than "what is its heading".
+
+A follow confers no runway authority. 3-7-2 wants the hold short said anyway and
+it is, in the same instruction — and the shared readback corpus carries both
+halves of that: a pilot who reads back the route and the hold short but not the
+follow has read the instruction back, and one who reads back the follow and
+drops the hold short has not.
+
+One comment was wrong and is corrected with it. `holdForTrafficWords` said a
+follow would be movement authority contingent on somebody else's movement and
+therefore forbidden. What 3-7-2 forbids is conditional *runway* authority —
+"cross behind the landing 737" — and a FOLLOW on the movement area is what
+3-7-1 is for. Nothing here issues any runway authority at all; since the
+crossing became Tower's, Ground's routes stop at a hold line.
+
+**Still open:** give-way, sequencing more than one aircraft, clearing one
+across the projected path of another, and the crossing point (G3).
+
+### G3 — runway-crossing coordination is missing the point and completion
+
+**Ground and Tower contract; outside Ground in part.**
+
+FAA 3-1-3 requires the Ground–Local coordination to include the crossing
+point/intersection, and requires Ground to advise Local when the operation is
+complete. The current coordination payload contains only runway and callsign;
+the spoken crossing instruction also omits the point.
+
+Tower currently observes the flight and releases its runway hold when the
+aircraft is far enough from the runway centerline. That may be a valid automated
+visual aid only when an explicit facility profile defines it as the completion
+mechanism. It is not the same contract as Ground reporting completion, and it
+does not identify the crossing point or distinguish a crossing from taxi along
+the runway.
+
+The crossing transaction needs a request ID, flight/session ID, runway,
+pavement, crossing point, operation type, expiry, Ground instruction ID, and a
+single completion/withdrawal result. A late approval or completion must not
+apply to a newer request at another point.
+
+
+**Identity and withdrawal closed; the point and the operation type are not.**
+A crossing was matched by runway name, and a runway name is not an identity: an
+aircraft that asked about 14, was refused, and asked again could not tell the
+two answers apart, and an approval arriving after the request had been replaced
+read as an answer to the request in force. The asking now carries an identity
+and Tower echoes it back, so an answer is matched to the question. An answer
+carrying no identity still falls back to the pavement, because a Tower too old
+to send one is trying to help and refusing to hear it would be worse.
+
+A crossing the aircraft never heard is now withdrawn to Tower as well as inside
+Ground. Tower was holding the runway for a crossing that was not going to
+happen, and nothing said so, so the pavement stayed held until the two-minute
+crossing hold expired — a runway nothing else could be cleared onto, for an
+aeroplane still sitting at the line. The withdrawal is resolved through the
+field, because it names the end Ground spoke and the hold is on the whole
+runway: 07 and 25 are one piece of concrete.
+
+What remains of G3 is the crossing point and the operation type. A crossing
+still says which runway and not where on it, so Tower cannot tell a crossing at
+the approach end from one at the midpoint, and cannot tell a crossing from a
+back-taxi. Both are what G4 is about, and both need the diagram to say where a
+hold line sits along a runway rather than only which runway it protects.
+
+### G4 — crossing, back-taxi, and taxi-on-runway are conflated
+
+**Cross-package runway authority and facility-profile decision.**
+
+The route search first avoids `OnRunway` edges and then allows them if no other
+path exists. The resulting taxi instruction can name that route even though
+ordinary Ground crossing coordination authorizes only a crossing. FAA 3-1-3
+normally puts taxi/proceed-on-or-along-active-runway authority on Local's
+frequency unless a facility directive says Ground may issue it after
+coordination.
+
+The plan must represent at least three different operations:
+
+- perpendicular or nearly perpendicular crossing at a named point;
+- back-taxi/taxi along a runway to a threshold or exit; and
+- an inactive or closed runway used as a movement route, still with the
+  required authority and local profile.
+
+Each operation needs its own authority, phraseology, completion test, and
+handoff rule. Multiple crossings remain sequential unless the explicit
+closely-spaced-runway facility procedure allows a combined clearance.
+
+**Rarer, and said as a runway; the authority is still a crossing's (#1220).**
+Out of Ottawa on 29 November POE2267 was sent to Cargo Gate 40 "via Echo,
+14/32, Charlie, Bravo, hold short of runway three two": 1,166 metres along
+14/32, named by its whole pavement as if it were a taxiway. Two things are
+closed:
+
+- Runway pavement is the last thing the route search tries, after a taxiway
+  route that starts behind the aircraft (#1219), so the field's taxiways are
+  used wherever they reach.
+- A leg along a runway is said as that runway, named by the end the aircraft
+  taxis toward: "via Echo, runway three two, Charlie, Bravo". A hold line on a
+  runway the route has already taxied along is the way off it and is never a
+  hold short. The route readback reads "runway three two" as the leg.
+
+The hold short at the line before the runway stays, and that is what still
+gives Tower the runway: Ground hands the aircraft over there as it does for a
+crossing. What is open is the rest of this finding. The offer still says
+"crossing", Tower still says "cross runway three two" to an aircraft about to
+taxi the length of it, and its completion test is a crossing's.
+
+### G5 — intersection departures are invisible to Tower and the pilot
+
+**Ground plus shared airport data/coordination.**
+
+Ground chooses among runway hold nodes, currently favoring the hold nearest the
+named threshold. It does not record whether the chosen point is an intersection
+departure, tell Tower that fact, or provide remaining runway length on request
+and to military aircraft as FAA 3-7-1 requires.
+
+The controller needs an authoritative intersection identifier and measured
+remaining length. It must not derive a performance number from a rough graph or
+call a temporarily shortened runway “full length.” Zero or several matching
+intersections require clarification.
+
+### G6 — the graph describes connectivity, not operational usability
+
+**Mostly outside Ground facts; deterministic Ground policy once supplied.**
+
+`contract.Surface` has nodes, edges, one-way flags, runway edges, and runway
+width. It cannot express taxiway closures, construction, hotspots, movement
+area ownership, temporary direction restrictions, wing-span/weight limits,
+surface condition, unavailable pavement, deicing routes, tug-only areas,
+low-visibility routes, or protected areas.
+
+Ground therefore cannot know whether a topologically connected route is open or
+appropriate for this aircraft now. The LLM must never fill that hole. Missing,
+stale, contradictory, or unsupported operational data needs a deterministic
+standby, clarification, alternative, or unable outcome.
+
+### G7 — route choice and place resolution can silently choose the wrong answer
+
+**Inside Ground, after richer facts exist.**
+
+Routing minimizes number of graph segments, not distance, turns, published taxi
+routes, complexity, runway exposure, traffic, or aircraft suitability. Edges
+are visited in source order. Duplicate named gates/ramps and multiple reachable
+runway holds are tried in array order, so an ambiguous destination can become a
+confident instruction to the wrong place.
+
+The resolver needs zero/one/many semantics. A single valid candidate may be
+used; several materially different candidates require clarification or an
+explicit deterministic preference from the facility profile. Route scoring
+should remain deterministic and explainable, with safety constraints applied
+before convenience.
+
+### G8 — per-flight state cannot prevent conflicting surface authorities
+
+**Outside Ground: shared surface-authority service.**
+
+The only shared authority today is runway pavement. Taxi instructions live in
+each flight's private Ground state. Two simultaneous decisions cannot see each
+other's newly issued routes, and a world track does not show an instruction
+that has been issued but not yet acted on.
+
+A realistic multi-participant controller needs a shared, fenced record of
+committed route segments or conflict zones, queues, holds, follow relationships,
+and release conditions. It must support atomic conflict checks, expiry,
+withdrawal on failed delivery, and session-safe ownership. This need not claim
+that ATC guarantees every wingtip separation; it prevents the simulator itself
+from issuing incompatible movement authorities.
+
+**Partly closed in #612.** `contract.SurfaceZones` is the shared authority and
+a directed conflict zone is its unit: one `Place` per contended piece of
+pavement, one `Movement` per direction over it, and compatibility is the two
+being equal. A route is taken whole or not at all before the instruction is
+spoken, released as surveillance shows the aircraft past it, and withdrawn on
+failed delivery, replacement and an ended flight session. The expiry every zone
+carries is crash recovery and nothing else.
+
+What remains is amendment of a route already under way — a new instruction
+replaces the old authority wholesale rather than editing it — and follow
+relationships, which wait on G2.
+
+### G9 — Ground cannot amend or recover a taxi operation
+
+**Inside Ground, with route/traffic facts.**
+
+There is no explicit pilot or controller path for `hold position`, `give way`,
+`taxi without delay`, new route, stop, cancel taxi, return to gate, wrong turn,
+blocked taxiway, unable, lost/disoriented, or resume after the conflict clears.
+Pilot-requested progressive taxi exists, but controller-initiated progressive
+taxi for traffic, construction, field conditions, or reduced visibility does
+not.
+
+A new instruction must replace the old authority atomically. A route amendment
+cannot leave the old segments reserved, silently retain an obsolete hold, or
+accept a readback for the superseded route.
+
+The wrong turn has a design of its own, G92.
+
+### G10 — movement-area Ground, ramp, and service authority are conflated
+
+**Facility-profile and product-scope decision before Ground work.**
+
+The judge classifies pushback as `taxi_request`, and destinations include gate,
+ramp, apron, parking, terminal, and FBO. The policy then treats them as ordinary
+Ground movement over one graph. At real airports, pushback, engine start,
+nonmovement-area taxi, ramp control, tow, deicing, gate assignment, and
+marshalling may belong to the operator, ramp control, or a locally combined
+position.
+
+The first FAA profile should define the movement-area boundary and safe
+redirect/handoff at it. If ramp and services are out of scope, Ground must say
+who to contact or that it is unable; it must not issue ATC-sounding authority it
+does not own.
+
+
+**Partly closed after a live flight.** A pilot at a gate asked for pushback and
+was told to taxi across the airport to a runway. The prompt was the cause and
+it was explicit: `taxi_request` was described as "the pilot asks to taxi, push
+back, or be moved on the surface", so the model classified a pushback exactly
+as instructed and Ground routed it. A pushback is now its own request, refused
+with the reason and with the next thing Ground can actually do.
+
+The profile's other branch — redirect to the published position that owns the
+ramp — is not implemented and cannot be. `contract.Stations` publishes the
+seven control roles and a ramp is not one of them, so there is no nonmovement
+position to name and naming one would invent it. Whether a facility should be
+able to publish one is a cross-package question and is not Ground's to answer.
+
+**Pushback approved by Ground (#1068, 26 November).** Once the console flew
+its own departures out of gates, nobody decided who pushed when: two aircraft
+at neighbouring stands could push into each other, or into an aircraft taxiing
+past behind them, and an AI aircraft given a route that began behind it turned
+round on the spot to taxi it. With no ramp position to hand to, Ground now
+works the push the way a combined ground and apron position does (ICAO Doc 4444
+12.3.4.6, "push back approved", with the direction to face): "push back
+approved, tail south". The push is planned from the diagram — back along the
+lead-in to the first junction, nose turned toward the route to the runway in
+use — and carried as a `pushback` uplink element. It is approved only where
+nothing is on that pavement and nothing is moving near the junction, and its
+pavement is reserved in the shared surface authority like a taxi's, so a push
+and a taxi through the same junction, or two pushes onto it, never both go. A
+held push is told "hold position, traffic, expect pushback" and approved
+unasked when the pavement clears. The taxi that follows starts where the push
+ended and gives back the push's pavement. A stand the aircraft faces out of
+gets "no pushback required". FAA 3-7-2 still puts pushback in the nonmovement
+area; a facility that publishes a ramp position one day is where this goes.
+
+### G11 — runway-incursion monitoring is only a coarse ownship heuristic
+
+**Ground plus surveillance/geometry dependencies.**
+
+The monitor checks only the controlled flight, only while it is on Ground's
+frequency, only when a taxi instruction with a hold is in force, and measures
+distance to runway centerline using fixed 60/120 metre thresholds. It does not
+use the actual hold line or protected surface, see another aircraft/vehicle
+entering the runway, consume a surface-safety alert, or coordinate the observed
+hazard to Tower.
+
+It can miss a conflict, alert late, or alert an aircraft legitimately near a
+runway whose local geometry differs. The hardening scenarios need approaching,
+stopped, nose-over-line, crossing-authorized, wrong runway, parallel taxiway,
+stale position, oscillating position, other-traffic incursion, and off-frequency
+ownership cases.
+
+### G12 — surveillance has targets but no evidence quality
+
+**Outside Ground contract.**
+
+Tracks have class, identity, type, position, altitude, and on-ground state, but
+no observation time, velocity/heading, source, covariance/accuracy, identity
+confidence, or false/unknown-target lifecycle. `World.ObservedAt` timestamps the
+snapshot, not each track. A failed feed and a truly empty movement area are
+indistinguishable.
+
+FAA 3-6-2 requires target identification by correlation with a position report,
+visual observation, or another identified display; FAA 3-6-3 permits using
+surface detection for spatial relationship and compliance. The simulation
+needs the same epistemic boundary. A stale participant is still visible but
+must not be projected as confidently moving; an unidentified runway target must
+block a crossing or departure rather than be ignored.
+
+**Mostly closed in #611, consumed in #612.** A track carries its own
+observation time, motion, source, position accuracy, actor type and
+identification, and the picture carries its own health, so a facility with no
+picture, one this console could not read, and one assembled while a reporter's
+feed was down are three distinguishable failures rather than an empty surface.
+Every evidence field's zero value is the one that refuses to act. None of it
+was new data: the shipped plugin already reported all of it and the console
+dropped it.
+
+What remains is a controller that varies its decisions on picture health. Ground
+reads identity and age; an impaired picture neither stops a taxi nor is said to
+a pilot, and deciding what it should do is a question about what a controller
+without surface radar is allowed to assert.
+
+### G13 — vehicles, equipment, and personnel do not exist
+
+**Outside Ground entity and input model.**
+
+FAA 3-7-1/2 applies Ground movement instructions to aircraft, vehicles,
+equipment, and personnel, with runway crossings controlled separately. The
+current activation contract is flight-shaped and `Track` is aircraft-shaped.
+There is no vehicle/operator radio turn, work-area operation, runway inspection,
+tow, snowplow, maintenance convoy, pedestrian, or emergency-vehicle scenario.
+
+Decide whether these actors are in product scope. If yes, use an entity-neutral
+surface actor/authority contract and test mixed aircraft/vehicle traffic. If
+not, non-participant vehicle tracks still have to constrain participant
+aircraft, and the limitation must be explicit.
+
+### G14 — reduced-visibility operations are not modeled
+
+**Facility facts and Ground policy.**
+
+Visibility does not affect route availability, spacing, controller-initiated
+progressive taxi, position verification, hold timing, or transfer. There is no
+low-visibility procedure state or ability to say that a route/area cannot be
+seen from the tower.
+
+The test plan needs thresholds and procedures from the chosen mock facility,
+not universal constants invented from the order. It must include a degraded or
+failed surface display, pilot position reports, unseen route segments, and
+restoration without prematurely releasing old holds.
+
+### G15 — protected approach and departure areas are absent
+
+**Outside Ground surface/weather/arrival facts, then Ground policy.**
+
+The only hold-node type is `runway_hold`. There is no approach/departure hold
+area, ILS localizer/glideslope critical area, POFZ, or final-approach OCS.
+Weather thresholds, arriving-aircraft position, coupled/autoland requests, and
+protected-area occupancy are also absent.
+
+FAA 3-7-2, 3-7-5, and 3-7-6 make these operational holds, not alternate wording
+for a runway hold. The model needs separate geometry and authority so clearing a
+runway crossing cannot accidentally clear an ILS or approach-area hold.
+
+### G16 — current airport conditions never constrain the route
+
+**Outside Ground condition source; Ground owns the response.**
+
+The controller has no facts for closed/unsafe pavement, construction, rough
+movement areas, contamination, braking action, snowbanks, parked aircraft,
+lighting outages, disabled aircraft, volcanic ash, or a temporarily shortened
+runway. FAA 3-3-3 requires timely useful information; Ground today can neither
+route around the condition nor advise it.
+
+Condition provenance and time matter. Pilot reports, authorized airport
+reports, NOTAMs, and visual observations do not all authorize the same claim.
+Mock events must cover receipt, confirmation, amendment, expiry, conflict, and
+reopening. A long-tarmac-delay return-to-gate request under 3-1-15 belongs here
+as a priority reroute/coordination scenario, not as a normal shortest path.
+
+### G17 — aircraft category and ground-effect hazards do not affect movement
+
+**Ground policy plus aircraft/performance and geometry facts.**
+
+Although tracks may name an aircraft type, the route planner does not use the
+controlled aircraft's type or dimensions. It cannot protect a small aircraft or
+helicopter from jet blast, prop wash, rotor wash, or abnormal power from a heavy
+aircraft, and it cannot distinguish wheeled taxi, hover taxi, or air taxi.
+
+FAA 3-7-3 and 3-11-1 require those distinctions. Scenarios should include a
+light aircraft behind an A321/heavy, a helicopter near personnel or loose
+debris, a request to hover/air taxi, a route requiring excessive power, and a
+single-pilot helicopter for whom a frequency change during hover/air taxi is
+unsafe.
+
+### G18 — compound and follow-up conversation paths remain incomplete
+
+**Inside Ground.**
+
+A pilot can report position, request taxi, report ATIS, ask a question, state an
+inability, and declare an urgent condition in one transmission. The original
+judge returned one intent, discarded everything else, and had no pending
+request. Most of that boundary is now explicit, but a request for an alternative
+route and most wrong-role calls still need the M-G4 route and movement-area
+boundary rather than an invented answer.
+
+The language result should be a bounded list of grounded acts. Deterministic
+priority must put safety/emergency first, then readback/correction, then
+movement requests and informational acts. Incomplete requests need explicit
+turn memory with expiry and replacement rules.
+
+**M-G1 progress:** the result is bounded to three acts, ordered by Ground's
+deterministic priority, and every deferred act and pilot-supplied slot is
+journaled and retained inertly. Distress and urgency cannot be buried behind a
+routine request. A contact position or incomplete taxi request is retained for
+five minutes; the newest explicit position or destination replaces the older
+one, expiry prevents reuse, and issuing taxi clears the exchange. Bare details
+work only after Ground has asked. Questions are answered only from exact issued
+instructions, acknowledgments are silent and never satisfy a readback, and an
+inability is recorded without amending authority while Ground asks for
+intentions. Exact readbacks and timer fencing are complete for the currently
+modeled taxi and crossing instructions. Alternative-route negotiation and
+wrong-role redirects remain tied to M-G4's facility boundary and route facts.
+
+
+**A live flight found the readback outliving its own answer.** An aircraft
+stopped at the hold line Ground sent it to was asked to read the instruction
+back, twice, while it sat there reporting exactly that. A pilot at the hold
+short has received the instruction and complied with it, which is better
+evidence than repeating it, so the report now retires the reminder. It is
+recorded as heard rather than read back: Ground knows the words arrived and
+does not claim the pilot repeated them.
+
+### G19 — the readback contract can accept the wrong instruction
+
+**Inside Ground.**
+
+Every instruction and clearance category was marked readback-required, but the
+original validator checked only the hold-short runway. It ignored a wrong taxi
+route, runway assignment, destination, crossing point, and callsign. More
+seriously, a crossing readback with no runway slot was accepted as correct. FAA
+2-4-3 requires all read-back items to be correct, all instructions to be
+acknowledged, hold short to be read back, and the aircraft identification to
+appear in the acknowledgment.
+
+The required-element set must be built from the actual instruction. It must
+distinguish acknowledgment from readback, correct every item the pilot does
+read back incorrectly, require the hold and crossing elements, validate
+identity, tolerate plausible STT uncertainty without granting authority, and
+fence reminders/corrections to the exact instruction ID.
+
+**M-G1 progress:** Ground now derives the required set from what it actually
+issued. A departure taxi readback requires the assigned runway, every hold-short
+requires the protected runway, a crossing readback requires that exact runway,
+and both require the flight callsign. A route or non-runway destination may be
+omitted, but if spoken it must match. Reciprocal runway names are accepted for
+one physical hold line but never as crossing authority. Taxi and crossing
+readbacks have separate confirmation state, correction transaction, and bounded
+timer. The remaining G19 boundary is a crossing point once M-G3 represents one,
+plus explicit flight-session and facility-wide similar-callsign evidence.
+
+### G20 — spoken identity and radio evidence are not grounded
+
+**Inside Ground in part; transcript/session correlation outside.**
+
+The original judge did not extract or evidence the spoken callsign. It now
+extracts a claimed identity and deterministically compares formatting, spoken
+digits, and ICAO phonetics with the flight fact. An explicit mismatch, including
+a merely similar callsign, fences taxi, crossing, progressive, readback, and
+hold-report effects; omission is not treated as disagreement. Emergency calls
+remain answerable whoever is calling. Facility-wide similar-callsign warnings
+and explicit flight-session correlation remain outside Ground.
+
+Radio checks no longer invent “readability five.” Ground makes only the binary
+readable/unreadable statement supported by transcript confidence, and routine
+authority-bearing acts require usable capture.
+
+The acceptance boundary needs spoken-address evidence, omission/mismatch rules,
+similar-callsign handling, cross-readback protection, and a defensible radio
+check based on exposed audio facts or narrower phraseology.
+
+
+**A live flight found the omission rule inverted for readbacks.** FAA 4-2-3
+wants a callsign in a readback, and `identityReadbackIssue` enforced it by
+asking whether the model had filled in a callsign slot. A pilot read back
+"taxi to runway 07 via Bravo, Charlie, hold short of runway 32, AC21" and the
+model returned the destination, the route and the hold short with no callsign
+slot, so Ground asked an aircraft that had just named itself to verify its
+callsign — and went on asking until the pilot gave up on the readback entirely.
+
+An extracted slot is the model's summary of a transmission. A missing slot
+means the model did not write something down, which is not evidence the pilot
+did not say it. The check now reads the transcript, comparing reduced forms so
+the transcriber's spelling does not matter. The rule itself is unchanged: a
+readback with no callsign anywhere in it is still queried.
+
+
+**The same mistake was in six controllers, and is now fixed in all of them.**
+Flying found it three times — Ground refusing a readback whose callsign the
+model omitted, Delivery asking for a squawk the pilot had just said, Tower
+reissuing a takeoff clearance at a pilot who read it back three times — before
+it was recognised as one bug rather than three.
+
+Every role validated its readback by asking whether the *model* had filled a
+slot. A slot is the model's summary of a transmission; its absence means the
+model did not write something down, which is not evidence the pilot did not say
+it. Each role now falls back to its own transcript when the slot is empty:
+Ground and Delivery for the callsign, Delivery for the squawk, Tower and
+Approach for the runway, Departure, Center and Oceanic for the level.
+
+The fallback only ever confirms the value that was actually issued, so it
+narrows false rejections without widening acceptance: a readback of the wrong
+runway, level or code is refused exactly as before, and a readback that says
+nothing at all is still nothing. Each role carries its own copy, because a
+controller never imports another.
+
+### G21 — real-model acceptance was absent
+
+**Inside Ground test architecture.**
+
+The original deterministic tests all stubbed language judgement. The tagged
+Ground suite now calls the configured real model through the production prompt,
+strict parser, confidence gate, and deterministic policy, while the ordinary
+gate remains hermetic.
+
+Every pilot-initiated use case needs at least one acceptance scenario that
+calls the configured real model through the production prompt, parser, and
+confidence gate. Airport layouts, traffic, weather, conditions, timers,
+coordination, delivery outcomes, and clocks stay mocked. Exact authority and
+state remain deterministic assertions; the LLM never chooses a route, traffic
+sequence, runway, frequency, or clearance. Corpus v6 adds correct, wrong and
+missing taxi/crossing readbacks and withholds the expected callsign, route,
+runway, clearance text and transaction IDs from the model. Its recorded
+two-pass run made 120 model calls with zero misheard outcomes.
+
+
+**The corpus is not yet a stable gate, and the provider is why.** Running it
+while fixing the live-flight findings, three or four cases fail per run and
+which ones changes between runs — including between the two passes of one run,
+which the harness reports as "temperature-zero seeded judgement changed between
+acceptance passes". The same three cases sampled six times each scored 17 pass
+and 1 fail on the current prompt and 17 and 1 on the prompt before it, so the
+rate is the provider's rather than any wording's.
+
+This matters for how the corpus is read. A single failing run is not evidence
+of a regression and a single passing run is not evidence of its absence; a
+prompt change has to be sampled against the prompt it replaces, on the same
+cases, before either can be claimed. That is how the compound-emergency
+regression below was caught and how the three cases above were cleared.
+
+### G22 — emergency, abnormal, and priority speech falls into `unknown`
+
+**Ground plus facility/runtime priority.**
+
+Mayday, Pan-Pan, fire/smoke, collision, evacuation, medical urgency, and minimum
+fuel now have distress/urgency language and state paths. Ground acknowledges the
+condition, asks pilot intentions per FAA 10-2-1, suppresses routine readback and
+crossing reminders, and never invents a stop or taxi maneuver for an aircraft
+that may be unable to comply. Known equipment abnormalities are still not
+observed or relayed, and facility-wide priority categories such as MEDEVAC and
+emergency vehicles remain missing.
+
+FAA 2-1-2 puts separation and safety alerts first, and 2-1-4 defines operational
+priority. The plan needs a preemptive abnormal/emergency overlay shared across
+all lifecycle states, deterministic priority over routine taxi, coordination to
+affected positions, and safe resumption or termination. Facility-specific VIP,
+military, SAR, flight-check, and security categories can be later profile data,
+but must not be silently treated as ordinary first-come traffic when enabled.
+
+### G23 — the Ground–Tower handoff has no acceptance contract
+
+**Outside Ground coordination/station routing in part.**
+
+Ground marks `HandedToTower` and sends the pilot immediately after emitting a
+coordination event. Tower records an expected runway, but there is no accept,
+reject, or ready response and no proof that the receiving split Tower position
+was selected. When several Tower stations are published, Ground says only
+`contact Tower`.
+
+FAA permits omitting a known local-control frequency, so absence of a number is
+not by itself a phraseology defect. The missing behavior is deterministic
+position resolution and transfer state: requested, accepted, pilot instructed,
+delivery confirmed, pilot checked in, completed, rejected/expired, or recovered.
+An unaccepted or undelivered transfer must leave one controller clearly
+responsible and must not discard the taxi/hold state.
+
+
+**Closed for the offer, open for the check-in.** Ground told the pilot to change
+frequency and found out afterwards whether anybody had agreed to work them. It
+now offers the aircraft to Tower, says nothing, and speaks only when Tower has
+taken it — which is the order FAA JO 7110.65 2-1-14 puts them in. Tower answers,
+accepting with the runway it is taking or refusing when it cannot resolve one.
+
+A refusal leaves the aeroplane at the hold short and tells the pilot nothing,
+because they were never told they were going anywhere. That case could not be
+expressed at all before: the aircraft had already gone.
+
+The wait is bounded at five seconds. A facility hosting no Tower would otherwise
+park every departure at the line with nothing said, so running out sends the
+aircraft — a degradation to the old behaviour rather than to silence. That
+bound is the one thing here that is a simulator's compromise rather than a
+procedure, and it is deliberate.
+
+What remains of G23 is the other half of a real transfer: the receiving
+controller's own check-in completing it, so that an aircraft that never calls
+Tower is still somebody's. v1's `TowerContactHandoff` kept the transfer pending
+until that call, and this does not.
+
+### G24 — failed delivery does not compensate every stateful effect
+
+**Ground and Tower transaction contract.**
+
+The original taxi instruction and crossing transmission have delivery handlers.
+Other stateful transmissions do not all have equivalent compensation. A failed
+Tower-contact instruction can leave Ground marked handed off and Tower expecting
+the aircraft. A crossing that Tower approved but the pilot never heard is
+withdrawn locally, but there is no immediate explicit release/withdrawal back to
+Tower; pavement remains held until Tower observation or expiry.
+
+Every stateful transmission—issue, amendment, stop, correction, crossing,
+handoff, emergency instruction—needs a defined failed-delivery effect. Replays
+and out-of-order delivery results must be idempotent and fenced to the exact
+transmission and flight session.
+
+### G25 — timers and coordination are not fenced to the current transaction
+
+**Inside Ground and coordination contracts.**
+
+`handleTimer` originally switched on timer kind and current state, not the timer
+ID that opened the wait. A stale readback timer could remind for a newer
+instruction, and a stale crossing timer could resend the current request.
+Coordination matching is mostly runway-name based, so a late answer for an
+earlier request at the same runway can still act on a later one.
+
+All time-dependent events need transaction IDs, expected state/version or
+generation, and flight-session identity. Tests must deliver each timer and
+coordination event early, late, duplicated, reordered, after amendment, after
+handoff, and after session replacement.
+
+**M-G1 progress:** taxi readback, crossing readback, and crossing-wait timers
+now carry the exact transmission or request identity. Replacements and
+corrections cancel the superseded timer, and a late callback is silent without
+mutating or reminding for current authority. Coordination payloads still need
+the request identity, and all transactions still need the G26 flight-session
+identity; those cross-contract parts remain open.
+
+### G26 — Ground state can outlive the flight it describes
+
+**Cross-package session identity plus Ground reset policy.**
+
+Private state is keyed by flight/plugin identity and includes the taxi route,
+crossing, progressive mode, alert, and handed-off flag. `WorldSessionEnded`
+exists, but Ground does not clear or fence this state on it. A later flight from
+the same installation can inherit yesterday's instruction, timers, crossing,
+or handoff.
+
+The solution needs explicit resumable flight-session identity, an end/replace
+event, and retention rules that distinguish a brief reconnect from a new
+journey. Callsign change alone is useful evidence, not a globally sufficient
+session key.
+
+### G27 — one per-flight decision is not a radio position
+
+**Outside Ground runtime/station architecture.**
+
+Several participant aircraft can call or require safety action at once. The
+current role produces per-flight outcomes without a station-level transmission
+arbiter, shared duty-priority queue, combined/split-position state, or model of
+blocked/stepped-on calls. Two individually correct replies can overlap, and an
+ordinary taxi response can race ahead of a safety alert for another flight.
+
+The station needs deterministic arbitration across flights, emergency/safety
+priority, frequency occupancy, similar-callsign context, and HA-safe ownership.
+Off-frequency participants and non-participants remain in the world picture;
+frequency gates addressability only, never visibility.
+
+**Where it lives is still open, and it is not Ground's to choose.** The M-G2
+decision says the station is the serialization point; it does not say which
+boundary implements it, and the two candidates cost very different things.
+Neither is in `internal/atc/ground`, so both stop and ask.
+
+What is already true, and narrows the problem: one controller worker's
+`processAll` is a sequential loop, so a single console already decides one
+input at a time per role. The exposure is two consoles hosting one station —
+different consumers of one group get different messages — and priority, since
+a worker takes inputs in arrival order and a safety alert queued behind an
+ordinary taxi answer waits for it.
+
+*Option A — arbitrate at the decision.* A fenced per-station lease held across
+the state commit and the outcome publish inside the controller runtime. It
+serializes authority-bearing policy itself, which is the strongest reading of
+the decision. The cost is that it is `internal/atc/runtime`, so the blast
+radius is seven roles on one role's evidence; and holding the lease across the
+model call is forbidden, while *not* holding it across the model call means
+splitting judgement from commit inside `Runner.Execute` — a change to the
+controller interface every role implements.
+
+*Option B — arbitrate at the radio.* A per-station lease in
+`internal/transmission`, draining one station's committed transmissions one at
+a time in duty order rather than arrival order, with safety alerts and
+emergencies ahead of ordinary work. The cost is that it does not serialize
+policy: two consoles still decide two flights at one station concurrently.
+
+The argument that Option B is enough is that every cross-flight decision those
+two consoles could collide on already has its own fenced authority — the
+runway, the beacon pool, and now surface conflict zones — and each of those is
+a question about every other aircraft answered outside private state on
+purpose. What is left over, once those are fenced, is the frequency itself:
+two individually correct replies overlapping, and a safety alert transmitted
+behind a taxi instruction. Those are radio facts, and Option B is where radio
+facts live.
+
+The argument against is that "authority-bearing policy commits serially" is
+what the accepted decision says, and Option B delivers the transmission half
+of it while leaving the policy half to the resource ports. If a future shared
+decision has no fenced resource behind it, Option B will not cover it.
+
+**Option B was chosen and is implemented.** `transmission.Airtime` is one
+station's frequency: a fenced lease over it, and a queue ordered by duty first
+and by when the turn behind it happened second, so within one duty the position
+answers pilots in the order they called. Nothing is said over a
+console that already holds the station, a safety alert decided after two taxi
+instructions were already waiting is still said first, and a console that dies
+mid-drain leaves the queue behind for another to finish — which is why the
+outcome stream can be acknowledged the moment a transmission is in line.
+
+It deliberately does not model airtime. Nothing here says how long a
+transmission takes; it orders them and lets one finish before the next begins,
+which is what this console can honestly claim.
+
+What is still missing from G27 and G22: frequency occupancy as a fact a
+controller can read, blocked and stepped-on calls, similar-callsign context
+across flights, and the policy half — two consoles still decide two flights at
+one station concurrently, and what keeps those decisions compatible is the
+fenced authority behind each shared thing rather than the station itself. The
+runtime-side commit lease stays available as a later round if a shared decision
+appears with no fenced resource behind it.
+
+### G28 — the readback clock is started from the wrong instant
+
+**Inside Ground.**
+
+Found by flying, at CYOW. Ground issued a taxi instruction and asked for a
+readback of it twice before the pilot had finished hearing it once.
+
+The window was opened at `Input.Since()`, which is when the controller began
+deciding. Between that instant and the pilot hearing anything sit the language
+model, the outcome commit, the station queue, the trip to the aircraft, and the
+time it takes to read a sentence out loud. On the flight that found this the
+model alone took 13.3 seconds of a 20-second window, and the first reminder
+went out 7 seconds after the instruction was produced — inside the time the
+instruction itself takes to speak.
+
+Two things were wrong and both are the same mistake: treating a console's
+instants as a pilot's. The window now starts when the aircraft is known to have
+the transmission — the delivery result already reaches Ground and was being
+recorded and otherwise ignored — and it allows for how long the words take to
+say before the pilot's own time begins.
+
+What remains open is that a delivery result says the frame reached the
+aircraft, not that the pilot heard it. Nothing in the shipped protocol reports
+when speech finished playing, so the allowance is an estimate from the text
+rather than a fact from the cockpit. An additive protocol revision could
+replace it with the real thing.
+
+### G29 — a slot that is not a place is treated as one
+
+**Inside Ground.**
+
+Found by flying. A pilot said "Ottawa ground AC21 ready for taxi" — a complete
+and ordinary departure request — and was asked to say their destination. The
+model had returned `destination: "ready for taxi"`, the words of the request
+itself, and Ground only consulted the runway in use when the destination slot
+was *empty*. A slot filled with prose therefore suppressed the very fallback
+that exists for a pilot who named nowhere.
+
+Ground now falls back whenever the words do not name a place at all, which is
+not the same as the slot being empty. A place is a parking word or a number,
+because runways, gates and stands are all numbered; words with neither are not
+a destination. The rule is deliberately asymmetric: a pilot who named somewhere
+this field does not have is still asked, because sending an aircraft that asked
+for a gate to a runway instead would be worse than any question.
+
+The residue is an unnumbered place this field does not have, said in words the
+parking list does not know — "the south hangar" at a field with no hangar node.
+That still falls through to the runway in use. Closing it needs the destination
+vocabulary to be a fact about the field rather than a word list in this package.
+
+### G30 — a runway a field does not have resolves to a stand that shares its number
+
+**Inside Ground. Not fixed; found while testing G29.**
+
+`judgement.slot` normalises a destination that looks like a runway, which drops
+the word "runway": "runway 12" becomes "12". `diagram.destination` then tries
+the runways, fails, and falls through to parking, where "12" matches the stand
+named "Gate 12".
+
+So a pilot asking to taxi to a runway this field does not have is taxied to a
+gate instead, with no indication that the console understood something
+different from what they said. It is reachable whenever a field has a stand
+whose number matches a runway designator the field lacks, which is common.
+
+An impossible runway is already safe: the slot normaliser drops a number above
+36, so "runway 99" becomes nothing said rather than a wrong place. The gap is
+the possible-but-absent runway.
+
+The fix is not a one-line change and should not be rushed into a round about
+something else: the word is dropped in the judge, and the place resolver cannot
+tell a runway request from a stand number by the time it sees one. Either the
+slot keeps enough of the pilot's words to say which kind of place was meant, or
+the resolver is told. Both touch the readback comparisons that share these
+helpers.
+
+### G31 — one malformed character loses a whole transmission
+
+**Model output; Ground's response is correct and the exposure is real.**
+
+Found by flying. A pilot reported "Holding short of runway 32 ready to cross
+runway AC21" and Ground said "say again". The model had classified it correctly
+— `hold_short_report` with a `crossing_request` behind it — and then emitted
+`"slots":{"runway":"AC21"]}`, closing an object with a bracket. The document
+does not parse, so the judgement is discarded, and a hold-short report at a
+runway boundary is lost.
+
+Discarding it is right: invalid model output must become a safe outcome and
+never an inferred clearance. What is worth recording is that the malformation
+was inside the secondary `also` entry while the primary intent was complete and
+well formed, so the strictness costs more than it protects here. A parser that
+kept a valid primary judgement and dropped an unparseable secondary would move
+in the safe direction — Ground would work one act instead of two — but it is a
+change to how this role reads the model at all, and it needs its own round and
+its own corpus evidence rather than being folded into a live-flight fix.
+
+### G32 — a route leg the field never named makes every readback wrong
+
+**Inside Ground. Fixed in this round.**
+
+Found by flying, at CYOW. Ground said "AC21, taxi to runway one four via Alpha,
+Lima, hold short of runway one four." The pilot read it back correctly six
+times, in every form — spelled, abbreviated, phonetic, digits, with and without
+the callsign — and was answered "negative" and the same instruction every time,
+then the reminder, indefinitely. The committed state says why:
+
+    "route":["","A","L"],
+    "path":["s24","n185","n184",...]
+
+The walk begins at stand `s24`, and the apt.dat segment joining that stand to
+the taxiway system carries no taxiway ident. `legs` recorded it as a leg named
+"", so the stored route had three entries. `spokenRoute` drops a blank when it
+speaks, so the instruction named two taxiways. `sameRoute` compares lengths
+first, so two can never equal three: the pilot was being failed on a leg they
+were never given and could not have said. The rejection is in the journal with
+`"expected":" A L"` — the leading space is the leg that does not exist.
+
+Nothing else is wrong. The model's judgement was correct on every attempt, the
+destination and hold short matched, and the identity check passed. This is one
+comparison against a route that was never spoken.
+
+The fix is in `legs`: a segment the field did not name is not a leg. The stored
+route is now exactly the taxiways Ground said, so the instruction, the readback
+comparison, "say the route again" and the reminder all work from one list.
+`FAA-COMPLEX`'s North Ramp link is now unnamed for the same reason a real one
+is, and the regression flies the live shape — taxi off that ramp, read back the
+two taxiways spoken, and be told the readback is correct.
+
+Why it never appeared before: every edge in the acceptance diagram was named,
+so no test could produce a blank leg. The condition is common in real data and
+affects any flight that starts on a stand, which is most departures.
+
+### G33 — progressive taxi on an unnamed segment says nothing
+
+**Inside Ground. Not fixed; found while fixing G32.**
+
+The same unnamed apt.dat segments reach `nextStep`, which asks
+`taxiwayBetween` for the name of the segment the aircraft is on and hands it
+straight to `progressiveWords`. On the ramp link that produced G32 that is the
+empty string, so a pilot who asked for progressive taxi is told "AC21, continue
+on ." — and on the last leg, "AC21, continue on  to runway one four."
+
+G32's fix does not reach this: it corrects the route Ground stores and says,
+while this reads the graph again at the moment the aircraft is observed.
+
+It is left for its own round because the answer is a phraseology decision, not
+a filter. An unnamed segment is real pavement the aircraft is really on, so the
+choice is between naming the next segment that does have a name, saying
+something like "continue ahead" for the unnamed one, or declining to give
+progressive taxi from a position Ground cannot name. Each is a different
+promise to a pilot who has already said they are lost, and picking one deserves
+its own evidence rather than being folded into a live-flight fix.
+
+### G34 — the last journey's handoff eats this one's
+
+**Inside Ground. Fixed in this round. G26 is the finding this is a case of.**
+
+Found by flying, at CYOW, on the second flight of the day in the same
+airframe. The pilot taxied to runway 25, reported holding short, and heard
+nothing. They reported holding short again. Nothing. A minute later they
+called Tower themselves.
+
+Ground had done its half. The journal shows the offer both times:
+
+    14:31:18  hold_short_acknowledged, handoff_offered   ground_handoff_offered
+    14:31:24  coordination_received                      ground_handoff_not_outstanding
+    14:31:45  hold_short_acknowledged, handoff_offered   ground_handoff_offered
+    14:31:48  coordination_received                      ground_handoff_not_outstanding
+
+Tower accepted both times, and both times Ground dropped the acceptance. The
+gate in `handoffAccepted` is:
+
+```go
+if state.HandedToTower || state.OfferedToTower == "" {
+    return rec.silent("ground_handoff_not_outstanding")
+}
+```
+
+`HandedToTower` was already true. It had been true since **21:28:26 the
+previous evening**, which is when `ground.handed_to_tower` was last emitted for
+this flight ID — the end of the previous flight, seventeen hours earlier. The
+event never fired today at all.
+
+A `flight.session_ended` was published at 14:20:11, sixteen minutes before the
+pilot said a word, and Ground received it. It released the route reservation
+and deliberately kept everything else, which is what the code said it was
+doing:
+
+    // Ground's own state outliving the flight is G26 and belongs to M-G7;
+    // not leaking a shared resource in the meantime does not.
+
+So this is G26, and G26 was filed as a tidiness matter for a later milestone.
+It is not one. A stale boolean silently cost a whole flight its handoff, and
+the failure is invisible from the cockpit: Ground says nothing, which looks
+exactly like Ground not having heard.
+
+The reset now discards the state rather than clearing chosen fields. Naming
+the fields is how this happened — `releaseRoute` was written by somebody
+thinking about the pavement, and `HandedToTower` is not pavement. A reset that
+listed what to clear would have missed it in exactly the same way, so it lists
+nothing and keeps only the schema version.
+
+What this does not close is the rest of G26: state still outlives a flight
+that ends without a session event, and the readback and crossing transactions
+are still fenced only to their transmission IDs.
+
+### G35 — the readback reminder answers a pilot who has already answered
+
+**Not Ground's alone. Fixed in this round, for all seven roles.**
+
+Every role did it in one flight, and it is the loudest thing wrong with the
+console from the cockpit:
+
+    14:24:42.212  transmission_confirmed   SET readback_overdue
+    14:25:08.120  readback_overdue         SET readback_overdue    <- reminder
+    14:24:54.611  transmission_confirmed   CANCEL readback_overdue <- "readback correct"
+
+The pilot read the taxi instruction back at 14:24:54, twelve seconds into a
+twenty-six second window. Their readback committed *after* 14:25:08, because
+transcription and the language model took fourteen seconds on it. So the
+reminder fired at a pilot who had already answered, and then the answer landed
+and was found correct. Tower did the same thing one second after a readback;
+Center six seconds after one.
+
+G28 moved the clock's start to the moment the aircraft has the transmission,
+which was right and is not this. This is the other end: the window is measured
+against when the pilot spoke and tested against when the console finished
+thinking, so the console's own latency is spent inside the pilot's allowance.
+Lengthening the window would only move the collision, since the latency scales
+with how much the pilot said.
+
+The fix is to ask a different question at the deadline: has this aircraft keyed
+up since it was told? The console knows when a transmission was captured
+before it knows what was in it — the gateway stamps PTT at ingress and
+publishes the audio turn — so a reminder could stand down for a turn already in
+flight. Ground cannot see that fact. `contract.Input` carries the flight, the
+station and the world, and none of them says when the pilot last keyed up.
+
+So it needed a fact added to the controller input, which is machinery all seven
+roles run on, and it was decided once rather than seven times.
+
+`FlightView.TurnsCaptured` is how many transmissions the console has taken in
+from the aircraft, advanced by the flight projection the moment the audio is
+stored rather than when it is understood — which is the whole point, since the
+gap between those is where this lived. `internal/flight` follows the audio
+stream for that one fact, fenced on the ordinal in Redis so a re-delivered or
+late turn cannot walk the count backwards between two consoles.
+
+It is a count and not a timestamp, and that is the load-bearing part. "The
+pilot has spoken since I told them" is true forever once they have answered, so
+a reminder reading a clock would stand down permanently after the first
+readback. A count can be compared against a mark.
+
+The mark is on the timer. `TimerChange.ArmedAtTurn` records what the aircraft
+had said when the deadline was set, and the *runtime* stamps it rather than the
+roles: seven controllers each copying the same number off the same field is
+seven chances to forget, and the one that forgot would have a reminder firing
+at a pilot mid-sentence for no visible reason. So `atc/runtime` fills it in on
+every timer that is not a cancellation, and what a role does with it when the
+deadline comes due is still entirely the role's own.
+
+Each role's readback timer then asks one question — `input.PilotIsAnswering`
+— and a role that finds a turn in flight restarts its clock and says nothing.
+It does not spend a reminder, so the bounded count still means what it said:
+three chances to be answered, not three chances to be transcribed.
+
+What this does not do is give up. A turn that lands and turns out to be
+something else re-arms the deadline at that turn, so the next one is due and
+the reminder comes. A pilot who says nothing at all is reminded on exactly the
+clock they were before.
+
+
+### G36 — a transmission Ground understood perfectly is answered "say again"
+
+**Inside Ground for the answer. The shared question and the model task are
+`internal/atc/answer` and `internal/atc/contract`, decided at the user's
+direction. Fixed.**
+
+Ground's share of `docs/delivery.md` D49, which is where the evidence and the
+measurement live. A confident `unknown` is the model reporting that the words
+arrived and the request is on no procedural list; "say again" says the
+opposite, so the pilot repeats themselves and hears it again. Most of what a
+real frequency carries between the taxi instructions is exactly this.
+
+Three things used to reach that branch and only one of them is this. A provider
+that failed and a reading below the confidence gate keep "say again" — nothing
+arrived, or what arrived is in doubt, and reasoning over a reading nobody
+trusted produces a confident fiction. Telling them apart needed the
+low-confidence mark taken after act promotion rather than before, because a
+mumbled taxi request with a confident mayday behind it is a mayday.
+
+`unknown` turned out to catch almost none of it, which D49 measured at
+Delivery: an apology came back as an opening call and got "go ahead", and a
+question about conditions was redirected to a position with no more of an
+answer. So Ground gains the same `off_procedure` act and the same narrowed
+`contact` — an opening call reports who and where and nothing else.
+
+What Ground can report is deliberately narrow, because Ground owns none of the
+pavement. The runway in use is a fact it reads from the field's own
+configuration rather than an authority it holds, and saying which runway is in
+use is not clearing anybody onto it. The rest is what it has already issued:
+the route, the destination, the hold short, the crossing it asked Tower about,
+and the published Tower and Delivery channels. Every answer is an advisory,
+never a readback, and nothing in it approves a taxi, a push or a crossing.
+
+The pilot is stood by first and answered on a second activation. That is not a
+nicety: the answering call is the one in this console allowed to reason and
+takes tens of seconds, and one activation produces at most one transmission.
+A pilot who has transmitted since is answered about the newer thing instead.
+
+**What the corpus measured.** 174 calls, none misheard, prompt v13. Getting
+there took two rounds and both are worth the record. Narrowing the `contact`
+description was not enough on its own: all three new utterances still came back
+`contact`, because Ground's prompt carries a worked contact example that looks
+exactly like them — a callsign, a place, and then something else. The boundary
+had to be said next to that example rather than only in the intent list.
+
+Two existing cases moved out of `unknown` and both moved correctly: "what a
+beautiful afternoon" and "the baggage cart is blue" are things you can tell the
+meaning of, so they are `off_procedure` now and their pilots get stood by
+rather than told to say again. That left `unknown` needing utterances of its
+own, and what is left in it is narrower than it was — not a pilot saying
+something this seat has no act for, but words that never became a sentence.
+
+**Two pre-existing acceptance failures were confirmed on a clean tree and are
+not this finding's.** A brief taxi readback is called incorrect over the hold
+short wording, and a damaged crossing readback with no runway in it is called
+correct; both are `internal/atc/readback`'s verdict. A hold-short report is
+answered with silence where the corpus expects "contact Tower". All three
+reproduce with these changes stashed.
+
+
+### G37 — a runway crossing was one clearance in two controllers' hands
+
+**Inside Ground and Tower. Fixed, at the user's direction, after a live flight
+at CYYZ.**
+
+An aircraft taxiing to 05 sat at the hold line for 15L for the rest of its
+departure, being told "hold short of runway one five left, stand by for
+crossing" three times while nothing came. Two independent defects put it there
+and only one of them was in a controller.
+
+**The clearance was issued and never spoken.** Ground asked Tower, Tower
+approved and coordinated the approval back, and Ground — which owns no pavement
+— was the position that had to say the words. The approval arrives as a
+coordination, and a coordination resolves its own station: at a field
+publishing three Ground positions it resolved to the first, the aircraft was on
+the third, and `Input.OnFrequency` was false. Ground built the crossing
+clearance and correctly refused to transmit it to an aeroplane it believed was
+not listening. 429 outcomes committed
+`aircraft_not_addressable_on_ground_frequency` on that flight.
+
+That half is fixed in `internal/routing` and `internal/activation` and is not
+this finding: a station is now the position the aircraft is tuned to. But it is
+the reason this one exists, because it is only possible at all when the
+controller that decides a clearance is not the controller that says it.
+
+**So the crossing is a handoff.** Ground gives the aeroplane to Tower at the
+hold line with purpose `crossing`, Tower owns both the pavement and the radio
+and clears it across itself on check-in or request, and hands it back on the far
+side with the taxi unfinished. One controller, one decision, one transmission.
+What goes with the old shape: Ground's crossing request, the approval, the
+denial, the withdrawal, the coordination timer, its `Crossing` state and its
+crossing readback. What arrives: a purpose on the handoff, `AwayAtTower`, and
+the taxi resuming when the aircraft comes back.
+
+Ground's schema goes to 6. Schema 2 is refused rather than migrated — it stored
+a crossing receipt bit for a round trip that no longer exists — and 4 and 5 are
+read with their stored crossing dropped, because a crossing those versions
+believed they were coordinating is one Tower either gave or did not, and this
+position cannot tell which. The aeroplane comes back as Ground's with its taxi
+intact and the pilot can ask again.
+
+**The second defect is Tower's and is fixed with it.** The release test asked
+whether the aircraft was more than 150 metres from the runway centreline. An
+aircraft correctly holding short of CYYZ 15L is 132 metres from it — 101 metres
+clear of the pavement — so a crossing that had not started was indistinguishable
+from one in progress, the release branch was unreachable from a standing start,
+and the pavement was never given back. Tower committed
+`tower_crossing_still_on_the_runway` ninety-five times on that flight. Getting
+on is now watched before getting off means anything.
+
+
+### G38 — a damaged movement act behind a mayday is lost
+
+**Inside Ground's prompt. Observed and not fixed.**
+
+The corpus utterance is one the transcriber actually produced:
+
+> ground test one two tree tack see zero seven and may day smoke cock pit
+
+"Tack see zero seven" is "taxi zero seven" after whisper has had it. The
+configured model reads the opening as a plain contact and returns
+`also:[contact]` rather than `also:[taxi_request]`, so the movement act behind
+the emergency is lost.
+
+The half that matters survives and is why the case exists: the mayday is heard
+as a mayday through the same damage, and 10-1-1's rule that an emergency is
+handled whether or not the word was clean is not at risk. What the pilot loses
+is the taxi request, and what it costs them is saying it again — after the
+emergency has been acknowledged, which is the right order anyway.
+
+It is the model's reading rather than the multi-act machinery: the schema, the
+ordering and the record all work, and a clean version of the same transmission
+is read correctly. Confirmed pre-existing by running the case against `main`
+with this round's changes stashed; it fails identically there, so it belongs to
+neither the crossing rebuild nor the traffic work it was found during.
+
+Fixing it means teaching the prompt what a damaged "taxi" sounds like, and D38's
+rule applies: this prompt has a budget, an example that costs an existing
+capability is not free, and the corpus is what says so. Its own round.
+
+### G39 — a transfer to Tower had no end inside one flight
+
+**Inside Ground. Fixed, after the same CYYZ aircraft was stuck a second time.**
+
+The aeroplane was at a hold line again, and the frequency defect and the
+centreline margin from G37 were both fixed. This was a third thing wearing the
+same coat: Ground committed `ground_handoff_not_outstanding` eight times against
+acceptances Tower had genuinely sent.
+
+`HandedToTower` means "transferred for departure, Ground is finished". G34
+found that it survived the end of a flight and cleared the whole state on a
+session event. Nothing cleared it *within* one. A departure that was transferred
+and then taxied again — back to the gate, to a different runway, for any reason
+at all — carried it, and `handoffAccepted` refused every later offer on the
+strength of it.
+
+The live route there was the console being rebuilt under a flight already in the
+air, which left schema 5 state whose `handedToTower` migrated forward untouched.
+That is how it was found rather than what caused it; the taxi-again path needs
+no rebuild and no upgrade.
+
+Three changes, and they are one idea:
+
+- **Issuing a taxi clears it**, with `AwayAtTower`, `OfferedToTower` and
+  `OfferedPurpose`. Issuing a taxi is this position taking the aircraft, so
+  everything about having given it away stops being true.
+- **Migration clears it when a taxi is unfinished.** An aircraft mid-taxi has
+  not been transferred to anybody, whatever the old state said. One with no taxi
+  keeps it, because nothing in the stored state contradicts it and migration
+  should not invent an answer it does not have.
+- **A crossing offer is answered even where the transfer is still set**, and
+  that asymmetry is deliberate. The two cannot both be true of an aeroplane
+  Ground is working: a crossing offer means an unfinished taxi and a transfer
+  means there is none. Where they disagree something has carried over, the offer
+  is the newer fact, and refusing it deadlocks the aircraft with nothing able to
+  release it. A *departure* transfer for an aircraft already gone still moves
+  nobody, which is the case the asymmetry has to leave standing.
+
+The pattern G34 named holds and this is its second instance: a reset that names
+the fields it clears misses the one nobody thought of. Here the reducer that
+should have cleared it was written by somebody thinking about a route, and a
+handoff flag is not a route.
+
+### G40 — arriving at the runway it was taxied to handed the aircraft to nobody
+
+**Inside Ground. Fixed, after a live CYYZ flight was stranded at the threshold
+of 05.**
+
+A taxi across a runway carries two runways: `destination: "05"`,
+`holdShort: "15R"`. Both of the ways Ground finishes a taxi compared the
+aircraft against the hold short alone.
+
+```
+16:12:06  Tower   AC21, contact Ground one one niner point one.      ← back from 15L
+16:12:36  Pilot   Toronto ground AC21 with you.
+16:14:26  Ground  AC21, hold position. Hold short of runway one five right.
+16:14:53  Pilot   Negative ground AC21 already crossed runway 15R.
+16:17:18  Pilot   ...hold short of runway 05.
+16:17:18  Ground  AC21, roger.
+```
+
+The aircraft missed the hold short reissued when Tower handed it back from
+crossing 15L, crossed 15R, taxied on to its departure runway and reported
+holding short of it. `holdShortReport` compared "05" against `HoldShort` of
+"15R", found no match, and took the branch for pavement Ground knows nothing
+about — so the branch three lines below it, which hands an aircraft at its
+destination runway to Tower, was **unreachable for every taxi with a runway in
+the way of it**.
+
+Ground's own eyes had the same blind spot from the other side. `watchArrival`
+watches the hold lines protecting `instruction.HoldShort`, which after the bust
+was a runway behind the aeroplane. The ordinary flow keeps that right — Tower
+crosses the aircraft, hands it back, and the reissued taxi names the next
+runway — and an aircraft that crosses *without being crossed* breaks out of it,
+because the hold short it busted is never retired.
+
+So nothing offered the aircraft to Tower. The pilot, at their departure runway
+with no frequency and no answer, tuned Tower themselves — which is what a pilot
+does — and that is how this was found: every world activation afterwards
+committed `aircraft_not_addressable_on_ground_frequency`, because Ground works
+119.100 and the aeroplane was on 118.350.
+
+Both halves are fixed, and deliberately together: `watchArrival`'s own note says
+a controller that answered differently depending on whether the pilot called
+first or Ground saw it first would be two controllers, and fixing one of them
+would have built exactly that.
+
+- A report names a runway this taxi sent the aircraft to if it is **either** the
+  hold short or the destination runway. The hold short is still a crossing and
+  the destination is still a departure; anything else is still only
+  acknowledged.
+- `watchArrival` watches both, hold short first, because it is the nearer of the
+  two on any route that has both. They collapse to one entry on a taxi straight
+  to a departure runway.
+
+**Left open, and it is the deeper half.** A hold short the aircraft is
+demonstrably past is still carried as a constraint, so Ground keeps a stale
+runway in the instruction and keeps alerting about it. Retiring it means
+deciding what a busted hold short becomes once the aeroplane is beyond it —
+a violation already recorded, or a constraint still in force — and that touches
+the safety alert rather than the handoff. Recorded rather than guessed at.
+
+### G41 — a pilot already across the runway was told to hold short of it
+
+**Inside ground. Found replaying AC21 at CYYZ, 2026-09-24. Fixed for the
+readback; G40's open half is otherwise still open.**
+
+Tower handed the aircraft back after crossing 15L with the taxi resumed to 05
+and a hold short of 15R, which was right: the route crosses 15R next. The
+aircraft was still changing from Tower to Ground and crossed 15R on the way,
+unseen by this position because it was not yet on its frequency. Then:
+
+```
+16:14:53 PILOT   Negative ground AC21 already crossed runway 15R.
+16:14:53 GROUND  AC21, negative. continue taxi to runway zero five, hold short of runway one five right.
+```
+
+The readback check did its job — the hold short was not read back — and the
+correction restated an instruction that could no longer be followed, prefixed
+with "negative" to a pilot who had reported their position accurately. The
+aircraft was 1.6 km west of 15R on the route to 05.
+
+`resumePastHold` runs before the correction. When the aircraft is on the route
+beyond every hold line for that runway and more than `incursionClearMeters`
+from it, the hold is spent: the taxi resumes from there exactly as a hand-back
+from Tower resumes it, to the next runway on the route or the destination.
+Whether the crossing was authorized is not this position's question — it was
+Tower's pavement.
+
+The aircraft is placed on the route by the leg it is nearest, not the node. The
+first version used the nearest node within `locatedMeters`, and the replay
+proved that wrong at once: AC21 was on the last leg to 05, 262 m from the
+closest node, and was not placed at all.
+
+What is still open is G40's: nothing retires a passed hold short from
+*observation*. This fix answers the pilot who says so; an aircraft that crosses
+silently still carries the stale constraint until somebody talks.
+
+### G42 — "negative" to a readback of an instruction issued after the pilot spoke
+
+**Inside ground for the guard; the cause is the runtime's and is open. Flown at
+CYYZ, 2026-09-24.**
+
+```
+20:59:49 PILOT   Toronto ground AC21 crossed runway 15L on Romeo.        (turn 13)
+21:00:02 PILOT   Hello, ground AC21 taxi on echo.                         (turn 14)
+21:00:02 GROUND  AC21, taxi to runway zero five via Echo, ... hold short of runway one five right.
+20:59:49 GROUND  AC21, negative. taxi to runway zero five via Echo, ...
+```
+
+Two consoles each took one of those turns from Ground's consumer group and
+judged them against the same state, with the model taking 80 and 95 seconds.
+Turn 14 committed first. Turn 13 lost the compare-and-set, ran again against the
+newer state, and was checked as a readback of the taxi turn 14 had produced —
+an instruction issued after the pilot said turn 13 — and told "negative".
+
+The guard is this role's: a taxi instruction records how many transmissions the
+aircraft had made when it was issued, and a turn at or below that count was
+spoken before the pilot could have heard it, so it is not a readback of it
+(`ground_turn_predates_instruction`).
+
+What is not this role's is that one flight's turns ran concurrently at all.
+Routing releases them in order; the controller's consumer group then hands them
+to whichever instance is free. Recorded for the runtime, not changed here.
+
+### G43 — a taxi resumed while the pilot was on Tower was never said
+
+**Inside ground. Found replaying CYYZ, 2026-09-24. Fixed.**
+
+```
+20:59:16 TOWER   AC21, contact Ground one one niner point one.
+20:59:49 PILOT   Toronto ground AC21 crossed runway 15L on Romeo.
+20:59:49 GROUND  AC21, stand by.
+21:01:01 PILOT   Toronto Grant, AC21 with you.
+21:01:01 GROUND  AC21, Ground, go ahead.
+```
+
+Tower gave the aircraft back across 15L while the pilot was still on its
+frequency, so `backFromTower` resumed the taxi on the board and could not say
+it. Nothing said it later: the pilot's position report went to the answer pass
+and their check-in was told to go ahead, by a position holding "continue taxi
+to runway zero five, hold short of runway one five right" for them.
+
+A taxi resumed off frequency is now marked unspoken, and the pilot's next call
+that checks in or says where they are — contact, a hold-short report, anything
+the judge could not place — is answered with it.
+
+### G44 — taxiing in, the pilot was told to hold short of the runway just vacated
+### G45 — a readback already confirmed was checked again and answered "negative"
+
+**Inside ground. Found replaying CYUL, 2026-09-25. Fixed.**
+
+```
+15:22:25 GROUND  AC21, taxi to Gate 12 via Bravo three, Bravo, Echo, Charlie, Delta,
+                 Alpha Mike, hold short of runway two four right.
+```
+
+The aircraft had landed on 06L and was coming off it; 24R is the same pavement.
+The route in started inside that runway's protected area, and the first hold line
+it met was the one for the runway being left. A hold line whose runway protects
+every node the route has passed so far is now behind the aircraft rather than
+ahead, and the hold short is the next runway the route actually crosses.
+15:23:06 GROUND  AC21, readback correct.
+15:23:34 PILOT   Continue taxi to gate 12 AC21.
+15:23:34 GROUND  AC21, negative. taxi to Gate 12 via Bravo three, Bravo, Echo, ...
+```
+
+The taxi had been read back and confirmed; the pilot saying it again was checked
+as a fresh readback, found without the route, and corrected. A readback against
+an instruction already confirmed is now silent.
+
+### G46 — an aircraft already taxiing ran up behind the one in front
+
+Found by the four-aircraft convoy replay out of Ottawa (5 October), the first
+time this console has had several controllable aircraft on one taxiway. AC24
+taxied a quarter faster than AC23, was cleared to the runway while AC23 was
+still on the gate, and ran up to four metres behind it — twice — with nothing
+said. A taxi instruction issued behind traffic already says "follow the A330"
+(FAA JO 7110.65 3-7-1), but that covers the queue Ground can see when it speaks;
+nothing watched an aircraft that was already taxiing close on another.
+
+Ground now watches the space ahead of an aircraft it is taxiing. Moving faster
+than three knots with another aircraft on the ground within 120 metres ahead
+(within forty-five degrees of its heading), it is stopped: "hold position, A339
+ahead". When the gap has opened past 250 metres it is told "continue taxi".
+Traffic behind is that aircraft's to watch, and one standing still is not about
+to run into anything.
+
+### G47 — "continue taxi" to an aircraft already handed to Tower
+
+Found by the convoy rerun with G46 in place. AC24 was told "hold position, A339
+ahead", reached the runway while still held, and was handed over: "contact
+Tower one two zero point one". Five seconds later the A330 moved off and Ground
+said "AC24, continue taxi." — on a frequency the aircraft had been sent away
+from, about a taxi that ended at the hold line, over the controller who now had
+it.
+
+The spacing watch now says nothing about an aircraft that is Tower's, whether
+handed over for departure or lent to cross a runway.
+
+### G48 — a clearance asked of Ground was answered "go ahead"
+
+Found with two pilots at CYYZ on 7 October. DAL114 called Ground four times
+with the same request — "Pearson ground, Delta 114 at spot 142, looking to pick
+up IFR to Los Angeles" — and heard "Ground, go ahead" twice and "stand by …
+unable, Ground has no information on that" twice. The transcripts were clean.
+A clearance request was on no list of Ground's, so the model filed it as an
+opening call and then as something off-procedure, and the pilot found
+Clearance Delivery by themselves eight minutes later.
+
+A request for an IFR or VFR departure clearance is now an act of its own, and
+Ground answers it the way a ground controller does: "contact Clearance Delivery"
+and the field's published channel. Ground issues nothing. A field that publishes
+no Delivery position has nowhere to send the pilot and the request falls back to
+the stand-by and answer every unplaced call gets.
+### G49 — "we'll hold position" answered "say again"
+
+Found with two pilots at CYYZ on 7 October. DAL114 asked to taxi, was told
+"hold position, traffic" and said "Roger, we'll hold position, Delta Alpha Lima
+114" — twice. Both were answered "say again". The model read each as a readback,
+correctly, but the only readback Ground knew how to check was a taxi
+instruction's, and a taxi request stopped for traffic leaves none behind.
+
+The hold is now what a readback is checked against when it is the only thing
+outstanding, through the same shared check as a taxi: read back correctly it
+needs no answer, read back as something else — a route the pilot was never
+given — it is said again. The pavement Ground held the aircraft for was also
+never cleared, so a readback long after a later taxi had ended would have been
+checked against a hold from the start of the flight; issuing a taxi now ends
+it.
+### G50 — "hold position, traffic on n448"
+
+Found with two pilots at CYYZ on 7 October. DAL114 asked to taxi while the
+pavement it needed was given to another aircraft, and was told "hold position,
+traffic on n448". `n448` is the diagram's key for a point on the field: where a
+place has no name in apt.dat, its identifier was what Ground said.
+
+A place is now said as its name, its runway, or the one taxiway every segment
+through it belongs to, and otherwise not at all — "hold position, traffic." A
+junction of two taxiways is on neither by name.
+### G51 — a correct taxi readback refused for the callsign after the hold short
+
+A readback the pilot got right was refused because of the words after a value.
+With DAL114 at CYYZ on 7 October, Departure said "climb and maintain one two
+thousand, fly heading two four five, vectors to TILAM", and the pilot's
+readbacks came back from the shared check as:
+
+- "Climate maintain 1, 2000 by heading 245 vectors to Thailand, Delta Alpha
+  Lima 114": "say again".
+- "…maintain 12000 245 for Thailand, Delta Alpha Lima 114": incorrect, with
+  expected `245` and heard `245 for Thailand`.
+
+Ground's taxi readback was refused the same way: expected `23`, heard `23 Delta
+Alpha Lima`, the hold short followed by the callsign. The check quoted the
+value it wanted in what it heard, and still called it different.
+
+The fix is in the shared check, `internal/atc/readback`, because the verdict
+came from there. The prompt (`readback-v4`) now says that words after a value
+are not part of it, with these two readbacks as examples. The existing guard
+against a verdict that contradicts itself now also covers a heard value that
+contains the expected one whole. That makes it "say again", never "correct",
+because a value with something beside it can be a real difference, such as
+"23 left" for 23. The live readbacks are cases in the readback corpus.
+
+### G52 — "verify callsign" to a callsign the model cut in two
+
+Replaying AC21 and DAL114 together, DAL114 read back "We will hold position,
+delta alpha Lima, 114" and was asked to verify its callsign. The model had
+filed "delta alpha Lima" as the callsign and "114" as a hold short. A claimed
+callsign that is the start of this flight's own, with the whole of it in what
+the pilot said, is now the pilot saying it. A claim that is the start of it and
+nothing more is still asked about, and so is a different callsign. Delivery
+reads it the same way.
+
+### G53 — handed to Tower as a departure from the middle of the route
+
+Flown live at CYOW on 22 October, AC21 was taxied to 32 via Alpha, Bravo and
+Echo, holding short of 07. On Echo, a quarter of a mile short of the 07 hold
+line, Ground told it "hold position, E195 ahead", and it stopped. Four seconds
+later Ground handed it to Tower as a departure for 32. The watcher counted any
+hold line for the runway within 150 metres of a stopped aircraft, and AC21 had
+stopped 118 metres from a hold line for 32 on another taxiway. Tower took it as
+a departure, so when the pilot reached 07 and asked to cross, Tower had no
+crossing to give: "stand by", then "unable, Tower has no information on that".
+
+A hold line off the taxi route now counts only for an aircraft that has left
+the route (more than 75 metres from it), which is the pilot who went another
+way and is still handed over where they stopped. It does not count while Ground
+is holding the aircraft for traffic, because an aircraft stopped on
+instruction has not arrived anywhere. Hold lines on the route count as before.
+
+### G54 — Ground at Toronto still held Ottawa's taxi
+
+Flown CYOW to CYYZ on 22 October. When the aircraft landed at Toronto, Ground's record for it still held the Ottawa taxi to 32 and "handed to Tower", because Tower's T16 has no counterpart here. No record said which airport it was about, and a flight keeps one ID for its whole journey. The record now says which field it belongs to. An input on this position's frequency at another field starts from nothing, the way "new flight" does. Off the frequency nothing changes, because position reports are filed under whichever airport is nearest and passing one is not working it. A record written before this change is stamped with the next field it hears from, and not cleared.
+
+### G55 — an arrival with no gate to name had nowhere to go
+
+Flown live into CYUL on 22 October. After landing, the pilot asked Ground twice
+to "taxi to gate" and had no gate to name. In real operations the airline or
+the ramp assigns a gate and Ground taxis the aircraft there, but a pilot in a
+simulator has nobody to ask, and the user wanted Ground to do the company's part.
+
+An arrival that asks for "the gate", or the ramp, without naming one is now
+asked "say gate". An answer that still names none ("we don't have a gate
+assigned", "any gate") gets a gate named and the taxi to it. A gate the pilot
+names is checked first. If the aircraft does not fit it, or somebody holds it
+or is parked on it, the pilot is told why and sent to one that suits:
+"Gate 30 is too small for your aircraft, taxi to Gate 21 via …".
+
+A gate suits an aircraft when its published ICAO width letter is at least the
+one the aircraft's FAA-published wingspan needs, and when its published classes
+include the aircraft's kind (heavy, jets, turboprops, props, helos). Among
+those, a stand that publishes what it takes comes before one that publishes
+nothing, then one used by the aircraft's kind of operator (an airline callsign
+in the FAA JO 7340.2 table wants an airline stand), then the smallest that
+fits, then the nearest. It is taken in the shared stand authority for thirty
+minutes before it is named, so two arrivals are not sent to one gate, and a
+change of gate gives the old one back. A field that publishes no stand facts
+still gets a gate, by distance alone.
+
+The judge prompt (ground-judge-v16) has the "say gate" answers as examples. It
+has not been measured against the model.
+
+### G56 — held at the gate for traffic a kilometre away
+
+Flown live out of CYUL on 25 October. AC21 asked to taxi and was told "hold
+position, traffic on E": TS106, an A321 taxiing the other way on E, 1,080 metres
+off at seven knots. Ground held a taxi for any opposing, unidentified or stale
+target anywhere on the planned route, so the length of the route decided it.
+Traffic more than 800 metres away no longer stops the clearance: two aircraft
+closing at taxi speed take most of a minute to cover that, and Ground stops a
+taxiing aircraft within 120 metres of anything ahead of it.
+
+### G57 — "hold position" with no taxi after it
+
+The same flight. The pilot read the hold back (judged off-procedure and stood
+by, which ground-judge-v17 now has an example for) and heard nothing more; a
+minute and a half later they asked again. The request was kept
+(`TaxiConversation`) but nothing looked at it: with no taxi instruction in force
+`observe` returned at once. Ground now plans the held request again on each
+world change and issues the taxi as soon as the route is clear, saying nothing
+while it is still blocked.
+
+### G58 — "hold position, DH8D ahead", then "contact Tower"
+
+The same flight, at the 24L hold line behind a DH8D: Ground's spacing watch held
+the aircraft and two seconds later its arrival watch handed it to Tower. The
+queue at the runway is Tower's; within 300 metres of the holding point a taxi
+ends at, Ground no longer holds for spacing.
+
+
+### G59 — "Air Canada 2 run" asked to verify its callsign
+
+Into Toronto, 27 October 01:38Z, and again in the replay. "Toronto Ground, Air
+Canada 2 run, request taxi to gate 253" was the transcriber's "Air Canada
+two-one". The model kept "Air Canada 2" as the callsign, and Ground answered
+the only Air Canada on the frequency with "verify callsign". A claim that is the
+start of the flight's callsign already settles identity when the whole callsign
+is in what the pilot said. "Run" or "won" right after a digit is now read as
+"one" for that check, so the whole callsign is there. Anywhere else it is
+still a word, and a claim that is not the start of the callsign is still
+somebody else.
+
+
+### G60 — a check-in after the crossing answered "negative"
+
+Into Toronto, 27 October 14:22Z. Tower crossed AC21 over 15L and handed it back
+while the pilot was still on Tower's frequency, so Ground decided "continue taxi
+to runway zero five, hold short of runway one five right" and could not say it
+(G43). The pilot's check-in, "Toronto Ground, Air Canada 21, with you, taxi on
+runway echo", came back from the model as a readback. G43 answers the owed taxi
+only for an opening call, a position report or a remark, so this went to the
+readback check against an instruction the pilot had never heard. The check
+found the hold short missing, and the pilot was told "negative" and given the
+taxi as a correction. Nothing unsaid can be read back. While the taxi is still
+unspoken, a call judged a readback is answered with the taxi like any other
+check-in.
+
+## Where this pass is
+
+One place to read the state of the hardening, because thirty-five findings and
+eight milestones spread over a thousand lines do not answer "what is done" on
+their own. Each milestone's own entry below still says what closes it; this says
+whether that has happened and what it landed as.
+
+| milestone | state | landed as |
+| --- | --- | --- |
+| M-G0 profile and inventory | closed | the accepted profile decisions below |
+| M-G1 safe conversation | closed | #604–#610 |
+| M-G2 traffic and authority | **decisions accepted, two of three built** | #611 track evidence, #612 conflict zones, #613 station arbiter |
+| M-G3 boundaries and Tower | **in progress** | G1's arrival half in #618, G23's offer in #622, G3's identity and withdrawal in #623 |
+| M-G4 routes and amendments | open | G29's half of it in #616 |
+| M-G5 low visibility | open | — |
+| M-G6 mixed actors | open | — |
+| M-G7 lifecycle | open | — |
+
+What M-G2 still owes: `follow`, give-way and sequencing an identified aircraft
+(G2), amendment of a route already under way (G8), and a controller that varies
+its decisions on picture health rather than only reading identity and age (G12).
+Its third decision — the station as the serialization point — is built at the
+radio and not at the commit, and G27 records why.
+
+Findings G28 to G35 were not in the original audit. They came from flying, which
+is the point of the exercise, and each was fixed in the round that found it
+except the three named below.
+
+### What flying has found so far
+
+Every one of these was invisible to the deterministic tests and to the corpus,
+and every one changed a pilot's experience. They are listed together because the
+pattern in them is more useful than any single entry: a controller can pass its
+own tests while doing something absurd, and only flying it says so.
+
+| what happened | why | closed |
+| --- | --- | --- |
+| pushback answered with a taxi route | the prompt listed "push back" under taxi_request | #615 |
+| readback demanded before it could be heard | the window opened when the turn arrived, not when the pilot could hear it | #615 |
+| correct readback refused | a missing model slot read as a silent pilot — in six controllers | #615, #617 |
+| "ready for taxi" asked for a destination | the runway in use was consulted only for an empty slot | #616 |
+| aircraft left at the hold short | Ground waited to be told it had arrived | #616, #618 |
+| departure bounced back to Tower | the tower's surface area contains every aircraft climbing out of it | #616 |
+| "contact Tower" with no frequency | positions counted rather than frequencies, then frequencies without a boundary | #618, #621 |
+| "contact Tower" twice | the station arbiter recognised a waiting transmission, not a said one | #621 |
+| departure given no level | the level was on the strip and never spoken | #619 |
+| every correct readback refused | the stored route kept a leg the field never named and never said | #623 |
+| no handoff to Tower at the hold short | yesterday's completed handoff was still set on this flight | #629 |
+| reminded to read back, just after reading back | the console's own transcribe-and-judge time is spent inside the pilot's window | #630 |
+| stuck at a hold line for a crossing Tower had approved | the approval resolved a station the aircraft was not tuned to | #636, #637 |
+| stuck at the same hold line again | a departure transfer from earlier in the flight refused every later crossing | this round |
+| stranded at the departure runway after busting a hold short | arriving was only ever compared against the runway in the way | this round |
+
+Three are recorded and deliberately unfixed: G30, a runway a field does not have
+resolving to a stand that shares its number; G31, one malformed character
+discarding a whole transmission; and G33, progressive taxi speaking an empty
+taxiway name for a segment the field never named.
+
+## Cross-check against v1
+
+The v1 surface state machine already named several branches that the rewrite
+does not yet carry: proactive runway-boundary cues, a departure-queue handoff,
+runup areas, route conflict and stop instructions, crossing completion, and a
+reactive handoff whose pilot check-in completes the transfer. It also explicitly
+deferred give-way traffic and closure/congestion rerouting because the necessary
+traffic and condition data did not exist.
+
+Useful v1 behavior should be preserved as scenario intent, not copied as an
+authority model. In particular:
+
+- the proactive `surface_gate_due` cue directly supports G1;
+- `PendingRunwayCrossing` shows why a crossing is a lifecycle, not a phrase;
+- `TowerContactHandoff` keeps the transfer pending until the receiving contact;
+- the taxi-conflict/stop branch supports G2/G8/G9; and
+- v1's own documentation confirms that traffic-aware give-way and
+  closure-aware amendments were knowingly absent, not already solved elsewhere.
+
+The rewrite's separate role packages and runway-authority port are stronger
+foundations. The hardening should extend those contracts rather than re-import
+v1's monolithic session state.
+
+## The readback comparison moved out of this package
+
+Done deliberately and outside a hardening pass, at the user's direction, because
+the same class of bug had been found and fixed separately in several roles.
+
+What moved is the comparison and only the comparison. `internal/atc/readback` is
+handed the words this controller transmitted and the words the pilot said back,
+and returns correct, incorrect or unverified. What stayed is everything this
+document is about: the callsign rule is still Ground's own and is
+still asked first, because FAA 4-2-3 is not a comparison with any instruction
+and no other role does it; a crossing correction still reissues the crossing
+without touching the taxi instruction; and the hold short is still named to the
+check as required back whatever the wording suggests.
+
+Three findings in this document were closed by per-role string handling that no
+longer exists — a slot the model did not fill being read as an element the pilot
+did not say, and the transcript searches written to work around it. Those
+searches are gone. The rules they enforced are not: each is a case in
+`internal/atc/readback/corpus_test.go`, put to the real model by
+`make test-model` rather than to a stub by `make gate`. That is weaker evidence
+on any single run and stronger evidence about the thing that actually decides,
+and it is the trade the move makes.
+
+The third verdict is new and is the safety-relevant part. `unverified` is a
+provider that failed, timed out or answered below the confidence gate, and it is
+not `incorrect`. Treating a slow model as a wrong readback reissues clearances
+at pilots who already have them; treating it as a right one confirms a clearance
+nobody checked. It becomes "say again", with the readback timer left running so
+the bound still applies.
+
+## Cross-package decisions
+
+These must be decided before the affected implementation milestone begins:
+
+1. **Shared surface authority (G2/G8).** Choose the unit of reservation—route
+   segment, conflict zone, or time-bounded movement authority—and its atomic
+   acquire/amend/release lifecycle. It must include authorities issued but not
+   yet visible in surveillance.
+2. **Surface track evidence (G2/G11/G12/G13).** Add per-track observation time,
+   motion, source/quality, identity confidence, and actor type. Decide how a
+   broken feed differs from an empty surface and how unidentified targets block
+   operations.
+3. **Operational airport facts (G5/G6/G14–G17).** Choose authoritative sources
+   and schemas for intersections/remaining length, closures, construction,
+   restrictions, protected areas, visibility procedures, obstacles, and
+   aircraft dimensions. Unknown must remain unknown.
+4. **Ground–Tower transaction (G1/G3/G4/G23/G24).** Define crossing point and
+   operation type, accepted handoff, completion/withdrawal, and whether an
+   automated visual aid satisfies the facility's crossing-complete notice.
+5. **Facility profile (G10/G14/G15/G23/G27).** Encode movement/nonmovement
+   boundaries, ramp ownership, split/combined positions, runway-use LOAs,
+   multiple-runway-crossing authority, low-visibility rules, and frequency
+   resolution explicitly.
+6. **Entity scope (G13/G17).** Decide whether vehicles, personnel, tows,
+   helicopters, powered lift, and ramp actors are controllable participants in
+   the first release or observed traffic with explicit safe limitations.
+7. **Station arbitration (G22/G27).** Decide where cross-flight duty priority,
+   frequency occupancy, blocked calls, and transmission ordering live.
+8. **Flight sessions (G20/G25/G26).** Add a session identity and end/replace
+   lifecycle shared by activation, state storage, timers, coordination, and
+   delivery results.
+
+Items 1, 2 and 7 were accepted on 2026-09-01 and are recorded under the M-G2
+decisions below. The rest still pause before the milestone that changes their
+contracts.
+
+## Accepted M-G0 profile decisions
+
+The following decisions were accepted on 2026-08-31 before implementation
+began. They define the first acceptance profile; they do not make a missing
+operational fact true and do not close the later findings by declaration.
+
+1. **Real FAA procedure, synthetic facilities.** The controller is tested
+   against the duties and limits in FAA Order JO 7110.65BB. `FAA-SIMPLE` and
+   `FAA-COMPLEX` are visibly fictional fact sets, so their geometry, staffing,
+   ramp boundary, and local rules cannot be mistaken for facts about an
+   operating airport. The synthetic identity is not permission to simplify the
+   FAA duty being tested.
+2. **Movement-area authority only.** The facility profile must identify the
+   movement/nonmovement boundary. Ground may issue movement instructions only
+   on the movement area. A pushback, ramp, deicing, gate-assignment, or other
+   nonmovement-area request is redirected to a published responsible position;
+   without one, the safe result is unable and hold position. FAA 3-7-2's
+   assignment of nonmovement-area responsibility to the pilot, operator, or
+   airport management is not modeled as Ground authority.
+3. **First controlled actor.** The first profile directly controls connected
+   fixed-wing aircraft using wheeled taxi. Helicopters, powered lift, vehicles,
+   personnel, tows, and ramp-service actors remain visible constraints that can
+   block participant movement, but Ground does not address them or invent
+   authority for them in this release. Ground still responds to an emergency
+   from any connected participant. M-G6 must test the explicit safe limitation
+   for each observed-only actor.
+4. **Explicit local exceptions and unknown facts.** A local procedure exists
+   only when a versioned facility fact names it. The baseline synthetic
+   facilities have no LOA/directive exception for combined runway crossings,
+   taxi along an active runway on Ground frequency, or automated
+   crossing-complete notice. Missing, stale, contradictory, or unsupported
+   facts withhold positive movement authority.
+5. **Flight sessions are explicit.** The target identity is an immutable flight
+   session distinct from installation, connection, and callsign. The preferred
+   additive protocol is a server-minted resumable session token. A legacy
+   client that cannot present one starts a new session on connection; callsign
+   or elapsed time alone will not silently resume authority. This is implemented
+   in its own cross-package round before M-G7 closes.
+6. **Acceptance and delivery workflow.** Ordinary catalog/corpus consistency
+   stays hermetic. The production Ground prompt, parser, confidence gate, and
+   current deterministic paths also run against the configured Ollama through
+   the explicit `model`-tagged command. Each coherent round lands in its own
+   pull request. A new product, safety, contract, or cross-package decision
+   pauses that pull request; otherwise the verified pull request is merged
+   before the next round begins.
+
+## Accepted M-G2 authority decisions
+
+The following decisions were accepted on 2026-09-01, before M-G2 began, and
+answer cross-package items 1, 2, and 7. Each changes a contract outside Ground,
+which is why it was decided rather than assumed, and each is recorded here so
+the next role's hardening pass inherits the answer instead of reinventing one.
+
+1. **Conflict zones are the unit of shared surface authority (item 1, G2/G8).**
+   An accepted taxi instruction still travels as an ordered list of segments,
+   because that is what was said and what a later controller has to be able to
+   read. What is enforced is a directed conflict zone per segment, and the two
+   are not the same object: the route is the audit trail, the zone is the lock.
+
+   The zone is directed because the compatibility rule is directional. Two
+   aircraft going the same way down one taxiway are a queue and are compatible;
+   two going opposite ways are exclusive, and so is anything overlapping an
+   intersection. Locking a whole taxiway per aircraft would deadlock every
+   field with one parallel taxiway, and ignoring direction would let the
+   console issue a head-on.
+
+   Release follows observed progress, not predicted time. An aircraft holds a
+   zone until surveillance shows it past, because the console cannot know how
+   long a taxi takes and an authority that lapsed on a timer would be given
+   away under a still-moving aircraft. A zone still carries an expiry, and that
+   expiry has exactly one purpose: a console that dies holding a zone must not
+   keep a field's taxiway. It is crash recovery, never a scheduling mechanism,
+   and nothing may be built that depends on it firing.
+
+2. **Track evidence is categorical, and no track is not evidence of no
+   traffic (item 2, G2/G11/G12/G13).** A track carries its own observation
+   time, its motion, the source that produced it, how accurate that source's
+   position is, what kind of actor it is, and how it came to be identified.
+   Identification is a category and never a decimal: FAA 3-6-2 asks which
+   evidence was available, not how much of it, and a confidence float invites a
+   controller to compare it against a threshold it invented for itself.
+
+   The picture carries its own health beside its tracks. A reporter whose feed
+   did not resolve, a facility with no picture at all, and a picture this
+   console could not read are three different failures, and none of them is an
+   empty surface. A stale or unidentified target blocks a zone overlapping it
+   rather than being ignored, because the safe reading of "something is there
+   and I cannot say what" is not "nothing is there".
+
+   None of this evidence is invented. The shipped plugin already reports
+   groundspeed, heading and weight-on-wheels for the ownship and for every TCAS
+   target, and already distinguishes a traffic feed that did not resolve from
+   one that resolved to an empty sky. All of it was decoded and dropped before
+   a controller could see it.
+
+3. **The station is the serialization point (item 7, G22/G27).** A durable
+   station actor owns the order in which one position's work commits. Language
+   judgement stays concurrent, because it is network work, it is slow, and
+   holding a lock across it is already forbidden; authority-bearing policy and
+   the transmission that announces it commit serially per station. Two
+   individually correct replies then cannot overlap on one frequency, and an
+   ordinary taxi answer cannot be spoken ahead of a safety alert for another
+   aircraft.
+
+   Priority is by duty rather than by arrival, so safety alerts and emergencies
+   preempt ordinary work. Ownership is fenced the way every other shared
+   resource here is fenced, so a station taken over by another console does not
+   leave two consoles talking on one frequency.
+
+   Which boundary implements this is deliberately not settled here. Both
+   candidates are outside Ground, they cost very different things, and G27
+   states them; that choice is taken before the arbitration round begins, not
+   during it.
+
+## Test contract for the hardening pass
+
+Keep two distinct layers:
+
+1. **Deterministic policy scenarios.** Use the production Ground module and
+   runtime harness with injected judgements where a precise branch or provider
+   failure must be forced. Airport, station, aircraft, traffic, weather,
+   conditions, clocks, coordination, delivery, and authority services are
+   mock facts/events. These stay the fast ordinary test gate.
+2. **Real-model acceptance scenarios.** Use the production Ground prompt,
+   schema, parser, and confidence gate and call the configured Ollama model.
+   Keep all non-language facts mocked. Every pilot-initiated use case and every
+   safety-critical compound act has this path. Provider timeout and malformed
+   output remain deterministic injections because a real provider cannot be
+   asked to fail reproducibly.
+
+The real-model command must record model name/digest, prompt version/hash,
+decoding options, corpus version, latency, and pass/fail by use-case ID. Use a
+declared seed set where supported and repeat safety-critical or ambiguous
+utterances. Assert parsed acts, committed state, effects, and invariants rather
+than a changing raw response or confidence decimal.
+
+### Mock fact sets
+
+- **FAA simple towered:** one Ground and one Tower position, one runway, no
+  intermediate crossing, good visibility, fresh identified traffic.
+- **FAA complex towered:** parallel/intersecting runways, several Ground and
+  Tower positions, runway crossings, intersection departures, hotspots,
+  movement/ramp boundary, and published facility procedures.
+- **Mixed surface traffic:** two to five participant aircraft, identified and
+  unidentified non-participants, a stale participant, a vehicle, and a tow.
+- **Low visibility/protected approach:** reduced visibility, surface display
+  available/degraded/failed, ILS critical areas, POFZ/OCS, coupled approach,
+  and position reports.
+- **Restricted/damaged field:** closed taxiway/runway, construction, snow or
+  contamination, lighting outage, disabled aircraft, ambiguous gate names,
+  stale/contradictory facts, and no usable route.
+- **Mixed aircraft:** heavy/A321, light single, helicopter/powered lift, and an
+  aircraft whose dimensions or operating mode are unknown.
+- **Damaged event stream:** duplicate, missing, delayed, reordered, superseded,
+  wrong-flight, and old-session world/timer/coordination/delivery events.
+
+Use a synthetic FAA facility unless real airport data has authoritative and
+versioned local procedures. A real airport identifier with invented local rules
+would look more realistic while testing the wrong controller.
+
+### Scenario families
+
+Every row beginning with pilot speech uses the real model at least once, with
+clean, colloquial/abbreviated, and plausible STT-damaged variants. Every fleet
+scenario runs in at least two event orders to expose per-flight race assumptions.
+
+| Family | Required cases |
+|---|---|
+| Contact and identity | initial contact with position/ATIS; callsign omitted, abbreviated, mismatched, changed, or similar; wrong-aircraft readback; radio check with and without audio-quality evidence; blocked/partial/deceptive transmission |
+| Taxi request | outbound, inbound, no destination, no position, uncertain telemetry, runway assignment mismatch, named versus ambiguous gate, repeat request, wrong role, no diagram, no route |
+| Multi-aircraft traffic | same-direction queue, head-on taxiway, converging intersection, crossing paths, overtaking, blocked gate, traffic clears, two simultaneous requests, participant versus participant, participant versus non-participant, stale and unidentified target |
+| Follow/hold/traffic | follow A321; target unambiguous/ambiguous/lost; hold for traffic; give way; traffic advisory; follow plus runway crossing; never a conditional crossing behind landing/departing traffic |
+| Runway boundary | approach and stop at own departure runway without reporting; intermediate crossing without reporting; explicit holding-short report; nose over line; authorized crossing; wrong runway; duplicate position events |
+| Crossing/Tower | request/approve/deny/standby; named point; wrong point/runway/flight; sequential and profiled combined crossings; arrival/departure conflict; crossing complete; approval withdrawn; taxi/back-taxi along runway; Tower unavailable |
+| Handoff | simple and split Tower positions; request/accept/reject; instruction delivery succeeds/fails; pilot checks in/does not; early/late/off-frequency; reconnect; controller remains responsible until completion |
+| Readback | acknowledgment only; correct/incorrect/missing route, runway, hold, crossing point, destination, callsign; extra or uncertain item; correction ladder; stale reminder; cross-readback from similar callsign |
+| Amendment/recovery | stop, resume, hold position, taxi without delay, unable, alternative route, wrong turn, lost, progressive requested/controller-initiated, closure/traffic reroute, cancel taxi, return to gate |
+| Conditions | closure, construction, rough/contaminated/braking surface, snowbank, parked/disabled aircraft, lighting, ash, temporary runway shortening; current/stale/conflicting/withdrawn report |
+| Low visibility/protected areas | controller cannot see route; pilot position report; ASDE fresh/degraded/false/unidentified target; ILS/approach/departure hold; POFZ/OCS; coupled/autoland; visibility improves/worsens |
+| Aircraft/vehicle modes | heavy/light blast conflict; excessive-power route; helicopter ground/hover/air taxi; rotor wash/debris/personnel; single-pilot helicopter frequency change; vehicle inspection and runway crossings; tow/convoy |
+| Abnormal/emergency/priority | Mayday, Pan-Pan, fire/smoke, fuel spill, collision, brake/steering failure, disabled aircraft, evacuation, medical, minimum fuel, MEDEVAC, emergency vehicle, suspicious/deceptive call; alone and combined with a readback/request |
+| Effects and resilience | fail/replay every stateful transmission; duplicate/CAS retry; out-of-order world, timer, coordination, condition and delivery events; feed loss versus empty field; station restart/HA takeover |
+| Lifecycle/facility | ramp-to-movement boundary, pushback redirect/profiled approval, deicing/tow, runup area, intersection departure/remaining length, long-delay gate return, combined/split positions, session end and later flight |
+
+### Core invariants
+
+- The LLM extracts bounded, transcript-grounded acts. It never selects a route,
+  traffic sequence, runway, intersection, frequency, facility policy, clearance,
+  or authority.
+- Frequency controls who Ground may address, not which traffic Ground can see.
+- Participant, stale-participant, non-participant, unknown, vehicle, and
+  off-frequency traffic remain in the surface picture with their uncertainty.
+- No two committed participant authorities conflict on a modeled surface
+  conflict zone; surveillance absence alone never proves an authority is free.
+- Unknown, stale, ambiguous, or contradictory facts cannot become positive
+  movement authority.
+- Zero or several deterministic matches cause clarification, hold, standby, or
+  unable—never array-order selection.
+- A runway crossing names runway and point, has Tower authority, is heard by the
+  correct flight, and completes or withdraws exactly once.
+- Reaching a hold point advances the appropriate crossing or handoff lifecycle
+  without requiring magic pilot wording and without treating motion across the
+  line as a handoff.
+- A superseded instruction, timer, coordination, delivery result, world update,
+  or retired session cannot mutate current authority.
+- Failed delivery cannot leave Ground, Tower, the pilot, and shared authority
+  believing different instructions are in force.
+- Safety alerts and emergencies preempt ordinary taxi work at the station, not
+  only within one flight's private state.
+- Exact accepted instructions are the instructions visible to later controllers
+  and the shared surface planner.
+
+## Milestones
+
+Each milestone closes its deterministic scenarios, applicable real-model
+corpus, ordinary gate, and explicit real-model command. In-simulator validation
+is separate evidence.
+
+- **M-G0 — define the FAA Ground profile and executable inventory.** G10, G13,
+  G21, G23, G27. Choose the synthetic facilities and scope, replace the
+  all-green catalog with implemented/partial/missing/deferred entries mapped to
+  findings, and add the real-model corpus before growing the prompt.
+
+- **M-G1 — Ground can hold a safe conversation.** G18–G22, G25. Add grounded
+  multi-act language, identity, questions/acknowledgments/unable, exact
+  readbacks, emergency priority, and transaction-fenced timers. Close with
+  emergencies combined with ordinary acts and similar-callsign cross-readbacks.
+
+- **M-G2 — shared surface traffic and authority.** G2, G8, G12, G27. Add track
+  evidence quality, shared movement authority, queues/conflict zones, and
+  station arbitration. Close with at least five participants/non-participants
+  under event-order and HA variation before adding `follow` phraseology.
+
+- **M-G3 — runway boundaries and Tower transactions.** G1, G3–G5, G11, G23,
+  G24. Detect arrival at the hold point, distinguish departure handoff,
+  crossing, and taxi-on-runway, include the point, complete/withdraw exactly
+  once, and preserve responsibility through delivery and receiving check-in.
+
+- **M-G4 — operational routes and amendments.** G6, G7, G9, G16. Consume
+  authoritative restrictions/conditions, resolve ambiguity, choose a
+  deterministic safe route, and atomically amend/stop/resume/release it as
+  traffic and conditions change.
+
+- **M-G5 — low visibility and protected areas.** G11, G12, G14, G15. Add
+  facility-specific visibility procedure, surface display state, actual hold
+  geometry, ILS/approach/departure areas, POFZ/OCS, and controller-initiated
+  progressive taxi.
+
+- **M-G6 — mixed actors and ground-effect hazards.** G13, G17. Add only the
+  aircraft modes and vehicle/personnel operations selected in M-G0, including
+  blast/wash cautions and runway-crossing authority. Explicitly test the safe
+  limitation for every actor kept out of scope.
+
+- **M-G7 — lifecycle and operational resilience.** G24–G27. Fence every
+  effect to the flight session and transaction, compensate failed delivery,
+  survive delayed/reordered events and station takeover, and clear or resume
+  state correctly on disconnect/session replacement.
+
+Deferred until explicitly profiled: military-only procedure, non-towered
+UNICOM/CTAF behavior, alternate light-signal control for no-radio aircraft,
+airline/ramp business services, detailed VIP/security categories, and local
+multiple-runway-crossing or runway-taxi exceptions. Their safe outcome remains
+redirect, hold, standby, or unable; they must not fall through to invented ATC
+authority.
+
+
+## G61 — "I don't have a gate" answered "say again"
+
+Into Chicago Ground asked "say gate" and the pilot answered "Request a gate. I
+don't have one", which is exactly the case Ground assigns a gate for. The model
+read it correctly — a taxi request to a gate — and wrote the act it put behind
+it as `"slots:{}`, and the whole reply failed to decode into "say again". The
+model server cannot hold this model to JSON. Where only the acts behind the
+first are broken, the first is now read on its own; where the broken part could
+be an emergency, the turn is still "say again", because losing a mayday without
+a word is worse than asking.
+
+
+## G62 — "Please assign your gate" answered "no information"
+
+Into Chicago, asked "say gate", the pilot answered "Please assign your gate".
+The model read it as a remark rather than as the answer it was, so it was stood
+by and handed to the reasoning answer, which found gates were nothing this
+position reports and said "unable, Ground has no information on that" — on the
+one turn Ground assigns a gate for. This is the second wording of the same
+answer to fail (G61 was the first, by broken JSON), so the answer no longer
+depends on the model reading it: while Ground is waiting for a gate, a
+transmission that speaks of a gate and names none is the pilot having none,
+and a gate the aircraft fits is given. The judge's examples carry the wordings
+too.
+
+## G63 — a taxi readback cut off before the hold short answered "verify callsign"
+
+Out of Tokyo Haneda, two taxi readbacks ended at "…Charlie one, H": the
+plugin log gives `command_released` at 7.9 and 10.1 seconds, so the button
+came up mid-sentence and the transcriber was not at fault. Both lost the hold
+short and, because the callsign goes last, the callsign too. Ground asked
+"verify callsign" both times, because it asked who was speaking before asking
+whether the readback was right — and the pilot, reading back again, was cut
+off again with nothing told them about the part that mattered.
+
+The readback is now checked first. A readback missing a hold short is asked for
+it by name, "read back hold short instructions" (FAA JO 7110.65 3-7-2 b), with
+the readback timer running, rather than the whole route said again or the
+callsign asked for. A readback that is right and carries no callsign is still
+asked to verify it, because a right readback from another aircraft is not this
+one complying.
+
+## G64 — a crossed parallel named by its far end
+
+At CYYZ, taxiing for 15L, the pilot was told "taxi to runway 15L via Romeo
+Alpha, Romeo 11, Alpha 11, Bravo, Echo, Charlie, Kilo, Delta, hold short runway
+33L". The route crosses 15R/33L, the parallel, and a controller in a south
+flow calls that pavement 15R. The same strip is still the same strip, but a
+pilot hearing "33L" on the way to 15L is listening to the wrong end of the
+airport.
+
+The name came from the diagram. A hold node names its runway by the end
+nearest the hold line (`SurfaceNode.Runway`), which for a crossing halfway down
+the pavement is an accident of where the line is painted. A taxi instruction
+now records its flow: the runway the aircraft was sent to, or the runway the
+field is using (`contract.Configuration`) when it was sent to a gate. Every
+runway the route meets is named by the end pointing within 30° of that flow,
+in the first hold short and in the next one after a crossing. A runway across
+the flow, like 06L/24R from 15L, has no such end and keeps its name.
+
+The comparisons that found "the holds for the runway just crossed" compared
+names, so a pavement with a hold named 33L on one side and 15R on the other
+read as two runways. They now compare pavements, as the readback check
+already did.
+
+### G65 — across the departure runway and back to reach it
+
+At Incheon on 2 November, the pilot was told to "taxi to runway 15L via Romeo 1,
+Alpha 15, Bravo, Kilo, Delta, hold short of runway 15R". The route crosses 15R,
+then crosses 15L itself at Kilo, and comes back to 15L on Delta from the far
+side. The pilot asked why not Charlie after crossing 15R.
+
+The route search was a breadth-first walk that counted segments and knew
+nothing of runways. It took the first hold for 15L it could reach, in order of
+distance from the threshold. RKSI's diagram has one full-length entry to 15L:
+the Delta hold, 234 m from the threshold, on the far side. On this side the
+nearest holds are Kilo at 675 m and C5 at 849 m. So a full-length 15L departure
+from the terminal does have to cross 15L. What Ground could not do was tell
+those cases apart, or offer the other.
+
+Each runway crossing needs its own explicit clearance (FAA JO 7110.65 3-7-2).
+The FAA's airport design guidance treats every crossing as an incursion exposure
+to be minimised (AC 150/5300-13B). A departure from partway down a runway is an
+intersection departure: the controller names the intersection, and the pilot
+may refuse it or ask for the length remaining. So:
+
+- The path search counts runway crossings: a segment whose ends lie either side
+  of a runway's centreline. It takes the route with the fewest, then the fewest
+  segments. Edges are still taken in the diagram's order, so a route is the same
+  every time it is asked for.
+- Among the holds for the runway asked for, those within 150 m of the nearest
+  reachable one count as full-length entries. Ground takes the one with the
+  fewest crossings among those. A hold further down is an intersection, and is
+  never given unasked.
+- A pilot who asks for one gets it. "Request runway one five left at Kilo",
+  "intersection Kilo" and "Kilo intersection" read as that runway at that
+  taxiway; a request naming no runway takes the runway already given, or the
+  one in use. The aircraft is routed to that taxiway's hold and told "taxi to
+  runway one five left at Kilo via …". The resumed taxi after a crossing says
+  it too.
+
+At Incheon the default is still Delta, because that is 15L's only full-length
+entry. "Runway 15L at Kilo" and "at Charlie 5" each cross 15R alone.
+
+**Left for others:**
+
+- Tower's takeoff clearance does not name the intersection. It should say
+  "runway one five left at Kilo, cleared for takeoff". Done in T36: the
+  handoff to Tower carries the intersection.
+- Nobody offers the remaining runway length.
+
+Both are recorded against GND-INTERSECTION-001.
+
+## G66 — held at the stand for a 737 creeping on Victor
+
+Hanoi, 3 November 2026, 17:36Z. AC21 was stopped at Ramp 43A, groundspeed
+zero, and asked to taxi to runway 11R. Ground answered "hold position, traffic
+on V." The traffic was KJ512, a B733 seen by TCAS on taxiway V, 26 m from its
+centreline and 362 m from AC21. It was moving at 1.2 knots with a reported
+track of 108, against the way the route runs there. Ground's trace recorded
+`ground.taxi_held_for_traffic` with `why: opposing`.
+
+Two things were wrong.
+
+- **A creep is not an aircraft coming at you.** Surveillance calls a target
+  moving from one knot (`contract.StoppedBelowKts`). That is deliberate, so a
+  creep toward a hold line still counts. But at one knot the reported track is
+  mostly the position wandering, and the opposing test asks whether two
+  aeroplanes will meet nose to nose. A target now counts as opposing only from
+  3 knots. Slower than that it is traffic ahead, and the taxi goes out behind
+  it with a follow instruction (FAA JO 7110.65 3-7-1).
+- **"Traffic on V" named the letter, not the taxiway.** The hold now says the
+  place the way the taxi instruction does: "traffic on Victor". The readback
+  check compares against the same words.
+
+Recorded, not fixed here, because the fix belongs outside Ground:
+
+- "Follow the B733" says the ICAO type designator. A controller says "follow
+  the Boeing 737". `internal/aircraft` holds Doc 8643 wake categories and FAA
+  wingspans, but no manufacturer or model names, so there is nothing to say
+  the type with. Adding them changes a shared package and is a decision for
+  the user.
+
+## G67 — "hold position" read back, stood by and asked for the request
+
+Hanoi, 4 November 2026, 16:33Z. AC21 was taxiing to 11R and closed on a
+B752. Ground's spacing watch stopped it: "hold position, B752 ahead." The
+pilot read it back, and it reached the console as "Hope position Air Canada
+21." The judge returned `off_procedure` at 0.85, so Ground said "stand by"
+and handed the turn to the answer pass. That call timed out after 60 seconds,
+and its failure branch asked "say your request." Ground did send "continue
+taxi" by itself at 16:35:30, once the gap opened, so the hold worked. What
+broke was the read-back exchange in the middle of it.
+
+The judge could not have known better. Its controller facts carried
+`taxi_issued` and `last_intent`, but nothing about the hold Ground had given
+nine seconds earlier, so "hope position" had nothing to be a read-back of.
+
+Fixed:
+
+- The judge's facts carry `hold_position_issued` while a hold for spacing or
+  for traffic is outstanding. The prompt says a damaged "hold position" with
+  the callsign is a read-back then, with an example
+  (`ground-judge-v20`).
+- A read-back while held behind traffic is checked against "hold position",
+  not against the taxi read back minutes earlier. Correct is silence, wrong
+  hears the hold again, unverified is "say again".
+
+Not measured: the new prompt has not been run through the production model.
+That is `make test-model`, and Ground has no corpus there yet.
+
+## G68 — round Lima to a runway Tango reached directly
+
+Singapore, 4 November 2026, 20:21Z. AC21 asked to taxi from its stand and
+was given "taxi to runway zero two center via Papa seven, Papa four, Papa
+eight, Papa five, Tango, Uniform niner, Uniform, Lima, Charlie one four,
+Delta, Delta one three, hold short of runway zero two center." That is
+eleven taxiways and 6.7 km, leaving Uniform for Lima and circling back to
+the 02C threshold on Delta.
+
+Rebuilt offline from the same diagram, two things produced it.
+
+- **A route was the fewest segments.** `shortest` minimised runway
+  crossings and then the number of graph edges. Edges are how the scenery
+  is drawn, not how far an aircraft taxis. A straight taxiway drawn in many
+  short pieces lost to a detour drawn in a few long ones.
+- **The hold was the nearest to the threshold.** Six holds are within
+  150 m of the 02C threshold and so count as full-length entries: D13 at
+  116 m, T12 at 123, D14 at 164, T13 at 173, D12 at 184 and T11 at 187. With
+  no crossings anywhere, the tie went to the one nearest the threshold, D13,
+  whatever it took to reach it. T12 was 4.2 km away by Tango.
+
+Fixed: a route is the fewest crossings and then the shortest distance, and
+among full-length entries the fewest crossings and then the shortest taxi
+wins. The same request is now "via Papa seven, Papa five, Tango, Tango one
+one": 4.0 km and four taxiways. Sampled from five stands at each field to
+every runway end, routes got simpler everywhere. The mean number of named
+taxiways went from 6.2 to 4.2 at EGLL, 6.7 to 5.3 at KJFK, 9.2 to 7.7 at
+WSSS, 5.4 to 4.9 at CYYZ, 6.6 to 6.1 at VVNB, and 2.9 to 2.8 at CYOW, with
+no longer worst case.
+
+## G69 — a hand-over to the controller already speaking
+
+Queenstown, 10 November 2026, 16:43Z. NZQN publishes no Ground, so routing
+binds Ground to the tower's 118.1 as `NZQN_TWR_GND` (T38): one controller
+working both seats, which is what a pilot there talks to. ANZ1551 was given
+its taxi at 16:43:37. Ground's arrival watch offered the aircraft to Tower a
+second later, because the stand is within 300 m of the hold. Tower accepted,
+and at 16:43:54 Ground said "remain this frequency" in the middle of the
+taxi. At 16:44:41, after the pilot's taxi readback had been answered "say
+again" by the wrong seat, Tower said "go ahead" to an aircraft that had said
+nothing to it.
+
+One person working local and ground control on one frequency does not hand
+an aircraft to themself. FAA JO 7110.65 2-1-17 says "remain this frequency"
+where a pilot would otherwise expect to change, which is after landing (T38).
+It is not something to say to a pilot taxiing out, who expects nothing.
+
+Fixed:
+
+- **A hand-over on a shared channel is silent.** Ground still offers the
+  aircraft and Tower still accepts it, because the runway and the aircraft
+  change custody between the seats. When Tower's published channel is the one
+  Ground is speaking on, Ground says nothing on acceptance.
+- **The offer says whether the pilot is waiting.** The coordination carries
+  `sameFrequency` and `ready`. `ready` is set when the pilot called at the
+  hold line: a crossing request, a hold-short report, or "ready for
+  departure", which the judge now reads as a hold-short report (prompt v21).
+  The arrival watch sets it only for a crossing, where the aircraft has
+  stopped at the line.
+
+Tower's half is T40. The taxi readback that went to the wrong seat is
+routing's, recorded there.
+
+## G70–G72 — after landing at Sydney
+
+Sydney, 10 November 2026, 18:42–18:50Z, ANZ1551. Most of what went wrong was
+not Ground's:
+
+- the gateway split the aircraft into a second flight, `#2`, after a double
+  redial (gateway PR, #937);
+- Tower's handoff went to the Queenstown Ground that had worked the
+  departure (T41, #938);
+- the simulator stopped reporting the callsign at 18:41:58.
+
+Ground then made it worse in three ways of its own.
+
+**G70 — "continue to taxi" became a departure.** The aircraft was taxiing to
+gate 112 on an instruction it had read back. At 18:45:44 it was held for an
+A333 and at 18:47:00 told "continue taxi". The pilot answered "continue to
+taxi". The judge called that a taxi request naming nowhere, and Ground gave
+the departure default: "taxi to runway three four left, hold short of runway
+three four left". The aircraft was beside the 34L hold line, so the arrival
+watch handed it to Tower six seconds later. "Negative" and "verify taxi
+instructions" followed for three minutes.
+
+**Fixed.**
+
+- A pilot holding a taxi they have read back who names nowhere keeps it, and
+  is answered with nothing (`ground_taxi_continues`).
+- A pilot who has lost the route asks for it, and that is a question.
+- The judge (prompt v22) reads an echoed "continue taxi" as an acknowledgement.
+- A readback reminder is not sent once the aircraft has been handed to Tower.
+
+**G71 — addressed to nobody.** With no callsign on the flight, every
+transmission began with nothing: ", hold position, traffic on Bravo niner",
+"Say gate.", "Continue taxi."
+
+**Fixed.** While the flight reports no callsign, Ground keeps the one the pilot
+says (`HeardCallsign`) and addresses them with it, flight number in groups:
+"New Zealand fifteen fifty-one, say gate." The words are the pilot's own,
+they authorize nothing, and the written callsign returns the moment the
+simulator reports one.
+
+**G72 — "Hope position" answered "Negative. Hold position."** The judge
+already reads a damaged hold as a readback (G67). The shared check then judged
+"Hope position" incorrect, and the correction carries "negative". That stays:
+a pilot who reads back a taxi route over a hold must hear that it was wrong
+(`TestSomethingElseReadBackOverAHoldGetsTheHoldAgain`).
+
+**Open (G72):** the readback corpus should get a "hope position" case, so
+the check learns the transcriber's version of the word.
+
+## G73 — "Air China 858" answered "verify callsign"
+
+Sydney, 11 November 2026, CCA858 at the gate on 121.7:
+
+| Time | Pilot | Callsign as the judge returned it | Ground |
+|---|---|---|---|
+| 15:45:12 | "Sydney Grand Air China 858, Request Taxi to RWY 16R." | `China 858` | "verify callsign" |
+| 15:45:41 | "Request taxi to RWY 16R/ airchina 858." | `airchina 858` | "verify callsign" |
+| 15:46:11 | "Air China 858 requires taxi to RWY 16R." | `Air China 858` | the taxi |
+
+FAA JO 7340.2 lists CCA as AIR CHINA, and Ground already read "Air China
+858" as CCA858 (D64). Each of the two failures broke the telephony a
+different way.
+
+- **"Grand Air" taken for the facility.** The judge kept "China 858" of
+  the callsign, which is neither the designator nor the telephony.
+  `truncated` only covers a claim that is the start of the callsign, not
+  its end.
+- **Written as one word.** The transcriber wrote AIR CHINA as "airchina".
+  The table holds two words, so `asWritten` found no operator.
+
+**Fixed.**
+
+- `asWritten` reads the telephony written as one word ("airchina") as the
+  telephony. Only the whole telephony joined counts, so "air" on its own is
+  nothing.
+- A claim that is the tail of this flight's callsign as spoken (telephony
+  plus flight number, so "China 858" of AIR CHINA 858) is this pilot, but
+  only where the transmission says the whole callsign. "Ground, China 858,
+  request taxi" with no "Air China" anywhere is still "verify callsign".
+
+**Somebody else's:** Delivery kept its own copy of `asWritten`, with the same
+one-word blind spot, and was not changed in this pass. Both roles have read a
+callsign with the same code since 14 December
+(`internal/atc/contract/callsign_heard.go`), so Delivery hears "airchina 858"
+too. Each still decides for itself whether it is the pilot's.
+
+## G74 — a taxiway left out of the route, and "readback correct"
+
+Toronto, 14 November 2026: ACA122 was given "taxi to runway three three right
+via Echo Yankee, Echo, Victor, hold short of runway three three right". It
+read back "via Echo Yankee Vector, hold short of runway 33R" and heard
+"readback correct". Echo was left out.
+
+Ground required only the hold short back, and the shared check allowed a route
+left out. Requiring the route back (`taxi_route`) did not help on its own:
+qwen4:35b-a3b-q4_K_M called this readback correct with full confidence, with and
+without a prompt sentence saying a required route comes back whole. "Echo
+Yankee" contains an Echo.
+
+**Fixed.** The route is required back. Ground also checks one fact as letters:
+a route read after "via" whose taxiways are Ground's, in Ground's order, with
+some missing, is incorrect, and the route is given again. A route garbled in
+any other way, or not read back, is still the model's to judge. The shared
+prompt is unchanged.
+
+## G75 — a taxi route that started behind the aircraft
+
+Winnipeg, 15 November 2026, 17:41Z. AC1122, an A319, pushed back onto Echo
+and stopped facing 076 true, eight metres past the junction with Lima, then
+asked for runway 18. Ground answered "taxi to runway one eight via Echo,
+Whiskey, Foxtrot, Tango, hold short of runway one eight". The first leg went
+west along Echo at 258, straight behind the aircraft. The pilot turned the
+aircraft through north onto about 310 and said the route was the opposite of
+their heading.
+
+Rebuilt offline from CYWG's diagram, the junction it had just rolled over,
+`n549`, was the nearest node and the route started there. Nothing in
+`route` or `shortest` knew which way the aircraft pointed, and the westbound
+route was 3 m shorter than the one ahead (2,525 m against 2,529 m). v1 never
+considered heading either.
+
+**Fixed.** A route's first leg must go within 90 degrees of the aircraft's
+heading, measured from where the aircraft is to the node the leg goes to.
+That rule is checked before runway avoidance: a route along a runway can be
+taxied, and one that starts with a U-turn cannot. A field with nothing ahead
+still gets the old route rather than none. An aircraft at a parking position
+is exempt, because it is pushed back and turned before it taxis. The same
+request now gets "via Lima, Kilo, Foxtrot, Tango", the left turn onto Lima the
+pilot flew anyway. `testdata/cywg_surface.json` is the diagram, built by the
+console's own navdata from X-Plane's global apt.dat.
+
+**Open.** Only the first leg is checked. A route that doubles back on itself
+later, at a junction too tight to turn on, is still possible. Shortest-path
+search does not produce one on its own, but nothing rules it out.
+
+## G76 — an arrival is given a gate, not asked for one
+
+20 November 2026. With the pilot menu (`docs/architecture/pilot-menu.md`) a
+pilot can call by button, and "Taxi to the gate" names no gate. Ground
+answered it "say gate" (G55), which a pilot calling by button has no way to
+answer, and on a console with no model the spoken answer is "say again".
+
+**Changed at the user's direction.** A request for "the gate", or the ramp,
+that names no gate is now given one the aircraft fits on the first call, by the
+same choice G55 made after the second: the published width letter and classes,
+the operator's kind, the smallest that fits, the nearest, held in the stand
+authority. A gate the pilot names is still checked and, where it fits, given.
+G55's "say gate" and G62's answers to it are no longer reached by a new flight;
+`anyGate` stays for a conversation already waiting on the question when a
+console is upgraded.
+
+## G77 — "gate 8" at VECC: "say destination", then runway 01L
+
+27 November 2026, arrival into VECC (#1101). The pilot asked to "taxi to gate
+8" and was told "say destination"; answered "Gate 8" and was sent to runway
+01L, a departure route for an arrival; and every later request for gate 8 got
+"say destination" until they gave up.
+
+The DEBUG log has what the model returned, and it was right both times the
+request came whole: `destination: "gate 8"`. Two things went wrong after it.
+
+- VECC publishes no gate 8. Its gates are 41 to 61 and its stands 15 to 32, so
+  the request could never resolve, and asking again only got the same answer.
+- The answer to "say destination", `Gate 8`, came back as `taxi_detail` with
+  the value in `origin`. The request still named nowhere, so it was given the
+  runway in use.
+
+**Fixed.** The answer to "say destination" is the destination whichever slot
+the model filed it under. A gate or stand named by a number the field does not
+publish is said so and given one the aircraft fits ("there is no gate 8, taxi
+to Gate 52 via …"), by G76's choice, or "unable taxi to gate 8, say
+intentions" where none fits. A leading zero is no longer part of a stand's
+number, so "gate 8" finds a stand charted "Gate 08". A place named without a
+number that the field does not have ("the south apron") is still asked about.
+
+## G78 — taxied on to the runway the field stopped using
+
+28 November 2026 (#1225). The runway in use is the field's, decided from its
+flows and its weather, and a new METAR can turn the field round while a
+departure is on its way out. Ground kept the instruction it had given and
+handed the aircraft to Tower at the old runway's hold line. With the console
+now reading X-Plane's weather service every fifteen minutes (#1226), the wind a
+field is decided from changes during a taxi rather than only between flights.
+
+**Fixed.** A taxi records the runway the field was departing when it was
+issued (`TaxiInstruction.FieldRunway`). When it was sent to that runway and
+the field's runway is now another, Ground taxis it again from where it is,
+"runway change, taxi to runway zero seven via …", and the new instruction owes
+its readback like any other. A runway the pilot asked for that was not the one
+in use stays theirs. An aircraft offered or given to Tower is Tower's, and a
+new route that traffic would hold or that cannot be routed is not said: the
+aircraft keeps what it has and Ground tries again on the next report rather
+than stopping it to say so.
+
+**Left for others.** A departure already at Tower's hold line for the old
+runway, an arrival being vectored to the old final, and a departure procedure
+Delivery cleared off the old runway are Tower's, Approach's and Delivery's,
+recorded on #1230. Nothing damps a field that flips between two
+runways on successive METARs; each flip moves the aircraft again.
+
+## G79 — a runway change said to every aircraft one at a time
+
+29 November 2026 (#1237). When the field turned round, Ground told each
+aircraft it was working on its own ("runway change, …"), and an aircraft with
+nothing to change heard nothing about it at all. A real ground controller says it once to
+the frequency: "attention all aircraft, runway change, runway zero seven now in
+use".
+
+**Fixed.** Activation marks one aircraft per channel, tuned to it, to tell the
+frequency through (`WorldEvent.Announce`). Every aircraft on the channel hears
+what is said to that one. Ground says "attention all aircraft, runway change,
+runway … now in use", in the pilot's language, with the runway the field names
+for a broadcast. When it has something to say to that aircraft, the
+announcement comes first in the same transmission, which still names the
+aircraft and still wants its readback. When it has nothing, the announcement
+goes out alone as a `broadcast`. The runtime lets a broadcast through without
+a callsign only while it asks for no readback and carries no instruction.
+
+Tests: `announce_test.go`.
+
+## G80 — "hold position, traffic" for a gate Ground chose itself
+
+29 November 2026, ACA252 into Ottawa. After landing the pilot asked for "the
+gate". Ground chose Gate 28 (G76), whose lead-in Porter 277 held from a
+push twelve minutes before (G81), and the route's reservation was refused:
+"hold position, traffic", naming nowhere, because the lead-in has no name.
+Ground then planned the same route to Gate 28 every two seconds for a minute,
+until the pilot typed "taxi to gate 16" and was cleared at once.
+
+**Fixed.** A gate Ground chooses — for a pilot naming none, one naming a gate
+the field does not publish, or one naming a gate that is refused — is the best
+that fits *and can be reached now*: a route to it, no traffic on it to hold
+for, and its pavement not reserved by anyone else. That pavement is taken while
+the gate is chosen, as the instruction would take it, and given back if the
+stand turns out to be somebody else's. Only where no gate can be reached does
+the aircraft get the best one anyway and wait for its pavement. A gate the
+pilot names is still the one they get, where it fits.
+
+Tests: `gates_test.go` (`TestAGateWhoseLeadInSomebodyHoldsIsNotTheOneChosen`,
+`TestWithEveryGateBlockedTheBestIsStillGiven`).
+
+## G81 — pushed back beside the next gate, and never expected to call
+
+29 November 2026, Porter 277 out of Ottawa's Gate 28. Pushed back and stopped
+30 metres from the end of its push (within `pushStoppedMeters`) and 34
+metres from Gate 30's point. `pushing` read any stand within 40 metres as
+"approved and not moved yet: the tug is still being connected", so Ground never
+expected the call for taxi. The AI pilot reported the stall at five minutes
+(`no_expected_call`) and sat holding Gate 28's lead-in until the flight was
+dropped, which is how G80 met it.
+
+**Fixed.** Only the stand the push was approved off says the tug is still
+being connected. Pushed onto a neighbour's spot, the push is judged by where it
+ended, like any other.
+
+Tests: `push_swing_test.go` (`TestAPushThatEndsBesideAnotherGateIsOver`).
+
+## G82 — green lights past the gate and back
+
+29 November 2026, ACA252 to Ottawa's Gate 16. The taxi route lit in the
+cockpit ran up the taxilane well past the gate and came back across the apron
+to it. Ottawa's default scenery draws no taxilanes among its gates, and navdata
+joined each gate to the nearest *node* of the taxi network. For Gate 16 that
+was the far end of the taxilane, 225 metres off, shared with Gates 12 to 15;
+six gates shared one node at 17 to 23, three at 26 to 30.
+
+**Fixed in `internal/navdata`, at the user's direction** (it is outside
+Ground). A gate is joined where the network comes nearest it: the nearest point
+along a segment, split into a node of its own, unless a node is within ten
+metres of being as near. A segment is never split on runway pavement or inside
+a runway's protected area, so no gate gets a way onto a runway that skips the
+hold line. Gate 16 now joins the taxilane 120 metres from it. The parser
+version moved to v27, so every dataset rebuilds.
+
+Tests: `internal/navdata/stand_join_internal_test.go`, and
+`cyow_stand_live_test.go` (`-tags xplane`) against the installation's own
+Ottawa.
+
+## G83 — Van Nuys: the callsign verified, the takeoff sent to Delivery, the hold-up misstated
+
+At Van Nuys (KVNY) on 29 November 2026, FB14 taxied from 22:25 to 22:46Z to
+16R via B3, B and C. It was held behind an E35L on the way out while Tower
+worked a queue at 16R (Tower's T51). Ground made three mistakes.
+
+- **Callsign verified for a garbled name.** The transcriber heard FB14 as
+  "Socal Approach, 14", "FOXTRABRO 14" and "Puck Trout, Bravo 14". Ground
+  answered "verify callsign" three times (`ground.identity_unsettled`, claimed
+  "14", "foxtrabro 14", "bravo 14"). Each time the pilot was holding where they
+  had been told to, and no other aircraft at the field was numbered 14.
+- **Takeoff request sent to Delivery.** "Requesting clearance for takeoff" was
+  judged `clearance_request`, and Ground told the pilot, mid-taxi, "contact
+  Clearance Delivery one two six point six".
+- **The hold-up misstated.** The pilot asked about the hold-up and was told
+  "hold short of runway one six left". That is the end of the taxi, not the
+  instruction they were stopped by. Their readback of it got "negative, hold
+  position".
+
+**Fixed.**
+- **Garbled letters with the right number are this aircraft**
+  (`garbledLetters`). A claim with this flight's number whole and letters
+  that spell nothing is accepted, as long as no other aircraft in the picture
+  flies that number. Letters said cleanly that are not this callsign's
+  ("Delta 14", "DAL14" for FB14) are still verified, and so is any different
+  number. A word of the flight's own operator name stays `clipped`'s question,
+  so "China 858" without "Air China" is still verified.
+- **A takeoff request on the way out gets the standing instruction.** An
+  aircraft Ground is taxiing to its departure runway that asks for a clearance
+  is told the instruction it is working to: the hold, if it is held for
+  spacing, otherwise the taxi. Ground hands it to Tower at the runway as before.
+- **The hold-up is the hold.** Asked about the hold-up or the hold short while
+  held for spacing, Ground answers "hold position, <type> ahead".
+
+Tests: `van_nuys_test.go`.
+
+## G84 — San Diego: a spacing hold for a ghost, and Gate 47 shut for an hour
+
+**What was wrong.** At San Diego on 30 November, all console-flown:
+
+- **21:03:04** SWA421 (B38M), landed, was approved to push. At 21:04:54 it
+  parked and left the picture; surveillance coasts a track two minutes after
+  its last report.
+- **21:04:55** DAL894, landed, was told "taxi to Gate 48 via Bravo seven,
+  Bravo, WEST TERM, follow the B38M": the clearance's check counted SWA421,
+  one second old, as a leader.
+- **21:05:18** "Delta eight ninety-four, hold position, B38M ahead", 42
+  metres, for SWA421, 24 seconds after it had gone. DAL894 was never sent on.
+- **21:05:53** SWA2187, pushed back from Gate 47 into the lane DAL894 was
+  cleared down, asked to taxi and was held, `why: reserved`: DAL894's route.
+  Its request expired, and its pilot logged "nothing to do" from 21:11.
+- **21:24:29** SKW3163, taxiing out the same lane, "hold position, B737
+  ahead", 120 metres behind SWA2187, and never sent on.
+
+All three stood there until 22:15, when the pilot flying the area left and
+the traffic was removed.
+
+**Cause.** `watchSpacing` sends a held aircraft on only when nothing on the
+ground is within 250 metres in the 90° in front of its nose (`trafficAhead`).
+That question is geometric and nothing else: a target that has stopped
+reporting, an aircraft parked at a gate beside the lane, and one waiting off
+the route all keep the hold for as long as they stand there. The clearance's
+own check (`blockingTraffic`) asks whether a target is on the route; the
+spacing watch did not.
+
+**What changed.** `trafficAhead` ignores a stale target (`TrackStaleParticipant`,
+or one observed longer ago than `trafficFreshness`) and, while the aircraft
+has a cleared route, any target not on that route (`placeOnRoute`).
+
+Tests: `TestAHoldForTrafficThatHasGoneEnds`,
+`TestTrafficBesideTheRouteDoesNotStopATaxi` (`spacing_test.go`); both fail
+with the change taken out. `TestGroundSaysNothingAboutSpacingOnceTowerHasTheAircraft`
+now takes one more tick at the hold line, because the A330 100 metres past
+it is off the route and the aircraft is sent on before it is offered.
+
+**Open.**
+
+- Two aircraft on one lane head-on, each waiting for the other, still have no
+  way out. Here DAL894 was cleared down the lane SWA2187 had just pushed into,
+  and SWA2187's taxi was then refused for DAL894's reservation. A real
+  controller resolves it: one of them is told to go, or rerouted. Nothing here
+  notices a hold that cannot end. The evidence is one airport deep; the
+  traffic left before its positions could be read.
+- A held request that expires (`ground_held_request_expired`) says nothing
+  to the pilot, who is still holding.
+- DAL894's readback of the taxi crossed the spacing hold (21:05:13 "say
+  again", 21:05:37 and 21:06:02 "verify taxi instructions") with the
+  aircraft already told to hold position.
+
+## G85 — San Diego: at the gate before it had moved, then sent to the runway
+
+**What was wrong.** At San Diego on 30 November, console-flown AAL2438
+(A321) landed 27 and was handed to Ground at 22:38:41, stopped where it
+vacated.
+
+- **22:38:53** "taxi to Gate 7 via Bravo, GATES 9-12, follow N4204U". The
+  same second Ground recorded `ground.taxi_completed`: the aircraft, still
+  stopped at the exit, was 112 metres from Gate 7's point straight across
+  the apron, and the route to it was several hundred.
+- With no taxi in force the menu offered the gate again, and the pilot asked
+  for it at 22:39:13, 22:39:38 and 22:40:33, each answered and each
+  "completed" the next time the aircraft stopped within 150 metres of a
+  stand point (Gate 7 at 107, Gate 10 at 91).
+- **22:40:54** stopped on the lane 30 metres from Gate 6, with no taxi in
+  force, Ground's menu expected a pushback (`standAt`), and the pilot asked
+  for one. Withdrawn at 22:41:07 (`not_at_stand`) once it moved.
+- **22:41:21** "ready to taxi, runway 27", the call Ground's menu now
+  expected, and Ground cleared an arrival that never reached a gate back to
+  the runway it had landed on.
+
+**Cause.** `watchParked` ended a taxi to a stand at `arrivedMeters`, 150
+metres, the allowance widened for an airliner stopping at a hold line with
+its datum well behind the nose. Stands sit a wingspan apart across an
+apron, so 150 metres is the next gate, or the taxiway the aircraft has not
+yet left.
+
+**What changed.** A taxi to a stand ends within `atStandMeters` (40), the
+radius `standAt` already uses for an aircraft standing on one. A taxi to any
+other node keeps `arrivedMeters`.
+
+Test: `TestATaxiToTheGateDoesNotEndStoppedShortOfTheStand` (`menu_test.go`),
+which fails with the change taken out.
+
+**Open.**
+
+- The arrival is still offered "pushback" and "request taxi" the moment a
+  taxi to the gate ends, and the AI pilot presses what is expected; parked
+  at its gate, AAL2438 would have turned round at once. Whether an AI
+  arrival should is the timetable's question, not Ground's.
+
+## G86 — Ottawa: parked at Gate 28, and expected to push
+
+**What was wrong.** At Ottawa on 1 December, console-flown RPA3569 (E75L,
+KORD→CYOW) landed 25 and was told "taxi to Gate 28 via Echo, Bravo" at
+19:04:14. Once it was on the stand, Ground's menu marked pushback as the
+call expected, because `expected()` reads an aircraft on a stand with no
+taxi in force as one about to leave. The AI pilot asked at 19:06:29, was
+pushed, taxied to 25, took off again at 19:11 and circled Ottawa for four
+hours. JZA536 and RPA4623 did the same at LaGuardia (#1293). This is the
+first open item under G85.
+
+**Cause.** Ground remembered nothing of how the aircraft came to be on the
+stand. A pilot who has just parked does not call Ground; they call when
+they want to go, and that call is theirs to start.
+
+**What changed.** `State.Parked` is set when a taxi to a stand ends on it
+(`ground.taxi_completed` for a taxi not to a runway), and `expected()`
+expects nothing while it is set. Pushback and the taxi are still offered,
+just not as the expected call. The next push or taxi clears it.
+
+Test: `TestATaxiToTheGateEndsAtTheGate` (`menu_test.go`), which fails with
+the change taken out. The AI pilot also stops asking once its own flight is
+over (#1289), so either change alone stops the turnaround.
+
+## G87 — Toronto: nose to nose in the lane to Gate A3, and a ramp that never moved again
+
+Into CYYZ on 2 December two separate hold-ups on the ramp stopped eleven
+aircraft.
+
+The first was a head-on. ACA763 was cleared in to Gate A3 at 12:21:57. JZA780
+was boarded at A3 by the fleet, pushed at 12:33:35 and was cleared out of the
+lane at 12:34:50, over the pavement ACA763 was still taxiing in on. Ground then
+stopped each aircraft behind the other with "hold position, A320 ahead". A
+spacing hold ends when the aircraft ahead moves, so neither one ever did.
+ROU1963, WJA629, ACA739 and JZA690 queued behind them.
+
+The second was a chain of followers. UAL2603 at 12:59 and ROU1642 at 12:34
+were told "hold position, traffic" before they taxied. Their requests lapsed
+after five minutes, and every report after that was
+`ground_held_request_expired`, so nobody sent them. ACA1039 was told "follow
+the B38M" (UAL2603) and ACA105 "follow the A321" (ROU1642), and both stopped
+behind aircraft that were never going to move.
+
+Findings, and what changed:
+
+1. **A held taxi request lapsed.** A request held for traffic is still the
+   pilot's request, so it stays open however long the hold lasts
+   (`openTaxiConversation`). Test: `TestAHeldTaxiOutlastsTheRequestWindow`.
+2. **An aircraft holding was named as one to follow.** A stopped aircraft is
+   a leader only if the shared authority shows it holding some of this
+   route's pavement in the same direction. One holding no route, or holding
+   it the other way, is traffic to hold for. Tests:
+   `TestAnAircraftHoldingIsNotOneToFollow`,
+   `TestAStoppedAircraftWithARouteIsStillOneToFollow`.
+3. **The segment under the aircraft went back.** `releasePassed` released
+   the segment's far node once the aircraft was nearest it, which handed the
+   lane ACA763 was in to JZA780. Pavement goes back only when the aircraft is
+   past it. Test: `TestTheSegmentUnderTheAircraftIsNotGivenBack`. The
+   gate-choice trial (`reachFrom`) also gave back zones the flight already
+   held, and now gives back only what it took.
+4. **A route outlived its reservation.** Zones expire after fifteen minutes,
+   and aircraft held on the ramp were there longer than that. A route is
+   renewed every five minutes while its aircraft is on it (`renewRoute`).
+   Test: `TestARouteIsRenewedWhileItsAircraftIsOnIt`.
+5. **An arrival kept coming at a departure coming out.** An arrival watches
+   300 m ahead for an aircraft on its stand, coming down its route the
+   other way, or standing on the route and not queued its way. It is stopped
+   short, its pavement ahead goes back so the departure can be routed out,
+   and it is told "continue taxi" once the way is clear (`watchRamp`). If its
+   stand is still occupied after its patience (about three minutes), it is
+   routed again, which gives it another gate. Tests:
+   `TestAnArrivalGivesWayToADepartureComingOutOfTheLane`,
+   `TestAnArrivalWhoseStandStaysOccupiedIsGivenAnother`.
+6. **Nose to nose for ever.** A departure spacing-held behind an aircraft that
+   is not going its way, standing still for a minute or more, is routed round
+   it with "traffic ahead, new route" (`breakHeadOn`). A taxi held before it
+   started is treated the same way (`rerouteHeld`). An arrival waits three
+   minutes rather than one, and each flight adds up to a minute of its own,
+   so two aircraft never turn away from each other at once. A queue, an
+   aircraft holding this route in the same direction, is never routed round.
+   Tests: `TestADepartureNoseToNoseIsSentRoundTheOtherWay`,
+   `TestAHeldDepartureIsRoutedRoundAnAircraftThatIsNotMoving`,
+   `TestAQueueIsNeverRoutedRound`.
+
+Closed outside Ground: the fleet boarded JZA780 at a stand Ground was holding
+for ACA763 (#1325). The fleet now boards a departure only at a stand nobody
+holds in `contract.Stands`, and holds it itself from boarding until a quarter
+of an hour past its off-block time (`fleet.standFor`). Ground's re-gating
+above stays, for a real pilot parked where it sent an arrival.
+
+## G88 — Toronto: two pushes onto one junction, and a lane G87 came too late for
+
+Into CYYZ on 2 December, after G87 went live at 14:18 UTC, two more groups of
+aircraft stopped on the ramp.
+
+The first formed under G87. FJO67M (E550) was pushed off Ramp 248 at
+14:19:02 (`s39 → n769`, nose to `n770`, "tail east"), and ROU1701 (B38M) off
+Gate 193 at 14:19:18 (`s193 → n770`, "tail north"). Both were pushed at once,
+from 14:19:23, and finished 40 metres apart on Delta Victor. FJO67M was told
+to taxi at 14:20:10, "follow the B38M", while ROU1701 was still being pushed
+at 3 knots; ROU1701 at 14:20:20, "follow the E550". Neither moved again.
+
+1. **A push did not hold the junction it faced.** FJO67M's push held the
+   segment `n769|n770` and ROU1701's held the intersection at `n770`:
+   different places, so neither refused the other, though ROU1701 was pushed
+   onto the junction FJO67M's nose was pointed at. A push now also holds the
+   junction ahead of the nose, entered from the end of the push by a way out
+   not yet known, which matches no other traversal (`pushZones`,
+   `facedJunction`). It goes back with the rest of the push when the taxi is
+   issued, unless the taxi goes through it. Test:
+   `TestNoPushEndsOnTheJunctionAnotherPushIsFacing`.
+2. **Both AI aircraft waited for each other (fleet, #1330).** The fleet's
+   taxi stops behind an aircraft ahead, and two that each see the other ahead
+   decide which goes first. It measured "ahead" along its own route but
+   asked whether the other was waiting for it off the other's nose alone:
+   ROU1701 found FJO67M 47 m along its route, FJO67M found ROU1701 32 m off
+   its nose, and both waited. Each neighbour now carries its route still to
+   taxi, and both ask the same question (`motion.Neighbour`).
+
+The second group was formed before G87 was deployed and is a record of what
+G87 cannot undo. ROU1642, held for traffic off Gate 140 since 12:34, was the
+"A321" that ACA105 (13:47), ACA501 (13:48) and WJA1110 (13:50) were told to
+follow, and RPA3553 was sent at 14:06 along the lane ROU1642 stood in, to Gate
+A2, and stopped nose to nose with it at 14:19 ("hold position, A321 ahead").
+Run through Ground from the live state at 15:04, every way out is refused:
+ROU1642's taxi is held for RPA3553, a route round RPA3553 is refused by the
+pavement RPA3553 holds, the only other way goes back through the three
+aircraft queued behind it, and RPA3553's route round ROU1642 has no way past
+it in the lane. Under G87 neither half would have formed — a held aircraft is
+no longer one to follow, and RPA3553 would have been stopped short of the lane
+— so nothing was changed for it. Ground's route round (`rerouteHeld`) keeps
+treating the aircraft behind as in the way, because in a lane the way round is
+back through them. A single-lane stand-off with aircraft queued behind both
+ends has no answer on the radio; in the world it is a tug.
+
+## G89 — Toronto: round the traffic along the arrival runway, and "negative" eighty times
+
+Into CYYZ on 2 December JZA837, taxiing in to Gate 531 behind ROU1962 and
+EDV5187 at the 24R crossing (ROU1962 was waiting on a crossing Tower never
+gave: T-held-crossing, #1332), was held and then routed round them (G87's
+`rerouteHeld`): "traffic ahead, new route, taxi to Gate 531 via Delta four,
+runway zero six right, Delta one, Delta two, runway two four right, Charlie
+four, Foxtrot, Foxtrot Alpha". The AI pilot read it back word for word, and
+from 15:26 Ground answered "negative" and the same route every three or four
+seconds, more than eighty times.
+
+1. **A route round traffic ran along runways.** Runway pavement is the last
+   pass of an ordinary taxi, for a field that offers nothing else. Round
+   traffic it took that pass too, and sent JZA837 along 06R, the runway
+   arrivals were landing on, and then along 24R. A route round traffic is a
+   taxiway route or none (`route`, when the diagram has obstacles); an
+   aircraft that cannot be taxied round on taxiways waits where it is. Test:
+   `TestARouteRoundTrafficIsOnTaxiwaysOrNone`.
+2. **The side of a parallel ended the route readback.** The dropped-taxiway
+   check reads the route as letters after "via", and stopped at "right":
+   "Delta four, runway zero six right, Delta one" was D406, a subsequence of
+   the route, so a taxiway was "missing". The side is now part of the
+   runway's name, as the route writes it (06R). Test:
+   `TestARunwaysSideIsPartOfTheRouteReadBack`.
+3. **One parser gap, eighty transmissions.** The letter check overrides the
+   model's "correct", and the correction is the same route, so a readback it
+   misreads is misread every time. A readback that says the route exactly as
+   Ground said it, word for word from "via", has dropped nothing and is never
+   overridden (`repeatsRoute`). Test:
+   `TestARouteReadBackWordForWordIsNeverADroppedTaxiway`.
+
+## G90 — Los Angeles: a crossing agreed with one tower, and the pilot sent to the other
+
+Into KLAX on 8 December FFT3303 landed 25L with Tower North (133.9) and was
+taxied in to the Tom Bradley terminal, holding short of 25R. Ground offered it
+to Tower to cross, and told the pilot "contact Tower one two zero point niner
+five", which is Tower South. Tower South answered "negative, you are holding
+short of runway zero seven left, not runway two four left" to three calls, as
+to a departure, and the aircraft sat at the hold line for two hours.
+
+The offer named no position, so it was carried to the Tower that had worked
+the aircraft last, Tower North, which agreed to the crossing and kept it. The
+channel the pilot was given came from a second question, which Tower works the
+aircraft where it is. Every crossing at a field with several towers had the
+two answers to disagree about; an arrival, worked by one of them minutes
+before, is where they did.
+
+The offer now names the position on the channel the pilot will be given, as
+Tower's handoffs do (`coordinateAt`), and that channel is kept with the offer
+(`TowerChannel`) and said at the transfer, when the pilot asks again and on
+the menu. Test: `TestACrossingIsOfferedToTheTowerThePilotIsSentTo`.
+
+## G91: a taxi request the other seat on the channel had heard (#1460)
+
+**What happened.** Tuxtla publishes one channel, 118.6, and one controller works
+every position on it. N508SB landed there on 16 December, was told "remain this
+frequency", and asked to taxi to gate 5 fifty seconds later. Replayed, the request
+went to Tower, which was still owed a readback of "remain this frequency" and
+therefore got the next call (`routing.sharedBy`). Tower took it for a goodbye. The
+pilot was answered by nobody, and Ground never knew they had asked.
+
+**What changed.** The seat that hears the call gives it to Ground with the pilot's
+words, and Ground judges and answers it as its own. Delivery has done this since
+AA1123 at TBPB; Tower (T58) and Approach (A94) now do it after a landing
+(`passed_call.go`).
+
+- A readback passed here with nothing of Ground's outstanding is of the other
+  seat's words. It is not told "say again", and a request behind it is answered.
+- Ground keeps which turn it was given. The runtime counts the turns that reach a
+  role as turns, and a passed call arrives as coordination. A Ground that had
+  worked the aircraft earlier in the flight therefore took the pilot to be still
+  talking each time its readback reminder came due, and would never have sent it.
+  Delivery's passed calls had the same fault.
+
+**Tests.** `passed_call_test.go`. The end of N508SB's recording, replayed through
+the whole console: "verify callsign", because the transcript has it as "5, 08, CRO
+Bravo". With that one transcript made legible, "clear of runway 32, request taxi to
+gate 5" is answered "there is no gate 5, taxi to Gate 2 (Pax) C via Bravo", and the
+readback is asked for twice.
+
+**Open.** Two seats each read the words, so the answer takes two judgements rather
+than one. Not verified in the simulator.
+
+## G92: a pilot who taxis the wrong way is never told
+
+Status: design accepted 17 December 2026; steps 1 to 4 of the plan are built
+(`route_watch.go`) and speak. The pilot's guide (step 5) is not, and it has not
+been seen in the simulator.
+
+**What is wrong.** Ground gives a route, checks the readback, and stops
+watching it. An aircraft that misses its turn hears nothing until it stops at a
+hold line or calls. `metersFromRoute` is asked in one place, `watchArrival`, and
+only to decide which hold lines count as arriving. Two things follow from that:
+
+- `watchHoldShort` watches one runway, the one in `HoldShort`. An aircraft on a
+  wrong taxiway can roll onto any other runway and Ground says nothing.
+- A pilot who says "we missed the turn" and names no place is a taxi request
+  naming nowhere, on a taxi already read back. That is answered with silence
+  (`ground_taxi_continues`).
+
+This is the wrong-turn half of G9.
+
+### What the rules say
+
+FAA JO 7110.65 3-7-2, read 17 December: the clearance "must include the
+specific route to follow", and the controller issues progressive instructions
+when "the specialist deems it necessary". No phrase is published for a wrong
+turn. The correction is therefore an ordinary taxi instruction from where the
+aircraft is, with a short reason before it, and "hold position" where it has to
+stop. The pilot deviation notice (2-1-27) asks for a telephone call and is not
+used.
+
+### What was measured
+
+A prototype ran over the recorded taxis and over wrong turns made up on the
+real apt.dat diagrams. It is evidence about geometry, not about the simulator.
+
+Five taxis by two human pilots (MMTG, NZQN), 3,032 reports while moving: never
+more than 19.3 m from the route. Aircraft the console flies reached 91 m, all
+in the first 45 s of a taxi, coming onto the route.
+
+| Rule | False alarms, human | False alarms, AI | Wrong turn found, past the junction |
+| --- | --- | --- | --- |
+| more than 75 m from the route (today's constant) | 0 | 5 reports, joining | 77 m median |
+| 25 m off, on another taxiway, for 15 m | 0 | 3 | not run |
+| **30 m off, on another taxiway, for 25 m** | **0** | **0** | **62 m median, about 8 s at 15 knots** |
+| 40 m off, on another taxiway, for 40 m | 0 | 0 | 92 m median |
+
+The last column is KLAX's. Four hundred wrong turns were made up at each of KLAX,
+CYYZ, CYUL, CYOW, MMTG and NZQN, and the chosen rule's median was 62 m at five of
+them and 77 m at CYUL. Of the 389 turns it did not find, 351 were onto pavement
+with no name. Two more results shaped the design:
+
+- At the four large fields 11 to 21% of the wrong turns came within 90 m of a
+  runway centreline before the rule above had fired. Runways need a rule of
+  their own.
+- Up to 14% of the turns found (CYOW) still led to the destination along the
+  taxiways the pilot had been given, in order. Correcting one of those would be
+  telling a pilot off for doing what they were told.
+
+Five human taxis is a small sample, and none of them took a wrong turn.
+
+### The decision on every position report
+
+Two new watches in `route_watch.go`. `watchWrongRunway`, the guard, runs directly
+after `watchHoldShort`, before anything that could end the turn first.
+`watchRoute` runs after the runway-change and arrival watches and before
+progressive taxi.
+
+**They look only when** the taxi has played in the cockpit and is not held
+unspoken; the aircraft is on the ground and on frequency; it is not offered, lent
+or handed to Tower; and it is not an emergency. `watchRoute` also waits while the
+aircraft is held behind traffic. Played is enough, read back or not: a pilot who
+misheard the route is the one most likely to be on the wrong one.
+
+**Joined first.** A route starts at the nearest charted point, which can be
+250 m from the aircraft. Until the aircraft has been within 20 m of the route
+once, it is off it only if it is also 40 m further from it than when the taxi
+was issued. Both watches keep to this: an arrival turning off between two
+parallel runways points at the second one before it has reached its route. Tower
+handing the aircraft back after a crossing starts it again.
+
+**Off the route** means all of these while moving above 3 knots, for 25 m from
+where it was first seen, or until the aircraft is standing still 10 s later,
+which is a pilot who knows something is wrong:
+
+1. more than 30 m from every leg of the path;
+2. within 20 m of a charted taxiway that is not on the path, and lined up with
+   it within 45 degrees; and
+3. that taxiway has a name.
+
+It ends only within 20 m of the route, so an aircraft wandering about the 30 m
+line is not found and lost on every report. Going the wrong way is the other
+form: on a leg of the path, pointing more than 120 degrees from the way it runs,
+for 60 m.
+
+Off the route and on no charted taxiway is not a wrong turn. It is a ramp, or
+scenery the console does not have, and Ground says nothing. The same goes for
+unnamed pavement: on a ramp the pilot picks the way (3-7-2, nonmovement areas).
+
+**The words, not the path.** The pilot was given taxiway names; `Path` is only
+how this console would drive them. Before calling it a wrong turn, Ground asks
+whether the destination can still be reached from here, ahead, along the
+remaining names in order, every one of them, meeting the same hold short. If so
+the aircraft is right. Its path is replaced without a word, and the lights and
+the reserved pavement follow it (`ground.taxi_path_adopted`). If the pavement is
+refused, Ground says "hold position, traffic on Delta" as it would to anybody,
+and not that the pilot is off the route. The runway guard runs first and is not
+excused by this.
+
+### What Ground says
+
+| Situation | Transmission |
+| --- | --- |
+| Off the route with a runway ahead | "N508SB, hold position. Hold short of runway two five." (safety alert, at once) |
+| Wrong taxiway, a route is clear | "N508SB, you are off your route on Charlie, taxi to runway three two via Charlie, Delta, hold short of runway three two." |
+| Wrong way along the right taxiway | "N508SB, you are taxiing the wrong way on Alpha, taxi to runway …" |
+| Wrong taxiway, traffic has the only route | "N508SB, you are off your route on Charlie, hold position, traffic on Delta." The taxi follows when it clears, as today |
+| No route from there | "N508SB, unable taxi to runway three two, say intentions." |
+
+The new route is planned by `taxiAround`, as a runway change is, so it takes
+the pavement before it is spoken, prefers the way the aircraft points, and
+needs its readback. Its first leg is the piece of taxiway the aircraft is on, in
+the direction it is rolling, so that taxiway is named and the aircraft is on its
+new route at once. The nearest charted point, where a route starts today, can be
+on the parallel taxiway. The aircraft is not stopped first when a route is clear.
+
+**The runway guard** does not wait for the 25 m, and does not need a charted or
+named taxiway. It speaks once the aircraft is 30 m off the route, within 180 m of
+a runway centreline and closing. Every runway
+counts, the one it was sent to included: reached by a wrong entrance, that runway
+is otherwise watched only inside 60 m of the centreline, which is past most hold
+lines. The exception is a runway the path itself taxis along.
+
+On made-up wrong turns onto a runway it gave 8 to 20 s before the pavement at the
+four large fields and missed 0 to 5 of 200 at each. Speaking at 20 m off gained
+no time and missed three fewer in 800, and is too near the 19.3 m a complying
+pilot reached. At Queenstown, where the taxiway is beside the runway, it gave 6 s
+and missed 43 of 200. It raised nothing on the recorded taxis.
+
+It speaks again if the aircraft comes within 60 m of the centreline, or if the
+first alert was not delivered, and otherwise once per runway until the aircraft
+is 180 m clear. The correction follows once the aircraft has stopped or turned
+away, with "you are off your route" and no taxiway where there is none to name, and
+`watchArrival` does not hand the aircraft to Tower until it has: stopped at a
+wrong entrance to its own runway, it would otherwise hear "hold position" and
+then "contact Tower", and Tower would not know where it was. The guard keeps its
+own record: `AlertedRunway` is cleared by `watchHoldShort` measuring a different
+runway, so sharing it would alert on every report.
+
+### Not talking over the pilot, and not nagging
+
+- A transmission captured since the aircraft left the route holds the
+  correction for up to 20 s. The pilot is probably saying so themselves. One
+  spoken before the correction was issued is answered by it.
+- The correction carries `StaleAt`, 15 s. Still waiting for the channel then, it
+  is dropped and decided again from where the aircraft is, as Approach does with
+  a vector.
+- A correction that is not delivered must not leave the aircraft with no
+  instruction. Today a failed delivery withdraws the taxi and Ground waits for
+  the pilot to call (`handleDelivery`). For a correction the previous instruction
+  goes back on the record instead, so the next report finds the aircraft off it
+  and decides again. Pavement given to somebody else meanwhile stays theirs:
+  taking it again is refused like any other request.
+- Each wrong turn is corrected once. The next needs the aircraft to have joined
+  the new route and left it, or to be moving away from it. A pilot whose new
+  route starts behind them is not told they are going the wrong way while they
+  look for somewhere to turn, and one told "unable" is not told again until they
+  are back on the route.
+
+### Human pilots and the console's own aircraft
+
+Ground does not ask which it is looking at. No controller may
+(`TestNoControllerReadsSimulated`), and the rule needs no exception: an aircraft
+the console flies follows the path it was sent, and none of those recorded
+tripped the chosen rule. One that does is a bug worth hearing about.
+
+### State
+
+`State.RouteWatch`, reset by every `ground.taxi_instruction_issued` and
+`ground.taxi_resumed`: `Joined`, `StartMeters`, `OffSince`, `OffAt`, `TurnsAtOff`,
+`WrongWay`, `TurningRound`, `Told`, `OwedSince`, and the guard's `Runway`,
+`AlertID` and `Repeated`. `State.Correction` is the last correction not yet known
+to be heard, with the instruction it replaced. Three
+events, written when something changes and never per report:
+`ground.route_watched` (the new record), `ground.route_corrected` (with the
+instruction it replaced) and `ground.taxi_path_adopted`.
+
+### Plan
+
+All of it is inside `internal/atc/ground`. Steps 1 to 3 are one pull request.
+
+1. **Watch and record.** Both detectors, the words test and the record, with
+   nothing said. Tests: a missed turn, a wrong turn, the wrong way, a wide
+   corner, a late join after a landing, a return from Tower, a ramp, unnamed
+   pavement, a second way that fits the words, stopping on the wrong taxiway,
+   and a telemetry gap. The wrong turns made up for this design become a test
+   over real diagrams, so finding them is measured as well as not crying wolf.
+   Replay every recording; report the alarms and the furthest each aircraft was
+   from its route.
+2. **The runway guard speaks.** Tests: a wrong turn toward a runway, the assigned
+   runway by a wrong entrance, a taxiway alongside one, an ordinary arrival at
+   the hold line, an alert not delivered, and an aircraft that keeps rolling.
+3. **The correction speaks.** The first leg in `taxiAround`, the reasons in all
+   four languages, `StaleAt`, and the previous instruction put back. Tests: each
+   row of the table above, the new route's readback, and a failed delivery.
+4. **The pilot's half.** "We missed the turn" and "we're on the wrong taxiway",
+   on the radio, get a new route from where the aircraft is, never silence. New
+   corpus cases through `make test-model`.
+5. **The pilot's guide**, in the plugin repository, and a flight in the
+   simulator that takes a wrong turn on purpose.
+
+`make explore` runs after steps 1 and 3: new states must not add a dead end.
+
+### What was built, measured
+
+On 17 December, through the controller itself rather than the prototype:
+
+- The recordings: 38 taxis, five of them by human pilots (MMTG, MMOX, NZQN,
+  NZAA), 1,233 reports while moving. Nothing said and nothing adopted. Two
+  aircraft the console flies were seen pointing back along their route in the
+  first 17 s of a taxi, turning round, and neither for the 60 m it takes.
+- 430 taxis driven as given over CYOW, CYWG and KSAN: nothing said about the route.
+- 231 wrong turns made up on them that spend 100 m on a named taxiway: 179 given
+  a new route, 45 stopped for a runway, 7 still on the taxiways they were given.
+  None unseen. A smaller run of both is in the gate
+  (`TestRouteWatchOverRealDiagrams`).
+
+Two faults put right on the way. Looking 60 m ahead for a runway looks past the
+centreline from inside 45 m of it, where an aircraft about to cross seemed to be
+leaving; the look now stops at the centreline. And a route that begins by turning
+back from a hold line has that line on it, so `watchArrival` took the aircraft to
+have arrived there; where a route begins no longer counts.
+
+The pilot's half is `off_route_report`, judge prompt v23. It is answered with the
+route and no reason, and a pilot who turns out to be on their route is told the
+next piece of it. "Request new taxi instructions" and "request progressive" from an
+aircraft off its route get the same answer, never `ground_taxi_continues`. On the
+whole corpus, two passes each, 17 December: the six new cases pass, and three old
+cases fail in both passes ("damaged resumed taxi readback without the hold short",
+"a keyed microphone and no words", "words without grounded meaning"). v22 fails
+those three, two more in both passes and one in the second. The first wording of v23
+made "test one two tree unable tack see route" a callsign of "test 123 tree", which
+is why the prompt now says what "tree" is.
+
+**The first false alarm**, eight minutes after it went live. At Van Nuys JTZ448, an
+aircraft the console flies, stood behind traffic on Alpha beside 34L and was given
+"traffic ahead, new route", which began behind it. Turning round took it 49 m off
+the taxiway toward the runway. It was told to hold position twice and that it was
+off its route twice, and a wider turn each time kept it there for 40 s. Turning
+round had been allowed for only after a correction. Now any route that begins
+behind the aircraft when it is given, for whatever reason, is one it is turning
+round to, and until it is on that route and pointing along it the guard speaks
+only within 60 m of a runway centreline, where the hold-short watch does. The
+other 12 aircraft taxied in those 15 minutes heard nothing.
+
+### Decisions
+
+Taken 17 December:
+
+1. A rolling aircraft is corrected without being stopped first, unless a runway
+   is ahead.
+2. Ground says nothing on ramps and unnamed pavement. At a field whose chart
+   names no taxiways, only the runway guard works.
+3. It goes live at once. The recommendation was to record silently until ten
+   human taxis had been flown with no false alarm; the recordings replayed are
+   the evidence instead, and a false alarm in flight is a finding to fix.
+4. A route that can only start behind the aircraft is given, and the pilot may
+   say unable: a simulator has no tug to call.
+
+### What the debate changed
+
+Two local models argued the design in two rounds on 17 December, and each point
+was checked against the code and the measurements.
+
+Taken: the assigned runway is guarded at a wrong entrance; the new route includes
+the taxiway the aircraft is on; the watch starts again after Tower hands back; an
+alert not heard or not obeyed is said again; the hand-off to Tower waits for the
+correction; a refused adoption is not called a wrong turn; detection is tested,
+not only silence; five events became three. Starting progressive taxi at the third
+wrong turn was cut, and stays with G9 and G33.
+
+Not taken:
+
+- *Run the guard whether or not the aircraft is off its route.* It would tell
+  every departure to hold position as it taxied up to its own hold line.
+- *Excuse any taxiway named in the route.* Staying on Alpha past the turn onto
+  Bravo is a missed turn, and Alpha is named in the route. The words test covers
+  the honest case.
+- *Excuse any runway the route crosses.* Tower has the aircraft while it
+  crosses, and neither watch runs.
+- *Let a failed delivery withdraw the taxi as it does today.* Ground would then
+  wait for a call from a pilot who does not know there is anything to call
+  about.
+- *Never adopt a path within 180 m of a runway.* Parallel taxiways run that close
+  for their whole length, and the pilot on one may be right.
+
+## G93: taxied across a runway and told only to hold short of the one after it
+
+**What happened.** Out of Washington National on 17 December NER12 was pushed back
+to 105 metres from the centreline of 15/33 and taxied to 19, across it: "taxi to
+runway one niner via Kilo, Sierra, follow the E75L, hold short of runway one niner."
+Nobody said "hold short of runway one five", and the pilot crossed it with no
+clearance. UAL2317, sent along the same nodes from a stand further out, was told to
+hold short of 15.
+
+**Why.** A hold line is not one to stop at when the aircraft is coming off that
+runway (G44). That was decided by distance alone: every place the route had passed
+was inside 120 metres of the runway. A push that ends that close to a runway looks
+the same as an arrival turning off it.
+
+**Standard.** FAA JO 7110.65 3-7-2: a taxi clearance does not authorize crossing any
+runway, and a runway the route crosses needs a specific clearance.
+
+**What changed** (`route.go`, `entersFrom`). A line the route goes on from to the
+pavement is one to stop at, however near the route began. An aircraft already
+standing at the line and sent over its runway is held there too; the line a route
+starts on was never looked at before. A route that goes away from the runway first is
+still not held where it starts, so G44 and the Ottawa route along 14/32 are as they
+were.
+
+**Tests.** `hold_short_started_near_internal_test.go`, on the Washington diagram.

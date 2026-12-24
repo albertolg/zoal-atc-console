@@ -1,0 +1,296 @@
+package fleet
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
+	"github.com/x-z7a/zoal-atc-console/internal/flight"
+	"github.com/x-z7a/zoal-atc-console/internal/gateway"
+	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
+	"github.com/x-z7a/zoal-atc-console/internal/wire"
+	"github.com/x-z7a/zoal-atc-console/test/redistest"
+)
+
+// flownLeases is a console's leases with a Redis that can stop answering.
+type flownLeases struct {
+	*redisstore.OwnershipStore
+	away bool
+}
+
+func (l *flownLeases) Claim(ctx context.Context, flightID string) (gateway.Lease, error) {
+	if l.away {
+		return gateway.Lease{}, errors.New("redis is away")
+	}
+	return l.OwnershipStore.Claim(ctx, flightID)
+}
+
+func (l *flownLeases) Renew(ctx context.Context, leases ...gateway.Lease) ([]gateway.Lease, error) {
+	if l.away {
+		return nil, errors.New("redis is away")
+	}
+	return l.OwnershipStore.Renew(ctx, leases...)
+}
+
+// flownStore is the aircraft kept under prefix, over a connection of its own
+// that a test may close.
+func flownStore(t *testing.T, prefix string) (*redisstore.AIAircraftStore, *redisstore.Client) {
+	t.Helper()
+	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: prefix})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	store, err := redisstore.NewAIAircraftStore(client, keptFor)
+	require.NoError(t, err)
+	return store, client
+}
+
+// newFlownConsole is newConsole whose fleet lease lasts a minute, so nothing
+// but the test takes it away however slowly the test runs.
+func newFlownConsole(t *testing.T, prefix, name string) (aConsole, *flownLeases) {
+	t.Helper()
+	c := newConsole(t, prefix, name)
+	_, client := flownStore(t, prefix)
+	own, err := redisstore.NewOwnershipStore(client, name, time.Minute)
+	require.NoError(t, err)
+	leases := &flownLeases{OwnershipStore: own}
+	c.holder.leases = leases
+	t.Cleanup(func() {
+		for _, id := range c.cockpit.Aboard() {
+			_ = c.cockpit.Drop(context.Background(), id, aipilot.ReasonConsoleStopping)
+		}
+	})
+	return c, leases
+}
+
+// flownBoard puts another aircraft on a console, parked at WEST.
+func (c *aConsole) flownBoard(t *testing.T, aircraft aipilot.Aircraft) {
+	t.Helper()
+	c.fleet.add(aircraft.FlightID, flownParked(worldWest), "WEST", "EAST", nil,
+		wire.TelemetrySnapshot{COM1FreqMHz: 121.9, ActiveCOM: 1})
+	require.NoError(t, c.cockpit.Board(t.Context(), aircraft, c.fleet.position(aircraft.FlightID)))
+	c.holder.boarded(aircraft)
+}
+
+// The holder run as the console runs it takes the fleet, and gives it back
+// saved when the console stops: another takes it at once rather than waiting
+// for a lease to lapse, and flies its aircraft on.
+func TestARunningHolderHandsTheFleetOverWhenItsConsoleStops(t *testing.T) {
+	t.Parallel()
+	prefix := redistest.Prefix(t)
+	a, _ := newFlownConsole(t, prefix, "console-a")
+	b, _ := newFlownConsole(t, prefix, "console-b")
+	a.board(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	stopped := make(chan error, 1)
+	go func() { stopped <- a.holder.run(ctx) }()
+	require.Eventually(t, a.holder.Holding, 10*simulateEvery, 20*time.Millisecond)
+	b.holder.tick(t.Context())
+	require.False(t, b.holder.Holding())
+
+	stop()
+	require.NoError(t, <-stopped)
+	assert.False(t, a.holder.Holding())
+	assert.Empty(t, a.cockpit.Aboard())
+	b.holder.tick(t.Context())
+	require.True(t, b.holder.Holding())
+	assert.Equal(t, []string{taxiing.FlightID}, b.cockpit.Aboard())
+	noSessionEnded(t, b.streams)
+}
+
+// A lease Redis did not answer about is neither won nor lost: a console
+// without the fleet does not take it, and the one flying it flies on until it
+// hears otherwise.
+func TestAFleetLeaseRedisDidNotAnswerAboutChangesNothing(t *testing.T) {
+	a, leases := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	leases.away = true
+	a.holder.tick(t.Context())
+	require.False(t, a.holder.Holding())
+
+	leases.away = false
+	a.holder.tick(t.Context())
+	require.True(t, a.holder.Holding())
+	a.board(t)
+	leases.away = true
+	a.holder.renewed = time.Time{}
+	a.holder.tick(t.Context())
+	assert.True(t, a.holder.Holding())
+	assert.Equal(t, []string{taxiing.FlightID}, a.cockpit.Aboard())
+	assert.True(t, a.holder.renewed.IsZero(), "due again on the next tick, not a third of a lease later")
+}
+
+// A console whose fleet lease another took lets every aircraft go without
+// ending a flight, and leaves what was saved as it was: the new holder flies
+// on from that.
+func TestAConsoleThatLostTheFleetLetsItGoUnsaved(t *testing.T) {
+	prefix := redistest.Prefix(t)
+	a, _ := newFlownConsole(t, prefix, "console-a")
+	b, taking := newFlownConsole(t, prefix, "console-b")
+	a.holder.tick(t.Context())
+	a.board(t)
+	lease, held := a.holder.held()
+	require.True(t, held)
+	_, err := taking.Supersede(t.Context(), lease)
+	require.NoError(t, err)
+
+	a.holder.renewed, a.holder.saved = time.Time{}, time.Time{}
+	a.holder.tick(t.Context())
+	assert.False(t, a.holder.Holding())
+	assert.Empty(t, a.cockpit.Aboard())
+	assert.Empty(t, a.fleet.IDs())
+	saved, err := b.holder.store.Load(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, saved, "nothing saved over the new holder")
+	_, _, stillHeld := taking.Holder(t.Context(), fleetLeaseID)
+	assert.True(t, stillHeld, "and the new holder's lease is not given away")
+	noSessionEnded(t, b.streams)
+}
+
+// A console that finds its aircraft saved by a newer holder is not the holder
+// any more, whatever its lease says, and stops flying them.
+func TestAConsoleSupersededInTheSavesHandsTheFleetOver(t *testing.T) {
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	a.holder.tick(t.Context())
+	a.board(t)
+	lease, _ := a.holder.held()
+	written, err := a.holder.store.Save(t.Context(), taxiing.FlightID, lease.Epoch+1, []byte(`{"newer":true}`), time.Now())
+	require.NoError(t, err)
+	require.True(t, written)
+
+	a.holder.saved = time.Time{}
+	a.holder.tick(t.Context())
+	assert.False(t, a.holder.Holding())
+	assert.Empty(t, a.cockpit.Aboard())
+	assert.Empty(t, a.fleet.IDs())
+	saved, err := a.holder.store.Load(t.Context())
+	require.NoError(t, err)
+	require.Len(t, saved, 1)
+	assert.Equal(t, lease.Epoch+1, saved[0].Epoch, "the newer holder's save stands")
+}
+
+// A spawner that fails is tried again at its own pace, not on every tick, and
+// its failure loses no aircraft.
+func TestAFailingSpawnerIsTriedAgainAtItsOwnPace(t *testing.T) {
+	t.Parallel()
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	store := &flownUnread{}
+	a.holder.spawner = &spawner{flights: flight.New(store, holding{}, flight.FlightsConfig{})}
+	a.holder.spawner.reset()
+	now := time.Now()
+	a.holder.now = func() time.Time { return now }
+	a.holder.tick(t.Context())
+	require.Equal(t, int64(1), store.reads.Load())
+	a.flownBoard(t, scheduled)
+
+	now = now.Add(spawnEvery - time.Second)
+	a.holder.tick(t.Context())
+	assert.Equal(t, int64(1), store.reads.Load(), "not due yet")
+	now = now.Add(time.Second)
+	a.holder.tick(t.Context())
+	assert.Equal(t, int64(2), store.reads.Load())
+	assert.True(t, a.holder.Holding())
+	assert.Equal(t, []string{scheduled.FlightID}, a.cockpit.Aboard())
+}
+
+// An aircraft whose own lease the cockpit lost is another console's: this one
+// stops flying it, its pilot and its spawner record go, and the rest of the
+// fleet flies on.
+func TestAnAircraftTheCockpitLostIsForgottenAlone(t *testing.T) {
+	t.Parallel()
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	a.holder.spawner = &spawner{}
+	a.holder.spawner.reset()
+	a.board(t)
+	a.flownBoard(t, scheduled)
+	a.holder.spawner.adopt(taxiing.FlightID, spawnedAs{Timetable: 7})
+	require.NoError(t, a.cockpit.Drop(t.Context(), taxiing.FlightID, "lease_lost"))
+
+	a.holder.letGoLost()
+	assert.Equal(t, []string{scheduled.FlightID}, a.fleet.IDs())
+	assert.Equal(t, map[string]aipilot.Aircraft{scheduled.FlightID: scheduled}, a.holder.aircraft())
+	_, thinking := a.pilots.Snapshot(taxiing.FlightID)
+	assert.False(t, thinking)
+	_, spawned := a.holder.spawner.record(taxiing.FlightID)
+	assert.False(t, spawned)
+}
+
+// One unreadable request does not hold up the ones behind it, and a flood of
+// them is worked off requestsPerTick at a time so the lease is still renewed.
+func TestOperatorRequestsAreServedInTurnAndInBounds(t *testing.T) {
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	var served []string
+	a.holder.serve = func(_ context.Context, request fleetRequest) { served = append(served, request.FlightID) }
+	require.NoError(t, a.holder.store.Request(t.Context(), []byte(`not a request`)))
+	for i := range requestsPerTick {
+		body, err := json.Marshal(fleetRequest{Kind: requestLeave, FlightID: fmt.Sprintf("ai:op:%d", i)})
+		require.NoError(t, err)
+		require.NoError(t, a.holder.store.Request(t.Context(), body))
+	}
+
+	a.holder.serveRequests(t.Context())
+	require.Len(t, served, requestsPerTick-1, "the unreadable one counts, and the last waits")
+	assert.Equal(t, "ai:op:0", served[0], "oldest first")
+	a.holder.serveRequests(t.Context())
+	require.Len(t, served, requestsPerTick)
+	assert.Equal(t, fmt.Sprintf("ai:op:%d", requestsPerTick-1), served[requestsPerTick-1])
+}
+
+// Requests that cannot be read are left in line for when they can be.
+func TestOperatorRequestsWaitOutARedisThatIsAway(t *testing.T) {
+	prefix := redistest.Prefix(t)
+	a, _ := newFlownConsole(t, prefix, "console-a")
+	served := 0
+	a.holder.serve = func(context.Context, fleetRequest) { served++ }
+	working := a.holder.store
+	require.NoError(t, working.Request(t.Context(), []byte(`{}`)))
+
+	broken, client := flownStore(t, prefix)
+	require.NoError(t, client.Close())
+	a.holder.store = broken
+	a.holder.serveRequests(t.Context())
+	require.Zero(t, served)
+	a.holder.store = working
+	a.holder.serveRequests(t.Context())
+	assert.Equal(t, 1, served)
+}
+
+// A console without the fleet has none to hand over: what it is told to let
+// go, it keeps.
+func TestAConsoleWithoutTheFleetHandsNothingOver(t *testing.T) {
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	a.flownBoard(t, scheduled)
+	a.holder.handOver(t.Context(), aipilot.ReasonConsoleStopping, true)
+	assert.Equal(t, []string{scheduled.FlightID}, a.cockpit.Aboard())
+}
+
+// A handover Redis does not hear still lets the fleet go here, including an
+// aircraft no cockpit held: the leases lapse by themselves, and two consoles
+// flying one aircraft is the thing that must not happen.
+func TestAHandoverRedisDoesNotHearStillLetsTheFleetGo(t *testing.T) {
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	a.holder.spawner = &spawner{}
+	a.holder.spawner.reset()
+	a.holder.spawned = time.Now() // this spawner reads no flights
+	a.holder.tick(t.Context())
+	require.True(t, a.holder.Holding())
+	a.flownBoard(t, scheduled)
+	a.holder.spawner.adopt(scheduled.FlightID, spawnedAs{Timetable: 101128})
+	a.fleet.add("ai:op:NOBODY:1", flownParked(motion.Destination(worldWest, 90, 1)), "WEST", "EAST", nil, wire.TelemetrySnapshot{})
+
+	unheard, cancel := context.WithCancel(t.Context())
+	cancel()
+	a.holder.handOver(unheard, "fleet_lost", false)
+	assert.False(t, a.holder.Holding())
+	assert.Empty(t, a.cockpit.Aboard())
+	assert.Empty(t, a.fleet.IDs())
+	assert.Empty(t, a.holder.aircraft())
+	assert.Empty(t, a.holder.spawner.flown, "the next console may spawn the day again")
+}

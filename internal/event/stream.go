@@ -1,0 +1,61 @@
+package event
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Stream is the transport-neutral durable delivery port used by independently
+// scalable workers. The Redis adapter provides the production implementation.
+type Stream interface {
+	EnsureGroup(context.Context, string, string) error
+	Publish(context.Context, string, Envelope) (string, error)
+	ReadNew(context.Context, string, string, string, int64, time.Duration) ([]Delivery, error)
+	ClaimStale(context.Context, string, string, string, time.Duration, int64) ([]Delivery, error)
+	Ack(context.Context, string, string, ...string) error
+}
+
+// Delivery identifies one transport entry carrying an envelope.
+type Delivery struct {
+	EntryID string
+	Event   Envelope
+}
+
+// WrittenAt is when the entry was appended to its stream, read off an entry ID
+// the store assigned as "<unix milliseconds>-<sequence>".
+//
+// An envelope's OccurredAt is copied down a turn from the thing that started
+// it, so it says when the pilot spoke rather than when this hop happened. The
+// entry ID is the only record of the second, and it is on the store's one
+// clock for every hop. False when the ID carries no plausible time, as a
+// test's hand-written "1-0" does not.
+func (d *Delivery) WrittenAt() (time.Time, bool) {
+	stamp, _, found := strings.Cut(d.EntryID, "-")
+	if !found {
+		return time.Time{}, false
+	}
+	millis, err := strconv.ParseInt(stamp, 10, 64)
+	// Before 2020 is not a time this console wrote anything.
+	if err != nil || millis < 1577836800000 {
+		return time.Time{}, false
+	}
+	return time.UnixMilli(millis).UTC(), true
+}
+
+// FlowRecord is one diagnostic observation of an envelope being published to
+// a logical stream. It is read-only telemetry, never an authoritative work
+// queue.
+type FlowRecord struct {
+	EntryID string   `json:"entry_id"`
+	Stream  string   `json:"stream"`
+	Event   Envelope `json:"event"`
+}
+
+// FlowSource exposes the shared diagnostic event journal to dashboards and
+// operational tooling without giving them consumer-group authority.
+type FlowSource interface {
+	RecentFlow(context.Context, int64) ([]FlowRecord, error)
+	ReadFlow(context.Context, string, int64, time.Duration) ([]FlowRecord, error)
+}

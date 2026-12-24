@@ -1,0 +1,54 @@
+# Oceanic's sentences in Spanish (contract.Messages). Keys and placeholders
+# are English's (en.txt). The pilot still speaks and types in English.
+
+flight_level = nivel de vuelo {digits}
+thousands = {digits} mil
+hundreds_1 = cien
+hundreds_2 = doscientos
+hundreds_3 = trescientos
+hundreds_4 = cuatrocientos
+hundreds_5 = quinientos
+hundreds_6 = seiscientos
+hundreds_7 = setecientos
+hundreds_8 = ochocientos
+hundreds_9 = novecientos
+level_feet = {level} pies
+level_altitude_feet = altitud {level} pies
+maintain = mantenga {level}
+climb_to = ascienda a {level}
+descend_to = descienda a {level}
+climb_bare = ascienda {level}
+descend_bare = descienda {level}
+climb_maintain = ascienda y mantenga {level}
+descend_maintain = descienda y mantenga {level}
+
+readability_five = legibilidad cinco.
+say_again = repita.
+say_level = indique el nivel solicitado.
+report_received = recibido, notificación de posición recibida.
+report_received_next = recibido, notificación de posición recibida, notifique {fix}.
+verify_level = verifique nivel, le observo a {level}.
+unable = imposible.
+unable_expect = imposible, lo recibirá de {position}.
+contact = contacte {position}.
+contact_on = contacte {position} {frequency}.
+negative = negativo. {instruction}
+verify_readback = verifique la colación. {instruction}
+stand_by = espere.
+say_request = indique su solicitud.
+no_information = imposible, Oceánico no tiene información sobre eso.
+
+roger_mayday = recibido mayday.
+roger_pan = recibido pan pan.
+roger_mayday_intentions = recibido mayday, indique intenciones.
+roger_pan_intentions = recibido pan pan, indique intenciones.
+roger_mayday_nature = recibido mayday, indique la naturaleza de la emergencia e intenciones.
+roger_pan_nature = recibido pan pan, indique la naturaleza de la emergencia e intenciones.
+roger_intentions = recibido, indique intenciones.
+squawking_emergency = le observo con código de emergencia, indique la naturaleza de la emergencia e intenciones.
+
+fact_reported = usted notificó {level}
+fact_next_fix = su próximo punto de notificación es {fix}
+fact_reports = tengo {count} notificaciones de posición suyas
+instead_report = imposible, envíe su notificación de posición con su nivel y la estimada a su próximo punto.
+instead_level = imposible, indique el nivel que solicita.

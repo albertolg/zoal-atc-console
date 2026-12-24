@@ -1,0 +1,162 @@
+package redis_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
+	"github.com/x-z7a/zoal-atc-console/internal/traffic"
+	"github.com/x-z7a/zoal-atc-console/test/redistest"
+)
+
+func trafficStore(t *testing.T) *redisstore.TrafficStore {
+	t.Helper()
+	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	return redisstore.NewTrafficStore(client)
+}
+
+func TestANewerParticipantReplacesAnOlderOneButNotTheReverse(t *testing.T) {
+	ctx := t.Context()
+	t0 := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	store := trafficStore(t)
+
+	p1 := traffic.Participant{
+		FlightID:   "a",
+		Callsign:   "N1",
+		ObservedAt: t0,
+		State:      traffic.State{LatDeg: 45},
+	}
+	kept, err := store.PutParticipant(ctx, p1)
+	require.NoError(t, err)
+	assert.True(t, kept)
+
+	p2 := traffic.Participant{
+		FlightID:   "a",
+		Callsign:   "N1",
+		ObservedAt: t0.Add(-time.Second),
+		State:      traffic.State{LatDeg: 46},
+	}
+	kept, err = store.PutParticipant(ctx, p2)
+	require.NoError(t, err)
+	assert.False(t, kept)
+
+	p3 := traffic.Participant{
+		FlightID:   "a",
+		Callsign:   "N1",
+		ObservedAt: t0.Add(time.Second),
+		State:      traffic.State{LatDeg: 47},
+	}
+	kept, err = store.PutParticipant(ctx, p3)
+	require.NoError(t, err)
+	assert.True(t, kept)
+
+	participants, err := store.Participants(ctx, t0.Add(2*time.Second), 15*time.Second)
+	require.NoError(t, err)
+	assert.Len(t, participants, 1)
+	assert.Equal(t, 47.0, participants[0].State.LatDeg)
+
+	p4 := traffic.Participant{
+		FlightID:   "",
+		Callsign:   "N1",
+		ObservedAt: t0.Add(time.Second),
+		State:      traffic.State{LatDeg: 48},
+	}
+	kept, err = store.PutParticipant(ctx, p4)
+	require.NoError(t, err)
+	assert.False(t, kept)
+}
+
+func TestOnlyFreshParticipantsAreListed(t *testing.T) {
+	ctx := t.Context()
+	t0 := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	store := trafficStore(t)
+
+	p1 := traffic.Participant{
+		FlightID:   "a",
+		Callsign:   "N1",
+		ObservedAt: t0,
+		State:      traffic.State{LatDeg: 45},
+	}
+	kept, err := store.PutParticipant(ctx, p1)
+	require.NoError(t, err)
+	assert.True(t, kept)
+
+	p2 := traffic.Participant{
+		FlightID:   "b",
+		Callsign:   "N2",
+		ObservedAt: t0.Add(-time.Minute),
+		State:      traffic.State{LatDeg: 46},
+	}
+	kept, err = store.PutParticipant(ctx, p2)
+	require.NoError(t, err)
+	assert.True(t, kept)
+
+	participants, err := store.Participants(ctx, t0, 15*time.Second)
+	require.NoError(t, err)
+	assert.Len(t, participants, 1)
+	assert.Equal(t, "a", participants[0].FlightID)
+
+	participants, err = store.Participants(ctx, t0, 2*time.Minute)
+	require.NoError(t, err)
+	assert.Len(t, participants, 2)
+	assert.Equal(t, "a", participants[0].FlightID)
+	assert.Equal(t, "b", participants[1].FlightID)
+}
+
+// The Redis ledger answers as the in-process one does, so the publisher's
+// tests against one say what the console does with the other.
+func TestTrafficLedgerAgreesWithTheMemoryLedger(t *testing.T) {
+	ctx := t.Context()
+	client, err := redisstore.Open(ctx, redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	ledgers := map[string]traffic.Ledger{"redis": redisstore.NewTrafficLedgerStore(client), "memory": traffic.NewMemoryLedger()}
+	t0 := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+
+	for name, l := range ledgers {
+		t.Run(name, func(t *testing.T) {
+			plan, due, err := l.Frame(ctx, "alpha", t0, 500*time.Millisecond,
+				[]traffic.Version{{ID: "ai:1", At: 100}, {ID: "participant:b"}})
+			require.NoError(t, err)
+			require.True(t, due)
+			assert.Equal(t, []string{"ai:1", "participant:b"}, plan.Send)
+			assert.Empty(t, plan.Removed)
+
+			_, due, err = l.Frame(ctx, "alpha", t0.Add(100*time.Millisecond), 500*time.Millisecond, nil)
+			require.NoError(t, err)
+			assert.False(t, due, "a second frame inside the interval")
+
+			seq, err := l.Relayed(ctx, "alpha", "participant:c")
+			require.NoError(t, err)
+			assert.Equal(t, plan.Seq+1, seq)
+
+			plan, due, err = l.Frame(ctx, "alpha", t0.Add(time.Second), 500*time.Millisecond,
+				[]traffic.Version{{ID: "ai:1", At: 100}, {ID: "participant:c"}, {ID: "ai:2", At: 7}})
+			require.NoError(t, err)
+			require.True(t, due)
+			assert.Equal(t, []string{"ai:2"}, plan.Send, "only what the cockpit does not hold")
+			assert.Equal(t, []string{"participant:b"}, plan.Removed)
+			assert.Equal(t, seq+1, plan.Seq)
+
+			plan, _, err = l.Frame(ctx, "alpha", t0.Add(2*time.Second), 500*time.Millisecond,
+				[]traffic.Version{{ID: "ai:1", At: 101}, {ID: "participant:c"}, {ID: "ai:2", At: 7}})
+			require.NoError(t, err)
+			assert.Equal(t, []string{"ai:1"}, plan.Send, "a new sample")
+
+			due, err = l.RelayDue(ctx, "bravo", t0, 450*time.Millisecond)
+			require.NoError(t, err)
+			assert.True(t, due)
+			due, err = l.RelayDue(ctx, "bravo", t0.Add(200*time.Millisecond), 450*time.Millisecond)
+			require.NoError(t, err)
+			assert.False(t, due)
+			due, err = l.RelayDue(ctx, "bravo", t0.Add(500*time.Millisecond), 450*time.Millisecond)
+			require.NoError(t, err)
+			assert.True(t, due)
+		})
+	}
+}

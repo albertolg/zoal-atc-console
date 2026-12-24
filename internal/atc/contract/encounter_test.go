@@ -1,0 +1,98 @@
+package contract_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+)
+
+// eastbound is an aircraft at 9,000 feet, and beside is one going the same way
+// some miles ahead of it.
+var eastbound = contract.AircraftState{LatitudeDeg: 45, LongitudeDeg: -75, AltitudeFtMSL: 9000, HeadingDeg: 90, GroundspeedKts: 250}
+
+func beside(id string, degreesEast, altitudeFt float64) contract.OtherAircraft {
+	return contract.OtherAircraft{TargetFt: altitudeFt, Track: contract.Track{ID: id, FlightID: id, LatitudeDeg: 45,
+		LongitudeDeg: -75 + degreesEast, AltitudeFtMSL: altitudeFt, GroundTrackDeg: 90, GroundspeedKts: 250}}
+}
+
+func TestALevelIsCheckedUntilItIsReachedAndAWhileBeyond(t *testing.T) {
+	horizon := contract.LevelHorizon{Levelled: 3 * time.Minute, Longest: 15 * time.Minute}
+
+	assert.Equal(t, 3*time.Minute, horizon.To(eastbound, 9000))
+	assert.Equal(t, 5*time.Minute, horizon.To(eastbound, 13000), "two thousand feet a minute, up")
+	assert.Equal(t, 5*time.Minute, horizon.To(eastbound, 5000), "and down")
+	assert.Equal(t, 15*time.Minute, horizon.To(eastbound, 60000))
+}
+
+func TestALevelIsCheckedAgainstTheOthersOnlyInFlight(t *testing.T) {
+	minima := contract.Separation{LateralNM: 3}
+	horizon := contract.LevelHorizon{Levelled: 3 * time.Minute, Longest: 15 * time.Minute}
+	asked := 0
+	others := func(context.Context, contract.Input) []contract.OtherAircraft {
+		asked++
+		return []contract.OtherAircraft{beside("ahead", 0.03, 12000)}
+	}
+	input := contract.Input{}
+	input.World.Ownship = eastbound
+
+	found, lost := minima.AtLevel(t.Context(), input, 12000, horizon, others)
+	require.True(t, lost)
+	assert.Equal(t, "ahead", found.Other.Track.ID)
+	_, lost = minima.AtLevel(t.Context(), input, 9000, horizon, others)
+	assert.False(t, lost)
+	assert.Equal(t, 2, asked)
+
+	input.World.Ownship.OnGround = true
+	_, lost = minima.AtLevel(t.Context(), input, 12000, horizon, others)
+	assert.False(t, lost)
+	input.World.Ownship = contract.AircraftState{AltitudeFtMSL: 9000}
+	_, lost = minima.AtLevel(t.Context(), input, 12000, horizon, others)
+	assert.False(t, lost, "nowhere known")
+	assert.Equal(t, 2, asked, "and nobody asked who is near")
+}
+
+func TestWhereAnAircraftIsGoingAndWhatEndsAnEncounter(t *testing.T) {
+	assert.InDelta(t, 9000, eastbound.HeadedFor(0, false), 0)
+	assert.InDelta(t, 5000, eastbound.HeadedFor(5000, true), 0)
+	assert.InDelta(t, 5000, contract.EncounterOverAt(5000, 0), 0)
+	assert.InDelta(t, 12000, contract.EncounterOverAt(5000, 12000), 0, "the level owed, not the resolution")
+}
+
+func TestEachEncounterIsDueOnceOfEachKind(t *testing.T) {
+	watch := contract.EncounterWatch{Danger: contract.TerminalProximity, Minima: contract.Separation{LateralNM: 3}, Within: 2 * time.Minute}
+	// Two miles ahead at the same level is a loss; a few hundred metres is danger.
+	loss, danger, apart := beside("loss", 0.047, 9000), beside("danger", 0.004, 9000), beside("apart", 0.047, 12000)
+	input := contract.Input{Flight: contract.FlightView{ID: "own"}, Station: contract.StationView{ID: "CYOW_DEP"}}
+	input.World.Ownship = eastbound
+	due := func(told contract.EncountersTold, others ...contract.OtherAircraft) (ids []string, urgencies []bool) {
+		for found, urgent := range watch.Due(input, 9000, others, told) {
+			ids, urgencies = append(ids, found.Other.Track.ID), append(urgencies, urgent)
+		}
+		return ids, urgencies
+	}
+
+	ids, urgencies := due(contract.EncountersTold{}, loss, apart, danger)
+	assert.Equal(t, []string{"loss", "danger"}, ids, "in the order they are listed")
+	assert.Equal(t, []bool{false, true}, urgencies)
+
+	ids, _ = due(contract.EncountersTold{All: []string{"loss", "danger"}}, loss, danger)
+	assert.Equal(t, []string{"danger"}, ids, "one worked calmly is still alerted when it turns urgent")
+	ids, _ = due(contract.EncountersTold{All: []string{"danger"}, Urgent: []string{"danger"}}, danger)
+	assert.Empty(t, ids)
+
+	// The aircraft ahead works nothing: the pair is worked through the one behind.
+	behindLoss, behindDanger := beside("loss", -0.047, 9000), beside("danger", -0.004, 9000)
+	behindLoss.Station, behindDanger.Station = "CYOW_DEP", "CYOW_DEP"
+	ids, _ = due(contract.EncountersTold{}, behindLoss, behindDanger)
+	assert.Equal(t, []string{"danger"}, ids, "a real alert is said to both")
+
+	for found := range watch.Due(input, 9000, []contract.OtherAircraft{loss, danger}, contract.EncountersTold{}) {
+		assert.Equal(t, "loss", found.Other.Track.ID)
+		break
+	}
+}

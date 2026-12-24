@@ -1,0 +1,33 @@
+# Delivery's other ways of saying a sentence that carries no instruction.
+#
+# Each entry is a sentence as Delivery says it, the words after the callsign,
+# followed by its alternatives on lines beginning "= ". One of them, the
+# sentence itself among them, is chosen by the transmission's ID, so the same
+# transmission is always said the same way. {1} stands for what Delivery put
+# there, a position or a frequency, and is carried across untouched. An
+# alternative may hold no digit of its own (contract.Phrasebook).
+#
+# Nothing a pilot acts on is here: clearances, levels, headings, speeds,
+# taxi routes and hold shorts are said only in the state's own wording, by
+# phraseology.go. Every alternative is plain English a controller says on a
+# real frequency.
+
+say again.
+= say again, please.
+= say again your last transmission.
+
+roger.
+= copy.
+= roger that.
+
+stand by.
+= stand by a moment.
+= stand by, I'll be right with you.
+
+say your request.
+= go ahead with your request.
+= say request.
+
+unable, Delivery has no information on that.
+= unable, I don't have that information.
+= unable, I have no information on that.

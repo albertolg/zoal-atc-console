@@ -1,0 +1,641 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controller State Machines</title>
+<style>
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e1dc;
+  --accent: #2f5fd0; --set: #1f8a4c; --clear: #c2412d; --reset: #8a5cc2; --call: #8a8a84;
+  --high: #c2412d; --medium: #b7791f; --info: #6b6b66;
+  --col-input: #2f5fd0; --col-intent: #0f7c8c; --col-timer: #b7791f; --col-coord: #8a5cc2;
+  --col-event: #1d1d1b; --col-field: #1f8a4c; --col-out: #c2412d;
+  --dim: 0.12;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9993; --line: #34332f;
+    --accent: #7aa2ff; --set: #4cc488; --clear: #ff7a63; --reset: #b993ff; --call: #8a8a84;
+    --high: #ff7a63; --medium: #e5a84a; --info: #9a9993;
+    --col-input: #7aa2ff; --col-intent: #4fc3d1; --col-timer: #e5a84a; --col-coord: #b993ff;
+    --col-event: #ecebe6; --col-field: #4cc488; --col-out: #ff7a63;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #141413; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9a9993; --line: #34332f;
+  --accent: #7aa2ff; --set: #4cc488; --clear: #ff7a63; --reset: #b993ff; --call: #8a8a84;
+  --high: #ff7a63; --medium: #e5a84a; --info: #9a9993;
+  --col-input: #7aa2ff; --col-intent: #4fc3d1; --col-timer: #e5a84a; --col-coord: #b993ff;
+  --col-event: #ecebe6; --col-field: #4cc488; --col-out: #ff7a63;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; display: flex; flex-direction: column; }
+code, .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 12px; }
+header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+header h1 { font-size: 15px; margin: 0; font-weight: 600; }
+header .meta { color: var(--muted); font-size: 12px; }
+nav.tabs { display: flex; gap: 2px; flex-wrap: wrap; }
+nav.tabs button, .seg button { border: 1px solid var(--line); background: transparent; color: var(--ink); padding: 4px 10px; border-radius: 6px; cursor: pointer; font: inherit; }
+nav.tabs button.on, .seg button.on { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+nav.tabs button .n { font-size: 11px; opacity: .7; margin-left: 4px; }
+.spacer { flex: 1; }
+main { flex: 1; display: grid; grid-template-columns: 1fr 380px; min-height: 0; }
+#stage { position: relative; overflow: auto; min-height: 0; }
+#side { border-left: 1px solid var(--line); background: var(--panel); overflow: auto; min-height: 0; }
+.toolbar { position: sticky; top: 0; z-index: 2; display: flex; gap: 10px; align-items: center; padding: 8px 16px; background: var(--bg); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.toolbar input[type=search] { border: 1px solid var(--line); background: var(--panel); color: var(--ink); padding: 4px 8px; border-radius: 6px; width: 220px; font: inherit; }
+.toolbar label { color: var(--muted); display: flex; gap: 4px; align-items: center; cursor: pointer; }
+.seg { display: flex; gap: 2px; }
+.legend { display: flex; gap: 12px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 4px; }
+svg text { fill: var(--ink); font-size: 11.5px; }
+svg .colhead { font-size: 11px; fill: var(--muted); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+.node { cursor: pointer; }
+.node rect { fill: var(--panel); stroke: var(--line); }
+.node.flag rect { stroke-width: 1.5; }
+.node.flag-high rect { stroke: var(--high); }
+.node.flag-medium rect { stroke: var(--medium); }
+.node .bar { stroke: none; }
+.node.sel rect { stroke: var(--accent); stroke-width: 2; }
+.clabel { font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; cursor: pointer; }
+.clabel:hover { text-decoration: underline; }
+.edge { fill: none; stroke-width: 1.1; opacity: .35; }
+.edge.on { opacity: .95; stroke-width: 1.8; }
+.dimmed .node:not(.near) { opacity: var(--dim); }
+.dimmed .edge:not(.on) { opacity: .04; }
+#side section { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+#side h2 { font-size: 13px; margin: 0 0 6px; }
+#side h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+#side ul { margin: 0; padding-left: 0; list-style: none; }
+#side li { padding: 2px 0; }
+.chip { display: inline-block; border: 1px solid var(--line); border-radius: 10px; padding: 0 7px; margin: 1px 2px 1px 0; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.chip:hover { border-color: var(--accent); }
+.site { border-left: 2px solid var(--line); padding: 3px 0 3px 8px; margin: 4px 0; }
+.site .loc { color: var(--muted); cursor: copy; }
+.site .guard { color: var(--muted); display: block; padding-left: 10px; text-indent: -10px; }
+.site .guard::before { content: "▸ "; }
+.w-set { color: var(--set); } .w-clear { color: var(--clear); } .w-reset { color: var(--reset); } .w-call, .w-incr, .w-append, .w-assign { color: var(--ink); }
+.sev { font-size: 10.5px; font-weight: 700; text-transform: uppercase; padding: 0 5px; border-radius: 3px; color: var(--bg); }
+.sev.high { background: var(--high); } .sev.medium { background: var(--medium); } .sev.info { background: var(--info); }
+.finding { padding: 6px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
+.finding:last-child { border-bottom: none; }
+.finding .rule { color: var(--muted); font-size: 11.5px; }
+.finding .detail { color: var(--muted); }
+.muted { color: var(--muted); }
+table.matrix { border-collapse: collapse; margin: 16px; font-size: 11.5px; }
+table.matrix th, table.matrix td { border: 1px solid var(--line); padding: 2px 4px; text-align: center; }
+table.matrix th.ev { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; font-weight: 500; height: 210px; vertical-align: bottom; cursor: pointer; }
+table.matrix th.f { text-align: left; white-space: nowrap; cursor: pointer; position: sticky; left: 0; background: var(--bg); }
+table.matrix td.S { background: color-mix(in srgb, var(--set) 25%, transparent); color: var(--set); font-weight: 700; }
+table.matrix td.C { background: color-mix(in srgb, var(--clear) 25%, transparent); color: var(--clear); font-weight: 700; }
+table.matrix td.R { color: var(--reset); }
+table.matrix td.M { color: var(--call); }
+table.matrix tr.latch th.f { color: var(--medium); }
+table.list { border-collapse: collapse; margin: 16px; width: calc(100% - 32px); }
+table.list th, table.list td { text-align: left; border-bottom: 1px solid var(--line); padding: 5px 8px; vertical-align: top; }
+table.list th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
+.help { padding: 16px; max-width: 760px; color: var(--ink); }
+.help p, .help li { color: var(--ink); }
+.help code { background: color-mix(in srgb, var(--line) 50%, transparent); padding: 0 3px; border-radius: 3px; }
+@media (max-width: 900px) {
+  main { grid-template-columns: 1fr; grid-template-rows: 1fr 45vh; }
+  #side { border-left: none; border-top: 1px solid var(--line); }
+  .toolbar input[type=search] { width: 140px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Controller state machines</h1>
+  <nav class="tabs" id="tabs"></nav>
+  <span class="spacer"></span>
+  <span class="meta" id="meta"></span>
+  <button id="theme" title="Toggle theme" style="border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:6px;padding:3px 8px;cursor:pointer">◐</button>
+</header>
+<main>
+  <div id="stage"></div>
+  <aside id="side"></aside>
+</main>
+<script src="data.js"></script>
+<script>
+(() => {
+"use strict";
+const D = window.FSM;
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const store = { get(k, d) { try { return JSON.parse(localStorage.getItem("fsm:" + k)) ?? d; } catch { return d; } },
+                set(k, v) { try { localStorage.setItem("fsm:" + k, JSON.stringify(v)); } catch {} } };
+
+if (!D) { document.body.innerHTML = "<p style='padding:20px'>data.js is missing. Run <code>make fsm</code>.</p>"; return; }
+
+const theme = store.get("theme", null);
+if (theme) document.documentElement.dataset.theme = theme;
+$("#theme").onclick = () => {
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  const cur = document.documentElement.dataset.theme || (dark ? "dark" : "light");
+  const next = cur === "dark" ? "light" : "dark";
+  document.documentElement.dataset.theme = next; store.set("theme", next);
+};
+$("#meta").textContent = [D.commit && "at " + D.commit, D.generated].filter(Boolean).join(" · ");
+
+const state = {
+  tab: store.get("tab", "ground"),
+  view: store.get("view", "graph"),
+  sel: null,
+  q: "",
+  hideDesk: store.get("hideDesk", false),
+  hideJournal: store.get("hideJournal", false),
+  handoffsOnly: store.get("handoffsOnly", false),
+  netSel: null,
+};
+
+// ------------------------------------------------------------ tabs
+function renderTabs() {
+  const tabs = [...D.roles.map(r => ({ id: r.role, label: cap(r.role), n: r.findings.filter(f => f.severity !== "info").length })),
+                { id: "network", label: "Between controllers", n: D.findings.filter(f => f.severity !== "info").length }, { id: "about", label: "How to read" }];
+  $("#tabs").innerHTML = tabs.map(t => `<button data-t="${t.id}" class="${t.id === state.tab ? "on" : ""}">${esc(t.label)}${t.n ? `<span class="n">${t.n}</span>` : ""}</button>`).join("");
+  $("#tabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.tab = b.dataset.t; state.sel = null; store.set("tab", state.tab); render(); });
+}
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const role = () => D.roles.find(r => r.role === state.tab);
+
+function render() {
+  renderTabs();
+  if (state.tab === "network") return renderNetwork();
+  if (state.tab === "about") return renderAbout();
+  renderRole();
+}
+
+// ------------------------------------------------------------ role model
+// Node ids: in:<kind>, it:<intent>, tm:<kind>, co:<kind>, ev:<kind>, f:<field>, out-tm:<kind>, out-co:<kind>
+function model(r) {
+  const nodes = new Map(), edges = [];
+  const add = (id, col, label, data, extra = {}) => { if (!nodes.has(id)) nodes.set(id, { id, col, label, data, ...extra }); return nodes.get(id); };
+  const events = r.events.filter(e => !(state.hideDesk && e.desk) && !(state.hideJournal && !e.reduced));
+  const evKinds = new Set(events.map(e => e.kind));
+  const fin = flagsFor(r);
+
+  for (const e of events) add("ev:" + e.kind, 2, short(e.kind), e, { type: "event", flag: fin["ev:" + e.kind] });
+  for (const f of r.fields) {
+    const touched = [...(f.setBy || []), ...(f.clearBy || []), ...(f.callBy || [])].some(k => evKinds.has(k));
+    if (touched || fin["f:" + f.name]) add("f:" + f.name, 3, f.name, f, { type: "field", flag: fin["f:" + f.name] });
+  }
+  // triggers
+  for (const i of r.inputs) {
+    if (i.kind === "pilot_transcript") continue; // shown through intents
+    add("in:" + i.kind, 0, i.kind, i, { type: "input" });
+  }
+  for (const it of r.intents) add("it:" + it.kind, 1, it.kind, it, { type: "intent", flag: fin["it:" + it.kind] });
+  for (const t of r.timers) add("tm:" + t.kind, 1, short(t.kind), t, { type: "timer", flag: fin["tm:" + t.kind] });
+  for (const c of r.coordination.filter(c => c.handles?.length)) add("co:" + c.kind, 1, c.kind, c, { type: "coord" });
+  add("in:pilot_transcript", 0, "pilot_transcript", r.inputs.find(i => i.kind === "pilot_transcript") || {}, { type: "input" });
+
+  const E = (a, b, kind) => { if (nodes.has(a) && nodes.has(b)) edges.push({ a, b, kind }); };
+  // input -> intent / timer / coord
+  for (const it of r.intents) E("in:pilot_transcript", "it:" + it.kind, "trigger");
+  for (const t of r.timers) E("in:timer_fired", "tm:" + t.kind, "trigger");
+  for (const c of r.coordination.filter(c => c.handles?.length)) E("in:coordination", "co:" + c.kind, "trigger");
+  // trigger -> event
+  for (const it of r.intents) for (const e of it.emits || []) E("it:" + it.kind, "ev:" + e, "emit");
+  for (const t of r.timers) for (const e of t.emits || []) E("tm:" + t.kind, "ev:" + e, "emit");
+  for (const c of r.coordination) for (const e of c.emits || []) E("co:" + c.kind, "ev:" + e, "emit");
+  for (const i of r.inputs) if (["world_changed", "delivery_result", "aircraft_reading"].includes(i.kind)) for (const e of i.emits || []) E("in:" + i.kind, "ev:" + e, "emit");
+  // event -> field
+  for (const f of r.fields) {
+    for (const k of f.setBy || []) E("ev:" + k, "f:" + f.name, "set");
+    for (const k of f.clearBy || []) E("ev:" + k, "f:" + f.name, "clear");
+    for (const k of f.callBy || []) E("ev:" + k, "f:" + f.name, "call");
+  }
+  return { nodes, edges };
+}
+const short = k => k.includes(".") ? k.slice(k.indexOf(".") + 1) : k;
+
+function flagsFor(r) {
+  const out = {};
+  const rank = { high: 3, medium: 2, info: 1 };
+  for (const f of r.findings) {
+    const id = subjectId(r, f);
+    if (!id) continue;
+    if (!out[id] || rank[f.severity] > rank[out[id]]) out[id] = f.severity;
+  }
+  return out;
+}
+function subjectId(r, f) {
+  if (f.rule.startsWith("event")) return "ev:" + f.subject;
+  if (f.rule.startsWith("field")) return "f:" + f.subject;
+  if (f.rule.startsWith("intent")) return "it:" + f.subject;
+  if (f.rule.startsWith("timer")) return "tm:" + f.subject;
+  if (f.rule.startsWith("input")) return "in:" + f.subject;
+  return null;
+}
+
+// ------------------------------------------------------------ layout
+function layout(m) {
+  const cols = [[], [], [], []];
+  for (const n of m.nodes.values()) cols[n.col].push(n);
+  const groupOrder = { input: 0, intent: 1, timer: 2, coord: 3 };
+  cols[0].sort((a, b) => a.label === "pilot_transcript" ? -1 : b.label === "pilot_transcript" ? 1 : a.label.localeCompare(b.label));
+  cols[1].sort((a, b) => groupOrder[a.type] - groupOrder[b.type] || a.label.localeCompare(b.label));
+  cols[2].sort((a, b) => a.label.localeCompare(b.label));
+  cols[3].sort((a, b) => a.label.localeCompare(b.label));
+  const pos = new Map();
+  const idx = () => cols.forEach(c => c.forEach((n, i) => pos.set(n.id, i)));
+  idx();
+  const ins = new Map(), outs = new Map();
+  for (const e of m.edges) { (outs.get(e.a) || outs.set(e.a, []).get(e.a)).push(e.b); (ins.get(e.b) || ins.set(e.b, []).get(e.b)).push(e.a); }
+  const bary = (n, nb) => { const l = nb.get(n.id); if (!l || !l.length) return pos.get(n.id); return l.reduce((s, x) => s + pos.get(x), 0) / l.length; };
+  // Order events by their triggers, fields by their events; a few sweeps.
+  for (let k = 0; k < 4; k++) {
+    for (const c of [2, 3]) { const b = new Map(cols[c].map(n => [n.id, bary(n, ins)])); cols[c].sort((x, y) => b.get(x.id) - b.get(y.id)); idx(); }
+    { const b = new Map(cols[2].map(n => [n.id, (bary(n, ins) + bary(n, outs)) / 2])); cols[2].sort((x, y) => b.get(x.id) - b.get(y.id)); idx(); }
+  }
+  return cols;
+}
+
+// ------------------------------------------------------------ graph view
+function renderRole() {
+  const r = role();
+  const stage = $("#stage");
+  stage.innerHTML = `
+  <div class="toolbar">
+    <div class="seg" id="views">
+      ${["graph", "matrix", "silences", "findings"].map(v => `<button data-v="${v}" class="${v === state.view ? "on" : ""}">${cap(v)}</button>`).join("")}
+    </div>
+    <input type="search" id="q" placeholder="Filter nodes…" value="${esc(state.q)}">
+    <label><input type="checkbox" id="hideDesk" ${state.hideDesk ? "checked" : ""}> hide desk events</label>
+    <label><input type="checkbox" id="hideJournal" ${state.hideJournal ? "checked" : ""}> hide journal-only events</label>
+    ${state.view === "graph" ? `<span class="legend"><span><i style="border-color:var(--accent)"></i>trigger/emit</span><span><i style="border-color:var(--set)"></i>sets</span><span><i style="border-color:var(--clear)"></i>clears</span><span><i style="border-color:var(--call);border-top-style:dashed"></i>method</span></span>` : ""}
+  </div>
+  <div id="canvas"></div>`;
+  stage.querySelectorAll("#views button").forEach(b => b.onclick = () => { state.view = b.dataset.v; store.set("view", state.view); renderRole(); });
+  $("#q").oninput = e => { state.q = e.target.value; drawView(r); };
+  $("#hideDesk").onchange = e => { state.hideDesk = e.target.checked; store.set("hideDesk", state.hideDesk); drawView(r); };
+  $("#hideJournal").onchange = e => { state.hideJournal = e.target.checked; store.set("hideJournal", state.hideJournal); drawView(r); };
+  drawView(r);
+  renderSide(r);
+}
+
+function drawView(r) {
+  if (state.view === "matrix") return drawMatrix(r);
+  if (state.view === "silences") return drawSilences(r);
+  if (state.view === "findings") return drawFindings(r);
+  drawGraph(r);
+}
+
+function drawGraph(r) {
+  const m = model(r);
+  const cols = layout(m);
+  const W = [180, 210, 250, 200], GAP = 120, RH = 22, TOP = 34, LEFT = 16;
+  const xs = []; let x = LEFT; for (let i = 0; i < 4; i++) { xs.push(x); x += W[i] + GAP; }
+  const P = new Map();
+  cols.forEach((c, ci) => c.forEach((n, i) => P.set(n.id, { x: xs[ci], y: TOP + i * RH, w: W[ci] })));
+  const H = TOP + Math.max(...cols.map(c => c.length)) * RH + 20;
+  const totalW = x - GAP + 16;
+  const colour = { trigger: "var(--accent)", emit: "var(--accent)", set: "var(--set)", clear: "var(--clear)", call: "var(--call)" };
+  const tcol = { input: "var(--col-input)", intent: "var(--col-intent)", timer: "var(--col-timer)", coord: "var(--col-coord)", event: "var(--col-event)", field: "var(--col-field)" };
+  const heads = ["Inputs", "Intent · timer · coordination", "Events (transitions)", "State fields"];
+  let svg = `<svg width="${totalW}" height="${H}" xmlns="http://www.w3.org/2000/svg" id="g">`;
+  heads.forEach((h, i) => svg += `<text class="colhead" x="${xs[i]}" y="18">${h}</text>`);
+  m.edges.forEach((e, i) => {
+    const a = P.get(e.a), b = P.get(e.b);
+    const x1 = a.x + a.w, y1 = a.y + 9, x2 = b.x, y2 = b.y + 9, cx = (x1 + x2) / 2;
+    svg += `<path class="edge" data-a="${esc(e.a)}" data-b="${esc(e.b)}" d="M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}" stroke="${colour[e.kind]}" ${e.kind === "call" ? 'stroke-dasharray="3 3"' : ""}/>`;
+  });
+  for (const n of m.nodes.values()) {
+    const p = P.get(n.id);
+    const label = n.label.length > p.w / 6.6 ? n.label.slice(0, Math.floor(p.w / 6.6) - 1) + "…" : n.label;
+    const flag = n.flag ? ` flag flag-${n.flag}` : "";
+    const badge = n.type === "intent" && !n.data.speaks ? " ∅" : n.type === "event" && n.data.desk ? " ⌂" : n.type === "event" && !n.data.reduced ? " ✎" : "";
+    svg += `<g class="node${flag}" data-id="${esc(n.id)}" transform="translate(${p.x},${p.y})"><title>${esc(n.label)}</title>
+      <rect width="${p.w}" height="18" rx="4"/><rect class="bar" width="3" height="18" rx="1" fill="${tcol[n.type]}"/>
+      <text x="9" y="13">${esc(label)}${badge}</text></g>`;
+  }
+  svg += "</svg>";
+  $("#canvas").innerHTML = svg;
+  const g = $("#g");
+  g.querySelectorAll(".node").forEach(el => el.onclick = ev => { ev.stopPropagation(); select(el.dataset.id); });
+  g.onclick = () => select(null);
+  applyFilter(m);
+  highlight(m);
+}
+
+function applyFilter(m) {
+  const q = state.q.trim().toLowerCase();
+  if (!q) return;
+  const g = $("#g");
+  g.classList.add("dimmed");
+  const hits = new Set([...m.nodes.values()].filter(n => n.label.toLowerCase().includes(q) || n.id.toLowerCase().includes(q)).map(n => n.id));
+  g.querySelectorAll(".node").forEach(el => el.classList.toggle("near", hits.has(el.dataset.id)));
+}
+
+// The neighbourhood of a selection: every path through it, left to right.
+function highlight(m) {
+  const g = $("#g");
+  if (!g || !state.sel || !m.nodes.has(state.sel)) return;
+  const fwd = new Map(), back = new Map();
+  for (const e of m.edges) { (fwd.get(e.a) || fwd.set(e.a, []).get(e.a)).push(e); (back.get(e.b) || back.set(e.b, []).get(e.b)).push(e); }
+  const near = new Set([state.sel]), on = new Set();
+  const walk = (start, map, key) => { const st = [start]; const seen = new Set([start]); while (st.length) { const id = st.pop(); for (const e of map.get(id) || []) { on.add(e); const nx = e[key]; near.add(nx); if (!seen.has(nx)) { seen.add(nx); st.push(nx); } } } };
+  walk(state.sel, fwd, "b"); walk(state.sel, back, "a");
+  g.classList.add("dimmed");
+  g.querySelectorAll(".node").forEach(el => { el.classList.toggle("near", near.has(el.dataset.id)); el.classList.toggle("sel", el.dataset.id === state.sel); });
+  const onKeys = new Set([...on].map(e => e.a + "→" + e.b));
+  g.querySelectorAll(".edge").forEach(el => el.classList.toggle("on", onKeys.has(el.dataset.a + "→" + el.dataset.b)));
+}
+
+function select(id) {
+  state.sel = id;
+  const r = role();
+  if (state.view === "graph") { drawGraph(r); }
+  renderSide(r);
+  if (id && state.view !== "graph") $("#side").scrollTop = 0;
+}
+
+// ------------------------------------------------------------ matrix
+function drawMatrix(r) {
+  const events = r.events.filter(e => !(state.hideDesk && e.desk) && !(state.hideJournal && !e.reduced) && e.reduced);
+  const q = state.q.trim().toLowerCase();
+  const fields = r.fields.filter(f => !q || f.name.toLowerCase().includes(q));
+  const latch = new Set(r.findings.filter(f => f.rule === "field-latch").map(f => f.subject));
+  let h = `<div class="help muted">Rows are State fields, columns are the events whose reduction touches them. <b class="w-set">S</b> sets or changes, <b class="w-clear">C</b> clears to zero, <span class="w-reset">R</span> resets the whole record, <span>m</span> calls a method on it (a desk). A row with S and no C is a latch: look for the guard that reads it and ask how a flight gets out.</div>`;
+  h += `<table class="matrix"><thead><tr><th></th>${events.map(e => `<th class="ev" data-id="ev:${esc(e.kind)}" title="${esc(e.kind)}">${esc(short(e.kind))}</th>`).join("")}</tr></thead><tbody>`;
+  for (const f of fields) {
+    const S = new Set(f.setBy || []), C = new Set(f.clearBy || []), R = new Set(f.resetBy || []), M = new Set(f.callBy || []);
+    h += `<tr class="${latch.has(f.name) ? "latch" : ""}"><th class="f" data-id="f:${esc(f.name)}">${esc(f.name)}</th>`;
+    for (const e of events) {
+      const k = e.kind;
+      const c = C.has(k) ? "C" : S.has(k) ? "S" : M.has(k) ? "M" : R.has(k) ? "R" : "";
+      h += `<td class="${c}">${c === "M" ? "m" : c}</td>`;
+    }
+    h += "</tr>";
+  }
+  h += "</tbody></table>";
+  $("#canvas").innerHTML = h;
+  $("#canvas").querySelectorAll("[data-id]").forEach(el => el.onclick = () => select(el.dataset.id));
+}
+
+// ------------------------------------------------------------ silences
+function drawSilences(r) {
+  const q = state.q.trim().toLowerCase();
+  const rows = r.silences.filter(s => !q || s.reason.toLowerCase().includes(q) || s.site.func.toLowerCase().includes(q));
+  let h = `<div class="help muted">Every <code>Silent(reason)</code> outcome: the role answers the input with nothing said. Each is a place a pilot can be left waiting, so each deserves a reason the pilot would accept. ${rows.length} sites.</div>`;
+  h += `<table class="list"><thead><tr><th>Reason</th><th>Where</th><th>Under</th></tr></thead><tbody>`;
+  for (const s of rows) h += `<tr><td class="mono">${esc(s.reason)}</td><td class="mono muted">${esc(s.site.func)}<br>${esc(r.package + "/" + s.site.file)}:${s.site.line}</td><td class="mono muted">${(s.site.guards || []).map(esc).join("<br>")}</td></tr>`;
+  h += "</tbody></table>";
+  $("#canvas").innerHTML = h;
+}
+
+// ------------------------------------------------------------ findings
+const SEV = { high: 0, medium: 1, info: 2 };
+function drawFindings(r) {
+  const fs = [...r.findings].sort((a, b) => SEV[a.severity] - SEV[b.severity] || a.rule.localeCompare(b.rule));
+  let h = `<div class="help muted">Leads, not verdicts: the extractor reads syntax and over-approximates the call graph. Click one to open it.</div><table class="list"><thead><tr><th></th><th>Rule</th><th>Subject</th><th>Why</th></tr></thead><tbody>`;
+  for (const f of fs) h += `<tr class="finding" data-id="${esc(subjectId(r, f) || "")}"><td><span class="sev ${f.severity}">${f.severity}</span></td><td class="mono">${esc(f.rule)}</td><td class="mono">${esc(f.subject)}</td><td class="muted">${esc(f.detail)}</td></tr>`;
+  h += "</tbody></table>";
+  $("#canvas").innerHTML = h;
+  $("#canvas").querySelectorAll("tr[data-id]").forEach(el => el.onclick = () => { if (el.dataset.id) { state.view = "graph"; store.set("view", "graph"); state.sel = el.dataset.id; renderRole(); } });
+}
+
+// ------------------------------------------------------------ side panel
+function renderSide(r) {
+  const side = $("#side");
+  if (!state.sel) return side.innerHTML = summary(r);
+  const [t, ...rest] = state.sel.split(":"); const key = rest.join(":");
+  const back = `<a href="#" id="back" class="muted">← ${esc(cap(r.role))} summary</a>`;
+  let h = "";
+  if (t === "ev") h = eventPanel(r, r.events.find(e => e.kind === key));
+  else if (t === "f") h = fieldPanel(r, r.fields.find(f => f.name === key));
+  else if (t === "it") h = intentPanel(r, r.intents.find(i => i.kind === key));
+  else if (t === "tm") h = timerPanel(r, r.timers.find(x => x.kind === key));
+  else if (t === "co") h = coordPanel(r, r.coordination.find(x => x.kind === key));
+  else if (t === "in") h = inputPanel(r, r.inputs.find(x => x.kind === key));
+  side.innerHTML = `<section>${back}</section>` + (h || `<section>Not in this role.</section>`) + findingsFor(r, state.sel);
+  wireSide(side);
+  $("#back").onclick = e => { e.preventDefault(); select(null); };
+}
+function wireSide(side) {
+  side.querySelectorAll(".chip[data-id]").forEach(el => el.onclick = () => select(el.dataset.id));
+  side.querySelectorAll(".loc").forEach(el => el.onclick = () => { navigator.clipboard?.writeText(el.textContent.trim()); el.style.color = "var(--accent)"; setTimeout(() => el.style.color = "", 600); });
+  side.querySelectorAll(".finding[data-id]").forEach(el => el.onclick = () => el.dataset.id && select(el.dataset.id));
+}
+const chips = (pre, list, lab = short) => (list || []).length ? (list || []).map(k => `<span class="chip" data-id="${pre}${esc(k)}">${esc(lab(k))}</span>`).join("") : `<span class="muted">none</span>`;
+const plain = list => (list || []).length ? list.map(k => `<span class="chip">${esc(k)}</span>`).join("") : `<span class="muted">none</span>`;
+const site = (r, s) => `<div class="site"><span class="mono">${esc(s.func)}</span> <span class="loc mono" title="click to copy">${esc(r.package + "/" + s.file)}:${s.line}</span>${(s.guards || []).map(g => `<span class="guard mono">${esc(g)}</span>`).join("")}</div>`;
+
+function summary(r) {
+  const c = r.findings.reduce((m, f) => (m[f.severity] = (m[f.severity] || 0) + 1, m), {});
+  const fs = [...r.findings].sort((a, b) => SEV[a.severity] - SEV[b.severity]);
+  setTimeout(() => wireSide($("#side")));
+  return `<section><h2>${esc(cap(r.role))}</h2><div class="mono muted">${esc(r.package)}</div>
+    <h3>Shape</h3><div>${r.intents.length} intents · ${r.events.length} events · ${r.fields.length} state fields · ${r.timers.length} timers · ${r.coordination.length} coordination kinds · ${r.silences.length} silent outcomes</div>
+    <h3>Subscribes to</h3>${plain(r.subscribes)}
+    <h3>Inputs</h3>${chips("in:", r.inputs.map(i => i.kind), x => x)}
+    <h3>Intents</h3>${chips("it:", r.intents.map(i => i.kind), x => x)}
+    <h3>Timers</h3>${chips("tm:", r.timers.map(i => i.kind))}
+  </section>
+  <section><h2>Findings <span class="muted">${["high", "medium", "info"].filter(s => c[s]).map(s => `${c[s]} ${s}`).join(" · ")}</span></h2>
+  ${fs.map(f => `<div class="finding" data-id="${esc(subjectId(r, f) || "")}"><span class="sev ${f.severity}">${f.severity}</span> <span class="mono">${esc(f.subject)}</span><div class="rule mono">${esc(f.rule)}</div></div>`).join("")}</section>`;
+}
+function findingsFor(r, id) {
+  const fs = r.findings.filter(f => subjectId(r, f) === id);
+  if (!fs.length) return "";
+  return `<section><h2>Findings</h2>${fs.map(f => `<div class="finding"><span class="sev ${f.severity}">${f.severity}</span> <span class="mono rule">${esc(f.rule)}</span><div class="detail">${esc(f.detail)}</div></div>`).join("")}</section>`;
+}
+function eventPanel(r, e) {
+  if (!e) return "";
+  const writes = (e.reduce || []).map(w => `<li class="mono"><span class="w-${w.op}">${esc(w.op)}</span> ${w.field === "*" ? "<b>whole state</b>" : `<span class="chip" data-id="f:${esc(w.field.split(".")[0])}">${esc(w.field)}</span>`}${w.value ? ` = <span class="muted">${esc(w.value)}</span>` : ""} ${w.line ? `<span class="loc muted">${esc(r.package + "/" + w.file)}:${w.line}</span>` : ""}</li>`).join("");
+  return `<section><h2 class="mono">${esc(e.kind)}</h2><div class="mono muted">${esc(e.const)}${e.desk ? " · emitted and reduced by a shared desk" : ""}</div>
+    <h3>Reached from</h3>${chips("it:", e.intents, x => x)} ${chips("in:", (e.inputs || []).filter(x => x !== "pilot_transcript"), x => x)}
+    <h3>Reduction (apply)</h3>${e.reduced ? (writes ? `<ul>${writes}</ul>` : `<span class="muted">a case that writes no field</span>`) : `<span class="muted">no case in apply: journal only</span>`}
+    <h3>Emitted at (${(e.emits || []).length})</h3>${(e.emits || []).map(s => site(r, s)).join("") || `<span class="muted">nowhere</span>`}
+    ${(e.matches || []).length ? `<h3>Matched by policy</h3>${e.matches.map(s => site(r, s)).join("")}` : ""}</section>`;
+}
+function fieldPanel(r, f) {
+  if (!f) return "";
+  return `<section><h2 class="mono">${esc(f.name)}</h2><div class="mono muted">${esc(f.type)}</div>${f.doc ? `<p class="muted">${esc(f.doc)}</p>` : ""}
+    <h3 class="w-set">Set by</h3>${chips("ev:", f.setBy)}
+    <h3 class="w-clear">Cleared by</h3>${chips("ev:", f.clearBy)}
+    ${(f.callBy || []).length ? `<h3>Method call by</h3>${chips("ev:", f.callBy)}` : ""}
+    <h3 class="w-reset">Whole-state reset by</h3>${chips("ev:", f.resetBy)}
+    <h3>Read in policy</h3>${plain(f.readIn)}</section>`;
+}
+function intentPanel(r, it) {
+  if (!it) return "";
+  return `<section><h2 class="mono">${esc(it.kind)}</h2><div class="mono muted">${esc(it.const)}</div>
+    ${it.site ? `<h3>Dispatched</h3>${site(r, it.site)}` : `<h3>Dispatched</h3><span class="muted">no case in the pilot dispatch switch</span>`}
+    <h3>Calls</h3>${plain(it.calls)}
+    <h3>Speaks</h3>${it.speaks ? "yes, on some path" : `<b style="color:var(--medium)">never</b>`}
+    <h3>Can emit</h3>${chips("ev:", it.emits)}
+    <h3>Arms timers</h3>${chips("tm:", it.timers)}
+    <h3>Can be silent with</h3>${plain(it.silent)}</section>`;
+}
+function timerPanel(r, t) {
+  if (!t) return "";
+  return `<section><h2 class="mono">${esc(t.kind)}</h2><div class="mono muted">${esc(t.const)}${t.desk ? " · a shared desk's timer" : ""}</div>
+    <h3>Armed at (${(t.sets || []).length})</h3>${(t.sets || []).map(s => site(r, s)).join("") || `<span class="muted">nowhere</span>`}
+    <h3>Handled at</h3>${(t.handles || []).map(s => site(r, s)).join("") || `<span class="muted">${t.desk ? "inside the desk" : "nowhere"}</span>`}
+    <h3>When it fires, can emit</h3>${chips("ev:", t.emits)}</section>`;
+}
+function coordPanel(r, c) {
+  if (!c) return "";
+  const link = D.network.find(l => l.kind === c.kind) || { from: [], to: [] };
+  return `<section><h2 class="mono">${esc(c.kind)}</h2><div class="mono muted">${esc(c.const)}</div>
+    <h3>Sent by</h3>${plain(link.from)} <h3>Handled by</h3>${plain(link.to)}
+    <h3>Here: sent at</h3>${(c.sends || []).map(s => site(r, s)).join("") || `<span class="muted">nowhere</span>`}
+    <h3>Here: handled at</h3>${(c.handles || []).map(s => site(r, s)).join("") || `<span class="muted">nowhere</span>`}
+    <h3>Handling can emit</h3>${chips("ev:", c.emits)}</section>`;
+}
+function inputPanel(r, i) {
+  if (!i) return "";
+  return `<section><h2 class="mono">${esc(i.kind)}</h2>
+    <h3>Handlers</h3>${plain(i.handlers)}
+    <h3>Can emit (${(i.emits || []).length})</h3>${chips("ev:", i.emits)}
+    <h3>Arms timers</h3>${chips("tm:", i.timers)}
+    <h3>Sends coordination</h3>${plain(i.coord)}
+    <h3>Can be silent with</h3>${plain(i.silent)}</section>`;
+}
+
+// ------------------------------------------------------------ network
+function renderNetwork() {
+  const T = D.custody || [];
+  const only = state.handoffsOnly;
+  const isHandoff = k => k.endsWith(".handoff");
+  const isProto = k => k === "handoff.offer" || k === "handoff.answer" || k.endsWith(".handoff_accepted") || k.endsWith(".handoff_refused");
+  const kindClass = k => isHandoff(k) ? "h" : isProto(k) ? "p" : "o";
+  const shown = T.filter(t => !only || isHandoff(t.kind));
+  // Lifecycle layout: departing along the top, arriving back underneath.
+  const P = { delivery: [80, 150], ground: [340, 150], tower: [620, 150], departure: [900, 150], center: [1160, 330], oceanic: [1380, 150], approach: [900, 520], "?": [1380, 520] };
+  const W = 1460, H = 600;
+  const pairs = new Map();
+  for (const t of shown) { const k = t.from + ">" + t.to; (pairs.get(k) || pairs.set(k, []).get(k)).push(t); }
+  const colour = { h: "var(--accent)", p: "var(--muted)", o: "var(--col-coord)" };
+  let svg = `<svg width="${W}" height="${H}" id="net" xmlns="http://www.w3.org/2000/svg"><defs>${Object.entries(colour).map(([k, c]) => `<marker id="ah-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}"/></marker>`).join("")}</defs>`;
+  let labels = "";
+  let pi = 0;
+  for (const [k, ts] of pairs) {
+    const [f, t] = k.split(">");
+    const cls = ts.some(x => isHandoff(x.kind)) ? "h" : ts.every(x => isProto(x.kind)) ? "p" : "o";
+    const dashed = ts.every(x => x.dynamic) ? 'stroke-dasharray="5 4"' : "";
+    const sw = cls === "h" ? 2.2 : 1.3;
+    const [x1, y1] = P[f], [x2, y2] = P[t];
+    let d, lx, ly;
+    if (f === t) {
+      d = `M${x1 - 14},${y1 - 34} C${x1 - 70},${y1 - 110} ${x1 + 70},${y1 - 110} ${x1 + 14},${y1 - 34}`; lx = x1; ly = y1 - 100;
+    } else {
+      const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len;
+      const bend = 46; const nx = uy * bend, ny = -ux * bend; // right-hand side of travel
+      const sx = x1 + ux * 38, sy = y1 + uy * 38, ex = x2 - ux * 40, ey = y2 - uy * 40;
+      const mx = (sx + ex) / 2 + nx, my = (sy + ey) / 2 + ny;
+      d = `M${sx},${sy} Q${mx},${my} ${ex},${ey}`; lx = (sx + ex) / 2 + nx * 0.6; ly = (sy + ey) / 2 + ny * 0.6;
+    }
+    svg += `<path class="cedge" data-pair="${esc(k)}" d="${d}" fill="none" stroke="${colour[cls]}" stroke-width="${sw}" ${dashed} marker-end="url(#ah-${cls})"/>`;
+    labels += ts.map((x, i) => `<text class="clabel mono" data-tr="${esc(trId(x))}" x="${lx}" y="${ly - (ts.length - 1) * 7 + i * 14 + 4}" text-anchor="middle" style="fill:${colour[kindClass(x.kind)]}">${esc(x.kind)}${x.dynamic ? " *" : ""}</text>`).join("");
+    pi++;
+  }
+  svg += labels;
+  const flagged = new Set((D.findings || []).filter(f => f.rule.startsWith("custody") || f.rule.startsWith("coordination")).map(f => f.subject.split(" ")[0]));
+  for (const [r, [x, y]] of Object.entries(P)) {
+    if (r === "?" && !shown.some(t => t.to === "?")) continue;
+    const sel = state.netSel === "role:" + r;
+    svg += `<g class="cnode" data-r="${r}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="34" fill="var(--panel)" stroke="${sel ? "var(--accent)" : "var(--ink)"}" stroke-width="${sel ? 2.5 : 1.2}"/><text x="${x}" y="${y + 4}" text-anchor="middle" style="font-weight:600">${r === "?" ? "nobody" : cap(r)}</text></g>`;
+  }
+  svg += `</svg>`;
+
+  const trig = t => { const s = new Set(); t.sends.forEach(x => (x.triggers || []).forEach(y => s.add(y))); const all = [...s]; const specific = all.filter(x => !x.startsWith("input:")); return (specific.length ? specific : all); };
+  $("#stage").innerHTML = `<div class="toolbar">
+      <div class="seg"><button data-o="all" class="${only ? "" : "on"}">All coordination</button><button data-o="h" class="${only ? "on" : ""}">Custody only</button></div>
+      <span class="muted">State: who holds the flight. Transition: coordination addressed to the next controller. Click a controller or a label.</span>
+      <span class="legend"><span><i style="border-color:var(--accent);border-top-width:3px"></i>*.handoff (custody)</span><span><i style="border-color:var(--muted)"></i>offer / answer</span><span><i style="border-color:var(--col-coord)"></i>other coordination</span><span><i style="border-color:var(--ink);border-top-style:dashed"></i>* target found at runtime</span></span></div>
+    <div style="padding:8px 16px;overflow:auto">${svg}</div>
+    <table class="list"><thead><tr><th>From</th><th>To</th><th>Kind</th><th>Triggered by (in the sender)</th><th>Receiver reacts with</th></tr></thead><tbody>
+    ${shown.map(t => `<tr class="finding" data-tr="${esc(trId(t))}"><td>${esc(cap(t.from))}</td><td>${t.to === "?" ? "<b style='color:var(--medium)'>nobody</b>" : esc(cap(t.to))}${t.dynamic ? " <span class='muted'>*</span>" : ""}</td><td class="mono">${esc(t.kind)}</td><td class="mono muted">${esc(trig(t).slice(0, 6).join(", "))}${trig(t).length > 6 ? " …" : ""}</td><td class="mono muted">${(t.receives || []).length ? esc((t.emits || []).map(short).join(", ") || "a matching case") : "<b style='color:var(--medium)'>no matching case</b>"}</td></tr>`).join("")}
+    </tbody></table>`;
+  $("#stage").querySelectorAll("[data-o]").forEach(b => b.onclick = () => { state.handoffsOnly = b.dataset.o === "h"; store.set("handoffsOnly", state.handoffsOnly); renderNetwork(); });
+  $("#stage").querySelectorAll("[data-r]").forEach(el => el.onclick = () => { state.netSel = "role:" + el.dataset.r; renderNetwork(); });
+  $("#stage").querySelectorAll("[data-tr]").forEach(el => el.onclick = () => { state.netSel = "tr:" + el.dataset.tr; renderNetwork(); });
+  $("#stage").querySelectorAll(".clabel").forEach(el => el.style.cursor = "pointer");
+  netSide(T);
+}
+const trId = t => t.from + ">" + t.to + ">" + t.kind;
+
+function netSide(T) {
+  const side = $("#side");
+  const sel = state.netSel || "";
+  const trig = s => (s.triggers || []).filter(x => !x.startsWith("input:")).concat((s.triggers || []).filter(x => x.startsWith("input:")));
+  const sendSite = (role, s) => `<div class="site"><span class="mono">${esc(s.func)}</span> <span class="loc mono" title="click to copy">internal/atc/${esc(role)}/${esc(s.file)}:${s.line}</span>${s.dynamic ? ` <span class="muted">(station found at runtime)</span>` : ""}${(s.guards || []).map(g => `<span class="guard mono">${esc(g)}</span>`).join("")}${(s.triggers || []).length ? `<div class="muted" style="margin-top:2px">reached from ${trig(s).map(x => `<span class="chip" data-go="${esc(role)}|${esc(goId(x))}">${esc(x)}</span>`).join("")}</div>` : ""}</div>`;
+  let h = "";
+  if (sel.startsWith("tr:")) {
+    const t = T.find(x => "tr:" + trId(x) === sel);
+    if (t) {
+      h = `<section><a href="#" id="nback" class="muted">← all</a><h2 class="mono" style="margin-top:8px">${esc(t.kind)}</h2>
+        <div>${esc(cap(t.from))} → ${t.to === "?" ? "nobody" : esc(cap(t.to))}${t.dynamic ? ` <span class="muted">· target found at runtime; drawn to every role that matches it</span>` : ""}</div>
+        <h3>Sent (${t.sends.length})</h3>${t.sends.map(s => sendSite(t.from, s)).join("")}
+        <h3>Received</h3>${(t.receives || []).length ? t.receives.map(s => `<div class="site"><span class="mono">${esc(s.func)}</span> <span class="loc mono">internal/atc/${esc(t.to)}/${esc(s.file)}:${s.line}</span>${(s.guards || []).map(g => `<span class="guard mono">${esc(g)}</span>`).join("")}</div>`).join("") : `<b style="color:var(--medium)">No case matches it by kind or by sender.</b> <span class="muted">It reaches the receiver's default coordination branch, which may only record it.</span>`}
+        <h3>Receiver can emit</h3>${(t.emits || []).length && t.to !== "?" ? t.emits.map(e => `<span class="chip" data-go="${esc(t.to)}|ev:${esc(e)}">${esc(short(e))}</span>`).join("") : `<span class="muted">none found</span>`}</section>`;
+    }
+  } else if (sel.startsWith("role:")) {
+    const r = sel.slice(5);
+    const out = T.filter(t => t.from === r), inn = T.filter(t => t.to === r);
+    const li = (t, other) => `<div class="finding" data-tr="${esc(trId(t))}"><span class="mono">${esc(t.kind)}</span> <span class="muted">${other}</span></div>`;
+    h = `<section><a href="#" id="nback" class="muted">← all</a><h2 style="margin-top:8px">${r === "?" ? "Nobody" : esc(cap(r))}</h2>
+      ${r !== "?" ? `<a href="#" data-go="${esc(r)}|" class="chip">open ${esc(cap(r))}'s own state machine</a>` : ""}
+      <h3>Takes the flight from</h3>${inn.map(t => li(t, "from " + cap(t.from))).join("") || `<span class="muted">nobody: it starts with a pilot's call</span>`}
+      <h3>Passes it to</h3>${out.map(t => li(t, "to " + (t.to === "?" ? "nobody" : cap(t.to)))).join("") || `<span class="muted">nobody</span>`}</section>`;
+  }
+  const fs = (D.findings || []);
+  h += `<section><h2>Findings between controllers</h2>${fs.map(f => `<div class="finding"><span class="sev ${f.severity}">${f.severity}</span> <span class="mono">${esc(f.subject)}</span><div class="rule mono">${esc(f.rule)}</div><div class="detail">${esc(f.detail)}</div></div>`).join("") || "<span class='muted'>none</span>"}</section>`;
+  side.innerHTML = h;
+  side.querySelectorAll("[data-tr]").forEach(el => el.onclick = () => { state.netSel = "tr:" + el.dataset.tr; renderNetwork(); });
+  side.querySelectorAll("[data-go]").forEach(el => el.onclick = e => { e.preventDefault(); const [r, id] = el.dataset.go.split("|"); state.tab = r; store.set("tab", r); state.view = "graph"; store.set("view", "graph"); state.sel = id || null; render(); });
+  side.querySelectorAll(".loc").forEach(el => el.onclick = () => navigator.clipboard?.writeText(el.textContent.trim()));
+  const b = $("#nback"); if (b) b.onclick = e => { e.preventDefault(); state.netSel = null; renderNetwork(); };
+}
+// A trigger as a node id in the role's own graph.
+function goId(x) {
+  const [k, v] = [x.slice(0, x.indexOf(":")), x.slice(x.indexOf(":") + 1)];
+  return { intent: "it:", input: "in:", timer: "tm:", coordination: "co:" }[k] + v;
+}
+
+// ------------------------------------------------------------ about
+function renderAbout() {
+  $("#stage").innerHTML = `<div class="help">
+  <h2>What this is</h2>
+  <p>Each controller is a state machine with no declared states. Its state is the private <code>State</code> struct. Its transitions are role-owned <em>events</em>, which <code>Reduce</code> folds onto that struct in <code>State.apply</code>. Policy decides which events an input produces. This page is read from the Go source by <code>scripts/fsmmap</code>, so it shows what the code does today. Regenerate it with <code>make fsm</code>.</p>
+  <h2>The graph, left to right</h2>
+  <ol>
+    <li><b>Inputs</b>: the six <code>contract.InputKind</code>s that activate a role: a pilot transcript, a world change, a timer firing, coordination from another role, a delivery result and an aircraft reading.</li>
+    <li><b>Triggers</b>: a pilot transcript is split by the <em>intent</em> the role's judge chose; a timer by its kind; coordination by its kind.</li>
+    <li><b>Events</b>: every emission the trigger's handler can reach through the package's call graph. This is an over-approximation, so "can reach" means "some path may".</li>
+    <li><b>State fields</b>: what each event's reduction writes. Green sets, red clears, dashed calls a method (a shared desk, or a value type reducing itself).</li>
+  </ol>
+  <p>Click any node to keep only the paths through it. The side panel then shows the source sites, with the <code>if</code>/<code>case</code> conditions around each emission. Those conditions are the transition guards.</p>
+  <h2>Markers</h2>
+  <ul><li><b>∅</b> on an intent: no path from it ever transmits.</li><li><b>⌂</b> on an event: emitted and reduced by a shared desk (<code>answer.Desk</code>, <code>contract.HandoffDesk</code>).</li><li><b>✎</b> on an event: journal only, with no case in <code>apply</code>.</li><li>Red or amber outline: there is a finding on that node.</li></ul>
+  <h2>Finding dead ends</h2>
+  <ul>
+    <li><b>Matrix</b>: a field row with <b class="w-set">S</b> and no <b class="w-clear">C</b> is a latch. Every guard reading it needs a way out other than "new flight".</li>
+    <li><b>Silences</b>: every input answered with nothing said, with its guard. A pilot is stranded where the reason is not one they would accept.</li>
+    <li><b>Findings</b>: an event nothing emits, a timer nothing arms or nothing handles, an intent with no case or no transmission, a field nothing writes, and coordination no role matches.</li>
+  </ul>
+  <h2>Between controllers</h2>
+  <p>The flight has a second state machine above the seven. Its state is <em>which controller holds the aircraft</em>, and its transitions are the coordination one controller addresses to another: <code>ground.handoff</code> to Tower, <code>departure.handoff</code> to the centre, the <code>handoff.offer</code>/answer protocol before it, Tower's release request, and Center's landline. Each transition shows the guards and triggers at the sender and the case that receives it. A send to a station looked up at runtime (<code>next.Role</code>) is drawn to every role with a case for its kind, and is marked <code>*</code>.</p>
+  <p>Custody also moves without any coordination: a pilot calls a new frequency, and routing's <code>Directory.Calling</code> decides who answers. That half is not in the source as transitions and is not drawn. A handoff that "no case matches" may still be right, because activation delivers it as custody and the receiver does not have to act on it.</p>
+  <h2>Limits</h2>
+  <p>The extractor reads syntax only, with no type checker. Methods are joined by name, so the call graph is wider than reality. Events built from variables rather than constants are missed, and so is policy inside shared packages (<code>answer</code>, <code>readback</code>, <code>contract</code>). Treat a finding as a lead for a hardening pass and confirm it in the source.</p>
+  </div>`;
+  $("#side").innerHTML = `<section><h2>Totals</h2>${D.roles.map(r => `<div><b>${cap(r.role)}</b> <span class="muted">${r.intents.length} intents · ${r.events.length} events · ${r.fields.length} fields · ${r.findings.filter(f => f.severity !== "info").length} findings</span></div>`).join("")}</section>`;
+}
+
+const fromHash = () => { const h = decodeURIComponent(location.hash.slice(1)); if (h && (h === "network" || h === "about" || D.roles.some(r => r.role === h))) { state.tab = h; state.sel = null; } };
+fromHash();
+addEventListener("hashchange", () => { fromHash(); render(); });
+render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1138 @@
+/* The plugin's panel, on a screen: the inks of the cockpit's Graphite (dark)
+   and Daylight (light) themes, from zoal-atc's src/ui/panel_view.cpp, set in
+   the same Inter, so a pilot moving from the panel to this board has not
+   changed instruments. A coloured band per position, and inks for traffic —
+   the pilots we work, the aircraft the console flies, and everyone else. */
+
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Daylight. */
+:root {
+  --board: #ece6dd;
+  --card: #fbf8f3;
+  --raised: #e8e2d8;
+  --card-edge: #d5cdc2;
+  --ink: #27231e;
+  --ink-soft: #6b6358;
+  --rule: #e4ddd3;
+  --accent: #a35d08;
+  --accent-soft: #f2dab4;
+  --on-accent: #ffffff;
+  --on-band: #ffffff;
+  --pax: #3b7738;
+  --pax-soft: #d6e9cf;
+  --other: #c0561d;
+  --other-soft: #fae2d3;
+  --ai: #8a4a9e;
+  --ai-soft: #eee0f0;
+  --alert: #b93a2a;
+  --delivery: #6d53a6;
+  --ground: #6b7a1e;
+  --tower: #2d6a9b;
+  --departure: #ad552a;
+  --approach: #1d7a72;
+  --center: #9b3b62;
+  --oceanic: #3f5580;
+  --scope: #f2eee7;
+  --scope-ring: #c6bdb0;
+  --radius-sm: 4px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+
+/* Graphite, the plugin's default. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --board: #121213;
+    --card: #222224;
+    --raised: #2d2d30;
+    --card-edge: #43423f;
+    --ink: #efebe5;
+    --ink-soft: #a6a099;
+    --rule: #353432;
+    --accent: #efb45c;
+    --accent-soft: #3d3121;
+    --on-accent: #2e1f06;
+    --on-band: #121213;
+    --pax: #a9d39f;
+    --pax-soft: #2c3529;
+    --other: #ff9b6a;
+    --other-soft: #3a2419;
+    --ai: #d6a4e0;
+    --ai-soft: #33263a;
+    --alert: #ff8a7a;
+    --delivery: #c4b3e6;
+    --ground: #c8cf8c;
+    --tower: #9fc4e8;
+    --departure: #e8a989;
+    --approach: #8fd1c6;
+    --center: #e39bb4;
+    --oceanic: #a7b4d6;
+    --scope: #19191b;
+    --scope-ring: #3a3936;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --board: #121213;
+  --card: #222224;
+  --raised: #2d2d30;
+  --card-edge: #43423f;
+  --ink: #efebe5;
+  --ink-soft: #a6a099;
+  --rule: #353432;
+  --accent: #efb45c;
+  --accent-soft: #3d3121;
+  --on-accent: #2e1f06;
+  --on-band: #121213;
+  --pax: #a9d39f;
+  --pax-soft: #2c3529;
+  --other: #ff9b6a;
+  --other-soft: #3a2419;
+  --ai: #d6a4e0;
+  --ai-soft: #33263a;
+  --alert: #ff8a7a;
+  --delivery: #c4b3e6;
+  --ground: #c8cf8c;
+  --tower: #9fc4e8;
+  --departure: #e8a989;
+  --approach: #8fd1c6;
+  --center: #e39bb4;
+  --oceanic: #a7b4d6;
+  --scope: #19191b;
+  --scope-ring: #3a3936;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background-color: var(--board);
+  color: var(--ink);
+  font: 13px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+
+.board {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.board__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.board__title {
+  margin: 0;
+  font: 700 20px/1.2 var(--sans);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.board__title span {
+  color: var(--ink-soft);
+  font-weight: 400;
+}
+
+.board__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.board__download {
+  border: 1px solid var(--accent);
+  padding: 2px 8px;
+  color: var(--on-accent);
+  background: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.board__docs {
+  border: 1px solid var(--card-edge);
+  padding: 2px 8px;
+  color: var(--ink);
+  background: var(--card);
+  text-decoration: none;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.board__docs:hover,
+.board__docs:focus-visible {
+  border-color: var(--ink);
+}
+
+.board__download:hover,
+.board__download:focus-visible {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+.board__status {
+  border: 1px solid var(--card-edge);
+  padding: 2px 8px;
+  background: var(--card);
+}
+
+.board__status--down {
+  color: var(--alert);
+  border-color: var(--alert);
+}
+
+.legend::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  vertical-align: -1px;
+}
+
+.legend--pax::before {
+  background: var(--pax);
+}
+
+.legend--other::before {
+  background: var(--other);
+  transform: rotate(45deg) scale(0.85);
+}
+
+.legend--ai::before {
+  border: 1.5px solid var(--ai);
+}
+
+.board__body {
+  display: grid;
+  grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  gap: 18px;
+  padding: 16px 20px 24px;
+  flex: 1;
+}
+
+/* The bay: one strip per position on line. */
+
+.bay {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bay__label,
+.panel__label {
+  font: 600 12px/1 var(--sans);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  margin-bottom: 4px;
+}
+
+.bay__empty,
+.panel__empty {
+  color: var(--ink-soft);
+  font-style: italic;
+  margin: 6px 0;
+}
+
+.strip {
+  --band: var(--ink-soft);
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-areas:
+    "id freq"
+    "role time"
+    "pilots pilots";
+  gap: 2px 10px;
+  width: 100%;
+  padding: 8px 10px 8px 22px;
+  border: 1px solid var(--card-edge);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 1px 0 var(--card-edge);
+  transition: transform 80ms ease-out;
+}
+
+.strip:hover {
+  transform: translateX(3px);
+}
+
+.strip--on {
+  outline: 2px solid var(--band);
+  outline-offset: -2px;
+  transform: translateX(6px);
+}
+
+.strip__band {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 12px;
+  background: var(--band);
+}
+
+.strip--delivery { --band: var(--delivery); }
+.strip--ground { --band: var(--ground); }
+.strip--tower { --band: var(--tower); }
+.strip--departure { --band: var(--departure); }
+.strip--approach { --band: var(--approach); }
+.strip--center { --band: var(--center); }
+.strip--oceanic { --band: var(--oceanic); }
+
+.strip__id {
+  grid-area: id;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.strip__freq {
+  grid-area: freq;
+  text-align: right;
+}
+
+.strip__role {
+  grid-area: role;
+  font: 12px var(--sans);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.strip__time {
+  grid-area: time;
+  text-align: right;
+  color: var(--ink-soft);
+}
+
+.strip__pilots {
+  grid-area: pilots;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
+.pilot {
+  padding: 0 5px;
+  border: 1px dashed var(--ink-soft);
+  color: var(--ink-soft);
+}
+
+.pilot--live {
+  border-style: solid;
+  border-color: var(--pax);
+  background: var(--pax-soft);
+  color: var(--pax);
+  font-weight: 700;
+}
+
+/* The sheet: one position, worked. */
+
+.sheet {
+  min-width: 0;
+  padding: 14px 16px 18px;
+  border: 1px solid var(--card-edge);
+  background: var(--card);
+  box-shadow: none;
+}
+
+.sheet--blank {
+  background: transparent;
+  box-shadow: none;
+  border-style: dashed;
+}
+
+.sheet__title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  align-items: baseline;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 14px;
+}
+
+.sheet__title h2 {
+  margin: 0;
+  font: 700 20px/1.1 var(--sans);
+  letter-spacing: 0.07em;
+}
+
+.sheet__title dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+}
+
+.sheet__title dl div {
+  display: flex;
+  gap: 6px;
+}
+
+.sheet__title dt {
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  font: 11px var(--sans);
+  letter-spacing: 0.07em;
+  align-self: center;
+}
+
+.sheet__title dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.sheet__grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 380px) 1fr;
+  grid-template-areas:
+    "scope traffic"
+    "profile traffic"
+    "talk talk";
+  grid-template-rows: auto 1fr auto;
+  gap: 18px;
+}
+
+.panel--scope { grid-area: scope; }
+.panel--profile { grid-area: profile; }
+.panel--traffic { grid-area: traffic; min-width: 0; overflow-x: auto; }
+.panel--talk { grid-area: talk; }
+
+/* Scope. */
+
+.scope {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--rule);
+}
+
+.scope--empty {
+  padding: 40px 10px;
+  text-align: center;
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.scope__paper { fill: var(--scope); }
+.scope__ring { fill: none; stroke: var(--scope-ring); stroke-dasharray: 3 4; }
+.scope__axis { stroke: var(--scope-ring); stroke-width: 0.5; }
+.scope__ringlabel,
+.scope__north { fill: var(--ink-soft); font: 9px var(--sans); }
+
+.target__mark { stroke-width: 1.4; }
+.target__lead { stroke-width: 1.2; }
+.target__tag { font: 10px var(--sans); }
+.target__tag--small { font-size: 9px; }
+
+.target--pax .target__mark { fill: var(--pax); stroke: var(--pax); }
+.target--pax .target__lead { stroke: var(--pax); }
+.target--pax .target__tag { fill: var(--pax); font-weight: 700; }
+
+.target--other .target__mark { fill: none; stroke: var(--other); }
+.target--other .target__lead { stroke: var(--other); }
+.target--other .target__tag { fill: var(--other); }
+
+.target--ai .target__mark { fill: none; stroke: var(--ai); stroke-width: 1.5; }
+.target--ai .target__lead { stroke: var(--ai); }
+.target--ai .target__tag { fill: var(--ai); }
+
+.target--own .target__mark { fill: var(--ink); stroke: var(--ink); }
+.target--own .target__lead { stroke: var(--ink); fill: none; }
+.target--own .target__tag { fill: var(--ink); font-weight: 700; }
+
+.target--abeam { opacity: 0.35; }
+
+.profile__level { text-anchor: end; }
+.profile__area {
+  fill: var(--ink-soft);
+  fill-opacity: 0.12;
+  stroke: var(--ink-soft);
+  stroke-opacity: 0.55;
+  stroke-width: 0.75;
+}
+
+/* Traffic table. */
+
+.traffic {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.traffic th {
+  font: 11px var(--sans);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.traffic td {
+  padding: 4px 8px;
+  border-bottom: 1px dotted var(--rule);
+  white-space: nowrap;
+}
+
+.traffic .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.row--pax .callsign { color: var(--pax); font-weight: 700; }
+.row--other .callsign { color: var(--other); }
+.row--ai .callsign { color: var(--ai); }
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  vertical-align: 0;
+}
+
+.row--pax .dot { background: var(--pax); }
+.row--other .dot { border: 1.5px solid var(--other); transform: rotate(45deg) scale(0.85); }
+.row--ai .dot { border: 1.5px solid var(--ai); }
+
+.flag {
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid currentColor;
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+/* Transcript: a typed log, controller lines set against the margin. */
+
+.talk {
+  max-height: 340px;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+  padding-top: 6px;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 64px 76px 1fr;
+  gap: 10px;
+  padding: 3px 0;
+  border-bottom: 1px dotted var(--rule);
+}
+
+.line__time { color: var(--ink-soft); }
+.line__who { font-weight: 700; }
+.line--atc .line__who { color: var(--ink); }
+.line--pilot .line__who { color: var(--pax); }
+.line--pilot .line__text { font-style: italic; }
+
+@media (max-width: 860px) {
+  .board__body {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px 16px 20px;
+  }
+
+  .strip--on,
+  .strip:hover {
+    transform: none;
+  }
+
+  .sheet__grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "scope"
+      "profile"
+      "traffic"
+      "talk";
+  }
+
+  .line {
+    grid-template-columns: 58px 1fr;
+  }
+
+  .line__text {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Radar: the map fills the board, controllers on line sit over its left edge,
+   and the position being read slides in over its right. */
+
+:root {
+  --ours: #c2185b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --ours: #ff6fa8; }
+}
+:root[data-theme="dark"] { --ours: #ff6fa8; }
+
+.board {
+  height: 100vh;
+  min-height: 0;
+}
+
+.board__body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: block;
+  padding: 0;
+}
+
+.legend--ours::before { background: var(--ours); }
+
+.radar {
+  position: absolute;
+  inset: 0;
+  background: var(--scope);
+  z-index: 0;
+}
+
+.bay {
+  position: absolute;
+  top: 12px;
+  left: 56px;
+  z-index: 500;
+  width: 280px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  padding: 10px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  border: 1px solid var(--card-edge);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+
+.bay__label span { color: var(--ink-soft); }
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 600;
+  width: min(460px, 100%);
+  overflow-y: auto;
+  padding: 14px 16px 24px;
+  background: var(--card);
+  border-left: 6px solid var(--band, var(--card-edge));
+  box-shadow: -8px 0 24px rgb(0 0 0 / 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.drawer--delivery { --band: var(--delivery); }
+.drawer--ground { --band: var(--ground); }
+.drawer--tower { --band: var(--tower); }
+.drawer--departure { --band: var(--departure); }
+.drawer--approach { --band: var(--approach); }
+.drawer--center { --band: var(--center); }
+.drawer--oceanic { --band: var(--oceanic); }
+
+.drawer__title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 10px;
+}
+
+.drawer__title h2 {
+  margin: 0;
+  font: 700 19px/1.15 var(--sans);
+  letter-spacing: 0.07em;
+}
+
+.drawer__title p {
+  margin: 4px 0 0;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.drawer__title strong { color: var(--ink); }
+
+.drawer__close {
+  border: 1px solid var(--card-edge);
+  background: transparent;
+  color: var(--ink);
+  font: 700 18px/1 var(--sans);
+  width: 30px;
+  height: 30px;
+  cursor: pointer;
+}
+
+.drawer .talk { max-height: 46vh; }
+
+/* Controller labels on the map. */
+.atc-label { background: none; border: 0; }
+.atc-label__box {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 4px;
+  background: var(--card);
+  border: 1px solid var(--card-edge);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
+  white-space: nowrap;
+  font: 700 11px/1 var(--sans);
+  color: var(--ink);
+}
+.atc-label__icao { padding: 0 3px; letter-spacing: 0.04em; }
+.chip {
+  border: 0;
+  padding: 3px 5px;
+  font: 700 10px/1 var(--sans);
+  color: var(--on-band);
+  background: var(--band);
+  cursor: pointer;
+}
+.chip--on { outline: 2px solid var(--ink); outline-offset: 1px; }
+.chip--delivery { --band: var(--delivery); }
+.chip--ground { --band: var(--ground); }
+.chip--tower { --band: var(--tower); }
+.chip--departure { --band: var(--departure); }
+.chip--approach { --band: var(--approach); }
+.chip--center { --band: var(--center); }
+.chip--oceanic { --band: var(--oceanic); }
+
+.range { fill-opacity: 0.06; stroke-opacity: 0.7; stroke-dasharray: 6 6; stroke-width: 1.5; }
+.range--delivery { stroke: var(--delivery); fill: var(--delivery); }
+.range--ground { stroke: var(--ground); fill: var(--ground); }
+.range--tower { stroke: var(--tower); fill: var(--tower); }
+.range--departure { stroke: var(--departure); fill: var(--departure); }
+.range--approach { stroke: var(--approach); fill: var(--approach); }
+.range--center { stroke: var(--center); fill: var(--center); }
+.range--oceanic { stroke: var(--oceanic); fill: var(--oceanic); }
+
+/* Aircraft. */
+.plane { background: none; border: 0; }
+.plane svg { display: block; overflow: visible; }
+.plane path { stroke: rgb(0 0 0 / 0.55); stroke-width: 0.8; }
+.plane--other path { fill: var(--other); }
+.plane--pax path { fill: var(--pax); }
+.plane--ai path { fill: var(--ai); }
+.plane--ours path { fill: var(--ours); }
+.plane__tag {
+  position: absolute;
+  left: 22px;
+  top: -4px;
+  white-space: nowrap;
+  font: 10px/1.15 var(--sans);
+  color: var(--ink);
+  text-shadow: 0 0 3px var(--scope), 0 0 3px var(--scope);
+  pointer-events: none;
+}
+.plane--other .plane__tag { color: var(--other); }
+.plane--ai .plane__tag { color: var(--ai); }
+.plane__route { opacity: 0.8; }
+.plane--ours .plane__tag { color: var(--ours); font-weight: 700; }
+
+.leaflet-container { font: 12px var(--sans); background: var(--scope); }
+
+@media (max-width: 760px) {
+  .bay {
+    left: 8px;
+    right: 8px;
+    top: auto;
+    bottom: 8px;
+    width: auto;
+    max-height: 34%;
+  }
+  .drawer {
+    top: 30%;
+    width: 100%;
+    border-left: 0;
+    border-top: 6px solid var(--band, var(--card-edge));
+  }
+}
+
+/* The basemap: water, land and borders, nothing else. */
+:root {
+  --water: #dde0de;
+  --land: #f4f0e9;
+  --border: #c6bdb0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --water: #0c0c0d;
+    --land: #1d1d1f;
+    --border: #4a4845;
+  }
+}
+:root[data-theme="dark"] {
+  --water: #0c0c0d;
+  --land: #1d1d1f;
+  --border: #4a4845;
+}
+.radar, .leaflet-container { background: var(--water); }
+.land { fill: var(--land); fill-opacity: 1; stroke: var(--border); stroke-width: 0.8; }
+
+/* A controller's airspace. */
+.area { stroke-width: 1.2; fill-opacity: 0.05; stroke-opacity: 0.55; }
+.area--on { stroke-width: 2; fill-opacity: 0.14; stroke-opacity: 0.95; }
+.area--expecting { stroke-dasharray: 5 5; fill-opacity: 0.02; }
+.area--delivery { stroke: var(--delivery); fill: var(--delivery); }
+.area--ground { stroke: var(--ground); fill: var(--ground); }
+.area--tower { stroke: var(--tower); fill: var(--tower); }
+.area--departure { stroke: var(--departure); fill: var(--departure); }
+.area--approach { stroke: var(--approach); fill: var(--approach); }
+.area--center { stroke: var(--center); fill: var(--center); }
+.area--oceanic { stroke: var(--oceanic); fill: var(--oceanic); }
+
+/* A controller a pilot has been sent to and has not called yet. */
+.chip--expecting {
+  background: transparent;
+  color: var(--band);
+  outline: 1px dashed var(--band);
+  outline-offset: -1px;
+}
+.strip--expecting { opacity: 0.6; border-style: dashed; }
+
+/* The chart, under the airspace and the traffic. */
+.airport { background: none; border: 0; }
+.airport svg { display: block; overflow: visible; }
+.airport circle { fill: none; stroke: var(--ink-soft); stroke-width: 1.4; }
+.airport--major circle { stroke: var(--ink); stroke-width: 2; }
+.airport span {
+  position: absolute;
+  left: 14px;
+  top: -2px;
+  white-space: nowrap;
+  font: 9px/1.2 var(--sans);
+  color: var(--ink-soft);
+  text-shadow: 0 0 2px var(--land), 0 0 2px var(--land);
+}
+.airport--major span { color: var(--ink); font-weight: 700; }
+.airport em { display: block; font-style: normal; font-weight: 400; opacity: 0.8; }
+
+.airport--worked circle { stroke: var(--pax); stroke-width: 2.2; }
+.airport--worked span { color: var(--ink); font-weight: 700; }
+
+/* Major roads, drawn on a canvas in this ink. */
+:root { --road: #c6bdb0; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) { --road: #5e5a55; }
+}
+:root[data-theme="dark"] { --road: #5e5a55; }
+
+/* Plane and controller details. */
+.plane { cursor: pointer; }
+.plane--picked svg { filter: drop-shadow(0 0 4px var(--ink)); }
+.plane--picked .plane__tag { color: var(--ink); font-weight: 700; }
+.drawer--plane { --band: var(--other); }
+.drawer--plane.drawer--pax { --band: var(--pax); }
+.drawer--plane.drawer--ai { --band: var(--ai); }
+.facts { margin: 0; display: grid; gap: 6px; }
+.facts div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+.facts dt { color: var(--ink-soft); text-transform: uppercase; font-size: 11px; letter-spacing: 0.06em; }
+.facts dd { margin: 0; }
+.status { display: inline-block; margin-top: 6px !important; padding: 1px 6px; border: 1px solid var(--rule); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.status--on-line { color: var(--pax); border-color: var(--pax); }
+.status--listening, .status--expecting { color: var(--ink-soft); border-style: dashed; }
+.chip--listening {
+  background: transparent;
+  color: var(--band);
+  outline: 1px solid var(--band);
+  outline-offset: -1px;
+}
+
+/* A selected flight's route. Filed is the plan, faint and dashed; flown is
+   the aircraft's own line; the vector, the SID, the arrival and the approach
+   each in an ink of their own, so one that leaves the line the plan drew is
+   seen at a glance. */
+:root {
+  --route-filed: #6d6a8c;
+  --route-flown: #27231e;
+  --route-vector: #d1201f;
+  --route-sid: #2e8b3a;
+  --route-arrival: #b03fae;
+  --route-approach: #0d8fbf;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --route-filed: #a4a1c9;
+    --route-flown: #efebe5;
+    --route-vector: #ff5a4e;
+    --route-sid: #6fd47c;
+    --route-arrival: #e383e0;
+    --route-approach: #4fc6f0;
+  }
+}
+:root[data-theme="dark"] {
+  --route-filed: #a4a1c9;
+  --route-flown: #efebe5;
+  --route-vector: #ff5a4e;
+  --route-sid: #6fd47c;
+  --route-arrival: #e383e0;
+  --route-approach: #4fc6f0;
+}
+.route { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.route--filed { stroke: var(--route-filed); stroke-width: 2; stroke-dasharray: 6 5; stroke-opacity: 0.85; }
+.route--flown { stroke: var(--route-flown); stroke-width: 2; stroke-opacity: 0.9; }
+.route--vector { stroke: var(--route-vector); stroke-width: 3; stroke-dasharray: 10 6; }
+.route--vector.route--direct { stroke-dasharray: none; }
+.route--sid { stroke: var(--route-sid); stroke-width: 3; stroke-opacity: 0.9; }
+.route--arrival { stroke: var(--route-arrival); stroke-width: 3; stroke-opacity: 0.9; }
+.route--approach { stroke: var(--route-approach); stroke-width: 3; stroke-dasharray: 4 4; }
+.route--approach.route--cleared { stroke-dasharray: none; }
+.route-fix { font: 600 10px/1 var(--sans); white-space: nowrap; }
+.route-fix svg { overflow: visible; }
+.route-fix span { position: absolute; left: 9px; top: -2px; }
+.route-fix--filed { color: var(--route-filed); fill: var(--route-filed); }
+.route-fix--vector { color: var(--route-vector); fill: var(--route-vector); }
+.route-fix--sid { color: var(--route-sid); fill: var(--route-sid); }
+.route-fix--arrival { color: var(--route-arrival); fill: var(--route-arrival); }
+.route-fix--approach { color: var(--route-approach); fill: var(--route-approach); }
+.said { stroke: var(--card); stroke-width: 1.5; fill: var(--ink-soft); fill-opacity: 1; }
+.said--descend { fill: var(--route-arrival); }
+.said--climb { fill: var(--route-sid); }
+.said--turn { fill: var(--route-vector); }
+.said--clearance { fill: var(--route-approach); }
+.said-tip { max-width: 320px; white-space: normal; font: 12px/1.35 var(--sans); }
+.ink { display: inline-block; width: 14px; height: 3px; margin-right: 6px; vertical-align: middle; border-radius: 2px; }
+.ink--filed { background: var(--route-filed); }
+.ink--flown { background: var(--route-flown); }
+.ink--vector { background: var(--route-vector); }
+.ink--sid { background: var(--route-sid); }
+.ink--arrival { background: var(--route-arrival); }
+.ink--approach { background: var(--route-approach); }
+.facts__wide { grid-column: 1 / -1; }
+.facts--route dd { overflow-wrap: anywhere; }
+.said-list { list-style: none; margin: 8px 0 0; padding: 0; font: 12px/1.35 var(--sans); }
+.said-list li { display: grid; grid-template-columns: auto 1fr; gap: 0 8px; padding: 4px 0; border-top: 1px solid var(--rule); }
+.said-list__at { color: var(--ink-soft); }
+.said-list__who { color: var(--ink-soft); text-align: right; }
+.said-list__text { grid-column: 1 / -1; }
+
+/* A position's plan: what it intends next, dashed in the position's own
+   colour, so a top of descent or a turn base reads against the track and
+   against the moment the instruction was actually given. */
+.plan { fill: none; stroke-width: 2.5; stroke-dasharray: 2 6; stroke-linecap: round; stroke-opacity: 0.95; }
+.plan--final { stroke-dasharray: 12 4 2 4; }
+.plan--departure { stroke: var(--departure); }
+.plan--approach { stroke: var(--approach); }
+.plan--center { stroke: var(--center); }
+.plan--oceanic { stroke: var(--oceanic); }
+.plan--tower { stroke: var(--tower); }
+.plan-mark { font: 700 11px/1 var(--sans); white-space: nowrap; }
+.plan-mark svg { overflow: visible; stroke: var(--card); stroke-width: 1.5; }
+.plan-mark span { position: absolute; left: 12px; top: -1px; padding: 1px 3px; border-radius: 2px; background: var(--card); }
+.plan-mark--departure { color: var(--departure); fill: var(--departure); }
+.plan-mark--approach { color: var(--approach); fill: var(--approach); }
+.plan-mark--center { color: var(--center); fill: var(--center); }
+.plan-mark--oceanic { color: var(--oceanic); fill: var(--oceanic); }
+.plan-mark--top_of_descent svg { transform: scale(1.5); }
+.ink--plan-departure { background: var(--departure); }
+.ink--plan-approach { background: var(--approach); }
+.ink--plan-center { background: var(--center); }
+.ink--plan-oceanic { background: var(--oceanic); }
+.plan-list { margin-top: 8px; }
+.plan-list ul { list-style: none; margin: 4px 0 0; padding: 0; font: 12px/1.4 var(--sans); }
+.plan-list li { padding: 2px 0; }
+
+.board__toggle { display: inline-flex; align-items: center; gap: 5px; font: 12px/1 var(--sans); color: var(--ink-soft); cursor: pointer; user-select: none; }
+.board__toggle input { margin: 0; accent-color: var(--ink); }
+
+.route-tokens__flown { color: var(--ink-soft); opacity: 0.6; }
+.route-tokens__now { color: var(--ours); font-weight: 700; }
+.route-next { font-weight: 700; color: var(--ours); }
+
+/* ---------------------------------------------------------------------------
+   Flight-first: a search in the header, pinned flights over the map's left
+   edge, and the opened flight over its right. */
+
+.chip { cursor: default; }
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+.search { position: relative; flex: 1 1 280px; max-width: 460px; align-self: center; }
+.search__input {
+  width: 100%; height: 36px; padding: 0 12px;
+  font: 13px var(--sans); color: var(--ink);
+  background: var(--card); border: 1px solid var(--card-edge);
+}
+.search__input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.search__results {
+  position: absolute; z-index: 1200; top: 42px; left: 0; right: 0;
+  max-height: 60vh; overflow-y: auto;
+  background: var(--card); border: 1px solid var(--card-edge);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+}
+.search__count {
+  padding: 6px 10px; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--ink-soft); border-bottom: 1px dotted var(--rule);
+}
+.result { display: flex; border-bottom: 1px dotted var(--rule); }
+.result__pick {
+  flex: 1; min-width: 0; min-height: 44px; display: flex; align-items: center; gap: 8px;
+  padding: 4px 10px; border: 0; background: transparent; color: var(--ink);
+  font: 12px var(--sans); text-align: left; cursor: pointer;
+}
+.result__pick:hover, .result__pick:focus-visible { background: var(--accent-soft); }
+.result__sub { flex: 1; min-width: 0; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag {
+  flex: none; padding: 2px 5px; font: 700 10px/1.2 var(--sans); color: var(--on-band);
+  background: var(--band, var(--ink-soft));
+}
+
+.pin-btn, .icon-btn {
+  flex: none; width: 40px; border: 0; background: transparent; color: var(--ink-soft);
+  font: 16px var(--sans); cursor: pointer;
+}
+.pin-btn:hover, .icon-btn:hover { color: var(--ink); background: var(--raised); }
+.pin-btn--on, .icon-btn--pin { color: var(--ours); }
+.icon-btn:disabled { opacity: 0.35; cursor: default; }
+
+.pins {
+  position: absolute; top: 12px; left: 56px; z-index: 500;
+  width: 300px; max-height: calc(100% - 24px); overflow-y: auto;
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  border: 1px solid var(--card-edge); box-shadow: 0 6px 18px rgb(0 0 0 / 0.25);
+}
+.pins__label { font: 700 13px/1 var(--sans); letter-spacing: 0.07em; text-transform: uppercase; padding-bottom: 6px; border-bottom: 1px dotted var(--rule); }
+.pins__label span { color: var(--ink-soft); font-weight: 400; letter-spacing: 0.04em; text-transform: none; font-family: var(--sans); font-size: 11px; }
+.pins__empty { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.5; }
+
+.pin { background: var(--card); border: 1px solid var(--card-edge); border-left: 6px solid var(--band, var(--card-edge)); }
+.pin--on { outline: 2px solid var(--ours); outline-offset: -1px; }
+.pin__head { display: flex; align-items: stretch; }
+.pin__toggle {
+  flex: 1; min-width: 0; min-height: 44px; padding: 6px 4px 6px 6px;
+  display: grid; grid-template-columns: 14px 1fr; column-gap: 4px;
+  border: 0; background: transparent; color: var(--ink); font: 12px var(--sans);
+  text-align: left; cursor: pointer;
+}
+.chev { grid-row: span 2; align-self: center; color: var(--ink-soft); font-weight: 700; transition: transform 0.15s; }
+.chev--open { transform: rotate(90deg); }
+.pin__name { display: flex; gap: 8px; align-items: baseline; }
+.pin__name strong { font-size: 13px; }
+.pin__type { color: var(--ink-soft); }
+.pin__sub { color: var(--ink-soft); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin__body { padding: 0 10px 10px 24px; display: flex; flex-direction: column; gap: 8px; }
+.pin__working { display: flex; justify-content: space-between; gap: 8px; padding: 4px 6px; background: var(--raised); font-weight: 700; }
+.pin__facts { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pin__facts dt { font-size: 10px; color: var(--ink-soft); text-transform: uppercase; }
+.pin__facts dd { margin: 0; font-weight: 700; }
+.pin__said { margin: 0; padding: 6px 0 0; list-style: none; display: flex; flex-direction: column; gap: 4px; border-top: 1px dashed var(--rule); }
+.pin__said li { display: grid; grid-template-columns: 32px 1fr; gap: 6px; font-size: 11px; }
+.pin__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.drawer--none { --band: var(--card-edge); }
+.drawer__actions { display: flex; gap: 6px; align-items: flex-start; }
+.drawer__kind { font-weight: 700; }
+.row--pax.drawer__kind { color: var(--pax); }
+.row--ai.drawer__kind { color: var(--ai); }
+.row--other.drawer__kind { color: var(--other); }
+.pin-toggle {
+  display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px;
+  border: 1px solid var(--card-edge); background: transparent; color: var(--ink);
+  font: 700 12px var(--sans); cursor: pointer;
+}
+.pin-toggle--on { border-color: var(--ours); color: var(--ours); }
+
+.tabs { display: flex; border-bottom: 1px solid var(--rule); margin-top: -6px; }
+.tab {
+  height: 36px; padding: 0 12px; border: 0; border-bottom: 3px solid transparent;
+  background: transparent; color: var(--ink-soft); font: 700 12px var(--sans); cursor: pointer;
+}
+.tab--on { color: var(--ink); border-bottom-color: var(--band, var(--ink)); }
+
+.now { border: 1px solid var(--card-edge); border-left: 6px solid var(--band, var(--card-edge)); padding: 8px 10px; }
+.now__label { font-size: 10px; letter-spacing: 0.07em; text-transform: uppercase; color: var(--ink-soft); }
+.now__station { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; font-size: 14px; margin-top: 2px; }
+.now__tuned { color: var(--ink-soft); margin-top: 2px; font-size: 12px; }
+
+.flight-talk { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: 1; }
+.flight-talk__toggle { display: flex; align-items: center; gap: 6px; color: var(--ink-soft); font-size: 12px; cursor: pointer; }
+.drawer .talk--flight { max-height: none; flex: 1; min-height: 200px; overflow-y: auto; }
+.talk__divider {
+  display: flex; align-items: center; gap: 8px; margin: 12px 0 4px;
+  font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft);
+}
+.talk__divider strong { color: var(--ink); }
+.talk__divider::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+.talk__band { width: 10px; height: 10px; background: var(--band, var(--ink-soft)); }
+.line--overheard { opacity: 0.55; }
+.line--overheard .line__who { color: var(--ink-soft); font-weight: 400; }
+.line--unheard .line__text { text-decoration: underline dotted var(--alert); }
+
+.custody { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; }
+.custody__step { display: grid; grid-template-columns: 16px 1fr auto; gap: 8px; align-items: center; min-height: 26px; }
+.custody__dot { width: 10px; height: 10px; border-radius: 50%; background: var(--band, var(--ink-soft)); }
+.custody__step--now .custody__dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--band) 30%, transparent); }
+.custody__step--next { opacity: 0.6; }
+.custody__step--next .custody__dot { background: transparent; border: 2px solid var(--band, var(--ink-soft)); box-sizing: border-box; }
+.custody__at { color: var(--ink-soft); font-size: 11px; }
+
+.pin--delivery, .tag--delivery, .now--delivery, .custody__step--delivery, .talk__divider--delivery { --band: var(--delivery); }
+.pin--ground, .tag--ground, .now--ground, .custody__step--ground, .talk__divider--ground { --band: var(--ground); }
+.pin--tower, .tag--tower, .now--tower, .custody__step--tower, .talk__divider--tower { --band: var(--tower); }
+.pin--departure, .tag--departure, .now--departure, .custody__step--departure, .talk__divider--departure { --band: var(--departure); }
+.pin--approach, .tag--approach, .now--approach, .custody__step--approach, .talk__divider--approach { --band: var(--approach); }
+.pin--center, .tag--center, .now--center, .custody__step--center, .talk__divider--center { --band: var(--center); }
+.pin--oceanic, .tag--oceanic, .now--oceanic, .custody__step--oceanic, .talk__divider--oceanic { --band: var(--oceanic); }
+
+@media (max-width: 760px) {
+  .pins { position: static; width: auto; max-height: 40vh; margin: 8px; }
+  .search { order: 3; flex-basis: 100%; max-width: none; }
+}
+
+/* The panel's corners: cards at its 10px, the sheet at its 14px, small
+   controls and tags at 4px. */
+.strip,
+.pin,
+.board__docs,
+.board__download,
+.board__status,
+.search__input,
+.search__results { border-radius: var(--radius); }
+.sheet { border-radius: var(--radius-lg); }
+.chip,
+.flag,
+.atc-label__box,
+.pin__working { border-radius: var(--radius-sm); }
+.pin { overflow: hidden; }

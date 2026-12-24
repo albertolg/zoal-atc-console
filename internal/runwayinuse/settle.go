@@ -1,0 +1,127 @@
+package runwayinuse
+
+import (
+	"fmt"
+	"time"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+)
+
+// A field turns its runways round when the wind has convincingly moved, not
+// on every report that leans the other way.
+//
+// Choosing the runway afresh from each observation is right for the first
+// choice and wrong for every one after it. Wind near the boundary between two
+// flows backs and veers by ten degrees between reports, and a field that
+// followed each one turned round and back inside an hour: Ground sent the next
+// departure to 07 while arrivals were still landing on 25 (#1230). A real
+// facility changes runways when the supervisor decides to, and the supervisor
+// waits to see the wind stay where it went — unless the runway being used has
+// stopped being usable.
+const (
+	// flowConfirmations is how many observations in a row must favour another
+	// configuration before the field turns to it.
+	flowConfirmations = 2
+	// flowTailwindKts is the tailwind on the runway in use past which the
+	// field turns at once: FAA JO 7110.65 3-5-1 lets a calm wind runway be
+	// used with up to five knots behind it, and no further.
+	flowTailwindKts = 5
+)
+
+// Decision is the configuration a field has decided to work, and what it
+// is weighing instead. It is recorded, so every console asking about the
+// field reads one answer, and it changes only through Settle.
+type Decision struct {
+	Choice
+	// BasedOn is the observation this decision last considered. An
+	// observation no newer than it has been weighed already.
+	BasedOn time.Time `json:"based_on"`
+	// Since is when the field turned to this configuration.
+	Since time.Time `json:"since"`
+	// Candidate is the configuration the latest observations favour instead,
+	// and Confirmed how many in a row have.
+	Candidate *Choice `json:"candidate,omitempty"`
+	Confirmed int     `json:"confirmed,omitempty"`
+}
+
+// Changeover is the field turning from one configuration to another.
+type Changeover struct {
+	From, To Choice
+	At       time.Time
+}
+
+// Settle weighs one observation against the field's decision.
+//
+// fresh is what the observation alone would choose (Select),
+// and chosen whether it chose anything. The answer is the decision to record,
+// whether it needs recording at all, and the change, when the field turned.
+//
+// The first decision is the fresh choice, because there is nothing to turn
+// from. After it, a choice that agrees clears any candidate; one that differs
+// becomes the candidate and is taken once flowConfirmations observations in a
+// row have chosen it, or at once when the wind behind the runway in use is
+// over flowTailwindKts. An observation that chooses nothing — the wind stopped
+// being reported — leaves the field where it was: a facility does not stop
+// using a runway because a report expired. A decision for a runway the field
+// no longer has is no decision.
+func Settle(current Decision, held bool, fresh Choice, chosen bool,
+	observation contract.Observation, reported bool, runways []contract.Runway) (Decision, bool, *Changeover) {
+	ends := endsOf(runways)
+	heading, exists := endHeading(ends, current.Ident)
+	if !held || !exists {
+		if !chosen {
+			return Decision{}, false, nil
+		}
+		return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt}, true, nil
+	}
+	if !reported || !observation.ObservedAt.After(current.BasedOn) {
+		return current, false, nil
+	}
+	next := current
+	next.BasedOn = observation.ObservedAt
+	if !chosen {
+		return next, true, nil
+	}
+	if sameChoice(fresh, current.Choice) {
+		// The wind still favours the runway in use. Keep the components the
+		// latest wind gives it, so a log reads today's wind.
+		next.Choice = fresh
+		next.Candidate, next.Confirmed = nil, 0
+		return next, true, nil
+	}
+	turn := false
+	if wind := observation.Wind; wind.Known() {
+		if tailwind := -wind.HeadwindOn(heading); tailwind > flowTailwindKts {
+			fresh.Reason += fmt.Sprintf(", %.0f knot tailwind on %s", tailwind, current.Ident)
+			turn = true
+		}
+	}
+	if !turn {
+		if next.Candidate != nil && sameChoice(*next.Candidate, fresh) {
+			next.Confirmed++
+		} else {
+			next.Confirmed = 1
+		}
+		candidate := fresh
+		next.Candidate = &candidate
+		if next.Confirmed < flowConfirmations {
+			return next, true, nil
+		}
+	}
+	change := &Changeover{From: current.Choice, To: fresh, At: observation.ObservedAt}
+	return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt}, true, change
+}
+
+// sameChoice is one configuration: the same flow and the same runway end.
+func sameChoice(left, right Choice) bool {
+	return left.Flow == right.Flow && sameEnd(left.Ident, right.Ident)
+}
+
+func endHeading(ends []runwayEnd, ident string) (float64, bool) {
+	for _, end := range ends {
+		if sameEnd(end.ident, ident) {
+			return end.headingDeg, true
+		}
+	}
+	return 0, false
+}

@@ -1,0 +1,54 @@
+# Oceanic's sentences in French (contract.Messages). Keys and placeholders
+# are English's (en.txt). The pilot still speaks and types in English.
+
+flight_level = niveau {digits}
+thousands = {digits} mille
+hundreds_1 = cent
+hundreds_2 = deux cents
+hundreds_3 = trois cents
+hundreds_4 = quatre cents
+hundreds_5 = cinq cents
+hundreds_6 = six cents
+hundreds_7 = sept cents
+hundreds_8 = huit cents
+hundreds_9 = neuf cents
+level_feet = {level} pieds
+level_altitude_feet = altitude {level} pieds
+maintain = maintenez {level}
+climb_to = montez {level}
+descend_to = descendez {level}
+climb_bare = montez {level}
+descend_bare = descendez {level}
+climb_maintain = montez et maintenez {level}
+descend_maintain = descendez et maintenez {level}
+
+readability_five = lisibilité cinq.
+say_again = répétez.
+say_level = annoncez le niveau demandé.
+report_received = reçu, compte rendu de position reçu.
+report_received_next = reçu, compte rendu de position reçu, rappelez {fix}.
+verify_level = vérifiez le niveau, je vous vois à {level}.
+unable = impossible.
+unable_expect = impossible, {position} vous le donnera.
+contact = contactez {position}.
+contact_on = contactez {position} {frequency}.
+negative = négatif. {instruction}
+verify_readback = vérifiez le collationnement. {instruction}
+stand_by = restez à l'écoute.
+say_request = annoncez votre demande.
+no_information = impossible, l'Océanique n'a pas d'information à ce sujet.
+
+roger_mayday = reçu mayday.
+roger_pan = reçu pan pan.
+roger_mayday_intentions = reçu mayday, indiquez vos intentions.
+roger_pan_intentions = reçu pan pan, indiquez vos intentions.
+roger_mayday_nature = reçu mayday, indiquez la nature de l'urgence et vos intentions.
+roger_pan_nature = reçu pan pan, indiquez la nature de l'urgence et vos intentions.
+roger_intentions = reçu, indiquez vos intentions.
+squawking_emergency = je vous vois au code d'urgence, indiquez la nature de l'urgence et vos intentions.
+
+fact_reported = vous avez annoncé {level}
+fact_next_fix = votre prochain point de compte rendu est {fix}
+fact_reports = j'ai {count} comptes rendus de position de votre part
+instead_report = impossible, transmettez votre compte rendu de position avec votre niveau et l'estimée de votre prochain point.
+instead_level = impossible, annoncez le niveau demandé.

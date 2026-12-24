@@ -1,0 +1,115 @@
+# ZOAL ATC console settings.
+#
+# Most people change one line: xplane.
+#
+# - A setting that starts with # is off, and shows the value used without it.
+#   Remove the # to change it.
+# - ~/ is your home folder. A file or folder given without its full path is
+#   inside this folder.
+# - On Windows, write folders without quotes: C:\X-Plane 12
+# - The console reads this file when it starts. Restart it after a change.
+# - An environment variable wins over this file: ZOAL_ATC_ and the name in
+#   capitals, such as ZOAL_ATC_XPLANE for xplane.
+
+
+# ---- X-Plane ----------------------------------------------------------------
+
+# Your X-Plane 12 folder: the one with the X-Plane program in it.
+xplane: ~/X-Plane 12
+
+# The controllers read the height of the ground from X-Plane's global scenery,
+# so that nobody is turned or brought down into a mountain. Set this only when
+# that scenery is not in the folder above: it is the folder with "Earth nav
+# data" in it. Without any scenery they use one safe altitude for each degree.
+#scenery: ""
+
+# Where the heights are kept once read, so that they are read once.
+terrain_cache: terrain-cache
+
+
+# ---- The language model -----------------------------------------------------
+
+# What understands calls in your own words. It is optional: see llm_url to fly
+# with the buttons alone. Codex and Copilot use the plan you already pay for,
+# not an API key, and your calls count toward that plan's limits.
+#   codex    the Codex CLI, logged in here with your ChatGPT account
+#   copilot  the GitHub Copilot CLI, logged in here
+#   ollama   a model you run yourself, at llm_url
+llm_provider: codex
+
+# The model to ask for, by the provider's own name. Empty is Codex's or
+# Copilot's own default.
+llm_model: ""
+
+# Where Ollama is. Codex and Copilot do not use it. "none" runs the console
+# with no model at all: you fly with the buttons, and cannot speak or type.
+llm_url: http://127.0.0.1:11434
+
+# How many questions may be asked at once, and how long each may take. The
+# first limit is for understanding a call, the second for a longer answer.
+#llm_concurrency: 2
+#llm_judge_timeout: 55s
+#llm_timeout: 6m
+
+# Let a controller look up an answer to an unusual question and say it in a
+# sentence the model wrote. The console checks the sentence first.
+#open_lookups: true
+
+
+# ---- Who can connect --------------------------------------------------------
+
+# 127.0.0.1 is this computer only. To fly from another computer, use ":8765" and
+# set both passwords below.
+addr: 127.0.0.1:8765
+
+# The password the plugin must send: the same text as "token" in the plugin's
+# zoal_atc.cfg. Empty asks for none.
+plugin_token: ""
+
+# The password for the dashboard web page. Any user name works with it. Empty
+# asks for none.
+dashboard_token: ""
+
+
+# ---- Traffic and weather ----------------------------------------------------
+
+# The airline schedule the AI aircraft fly. Empty ("") flies none.
+timetable: timetable.sqlite
+
+# Start the schedule at this time of day, HH:MM in UTC. Empty is the time now.
+#timetable_at: ""
+
+# Send your simulator the aircraft near you, so that you can see them.
+#traffic: true
+
+# Read the weather reports X-Plane publishes online.
+#weather_service: true
+
+# Fetch your flight plan from SimBrief.
+#flight_plans: true
+
+# With several pilots on one console, speak each one's calls to the others on
+# the same frequency.
+#pilots_hear_pilots: false
+
+
+# ---- Files ------------------------------------------------------------------
+
+# What the console did, including everything said on the radio. It starts a new
+# file at this many megabytes and keeps this many old ones.
+log_file: logs/console.jsonl
+#log_max_mb: 50
+#log_backups: 5
+
+# A folder to record each flight in, for reporting a problem. Empty records
+# nothing. The oldest are deleted beyond the number kept; 0 keeps them all.
+recordings: ""
+#recordings_keep: 5
+
+
+# ---- Redis ------------------------------------------------------------------
+
+# Leave this empty. The console keeps its own memory, and forgets it when it
+# stops. An address here is for running several consoles together.
+redis: ""
+#prefix: atc

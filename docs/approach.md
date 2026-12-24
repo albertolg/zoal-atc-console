@@ -1,0 +1,3543 @@
+## A20 — no speed control behind a B738 on final
+
+Into Toronto, 27 October 01:28Z. AC21, an A319 at 260 knots indicated, was
+turned onto the 33L final 22 miles out. AC976, a B738, was 8.2 miles out on
+the same final, so AC21 was 13.8 miles behind and closing. Neither the vectors
+nor the clearance carried a speed. A17's two checks both missed:
+- **The final speed.** It was held only within eight miles of the aircraft
+  ahead.
+- **The downwind speed.** It was considered only on the first vector, at
+  01:19, when the B738 was still 30 miles east and not yet on the final.
+
+What changed:
+- **A wider window.** The 170 knots to five miles is now given within 15 miles
+  behind the aircraft ahead: far enough that a turbojet at approach speed is
+  still closing on one slowing to land.
+- **Asked again on later vectors.** Every later heading on vectors (the
+  correction, the base, an extension) asks again whether there is now an
+  arrival on the final, and adds "reduce speed to two one zero" once.
+
+Both stay within A17's rules: only turbojets, only with traffic ahead, and never
+to an aircraft already at the speed.
+
+## A19 — climbed for traffic, then held there in silence
+
+Into Toronto, 27 October 01:23Z. AC21 was on vectors for the ILS 33L,
+descending to 3,100. Approach called a B738 converging at 4,000 and then
+alerted: "advise you climb and maintain six thousand immediately". Three
+minutes later AC21 was level at 6,000 with the B738 (AC976) 0.4 NM away on
+nearly the same track at 3,168 feet. The level AC21 was owed was the B738's
+own, so the encounter could not end while the two flew on together, and the
+owed level waited, rightly. Nothing else happened. The aircraft sat 2,800 feet
+above the traffic, and the pilot heard nothing.
+
+While an encounter is still open, Approach now gives the separated part of the
+descent: the nearest level below that keeps 1,000 feet from every other
+aircraft, with "expect lower" (FAA JO 7110.65 5-5-4). It does so only once the
+aircraft has reached the alert's level, and only with nothing waiting to be
+read back. The rest comes when the encounter is over, as before.
+
+Recorded and left: in the same minute, "turn left heading zero niner five" was
+read back as "0905" and then "09R5" (the cockpit transcriber's renderings), and
+each was answered "negative" and the heading again. Whether a heading
+mis-transcribed this way counts as read back is the shared readback check's
+question, outside this role.
+
+## A18 — turned onto the localizer two thousand feet over the glideslope
+
+Into Cincinnati, 26 October 17:52Z. AC21 came off the TIGRR4 high and was given
+vectors 26 NM northeast at 11,120 feet. It was then turned onto the ILS 18L
+17.5 NM out at 8,812 feet: "turn left heading two one five, maintain four
+thousand until established on the localizer, cleared ILS runway one eight left
+approach". The 3° glideslope there is about 6,500 feet, and BAIRE (4,000 feet)
+was six miles ahead. Approach's only test for the turn-on was where the
+aircraft was and which way it pointed; altitude never entered into it.
+
+The final approach course is intercepted at an altitude that lets the aircraft
+join the glideslope from below (FAA JO 7110.65 5-9-1). Approach now holds the
+turn-on, and the vector straight to final, until the aircraft would meet the
+course no more than 300 feet over a 3° glidepath. It allows for the 2 NM the
+turn takes, and measures from the field's elevation.
+
+An aircraft too high for that:
+- **Is sent out to come down.** It gets a heading away from the field on its
+  own side of the final course, 20° off the reciprocal, at most twice.
+- **Gets its base when it can make the glidepath.** The base waits until the
+  aircraft can make the glidepath from there, or until 22 NM out, whichever
+  comes first.
+- **Is turned in after two extensions anyway.** That bounds it.
+
+An aircraft at or below the altitude the approach is joined at is never too
+high.
+
+## A16 — "descend and maintain one thousand four hundred" twenty-five miles out
+
+Into Ottawa, 26 October 14:25Z. AC21 was about 25 NM southeast at 8,900 feet and
+was told "turn right heading zero two zero, descend and maintain one thousand
+four hundred, vectors RNAV runway two five approach". The field is at 374 feet,
+and its published minimum sector altitude is 2,900 feet out to 25 miles.
+
+There were three causes:
+- **The wrong approach.** Ottawa publishes two RNAV approaches to 25, listed Y
+  then Z. The Y is an RNP AR approach: it joins on radius-to-fix legs at ILEBU,
+  the final approach fix, 3.1 miles out at 1,400 feet. The Z has a straight
+  final from TEFLY at 3,000 feet to VIVAX at 2,000. The console took the Y
+  because it was listed first.
+- **No floor.** The descent was to the first altitude on the final segment,
+  with no floor under it.
+- **A misread file.** navdata read `earth_msa.dat` with radius and altitude
+  swapped, so Ottawa's sector read as 2,500 feet out to 29 miles. No controller
+  used it, so this went unseen.
+
+A radar controller vectors at or above the minimum vectoring altitude. An
+arrival is cleared to join at an altitude it holds until it is established on
+a published segment (FAA JO 7110.65 5-6-1, 5-9-1). Nothing publishes a minimum
+vectoring altitude chart to this console, but the field's minimum sector
+altitude is published: a thousand feet over every obstacle within 25 miles, by
+sector. It is the conservative stand-in.
+
+What changed:
+- **The data.** The file is read in its real order: bearing, altitude, radius.
+  Each record's centre is resolved (the airport, a navaid, or a runway
+  threshold), and the sectors reach controllers as `contract.Airport.SafeAltitudes`.
+  `SafeAltitudeAt` answers for a point by the bearing to the centre. Outside
+  every circle it answers with the highest sector the field publishes.
+- **The vectors.** The descent on the vector to the downwind and the altitude
+  held until established are now the approach's own intercept altitude, or the
+  sector altitude where that is higher. So is the descent given for "request
+  lower", before or after the clearance.
+- **The approach choice.** An approach with a radius-to-fix leg anywhere in it
+  is RNP AR. It is chosen only when the pilot asks for it by kind and nothing
+  else of that kind is published.
+
+At Ottawa that is now "descend and maintain three thousand, vectors RNAV runway
+two five approach" (the Z, joined at TEFLY).
+
+## A17 — speed control, only for spacing
+
+The checkpoint listed speed control as not built. A controller adjusts speed to
+achieve or keep spacing, keeps adjustments to the minimum, and leaves an
+aircraft clean as long as circumstances permit (FAA JO 7110.65 5-7-1). An
+arrival with nobody ahead on its final is given no speed.
+
+A turbojet with an arrival ahead on the same final gets two speeds, both at the
+5-7-3 floors for below 10,000 feet:
+- **On the vector to the downwind:** "reduce speed to two one zero", after the
+  descent, because a jet is told which comes first (5-7-2).
+- **With the approach clearance:** "maintain one seven zero knots until five
+  mile final", once it is within eight miles of that arrival. It is said after
+  the clearance, because the clearance cancels any speed said before it, and
+  it ends at five miles, inside which none may be assigned (5-7-1).
+
+Propeller aircraft are not slowed. A jet already within five knots of the speed
+is not told to fly it. Which aircraft are turbojets comes from the FAA aircraft
+characteristics database (`contract.AircraftSizes`). The 250-knot limit below
+10,000 feet (14 CFR 91.117, CAR 602.32) is the pilot's and is not assigned.
+
+## A14 — cleared for an intercept while flying away from the field
+
+Into Miami at 22:09 AC21 was 7.9 miles out on the 09 centreline at three
+thousand feet, heading 248 — away from the field — and asked to be turned for
+final. Approach counted the aircraft positioned to join because it was inside
+the window beside final, and cleared it: "turn left heading one two two,
+maintain three thousand until established on the localizer, cleared ILS runway
+zero niner approach". That is an intercept from the north; a left turn from 248
+rolls out south of the localizer, from where 122 leads away from it. Which way
+the aircraft was pointing was never asked.
+
+An aircraft is now positioned to join only when its heading is within 120° of
+the final course — on a base or converging, never flying away. One flying away
+is vectored to the point it turns in at; at the end of the downwind, still
+flying away, it is turned onto a base square to final toward the centreline
+("turn left heading one seven five"), once, and the intercept and the clearance
+follow when it is pointed at final.
+
+## A15 — the downwind never corrected
+
+The same arrival: "turn right heading two five three" was aimed at a point
+twelve miles out and four beside final from where the aircraft was at 22:04.
+It rolled onto the heading a minute and a half later, tracked south of that
+point, and arrived a mile off the centreline instead of four. A downwind is now
+kept on its way: when the heading to the turn-in point differs from the one the
+aircraft is flying by more than 15° and the last heading has been read back, it
+is given a new one, up to three times per downwind.
+
+# Approach hardening
+
+Findings from flying the Approach role, with their evidence, and what closed
+them. The first came from AC21 into Vancouver on CANUC7, 5 October 2026.
+
+## A1 — the check-in to the position Center named reached nobody
+
+Center handed AC21 to Vancouver's 133.1 at fifty miles. "Vancouver Approach,
+AC21 with you, descending niner thousand via one two thousand" was keyed up
+thirty-four miles out at 13,266 feet, and routing logged `nobody is staffing the
+channel the pilot called` (nearest airport CBQ2). A call on a field's channel
+reached that field only within twenty miles, or inside the published terminal
+volume — and at 13,266 feet the aircraft was above it. The radio check two
+minutes later, at 11,800 feet, got through.
+
+Fixed in `internal/routing` (asked for by the pilot): a call on a field's
+approach or departure channel reaches it from sixty miles, past where Center
+hands an arrival over. A tower or ground channel still reaches twenty.
+
+## A2 — a first call read as a request was refused as one
+
+With the check-in lost, "Vancouver Approach, AC21, descend niner thousand via
+one zero thousand" — the pilot reporting the descent they had — was read as
+`descent_request` at 0.98 and answered "unable lower", by a controller that had
+never identified the aircraft. A descent request or a readback from an aircraft
+this position has not identified is now the check-in, which is the rule
+Departure learned on the same misreading, and the prompt says that "descending
+X via Y" in a first call is a report.
+
+## A3 — "which runway are we expecting?" had no answer at Approach
+
+It was stood by and answered "unable, Approach has no information on that". The
+runway is this position's to give, and the only runway it knew was one the
+pilot had asked for. Approach now reads the facility's runway in use
+(`contract.Configuration`), and the landing-runway fact answers "expect ILS
+runway two six left" — the approach this position would run them onto, the ILS
+where the runway has one — until a runway has been asked for or cleared.
+
+## A4 — "Standby, AC21" was answered "say again"
+
+The pilot's words reached the model only inside the JSON facts block, and the
+model replied that "the actual pilot transmission is missing from your prompt";
+a failed judgement is "say again". Departure had found the same on three of four
+turns of a departure and fixed it by repeating the transmission last, on its own
+`Pilot:` line. Every other role's judge prompt now does the same (delivery v12,
+ground v14, tower v5, approach v4, center v6, oceanic v3). Approach also has an
+`acknowledgement` intent — "standby", "roger", "wilco" — which is not answered.
+
+## A5 — "request lower" before an approach clearance was always "unable lower"
+
+The only way down Approach offered before a clearance was "report the field in
+sight". It now brings an arrival down to the altitude its approach is joined at
+— read from the final segment of the approach it would run them onto, for the
+runway they asked for or the one in use — or to the altitude they asked for
+where that is higher. Where nothing of that is published the old answer stands.
+
+## A6 — the ILS clearance carried no heading and no altitude
+
+"Cleared ILS runway zero eight right approach" went to an aircraft ten miles
+northeast of a final that lies to the west. A request for an instrument approach
+is now answered from the final course itself (FAA JO 7110.65 5-9-4, 5-9-1):
+
+- Six to twenty-five miles out on the final side and within eight of the
+  centreline, the turn onto final and the clearance are one transmission: "turn
+  left heading zero five three, maintain three thousand until established on
+  the localizer, cleared ILS runway zero eight right approach". The intercept is
+  thirty degrees, toward the centreline.
+- Anywhere else, vectors first: "fly heading two six three, descend and maintain
+  three thousand, vectors ILS runway zero eight right approach", toward a point
+  on a downwind twelve miles out and four beside final. The radar turns the
+  aircraft in and clears it when it gets there.
+
+The runway is where the airport diagram draws it; the final course and the
+intercept altitude come from the approach's own final segment; headings are
+said in magnetic, using the variation between the two. A field whose diagram
+does not draw the runway is cleared as before.
+
+## A7 — Tower was named in the same second as the clearance
+
+An instrument arrival is now handed to Tower once it is established — inside ten
+miles, within a mile of the centreline and pointing within thirty degrees of the
+course — rather than as soon as it is cleared and inside ten miles. A visual
+approach, which has no course to be established on, keeps the distance rule.
+
+## A8 — arrivals separated by altitude, alerted when they converge
+
+The same multi-pilot flights showed no radar position separating anybody. Approach
+now records every altitude it assigns in the shared record (`contract.Levels`),
+gives a descent only where it keeps the aircraft three miles (FAA JO 7110.65
+5-5-4) or a thousand feet (4-5-1) from every other aircraft along both tracks,
+gives the nearest separated altitude with "expect lower" where it does not and
+the rest when the traffic is clear, and turns a loss predicted inside two
+minutes into a safety alert (2-1-6).
+
+The alert's resolution is only ever up. This position already refuses to give a
+descent it cannot justify, because nothing in the console holds a minimum
+vectoring altitude and the terrain file is not decoded; an alert is no reason to
+guess one. With traffic above, the alert is given without an altitude.
+
+
+## A9 — an arrival was asked for the field instead of being given an approach
+
+Flown live into CYYZ on 22 October, descending via IMEBA9 with Toronto in its
+NW flow (33L and 33R landing, both with an ILS) and the field reporting 15SM
+SKC. At check-in, 46 miles northeast at 15,000 feet, Toronto Arrival said
+"radar contact, four six miles northeast of Toronto Lester B Pearson Intl.
+Report Toronto Lester B Pearson Intl in sight" and nothing else. There was no
+runway and no approach for the pilot to brief, and the visual was the only
+approach this position offered unprompted. The pilot's "airport in sight" came
+through the transcriber as "Portland Airport Inside" and was answered "roger".
+
+The check-in now gives the approach to expect (FAA JO 7110.65 4-7-10): the
+runway the pilot named, or else the runway in use, and the ILS where that runway
+publishes one, otherwise the first published approach — "expect ILS runway three
+three left approach". Inside 25 miles of the field, an arrival not yet cleared,
+not on vectors and not working a visual is run onto that approach unasked, using
+A6's vectoring: a turn toward a downwind with the descent to the intercept
+altitude, then the turn on and the clearance (5-9-1, 5-9-4). Where nothing is
+published for the runway, the visual remains the approach and the check-in still
+asks for the field. A pilot who reports the field in sight without naming a
+runway is cleared to the runway in use instead of being asked which.
+
+Not changed: the transcription of "airport in sight". That is the transcriber,
+and the judge saw words it could not place.
+
+## A10 — Approach's record belonged to one airport and said nothing about which
+
+Found with Tower's T16 (CYOW to CYYZ, 22 October). Approach's record of one arrival (its runway, its clearance, the vectors it was on) would meet the same aircraft arriving somewhere else. No record said which airport it was about, and a flight keeps one ID for its whole journey. The record now says which field it belongs to. An input on this position's frequency at another field starts from nothing, the way "new flight" does. Off the frequency nothing changes, because position reports are filed under whichever airport is nearest and passing one is not working it. A record written before this change is stamped with the next field it hears from, and not cleared.
+
+## A11 — the expected approach said back was answered "say again"
+
+Flown live into CYUL on 22 October. Approach's check-in said "radar contact,
+four seven miles southwest of Montreal Trudeau Intl. Expect ILS runway zero six
+left approach." (A9). The pilot said it back: "Expect ILS runway 06L approach,
+Air Canada 21". The model read that correctly as a readback of runway 06L and
+the ILS. An expectation is information rather than an instruction, so nothing
+was outstanding to read back, and the readback path answered "say again". That
+tells a pilot their words did not arrive.
+
+A readback that repeats the runway this position told the aircraft to expect,
+with no altitude or heading in it and nothing outstanding, now acknowledges the
+expectation and is not answered. Anything else with nothing outstanding is
+still "say again", in every role. Silence to a clearance nobody issued, such as
+a squawk or another aircraft's instruction heard on the party line, would read
+as confirming it. Delivery's and Departure's tests already require that.
+
+## A12 — after a safety alert, the aircraft left at the alert's level
+
+A safety alert's resolution is for one encounter, and every role that alerts
+made it the aircraft's level for good. The alert replaced the assigned level and
+wrote down nothing about the one it replaced, and the step that gives a level
+back once traffic is clear (`owedLevel`) was only ever fed by a request this
+position had refused — never by an alert. So after any alert the aircraft sat at
+the resolution until the pilot asked: into Miami at FL330 for four minutes, out
+of Montreal below a climb it had been given. FAA JO 7110.65 2-1-6 resolves the
+encounter; the clearance the aircraft had still stands once it is over, and the
+controller gives it back unasked. The level a resolution replaces is now owed,
+and given back the moment it is separated from everybody again.
+
+The encounter itself was remembered for the rest of the flight: one alert per
+track rather than one per encounter, so the same aircraft converging again an
+hour later was never alerted on. An encounter now ends when the other aircraft
+has left the picture or is no longer predicted to lose separation over twice
+the alert horizon, and a later one is alerted like the first.
+
+Recorded, not fixed: an alert to an aircraft already cleared for its approach
+climbs it (Approach resolves only upward) and leaves the approach clearance
+standing. A real controller would cancel the approach clearance and re-vector;
+here the owed level brings the aircraft back down to the altitude it was
+cleared at and the approach carries on, which is not stuck but is not the
+phraseology either. And the handoff to Tower is decided before separation, so a
+handoff and a predicted loss on the same tick hand off first.
+
+
+## A13 — "turn right heading two five three"
+
+Into Miami for the ILS 09 the downwind vector was "turn right heading two five
+three, descend and maintain three thousand, vectors ILS runway zero niner
+approach". Headings are assigned in five-degree steps; a three-digit heading
+ending in anything else is the console reading out its own arithmetic, and
+Departure has rounded its vectors since P5. Approach now does too: the downwind
+vector to the nearest five, and the intercept heading toward the final course,
+because the intercept is already the thirty degrees FAA JO 7110.65 5-9-2 allows
+and rounding away from the course would exceed it — 053 onto an 083 final is
+055, a twenty-eight degree intercept, never 050.
+
+
+
+## A21–A27 — Chicago, 27 October: the request ignored, five instructions in eighteen seconds
+
+AC21 was handed to Chicago Approach at FL245 fifty miles out at 325 knots
+indicated, asked for the ILS to 10C, and was vectored for 27R. Four minutes
+later Approach said, in eighteen seconds: a safety alert with "descend and
+maintain one one thousand", "descend and maintain four thousand", "turn left
+heading zero seven five" twice, and "turn right heading two four five ...
+cleared ILS runway two seven right approach" — at 13,000 feet seventeen miles
+out, where the glideslope is near 5,800. Its readback, cut off by the
+transcriber, was told "stand by", and four "verify readback" reminders followed
+in ten seconds. The aircraft flew the terminal area at 330 knots and passed
+10,000 feet at 330.
+
+**A21 — a runway request.** The transcriber wrote "request iOS 10 Central
+Approach" and the judge kept the ILS and dropped the runway, so Approach used
+the runway it had planned without answering the request. The judge now reads
+center, centre and central as C, left as L and right as R, and fills the runway
+whenever one is named. The policy is FAA JO 7110.65 3-5-1 and AIM 4-3-6: a
+runway the pilot asks for is honoured when operationally practicable, and the
+controller states the runway in use (3-5-1b) and the wind (3-5-3). A runway in
+the same direction as the flow is given. One against it meets every other
+arrival head on, and opposite direction operations need facility cutoff points
+(JO 7210.3) this console does not hold, so it is given only when no other
+aircraft is airborne below 10,000 feet within twenty-five miles, and otherwise
+refused: "unable runway one zero center, traffic, runway in use two seven
+right, expect ILS runway two seven right approach."
+
+**A22 — one instruction at a time.** Every world tick, two seconds apart,
+re-decided from an aircraft that had not yet heard the last instruction. The
+extension for being too high was given twice before the aircraft turned, the
+two extensions were spent, and it was turned on. Now nothing but a safety alert
+is said while the last instruction is unread back (up to thirty seconds) or the
+aircraft has not turned to the heading it was given (up to ninety).
+
+**A24 — reminders of a replaced instruction.** Each superseded instruction kept
+its readback deadline, and each fired as "verify readback" of the newest
+clearance. A reminder now fires only for the transmission it was set for.
+
+**A25 — an alert over in four seconds.** The encounter was judged over against
+the level owed the moment after the alert, and the descent it stopped was given
+straight back before the pilot had heard the alert. A resolution now stands for
+a minute.
+
+**A26 — high and fast with nobody ahead.** Speed was only ever assigned for
+spacing behind an arrival on the same final. A turbojet more than 2,000 feet
+above a three-degree path over the track miles it still has to fly is now
+slowed — two five zero above 10,000 feet (5-7-3's floor there), two one zero
+below — and one faster than 260 below 10,000 feet is given two five zero
+(14 CFR 91.117). The approach clearance holds one seven zero to five miles for
+an arrival still faster than its downwind speed, as well as behind traffic.
+
+**A27 — a garbled readback stood by.** "Send and maintain force out of the--"
+was judged unknown and stood by. With an instruction waiting to be read back,
+an unplaced transmission now goes to the readback check, whose doubt is "say
+again".
+
+**A23 — still too high after the extensions.** An arrival extended twice and
+still too high was turned in anyway. The extension stays the first answer: it
+is how a controller gives an aircraft the miles to come down in, and it runs to
+the end of the vectoring area. When it has been spent and the aircraft still
+cannot make the glidepath, it is given "make left three-sixty" or "right",
+turning away from the final course (FAA JO 7110.65 3-8-2), once. It is flown only
+when nobody else is within five miles and 1,500 feet of where the circle would
+be, and nothing else is said until the turn is done. With traffic there the
+aircraft is turned in as before. "Expedite descent" is never the answer: it is
+not always possible or safe for the aircraft, and 4-5-7 says it is not to be
+used in lieu of giving it the room.
+
+Center's share is C52 in docs/center.md: the descent planned to the handoff and
+said as a crossing restriction.
+
+
+## A28–A29 — Chicago, 27 October: the missed approach and the mayday
+
+**A28 — a missed approach answered with the approach just missed.** "Declare
+missed approach" and "missed approach, request vectors for runway two seven
+right" were each answered with the ILS clearance the aircraft had just flown,
+and "go around" with "stand by" and then "Approach has no information on that".
+Approach had no act for a missed approach. An approach clearance already
+authorises the published missed approach and "once an aircraft commences a
+missed approach, it may be radar vectored" (FAA JO 7110.65 4-8-9). Now a pilot
+reporting one is answered "roger, turn … heading …, climb and maintain …,
+vectors ILS runway … approach": the old clearance and its readback timers are
+gone, the altitude is the highest the missed approach publishes after the runway
+and never below the altitude the approach is joined at, and the heading is back
+toward the downwind. Tower hands an arrival that went around back to Approach
+(T30), and the pilot's call that follows is worked as the missed approach.
+
+**A29 — a mayday stood by.** "Mayday, Mayday, Air Canada 21, emergency" was told
+"stand by" and then "Approach has no information on that", as was every call
+after it; the pilot took it to the tower. Approach had no act for an emergency.
+Now distress and urgency are their own acts. Assistance starts with what
+10-2-1 needs and the position does not have — "roger mayday, say nature of
+emergency and intentions", or "say intentions" when the nature was said — and a
+runway or approach in the call is acted on at once. An aircraft in distress has
+priority (2-1-4): the runway it asks for is given against the flow and with
+traffic on the field, with no "unable". Nothing it says afterwards is stood by;
+what is not an act is answered "roger, say intentions". A transponder showing
+7700 is asked about once (10-2-5e).
+
+Recorded, not done: Departure, Center and Oceanic have no emergency act either,
+and a mayday to any of them is still stood by.
+
+
+## A30 — flown through the final on its own base
+
+Into Chicago, after one extension, the base was given twenty-one miles out with
+the aircraft still flying away: "turn right heading one eight five". By the time
+it had rolled out it was twenty-five and a half miles out, half a mile outside
+the twenty-five-mile window a turn-in is given in, and this position went
+silent and watched it cross the 27R final course at four thousand feet and 210
+knots and carry on south. The base is this position's own vector; the turn in
+is the rest of it. An aircraft on the base it was given is now turned in from
+up to eight miles beyond the window — the ILS 27R's own transition runs far
+past it — and an aircraft that has crossed the course is given the intercept
+from the side it is on.
+
+## A31 — "on localizer" answered with the clearance again
+
+Into Chicago, established on the 27R localizer nine miles out and handed to
+Tower that same second, the pilot reported "on localizer for runway 27R". It
+was read as the approach being asked for, and because the aircraft already had
+that approach, the clearance was said again word for word — "turn right heading
+three zero zero, maintain four thousand until established", the intercept
+given four minutes earlier six miles south of the course. A clearance already
+read back is not repeated to a pilot naming its runway: one handed to Tower
+hears the Tower frequency again, one established is handed off now, and anyone
+else gets "roger". A clearance not yet read back is still said again.
+
+## A32 — Seoul Approach for Incheon answered as Gimpo
+
+Into Incheon on 29 October, Incheon Control handed AC21 to "Seoul Approach one
+one niner point seven five". That is RKSI_APP_2, Incheon's listing of Seoul
+Approach. Gimpo (RKSS) publishes the same "SEOUL APP" on 119.75, and the sim's
+nearest airport for the aircraft was Wonju (RKRN) and then RK52, neither of
+which publishes it. Two things went wrong, neither of them in this package:
+
+- **The handoff reached Wonju.** Activation looked for the named position at
+  the handing centre's facility (RKRR) and at the nearest airport (RKRN), never
+  at Incheon. It fell back to resolving the role at the nearest airport, which
+  gave RKRN_APP.
+- **The check-in reached Gimpo.** Routing honours the position a pilot was
+  handed to only for centres and oceanic positions. For an airport's position
+  it resolved 119.75 by distance, and Gimpo was nearer. Gimpo's approach said
+  "radar contact, three three miles southeast of Gimpo. Expect ILS runway three
+  two right" and refused "ILS 16L" as having no approach at Gimpo.
+
+Fixed: a station ID carries the facility it was published by
+(`contract.StationFacility`), so activation looks for the named position there
+first. Routing's `Directory.HandedAtField` sends a call on the channel the
+pilot was handed on to that position while the aircraft is within its reach:
+the terminal area's 60 NM for an approach or departure position, 20 NM
+otherwise.
+
+## A33 — turned onto final where the localizer is joined above the glideslope
+
+Into Incheon on 29 October, Seoul Approach turned AC21 in at 00:34:08 with
+"turn left heading one eight zero, maintain two thousand six hundred until
+established on the localizer, cleared ILS runway one six left approach". The
+aircraft was 12.3 NM out, 3.8 NM beside final, at 3,200 feet, which is below
+the glideslope there (3,930 feet). A thirty-degree intercept from 3.8 NM beside
+final meets it 6.6 NM further in. The localizer was joined about 7 NM out,
+where the glideslope is at about 2,300 feet. The aircraft was level on it at
+7.9 NM and 600 feet above it at 6 NM.
+
+Two things were wrong, both in this package:
+
+- **The join point.** Turn-on and the too-high check both took the course
+  to be met 2 NM inside the aircraft's distance (`interceptLeadNM`). The join
+  is the lateral offset over tan 30° inside, 6.6 NM here.
+- **No gate.** Nothing required the join to be at least 2 NM outside the
+  approach gate, a mile outside the final approach fix (FAA JO 7110.65 5-9-1),
+  nor at an altitude that meets the glideslope from below. RUMRI, the FAF, is at
+  1,600 feet and about 5 NM; held at 2,600 by the sector-altitude floor, the
+  join had to be outside about 8.1 NM.
+
+Fixed:
+
+- `final.joinNM` is where the intercept actually meets final.
+  `earliestJoinNM` is the larger of the approach gate plus 2 NM and the point
+  where the glidepath climbs through the altitude held. The FAF is taken where
+  the approach's published intercept altitude meets the glidepath, which is
+  where an ILS puts it.
+- On a base, the turn waits while waiting moves the join outward. An aircraft
+  already converging at the intercept angle is cleared, because waiting would
+  only fly it through the localizer uncleared.
+- The too-high check uses the real join point for a converging aircraft.
+- The downwind turns in at the earliest join plus the run-in from 2 NM
+  beside final, never less than 12 NM. A fixed 12 NM out, 4 NM beside final,
+  joins at about 5 NM.
+
+Not done: 5-9-1 lets a controller join at the approach gate itself, not 2 NM
+outside it, when the ceiling is 500 feet above the minimum vectoring altitude
+and the visibility is 3 miles. That needs the field's weather in the final
+geometry, and the stricter rule is used throughout. Many existing tests had
+turned aircraft in from 12 NM and 3–4 NM beside final; they were moved to 15 NM
+and 2 NM, which is where the rule puts them.
+
+## A34 — a departure handed here is sequenced for landing
+
+Gimpo's approach position was handed AC21, climbing out of Incheon, by Seoul
+Departure (P45). On check-in it said "radar contact, two eight miles west of
+Gimpo. Expect ILS runway one four left approach". Approach has no departure
+handling at all: no climbs, no handoff to the centre. Every aircraft it is
+handed is taken for an arrival to its field. With P45 this flight's case no
+longer happens.
+
+But a terminal facility that really is a different controller from the
+departure position, publishing approach and not departure, would still receive
+departures. Recorded rather than half-built. Handling it needs a
+departure's-eye view in this role: recognise a handoff from Departure, do not
+sequence it, climb it within its airspace, and hand it to the centre.
+
+**It happened (1 November 2026).** AC21 departed Incheon 15L for Chengdu and
+was climbing to FL180. At 9,650 feet, 26 NM west of Osan, Seoul Departure handed
+it to Osan Approach. The installed `atc.dat` draws Osan's terminal sky from the
+ground to 14,500 feet, reaching west to 125.8°E over the Yellow Sea, so the
+handoff followed the published boundary. Osan answered "radar contact, two six
+miles west of Osan AB. Expect ILS runway zero niner left approach."
+
+**Fixed.** Approach now decides whether an aircraft is passing through rather
+than arriving, from three facts in this order:
+
+1. The strip Delivery posted, which is the clearance the aircraft is flying
+   (a local VFR strip is nobody's transit).
+2. The plan the pilot filed.
+3. A handoff from a departure position, which hands on nothing but departures.
+
+A destination that is neither this field nor a satellite within 40 NM of it
+makes the aircraft a transit at this facility. That fact survives the record
+reset when the pilot first calls on this position's frequency.
+
+A transit is worked the way 7110.65 5-4-5 asks:
+
+- identified with "radar contact" and no approach to expect;
+- called traffic and kept separated;
+- never vectored, slowed or descended for the field;
+- handed to whoever owns the sky it is entering, looked for one minute ahead
+  along its track and 1,000 feet above it while its assigned level is higher.
+
+Approach does not amend the level it was handed with. Approach still has
+nothing for a transit pilot's own requests (a climb, a direct).
+
+## A35 — vectored round a 360 instead of cleared from the arrival
+
+Into Chengdu on 30 October, AC21 was on AKDK2E. At check-in it was between CDX
+and UU935, 38 NM north of the field at 10,200 feet. Approach turned it onto
+heading 205 to descend to 7,300 feet, the sector altitude it floors vectors at.
+Twenty-five miles out and 5.4 NM beside the 20R final at 8,820 feet (below a 3°
+path there), it judged the aircraft too high to join final at 7,300 ft below
+the glideslope. It turned the aircraft away to heading 005, then back on a base,
+heading 115: a 360.
+
+AKDK2E's runway 20R branch ends at UU923 at 3,940 feet. The ILS 20R (I20RZ)
+publishes a transition that begins at UU923 and runs UU925, UU515, UU514 and
+UU513 to the final approach fix at 3,940 feet. The arrival flows into the
+approach on a published path, and an aircraft on it is cleared for the
+approach from it, with an altitude to hold until a segment publishes one (FAA
+JO 7110.65 4-8-1). This position did not know which arrival an aircraft was on,
+so it vectored all of them.
+
+Fixed:
+
+- **Ports.** Approach takes `Plans` and `Fixes`.
+- **When it applies.** Where the filed route ends on a STAR this field
+  publishes, the STAR's branch for the runway in use ends at a fix where an
+  approach of the chosen kind publishes a transition, and the aircraft is
+  within 5 NM of the STAR's path and short of its end, the approach is cleared
+  from the arrival.
+- **The words.** "maintain (altitude) until (the first fix ahead publishing
+  one), cleared ILS runway (runway) approach". The altitude is the higher of
+  that fix's altitude and the sector floor here, and never a climb.
+- **Fix names.** Fixes with digits are spelled: "Uniform Uniform niner two
+  two".
+
+Off the arrival, filed on none, or on an arrival that does not join an approach,
+it is vectors as before. For this flight it would have been "maintain seven
+thousand three hundred until Uniform Uniform niner two two, cleared ILS runway
+two zero right approach".
+
+## A36 — "established on the localizer" answered "negative" and the clearance
+
+Into Chengdu on 30 October, AC21 read back "turn right heading one seven five,
+maintain seven thousand three hundred until established on the localizer,
+cleared ILS runway two zero right approach, maintain one seven zero knots until
+five mile final", and the readback was checked correct. Two and a half minutes
+later the pilot reported "established on the localizer 20R". The model judged
+that a readback. It was checked against the clearance already read back, found
+missing the heading, the altitude and the speed, and answered "negative" with
+the whole clearance again.
+
+A31 kept a localizer report from being answered with the clearance when it was
+judged an approach request. This is the same report judged a readback. With
+the approach clearance read back and no other instruction outstanding, there is
+nothing to read back, so the turn is a report and is answered as one: Tower
+where the aircraft is established, a roger otherwise. An altitude or heading
+still awaiting readback is still checked first.
+
+## A37 — left, right, left: extended and turned back at the missed approach altitude
+
+Into Chengdu on 30 October, after the go-around (T35), Approach re-sequenced
+AC21 at the ILS 20R missed approach's 5,910 feet. It then gave heading 005
+(16:24:08), 115 as a base (16:25:16) and 005 again as an extension (16:26:02).
+At the extension the aircraft was 16.8 NM out, 3.6 NM beside final, at 5,954
+feet: below a 3° path at that distance, but turned in from there it would join
+final about 10.6 NM out, where the glideslope is 5,050 feet. Held at 5,910 it
+would be 900 feet above it, so every base was too high to turn in from and
+earned an extension, and every extension came back to a base. No heading ever
+came with a descent. The first sequence descends with the initial vectors, and
+the go-around path started from the missed approach altitude and never came
+down.
+
+Fixed: a heading on vectors given to an aircraft assigned, or with nothing
+assigned flying, more than 100 feet above the altitude its approach is joined
+at (the published intercept altitude, or the sector floor where that is
+higher) carries "descend and maintain (that altitude)" with it. The extension
+is where the height is lost, which is what A18 meant it for.
+
+## A38 — a climb "immediately" on the approach for traffic passing three miles abeam
+
+Into Chengdu on 30 October, AC21 was cleared for the ILS 20R and turning on at
+heading 228, 14.3 NM out and 0.7 NM west of final, at 5,933 feet. MU5470, an
+A321 level at 5,115 feet, was coming the other way about 2.7 NM east of the
+final, 15 NM ahead. Approach said "traffic alert, one two o'clock, one five
+miles, five thousand one hundred, A321, advise you climb and maintain seven
+thousand immediately". AC21 joined the localizer and passed MU5470 3.4 NM
+apart.
+
+The conflict was predicted with AC21 flying straight on along its intercept
+heading. That heading points across the final toward MU5470's side, and gave a
+closest point of 2.97 NM with 820 feet between them, just inside the 3 NM /
+1,000 ft minimum. An aircraft cleared for the approach and intercepting turns
+onto the final course; it does not fly through it.
+
+The pilot asked whether a speed reduction would have resolved it. It would not
+have: speed spaces aircraft going the same way on the same final, which this
+position already does (A15/#62). MU5470 was coming the other way, and slowing
+down only changes when the two pass, not how far apart.
+
+Fixed: an aircraft cleared for an approach, converging on that approach's final
+and within the intercept area, has its conflicts predicted from the point on
+final abeam it, along the final course. The alert's clock position and distance
+still come from where it actually is. Anything not cleared is predicted along
+its heading as before. Traffic genuinely inside the minimum beside the final is
+still alerted.
+
+## A39 — an aircraft passing through handed to an overlapping neighbour
+
+The A34 replay had Osan identify AC21 passing through, then send it to "Seoul
+Approach one one niner point zero five" twenty seconds later, still inside
+Osan's own volume. Seoul's overlapping volume had become the smaller of the two
+at that point.
+
+Departure's P46 rule applies here too: airspace is delegated to one controller
+at a time, and an aircraft is handed off before it enters the next one's (FAA
+JO 7110.65 2-1-14, 5-4-5).
+
+An aircraft passing through is now handed on only at a probe where none of the
+positions covering it is this one's own. "Its own" means one of these:
+
+- this position;
+- its facility's terminal positions;
+- a terminal volume filed under a field publishing its channel.
+
+There are three probes: where the aircraft is now, one minute ahead, and 1,000
+feet above while it is still climbing. The receiver is still the smallest owner
+there.
+
+## A40 — the arrival read from the filed route, not the one the centre cleared
+
+Center now assigns the arrival that serves the runway in use (C61). Into
+Chengdu, the filed AKDK6K serves 02, so Center would clear AKDK2E for 20L.
+Approach read the arrival from the filed route. When it asked whether an
+arrival joins its approach (A35), it would ask about AKDK6K, which the
+aircraft is not flying.
+
+Center's handoff carries the arrival it cleared (#893). Approach records it
+as `approach.arrival_handed`, keyed to the facility it was handed to. The
+record survives the reset that happens when the pilot first calls on this
+facility's frequency, as the transit flag already does. Approach prefers it
+to the filed route when deciding whether the arrival joins the approach. With
+no handed arrival, the filed route decides, as before.
+
+## A41 — a US field in visual conditions expects the visual approach
+
+Asked whether RNAV is always preferred over ILS in good weather: it is not.
+Which approach an arrival expects is the field's decision, advertised on
+its ATIS, and not a rule about approach types.
+
+- **US, visual conditions:** the visual approach. Controllers use visuals
+  whenever the weather allows because they move traffic (FAA JO 7110.65
+  7-4-2). The ATIS says "expect visual approach runway 25L", and the pilot
+  is cleared when they report the airport in sight (7-4-3).
+- **Below visual conditions:** the ILS where the runway has one.
+- **RNAV:** expected where the runway has no ILS, where the field
+  advertises it for noise or track, or where the pilot asks for it.
+- **Elsewhere:** ICAO countries still generally expect the instrument
+  approach, and a visual is asked for rather than advertised.
+
+Approach told every arrival to expect the ILS, whatever the weather. Now, at
+a field the dataset places in the United States reporting visual conditions
+on a fresh observation (a ceiling of at least 1,000 feet and 3 miles,
+7-4-3), the identification is followed by "expect visual approach runway
+two five left, report the airport in sight". The same goes for "which
+runway are we expecting?" and the runway-in-use answer to a request for
+another runway. Vectors still go to that runway's instrument final, so a
+pilot who never sees the field is cleared for the approach they would have
+been cleared for anyway. A pilot reporting the field in sight is cleared
+for the visual as before. Below visual conditions, and outside the United
+States, nothing changes.
+
+Not done: what a field advertises for its own reasons, such as an RNAV for
+noise. Nothing published says it, short of the field's ATIS.
+
+## A42 — asked for the RNAV, vectored for it, cleared for the ILS
+
+Auckland Approach, 5 November 2026, 03:03Z. AC21 asked "request RNAV 05R"
+and was told "fly heading zero six zero, descend and maintain three
+thousand four hundred, vectors RNAV runway zero five right approach". The
+vectoring record carried R05RE. Four minutes later the pilot read back a
+heading, "left heading 250, Air Canada 21". The judge called it a check-in
+and filled the runway slot with 05R. An identified aircraft's call with a
+runway in it goes to `instrument` as a request to land there, and with no
+approach kind named `pick` chose the ILS, as it does for a fresh request.
+The turn-on and the ILS clearance went out on the spot: "cleared ILS runway
+zero five right approach".
+
+Fixed: with no kind named, the approach this position already has agreed
+for that runway stands, the one it cleared or the one it is vectoring for.
+A pilot naming a different kind, or another runway, is still a new request.
+
+Recorded, not fixed: the heading read back as a check-in carrying a
+runway. A readback of an outstanding vector is not a request, and the
+judge's reading of it is the next thing to look at.
+
+## A43–A47 — vectored too high, round a circle, at 170 behind nobody
+
+From the pilot, 7 November 2026, across several flights rather than one
+recording: Approach "almost never follows the published approach" and takes a
+short cut instead; there were "a few times we had RA"; it "always asks 170
+until five miles"; and the vectors "almost always get me too high and then a
+strange circle". None of the five sessions in `~/atc-flights` at the time
+reached an approach, so the evidence here is the report and the code, not a
+replay. Every fix was checked against FAA JO 7110.65 before it was written,
+and two of the proposed fixes were dropped for having no basis there. The
+text was read from a mirror of the order last updated October 2018, because
+faa.gov refuses automated reads. The paragraph numbers are stable, but the
+wording should be confirmed against the current edition.
+
+### A43 — the descent waited for twenty-five miles
+
+An arrival was identified and told what to expect, and heard nothing about its
+altitude until it was inside 25 NM of the field, where the vectors began
+(`vectorsStartNM`). Handed over at eleven thousand feet, it then had about
+twenty track miles to lose eight thousand in. Nothing in 7110.65 asks an
+approach control to wait. It takes the arrival at the altitude the centre hands
+over at and brings it down.
+
+Fixed: the identification carries the descent. "Radar contact, four zero miles
+west of Ottawa. Descend and maintain three thousand. Expect ILS runway zero
+eight right approach." It goes to the altitude the approach is joined at,
+never below the published sector altitude. Where traffic is in the way it
+goes to the nearest separated level with "expect lower", and the rest is owed
+(5-5-4). The descent alone is what is read back. The vector that follows does
+not say it again.
+
+### A44 — the downwind was twelve miles whatever the altitude
+
+The turn-in point was always the least gate, 12 NM out or wherever the
+approach gate put it. How high the aircraft was only came up at the turn in.
+Too high there earned an extension, then a base, then the three-sixty (A23).
+That was the circle.
+
+Fixed: the downwind runs out until the height still to lose fits the track
+miles to the join at a normal descent. 4-8-1 puts a normal descent at 150 to
+300 feet a mile, and this uses 300. The point comes back in as the aircraft
+descends, so a pilot who comes down promptly is turned in sooner. An aircraft
+already converging on final keeps the least gate, because a longer downwind
+cannot help it, and it is extended as before. The extension and the
+three-sixty remain as the fallbacks they were meant to be.
+
+### A45 — one seven zero to five miles, behind nobody
+
+`finalSpeed` held every jet still faster than 205 knots at the turn on to one
+seven zero, whether or not anybody was ahead. Since nothing slowed a jet
+earlier unless somebody was ahead, almost every jet heard it. A26 also slowed
+any jet more than 2,000 feet above a three-degree profile, and told one faster
+than 260 knots below 10,000 feet to fly 250.
+
+5-7-1 is speed for spacing: "keep speed adjustments to the minimum necessary
+to achieve or maintain required or desired spacing", terminate them when they
+are no longer needed, and leave aircraft clean as long as circumstances
+permit. None of the three is spacing. The 250-knot limit is the pilot's own
+regulation (14 CFR 91.117), not something to assign.
+
+Fixed: two one zero on vectors and one seven zero with the clearance are given
+only behind an arrival on the same final (A17, A20). A26's two speeds are
+removed. A descent and a speed given together now say which comes first,
+"descend and maintain …, then reduce speed to …" (5-7-2), on a later vector as
+well as the first.
+
+Considered and dropped: slowing an arrival because its track miles are tight.
+That is speed for profile rather than spacing, and 5-7-1 does not give it.
+
+### A46 — vectors were never checked against traffic along the new heading
+
+The descent with the first vector had no separation check at all. A heading on
+vectors had none either. Conflict prediction (`lossWith`) projects the
+aircraft along the heading it is flying, so even where a descent was checked
+it was checked along the old heading.
+
+Fixed: every descent on vectors, with the first vector and with every later
+heading, is the nearest separated level along the heading being given (5-5-4,
+4-5-1). The rest is owed and given when the traffic clears (A19). The direct
+clearance (A47) is checked the same way along the course to the fix.
+
+Not changed: level-off resolution advisories, where an aircraft descending
+fast toward a level 1,000 feet from another trips TCAS although it is
+separated. FAA guidance (AC 120-55) asks the pilot to reduce to 1,500 fpm or
+less in the last 1,000 to 2,000 feet before the level. Nothing in 7110.65 asks
+the controller for more than the minimum, so no buffer was invented. The
+traffic advisory (APP-TRAFFIC-001) is the controller's part.
+
+### A47 — off a joining arrival, always vectors
+
+The published approach was flown only where the filed or cleared STAR's runway
+branch ends at the fix an approach transition begins at (A35). Everything else
+was vectored, and the vector was a straight line to a point beside final. A
+short cut is legal and ordinary (5-9-1 only asks that final be joined at least
+2 NM outside the approach gate); the trouble was arriving on it too high, which
+A43 and A44 address. But there is a second way onto an approach that a radar
+controller uses all the time.
+
+Fixed: an arrival can be cleared direct to a fix on the approach (4-8-1,
+5-9-4): "one five miles from WESTI, cleared direct WESTI, cross WESTI at or
+above four thousand, cleared ILS runway zero eight right approach". Each of
+4-8-1's bounds is kept:
+
+- To the initial approach fix. To the intermediate fix only where no IAF is
+  published, because a pilot cleared to an IF where an IAF exists must have
+  been told to expect it at least five miles before, and this position gives
+  no such notice.
+- Never to the final approach fix, and never to a fix that begins or lies
+  within an RF leg.
+- At an intercept of ninety degrees or less to the course leaving the fix.
+- At an altitude that permits a normal descent to the final approach fix
+  (300 ft/NM, as A44).
+- "Straight-in" where the chart has a procedure turn or a hold in lieu of one
+  at the fix.
+
+On top of those, it is never a climb, never below the sector altitude where
+the aircraft or the fix is, and only where separated along the way (A46). The
+aircraft must be between 5 and 30 NM from the fix. A positioned aircraft is
+still turned straight on, and anything else is vectors as before.
+
+Assumed: that the aircraft can fly direct to a fix. Nothing in the console
+says what an aircraft is equipped with.
+
+### For Center: the handover altitude
+
+Some of "too high" begins before Approach has the aircraft. A real centre hands
+an arrival to the terminal at an altitude agreed between the two facilities, low
+enough that the approach control can sequence it. What altitude Center hands
+over at is Center's to decide, and this pass did not change it. Recorded here so
+the next Center pass inherits it.
+
+### Found on the way: an emergency stood behind a readback
+
+With the descent now given at the identification, an instruction is often
+waiting to be read back. A pilot in an emergency whose next words were not a
+procedural call ("we need to get down soon") went to the readback check and
+got no answer. The emergency answer, "roger, say intentions" (A29), now comes
+before the readback check.
+
+## A48 — turned onto the intercept 1.7 miles beside the localizer
+
+Sydney, 10 November 2026, 18:29–18:37Z, ANZ1551, ILS 34L (348 true, 335
+magnetic). From the recording:
+
+| Time | Approach said | The aircraft |
+|---|---|---|
+| 18:29:50 | "turn left heading two two zero, vectors ILS runway three four left approach" | 7 nm out, 24 nm east of the centreline, 263 kt |
+| 18:30–18:33 | nothing | flying 233 true, crossing toward final at 115 degrees, descending to 3,000 |
+| 18:33:50 | "turn right heading three zero five, maintain three thousand until established on the localizer, cleared ILS runway three four left approach" | 15.8 nm out, **1.7 nm** east, 266 kt |
+| 18:34:20 | nothing | through the localizer |
+| 18:35:00 | nothing | 2.1 nm west, the furthest out |
+| 18:36:50 | nothing | on the localizer, 8 nm out |
+
+The heading was a correct thirty-degree intercept (FAA JO 7110.65 5-9-2). It
+came too late to fly. The turn onto final was judged from where the aircraft
+was, as if it rolled onto the intercept heading where it stood. Approach waited
+on the base while turning now would join final inside the approach gate
+(5-9-1, A33). Measured that way the join point first came outside the gate at
+18:33:50, 12.9 nm against an earliest join of 12.4.
+
+That ignores two things. The instruction took seven seconds to say, and the
+pilot then has to set the heading. An 85-degree turn at 266 kt and 25 degrees
+of bank has a radius over two miles. From 1.7 miles beside the localizer at
+115 degrees, the aircraft was always going to fly through it.
+
+**Fixed.** The turn in is judged from where the aircraft rolls out (`final.rolledOut`):
+
+- twelve seconds straight ahead for the instruction, the response and the next
+  position report;
+- then a 25-degree-bank arc at its own groundspeed onto the intercept heading.
+
+Two holds now release on that point rather than the current position:
+
+- "the join moves out if the turn waits" (`betterLater`);
+- "still short of the downwind's turn-in point" (`leastGate`).
+
+An aircraft that would already be on or across the localizer by the time it
+rolled out is turned now (`throughFinal`), because waiting only carries it
+further through. On the recorded track the turn is now given at 18:33:10,
+4.4 nm beside final. The aircraft rolls out 0.7 nm short of the localizer on
+its own side and joins at 12.6 nm, outside the gate. That is forty seconds
+earlier than it came live.
+
+**Not changed: the speed.** The aircraft was at 266 kt at 3,000 feet. A17 and
+A45 deliberately leave the 250-knot limit below 10,000 feet to the pilot
+(14 CFR 91.117 in the US; Australia sets its limits by airspace class, which
+is also a rule for the pilot rather than an instruction). Approach assigns
+speed only for spacing behind traffic. The turn now leads for whatever speed
+the aircraft is actually flying.
+
+**Not this role's:** at 18:32:35 the telemetry moves 3.5 nm and 2,000 feet in
+seven seconds, which is simulator time acceleration. Every controller sees
+the picture skip. Nothing here can or should correct for it.
+
+## A49 — no arrival filed, and no route until twenty-five miles
+
+Sydney to Sanya, 11 November 2026: CCA858 filed a route ending
+"LENKO DCT", with no arrival. Center handed the aircraft over fifty miles
+out, flying straight at the airport. Approach identified it, descended it
+and told it to expect the ILS. Then it said nothing about where to fly until
+the aircraft was inside twenty-five miles, because that is where
+`startVectors` begins whether or not the aircraft has a route.
+
+For an arrival on a STAR that is right: the STAR is its route until the
+terminal turns it in. For an aircraft with no STAR, those twenty-five miles
+were flown pointed at the middle of the field. That is the wrong way for a
+downwind to either runway, and too close to set one up by the time vectors
+came.
+
+The radar controller is the route from the moment it has an aircraft with
+none (FAA JO 7110.65 5-6-1, 5-9-1, 4-8-1).
+
+**Fixed.** An identified arrival that is flying no published arrival into the
+field is given its way to final within sixty miles: on the first observation
+after the identification, once the identification's own readback has
+settled. Sixty is the centre's handoff ring with a margin. The way to final
+is a turn on where the aircraft is positioned, direct to a fix on the
+approach where 4-8-1 allows (A47), or a heading toward the downwind.
+
+"Flying no arrival" means:
+
+- no arrival was handed over by the centre for this field;
+- the filed route names none of the field's arrivals.
+
+An aircraft on a STAR keeps flying it to twenty-five miles, as before.
+
+Center now assigns an arrival to most aircraft that filed none (C75), so
+this is what happens where it could not: no runway in use known, every entry
+point a long way round, or no centre in the chain.
+
+## A50 — "cleared RNAV runway one eight approach", and two of them
+
+Into Winnipeg, 15 November 2026: ACA4418 was told "expect RNAV runway one
+eight approach", then "two five miles from EBLUN, cleared direct EBLUN, cross
+EBLUN at or above three thousand five hundred, cleared RNAV runway one eight
+approach". CYWG publishes two RNAV (GNSS) approaches to 18: Y from BEVEX,
+EMPAP or EPNID, and Z from EBLUN or IKLOS. The pilot had to work out which
+from the fix. 7110.65 4-8-1 clears "(specific procedure to be flown)", and the
+letter is part of the procedure's name.
+
+**Fixed.** An approach is named with its multiple-approach letter in the
+phonetic alphabet wherever Approach names one: the clearance, the approach to
+expect, and the ones it offers when refusing another ("RNAV Zulu runway one
+eight"). The letter is the CIFP identifier's character after the runway: R18-Z
+is Z, R05RE is E, I05R has none.
+
+## A51 — descended into a B738 nobody was vectoring, then turned in 2 miles behind it
+
+Toronto, 15 November 2026, 22:46–23:03Z. AC122, an A319 on the IMEBA9 into
+33L, was worked by Toronto Arrival with WS640, a B738 that was not a
+participant, level at 3,170 feet and turning onto the same final.
+
+- **22:46:05** "Descend and maintain three thousand one hundred": WS640's own
+  altitude, thirty miles away.
+- **22:53:14** The safety alert worked: "traffic alert, two o'clock, niner
+  miles, three thousand one hundred, B738, advise you descend and maintain
+  five thousand immediately".
+- **22:54:54** "Turn right heading two three five, descend and maintain three
+  thousand one hundred", with WS640 four miles away at 3,172 feet. At
+  22:55:45 they were 0.4 miles and 432 feet apart. AC122 got a TCAS resolution
+  advisory and WS640 climbed to 4,136.
+- **22:55:34** "Cleared ILS runway three three left approach", with WS640
+  turning onto the same final two miles away. The two flew the approach 2.2
+  to 3.2 miles apart. WS640 landed and crawled down 33L at ten knots. At a mile
+  out, with the runway still occupied, Tower sent AC122 around, correctly by
+  its own rules (3-10-3, 3-10-6).
+
+Two causes, both in this position:
+
+- **A straight line for an aircraft that was turning.** Separation projected
+  every other aircraft along its present track. WS640 was turning left at
+  three degrees a second, 134, 092, 032, 333, 295. Projected along 136 it was
+  going away to the southeast, so three thousand one hundred passed. The same
+  projection had already ended the safety alert.
+- **No gap before the turn-on.** Speed control knew about an aircraft ahead
+  only once it was established on the course (`leaderOnFinal`). WS640 was
+  still turning onto it, so it was nobody's leader, and nothing else checked
+  the gap before the turn.
+
+**Fixed.**
+
+- A non-participant within ten miles is projected on the headings a turn
+  could put it on, as well as its own track. A participant is projected along
+  its track as before, by the user's decision: its pilot is flying what a
+  position here told them, so where it is going is this console's own
+  knowledge. The first version also fanned a participant nobody had assigned
+  a level. The headings are 45 and 90 degrees either way, which
+  a standard-rate turn reaches in fifteen and thirty seconds, and a level is
+  separated only from all of them. This is the conservative answer for
+  traffic of unknown intent: you are not descended to its altitude until you
+  are clear of it.
+- Nobody is turned onto the final, cleared direct to a fix on it, or cleared
+  onto it from an arrival while an aircraft on or turning onto that final is
+  within four miles of where they would join. That is the three-mile radar
+  minimum (5-5-4) plus a mile for the runway to clear. The arrival is extended,
+  or orbited once, and turned in when the gap is there. An aircraft
+  established on a parallel final, a mile or more beside it and aligned, is
+  another runway's.
+
+`unknown_intent_internal_test.go` replays both moments from the recording.
+The straight-line projection is shown to have answered "separated". No
+existing Approach test moved.
+
+**Open.**
+
+- Departure and Center project traffic the same straight way. Center's
+  minimum is five miles, at levels where turns are rarer, so the evidence is
+  one role deep and they were not changed.
+- Tower's landing clearance at 23:01:54 was issued in anticipation, with
+  WS640 at the threshold three miles ahead. That is allowed by 3-10-6, and the
+  go-around was the right call. A wider gap on final is the fix, not a
+  different Tower rule.
+- The aircraft's connection redialled nine seconds after "go around", at
+  23:03:05. Whether the transmission played in the cockpit is not recorded.
+
+## A52 — "expect visual approach runway one six center", then "vectors ILS"
+
+Seattle, 17 November 2026, 00:55–00:58Z. N225SB, CYVR to KSEA on the MARNR8,
+handed to Seattle Approach by Seattle Center. KSEA was landing south in visual
+conditions.
+
+- **00:56:12** "Approach, N225SB, Bravo, ways you" (the transcriber's "with
+  you") was heard as a radio check and answered "readability five". No radar
+  contact.
+- **00:56:29** "Which approach are we expecting?" came back `approach_request`
+  and was answered "say landing runway". The position had not identified the
+  aircraft, and the runway in use, 16C, was known.
+- **00:56:41** "Landing runway 16R" came back `off_procedure`. The pilot was
+  stood by, and the reasoning pass answered from the `landing_runway` fact:
+  "expect visual approach runway one six center". The 16R request was dropped
+  without a word. A same-direction parallel is granted by `runwayRequest`
+  (3-5-1), but it never ran.
+- **00:57:31** Radar contact at last, on the pilot's readback, with "expect
+  visual approach runway one six center, report Seattle Tacoma Intl in sight".
+- **00:58:10** "Request a vector for runway 16C": "turn left heading one one
+  zero, vectors ILS runway one six center approach". With no approach type
+  named, `pick` takes the ILS, and the pilot just told to expect the visual
+  had their approach changed with no reason given.
+
+What the order says (JO 7110.65BB Chg 3, read from a mirror):
+
+- 4-7-10: approach information — "approach clearance or type approach to be
+  expected" — is given "on initial contact or as soon as possible thereafter".
+  The type of approach to expect is this position's to say, not the pilot's.
+- 7-4-2: "TURN RIGHT/LEFT HEADING (degrees) VECTOR FOR VISUAL APPROACH TO
+  (airport name)". A pilot expecting the visual is vectored for the visual.
+- 7-4-3 a: a visual may be cleared "even when an aircraft is being vectored
+  for an instrument approach", which is why the final the vectors are flown to
+  can still be the ILS's.
+
+**Fixed.**
+
+- An unidentified aircraft's `approach_request` is a first call, like
+  `descent_request` and `readback` already were. The identification carries
+  the approach to expect, which answers "which approach are we expecting?".
+- An `approach_request` naming neither a runway nor an approach type gets the
+  approach to expect ("expect visual approach runway one six center"), and
+  starts no vectors. A request naming a type and no runway takes the runway in
+  use rather than "say landing runway", the same way a field-in-sight report
+  already did.
+- The prompt (v7) says a runway on its own ("landing runway 16R") and "which
+  approach to expect" are `approach_request`. Probed against qwen4:35b-a3b-q4_K_M,
+  the live turns now reach the runway policy with the runway extracted.
+- At a field whose arrivals expect the visual, vectors with no instrument
+  approach named say "vector for visual approach runway (runway)", whether
+  asked for or started by this position. The book's form names the airport;
+  at a towered field with parallels the runway is what 7-4-3 clears to, so the
+  runway is named. The final is still drawn off the instrument approach, and a
+  pilot who never reports the field is still cleared for that at the turn-on.
+  An instrument approach asked for by name is vectored for by name.
+- "Vectors for the visual" was matched against the published procedures,
+  found none (a visual is not a procedure), and would have been refused. It is
+  now vectors to the visual in visual conditions, and refused with the weather
+  otherwise.
+
+**Recorded, not fixed.** "Ways you" was a check-in misheard as a radio check,
+from an aircraft the centre had just handed over. A radio check answered
+before identification is still correct for a pilot who asked for one, and
+telling the two apart belongs to the transcription and the prompt rather than
+to a rule here.
+
+## A53 — Miami: vectors only when asked, "vectors ILS" after "expect visual", and a mayday turned away
+
+Miami, 18 November 2026, 00:29–00:41Z. ACA255 (A339), CYOW to KMIA on a STAR,
+working Miami Approach on 120.5. KMIA was landing 09 in visual conditions.
+Flight `7a90cf648896d57d`, recording `~/atc-flights/2026-11-18-002836-7a90cf`.
+
+- **00:29:03** Radar contact 32 NM northeast, "expect visual approach runway
+  zero niner". Correct.
+- **00:30:07** "I was expecting a vector to the final fix" came back
+  `off_procedure`. It was stood by, and the vectors came 35 seconds later from
+  the answer desk. Unasked vectors start at 25 NM on a STAR, so nothing had
+  come at 32.
+- **00:31:24** "Turn right heading two four five" was said again 14 seconds
+  after the pilot read it back. The aircraft was within 20° of the heading, so
+  no longer settling, but more than 15° off the downwind heading recomputed
+  from its new position. That rounded to the same 245, and `towardGate` gave
+  it again.
+- **00:36:35** "Request vectors to final", with no type named, was answered
+  "vectors ILS runway zero niner". `agreedApproach` found the ILS ident the
+  visual vectors were drawn on, so `standing` was true, and the visual check
+  ran only when it was not. The pilot was switched from the visual without a
+  word.
+- **00:38:07** Mayday. At 00:39:02 the pilot asked to land 09 immediately.
+  The aircraft was 13.9 NM out, 1.4 NM beside the localizer, on a 57° base, at
+  3,100 feet. The join point (11.4 NM) was inside the normal earliest join
+  (12.4 NM: two miles outside the gate), and `betterLater` held, so
+  `vectorToFinal` fell to the extension: "turn right heading two niner zero",
+  away from the field.
+- **00:39:15–00:40:29** Everything the pilot said in the emergency was
+  answered "roger, say intentions": "heading one two zero", "unable" and
+  "request frequency change to Miami Tower", from a pilot who had already said
+  they wanted 09. "Established localizer" was judged an approach request for a
+  localizer approach and refused, "unable localizer". "Established ILS runway
+  09" was judged a readback, checked against heading 290 and answered
+  "negative".
+- **00:40:58** The ILS clearance was followed two seconds later by "contact
+  Tower", before any readback. The pilot's "118.3, good day" was answered
+  "roger, say intentions".
+- **00:41:25** Tower got a handoff naming the runway and the ILS, but nothing
+  about the emergency. The pilot's call was transcribed "Miami Tower, Air
+  Canada 255, Wazeu" and judged `off_procedure`. Tower answered "stand by" and
+  then "say your request", with no landing clearance (T44, below).
+
+What the order says (JO 7110.65):
+
+- 5-9-1: final is joined at least 2 miles outside the approach gate. When the
+  pilot asks, it may be joined inside the gate, but never inside the final
+  approach fix.
+- 10-2-1, 2-1-4: an aircraft in distress has priority. Once its intentions
+  are known, the controller acts on them.
+- 7-4-2: a pilot expecting the visual is vectored for the visual.
+- 2-1-17 (radio communications transfer): the transfer follows the
+  clearance, which is read back first.
+
+**Fixed.**
+
+- `Vectoring.Visual` records that the vectors were for the visual. A later
+  request naming no type keeps the visual rather than reading the ILS ident
+  the final is drawn on.
+- In an emergency, an aircraft placed to join outside the final approach fix
+  (`latestJoinNM`) is turned in and cleared, not taken round for a join two
+  miles further out. The Miami position now gets "roger mayday, turn left
+  heading one two zero, maintain three thousand until established on the
+  localizer, cleared ILS runway zero niner approach", checked against the
+  console's own KMIA dataset.
+- `towardGate` does not give the heading the aircraft was already given.
+- Judge prompt v8:
+  - Asking for vectors, or saying vectors were expected, is
+    `approach_request`.
+  - A report of being established is `approach_request` with
+    `established: yes`, never a readback.
+  - `frequency_change` is an intent.
+  - Probed against qwen4:35b-a3b-q4_K_M: all seven Miami transmissions classified
+    as intended, twice (`model_probe_test.go`, `-tags model`).
+- An established report with no clearance yet is cleared where the radar
+  agrees ("cleared ILS runway zero niner approach", no heading).
+  "Established localizer" at a field whose localizer is the ILS's is the ILS.
+  An established report after a clearance is the report (`establishedReport`),
+  whether or not the readback arrived.
+- In an emergency whose runway is known, a call on no procedural list gets the
+  next thing to do from where the aircraft is, rather than "say intentions"
+  again.
+- `frequency_change` hands a cleared, read-back arrival to Tower now. It
+  repeats the handoff if one was already given, and says "remain this
+  frequency" otherwise.
+- A transmission saying back the frequency the aircraft was handed to is owed
+  nothing.
+- The handoff to Tower waits for the approach clearance to be read back. An
+  approach clearance now supersedes a descent not yet read back. Before this,
+  the descent took the clearance's readback as its own, and the clearance was
+  never read back.
+- The handoff carries `emergency` ("distress" or "urgency") and `problem`.
+  The field is additive, and Tower ignores it today.
+
+**Not fixed, left for others.**
+
+- **T44, for Tower.** Tower does not read the emergency from the handoff. It
+  also answers an airborne arrival's first call that it could not place with
+  "stand by" and the answer desk, rather than the landing clearance the
+  handoff told it to expect. The fix would be one field on Tower's state, and
+  one check before its intent switch: a first call from a handed, airborne,
+  uncleared arrival is the arrival. It is written down and not made, because
+  it is outside the role under test.
+- Radar contact on a STAR does not say "expect vectors". Unasked vectors still
+  start at 25 NM on a STAR, and a pilot who wants them earlier now gets them
+  by asking.
+- The safety alert at 00:33:16 said "advise you descend and maintain five
+  thousand immediately" to an aircraft at 6,300 feet, which is a descent, not
+  an escape. It is worth its own look.
+
+## A54 — handoffs within one terminal facility
+
+A single Approach position works the arrival to the Tower handoff. The
+simulator and Navigraph sources provide no boundaries tied to separate
+feeder and final positions within the same terminal facility.
+
+## A55 — headings only, and an arrival's speeds cancelled without a word
+
+Into Ottawa, 19 November 2026 (`~/atc-flights/2026-11-19-173107-7a90cf`).
+ACA252, an A319, was handed over on DEANS4 for runway 14 and vectored for
+the RNAV Z 14. In twenty-six minutes on the frequency it heard one speed: the
+"maintain one seven zero knots until five mile final" with the approach
+clearance, because a DH8D was on the same final.
+
+| Time (Z) | Altitude / IAS | Approach |
+|---|---|---|
+| 21:57 | 13,600 ft / 339 kt | radar contact, descend and maintain 3,500 |
+| 21:58 | 9,891 ft / 345 kt | nothing |
+| 22:01–22:08 | 3,500 ft / about 250, then 188, then 210 (the pilot's own) | three headings |
+| 22:23 | 3,500 ft / 210 kt | the clearance, and one seven zero to five miles |
+
+The pilot's report was that Approach "almost never" gives a speed between the
+arrival and the approach. That is a fair reading of the code. Two things
+were missing.
+
+**The sequence was only counted once an aircraft was on the final.** A17 and
+A20 gave a speed only to a jet with another arrival already established on the
+same final course. Arrivals converging from different corners, on a downwind or
+on a base, were nobody's leader, and that is where a sequence is built. 5-7-1
+gives speed for "required **or desired** spacing", which covers building it,
+not only keeping a gap that already exists.
+
+**The arrival's own speeds were invisible.** Navdata decodes every leg's
+published speed (`ProcedureLeg.SpeedKts`, `SpeedRule`), and DEANS4's runway
+14 branch holds 250 or less at CYRIL and 210 at APMUP. No controller read
+them. Under FAA JO 7110.65 4-5-7, "descend and maintain" cancels an arrival's
+published altitudes and leaves its speeds in force. A vector off the arrival
+cancels the speeds too (5-7-1, 5-6-2), and 5-6-2's phraseology puts the
+speed to fly instead with the heading, "if necessary". The 22:02 vector off
+DEANS4 cancelled them without a word.
+
+Fixed:
+
+- **The sequence is measured in flying miles to the threshold.** That is down
+  the final for an aircraft on it, down the intercept for one converging on
+  it, and by way of the downwind otherwise (`final.flyingMiles`). An arrival
+  ahead is any airborne track within 45 NM and below 15,000 feet that is on
+  the final, converging on it, on the downwind, or tracking toward the field.
+  A track within five miles of the threshold that is not on the final is
+  taken for a departure or a go-around (`final.arriving`). The leader is the
+  nearest of those with fewer miles to go (`sequenceLeader`).
+- **A turbojet within twenty flying miles of the one ahead is slowed in
+  steps.** The steps are 5-7-3's floors: two five zero above 10,000 feet, two
+  one zero below, and one eight zero inside twenty flying miles of the
+  threshold. The steps are said with a heading on vectors, or on their own
+  (`slowDown`). That now includes an identified arrival still on its arrival,
+  before the vectors start. A new speed is only ever lower than the last,
+  because 5-7-1 says to avoid speeding an aircraft up and slowing it again.
+  The one seven zero to five miles with the clearance is now measured from
+  the arrival ahead in the sequence rather than the one on the final, within
+  15 miles as before.
+- **The speed ends when it is no longer needed** (5-7-4). An aircraft that
+  has fallen thirty flying miles behind, or has nobody ahead any more, and is
+  still outside twenty miles of the threshold hears "resume normal speed".
+  On an arrival that publishes speeds it hears "resume published speed". The
+  gap between twenty and thirty miles is there so that a gap hovering around
+  one line does not slow an aircraft, release it and slow it again.
+- **While still on its arrival, the published speed comes first.** A sequence
+  speed is not given where the arrival already holds the aircraft lower: the
+  last speed it passed, which a pilot keeps until it is changed, or the next
+  one ahead (`publishedSpeed`).
+- **The vector off an arrival restates its speed where somebody is ahead.**
+  "Turn left heading two six five, maintain two one zero knots, vectors ILS"
+  (`speedOffArrival`). It says "or less" where the arrival publishes a limit,
+  and gives the sequence speed instead where that is lower. With nobody ahead
+  the vector cancels the speeds and nothing is said, since no speed is
+  necessary. A published speed is never restated to an aircraft ten knots or
+  more below it, because that would speed the aircraft up.
+- **The speed in force is one field** (`State.SpeedKts`). It is set by any
+  speed, cleared by "resume", and replaced by the speed the approach clearance
+  restates, because the clearance cancels every speed said before it.
+
+Unchanged: no speed to an arrival with nobody ahead, none for being high, and
+none to a propeller aircraft (that last since closed, see the open items). The 250-knot limit below 10,000 feet is still
+the pilot's (A26, A45). ACA252's 345 knots at 9,891 feet is a pilot breaking
+14 CFR 91.117 and CAR 602.32, not an assignment this position missed.
+
+Tests (`sequence_test.go`, `speed_test.go`):
+- an arrival on its base, not yet on the final, slows the jet behind it;
+- a jet twenty-odd flying miles behind gets no speed;
+- a high arrival on its arrival gets two five zero on its own, then "resume
+  normal speed" once the one ahead has gone;
+- an arrival publishing a lower speed than the sequence wants is left to it;
+- the vector off an arrival restates its two one zero behind traffic, and
+  says nothing with nobody ahead.
+
+### A55, checked against each state's order
+
+The first version followed FAA JO 7110.65 only. It was then checked against
+the three texts this console's standards come from, and four things changed.
+
+The texts read:
+- FAA JO 7110.65BB Change 3 (effective 9 July 2026), as mirrored by
+  pointsixtyfive.com, because faa.gov refuses automated reads.
+- ICAO Doc 4444, 16th edition (10 November 2016) with Amendments 1–7-A.
+- The TC AIM 2026-2 RAC (1 October 2026), which describes NAV CANADA's
+  controller directives for pilots. ATC MANOPS itself was not available.
+- The UK's CAP 493 and CAP 413 were not read (see Open).
+
+| Rule | FAA | Canada (TC AIM) | ICAO (Doc 4444) | Here |
+|---|---|---|---|---|
+| Purpose, minimum necessary, avoid alternate increases and decreases | 5-7-1 | 9.7.3 "to assist with vectoring" | 4.6.1.4 | sequence speed only, only ever lower |
+| Slow the last aircraft first | — | — | 4.6.2.1 | the follower is the one slowed |
+| Turbojet floors high / low | 250 above 10,000; 210 below (5-7-3) | 250 at or above 10,000; 210 below, at 20 NM or more | 220 below FL 150, the clean minimum (4.6.3.5) | **changed:** 250 / 210 FAA and Canada, 250 / 220 below FL 150 under ICAO; the UK 210 below FL 150 (see the open items) |
+| Near the runway | 170 within 20 flying miles | 160 within 20 NM | minor ±20 kt on intermediate and final (4.6.3.6) | 180 inside twenty flying miles, then 170 with the clearance |
+| No speed inside | 5 NM (5-7-1) | not stated in the AIM | 4 NM (4.6.3.7) | "until five mile final", which ends before both |
+| Units, multiples | knots optional; tens | tens of KIAS | "REDUCE SPEED TO (n) KNOTS"; tens below FL 250 (4.6.1.6, 12.4.1.6) | **changed:** "knots" said under ICAO and the UK |
+| Approach clearance cancels speeds | 5-7-1 | 9.7.3 "normally cancels", restated if required | 4.6.1.2 (until cancelled or amended) | the 170 restated after the clearance |
+| Ending an assigned speed | "resume normal speed"; "resume published speed" where one is published (5-7-4) | "resume normal speed", which leaves the procedure's speeds ahead in force (9.7.3) | RESUME NORMAL / PUBLISHED SPEED (12.4.1.6 h, k) | **changed:** Canada says "resume normal speed" on an arrival too |
+| Altitude-only clearance on an arrival | cancels its altitudes, keeps its speeds (4-5-7) | descends on its profile; restrictions above stay mandatory; speeds stay (9.2.3.5–6) | must say whether restrictions stand: DESCEND VIA STAR TO (level)[, CANCEL LEVEL RESTRICTION(S)] (6.5.2.4.1) | **changed:** ICAO says "descend via STAR to (level), cancel level restrictions", or "descend via STAR to (level)" with only speeds ahead |
+| Vector off an arrival | cancels its altitudes and speeds; assign an altitude and, if necessary, a speed (5-7-1, 5-6-2) | not stated in the AIM | cancels all its speeds and levels; reiterate the cleared level, give speeds as necessary (6.5.2.4.5) | **changed:** the level is said again with the vector; the speed when somebody is ahead |
+
+ICAO gives the 220-knot floor below FL 150 and nothing numeric below it.
+4.6.3.6 allows only minor adjustments on intermediate and final approach. So
+under ICAO this position steps 220 on the downwind to 180 on the base, a
+forty-knot reduction at the start of the intermediate segment, and then to
+170 with the clearance. The 180 is the FAA and Canadian figure, kept because
+ICAO publishes none.
+
+The restated level on a vector is the level last assigned here. Where none
+was assigned, it is the level the approach is joined at. A vector reaches
+an aircraft only once it is down near that level, because otherwise it
+carries a descent.
+
+The descent wording applies to the identification, a pilot's request for
+lower, and a level owed once traffic clears. A safety alert's resolution and
+"unable due traffic" keep their plain form: the alert is not the place to
+talk about the arrival.
+
+Tests: `TestUnderICAOAJetBelowFL150IsSlowedToTwoTwoZeroKnots`,
+`TestResumingOnAnArrivalIsSaidTheStatesWay` (FAA, Germany, Canada), and
+`TestUnderICAOTheDescentOnASTARSaysWhatOfItStands`. The two vector-off tests
+now assert the restated level.
+
+### A55, the open items closed
+
+Three of the items first left open were closed in the same pull request.
+
+**A climbing aircraft is nobody's leader.** Who is an arrival was inferred
+from the radar alone, so a departure turning crosswind could be counted as
+one ahead. The shared level record (`contract.Levels`) settles it for every
+participant: an aircraft assigned a level more than 500 feet above it, or
+assigned one by Departure, is climbing and is left out of the sequence
+(`Module.sequenceLeader`). A non-participant has no record and is still
+judged by the radar.
+
+**A propeller aircraft is slowed at its own floors.** It was never slowed.
+The one slowed is always the one behind, so slowing a propeller aircraft
+opens the gap ahead of it and closes none. The floors:
+
+| | FAA (5-7-3) | Canada (RAC 9.7.3) | UK (CAP 493 1.12 2.4) | ICAO | Here |
+|---|---|---|---|---|---|
+| Outside 20 miles | 200 | 210, every aircraft | 200 below FL 150 | none published | 200, Canada 210 |
+| Inside 20 miles | 150 | 120 | 150–180 | none published | 160 |
+| With the clearance | | | | | 150 to five miles |
+
+One already slower than the step is told nothing, which is most of them on
+most approaches. Canada's 210 is its one floor for every aircraft 20 NM or
+more out, with a slower one asked only to match the aircraft ahead.
+
+**The UK was read.** CAP 493 Edition 12 (31 October 2025) and CAP 413
+Edition 24 (1 July 2026), taken from the CAA's PDFs:
+- Below FL 150 an arrival is "not … allocated a speed of less than 210 kt
+  (200 kt for propeller aircraft) unless within 20 track nautical miles of
+  the runway threshold, at which point the speed may be reduced to between
+  150 and 180 kt" (CAP 493 Section 1 Chapter 12 2.4). So the UK is not ICAO's
+  220: a jet is slowed to 210 below FL 150, then 180 and 170.
+- No speed control after 4 NM from the threshold (2.5). The five miles here
+  ends before it.
+- Multiples of 10 kt below FL 280 (1.3), and pilots "shall be advised when a
+  speed control restriction is no longer required" (1.1).
+- CAP 413 says the unit: "reduce speed to 210 knots" (6.24). It has no
+  "resume normal speed" or "resume published speed"; the release it
+  publishes is "no ATC speed restriction" (6.3), and cancelling a speed
+  leaves the airspace's own limits in force (the note after 6.5). So the UK
+  now says "no ATC speed restriction".
+- CAP 413 has no "descend via STAR" phrasing, so the UK keeps the plain
+  "descend to (level) feet".
+
+Tests: `TestATurbopropBehindAnArrivalIsSlowedAtItsOwnFloor`,
+`TestATurbopropAlreadySlowIsNotSlowed`,
+`TestTheUKSlowsAJetToTwoOneZeroKnotsBelowFL150`,
+`TestAClimbingDepartureIsNobodysLeader`.
+
+**Open.**
+- A non-participant has no level record, so a departure that is not a
+  participant is still judged by the radar alone.
+- NAV CANADA's ATC MANOPS is not public and was not read. The TC AIM does
+  not say whether a vector cancels an arrival's speeds in Canada, or how
+  close to the runway a speed may be held. The FAA's answers are used: the
+  vector cancels them, and no speed is held inside five miles.
+- CAP 413 says nothing on what vectoring off a STAR does to its
+  restrictions. Doc 4444 6.5.2.4.5 is used: the level is restated.
+- ICAO 4.6.3.3 asks the crew's concurrence before slowing a turbojet below
+  250 knots during its initial descent from cruise. This position slows an
+  aircraft below 250 only below FL 150, which is past that initial descent.
+
+
+## A56 — a repeated readback answered "say again"
+
+Out of Ottawa on 20 November 2026 Departure went round a loop with AC42: a
+readback accepted in silence, the same readback again answered "say again",
+and again (Departure P54). Approach had the same branch. With no approach
+clearance yet, a readback of an altitude or vector that had already been read
+back found nothing outstanding and was answered "say again", which asks for
+the readback a third time.
+
+A pilot reading back what they already read back is asking whether it was
+heard. It is now checked against the assignment (`repeatedReadback`).
+After the approach clearance, a readback of the clearance is still a report
+(A36).
+
+The rule, the same as Departure's (P54 in `docs/departure.md`):
+- **Correct:** "readback correct", an advisory that wants no readback, so
+  the exchange ends.
+- **A different value:** a correction, waiting for its own readback.
+- **Only something left out:** silence. The whole of it already came back.
+- **The check can't say:** silence. Asking a third time is not an answer.
+
+Tests (`repeated_readback_test.go`).
+
+## A57 — Montreal: three small turns in twenty seconds before the base
+
+Into Montreal on 22 November 2026 (`2026-11-23-015818-7a90cf`) ACA4096, an
+A319, was vectored onto a right downwind for the ILS 24R at 3,000 feet with
+"turn left heading zero six zero". The pilot flew 060 exactly, in still air
+(the telemetry reports wind 0/0), and the downwind came out 4.8 miles beside
+final rather than the planned 4: a heading rounded to five degrees and given
+twenty miles earlier lands about that far off. Three miles before the turn-in
+point:
+
+| Time | Said | Where (out / beside) |
+|---|---|---|
+| 02:20:12 | turn right heading 075 | 13.1 / 4.8 |
+| 02:20:18 | turn right heading 080 | still flying 046 true |
+| 02:20:24 | turn right heading 085 | |
+| 02:20:32 | turn right heading 145 (base) | 14.5 |
+
+The downwind was kept on the bearing to the turn-in point (15.5 miles out,
+4 beside), corrected whenever the heading was more than fifteen degrees off
+it. A bearing to a point swings faster the closer the point is: 0.8 mile wide
+is fifteen degrees at three miles, twenty-two at two, twenty-eight at one and
+a half. And each new heading was judged against the heading the aircraft was
+still turning from. `settling` lets a heading within twenty degrees of the
+one assigned count as flown, so a fifteen-degree correction was never
+settling, and every readback was followed by another correction until the
+three corrections were spent.
+
+A controller keeps a downwind on its line, not on a point, and says nothing
+about a few tenths of a mile before the base, which is flown square to final
+from wherever the downwind ends. Now (`towardGate`):
+- **The line, not the point.** A downwind is corrected only when the heading
+  it is flying would arrive abeam the turn-in point more than 1.5 miles off
+  the downwind line (`downwindMiss`).
+- **Nothing in the last five miles.** Inside five miles of the turn-in point
+  the next instruction is the base.
+- **A heading just given is judged by where it goes.** For the turning window
+  after a heading was assigned, that heading is what is projected, not the
+  one the aircraft is turning from (`flownHeading`).
+- **Not on the downwind yet.** An aircraft still more than sixty degrees off
+  the downwind direction keeps the old rule: a new heading once it is fifteen
+  degrees off the way to the point.
+
+Miami's A15 (a mile off the centreline instead of four) is still corrected.
+
+Tests (`montreal_test.go`): the 4.8-mile downwind flown to one heading, the
+base; a correction not corrected again while the aircraft turns to it.
+
+## A58 — Montreal: a departure taken for the arrival ahead, and "resume normal speed" forty seconds later
+
+On the same downwind, ACA4096 heard "reduce speed to two one zero" at
+02:19:00 and "resume normal speed" at 02:19:40. Nobody was landing ahead of
+it. The aircraft it was slowed for was AC1978, an AI A319 that left Montreal
+at 02:16 and climbed out at 2,000 feet a minute. At 02:18:58 it was at 5,659
+feet, 16.7 miles out and 1.5 beside the extended centreline, flying away.
+
+`arriving` took it for an arrival on a downwind: anything flying the
+reciprocal of final 1.5 to 8 miles beside it. Measured by a downwind turning
+in at the gate, it had 24 flying miles to go to ACA4096's 29, so it was 4.7
+miles ahead, and ACA4096 was slowed. It kept flying away. Forty seconds
+later its flying miles were more than ACA4096's, nobody was ahead, and the
+speed was ended. The thirty-mile `resumeNM` hysteresis exists so a speed is
+not given and taken back, but a leader leaving the picture bypassed it. At
+02:20:50 PB852, a DH8D climbing through 9,700 feet, was taken for an arrival
+on the same rule; it was never close enough ahead to matter.
+
+The levels record (`sequenceLeader`) excludes only participants a position
+assigned a climb. AI traffic has no assigned level, and the radar track
+carried no climb rate, although every client already reports
+`vertical_speed_fpm` for every traffic target.
+
+Now:
+- **The climb rate is on the track.** Surveillance carries
+  `vertical_speed_fpm` into `contract.Track.VerticalSpeedFpm`, own and
+  observed (`TestClimbRatesReachTheStoredPicture`). A target climbing at 500
+  feet a minute or more is departing or going round, and is nobody's
+  arrival ahead.
+- **A downwind is flown beside final.** One flying away less than 2.5 miles
+  beside the extended centreline is not on a downwind.
+- **A speed stands two minutes.** A speed given for the sequence is not
+  ended until it has stood that long, whatever the picture says (FAA JO
+  7110.65 5-7-1: avoid adjustments that alternately slow and speed an
+  aircraft up). `State.SpeedAt` records when it was given.
+
+Not a finding: with nobody ahead, no speed is given on final, which is
+A55's design ("an arrival with nobody ahead in the sequence is given no speed
+at all"). "Maintain one seven zero until five mile final" comes only with an
+arrival within fifteen flying miles ahead.
+
+Tests (`montreal_test.go`): a climbing departure and one flying away on the
+centreline are not the arrival ahead; a sequence speed is not ended at forty
+seconds and is at two minutes forty.
+
+## A59 — a part-way descent given at the aircraft
+
+Checked after Center C89 (ACA252 into Punta Cana, 24 November 2026), where
+Center gave a descending arrival a level it had already gone through. Approach
+has no weather-deviation request and no altitude check, so the rest of C89
+cannot happen here. Its part-way level could, though. `clearLevel` gave the
+separated level nearest the one wanted, up to anything below the aircraft.
+Descending through 4,300 with traffic at 2,800, that was "descend and maintain
+four thousand", which the aircraft is through before it hears it. A part-way
+level now has to be at least 1,000 feet beyond the aircraft
+(`partWayMarginFt`). Inside that, the descent is owed and given when the
+traffic is clear (A19's path). As in Departure P55, the margin is a distance and
+not a rate, because the console has no vertical rate.
+
+Test: `TestAPartWayLevelTheAircraftIsAlmostAtIsNotGiven` (`step_down_test.go`).
+
+## A60 — an arrival past the downwind sent back in, then out, then in
+
+Into Punta Cana on 24 November 2026, Santo Domingo Center handed ACA252 to
+Punta Cana Approach off the POKE2B. It started vectors twenty-one miles out
+along the extended final and thirteen north of it, converging at 33°, at
+10,800 feet. Approach said "turn right heading one five zero, maintain three
+thousand eight hundred feet, vectors VOR DME runway zero niner approach". A
+minute and a half later it said "turn right heading two niner zero", a 140°
+turn back out.
+
+- **Sent in toward the downwind.** `downwindHeading` aims at the point the
+  downwind turns in at, twelve miles out and four beside final. For an
+  aircraft already further out than that point, the heading points back in
+  toward the field. It cut the track miles the aircraft needed to come down
+  in. It made the aircraft "positioned" eight miles beside final while still
+  too high, and that earned the extension back out. An aircraft past the
+  downwind (`pastDownwind`) is now given a base, square to final. It is first
+  sent out on its own side only where a base from there cannot come down to
+  the join altitude and an extension has the room to make up the difference
+  (`extendFirst`).
+- **Extension, base, extension.** Simulated from the same geometry, the
+  aircraft was extended at 22 miles, found at the last base a mile later,
+  turned in again too high, and extended again every thirty seconds. It was
+  cleared at four thousand feet twenty-seven miles out. An extension that
+  cannot lose the excess before the last base (`extensionCovers`: out and back
+  at 300 feet a mile) is now not given, and the three-sixty takes the height
+  instead.
+
+The geometry was reproduced on the CYOW 08R fixture, with the aircraft flown
+on what it was told (`flyVectors`). From where ACA252 started vectors it now
+hears "turn right heading one seven five", then "make left three-sixty",
+then a short extension and the turn in.
+
+Not done: `tooHigh` judges the altitude now against the glidepath at the
+join, and gives no credit for the descent on the way there. That is why a
+three-sixty at 10,000 feet is still followed by a short extension. It is a
+change to every turn-in, and is left for its own pass.
+
+Tests: `TestAnArrivalPastTheDownwindIsGivenABaseNotSentIn`,
+`TestNoExtensionWithoutTheRoomToComeDownIn` (`past_downwind_test.go`).
+
+## A61 — Minneapolis: a visual nobody pointed out, and a clearance never sent
+
+Minneapolis, 24 November 2026, 19:20–19:43Z. BSC24 (B463, telemetry callsign
+N956OV), on the TORGY4 into KMSP landing 17 in visual conditions, working
+Minneapolis Approach on 119.3. Flight `fd1deb9b2529b195`, recordings
+`~/atc-flights/2026-11-24-183720-fd1deb` and `2026-11-24-193654-fd1deb`.
+
+- **19:24:54** "Turn left heading zero three zero, maintain four thousand,
+  vector for visual approach runway one seven". The pilot never reported the
+  field, and was never told where it was.
+- **19:34:08** "Turn right heading one four zero, maintain four thousand until
+  established on the localizer, cleared localizer runway one seven approach".
+  The pilot had been told to expect the visual and was cleared for the
+  localizer with nothing between. A52 left this deliberately: "a pilot who
+  never reports the field is still cleared for that at the turn-on".
+- **19:40:11** (second session, nine miles north) The pilot pressed "field in
+  sight", and Approach decided "cleared visual approach runway one seven".
+  It was never sent. The telemetry had stopped from 19:40:01 to 19:40:18. The
+  delivery worker judged the aircraft not on 119.3, because its last report was
+  more than ten seconds old. The press it was answering had been made on
+  119.3, with the cockpit's own radio reading, a twentieth of a second
+  earlier. The worker logged the drop and told nobody. Approach re-armed
+  "clearance not yet heard" every twenty seconds until the aircraft had
+  landed. The handoff to Tower waits for the clearance's readback, so it never
+  came.
+
+What the order says (JO 7110.65BB, as quoted in A52):
+
+- 7-4-3: the visual is cleared when the pilot reports the airport in sight.
+  The controller helps them find it by clock position and distance.
+- 4-7-10: the approach to expect is this position's to say, so a change in it
+  is said.
+
+**Fixed.**
+
+- On vectors for the visual, a pilot who has not reported the field is told
+  where it is, once, within 20 NM: "Minneapolis Saint Paul Intl, twelve
+  o'clock, one two miles, report it in sight" (`pointOutField`).
+- Still without the field at the base turn, the base carries the change:
+  "expect localizer runway one seven approach, turn right heading zero eight
+  zero". An arrival whose vectors began on a base is told on its own, half a
+  minute after the point-out. Only where neither happened before the turn-on
+  (the field more than 20 NM away until then) does the change preface the
+  clearance itself.
+- A visual clearance that never reached the cockpit is withdrawn as before.
+  The pilot's report of the field stands, so the clearance is said again, at
+  most twice (`resayVisual`).
+- A clearance the cockpit has said nothing about a minute after it was decided
+  is taken never to have played (`unheard`), so a lost result no longer leaves
+  it waiting for ever.
+- Outside this package, with the user's agreement: `internal/transmission`
+  now reports a transmission it would not send to the role as a failed
+  delivery (`aircraft_not_listening_on_frequency`). Every role already
+  withdraws on that and says nothing. `flight.Record.Addressable` counts the
+  pilot's own call, using the radio the cockpit read at the button
+  (`KeyedHz`, `KeyedAt`), for as long as no newer telemetry says otherwise.
+
+**Recorded, not fixed.** In the second session Approach gave five safety
+alerts with "climb immediately" to an arrival inside ten miles. The tracks
+were traffic at and around KMSP: a B753 at 800 feet, a C172 and a P28A in
+the pattern, a CRJ2 at 2,900. They were alerted on vertical and lateral
+geometry alone, without regard to Tower's traffic, departures or visual
+separation (7-2-1). Which traffic this position should alert an arrival
+about near the field is its own pass.
+
+Tests: `TestAPilotWhoNeverSeesTheFieldIsShownItThenToldOfTheChange`,
+`TestAPilotWhoReportsTheFieldIsNotPointedAtIt`,
+`TestAVisualClearanceThatNeverReachedTheCockpitIsSaidAgain`,
+`TestAVisualClearanceIsSaidAgainOnlyTwice`,
+`TestAClearanceNothingIsEverHeardAboutIsTakenBack` (`visual_flow_test.go`);
+`TestAPilotsOwnCallMakesThemAddressableOnItsChannel`,
+`TestTheNewestKeyedRadioIsKept` (`internal/flight`);
+`TestPilotWhoLeftTheFrequencyIsNotAnswered` (`internal/transmission`).
+
+## A62 — Kennedy: eighteen safety alerts in twenty-five minutes, and no altimeter
+
+> **Superseded in part, 26 November 2026.** The 1.5 NM / 500 ft minimum below,
+> for an aircraft whose route the facility does not control, is deleted: there
+> are no non-participants (`docs/architecture/traffic.md`). Every aircraft near
+> a pilot is another pilot or one the console flies, so the injected traffic
+> behind these alerts is no longer on the picture, and every pair gets the
+> terminal minima. The planned stop short of traffic a minute or two away, and
+> the altimeter, stand.
+
+Kennedy, 25 November 2026, 19:30–19:56Z. BSC16 was inbound for the ILS 31L
+and worked by New York Approach from 16,600 feet to the handoff to Tower.
+Recording: `2026-11-25-155945-fd1deb`.
+
+Approach issued eighteen safety alerts (`approach.safety_alert`). Every one
+was about an aircraft no pilot here was flying: Kennedy's own arrivals and
+departures, mostly level at 250 knots, ten to twenty miles out. With them it
+assigned eighteen levels: 3,000, 15,000, 3,000, 10,000, 3,000, 7,000, 9,000,
+6,000, 8,000, 3,000, 8,000, 3,000, 4,000, 3,000, 4,000, 3,000, 4,000, 3,000.
+The pilot read back a climb to eight thousand at 19:39:10 and was told to
+descend to three thousand six seconds later. Eight of the alerts carried no
+level at all ("traffic alert, one
+o'clock, one one miles, five thousand, CRJ7"), because Approach resolves only
+upward.
+
+The alerts' own events state the geometry. Seventeen of the eighteen predicted
+the two aircraft at their closest 2.2 to 3.0 miles apart: just inside the
+three-mile terminal minimum. The eighteenth, at 19:49:28, was an A332 level at
+3,991 feet with BSC16 level at 2,907 and assigned three thousand. That is
+1,084 feet of vertical separation, but 991 feet between the level assigned and
+the traffic's reported altitude.
+
+**What was wrong.**
+
+- **The wrong minimum.** Five miles, three miles and a thousand feet are the
+  minima between two IFR aircraft a facility is separating, both of them on
+  its clearances. A non-participant is on nobody's clearance here. Its route
+  is somebody else's, and the only side of the pair this position can move is
+  its own. Holding the sim pilot three miles from every one of Kennedy's
+  arrivals makes them give way to the whole of New York. The order has a
+  minimum for exactly this pair in the airspace this position works. In Class
+  B, an IFR aircraft and one whose route the facility does not control are
+  kept a mile and a half or five hundred feet apart (FAA JO 7110.65 7-9-4).
+- **Everything inside two minutes was an alert.** 2-1-6's safety alert is for
+  an aircraft the controller sees in unsafe proximity, and it interrupts
+  everything. A controller seeing a conflict two minutes away does what they
+  do with any level that is not separated. They stop the descent short of the
+  traffic, say why, and give the rest when it is clear (5-5-4). "Traffic
+  alert, advise you descend and maintain one five thousand immediately" was
+  said about a B712 four miles away and 3,100 feet below.
+- **A level reversed for every new target.** Each new track was its own
+  encounter, so each one gave a resolution and took the owed level back once
+  it passed, and the next one took it away again.
+- **No altimeter, ever.** BSC16 was descended from 16,600 feet, vectored and
+  cleared for the ILS without hearing one. Approach issues the altimeter on
+  initial contact or as soon as possible after (FAA JO 7110.65 2-7-1, 4-7-10).
+  Under ICAO it is the QNH with the first clearance to an altitude (Doc 4444
+  6.5.2, CAP 413).
+
+**Fixed.**
+
+- A non-participant is kept 1.5 NM or 500 feet away (`lossOfProximity`). Where
+  it is within ten miles it is still projected on the turns it might make
+  (A51). Participants keep 3 NM and 1,000 feet, projected along their tracks,
+  as before. This covers the levels given as well as the alerts, so a descent
+  is no longer refused because of an arrival two miles away and seven hundred
+  feet below.
+- A non-participant's projection no longer takes the moment of passing for
+  two aircraft moving apart. Descending through its level head-on, the gap
+  grows after the crossing. The old test exempted any growing gap, and at the
+  tighter minimum that hid a pass of 0.3 miles and 333 feet.
+- A safety alert ("traffic alert … immediately", with a resolution where there
+  is one) is only for a loss predicted inside a minute (`imminentHorizon`).
+  A loss one to two minutes away is planned around (`plannedStop`):
+  - Climbing or descending, the level stops short of the traffic, said as an
+    ordinary instruction with the traffic it is for: "traffic, one two
+    o'clock, one zero miles, four thousand, B738, descend and maintain five
+    thousand, expect lower". The rest is owed, as before.
+  - Level, or with nothing short of the traffic separated, the traffic is
+    called once.
+  - Neither reverses the aircraft through the level it is at. Only an alert
+    does that.
+
+  An encounter worked that way may still be alerted once, if it comes inside
+  a minute (`UrgentTracks`).
+- The altimeter is the field's own observation, in the unit it reported in
+  (`altimeter.go`). Under the FAA and in Canada it goes with the
+  identification ("radar contact, four niner miles northwest of John F
+  Kennedy Intl, altimeter three zero one two"), and is not part of what is read
+  back. Under ICAO and in the UK it is the QNH with the descent to an altitude,
+  which is read back (Doc 4444 4.5.7.5.1). Where there was no fresh
+  observation at the identification, it is given on its own the first time
+  there is one, on a tick with nothing more pressing. It is given once.
+
+- A clock position is the hour: "twelve o'clock", never "one two o'clock"
+  (2-1-21). Approach, Departure and Center each say it from their own
+  catalogue at the user's request: "a las doce" and "a la una" in Spanish,
+  "à douze heures" and "à une heure" in French.
+
+**Replayed.** `make replay` of the recording through this branch: five "traffic
+alert"s where the flight had eighteen, and seven levels from Approach where it
+had eighteen. The five that remain are real proximity: an E190 two hundred
+feet below at five miles, a B739 at the same altitude two miles away. The
+replay feeds back the recorded readbacks and track, so the pilot never flies
+the new instructions. It counts what the position says, not what follows.
+
+Tests: `kennedy_internal_test.go` replays nine of the recorded moments. None
+is a loss inside a minute at the new minimum, and the two level ones are no
+loss at all. `TestDescendingThroughTrafficIsStillALoss` covers the crossing.
+`planned_stop_test.go` covers the stop short and the single traffic call.
+`altimeter_test.go` covers the FAA altimeter, the ICAO QNH and the later
+altimeter.
+
+Three existing tests moved, each because its geometry was inside 3 NM and
+1,000 feet but outside 1.5 NM and 500 feet:
+
+- `TestTheIdentificationDescentStopsAboveTraffic`: its DH8D is now a mile
+  ahead, not two.
+- `TestAClearedAircraftIsPredictedAlongItsFinal`: its closing A321 is a mile
+  beside the final and 400 feet below, not 1.5 miles and 800 feet. Fourteen
+  miles away it is now traffic called, not an alert.
+- `TestAfterAnAlertTheSeparatedPartOfTheDescentIsGiven`: the step-down level
+  is five hundred feet over the traffic, not a thousand.
+
+`clock_internal_test.go` covers the hour in all three languages. Expectations
+in the three roles' tests changed from "one two o'clock" to "twelve o'clock".
+
+The A51 test, a level refused into a B738 that might turn, passes unchanged.
+
+**Open.**
+
+- Departure and Center still hold non-participants to the IFR minima and alert
+  at two minutes. The evidence is one role deep, so they were not changed.
+  Center's five miles at cruise levels, with fewer non-participants, is the
+  smaller problem. Departure out of a busy field will show the same thing.
+- A61's five alerts near KMSP, about pattern traffic and a B753 at 800 feet,
+  are fewer now but not decided. Traffic Tower is working near the field is
+  Tower's, and whether this position should say anything about it is still
+  its own pass.
+- The altimeter is not repeated when it changes after it was given, and is
+  not left out when the pilot reports the ATIS. Approach does not track the
+  ATIS letter.
+- 500 feet from traffic is a TCAS traffic advisory in many geometries. That
+  is legal and normal into New York, but a pilot will hear "traffic, traffic"
+  more often than a resolution advisory.
+
+## A63 — Kennedy: told to expect the visual, cleared for the ILS
+
+Kennedy, 25 November 2026, the same flight as A62. BSC16 was identified with
+"expect visual approach runway three one left, report John F Kennedy Intl in
+sight" at 19:30, and Center's "expect visual" was Approach's own answer on the
+landline. At 19:39 the field was pointed out ("one o'clock, two zero miles,
+report it in sight"). The pilot never reported it. At 19:53 the next mention of
+any other approach was "expect ILS runway three one left approach, turn left
+heading three four zero, maintain three thousand until established on the
+localizer, cleared ILS runway three one left approach".
+
+Changing to the ILS was right. 7-4-3 clears a visual only when the pilot has
+the field, or the aircraft to follow, in sight, and nothing else here can stand
+in for that. Traffic had nothing to do with it. What was wrong is how a pilot
+gets to a visual at all, and what happens around the change.
+
+**What was wrong.**
+
+- **The field was the only way in.** At a busy field the arrival ahead is in
+  the pilot's windscreen long before the runway is. A controller calls it as
+  the traffic to follow and "report it in sight", then "follow the A320,
+  cleared visual approach runway three one left" (FAA JO 7110.65 7-4-3 b),
+  with "caution wake turbulence" behind a heavy (2-1-20). Here "traffic in
+  sight" was answered "roger" and nothing else, and APP-VISUAL-004 was marked
+  not built because a fused track carries no intention.
+- **The change was said with the clearance.** A61 put "expect ILS" on the base
+  turn, or on its own thirty seconds after the field was pointed out to an
+  aircraft already on its base. BSC16 was turned in without a base, so the
+  only place left was in front of the clearance. Fourteen minutes passed
+  between pointing out the field and the ILS. The recording was pruned by the
+  keep-five rule before this was written, so why the base was skipped is not
+  established.
+- **A field in sight after the ILS clearance repeated the ILS clearance.**
+  `visual` answered any report for the runway already cleared by saying the
+  standing clearance again and arming its readback. For an aircraft
+  established on the localizer that is a whole clearance to read back again.
+  For one still on the intercept heading it threw away a visual the pilot
+  could fly.
+- **A field in sight far out was cleared at once.** Thirty miles out on
+  vectors, a visual clearance ends the vectors (`approachCleared` drops
+  `Vectoring`) and leaves the aircraft navigating itself through the rest of
+  the sequence.
+
+Tower is not part of this. It never clears an approach. Approach clears it,
+and Tower already knows a visual has no published missed approach.
+
+**Fixed.**
+
+- **The traffic to follow** (`pointOutLeader`). An arrival vectored for the
+  visual, with the field already pointed out and not reported, has the
+  arrival ahead called once. That is the sequence leader (`sequenceLeader`,
+  which already excludes anything climbing or assigned by Departure), within
+  twelve miles: "traffic to follow, eleven o'clock, six miles, two thousand
+  two hundred, B77W, report it in sight." It is called before the field is
+  given up on, and the three-minute wait below counts from it. The menu
+  offers "Traffic in sight" once it has been called.
+- **Following it** (`leaderInSight`). "Traffic in sight" with that arrival
+  still in the picture is cleared to follow it, against the same weather
+  check as the field: "follow the B77W, cleared visual approach runway zero
+  eight right, caution wake turbulence." `Clearance.Following` records the
+  type. The caution is said behind a heavy or a super, except to a super.
+  Traffic in sight with nothing called is still "roger".
+- **The change of approach is said on its own**:
+  - thirty seconds after the field (or the traffic) was pointed out, to an
+    aircraft on its base or already headed in toward final without one;
+  - three minutes after, wherever the aircraft is (`expectGiveUp`).
+
+  The fallback in front of the clearance stays for an aircraft turned in
+  sooner than either.
+- **Field in sight while cleared for the instrument approach**:
+  - Established on its final, the clearance stands and the answer is
+    "roger".
+  - Not yet established, in VFR, it is cleared for the visual instead.
+  - Below VFR it is "roger".
+
+  A standing visual is still said again, as before.
+- **Field in sight more than twenty miles out on vectors** is "roger, expect
+  visual approach runway …". The report is kept (`FieldInSight`), and the
+  visual is cleared on the first tick inside twenty miles
+  (`clearVisualWhenClose`). Not on vectors, it is cleared at once, as before.
+
+**Never into bad weather.** Every visual still goes through 7-4-3's check:
+a ceiling of 1,000 feet and three statute miles. A pilot who asks is
+refused with the field's weather, and with no report at all is cleared with
+"weather not available", as 7-4-3 allows. The three visuals this position now
+starts itself need a fresh report saying VFR (`reportedVisual`):
+- the ILS is not traded for a visual, and the answer is "roger";
+- no traffic to follow is called;
+- a field reported far out is not cleared once the aircraft is close, and the
+  vectors carry on to the ILS. Without the check, a refusal would have been
+  said again on every tick.
+
+**Tests.** `visual_follow_test.go`:
+
+- the arrival ahead called and the visual cleared behind it, with the wake
+  caution;
+- traffic in sight with nothing called;
+- the field in sight on the localizer, and before it;
+- the field reported thirty miles out and cleared at fifteen;
+- the instrument approach to expect, said on its own three minutes after the
+  field was pointed out;
+- in weather that went below VFR or was never reported: the ILS kept, no
+  traffic to follow, and no visual for the far-out report.
+
+A61's tests pass unchanged.
+
+**Open.**
+
+- **The wake caution is not wired.** `Dependencies.Wake` is new and
+  optional. Giving it `contract.WakeCategories` in production is a line in
+  `internal/atc/roles`, which is outside this package, so it is left for the
+  user to decide. Until it is wired no caution is said.
+- **Center's "expect visual" is not withdrawn when Approach changes to the
+  ILS.** By then the aircraft is Approach's, and the change is said there.
+- **Spacing behind the aircraft being followed.** After the visual clearance
+  the pilot keeps their own spacing, and this position stops assigning
+  speeds, as it does for any visual.
+
+
+## A64 — vectors for the visual after the weather went down
+
+**What was wrong.** Whether an arrival is vectored for the visual is decided
+once, when the vectors begin, from the field's weather then. A63 made every
+visual this position starts itself wait for a fresh VFR report, but the
+point-out before it did not: with the field gone below VFR the pilot could
+still be told "airport, one o'clock, eight miles, report it in sight", and an
+aircraft already pointed out waited the full three minutes before hearing the
+ILS to expect. No visual was cleared either way, because the clearance is
+checked, but the pilot was asked to look for a visual that was not there and
+was told about the instrument approach late.
+
+**What changed.** `pointOutField` reads the field's report on every sweep
+while the aircraft is on vectors for the visual:
+- if a fresh report says the field is below VFR, the instrument approach to
+  expect is said at once, once, whether or not the field was pointed out yet
+  (FAA JO 7110.65 4-7-10, 7-4-3);
+- the field is pointed out only on a fresh report saying VFR. On a report gone
+  stale nothing is pointed out and the vectors carry on to the ILS.
+
+**Tests.** `visual_follow_test.go`: the field going below VFR after the
+point-out is the ILS to expect on the next sweep, and below VFR before it is
+never pointed out. Both fail with the change taken out.
+
+## A65 — Toronto: a base from two miles beside final, through the localizer
+
+Into Toronto on 26 November 2026 (#1052) ACA252 was vectored for the ILS 05
+from forty-six miles northeast, beyond the far end of the runway, onto a right
+downwind: "fly heading two four zero" at 13,300 feet, "fly heading two three
+five", "turn left heading two three zero" at 4,900, then the base, "turn right
+heading three two five", at 3,000, and forty-two seconds later "turn right
+heading zero three zero ... cleared ILS runway zero five approach". The
+recording was lost to the AI flights rotating the last five sessions out
+(#1064), so the geometry comes from the dashboard screenshot, scaled on
+DULPA–KERPU (5.3 miles): the downwind ran 2.0 to 2.3 miles beside final, not
+the planned four, the base began about 13.7 miles out, and the aircraft went
+about a mile through the localizer to the northwest.
+
+**What was wrong.** The downwind is planned four miles beside final, but a
+downwind already flying is corrected only when it is headed more than a mile
+and a half off its line, and not at all in its last five miles (A57). The
+base was then given square to final from wherever the downwind ended, with
+nothing asking whether there was room to turn. A turn from a downwind onto
+a thirty-degree intercept is 150 degrees of heading. At 250 knots and
+twenty-five degrees of bank the radius is about two miles, and the turn moves
+the aircraft about three and a half miles across. From two miles it cannot
+be done. The turn in is judged with the turn's own geometry (A48), but by
+then the base had already used up the room.
+
+Flown in simulation with an airliner's turn and an eight-second response, with
+a wind across final carrying the downwind in (the controller works from the
+heading and cannot see drift), the base from 2.6 to 3.4 miles went 0.8 to 1.6
+miles through final. In still air a four-mile downwind joins within 0.2.
+
+**What changed.** A base is given only where the turn onto the intercept,
+flown in one piece from where the aircraft is at its groundspeed after the
+seconds it takes to hear it, still leaves it at least half a mile short of
+final (`roomForBase`). Inside that, the downwind is widened first: the
+reciprocal of final turned twenty degrees out on the aircraft's own side, as
+an extension is. The base follows once the turn has the room, or at the last
+base (`lastBaseNM`) whatever the room. In the same simulation the worst
+case is now 0.8 miles through, at a thirty-knot crosswind.
+
+**Not done, and asked rather than decided:**
+- **Speed** (#1111): decided and done in A66.
+- **Wind** (#1112): decided and done in A67. The aircraft reports its wind (`Cockpit.WindDirectionDeg`,
+  `WindSpeedKts`). The downwind projections (`downwindMiss`, `rolledOut`)
+  still project the heading, not the track over the ground.
+
+Tests (`base_room_test.go`): the Toronto geometry flown from thirty miles
+beyond the field in still air and at 15, 20 and 30 knots across, never more
+than a mile through final; a downwind two miles beside final at 250 knots is
+widened, and one four miles beside at 210 is given its base. The crosswind
+cases and the widening fail with the change taken out.
+
+## A66 — slowed for the turn, not only for the one ahead (#1111)
+
+**What was wrong.** A55 slows an arrival only for an arrival ahead of it in the
+sequence, and A58 ends that speed once nobody is ahead and the speed has stood
+two minutes. Into Toronto ACA252 was slowed to 210 at 10,000 feet for an
+arrival ahead. It heard "resume normal speed" at 5,000 feet on the downwind
+once that arrival had pulled away, and turned its base and final at about 250
+knots (A65). At 250 knots and twenty-five degrees of bank, the 150° turn from
+a downwind onto the intercept moves an airliner about 3.6 miles across. At
+210 it is about 2.6. The downwind is flown four miles beside final.
+
+**Decided** (#1111, option 2): a controller slows an arrival on the downwind
+for the turn, whether or not anybody is ahead, and does not end the speed on
+the downwind.
+
+**What changed.**
+- **The speed for the turn** (`turnSpeed`). On vectors, before the base, on
+  a downwind, at or below the altitude where a jet may be slowed below 250
+  (5-7-3; FL 150 under ICAO and the UK), an arrival whose groundspeed makes
+  the turn move it more than the downwind leaves room for (`tooFastToTurn`:
+  across plus `baseMarginNM` beyond `downwindOffsetNM`) is given the
+  sequence's downwind speed: 210 for a jet under the FAA and in Canada, 220
+  under ICAO, 200 for a propeller. A type with no published engine class is
+  slowed as a jet. One already that slow by its airspeed is not told.
+- **Not ended on vectors.** A speed this position assigned is not ended
+  while the arrival is on vectors. The approach clearance ends it, as before
+  (5-7-1, A55's table), or restates the final speed when somebody is close
+  ahead.
+- **"Reduce" or "maintain" without an airspeed.** With no indicated airspeed
+  reported, the groundspeed decides whether a speed is a reduction or a
+  speed to keep.
+
+A65's widening stays as the backstop where the speed is not enough: a
+tailwind on the downwind, or a pilot slow to slow down.
+
+In the Toronto simulation (`base_room_test.go`) the 250-knot arrivals now
+hear "reduce speed to two one zero" at 10,000 feet. The worst case goes 0.42
+miles through final at a twenty-knot crosswind, against 0.78 with A65 alone.
+
+Tests (`downwind_speed_test.go`): a downwind at 250 knots and 5,000 feet with
+nobody ahead is slowed to 210; one at 210 is not; one at 12,000 feet is not;
+the speed for the turn stands for nine minutes on the downwind. Changed:
+`TestASequenceSpeedIsNotEndedTheMomentItWasGiven` now holds the speed on
+vectors after two minutes as well (A58's two-minute rule still governs a
+speed given before vectors); `TestAnArrivalPastTheDownwindIsGivenABaseNotSentIn`
+allows the sixth transmission, the speed at 320 knots.
+
+## A67 — vectored by the track over the ground, not the nose (#1112)
+
+**What was wrong.** Every projection Approach made flew the aircraft along its
+heading: where a downwind arrives at the turn-in point (`downwindMiss`), the
+heading toward that point (`downwindHeading`), and where a turn rolls out
+(`rolledOut`, `turnedToward`). A wind across final carries an aircraft
+sideways, and nothing here could see it. The client sends a heading and no
+track. Surveillance copied each pilot's heading into the track it shows other
+roles. In the Toronto simulation (A65), a crosswind toward final carried the
+downwind in. It was corrected two or three times and still ran 2.6 to 3.4
+miles beside final. At thirty knots it crossed to the other side of final and
+was flown as a downwind there.
+
+**Decided** (#1112: "do what real ATC does"; ownship only, from the options
+offered). A radar controller reads the track the radar derives from
+successive returns and gives headings with the drift taken off.
+
+**What changed.**
+- **The ownship's track** (`internal/redis/flight.go`, the script that
+  already fences each report). From where the aircraft was a sweep ago to
+  where it is now, a sweep being at least four seconds, the time of a
+  terminal radar's rotation. It carries no track after thirty seconds without
+  a report, or where the aircraft moved less than 0.01 miles in a sweep. It
+  reaches every controller as `contract.AircraftState.GroundTrackDeg` and
+  `GroundTrackKnown`. These are additive fields; nothing changes on the wire.
+- **Approach projects with the drift.** `drift` is the track at the
+  groundspeed less the heading at the same speed, which takes the groundspeed
+  for the airspeed. That is close enough for the few degrees a wind sets an
+  airliner. `downwindMiss`, `rolledOut` and `turnedToward` carry the aircraft
+  with it.
+- **Headings make good a track.** `downwindHeading`, which starts the
+  vectors, corrects a downwind and sends a missed approach round, gives the
+  bearing less the drift angle (A87 replaced this with the wind).
+- Where the radar has no track, everything is as before.
+
+Traffic tracks are unchanged: surveillance still shows each pilot's heading
+as the track (#1116).
+
+In the Toronto simulation with the radar track, at fifteen to forty knots
+across, the downwind stays on its own side and the worst case goes 0.25 miles
+through final. Without it, at fifteen to thirty knots, the worst was 0.42 and
+the thirty-knot downwind crossed final.
+
+Tests:
+- `internal/flight/track_test.go`, against Redis: an aircraft heading west and
+  drifting south has a track south of west once a sweep has passed. A gap
+  loses the track, and an aircraft standing still has none.
+- `drift_test.go`: an aircraft set ten degrees left by the wind is given a
+  heading ten degrees further right. A downwind on its line by heading but
+  carried in by the wind is corrected outward, and without the track it is
+  not. Both fail with the change taken out.
+- `base_room_test.go` flies the crosswind cases with the track as well.
+
+## A68 — a visual handed to Tower on the way to its final
+
+Into Santa Ana (KSNA) on 28 November 2026 Approach vectored SKW3911 north
+for the visual to 20R and cleared it from seventeen miles west-southwest,
+field in sight. The AI pilot turned for its join point eight miles out on the
+final, heading 061 true, which took it across the north side of the field. At
+03:29:14 it was ten miles west of the field, short of the threshold and nine
+miles off the extended centreline, and Approach handed it to Tower. Tower
+cleared it to land from nine miles out (T47).
+
+An instrument approach was already handed over only once the aircraft was
+established on it, after the Vancouver finding. A visual is published
+nowhere, so `clearedFinal` drew nothing for it, and the only test left was
+ten miles from the field.
+
+Now a visual is handed over on the runway's own final (`visualFinal`, the
+extended centreline of the runway it was cleared to) once the aircraft is on
+it or turning onto it (`final.joining`). That means ahead of the threshold
+inside ten miles, within three miles of the centreline, and heading in toward
+it, at less than 120° to the final course. Inside four miles of the field it
+is Tower's however it is flying, because it is in the tower's own airspace. A
+field whose diagram does not draw the runway keeps the ten-mile rule.
+
+Replaying SKW3911's track against 20R, it is not handed over at 03:29:14,
+03:29:42 or anywhere up to 03:30:19, when a console restart ended the flight.
+
+Test: `TestAVisualArrivalIsHandedToTowerOnItsFinalNotOnTheWayThere`
+(`visual_handoff_test.go`): beside the field and short of the threshold, no;
+on base turning in, yes; on final, yes. The first fails with the change taken
+out.
+
+## A69 — an arrival on its final turned away from it
+
+Into Chicago O'Hare (KORD) on 28 November 2026, ACA252 checked in at 22:18:32
+at 2,000 feet, 4.9 miles east of the field on 27R's centreline and tracking
+269 true. Approach said radar contact, expect the visual to 27R, and report
+O'Hare in sight. Five seconds later, on a position report, it said "turn right
+heading zero seven five, vector for visual approach runway two seven right":
+a half turn away from the runway the aircraft was already lined up on.
+
+The pilot reported the field at 22:18:56 and the visual was cleared. On a busy
+channel the heading did not play until 22:19:07, and the clearance queued
+behind it. The pilot went to Tower at 22:19:17 having heard neither, so the
+clearance was undelivered and withdrawn. With no clearance read back, there
+was no handoff to Tower.
+
+`startVectors` sent every identified arrival inside the terminal area to
+`vectorToFinal`. That function turns an aircraft in only when it is
+`positioned`, between the intercept distances. Inside them, nothing matched,
+and the default was the downwind heading. An aircraft already established
+was cleared with no heading only when the pilot asked for the approach
+(`clearEstablished`), never when Approach started the vectors itself.
+
+Now an arrival that is on the final it is expecting, or turning onto it
+(`final.joining`), with nobody too close ahead, gets no vector. Expecting the
+visual, it is left to report the field, as it was told to, and the visual is
+cleared from that report. Expecting an instrument approach and established on
+it, it is cleared for the approach with no heading (FAA JO 7110.65 5-9-4).
+Still turning in, it is left to finish the turn. A field with no instrument
+approach (`vectorsForVisual`) applies the same rule.
+
+Tests (`checkin_on_final_test.go`):
+- `TestAnArrivalOnFinalExpectingTheVisualIsNotVectoredAway`: check-in four
+  miles out on the centreline, three position reports with no heading, then
+  the field reported, the visual cleared and read back, and "contact Tower".
+- `TestAnArrivalEstablishedOnTheExpectedILSIsClearedWithoutAVector`.
+
+Both fail with the change taken out ("turn left heading two eight five").
+
+The busy channel's share of this belongs to the frequency, not this position.
+Six arrivals were on 119.0 because routing never split O'Hare's Approach by
+arrival gate. Its four channels are all labelled "APP", but one is spoken
+"O'hare Approach" and the rest "Chicago Approach", and the split compared the
+spoken names. Staffing opened KORD_APP_2, _3 and _4 between 22:03 and 22:14
+and nobody was sent to any of them, while 119.0 waited 1 min 14 s at p95. The
+split now compares the published labels
+(`TestArrivalsAreSplitByGateWhenOnlyTheSpokenPlaceDiffers`, `internal/routing`).
+
+## A70 — Toronto: the speed for the turn never said, and the localizer flown through
+
+**What was wrong.** Into Toronto on 28 November ACA252 was vectored for the
+ILS 23 at 250 knots indicated. At 16:22:59 it heard "turn right heading zero
+seven five", the downwind. At 16:24:29, 2.9 miles beside final and 270 knots
+over the ground, it heard "turn left heading three two five", the base. At
+16:25:34, 2.1 miles beside final, it was turned onto the intercept. It swung
+through the localizer to 1.4 miles the far side. It was never slowed.
+
+A66's `turnSpeed` had the speed. Nothing said it, because `slowDown` speaks
+only once the last heading has been read back and flown. A downwind that is a
+turn from start to finish is never flown. Between the base and the intercept
+the position was silent for 65 seconds (`approach_last_instruction_settling`):
+the aircraft was still more than 20° off the base heading. At 270 knots and
+25° of bank the radius is 2.3 miles. The turn from the downwind onto the
+intercept then moves an airliner about 4.2 miles across, so from 2.9 miles
+beside final no timing of the intercept could have kept it on this side.
+
+**What a controller does.** The speed goes with the heading it is for: "turn
+left heading three two five, reduce speed to two one zero" (FAA JO 7110.65
+5-7-1, 5-7-2). That is 210 for a jet below 10,000 feet outside twenty flying
+miles (5-7-3), and 180 on a base inside them.
+
+**What changed.** `speedForTheTurn` is `turnSpeed`'s judgement without its
+vectoring state. It is said with the first vector (`vectorToFinal`) and with
+every heading on vectors before the base, the base included
+(`assignHeading`). The base is said at the base speed once the aircraft is
+inside twenty flying miles. Nothing is said to an aircraft already converging
+on final, one already that slow, or one above 10,000 feet (FL 150 under ICAO
+and the UK). `slowDown` stays for a heading that stands.
+
+Tests (`downwind_speed_test.go`): the downwind vector says "reduce speed to
+two one zero"; so does the base given to an arrival at the end of its
+downwind at 250 knots ("turn left heading two four five, reduce speed to two
+one zero"). `TestTheSpeedForTheTurnIsNotEndedOnTheDownwind` now takes the
+speed from the vector. All three fail with the change taken out.
+
+**Left open.** The 65-second silence while the aircraft turns onto its base
+also holds the intercept, so the turn in is given only once the aircraft is
+within 20° of the base heading. At 210 knots that leaves about a third of a
+mile to spare. #1208.
+
+## A71 — Chicago: a three-sixty for an arrival still on its way to the downwind
+
+**What was wrong.** Into Chicago on 28 November ACA252 checked in at FL351, 49
+miles from O'Hare (the reasons are Center's, below). At 22:04:11 it was told
+"turn left heading one six five", toward the far end of a downwind for 27R 22
+miles out. At 22:06:38 it was 8 miles north of final, 15 miles out and at 14,000
+feet, still on that heading and flying away from the field. It was told "make
+left three-sixty". The channel was busy with AI traffic and the three-sixty aired
+at 22:07:34. By then the aircraft was 1.3 miles from the centreline, and the
+orbit at 310 knots over the ground carried it through final.
+
+`turnOntoFinal` sent an aircraft to the downwind (`towardGate`) only when it was
+not `converging`. Converging allows 120° off the final course, so an aircraft
+closing a downwind line at 110° counted as joining final. It was `positioned`
+(inside 25 miles, within 8 beside), too high, out of extensions that would cover
+the height, and so given the three-sixty.
+
+**What changed.** `headingForDownwind`: an aircraft on vectors not yet given its
+base, short of where its downwind turns in, more than a mile beside final and
+more than 105° off the final course (`outboundDeg`) is on its way to its
+downwind. It is kept there by `towardGate`, and the height is dealt with at the
+downwind's end as before. 105° leaves a base with the wind taken off, a few
+degrees past 90, as a base. In the test the aircraft is now given the downwind
+line, "turn left heading two niner zero", in place of the three-sixty.
+
+Test: `TestAnArrivalHeadingForItsDownwindIsNotTakenForOneOnItsBase`
+(`downwind_not_base_test.go`). It fails with the change taken out ("make left
+three-sixty").
+
+**Not this position's, recorded here.**
+- A minute between deciding the three-sixty and saying it, behind AI traffic on
+  the channel, and nothing checked it again before it aired. That is the
+  transmission path's: #1211.
+- The height. At 21:18:35 Toronto Centre said "contact Cleveland Center one one
+  eight point six two five". It played in the cockpit, and the pilot neither
+  read it back nor changed frequency for 38 minutes. Toronto never said it
+  again. Cleveland heard the aircraft at FL379, 63 miles from O'Hare, and handed
+  it to Chicago Center without a descent. Chicago Center gave "cross WYNDE at and
+  maintain one zero thousand", 28,000 feet in about 18 miles, which no aircraft
+  can fly. These are Center's (docs/center.md).
+
+## A72 — Toronto: the intercept held until the base turn was finished (#1208)
+
+**What was wrong.** A70's ACA252 was given its base, "turn left heading three
+two five", at 16:24:29. Until 16:25:32 every report was held as
+`approach_last_instruction_settling`, because the aircraft was more than 20°
+off the base heading. The intercept came on the first report after, 2.1 miles
+beside the localizer. At 210 knots the same wait leaves about a third of a mile
+to spare.
+
+**What a controller does.** A controller holds corrections while an aircraft
+turns (A22). The turn onto final is different: it is timed by where the
+aircraft is going, and is said in the turn when the geometry calls for it
+("turn left heading two five five, maintain three thousand until established,
+cleared ILS runway two three").
+
+**What changed.** While the settling holds, `interceptInTheTurn` lets one
+instruction through: the intercept. It does so only when all of these hold:
+- the base has been read back;
+- the heading given points at final from where a base goes;
+- the aircraft is not too high;
+- there is no gap to wait for behind the traffic ahead;
+- `waitingOvershoots` finds that waiting would carry the aircraft within half a
+  mile of final, or through it. It flies the rest of the base turn to within
+  20°, then the twelve seconds it takes to hear the intercept, then the turn
+  onto it.
+
+An extension, a three-sixty and every other correction still wait for the
+aircraft to turn.
+
+Tests (`intercept_in_turn_test.go`): 2.2 miles beside final and still turning
+onto its base, the arrival is cleared in the turn; four miles beside, it is
+left to settle. The first fails with the change taken out. In
+`TestADownwindSetInTowardFinalIsNotTurnedThroughIt` the crosswind cases'
+intercept now comes on the next report after the base rather than about 48
+seconds later. The worst overshoot falls from 0.42 to 0.18 miles, and every
+case stays within 0.27.
+
+## A73 — vectored on to the runway the field stopped using
+
+29 November 2026 (#1230, following #1225). The runway in use is the field's,
+decided from its flows and its weather, and a new METAR, now read every five
+minutes (#1226), can turn the field round while an arrival is on its way in.
+Approach kept the runway it had told the arrival to expect in its own state,
+and went on vectoring it to the old final until it was cleared.
+
+**Fixed.** The state records when the runway was the field's choice rather
+than the pilot's (`State.FieldRunway`): at the check-in, when nobody named one,
+and when vectors start for an arrival that named none. When that runway is no
+longer the field's and the arrival is not yet cleared for an approach, Approach
+says "runway change. Expect ILS runway two six left approach." (or the visual,
+where the field's arrivals expect it). It also ends the vectors to the old
+final, and the next report starts them to the new one from wherever the
+aircraft has got to. It waits for an outstanding readback and for the last
+instruction to settle. A runway the pilot asked for stays theirs. An arrival
+already cleared, or handed to Tower, keeps its runway.
+
+Tests: `runway_change_test.go`.
+
+## A74 — a runway change said to every aircraft one at a time
+
+29 November 2026 (#1237). When the field turned round, Approach told each
+aircraft it was working on its own ("runway change, …"), and an aircraft with
+nothing to change heard nothing about it at all. A real approach controller says it once to
+the frequency: "attention all aircraft, runway change, runway zero seven now in
+use".
+
+**Fixed.** Activation marks one aircraft per channel, tuned to it, to tell the
+frequency through (`WorldEvent.Announce`). Every aircraft on the channel hears
+what is said to that one. Approach says "attention all aircraft, runway change,
+runway … now in use", in the pilot's language, with the runway the field names
+for a broadcast. When it has something to say to that aircraft, the
+announcement comes first in the same transmission, which still names the
+aircraft and still wants its readback. When it has nothing, the announcement
+goes out alone as a `broadcast`. The runtime lets a broadcast through without
+a callsign only while it asks for no readback and carries no instruction.
+
+Tests: `announce_test.go`.
+
+## A75 — a departure's check-in taken on Departure's channel, and a transit held under the ceiling
+
+Live flight, 30 November 2026: MML101, E135, LEZL to GCTS, cleared to FL240,
+expecting FL350. Seville publishes two approach channels and no departure, so
+routing binds Departure beside Approach on 128.5.
+
+| time (UTC) | |
+|---|---|
+| 16:44:14 | Tower: "contact Departure one two eight decimal five". `LEZL_DEP_2` records it is expecting the aircraft. |
+| 16:44:28 | The pilot presses "Check in". The button is Approach's (`selection_role: approach`): "Seville Approach, … 200 feet". |
+| 16:44:34 | `LEZL_APP_2`: "identified, one miles west of Sevilla San Pablo", and the flight is recorded as passing through to GCTS. |
+| 16:55 | Level at FL240, a hundred feet under the top of the Seville TMA (TSEV, 14,500 to 24,500). Nothing said. |
+| 16:57:36 | The pilot retunes to 124.73 without a call. Neither position can address the aircraft again. |
+| 17:02:45 | Out of the TMA's south side into Madrid's sky, on nobody's frequency. |
+
+Departure logged "has not identified this aircraft" 618 times.
+
+Two faults, both Approach's:
+
+1. The cockpit draws every role on a channel as one menu with one button per
+   label, the most recently updated role's first. Approach and Departure both
+   offered "Check in", so the button belonged to whichever menu arrived last.
+2. Working the aircraft as passing through, Approach climbs nobody. It looked
+   at the level above only when it had assigned one itself, so an aircraft
+   level at its clearance under the ceiling, filed for higher, was never the
+   next controller's.
+
+**Fixed.**
+
+- `departures.go`: an unidentified aircraft that departed this field for
+  somewhere else, on a channel a departure seat shares, is offered nothing by
+  Approach. The tower has handed it to Departure. Approach takes it identified
+  from Departure later. Where Approach works its channel alone, it is still the
+  departure controller and still offers the check-in. Origin and destination
+  come from the strip, or from the filed plan when there is no strip.
+- `transit.go`, `wantedLevel`: the level above is probed whenever the aircraft
+  wants higher. That is the strip's or plan's cruise, or the altitude window's
+  setting. When the level above is another controller's sky, the aircraft is
+  handed on.
+
+Departure's half is P57.
+
+Still open:
+
+- #1256: the cockpit merges two roles' menus on one channel by label, most
+  recent first. Any other label two roles share can still reach the wrong
+  one.
+- #1257: an aircraft passing through below the top of this sky is still never
+  climbed.
+
+Tests: `shared_channel_test.go`.
+
+## A76 — a transit below the top of this sky is climbed to it
+
+#1257, from the same flight as A75. Approach worked MML101 as passing through
+and gave it no climb at all. A75 hands such an aircraft on once it is level at
+the top of this sky and wants higher. An aircraft passing through lower down
+was still held at whatever level it arrived with, until it flew out of the
+side: P10 and P56's trap, in Approach.
+
+A terminal controller assigns any altitude inside the airspace delegated to it
+and none outside it, and transfers the aircraft before it leaves (FAA JO
+7110.65 2-1-14, 5-4-5; ICAO Doc 4444 Chapter 10). A transit through a TMA is
+climbed by the TMA and then handed to the area controller above. The other two
+options in the issue were rejected for that reason:
+
+- handing the transit to whoever owns its filed level as soon as it is
+  identified leaves the centre unable to climb it through sky that is not its
+  own;
+- refusing transits leaves an overflight like A34's with nobody.
+
+**Fixed.** `transit_climb.go`, `climbThrough`, is Departure's `climbOn` (P56)
+for an aircraft passing through. It needs three facts:
+
+- the aircraft is within 300 feet of the level standing for it (this
+  position's, the shared board's, or the strip's);
+- the strip's cruise, or the filed plan's, is higher;
+- the levels above it are positively this position's sky (`ownSkyAt`).
+
+It is climbed to the highest such thousand feet, up to the filed cruise, with
+"expect higher from" the position above where there is more to go. A level
+that traffic blocks is lowered to the nearest separated one, and the climb
+waits if none is above the present level. The altitude window's setting climbs
+nobody, because nobody gave or filed it. At the top, A75's `onward` hands the
+aircraft on.
+
+Tests: `transit_climb_test.go`. A transit at 10,000 under a 24,500 ceiling,
+filed for FL350, is climbed to FL240 with "expect higher from Montreal
+Center". Filed for 16,000, it is climbed to 16,000 and nobody is named.
+Still climbing to its level, it is left alone. At the top, it is handed on.
+Disabling the climb fails the first two.
+
+## A77 — a transit descending for a field under this sky
+
+30 November 2026. MML101 (30893), inbound to Tenerife South, was handed off
+by Casablanca (C95), tuned Gran Canaria Approach itself and checked in at
+FL336, fifty miles from its destination. atc.dat files Gran Canaria's terminal
+area from 1,000 feet to FL460 over Tenerife South too, so the aircraft was
+passing through (`Transit` GCLP) and A76 climbed it toward its filed FL350:
+"climb to flight level three five zero", read back. Nothing would ever have
+handed it on, because the sky to the runway was all Gran Canaria's.
+
+**Fixed.** A transit inside the distance it needs to descend from the level it
+is going to (three miles to the thousand feet) is coming down: A76 does not
+climb it. Inside fifty miles of its destination, the ring Center hands arrivals
+at, it is handed to that field's own approach (FAA JO 7110.65 5-4-5), offered
+first like any other handoff, before the airspace is asked who owns the sky
+ahead.
+
+Tests: `transit_arrival_test.go`.
+
+## A78 — an arrival handed over far too high comes down at its own rate
+
+#1263, from the same flight as A77. Casablanca never planned MML101's descent
+(C95), so it reached Approach at FL290 fifty miles from Tenerife South. With
+A77 it was taken and given "descend and maintain" to its join altitude, and
+nothing more: eighty miles of descent at three miles to the thousand feet, with
+fifty left to fly, and the aircraft coming down at whatever rate it chose. That
+is not the normal flow; it is the case FAA JO 7110.65 4-5-7 keeps "expedite"
+for, where prompt compliance is needed because nobody planned the aircraft down.
+
+**Fixed.** The descent given with the identification says "expedite descent"
+when the straight-line distance to the field is shorter than the height to
+lose at three miles to the thousand feet (`lateForProfile`). The straight line
+is the shortest the descent can be flown in, so an aircraft on the profile is
+never hurried by it. Only a descent all the way to the join altitude is
+expedited: one stopped short by traffic below is not hurried toward it. Every
+later altitude is restated without the word, which cancels it (4-5-7 e). The
+three-sixty and the extensions (A18, A43) are unchanged; "expedite" is never
+used there in place of the room.
+
+Tests: `expedite_test.go`.
+
+## A79 — San Diego: two arrivals cleared for the visual side by side, five times
+
+**What was wrong.** Into San Diego on 30 November, 21:00–21:32Z, SWA352 (B38M)
+and UAL1940 (A21N), both console-flown, were worked by SoCal Approach onto 27.
+SWA352 was sent round at 21:12:15 ("traffic on the runway"). From then on:
+
+- **21:12:36** SWA352, seven seconds into the missed approach at 300 feet over
+  the runway, reported the field and was cleared for the visual on the spot.
+- **21:21:14–21:22:31** each was cleared for the visual on its own report or
+  on the report it had made before its missed approach, with the other one
+  mile away and 700 feet apart ("traffic alert, twelve o'clock, one miles,
+  seven hundred, A21N"). They flew the final side by side, 0.1 NM apart at
+  2,600 feet (the pilot's screenshot), and Tower sent one or the other round.
+- **21:30–21:32** the same again: both missed, both given heading 085 and
+  5,400, both cleared for the visual within eight seconds of each other a
+  minute later without a new report.
+
+Five go-arounds in twenty minutes. Two causes, both this position's:
+
+- **A visual cleared on the field alone, with nobody looking at the arrival
+  ahead.** `visual` and `clearVisualWhenClose` cleared whenever the pilot had
+  the field and the weather was VFR. A pilot cleared for the visual on the
+  field, with no traffic to follow, flies to the runway the shortest way and
+  the controller keeps the separation from the arrival ahead (FAA JO 7110.65
+  7-4-3 c, 7-4-4). The 4-mile gap the turn onto final waits for (A51) was
+  never asked about.
+- **The field in sight outlived the approach it was reported for.** A missed
+  approach cleared the approach, the vectors and the assignment, and kept
+  `FieldInSight`, so `clearVisualWhenClose` cleared the next visual a minute
+  into the climb-out without anybody reporting anything.
+
+**What changed.**
+
+- `visualHeld`: a visual is not cleared while the aircraft's straight line to
+  the threshold is within `finalGapNM` (the 3-mile minimum and a mile for the
+  runway) of another arrival's flying miles in the runway's sequence, while an
+  aircraft on or turning onto the final is that close to where it would join
+  (`gapAhead`), or while it is inside `departingNM` of the threshold and not
+  on the final, which is climbing out of a missed approach. The report is
+  answered "roger, expect visual approach", or "roger" where an instrument
+  approach is already cleared, and kept.
+- `clearVisualWhenClose` clears a held report once the gap is there, on
+  vectors or not.
+- A missed approach clears `FieldInSight`.
+
+Tests: `visual_spacing_test.go`. The first and third fail with the change
+taken out.
+
+**Open.**
+
+- `leaderInSight` still clears "follow the …" at any distance. That is the
+  pilot taking the separation, which is right for a person and fiction for
+  an aircraft the console flies, which does not space itself on the one
+  ahead. Whether the console's own pilots should say they have traffic in
+  sight at all is the pilot's (`internal/aipilot`), not this position's.
+- Both missed approaches were given the same heading and altitude a mile
+  apart (21:21:14, 21:21:36; 21:30:07, 21:30:16). The separation check let it
+  through; why is not yet known.
+- "traffic alert, twelve o'clock, three miles, zero, B39M, advise you climb
+  and maintain two thousand immediately" at 21:12:37: a safety alert against
+  a target at zero feet at the field, which is an aircraft on the runway.
+- The first go-around, 21:12:15, "traffic on the runway", is Tower's
+  (docs/tower.md).
+- Not this position's: the runtime refused "United nineteen forty, one zero
+  miles from LYNDI, …" as not naming UAL1940, because the callsign check reads
+  "forty, one" across the comma as 41; the refusal restarted the whole
+  Approach component with backoff for forty seconds, every position with it.
+  Filed as #1270 rather than fixed here.
+
+## A80 — Toronto and St-Hubert: vectored, then never spoken to again (#1292)
+
+**What was wrong.** Two console-flown arrivals on 1 December were vectored
+and then left on their last heading, with position reports still arriving:
+
+- **ROU2003 (CYFC→CYYZ)**: radar contact 27 NM northeast at 18:22:24, "turn
+  left heading zero seven five, vectors ILS runway two four left" at 18:22:53,
+  and at 18:26:35, at the end of an extension, "turn left heading three two
+  five, reduce speed to two one zero". Nothing after. `base` turns square to
+  final wherever the downwind ends, and this one ended beyond the window final
+  is joined in (`interceptMaxNM` and the `baseOvershootNM` past it). Square
+  from there, the aircraft crossed the centreline where `onItsBase` no longer
+  holds, so the turn onto final never came, and `base` is once per vectoring,
+  so nothing turned it back. It flew 325 out of the terminal area.
+- **POE2535 into St-Hubert**: "turn right heading zero eight zero, vector for
+  visual approach runway two four left" at 19:40:09, then nothing. CYHU
+  publishes no instrument approach to 24L (I24R, R24R and R06L only), and
+  `vectoredApproach` drew a final only from a procedure, so with none every
+  step after the first vector (the downwind's end, the base, the turn) was
+  skipped. The point-out of the field (7-4-3) comes only within `pointOutNM`,
+  and the downwind took the aircraft away from it.
+
+**What changed.**
+
+- A base given beyond `lastBaseNM` is aimed back at the centreline
+  `lastBaseNM` out (`windowHeading`), not square to final, so the aircraft
+  rolls toward the window and is turned in from inside it.
+- An aircraft on a base beyond the window, flying more than
+  `windowCorrectionDeg` off the way back into it, is given that heading again
+  (`towardWindow`) once its last heading is read back.
+- A visual to a runway with no instrument approach is vectored to the
+  runway's own centreline, with the field's own magnetic variation. It gets
+  the downwind and the base, and nothing that belongs to an instrument
+  approach: no glidepath to be too high for, no "expect" of an approach that
+  does not exist, and no turn-in clearance. The visual is cleared on the
+  pilot's report of the field, as before.
+
+Tests: `TestABaseBeyondTheWindowTurnsBackIntoIt`,
+`TestAnAircraftOnABaseBeyondTheWindowIsNotLeftToFlyOn`,
+`TestAVisualWithNoInstrumentApproachIsGivenItsBase`.
+
+## A81 — two things in one breath, and Approach heard one of them
+
+Delivery and Ground read a transmission as up to three acts and answer the one
+their own priority puts first. Approach read exactly one, so whichever act the
+model happened to choose made the others disappear. Measured against
+`qwen4:35b-a3b-q4_K_M` with `approach-corpus-v1` (`make test-model`), three passes:
+
+| Prompt | Heard |
+| --- | --- |
+| `approach-judge-v8`, one act | 21 of 33 |
+| `approach-judge-v9`, acts in `also` | 33 of 33 |
+
+Every miss under the old prompt was a compound call:
+- "field in sight, request the visual runway two five" was cleared for the visual, and the request with it was lost.
+- "request lower, and pan pan, we have a sick passenger" was answered as the pan-pan, and the request for lower was lost.
+- "cleared visual approach runway two five … going around" was answered as the go-around, and the readback was lost.
+- "one five miles northeast at eight thousand, field in sight" was heard as field in sight and the check-in was lost. It is still answered as field in sight (the visual, or "say landing runway" when no runway was named), with the check-in now recorded
+- answering both at once is #1317.
+
+No single-act call regressed.
+
+What changed:
+- **Several acts.** The judge may name up to two more acts under `also`, and
+  a fourth act fails the reading.
+- **Approach decides the order.** `intent.priority` ranks the acts. A mayday comes first, then the go-around, a pan-pan, a readback, field in sight, the check-in, an approach request, traffic in sight, a descent request, the frequency change, the radio check, an acknowledgement, and off-procedure. Field in sight is above the check-in because ranked under it "field in sight" on a check-in was told to report the field in sight.
+- **Doubt.** A mumbled first act with a confident emergency behind it is the
+  emergency, never "say again"; `hearing.doubted` is decided after the acts
+  are ordered.
+- **A broken `also` tail** keeps the first act, unless the tail names an
+  emergency.
+- **Recorded, not dropped.** The acts not answered are on the turn's event and
+  in `State.AlsoHeard`.
+
+Tests: `hearing_test.go`, `hearing_internal_test.go`, `acceptance_test.go`
+(`-tags model`).
+
+## A82 — Minneapolis: cleared for the visual on the downwind, then nothing
+
+On 2 December ACA252 (A319, CYYZ–KMSP) was handed from Minneapolis Center to
+Minneapolis Approach on 119.3, with KMSP landing 12R in visual conditions.
+
+- **22:19:34** Radar contact 46 NM east, "expect visual approach runway one two
+  right".
+- **22:21:10** "turn right heading two seven five, maintain four thousand,
+  vector for visual approach runway one two right", followed by "heading two
+  eight zero" and then "heading two seven five".
+- **22:22:14** The field was called at eleven o'clock, twenty miles.
+- **22:23:25** The pilot reported the field in sight 12 NM north-east of the
+  field, heading 275 at 4,000 ft. Approach answered "cleared visual approach
+  runway one two right" at once, and the pilot read it back at 22:23:38.
+- After that, neither Approach nor Tower said anything. The aircraft flew the
+  downwind heading north of the field until the pilot ended the session at
+  22:24:01.
+
+The visual clearance ends the vectors, because `approachCleared` drops
+`Vectoring` (A63). A visual is handed to Tower only once the aircraft is on
+its final or turning onto it (A68). An aircraft cleared on the downwind was
+therefore turned toward the final by nobody and handed to Tower by nobody. The
+pilot was waiting for the vectors they had been promised.
+
+- 7-4-2: "vector for visual approach" means the aircraft is vectored to the
+  final, and 5-9-1 says where that turn-on happens.
+- 7-4-3: the visual is cleared when the pilot has the field, and the
+  controller still chooses the moment to clear it.
+
+**Fixed.**
+
+- A pilot who reports the field on vectors to a drawn final is answered "roger,
+  expect visual approach runway …". The report is kept (`FieldInSight`).
+  The downwind and the base go on as before (`visualWaitsForVectors`).
+- The visual is cleared with the turn onto final: "turn left heading one five
+  zero, cleared visual approach runway one two right"
+  (`turnOntoVectoredFinal`). If the weather has gone down since the report, or
+  the gap behind the arrival ahead is not there yet (A79), the turn-on carries
+  the instrument approach as before.
+- A runway with no instrument approach has no turn-on to give, so its visual is
+  cleared once the aircraft is on its base and headed in.
+- Unchanged: an aircraft that reports the field off vectors is cleared at once.
+  It is handed to Tower on its final as before.
+
+Tests: `visual_vectors_test.go`,
+`TestAFieldReportedFarOutIsClearedOnceTheAircraftIsCloser`.
+
+## A83 — Bermuda and Atlanta: vectors read back and not flown, and an extension for 48 feet
+
+**What was wrong.** Two arrivals of the same installation on 4 December read
+back every vector by button and flew their flight plan instead.
+
+- **DAL584 into Bermuda (TXKF), ILS Y 30.**
+  - 18:04:30: given its base, "turn right heading two zero five", 13.3 miles
+    out and 3.9 north of final. That was the right base. The aircraft turned
+    *left* onto 055 true and flew away from final.
+  - It levelled at 3,000 feet, ZASER's altitude on the approach transition,
+    with 2,000 assigned.
+  - For two and a half minutes every report was "nothing worth calling". A
+    base is given once (`base` returns once `Vectoring.Base` is set), and an
+    aircraft flying away from final with its base given matched nothing else.
+  - 18:06:58: when the aircraft turned back on its own it was judged too high
+    and extended ("turn left heading zero niner five").
+  - 18:08:28: converging 16.6 miles out and 4.8 beside final, it was extended
+    again, "turn right heading zero niner five", for being **48 feet** over
+    what `tooHigh` allows.
+- **DAL1237 into Atlanta (KATL), ILS 10.** It read back 295 and flew 200, and
+  was given a three-sixty for the height it never lost on the heading it never
+  flew.
+
+In both flights the autopilot's selected heading tracked the aircraft's own
+heading, which is what a heading bug does while the aircraft flies its route.
+The plugin streams that reading (`Cockpit.SelectedHeadingDeg`).
+
+Three things here made it worse:
+
+1. **Nothing compared the aircraft with what it had been told.** Center checks
+   a level (`altitude_check.go`). Approach had no check of either a heading or
+   an altitude.
+2. **`tooHigh` judged the height at the join from where the aircraft stood.**
+   It ignored the miles of intercept still to fly. At 3,000 feet with ten
+   miles to the join, a normal descent (300 feet a mile, FAA JO 7110.65
+   4-8-1) takes 3,000 feet off. `extendFirst` and `gate` already planned
+   with that descent; `tooHigh` did not.
+3. **The approach gate was measured from the wrong fix.** `earliestJoinNM`
+   took the first altitude on the final segment, which at Bermuda is CF30, the
+   intermediate fix, at 2,000 feet. The final approach fix is FF30 at 1,500.
+   5-9-1 puts the gate a mile outside the final approach fix, so the join had
+   been held 1.6 miles further out than the rule asks.
+
+**Fixed.**
+
+- **Heading and altitude checks** (`deviation.go`). An arrival on vectors
+  that has read back an instruction is checked once `turningWindow` has
+  passed:
+  - flying more than 30 degrees off its heading, it is told "check heading,
+    turn right heading two zero five";
+  - holding one level for 45 seconds, 300 feet or more above its assigned
+    altitude, it is told "check altitude, descend and maintain two thousand"
+    (`State.LevelHeld`).
+
+  Either check is said once per instruction (`Assignment.Check`). The words
+  are the controller's own instruction again, with nothing the model wrote.
+  Neither check runs once the aircraft is cleared for the approach.
+- **`tooHigh` and `excessFt` judge the height the aircraft will still have at
+  the join** (`heightAtJoinFt`). That is the current altitude less a normal
+  descent over the miles to the join, never lower than the altitude the
+  aircraft is held at until established.
+- **The gate is measured from the final approach fix's own altitude**
+  (`finalFixAltitude`, the leg the cycle marks `FixFinalApproach`). Where no
+  leg is marked, it is measured from the join altitude as before. The aircraft
+  is still held at the join altitude (2,000 at Bermuda) until established.
+
+**Tests changed.**
+
+- `TestVectorsAfterAMissedApproachDescendToTheJoinAltitude` now starts its
+  base at 7,000 feet. From 5,000 feet, 2,000 over seven miles of intercept is
+  a normal descent, and it is turned in.
+- `TestNoExtensionWithoutTheRoomToComeDownIn` now allows one extension, never
+  two. One of its two starts now fits a single extension where it used to get
+  a three-sixty.
+
+Tests: `TestAHeadingReadBackAndNotFlownIsSaidAgain`,
+`TestAHeadingFlownIsNotChecked`, `TestALevelOffAboveTheAssignmentIsSaidAgain`,
+`TestADescentToTheAssignmentIsNotChecked`,
+`TestTheGateIsMeasuredFromTheFinalApproachFix`,
+`TestHeightStillToLoseOnTheInterceptIsNotTooHigh`.
+
+Not verified in the simulator. The recorded flights cannot be replayed to show
+the new turns, because the aircraft did not fly the vectors.
+
+## A84 — Los Angeles: two arrivals onto one final, 4,800 feet apart
+
+**What was wrong.** Into KLAX on 8 December SKW5390 (E75L, 7,800 feet) was
+cleared for the visual to 06L at 16:51:15, and DAL996 (A21N, 3,000 feet) for
+the ILS 06L at 16:52:03. Both were about 27 miles out. They joined the final
+within half a mile of each other, flew it at the same 170 knots 0.4 miles
+apart as SKW5390 came down, and crossed the threshold together, where Tower
+sent DAL996 around.
+
+`gapAhead`, the check both clearances wait for, left out any aircraft more than
+2,000 feet above or below. That keeps an overflight from holding an arrival,
+but two arrivals to one runway end at the same height whatever they start at.
+
+**What changed.** Beyond 2,000 feet a track still counts when it is landing
+here (`descendingTo`): an arrival by its position, track and vertical speed,
+and no more than 2,000 feet above a three-degree path from where it is. Test:
+`TestHeightIsNoGapBetweenTwoArrivalsToOneRunway`.
+
+**Open.** At 16:57 each was told to climb immediately for the other. Both read
+it back, neither climbed, and both stayed cleared for the approach (A85).
+Tower's part is T55 (docs/tower.md).
+
+## A85 — Los Angeles: "climb immediately" to an aircraft still cleared down the approach (#1403)
+
+**What was wrong.** On 8 December DAL996 and SKW5390, 0.4 miles apart on the
+06L final, were each given a traffic alert and a level to climb to. Both read it
+back and flew on down. The climb left the approach clearance standing, so the
+instruction said up and down at once, and nothing would have sequenced an
+aircraft that did climb. An aircraft the console flies also takes no level
+while it is on a final.
+
+**What changed.** An alert that gives a level to an aircraft cleared for an
+approach ends it: "traffic alert, …, advise you climb and maintain five thousand
+immediately, cancel approach clearance". The transmission carries
+`cancel_approach`, which takes an AI aircraft off the final on its present
+heading. Nothing else is given until it reaches the level, or for ninety
+seconds (`breakingOff`). Then the ordinary vectors bring it round, or clear it
+again where the gap ahead is there. An aircraft in an emergency keeps its
+approach and is told of the traffic with no level (FAA JO 7110.65 2-1-4).
+Tests: `break_off_test.go`, `TestACancelledApproachIsLeftForTheLevelGiven`.
+
+**Left open.** A loss one to two minutes away still stops the descent of an
+aircraft cleared for an approach with a level of its own (`plannedStop`), which
+an AI aircraft on the final does not fly. The alert follows if the two keep
+converging.
+
+## A86 — Washington: nobody turned onto the final, and a channel of alerts
+
+DAL855, CYOW to KDCA, 14 December 01:55 to 02:20 UTC on Potomac's 119.85. In
+those 25 minutes the channel carried 129 controller transmissions: 30 were
+traffic alerts, 26 of them with no instruction, and 30 were traffic calls.
+Nearly half of what was said (47% of the playback) was traffic. Waits for the
+channel grew from 29 to 394 seconds. Of 16 alerts checked against the tracks,
+seven pairs did lose 3 NM and 1,000 feet, and none came closer than 1.7 NM. No
+aircraft the console flies reached Tower.
+
+**What was wrong.**
+
+1. **The headings were 35° out.** An approach's course is published in magnetic
+   and a runway's is known in true, and the difference was taken as the field's
+   variation. That holds only for an approach straight down the runway. National's
+   RNAV to 19 comes in on 150° magnetic against a runway of 173° true, so the
+   variation came out 24° east instead of 11° west. Every arrival was turned
+   onto a heading that missed the final, and flew on. In the current cycle 2,390
+   approaches at 1,421 fields have a first final course more than 10° off their
+   runway.
+2. **Every loss predicted inside a minute was an alert**, along straight lines,
+   to both aircraft, and again when the picture changed. 2-1-6 is for "unsafe
+   proximity", which is the controller's judgement. Keeping three miles is
+   separation, and is done with a turn, a level or a speed.
+3. **Both bases came down to one altitude.** 5-9-1 asks for 1,000 feet between
+   aircraft on opposite bases.
+4. **What was decided was said however late.** A turn worked out for where an
+   aircraft was six minutes ago, and traffic long gone.
+5. **Five arrivals were put in the air inside one second**, on every side of the
+   field (`docs/architecture/traffic.md`, "The bubble").
+
+**What changed.**
+
+- `variationFor` uses the field's own variation where the approach is not
+  aligned, and the final is drawn along the published course and turns onto the
+  runway where the published one does (`published_final.go`). The console's
+  aircraft fly it the same way (`motion/offset_final.go`).
+- "Traffic alert … immediately" is for `contract.TerminalProximity`: inside 1.5 NM
+  and 500 feet and closing, within forty seconds, or alongside inside half a
+  mile. **The order gives no figures; these are this console's.** Any other loss
+  is prevented: the descent stops short, or the aircraft is climbed over, and
+  one of the pair is worked, not both. Traffic is called once, and only where it
+  is coming inside 3 NM.
+- Losses are predicted along the way each aircraft is going to be flown, so one
+  on a base is not expected to fly on through the final (`planned_path.go`).
+- The one behind on the opposite base is kept 1,000 feet up with "expect lower",
+  and where both are already down its base waits (`opposite_base.go`). An
+  arrival whose vectors no longer lead to the final is turned again.
+- The gap to the arrival ahead is also measured in miles still to fly. An
+  aircraft running out on its downwind was cleared 4.6 miles along the final
+  from one already coming in, and joined a mile in front of it. It also leaves
+  its gap to one already on the final (`gapAhead`, `turnsInClose`).
+- A vector, level, speed or traffic call decided from the radar carries the
+  moment it stops being true (45 seconds for traffic, 60 for a heading, 90 for a level or speed). Past it, it is
+  dropped, the record is put back as it was, and the next report decides again
+  in the first one's place in line (`stale_decisions.go`).
+
+**Tests.** `washington_flow_internal_test.go` flies arrivals into National with
+this controller, the console's own flight model and a channel that takes as long
+as the words. On the code before this change two of six spaced arrivals, and
+three of five put in the air at once, reached Tower; the others flew away at
+2,700 feet. Now all of them do, with no alert. The five at once still wait up to
+106 seconds for the channel. It does not reproduce the flood of alerts: that
+took a channel shared with other traffic.
+
+Also `published_final_internal_test.go`, `arrival_flow_test.go`,
+`contract/separation_test.go`.
+
+**Open.**
+
+- An aircraft extended past one on the final still came within 2.0 miles and
+  760 feet of it for some seconds in that test: short of the 3 NM minimum.
+- Center and Departure still call a predicted loss an alert the old way.
+- Not verified in the simulator. The recording of the flight holds none of the
+  other aircraft, so it cannot be replayed to show this.
+
+## A87 — In a wind the downwind missed its base turn, and the base began with a turn away
+
+**What happened.** Reported by the pilot on #1425: "because of wind, we almost
+never fly towards calc base turn then atc does strange vector after passing".
+No recording here holds a vectored arrival, so it was reproduced in simulation:
+an airliner from four places, in no wind and in 25, 45 and 60 knots from four
+sides, 52 flights, with the wind backing and falling off as it descends and the
+radar's track trailing each turn. Five of the 52 were turned *away* from the
+field where their base was due and back half a minute later. From abeam on the
+right with 60 knots behind final, the aircraft was 14.0 miles out and 2.4 beside
+final, heard "turn left heading two four five", and at 16.1 out "turn right
+heading three five five". Another passed the point 2.1 miles to the side.
+
+**Why.**
+
+1. **The drift was taken from the heading being left.** A downwind's heading was
+   its bearing less the drift on the present heading. Turned ninety degrees a
+   headwind is all crosswind, so the first heading was wrong by the wind and had
+   to be corrected.
+2. **The drift was measured in turns.** The radar's track is drawn between two
+   sweeps and trails the nose, which looks like a wind.
+3. **It was aimed from where the turn starts.** At 250 knots a right-angle turn
+   ends two miles from there.
+4. **The turn from the downwind was assumed to fit in four miles.** A wind
+   toward final carries the aircraft a mile across in that turn. `base` found no
+   room at the point and widened with a heading away from the field: that is the
+   strange vector.
+
+**What changed.**
+
+- The wind is measured as a wind, from ten seconds on one heading, and kept in
+  the arrival's state (`wind.go`). Headings to the downwind, along it and for
+  the base are the ones that make good their track in it. The aircraft's own
+  wind is used instead where it reports one.
+- A downwind's heading is aimed from where the turn onto it ends.
+- The downwind is flown wider than four miles, up to six, where the turn from it
+  needs the room (`downwindOffset`). The plan on the dashboard shows the same
+  point.
+- A downwind is corrected for a miss of a tenth of the distance still to go,
+  between 1.0 and 1.5 miles, and a miss inside the line counts double. No
+  heading is corrected while the aircraft is still turning onto it (A57).
+
+**Result.** In the same 52 flights none is turned away, the furthest passes
+within 1.2 miles of the point, and the headings given fall from 230 to 203.
+`TestADownwindInTheWindIsFlownToTheBaseTurn` is those flights.
+
+**Open.**
+
+- `TestAMeteredStreamIntoWashingtonAllReachTower` now has one traffic alert and
+  had none, and allows one. That none was luck: 72 streams like it, with the
+  gaps and the directions varied, had 163 alerts before this change and 157
+  after, in 51 and 46 of them. The alerts themselves are not looked into here.
+- The shipped plugin reports no wind: it reads datarefs that answer zero. Until
+  it is fixed the wind is always the measured one.
+- Not verified in the simulator.
+
+## A88 — A turn the cockpit did not play was never given again (#1433)
+
+**What happened.** Found by the arrival exploration once its map had a place at
+the end of the downwind. Approach gave the base, the cockpit reported that it
+did not play, and nothing more was said: the aircraft flew on down its downwind.
+"Check heading" (A83) did not help, because it is for a heading that was read
+back. Not seen in a recorded flight.
+
+**Why.** A86 put the record back only for an instruction dropped as out of date.
+One that failed for any other reason stayed on record as given, and a base is
+given once. The turn onto final had two faults of its own. Not played, its
+clearance was withdrawn but not the turn, and the aircraft on its base was sent
+out on new vectors. Dropped as out of date, it was not put back at all: that
+clearance ends the heading on record, the put-back took the missing heading for
+something newer, and the aircraft stayed cleared for an approach it had not been
+told of.
+
+**What changed** (`stale_decisions.go`).
+
+- A heading, level, speed or turn onto final the aircraft did not hear, for
+  whatever reason, is put back, and the next report decides it again from where
+  the aircraft is.
+- After two in a row not heard, this position gives no more vectors, levels or
+  clearances of its own accord until something has played in that cockpit: the
+  answer to the pilot's next call, or a traffic call. Safety alerts, traffic
+  calls and answers are not held back.
+- A safety alert that did not play is treated as before: the next report looks
+  at the traffic afresh.
+
+**Tests.** `TestABaseTheCockpitDidNotPlayIsGivenAgain`,
+`TestATurnOntoFinalNobodyHeardIsGivenAgain`,
+`TestACockpitThatPlaysNothingIsNotVectoredForEver`.
+
+**Open.** A vector given in answer to the pilot's own request and not heard still
+waits for the pilot to ask again. Not verified in the simulator.
+
+## A89 — Into Queenstown it was vectored as at a flat field, to an approach it had not asked for
+
+**What happened.** On 15 December ANZ115, an A319 from Auckland, flew the UBDA6B
+to Queenstown's runway 23. Center cleared it to descend via the arrival, and from
+then on this position:
+
+- at 49 miles gave "descend to one one thousand four hundred feet … expedite
+  descent, expect RNAV Yankee runway two three approach", off the levels the
+  arrival publishes;
+- answered "RNAV Zulu approach runway 23, please" with "turn left heading one
+  three zero, vectors RNAV Yankee";
+- gave 9,800 feet inside one published sector with 11,400 published in the next;
+- turned it onto a final 44 degrees off the runway, with a climb back to 11,400.
+
+It landed safely. Measured against the simulator's own ground afterwards, 9,800
+feet cleared everything within three miles of the way it was pointed by more than
+3,000 feet. Nothing here knew that.
+
+**Why.**
+
+- Every approach to runway 23 turns all the way down: radius-to-fix legs between
+  the mountains to half a mile from the threshold. The arrival ends at UGPED,
+  where a transition of both begins, and clearing an arrival from there (A35)
+  passes over an approach with those legs.
+- With no connection it vectored to a final, and drew one down the first straight
+  leg it found, which is not a final approach course.
+- Only the kind of approach was read from the pilot's call, and only the kind and
+  runway from the button, so any RNAV was the first one listed.
+
+Navigraph cycle 2612 has 14,872 runway ends with a published approach. At 86 of
+them every approach has a curved final, Queenstown's two and Aspen's 33 among
+them. At the rest nothing below applies.
+
+**The rules.**
+
+- An approach begins at an initial approach fix, or the intermediate fix where
+  there is none. Where an arrival and an approach meet at one, the clearance is
+  given at least three miles before it and names it: "At TNTOE, cleared RNAV Z
+  runway 3 approach". Nobody is cleared direct to a fix a radius-to-fix leg begins
+  at, and the turn at the fix is ninety degrees or less (FAA JO 7110.65 4-8-1).
+- A vector to final is to a final approach course (7110.65 5-9-1; Doc 4444
+  8.9.3.6). These approaches publish none.
+- A descent on an arrival says whether its levels are kept: "descend via STAR to
+  (level)" (Doc 4444 6.5.2.4), "descend via the (arrival), except after (fix)
+  maintain (altitude)" (7110.65 4-5-7).
+- The clearance for an approach is also one for its published missed approach
+  (7110.65 4-8-9).
+- RNP AR approaches need an authorisation the pilot may not have (AIM 5-4-18). The
+  letter only tells apart approaches of one kind (AIM 5-4-5). Choosing the Zulu
+  unasked is this console's choice and no rule; it applies only where every
+  approach to the runway needs the authorisation and has a curved final.
+
+**What changed** (`curved.go`, `requested.go`).
+
+- An approach with a curved final is never vectored to. From an arrival ending at
+  one of its starting fixes: "at UGPED, cleared RNAV Zulu runway two three
+  approach", keeping the levels the arrival publishes. The clearance waits while
+  another arrival is within four miles ahead on the same path, and while a level
+  it carries would not be separated.
+- With no such arrival it is cleared direct to a starting fix (A47), or given a
+  heading to a point ten miles outside one until it can be. On the way it is not
+  brought below the highest sector altitude the field publishes.
+- The approach asked for by letter, spoken or by button, is the one given, at
+  every field. One that is not published is refused with the ones that are.
+- A pilot who says they are not approved for it, or presses "Unable RNP AR", is
+  offered another approach to the runway, the visual in weather for it, or
+  another runway's approach, and otherwise asked their intentions.
+- After a missed approach: "roger, fly the published missed approach, climb to
+  …", and nothing else until it is above the highest sector altitude.
+- It goes to Tower ten miles from the runway measured along the approach. UGPED
+  is seven miles from the field with about thirty left to fly.
+
+**Tests.** `queenstown_test.go` flies cycle 2612's procedures. The tests of
+vectoring at other fields are unchanged. `make test-model` with
+`approach-corpus-v2` and `approach-judge-v10`, which asks for the letter and for
+"not approved": 60 of 60 in three passes. The ATIS letter is one of the cases:
+"with information Zulu" asks for no approach.
+
+**Open.**
+
+- A vector to a starting fix is held at the highest published sector altitude,
+  also beyond the 25 miles it is published for. Real minimum vectoring altitudes
+  need the terrain, which is a design of its own.
+- At nine of the 86 runway ends, Aspen's 33 among them, every starting fix begins
+  a turn. An aircraft on no arrival to one is offered something else.
+- Circling approaches are not given.
+- No speeds are given for spacing on these approaches.
+- Not verified in the simulator.
+
+## A90 — "Cleared direct" depended on the runway's number (#1444)
+
+**What happened.** Found while working on A89. "Cleared direct WESTI … cleared ILS"
+(A47) needs every leg of the approach placed, and the last is the runway, written
+as a fix: "RW18". It was looked up by name among the world's fixes, nearest first.
+Winnipeg's RW18 was found at Chambery in France, and the clearance went ahead
+(A50), because nothing after the final approach fix is used. RW08R is in no file,
+and there it was never given. Of 13,504 approach runway ends in cycle 2612, 5,724
+have a name that is found somewhere.
+
+**Decided** by the user: at every runway, and only when the pilot asks or the
+aircraft is on no arrival.
+
+**What changed** (`direct.go`, `vectors.go`).
+
+- The runway is its own threshold.
+- An aircraft with an arrival into the field to fly is vectored, as it already
+  was at most runways. "Request direct WESTI for the ILS" or the button "Direct
+  WESTI" gives it the fix where 4-8-1 allows, and otherwise "unable direct WESTI"
+  with the vectors. Asking for the approach alone is not asking to go direct.
+- One on no arrival is cleared direct unasked, as before, but not while it is
+  expecting the visual, which it was told to (A52).
+- The clearance carries the fix and the altitude to cross it at, and the aircraft
+  this console flies follow the approach's legs from there, turns included (#1445,
+  `internal/aipilot/motion/approach_path.go`).
+
+**Tests.** `TestOnAnArrivalDirectIsForAPilotWhoAsks`,
+`TestDirectIsAButtonOnAnArrival`; the fixture in `planned_test.go` no longer has
+the runway as a fix. `make test-model` with `approach-corpus-v3` and
+`approach-judge-v11`: every sentence read, 68 of 68, and the one case whose
+setup call the provider dropped 3 of 3 again. Against the installed cycle 2612,
+an arrival on DEANS4 into Ottawa's 25 is vectored, the same one pressing "Direct
+TEFLY" is cleared direct, and one on no arrival is cleared direct unasked. Flown
+from where ANZ115 checked in, an aircraft is cleared "at UGPED" and flies the
+turns to the runway.
+
+**Open.** An aircraft this console flies that is cleared from an arrival joining a
+straight-in approach (A35) still leaves the arrival for the final at once. Not
+verified in the simulator.
+
+## A91: a heading and a level were given with no idea of the ground under them
+
+**What happened.** ANZ115 into Queenstown, from the recording, at the moments
+Approach gave it a heading or a level (`docs/architecture/terrain.md`):
+
+| Time (UTC) | Instruction in force | Aircraft at | Highest ground within 5 NM | Minimum, 2,000 ft above it |
+| --- | --- | --- | --- | --- |
+| 20:10:11 | descend to 11,400 | 30,300 | 8,241 | 10,300 |
+| 20:12:14 | 11,400, heading changed to 125 | 26,000 | 9,908 | **12,000** |
+| 20:14:42 | descend to 9,800 | 20,800 | 6,466 | 8,500 |
+| 20:17:10 | 9,800, speed 220 | 14,900 | 6,414 | 8,500 |
+| 20:20:08 | maintain 11,400 until established | 9,900 | 5,472 | 7,500 |
+
+At 20:12 it was 37 NM out and turned beside a 9,908 ft summit with 11,400
+assigned. It was still at 26,000 feet, so nothing came of it.
+
+**Why.** The only minimum this position read was the published sector altitude.
+Outside the circle that is drawn for, it took the field's highest sector, which
+says nothing about the ground there.
+
+**The rules.** While an IFR aircraft is vectored, the controller keeps it clear
+of the ground (Doc 4444 8.6.5.2; FAA JO 7110.65 5-6-1). It is held on the last
+altitude until established (5-9-1).
+
+**What changed** (`terrain.go`; each place that gives a heading or a level asks
+it). `contract.Terrain` answers the lowest level over a path. The path is the turn
+and the heading, until the next instruction is due.
+
+- The level it has is enough: the heading, as before.
+- The ground is higher on the way: no lower than that now, and the rest once it
+  is past, with nothing said about traffic.
+- The ground is above the aircraft: the downwind carried on or a heading further
+  out on its own side where that is clear, otherwise the heading with the climb.
+- The climb does not clear it either: no heading. It is cleared from its arrival
+  or direct to a fix the approach begins at, and otherwise keeps what it has and
+  is looked at with the next report. A pilot who asked is told which approach to
+  expect.
+- Where final is joined is judged by the ground there, not by what is crossed on
+  the way to it.
+- A level already given is raised when the ground comes into reach further on. A
+  climb is never refused for falling short of it: any of it is higher than none.
+- A flight level is raised by what low pressure takes off it
+  (`AircraftState.AboveSeaFt`).
+- A missed approach whose turn is into rising ground flies the published one.
+- Direct to a fix is crossed no lower than the ground on the way there needs.
+
+It only raises a level or refuses a heading. A field's one grid altitude for a
+degree square is ignored inside a published circle and used outside them all.
+Published arrivals and approaches are not looked at; "descend and maintain" to an
+aircraft on an arrival is, because it cancels the arrival's altitudes. With no
+terrain source, or no answer, every decision is the one made before.
+
+**Tests.** `terrain_test.go`. At a flat field a whole arrival, from three sides,
+is told exactly what it is told with no terrain source. ANZ115's case is held at
+12,000 and then given the rest. No test of another finding was altered.
+
+**Open.**
+
+- Nothing lower than before is given here. Going below a sector altitude where the
+  ground allows it is A96.
+- New Zealand's "radar terrain" with an altitude, and any other words a state
+  has for a level given for the ground, are not said.
+- What tells an aircraft already too low is A92.
+- Not looked at: a visual approach, and the turn that clears one. The pilot
+  keeps clear by sight.
+- Around a summit with no plateau the level can be raised more than once in a
+  minute, as each report brings more of it into reach.
+- Not verified in the simulator.
+
+## A92: nothing told an arrival it was about to hit the ground
+
+**What was wrong.** A91 keeps what this position gives above the ground. An
+arrival that sank below that, or was too low when it arrived, heard nothing. FAA
+JO 7110.65 2-1-6 makes the alert a first priority (2-1-2), and Doc 4444 15.7.4
+asks it of any radar position.
+
+**What changed** (`terrain_alert.go`), on `contract.TerrainWatch`, which holds the
+figures and why, and the same way as Tower (T57) and Center (C105):
+
+- Every position report of an aircraft on the frequency is looked at first, and an
+  alert is said alone. Traffic due an alert on the same report is called on the
+  next one.
+- It is said once, until the aircraft is clear of the ground, and once more where
+  the cockpit never played it.
+- What the pilot says within a minute is the answer, and gets silence. For that
+  minute, or until it is clear, no descent is given, no turn and no approach, and
+  traffic does not stop the climb short.
+- An aircraft sent on to a position on this same channel is that position's to
+  warn.
+
+**Two forms** (Doc 4444 15.7.4.2). An aircraft going where this position pointed it
+is told to climb: on a heading, on the turn onto final, or direct to a fix. The
+level is the minimum over the way it is going and the sector it is in, and never
+one below the aircraft. It is the assigned level, read back and corrected as one;
+the heading stays, and a descent it stopped is owed. Any other is told of the
+warning and to check its altitude: on the approach, on a published arrival, on a
+visual. So is an aircraft in an emergency, which may have no engines to climb with.
+
+| | Any other | Where this position pointed it |
+|---|---|---|
+| FAA 2-1-6 | low altitude alert, check your altitude immediately | …, the minimum vectoring altitude in your area is (altitude), climb and maintain (level) |
+| NAV CANADA | low altitude alert, verify your altitude immediately, (city) altimeter (setting) | terrain warning, immediate safe altitude (level) |
+| ICAO 12.6.1 | low altitude warning, check your altitude immediately, QNH is (setting) | terrain alert, climb to (level), QNH (setting) |
+| UK, CAP 413 5.10 | terrain alert, check your altitude, QNH (setting) | terrain alert, climb to (level), QNH (setting) |
+
+The FAA's words hold no climb, so the level is added as an instruction. The setting
+is the field's own from a fresh report, and is left out at the flight levels.
+
+A climb on the turn onto final ends the approach, as it does for traffic (A85), and
+says "cancel approach clearance". Where the cockpit never played it the approach is
+put back, because the pilot is still flying it. It was not put back before, for
+traffic either.
+
+**What is expected close to the ground.** An aircraft cleared for an approach, or
+on the final of the one it is expecting, is looked at as landing on that runway.
+One in a turn is looked at round the turn, and one descending stops at its level.
+Beside another field, its own destination or the nearest within 5 NM, an aircraft
+this position is not vectoring is taken to be landing there. **The 5 NM is this
+console's.** A field with no airport diagram is not watched near.
+
+**Queenstown.** Its RNAV Zulu curves between mountains two miles off the
+centreline. ANZ115's whole recorded approach, 2,535 reports over the installed
+mesh, raises nothing, and neither does the procedure flown at its published minimum
+altitudes from either end. With no runway given to the contract 168 of the 2,535
+would have: what keeps it quiet is the landing margins, and inside three miles the
+200 feet a mile.
+
+**Over real ground.** `real_ground_live_test.go` (build tag `xplane`) flies whole
+arrivals with this module, the installed cycle and the installed mesh, each with
+the ground and without. The aircraft is `internal/aipilot/motion`'s, with no wind and no
+traffic, from ANZ115's check-in and from three sides each of Kelowna, Salzburg,
+Aspen, Ottawa, Minneapolis and Toronto. Nineteen arrivals, no alert in any.
+
+- Ottawa 25, Minneapolis 30L, Toronto 05: every word the same, nine of nine. So
+  are ANZ115, Kelowna's three and Aspen's other two.
+- Salzburg 15, two of three: 4,100 feet before the localizer and not 4,000. The
+  minimum over the join is 4,100.
+- Aspen 15 from the southeast: 16,300 feet for the first six minutes and not
+  15,700, which was 600 under the minimum on that heading and 2,258 feet over the
+  ground. What follows moves by up to a minute.
+- Told to keep sinking on a heading, the arrival at Aspen is warned at 14,263 feet
+  and levels 730 feet over the highest ground in its cell. At Kelowna it is warned
+  at 7,363 and levels 1,119 feet over.
+
+**Tests.** `terrain_alert_test.go`, and `contract/terrain_alert_test.go` for the
+figures. The ground check on the intercept given in the base turn (A91), which had
+none, is `TestTheInterceptInTheBaseTurnIsNotIntoTheGround`.
+
+**Open.**
+
+- An aircraft cleared for a visual is never told to climb, only to check its
+  altitude.
+- "Make right three-sixty" carries no element, so an aircraft this console flies
+  flies straight on, and this position does not turn it in afterwards: in the
+  first live runs two flown without the ground were never turned in again. The
+  test now flies the circle. Nothing to do with the ground, and not changed here.
+- Aspen's approach was flown at three degrees, which is all `internal/aipilot/motion`
+  flies, and not at its published steeper path.
+- The level climbed to is not compared with traffic. The traffic alert on the next
+  report does that, and does not stop it below the ground's minimum.
+- The Spanish, French and Italian words are translations of Doc 4444's. No state's
+  own phraseology was read for them.
+- Not verified in the simulator.
+
+## A93: it went on vectoring an aircraft that had landed (#1459)
+
+**What happened.** Into Tuxtla on 16 December N508SB was on vectors for the visual
+to runway 32, never reported the field in sight, and landed from this position's
+frequency at 02:45:17. On the ground it was given five more headings, and at
+02:48:01 "request taxi to gate 5" was answered "negative. turn right heading one
+four five".
+
+**Why.** The vectors end with the approach clearance, and there was none. Nothing
+in what this position does with a position report asked whether the aircraft was
+flying. The call was understood as one this position has no act for, but a heading
+was still owed its readback, so it was taken for that readback, gone wrong.
+
+Tuxtla has one channel, 118.6, on which one controller is every position. There
+was no other frequency to send the pilot to: the call was for Ground, and the
+record of who had the aircraft said Approach.
+
+**What changed** (`landed.go`).
+
+- On the ground, nothing is said of this position's own accord but two things it
+  always said: the squawk of an emergency asked about, and an approach cleared and
+  read back handed to Tower.
+- At 30 knots or less the arrival is over, and its vectors, clearance, levels and
+  reminders go with it. Faster, it may be touching and going. **The 30 knots is
+  this console's.**
+- Where Ground is on this channel, the aircraft is passed to it then, without a
+  word, and the pilot's next call is Ground's.
+- Where Ground is on another, a pilot who calls is told "contact Ground" and its
+  frequency, whatever they asked for. So is one who was never an arrival here.
+- A mayday, a radio check and an acknowledgement are answered as before, and a
+  runway named in a mayday from the ground is not taken for one to be vectored to.
+- With no tower there is no Ground. A question is looked into as before, anything
+  else is "roger", and nobody parked is given a heading, a level or an approach.
+  The same goes for a field within the terminal area other than this one, further
+  than 3 NM from this field's reference point.
+- The buttons for an approach go, and "Request taxi" is the one expected where
+  Ground is on another channel.
+- Back in the air the aircraft is worked again from its next call.
+
+**Tests.** `landed_test.go`. The end of N508SB's recording was also replayed
+through the whole console, with the aircraft in this position's hands as it was on
+the day: nothing is said after touchdown, and the taxi request reaches Ground,
+which asks for the callsign because the transcript has it as "5, 08, CRO Bravo".
+
+**Open.**
+
+- For two minutes after an instruction that wants a readback, routing brings a
+  call on a shared channel back to the seat that gave it. Closed by A94.
+- An instruction already on its way to the cockpit at touchdown is still heard.
+- Not verified in the simulator.
+
+## A94: the call is given to Ground, not sent back to the pilot (#1460)
+
+On a channel shared with Ground, a pilot who called this position after landing was
+told "remain this frequency" and had to ask again, which could happen until the two
+minutes were up. They had already asked. The call is now given to Ground with the
+pilot's words, as Tower does (T58), and Ground answers it (G91). Nothing is said
+here, and that silence ends the wait.
+
+A call in doubt goes to Ground too, which judges it for itself, and so does a
+request behind a readback of the last heading. A readback alone is still met with
+silence. Where Ground has a channel of its own the pilot is told to contact it, as
+in A93.
+
+Tests: `landed_test.go`.
+
+## A95: a level said with a heading was in feet over the transition altitude
+
+Flown into Zurich over the simulator's ground (#1458): "fly heading three one zero,
+descend and maintain one one thousand six hundred", for FL116. The level an
+extension carries (A37), and the one said again to an aircraft that stopped above it
+(A83), were said in feet and in the FAA's words at every field. They are said now as
+every other level is: a flight level above the transition altitude, and "descend to"
+where the state says that.
+
+Tests: `level_words_test.go`. `test/scenario` also took "flight level zero niner
+two" for a level that was not said, which stopped every flown arrival at a field with
+a transition altitude under 10,000 feet.
+
+## A96: in mountains every arrival was held at the sector altitude (#1458)
+
+**What was wrong.** A sector altitude is one number for a slice of a 25-mile
+circle, and in mountains it is the number of the highest of them. Into Kelowna it
+held an arrival at 9,700 feet down a valley whose ground allows 6,800. That is
+above the glidepath where final is joined, so it was turned in a circle to lose
+the height, or taken further out.
+
+**What changed** (`terrain.go`, from `belowSectors`). Step 5 of
+`docs/architecture/terrain.md`. At a field in mountains an arrival being vectored
+is kept over the ground along its way instead of at the sector altitude.
+
+- **Which fields.** One with published sector altitudes and ground that changes by
+  more than 3,000 feet within 10 NM, somewhere within 25 NM of it, in the
+  simulator's mesh. The United Kingdom and Australia have one height and no
+  mountainous figure, so it is never done there.
+- **How low.** All of the ground there counts as mountainous and is kept 2,000 feet
+  under, the plain beside the mountain too, because the mesh has no masts. Never
+  higher than the sector altitude unless the ground itself asks for that (A91).
+  Where the mesh does not answer, the sector altitude stands.
+- **Only where this position points the aircraft.** One flying its arrival has that
+  arrival's altitudes, and a lower level cancels them. The first version did it,
+  and into Salzburg on NUBR3R passed 370 feet over a mountain.
+- **The base is looked at from the downwind.** Into Kelowna an arrival brought down
+  to 8,100 feet had to be climbed to 8,700 for its base.
+- **A level is for the whole of a heading.** It is lowered only over as long as the
+  heading may be flown (six minutes, or 30 seconds past the final course) and for a
+  base from anywhere in the next five miles, and one that has to be raised is raised
+  for all of that at once. Not lowered during a three-sixty. Before this, two
+  arrivals into Eagle and one into Innsbruck were 550 to 650 feet under the minimum
+  while they climbed back to it.
+- **Steps worth saying.** The next level is given within 500 feet of the last, and
+  one that does not reach where final is joined only when it is far enough down.
+  Salzburg had five in a minute. **These figures are this console's.**
+- The alert for an aircraft too low (A92) uses the same minimum there.
+
+**Flown** by an aircraft that does as it is told, over the simulator's ground, on
+main and with this and A97: 165 arrivals into 55 fields. 81 hear the same words,
+among them every one at the 14 fields with no mountains near that were looked for
+(Miami, Chicago, Amsterdam, Singapore and so on) and all in the United Kingdom and
+Australia. The other 84:
+
+| | Main | With A96 and A97 |
+| --- | --- | --- |
+| Under its state's minimum on a heading, by more than 100 feet | 0 | 0 |
+| Joined final more than 300 feet over three degrees | 10 | 3 |
+| More than 1,000 feet over | 7 | 0 |
+
+They reach Tower 2 minutes 28 seconds sooner on average, 51 of them by more than a
+minute, and 13 more than a minute later. Each hears one more transmission. Some of
+those are aircraft main cleared straight onto the final too high, such as SPANE8
+into Salt Lake City, 1,357 feet over.
+
+**Tests.** `below_sector_test.go`. `TestArrivalsOverTheRealGround` flies 38 of them
+and fails on one under the minimum on a heading.
+
+**Open.**
+
+- An approach that turns all the way down (A89) still begins at the sector
+  altitude: ANZ115 into Queenstown is given 11,400, as before.
+- A mast is not in the mesh, and takes what it is tall off the 2,000 feet.
+- Into Eagle's 25 from the north-east it took 33 minutes where it had taken 16,
+  because its ILS comes down at 3.8 degrees and was taken for three. At the
+  published angle (A97, #1465) it takes 11, in four transmissions.
+- Not verified in the simulator.
+
+## A97: every final was taken for three degrees (#1458)
+
+**What was wrong.** Where final is joined depends on where the glidepath is at the
+altitude held until established (FAA JO 7110.65 5-9-1). The localizer to Aspen's
+15 comes down at 4.55 degrees, and was taken for three, so an arrival at 13,600
+feet was sent five miles further up the valley than the approach asks.
+
+**What changed** (`steep_final.go`). Step 6 of `docs/architecture/terrain.md`. A
+final published at more than 3.7 degrees is worked at that descent, drawn back from
+the altitude at the runway or the missed approach point. Everything else keeps
+three. In cycle 2612 that is 628 of 31,442 approaches, 56 of them ILS or GLS.
+
+**The angle is the published one** (#1465). CIFP and the Navigraph export both give
+it on the leg, and navdata decodes it as `ProcedureLeg.DescentDeg`; three approaches
+in the cycle publish none. At first it was worked out from the altitudes at the final
+approach fix and the runway, which cannot be done for an ILS or a GLS: the altitude
+at its fix is where the glidepath is met from, not a point on it, and 317 of 6,332
+would have read steep that are not, every ILS into Toronto among them.
+
+**The design's other half was not done.** An aircraft at or below the altitude it
+joins at is still never "too high" (`excessFt`). Taking that out was tried: it added
+turns away or a three-sixty to nine of the 26 arrivals flown, six of them at flat
+fields, to lose height the procedure itself publishes. In mountains A96 takes away
+most of the reason for it, because the altitude joined at is lower.
+
+**Tests.** `steep_final_test.go`.
+
+**Open.**
+
+- Not verified in the simulator.
+
+## A98: "verify your altitude" over the threshold of a parallel
+
+**What happened.** Replayed on 16 December, AC21 was told "low altitude alert, verify
+your altitude immediately" 90 feet up, crossing the threshold of Montreal's 06L on a
+normal landing that nobody here had cleared.
+
+**Why.** Two faults in which runway the alert (A92) measures an aircraft against.
+
+- Any final within a mile of it counted as the one it was on, and the nearest
+  threshold ahead won. 06R is 0.8 miles from 06L and begins further on, so from 06L's
+  threshold it was 06R's final, more than a mile short and 90 feet up. An arrival
+  expecting 06R and landing on 06L was warned from 250 feet.
+- With no clearance, an aircraft stopped being one that is landing at the threshold,
+  and the last of its descent was flown on for 40 seconds, past the end of a short
+  runway and into the ground.
+
+**What changed** (`terrain_alert.go`, `contract.TerrainRunway.Lined`). With no runway
+named it is the one whose centreline the aircraft is nearest, until its far end. One
+too low for the runway it was given is looked at again on that one. Lined up with a
+runway of this field and within five miles of it, it is landing, cleared or not. Tower
+had the first fault too (T60), and Center, at 17 of those landings, now one.
+
+**Flown** through this position's own code over the simulator's ground, three degrees
+to the wheels touching, at 1,052 runways with a published glideslope:
+
+| | Warned before | Warned now |
+| --- | --- | --- |
+| Cleared to the runway it lands on | 0 | 0 |
+| Not cleared, that runway expected | 159 | 0 |
+| Not cleared, another expected | 224 | 1 |
+| Cleared to another | 127 | 0 |
+
+The same down to 200 feet and round again: 0, 1, 76 and 123 before, and 0, 0, 1 and
+0 now. The one left is Beijing Daxing's 29R, with another runway expected.
+
+**Tests.** `TestALandingOnOneOfTwoParallelsIsNotAlerted`,
+`TestTouchingDownUnclearedIsNotAlerted`.
+
+**Open.** Not verified in the simulator.

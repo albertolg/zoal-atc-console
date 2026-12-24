@@ -1,0 +1,143 @@
+package fleet
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
+	"github.com/x-z7a/zoal-atc-console/internal/timetable"
+	"github.com/x-z7a/zoal-atc-console/internal/wire"
+)
+
+// flyAirborne captures a flight in the air, from its recorded track, on the
+// channel its own pilot would be on there (captureStation), squawking the code
+// it would have been given before it reached us and flying the clearance it
+// was given then. One with no gap to land in, or whose channel is full, is left
+// out for now (metering.go).
+//
+// flyAirborne boards a flight caught in the air. heardOn is the channel it was
+// chosen for being heard on, outside the bubble; 0 is one inside it, flown
+// whatever its channel.
+func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetable.Point, now time.Time, heardOn contract.FrequencyHz, with *aloft) {
+	heading := 0.0
+	if p.TrackDeg != nil {
+		heading = float64(*p.TrackDeg)
+	}
+	state := motion.State{Position: motion.At(p.LatDeg, p.LonDeg), AltitudeFt: float64(*p.AltFt),
+		HeadingDeg: heading, GroundspeedKts: float64(*p.GroundspeedKts)}
+	since := ((s.timeOfDay(now)-f.Takeoff)%timetable.Day + timetable.Day) % timetable.Day
+	flightID := timetableFlightID(f, now, -since)
+	// Its departure is behind it; its arrival is still to be flown.
+	f = s.refit(ctx, f, flightID, geo.At(p.LatDeg, p.LonDeg), false)
+	landing, arriving := s.arrivalOf(ctx, f, state.Position)
+	if arriving && !roomToLand(with.arrivals, landing) {
+		s.wait(f, now, "no_room_to_land", 0)
+		return
+	}
+	fixes := s.route(ctx, f, state.Position)
+	path := capturePath(s.airportPoint(ctx, f.Origin), s.airportPoint(ctx, f.Destination), fixes)
+	toward := leg(path, state.Position, p.VerticalSpeedFPM)
+	tuned, found, err := captureStation(ctx, s.data.dataset, s.data.directory, f, state.Position, state.AltitudeFt, toward)
+	if err != nil || !found {
+		return
+	}
+	channel := tuned.Channel
+	if heardOn != 0 && channel != heardOn {
+		// Refitted to the runways in use, it would be on a channel nobody
+		// hears: not flown, and not asked about again for a minute.
+		if s.tunedAt == nil {
+			s.tunedAt = map[int64]tuning{}
+		}
+		s.tunedAt[f.ID] = tuning{channel: channel, at: now}
+		return
+	}
+	if with.onChannel[channel] >= channelCap {
+		s.wait(f, now, "channel_full", channel)
+		return
+	}
+	code := s.squawk(ctx, flightID)
+	base := wire.TelemetrySnapshot{COM1FreqMHz: float64(channel) / 1e6, ActiveCOM: 1, TransponderCode: code}
+	fl := motion.Airborne(state, motion.PerformanceOf(f.ICAOType))
+	level := caughtAloftLevel(f, p)
+	if level > 0 {
+		fl.Altitude(float64(level))
+	}
+	if !s.board(ctx, f, flightID, fl, fixes, base, now) {
+		// Not flown here. Another console flying it holds the same code under
+		// the same flight ID; otherwise nobody squawks it, and it goes back.
+		if _, elsewhere := s.refused[f.ID]; !elsewhere && s.codes != nil {
+			if err := s.codes.Release(context.WithoutCancel(ctx), flightID, fmt.Sprintf("%04d", code)); err != nil {
+				s.log.Warn("traffic flight's code not given back", "flight_id", flightID, "error", err)
+			}
+		}
+		return
+	}
+	with.onChannel[channel]++
+	if arriving {
+		with.arrivals = append(with.arrivals, landing)
+	}
+	// Set on the radio as well as the first frame, so a console that adopts
+	// the aircraft flies it on with the same code.
+	s.cockpit.Squawk(flightID, fmt.Sprintf("%04d", code))
+	departureFrequency := contract.FrequencyHz(0)
+	if tuned.Role == contract.RoleDeparture {
+		departureFrequency = channel
+	}
+	if s.strips != nil {
+		strip := caughtAloftStrip(f, flightID, fmt.Sprintf("%04d", code), level, departureFrequency, now)
+		if _, err := s.strips.Post(ctx, strip); err != nil {
+			s.log.Warn("traffic flight's clearance not put on the board", "flight_id", flightID, "error", err)
+		}
+	}
+	s.log.Info("traffic flight caught aloft", "flight_id", flightID, "position", tuned.ID,
+		"role", tuned.Role, "leg", tuned.Leg.String(), "frequency_hz", channel, "cleared_ft", level,
+		"squawk", fmt.Sprintf("%04d", code))
+}
+
+// caughtAloftLevel is the level a flight caught aloft was cleared to: the
+// altitude its crew had set on the autopilot when it was recorded, which ADS-B
+// downlinks and the timetable keeps, or its filed cruise where none was heard.
+// Zero where neither is known, and it holds the level it is at.
+//
+// Every capture used to hold the altitude it was caught at, because nobody
+// here had cleared it anywhere: RPA3500 was caught at 2,500 feet out of
+// Toronto filed for FL240 and flew on at 2,500 feet for eight minutes.
+func caughtAloftLevel(f timetable.Flight, p timetable.Point) int {
+	if p.SelectedAltFt != nil && *p.SelectedAltFt > 0 {
+		return *p.SelectedAltFt
+	}
+	return max(f.CruiseFt, 0)
+}
+
+// caughtAloftClearance is the identity of the clearance a flight caught aloft
+// was given before it reached this console: one per flight, so the cockpit can
+// take it down when the flight ends without touching one a controller issued.
+func caughtAloftClearance(flightID string) string { return flightID + ":caught-aloft" }
+
+// caughtAloftStrip is that clearance as the strip every position after
+// Delivery works from (contract.Strip). Nobody here issued it, as nobody here
+// gave the flight its code; but it was issued, and without it a radar position
+// has no level to climb the aircraft to. Departure answers a check-in from an
+// aircraft with no strip with "radar contact" and nothing else, and so does
+// Center: RPA3500 heard that from both, and was never climbed.
+//
+// The level is the one it was cleared to (caughtAloftLevel), and the cruise
+// is written above it where it is higher, as Delivery writes a departure's
+// "expect" level.
+func caughtAloftStrip(f timetable.Flight, flightID, code string, levelFt int, departureFrequency contract.FrequencyHz, now time.Time) contract.Strip {
+	strip := contract.Strip{
+		FlightID: flightID, Facility: strings.ToUpper(strings.TrimSpace(f.Origin)), Callsign: f.Callsign, IFR: true,
+		DestinationICAO: strings.ToUpper(strings.TrimSpace(f.Destination)), Route: strings.TrimSpace(f.Route),
+		DepartureProcedure: strings.TrimSpace(f.SID), AltitudeFt: levelFt,
+		DepartureFrequencyHz: departureFrequency, SquawkCode: code,
+		ClearanceID: caughtAloftClearance(flightID), IssuedBy: "timetable", IssuedAt: now, ReadBack: true,
+	}
+	if f.CruiseFt > levelFt {
+		strip.CruiseAltitudeFt = f.CruiseFt
+	}
+	return strip
+}

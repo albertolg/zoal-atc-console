@@ -1,0 +1,388 @@
+# Routing and delivery
+
+Four packages surround the controllers. `routing` and `activation` produce
+controller inputs. `transmission` and `conversation` consume controller
+outcomes. None of them reads what a pilot meant or changes what a controller
+said.
+
+```text
+stt-completed ─► routing ─┐
+                          ├─► controller-input-<role> ─► runtime ─► controller-outcome-<role>
+telemetry, timers,        │                                              │
+outcomes ─► activation ───┤                                              ├─► transmission ─► egress
+                          │                                              ├─► activation (timers, coordination)
+delivery-result ─► transmission (acknowledge) ─┘                         └─► conversation
+```
+
+## `internal/routing`
+
+Answers one question: on this channel, from this aircraft, which position is
+being called?
+
+| File | Contents |
+| --- | --- |
+| [`directory.go`](../../internal/routing/directory.go) | `Directory`, built over the navdata dataset. Station and airspace lookups. |
+| [`directory_enroute.go`](../../internal/routing/directory_enroute.go) | The centres and oceanic positions in it, placed by airspace. |
+| [`combined_roles.go`](../../internal/routing/combined_roles.go) | A role the field does not publish, bound to the position that works it. |
+| [`custody.go`](../../internal/routing/custody.go) | `Directory.Calling`, the single entry point for "who is this call for". |
+| [`addressee.go`](../../internal/routing/addressee.go) | Which position a channel is, where the aircraft is: what `Calling` falls back on when no position has the flight. |
+| [`sector.go`](../../internal/routing/sector.go), [`sector_prompt.go`](../../internal/routing/sector_prompt.go) | `Directory.Working`: at a field that publishes several positions for one role, which one works an aircraft where it is. This reads the published position names with the language model. |
+| [`gate.go`](../../internal/routing/gate.go) | The same question for arrivals where the names do not say: split by the gate the aircraft comes in over. |
+| [`sequencer.go`](../../internal/routing/sequencer.go) | The `Sequencer` port: `Offer`, `Sweep`, `Abandon`. |
+| [`worker.go`](../../internal/routing/worker.go) | `Worker`, which turns each completed transcript into one controller input. |
+
+### The directory
+
+`Directory` is used by several components for different questions:
+
+- **Routing** asks `Calling` to assign a transcript.
+- **Controllers** receive it as `contract.Stations`, `Airspace`,
+  `Jurisdictions` and `TerminalAreas`, so "contact Ground one two one point
+  niner" names the published channel and a radar controller knows whether a
+  climb is its to give.
+- **Activation** uses it to place a role's station for a timer or
+  coordination input.
+- **Transmission** uses `Host` so a combined position speaks in one voice.
+
+`cmd/console` builds two directories over the same dataset. The one routing
+uses has no model, because assigning a transcript must never wait on a
+provider. The one controllers receive as `contract.Sectors` has the model.
+
+Key methods:
+
+| Method | Answers |
+| --- | --- |
+| `Addressee(facility, channel)` | Which role answers an uncoordinated call on this channel at this airport. Configuration only; never phase of flight. |
+| `AddresseeAloft(...)` | The same for an aircraft not at an airport: airspace first for centre and oceanic positions. |
+| `Resolve(facility, role, tunedTo)` | One role's station at an airport. A combined station binds a missing role to its host's channel and marks `CombinedWith`. |
+| `Controller(lat, lon, alt)` | The position owning the smallest airspace volume containing the point. |
+| `Covering(lat, lon, alt)` | Every position whose volume contains the point, smallest first. |
+| `InTerminalArea(airport, ...)` | Whether a point is inside the airport's published terminal airspace. |
+| `Handed`, `HandedAtField`, `Reaches` | Whether a named position works this channel within reach of the aircraft. |
+
+### Custody order
+
+`Calling` resolves in this order:
+
+1. The position the last handoff named, if the pilot is calling on the channel
+   that handoff told them to use and the aircraft is within that position's
+   reach.
+2. A position that has already been working this flight, on the same
+   conditions.
+3. Otherwise geography: `AddresseeAloft` by where the aircraft is.
+
+On a channel two roles share, a role still waiting for a readback receives the
+transmission before the role the aircraft was handed to. Activation writes the
+custody record (`Handoffs`); routing only reads it.
+
+### The worker
+
+`Worker.Process` validates the envelope, offers the completion to the
+sequencer and assigns whatever the sequencer releases. See
+[Data flow, path 1](data-flow.md#path-1-a-pilot-speaks-and-hears-a-reply) for
+the full sequence.
+
+Things worth knowing when changing it:
+
+- A turn with no speech is still sequenced, so the ordinal run stays
+  contiguous, and is then dropped.
+- The frequency used is the one captured at push-to-talk
+  (`completion.Radio.FrequencyHz`), never the currently tuned one.
+- "Nobody staffs this channel" is a debug log, not an error or dead letter.
+- `refusals` reads `stt-dead-letter` and calls `Sequencer.Abandon`, so a
+  refused turn does not hold up the next one for the full gap tolerance.
+- `sweep` releases a turn whose predecessor never arrived after
+  `DefaultGapTolerance` (30 s).
+- No lock is held across model work anywhere. Ordering is applied afterwards,
+  to results.
+
+### Role, station, frequency and regime
+
+Role, staffed Station, frequency and control regime are separate facts. A
+combined station binds several independent roles to one station; it does not
+merge their implementations. A towered field that publishes no Ground (or no
+Delivery) is one: routing binds the missing role to the tower's (or Ground's)
+channel, marked `CombinedWith`, and the controller handing over on its own
+channel says "remain this frequency" (T38). Taxiing out, there is nothing to
+hand over: Ground gives the aircraft to Tower without a word, and Tower answers
+the call the pilot already made at the line (G69, T40). A towered field that
+publishes neither Approach nor Departure is worked by the centre over it, so
+both roles are bound to that centre's channel, marked `CombinedWith` center
+and filed under the field (`CYQT_CZWG_CTR_APP`). They are the same
+controllers as anywhere else: a transfer between seats on one channel says
+nothing, the receiving seat takes the aircraft identified, and Tower gets an
+IFR departure's release from that seat before the takeoff clearance (T43). A
+field with no tower and no Delivery of its own gets its IFR clearance from the
+centre over it the same way: its Delivery is bound to the centre's channel
+(`KHDN_KZDV_CTR_DEL`) and reaches only an aircraft on the ground there, which
+Delivery clears with a void time; airborne, the channel is the centre's (#1152).
+A combined seat speaks
+in its host's voice, because it is one person. On a channel two roles share, a
+readback reaches the role still waiting for it before it reaches the role the
+aircraft was last handed to: the pilot reads back what they heard. A request
+that reaches the wrong one of them that way is given to Ground with the pilot's
+words (`<role>.call_for_ground`) and Ground answers it, so the pilot asks once
+(G91, T58, A94).
+
+Which role answers a channel is configuration, never inference. A combined
+position names the role that takes an uncoordinated call; nothing reads phase of
+flight to decide who a pilot meant.
+
+### The frequency gate, applied twice
+
+Frequency gates addressability, not visibility. A controller may address a
+flight only when the captured transmission/fresh radio fact matches its staffed
+frequency. Off-frequency aircraft remain in the shared world picture and
+continue to affect occupancy and conflict decisions.
+
+The gate is applied twice, and deliberately from two different facts. Routing
+assigns a transcript by the frequency captured when the pilot keyed up, because
+that is who they were talking to. `internal/transmission` checks the reply
+against the freshest observed frequency, because a pilot who has retuned since
+will not hear it. A pilot's own call is an observation too: the radio the
+cockpit read at the button counts until telemetry newer than it says otherwise,
+because a telemetry pause is not a pilot leaving (A61). For the same reason a
+reply waits in line, rather than going undelivered, for a pilot still
+connected whose reports stopped while tuned to its channel, for up to thirty
+seconds past the freshness window (`flight.Record.Paused`): into Ottawa a
+sixteen-second stall dropped a "readback correct". A reply the check
+stops is reported to the role as a failed delivery, never only logged, so the
+role does not wait on the readback of something nobody heard. Neither check
+substitutes for the other.
+
+### Custody, not geography
+
+Who a pilot is talking to is custody, not geography. Activation records the
+position each role worked a flight from, and `routing.Directory.Calling` is
+the one answer to "who is this call for", used by routing and by the STT
+prompt alike. The order is the position the last handoff named, then a position
+that has been working the flight, both while it works the channel and the
+aircraft is within reach, and only then a call nobody can account for, placed by
+where the aircraft is. The handed position takes a call only on the frequency
+the handoff told the pilot to use, which activation records from the words of
+the handoff: until the pilot calls on it they are still with the controller who
+sent them, however many centres list the channel they are on. Activation
+resolves a role the same way: its custody first, and custody only while the
+aircraft is within that position's reach — into Sydney, Ground's last position
+was Queenstown's from four hours before, and Tower's arrival handoff went
+there; a handoff names the position the pilot was told to call. The simulator's nearest airport is consulted only for an aircraft on the
+ground, which is the one place it is where the aircraft is talking. "New
+flight" forgets custody, because one flight ID spans every flight an
+installation makes. `docs/nearest-airport-audit.md` is why.
+
+## `internal/activation`
+
+Carries every controller effect that is not a transmission, and every wake-up
+that is not a pilot speaking.
+
+| File | Contents |
+| --- | --- |
+| [`activation.go`](../../internal/activation/activation.go) | The ports it reads: `Flights`, `Stations`, `Interest`. |
+| [`worker.go`](../../internal/activation/worker.go) | `Worker.Run` starts one goroutine per role's outcome stream plus the timer clock, the telemetry follower and the session follower. |
+| [`outcomes.go`](../../internal/activation/outcomes.go) | What a committed outcome sets off: coordination carried, interest and custody recorded. |
+| [`timers.go`](../../internal/activation/timers.go) | The `Timer` type, the `Timers` port, and firing what is due. |
+| [`world.go`](../../internal/activation/world.go) | The aircraft moved, or its session ended. |
+| [`runway.go`](../../internal/activation/runway.go) | A field changed runway, told to every role working an aircraft there. |
+| [`facts.go`](../../internal/activation/facts.go) | Builds an input's flight, station and world view, for all of the above. |
+| [`resolve.go`](../../internal/activation/resolve.go) | Which station an activation is for: custody, airspace, then the airport. |
+
+Four loops, one output: a `contract.Input` on the role's input stream for
+the flight (`runtime.InputStreamFor`): `controller-input-<role>-pilot` for a
+real pilot, `controller-input-<role>` for an aircraft the console flies.
+
+| Loop | Reads | Produces |
+| --- | --- | --- |
+| `followOutcomes` → `Outcome` | every `controller-outcome-<role>` | Stores or cancels timers. Carries each coordination effect to its target role. Records interest and custody. |
+| `fireTimers` → `FireDue` | Redis timers, once per second | A `timer_fired` input for each deadline that has passed. |
+| `followTelemetry` → `Reported` | `plugin-telemetry` | A `world_changed` input per interested role, at most one per two seconds per flight. |
+| `followSessions` → `Ended` | `flight-session-ended` | A `world_changed` input of kind `session_ended` to every role. |
+
+Design points:
+
+- **Idempotent by event ID.** A timer input's ID is derived from the flight,
+  role, timer ID and deadline; a coordination input's from the producing input
+  and the effect index; a world change's from the flight and the time window.
+  A repeat is deduplicated by the runtime rather than doubled.
+- **Timers live in Redis** because the console that set one may not be running
+  when it comes due. A due timer is cleared only after its input is published.
+- **Interest is derived.** A role that has committed an outcome for a flight
+  has state about it, so it hears about that flight moving. Nobody declares
+  subscriptions.
+- **A handoff is always delivered**, even when the receiving position cannot
+  be resolved yet (for example a centre while the aircraft is still inside a
+  terminal area). It tells the receiver the aircraft is theirs and asks
+  nothing of them.
+- **Session end goes to every role**, not just the roles in the interest
+  record, because that record expires and controller state does not.
+- **Station placement** for a timer or coordination uses the role's custody
+  first, then the airspace the aircraft is in for centre and oceanic roles,
+  then the airport.
+
+### Why it works this way
+
+`internal/activation` carries everything a controller decided that is not a
+transmission: the timers it set for itself, the coordination it addressed to
+another role, and the world changes it watches. All three become the same thing
+— one `contract.Input` on the target role's stream — with an event ID stable
+enough that firing twice is deduplicated rather than doubled. Timers wait in
+Redis because the console that set one may not be running when it comes due; a
+due timer is cleared only after its input is published. World changes are
+throttled to one window per flight, and the window is the event ID, so two
+consoles watching one aircraft produce one input. A session ending reaches every
+role, whether or not a station can be resolved for it, because forgetting a
+flight needs none — and every role rather than those the interest record names,
+because that record expires after two hours and a controller's state about the
+flight does not. A coordination is about the flight that decided it, except that
+a position may tell its own role about another aircraft
+(`CoordinationEffect.FlightID`): a tower is one person working both the mayday
+on final and the departure lined up on its runway (#1321). A handoff is
+delivered the same way: it tells the receiver an aircraft is theirs and asks
+nothing of them, so the next controller not resolving where the aircraft is — a
+centre over a terminal area — does not drop it. It names the position the pilot
+was told to contact, so a call on a channel two centres publish reaches the one
+they were sent to, and a handoff to an airport's position is delivered to that
+position rather than to whatever the sky over the aircraft resolves. Which
+handoff was last is decided by when each was decided (`OutcomeEvent.DecidedAt`,
+kept with the committed turn), never by the order outcomes are read: one
+consumer group per role reads them, and Tower's handoff read after Departure's
+sent calls back to a position the pilot had left. Timers are fenced the same way
+on the controller's state version. A centre or oceanic position is placed by the
+airspace the aircraft is in before the airport it is nearest, because an airport
+listing a centre's channel is not where that centre is working the aircraft.
+
+Who hears about an aircraft moving is derived, not declared: a role that has
+committed an outcome for that flight is a role with state about it. The record
+is built from the outcomes the carrier already reads.
+
+## `internal/transmission`
+
+Puts a committed transmission on the right aircraft's radio and returns the
+acknowledgement. It never chooses or rewrites words.
+
+| File | Contents |
+| --- | --- |
+| [`transmission.go`](../../internal/transmission/transmission.go) | Ports: `Generations`, `Ledger`; the `Record` kept per queued transmission. |
+| [`worker.go`](../../internal/transmission/worker.go) | `Worker.Process` (queue for airtime), `drain` (speak in turn), `send` (the gates and the egress publish). |
+| [`airtime.go`](../../internal/transmission/airtime.go) | `Airtime`, `Waiting`, `Duty`. |
+| [`voice.go`](../../internal/transmission/voice.go) | `Accent`, `AccentOf`, `VoicesFor`, the `Voices` port. |
+| [`partyline.go`](../../internal/transmission/partyline.go) | Sends each transmission to other aircraft tuned to the same frequency. |
+| [`acknowledge.go`](../../internal/transmission/acknowledge.go) | `FollowAcknowledgements`: `delivery-result` back to the role as an input. |
+
+### Sending
+
+1. `Process` reads an outcome. No transmission means acknowledge and move on.
+2. With an arbiter configured (`Arbitrated`), the transmission joins its
+   station's queue in Redis and the outcome is acknowledged. The queue now
+   owns the work, so a console that dies before speaking leaves enough for
+   another to finish.
+3. `drain` claims the station's microphone (a short lease), then says queued
+   transmissions one at a time. `DutyImmediate` (safety alerts and emergency
+   assistance) goes before `DutyRoutine`, and `DutySimulatedAdvisory` (traffic
+   called to an aircraft the console flies) after everything. One whose
+   `StaleAt` has passed is not said: it goes back to the role as a failed
+   delivery, `contract.DeliveryStale`, and the role decides again.
+4. `send` applies the addressability gate: the flight must be connected and
+   observed on the station's frequency within 10 s, or still connected with
+   reports that stopped while tuned to it, for up to 30 s more. If not, the
+   role is told of a failed delivery. It is not retried.
+5. It allocates a generation number from Redis, unique per aircraft across
+   consoles. The plugin echoes it in `speak_ack`.
+6. It picks the voice. The first time a station speaks it is assigned the
+   least-used voice at its facility from those with its place's accent, and
+   that choice is stored. A combined station uses its host's voice.
+7. It records the transmission in the ledger, then publishes the `atc_reply`
+   frame to the flight's egress stream with a stable envelope ID
+   (`<transmission>:egress`).
+8. Other aircraft on the same frequency receive the same words with no
+   generation, so only the addressee acknowledges.
+
+### Acknowledging
+
+`acknowledge` matches a `DeliveryResult` to its ledger record by flight and
+generation and publishes a `delivery_result` input to the role that spoke,
+with `Delivered` true or false and a reason. The correlation ID is restored to
+the original pilot turn. A missing ledger record is logged and dropped; the
+role's own timer covers that case.
+
+Roles commit meaning on this input. A readback window starts when the pilot
+has heard the instruction, and a clearance strip is posted when the aircraft
+has the clearance.
+
+`make test-load` exercises this package with a bank of aircraft on one
+frequency.
+
+### Voices
+
+`internal/transmission` carries a committed controller transmission back to the
+aircraft, gated on it still being addressable there, and returns the aircraft's
+acknowledgement as a delivery result. Each station speaks in a voice of its own:
+the first time a position transmits it is given the voice least used at its
+facility, from the voices with its place's accent — American in Canada and the
+US, British in the UK and the Commonwealth, French in France, Quebec and
+French-speaking Africa, and Spanish, Italian, Portuguese, Hindi, Japanese and
+Mandarin where those are spoken, as `transmission.AccentOf` lists — kept in
+Redis so every console and every restart agrees, and `atc_reply` carries it as
+an additive 1-based `voice`, entry n-1 of the plugin's voice catalogue: Kokoro
+v1.0's 54 speakers in model order (1-19 American, 21-28 British) and then blends
+of them. A voice past 28 is sent only to a cockpit whose hello declared
+`voice_catalogue_2`, and one past 72 (Italian blends) only to one that also
+declared `voice_catalogue_3`, which otherwise hears an earlier Italian voice;
+any other hears its own default, and the channel it was said on as
+`frequency_hz`, so a cockpit with two radios plays it through the one tuned
+there. Ground and Tower are two people, and a pilot handed between them should
+hear it; a tower working ground control on its own channel is one, and speaks
+both seats in its own voice. A registry that cannot be reached costs the voice,
+never the words.
+
+### A channel no real pilot can hear
+
+A channel no real pilot can hear (`flight.Audible`: only the console's own
+aircraft are tuned there within radio range) is worked as fast as its controllers decide. The
+time a sentence takes to say, the channel marked busy while it is said, the
+readback window and an AI pilot's wait for a quiet channel are all for a person
+listening, so none applies there; the moment a real pilot tunes in they all
+do again, and they stop when the last one leaves. An AI pilot's reaction and
+dwell times stay: they spread its calls, not its voice. Recorded flights from before the cockpit transcribed carry
+`Source: voice` transcripts with audio checksums; `turn` still accepts them so
+they replay.
+
+## `internal/panel/conversation`
+
+The per-flight record of what was said. It is the panel's chat window.
+
+- [`conversation.go`](../../internal/panel/conversation/conversation.go) — `Entry`
+  (JSON field names are the panel's contract), `Chronological`, and the `Log`
+  port. `Append` is idempotent on the entry ID.
+- [`worker.go`](../../internal/panel/conversation/worker.go) — `Worker` reads
+  `stt-completed`, `transmission-aired` and
+  `flight-session-ended` through its own consumer group
+  (`conversation-writers`), so it takes no work from routing or transmission.
+
+For each line it appends to the speaking flight's record, pushes a `gui_event`
+to that flight's panel, and, with `WorkerConfig.Listeners` set, does the same for every
+other connected aircraft tuned to the frequency, marked as overheard. A
+session ending clears the record; a late line from the old session is not
+recorded.
+
+A message it cannot read is acknowledged rather than dead-lettered: this is a
+record of work somebody else already did.
+
+### What goes on the record, and who else sees it
+
+`internal/panel/conversation` is the record of what was said, per flight,
+written from transcripts and from each transmission as it goes on the air
+(`transmission.AiredStream`), through consumer groups of its own. Not from the
+committed outcome: on a busy frequency a transmission waits minutes for its
+channel, and at Denver Ground the HUD showed words the radio would not say for
+three minutes. It is the chat window, and appending is idempotent because every
+stream here delivers at least once. A frequency is a party line: every other
+aircraft connected, tuned to the frequency a line was said on and within radio
+range of the aircraft it was said to or by (`flight.Record.Hears`: the VHF
+horizon between the two, because 121.9 is Ottawa's Ground and Memphis's) gets it
+too, marked overheard — a pilot's call labelled with their callsign, a
+controller's transmission with who it was for — and `internal/transmission`
+speaks each transmission to them as well, with no generation so only the
+addressee acknowledges it. Other pilots are read, not heard: the shipped client
+can only speak text, and relaying a voice would be a negotiated protocol change.
+"New flight" starts it again: the session ending clears the record, and a line
+from the old flight processed only afterwards is not recorded.

@@ -1,0 +1,371 @@
+package ground
+
+import (
+	"context"
+	"hash/fnv"
+	"strings"
+	"time"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
+)
+
+// Two aircraft that cannot both go on.
+//
+// Into Toronto on 2 December ACA763, taxiing in to Gate A3, met JZA780 taxiing
+// out of the same lane, and Ground stopped each behind the other: "hold
+// position, A320 ahead" to both, and nothing after, because a spacing hold
+// ends when the aircraft ahead moves. ROU1963, WJA629 and ACA739 queued
+// behind them, and none of the five moved again. A controller watching two
+// aeroplanes nose to nose does not wait for one of them to give up: the
+// departure is sent out another way, and the arrival waits for it to go.
+//
+// That is the order here too. An arrival gives way to traffic coming out of
+// where it is going (watchRamp): it is stopped short, and the pavement ahead
+// of it goes back so the departure can be routed out. A departure stopped
+// behind an aircraft that is not going its way is routed round it once it has
+// waited long enough to know (breakHeadOn, rerouteHeld). An arrival waits
+// longer before it is routed round anything, so the two never turn away from
+// each other at once.
+const (
+	// outboundPatience is how long a departure waits behind an aircraft that
+	// is not going its way before Ground routes it round. Long enough for a
+	// push to finish and a held aircraft to be sent; short enough that a
+	// frequency does not notice a stand-off.
+	outboundPatience = time.Minute
+	// inboundPatience is the same for an arrival, which gives way.
+	inboundPatience = 3 * time.Minute
+	// patienceSpread is how much later than its patience one aircraft may act
+	// than another, chosen by its flight. Two departures nose to nose would
+	// otherwise both turn away on the same report.
+	patienceSpread = 60
+	// rampWatchMeters is how far ahead an arrival is watched for traffic
+	// coming out of where it is going. Far enough to stop it before the
+	// lane, which a taxilane rarely is longer than.
+	rampWatchMeters = 300.0
+)
+
+// patience is how long this aircraft waits behind one that is not moving
+// before it is routed round it.
+func patience(flightID string, inbound bool) time.Duration {
+	base := outboundPatience
+	if inbound {
+		base = inboundPatience
+	}
+	hash := fnv.New32a()
+	_, _ = hash.Write([]byte(flightID))
+	return base + time.Duration(hash.Sum32()%patienceSpread)*time.Second
+}
+
+// waited reports a hold that has lasted the aircraft's patience. A hold of
+// unknown age, from a state written before it was kept, has.
+func waited(since time.Time, input contract.Input, inbound bool) bool {
+	return since.IsZero() || input.Since().Sub(since) >= patience(input.Flight.ID, inbound)
+}
+
+// destinationSlot is a taxi's destination as a pilot asking for it again
+// would say it, so the route can be planned again from where the aircraft is.
+func destinationSlot(instruction TaxiInstruction) string {
+	destination := strings.TrimSpace(instruction.Destination)
+	if !instruction.DestinationRunway {
+		return destination
+	}
+	if instruction.Flow != "" && strings.Contains(destination, "/") {
+		destination = instruction.Flow
+	}
+	destination = "runway " + destination
+	if instruction.Intersection != "" {
+		destination += " at " + instruction.Intersection
+	}
+	return destination
+}
+
+// pathAhead is the part of a route the aircraft has not passed, from the
+// place before the one it is nearest, as the pavement it still holds is.
+func pathAhead(field *diagram, input contract.Input, path []string) []string {
+	if here, ok := progressAlong(field, input.World.Ownship, path); ok && here >= 1 {
+		return path[here-1:]
+	}
+	return path
+}
+
+// trackWithID is the picture's track by its own ID, which is what a spacing
+// hold records.
+func trackWithID(input contract.Input, id string) (contract.Track, bool) {
+	for _, track := range input.World.Tracks {
+		if track.ID == id && id != "" {
+			return track, true
+		}
+	}
+	return contract.Track{}, false
+}
+
+// standingStill is a target on this aircraft's surface, current, and not
+// moving.
+func standingStill(track contract.Track, input contract.Input) bool {
+	trackPosition := track.Position()
+	return track.Motion != contract.MotionMoving && onSurfaceWith(track, input.World.Ownship) &&
+		trackPosition.Usable() &&
+		(!track.Observed() || track.Fresh(input.Since(), trafficFreshness))
+}
+
+// goesThisWay reports another flight holding some of this path's pavement the
+// same way, from the shared authority: a queue, which waits its turn.
+func (m *Module) goesThisWay(ctx context.Context, input contract.Input, track contract.Track, path []string) bool {
+	taxiing := m.taxiing(ctx, input)
+	if taxiing == nil || track.FlightID == "" {
+		return false
+	}
+	held, known := taxiing(track.FlightID)
+	return known && runsWith(held, path)
+}
+
+// reroute is the taxi planned again round aircraft standing in the way, said
+// with "traffic ahead, new route", or nothing where no route goes round them
+// that is clear to issue now.
+func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input contract.Input, destination string, around []contract.Track, why string) (contract.Outcome, bool, error) {
+	if destination == "" || len(around) == 0 {
+		return contract.Outcome{}, false, nil
+	}
+	obstacles := make([]geo.Point, 0, len(around))
+	names := make([]string, 0, len(around))
+	for _, track := range around {
+		obstacles = append(obstacles, track.Position())
+		name := track.Callsign
+		if name == "" {
+			name = track.ID
+		}
+		names = append(names, name)
+	}
+	trial := &recorder{}
+	trial.Add(eventTaxiRerouted, taxiRerouted{Around: names, Why: why})
+	judged := judgement{Intent: intentTaxiRequest, Confidence: 1,
+		Slots: contract.Slots{"destination": destination}}
+	outcome, err := m.taxiAround(ctx, trial, state, input, judged, amendment{Reason: routeAmendedWords(), Around: obstacles})
+	if err != nil {
+		return contract.Outcome{}, true, err
+	}
+	if !issues(outcome) {
+		return contract.Outcome{}, false, nil
+	}
+	outcome.Events = append(append([]contract.DomainEvent{}, rec.Events...), outcome.Events...)
+	return outcome, true, nil
+}
+
+// breakHeadOn routes an aircraft stopped behind one that is not going to move
+// round it.
+//
+// A spacing hold ends when the aircraft ahead moves, and an aircraft ahead
+// that is nose to nose with this one, or holding for something else, or
+// parked where no aircraft should be, never will. One holding this route the
+// same way is a queue and is waited for however long it takes.
+func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
+	if state.Taxi == nil || state.SpacingHeld == "" || state.RampHeld != "" ||
+		state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" || state.Emergency {
+		return contract.Outcome{}, false, nil
+	}
+	if !waited(state.SpacingHeldAt, input, state.Taxi.Inbound) ||
+		input.World.Ownship.GroundspeedKts > spacingMovingKts {
+		return contract.Outcome{}, false, nil
+	}
+	ahead, seen := trackWithID(input, state.SpacingHeld)
+	if !seen || !standingStill(ahead, input) {
+		return contract.Outcome{}, false, nil
+	}
+	if m.goesThisWay(ctx, input, ahead, pathAhead(field, input, state.Taxi.Path)) {
+		return contract.Outcome{}, false, nil
+	}
+	return m.reroute(ctx, rec, state, input, destinationSlot(*state.Taxi), []contract.Track{ahead}, "head_on")
+}
+
+// rerouteHeld routes a taxi held for traffic round the aircraft standing in
+// the way, once the hold has lasted long enough to say they are not going.
+//
+// Into Toronto UAL2603 was held for traffic before it had taxied at all and
+// never sent. A request held for traffic is planned again on every report
+// (resumeHeldTaxi), and that sends it when the way clears; this is for a way
+// that is not going to. Everything standing still within reach of the
+// aircraft and not parked on a stand is gone round: Ground cannot tell which
+// of them refused the route, and a departure waiting a minute behind any of
+// them is better off going another way.
+func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
+	request := state.openTaxiConversation(input.Since())
+	if request == nil || strings.TrimSpace(request.Destination) == "" {
+		return contract.Outcome{}, false, nil
+	}
+	if !waited(request.UpdatedAt, input, false) {
+		return contract.Outcome{}, false, nil
+	}
+	field, _ := m.field(ctx, input)
+	if field == nil {
+		return contract.Outcome{}, false, nil
+	}
+	ownship := input.World.Ownship
+	var around []contract.Track
+	for _, track := range input.World.Tracks {
+		if track.FlightID == input.Flight.ID || !standingStill(track, input) {
+			continue
+		}
+		ownshipPosition := ownship.Position()
+		if ownshipPosition.SurfaceMeters(track.Position()) > rampWatchMeters {
+			continue
+		}
+		if _, parked := field.standAt(contract.AircraftState{
+			LatitudeDeg: track.LatitudeDeg, LongitudeDeg: track.LongitudeDeg, OnGround: true,
+		}); parked {
+			continue
+		}
+		around = append(around, track)
+	}
+	return m.reroute(ctx, &recorder{}, state, input, request.Destination, around, "held")
+}
+
+// watchRamp stops an arrival short of traffic coming out of where it is going,
+// and sends it on when that traffic has gone.
+//
+// The departure goes first. It cannot go anywhere else — it is in the lane,
+// or on the stand the arrival was sent to — and an arrival stopped short of
+// the lane can wait. The arrival's pavement ahead goes back while it waits,
+// because a departure is refused a route over pavement an arrival holds the
+// other way, and the two of them waiting for each other is the stand-off this
+// exists to prevent. Taking it back is how the arrival is sent on.
+//
+// An arrival that has waited its patience and still has traffic in the way is
+// routed round it, or to another stand where the traffic is on its own.
+func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
+	if state.Taxi == nil || !state.Taxi.Inbound ||
+		state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" || state.Emergency {
+		return contract.Outcome{}, false, nil
+	}
+	ownship := input.World.Ownship
+	ownshipPosition := ownship.Position()
+	if !ownship.OnGround || !ownshipPosition.Usable() {
+		return contract.Outcome{}, false, nil
+	}
+	instruction := *state.Taxi
+	callsign := input.Flight.Callsign
+	remaining := pathAhead(field, input, instruction.Path)
+	out, meters, found := m.comingOut(ctx, field, input, instruction, remaining)
+
+	if state.RampHeld == "" {
+		if !found {
+			return contract.Outcome{}, false, nil
+		}
+		m.releaseAhead(ctx, input, field, instruction.Path)
+		rec.Add(eventSpacingHeld, spacingHeld{TrackID: out.ID, Meters: meters, At: input.Since(), Ramp: true})
+		if state.SpacingHeld == out.ID {
+			// Already told to hold for this aircraft: the hold stands, and
+			// what changes is only why, and so what ends it.
+			outcome, err := rec.Silent("ground_ramp_held")
+			return outcome, true, err
+		}
+		words := line("hold_position_traffic_ahead")
+		if described := strings.TrimSpace(out.AircraftType); described != "" {
+			words = line("hold_position_ahead", "traffic", described)
+		}
+		outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, words),
+			[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
+		return outcome, true, err
+	}
+
+	if found {
+		if waited(state.RampHeldAt, input, true) && standingStill(out, input) {
+			if outcome, decided, err := m.reroute(ctx, rec, state, input, destinationSlot(instruction), []contract.Track{out}, "ramp"); decided || err != nil {
+				return outcome, true, err
+			}
+		}
+		outcome, err := rec.Silent("ground_ramp_held")
+		return outcome, true, err
+	}
+	reservation, authoritative := m.reserveRoute(ctx, input, remaining)
+	if authoritative && !reservation.Granted {
+		outcome, err := rec.Silent("ground_ramp_held")
+		return outcome, true, err
+	}
+	rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
+	rec.Add(eventSpacingResumed, spacingResumed{})
+	outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, line("continue_taxi")),
+		[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
+	return outcome, true, err
+}
+
+// comingOut is the nearest aircraft an arrival has to give way to: one on the
+// stand it was sent to, one coming down its route the other way, or one
+// standing on its route that is not queued the same way.
+func (m *Module) comingOut(ctx context.Context, field *diagram, input contract.Input, instruction TaxiInstruction, remaining []string) (contract.Track, float64, bool) {
+	ownship := input.World.Ownship
+	stand, standKnown := field.nodes[instruction.DestinationNode]
+	var nearest contract.Track
+	best, found := 0.0, false
+	for _, track := range input.World.Tracks {
+		if track.FlightID == input.Flight.ID || !onSurfaceWith(track, ownship) {
+			continue
+		}
+		if track.Observed() && !track.Fresh(input.Since(), trafficFreshness) {
+			continue
+		}
+		position := contract.AircraftState{LatitudeDeg: track.LatitudeDeg, LongitudeDeg: track.LongitudeDeg, OnGround: true}
+		at := position.Position()
+		if !at.Usable() {
+			continue
+		}
+		ownshipPosition := ownship.Position()
+		meters := ownshipPosition.SurfaceMeters(track.Position())
+		if meters > rampWatchMeters {
+			continue
+		}
+		onStand := false
+		if at, parked := field.standAt(position); parked && standKnown && at.ID == stand.ID {
+			onStand = true
+		}
+		_, heading, onRoute := placeOnRoute(field, track, remaining)
+		if !onStand && !onRoute {
+			continue
+		}
+		stopped := track.Motion != contract.MotionMoving
+		switch {
+		case onStand:
+		case !stopped:
+			if track.GroundspeedKts < opposingKts || !opposed(track.GroundTrackDeg, heading) {
+				continue
+			}
+		case parkedBeside(field, track, remaining):
+			continue
+		case m.goesThisWay(ctx, input, track, remaining):
+			continue
+		}
+		if !found || meters < best {
+			nearest, best, found = track, meters, true
+		}
+	}
+	return nearest, best, found
+}
+
+// releaseAhead gives back the pavement ahead of an aircraft that has stopped
+// to give way, keeping what it is standing on.
+func (m *Module) releaseAhead(ctx context.Context, input contract.Input, field *diagram, path []string) {
+	if m.zones == nil || len(path) < 2 {
+		return
+	}
+	here, ok := progressAlong(field, input.World.Ownship, path)
+	if !ok {
+		return
+	}
+	ahead := contract.ZonesAlong(input.Station.Facility, input.Flight.ID, "taxi",
+		input.Since().Add(routeAuthority), path[here:])
+	behind := map[string]bool{}
+	for _, zone := range contract.ZonesAlong(input.Station.Facility, input.Flight.ID, "taxi",
+		input.Since().Add(routeAuthority), path[:here+1]) {
+		behind[zone.Place] = true
+	}
+	places := make([]string, 0, len(ahead))
+	for _, zone := range ahead {
+		if !behind[zone.Place] {
+			places = append(places, zone.Place)
+		}
+	}
+	if len(places) == 0 {
+		return
+	}
+	_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, places...)
+}

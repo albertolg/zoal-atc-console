@@ -1,0 +1,72 @@
+# Oceanic hardening
+
+Findings from flying Oceanic, with their evidence and what closed them.
+
+## Not built
+
+- **An oceanic clearance**: the track, the level and the Mach number. The
+  organised tracks are published daily and nothing here reads them, so no
+  clearance onto one is issued.
+- **Procedural separation** (FAA JO 7110.65 Chapter 8): time in trail from
+  position-report estimates, and lateral separation by track.
+- **The direction rule for levels.** Organised tracks are one-way, an exception
+  to 4-5-2, and without knowing whether an aircraft is on one the rule would
+  refuse levels that are correct.
+- **The reported position checked against the aircraft's own.** The next fix is
+  kept as the words the pilot used.
+
+## O1 — two things in one breath, and Oceanic heard one of them
+
+Delivery and Ground read a transmission as up to three acts and answer the one
+their own priority puts first. Oceanic read exactly one, so whichever act the
+model happened to choose made the others disappear. Measured against
+`qwen4:35b-a3b-q4_K_M` with `oceanic-corpus-v1` (`make test-model`), three passes:
+
+| Prompt | Heard |
+| --- | --- |
+| `oceanic-judge-v4`, one act | 21 of 33 |
+| `oceanic-judge-v5`, acts in `also` | 33 of 33 |
+
+Every miss under the old prompt was a compound call:
+- "how do you read, and request flight level three seven zero" came back unknown, and was stood by.
+- "position … request flight level three seven zero" was answered as the position report, and the level request was lost. It is still answered as the report, with the request now recorded
+- answering both is #1317.
+- "flight level three five zero, next DOGAL, and pan pan, we have a sick passenger" was answered as the pan-pan, and the report was lost.
+- "climb and maintain flight level three seven zero … mayday, engine failure" was answered as the mayday, and the readback was lost.
+
+No single-act call regressed.
+
+What changed:
+- **Several acts.** The judge may name up to two more acts under `also`, and
+  a fourth act fails the reading.
+- **Oceanic decides the order.** `intent.priority` ranks the acts. A mayday comes first, then a pan-pan, a readback, a diversion, the position report, a level request, the radio check, and off-procedure. The report comes before a level asked with it, because a level is given against the level the aircraft reports.
+- **Doubt.** A mumbled first act with a confident emergency behind it is the
+  emergency, never "say again"; `hearing.doubted` is decided after the acts
+  are ordered.
+- **A broken `also` tail** keeps the first act, unless the tail names an
+  emergency.
+- **Recorded, not dropped.** The acts not answered are on the turn's event and
+  in `State.AlsoHeard`.
+
+Tests: `hearing_test.go`, `hearing_internal_test.go`, `acceptance_test.go`
+(`-tags model`).
+
+## O2 — an emergency stopped at the edge of the ocean
+
+Found on 14 December by a review of unused code, not by a flight. Oceanic's
+handoff had fields for an emergency and nothing filled them in, so an aircraft
+that had declared a mayday to Gander arrived at Shanwick, or at a centre, as
+ordinary traffic. The other way round was lost too: Center, Departure and
+Oceanic send an emergency with the aircraft, and Oceanic recorded the message
+and dropped what it said.
+
+An aircraft in distress has priority over every other (FAA JO 7110.65 2-1-4),
+and the position taking it needs to know that before the pilot calls.
+
+What changed:
+- **Handing on.** The handoff carries "distress" or "urgency" and what the
+  pilot said is wrong.
+- **Taking over.** An emergency in a handoff is this position's emergency from
+  then on, and the pilot is asked their intentions rather than to declare again.
+
+Tests: `emergency_test.go`.
