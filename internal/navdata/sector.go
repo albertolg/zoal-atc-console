@@ -133,7 +133,7 @@ func (f *Facility) own() (contract.FrequencyHz, bool) {
 // on it, where a field publishes it, and otherwise the facility itself.
 func (f *Facility) PositionID(channel contract.FrequencyHz) string {
 	if f.sector(channel) {
-		return f.ID() + "_" + strconv.FormatInt(int64(channel)/1000, 10)
+		return f.ID() + "_" + strconv.FormatUint(uint64(channel)/1000, 10)
 	}
 	return f.ID()
 }

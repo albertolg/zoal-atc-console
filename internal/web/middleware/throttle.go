@@ -115,7 +115,7 @@ func instanceOf(w http.ResponseWriter, r *http.Request) string {
 	}
 	id := hex.EncodeToString(raw)
 	http.SetCookie(w, &http.Cookie{
-		Name: instanceCookie, Value: id, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		Name: instanceCookie, Value: id, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 		MaxAge: int((30 * 24 * time.Hour).Seconds()),
 	})
 	return id
