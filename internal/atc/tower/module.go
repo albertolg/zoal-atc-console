@@ -35,6 +35,10 @@ const (
 	arrivalHold = 8 * time.Minute
 	// crossingHold is a taxiing aircraft crossing the pavement and clearing it.
 	crossingHold = 2 * time.Minute
+	// crossingHoldMargin is how long before that hold runs out an aircraft that
+	// has not started is decided on again: longer than the gap between two
+	// position reports.
+	crossingHoldMargin = 45 * time.Second
 
 	// occupiedMeters is how close another aircraft has to be to the pavement
 	// before Tower treats the runway as occupied. Wide enough to catch an

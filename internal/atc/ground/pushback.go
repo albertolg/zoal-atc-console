@@ -395,6 +395,12 @@ func (m *Module) resumeHeldPushback(ctx context.Context, state State, input cont
 	if !input.World.Ownship.OnGround {
 		return contract.Outcome{NoActionReason: "ground_pushback_aircraft_airborne"}, nil
 	}
+	if input.OccurredAt.Before(state.Pushback.At) {
+		// A report from before the hold, handled after it. Words are said in the
+		// order of what prompted them, so an approval given on it would be said
+		// first, and the hold after it would stop the push for good.
+		return contract.Outcome{NoActionReason: "ground_pushback_still_held"}, nil
+	}
 	field, issue := m.field(ctx, input)
 	if field == nil {
 		return contract.Outcome{NoActionReason: "ground_pushback_no_diagram:" + issue}, nil

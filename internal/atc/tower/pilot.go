@@ -93,6 +93,11 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 			contract.ContactElements(string(contract.RoleDeparture), channel, input.Station.FrequencyHz))
 	}
 
+	if crossing := state.Crossing; crossing != nil && crossing.Cancelled.awaited() != "" &&
+		(interpreted == intentReadback || interpreted == intentOffProcedure) {
+		return m.cancellationReadback(ctx, rec, *crossing, stateVersion, input)
+	}
+
 	// An aircraft Ground lent this position is here to cross, so checking in at
 	// the hold line is as good as asking.
 	if state.Crossing != nil && state.Crossing.Issued == "" && wantsToCross(interpreted) {

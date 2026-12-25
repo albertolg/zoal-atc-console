@@ -29,6 +29,10 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if held := state.HeldShort; held != nil && state.HoldsPavement == "" && state.Clearance == nil {
 		return m.workTheHeldDeparture(ctx, state, input, *held)
 	}
+	if crossing := state.Crossing; crossing != nil && crossing.Cancelled != nil && !crossing.Cancelled.Heard &&
+		state.HoldsPavement == "" && state.Clearance == nil {
+		return m.unheardCancellation(ctx, input, *crossing)
+	}
 	// Refused, or lent here and already talking to this position: either way
 	// the aircraft at the line is waiting for Tower. A record without Held has
 	// only the contact to go on.
@@ -82,7 +86,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			!atItsOwnRunway(surface, *state.Crossing, on.runway, input.World.Ownship, meters) &&
 			!overTheRunway(*state.Crossing, on.runway, input.World.Ownship) {
 			// Near the runway and never on it: waiting at the hold line.
-			return rec.Silent("tower_crossing_not_started")
+			return m.crossingNotStarted(ctx, rec, input, surface, on, *state.Crossing)
 		}
 		crossing := Crossing{}
 		if state.Crossing != nil {
@@ -660,6 +664,9 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, input contract.Input, 
 	}
 	if !input.World.Ownship.OnGround {
 		return rec.Silent("tower_held_crossing_not_on_the_ground")
+	}
+	if cancelled := crossing.Cancelled; cancelled != nil && input.Since().Before(cancelled.ClearAgainAt) {
+		return rec.Silent("tower_cancelled_crossing_did_not_go")
 	}
 	surface, issue := m.field(ctx, input)
 	if issue != "" {

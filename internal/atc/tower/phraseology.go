@@ -209,6 +209,14 @@ func crossingUnavailableWords(callsign, runway string, reason contract.Words) co
 	return holdShortWords(callsign, runway, reason)
 }
 
+// cancelCrossingWords takes a crossing back from an aircraft that has not
+// started: "cancel crossing clearance, hold position, hold short of runway one
+// four." FAA JO 7110.65 has no phrase of its own for it; this is "cancel takeoff
+// clearance" (3-9-11) with the hold instructions of 3-7-2.
+func cancelCrossingWords(callsign, runway string) contract.Words {
+	return address(callsign, line("cancel_crossing", "runway", spokenRunway(runway)))
+}
+
 // finalWords is the traffic a departure or a crossing is held for: "traffic
 // one mile final", said in whole miles and never less than one.
 func finalWords(meters float64) contract.Words {

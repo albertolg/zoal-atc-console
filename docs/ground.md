@@ -3608,3 +3608,24 @@ is said again at once, and one nobody has reported on stops another for four min
 waited 30 seconds for the channel is not said, and does not count toward the two.
 
 **Test.** `TestAnAircraftThatNeverCallsTowerIsToldAgain`. Not verified in the simulator.
+
+## G105: a push approved, and then told to hold
+
+**What happened.** Simulated O'Hare, 25 December 2026. UAL723 asked to push off Gate M24 and was
+held for AAL1424 passing behind it. A position report from 2.6 seconds before the request was
+handled after it, found the way clear and approved the push. The pilot heard "push back approved"
+and then, 11 seconds later, "hold position, traffic, expect pushback". The tug stopped 14 metres
+off the gate. Ground had the push down as approved and still going, so it said nothing more and
+kept the pavement for the 45 minutes left in the run. AAL809 was refused its taxi for that
+pavement, SKW5593 and UAL1017 were held for AAL809, and SKW6213 for UAL1017.
+
+**Why.** Transmissions on a channel are said in the order of what prompted them, not of when they
+were decided. An approval prompted by a report older than the request goes ahead of the hold.
+
+**What changed** (`resumeHeldPushback`). A held push is not approved on a report from before the
+hold. The next report, about two seconds later, approves it if the way is still clear.
+
+**Left as it is.** A held taxi is resumed the same way and could be said out of order too. In four
+recorded runs at O'Hare it was not.
+
+**Test.** `TestAHeldPushIsNotApprovedByAReportFromBeforeTheHold`. Not verified in the simulator.

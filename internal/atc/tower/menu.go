@@ -51,6 +51,11 @@ func (m *Module) expected(ctx context.Context, state State, input contract.Input
 			// clearance. The button stays for a pilot who wants to call again.
 			continue
 		}
+		if key == menuCross && state.Crossing != nil && state.Crossing.Cancelled != nil {
+			// Its crossing was cancelled, and is given again without a call. The
+			// button stays for a pilot who wants to go now.
+			continue
+		}
 		if key == menuReady && state.HeldShort != nil {
 			// Held short, the departure has made its call and is owed the
 			// takeoff, which Tower issues as the runway clears. The button
@@ -193,6 +198,8 @@ func owedHeard(state State, text string) bool {
 	switch {
 	case state.Crossing != nil && state.Crossing.Text == text:
 		return state.Crossing.Heard
+	case state.Crossing != nil && state.Crossing.Cancelled != nil && state.Crossing.Cancelled.Text == text:
+		return state.Crossing.Cancelled.Heard
 	case state.Clearance != nil && state.Clearance.Text == text:
 		return state.Clearance.Heard
 	default:
@@ -214,6 +221,8 @@ func owedPhrase(state State, callsign string) (contract.Phrase, bool) {
 	case state.Crossing != nil && state.Crossing.Issued != "" && !state.Crossing.ReadBack &&
 		strings.TrimSpace(state.Crossing.Text) != "":
 		return state.Crossing.Phrase, true
+	case state.Crossing != nil && state.Crossing.Cancelled.awaited() != "":
+		return state.Crossing.Cancelled.Phrase, true
 	case state.Clearance != nil && !state.Clearance.ReadBack && strings.TrimSpace(state.Clearance.Text) != "":
 		return state.Clearance.Phrase, true
 	case state.Clearance == nil && state.HeldShort != nil && !state.HeldShort.ReadBack:
