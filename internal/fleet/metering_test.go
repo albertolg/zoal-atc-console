@@ -9,18 +9,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
-// Arrivals started together: nearest first, each needs five miles to go from
-// the last.
-func TestArrivalsToOneRunwayAreStartedFiveMilesApart(t *testing.T) {
+// Arrivals started together: nearest first, each needs two minutes from the last,
+// which is five miles on the final.
+func TestArrivalsToOneRunwayAreStartedTwoMinutesApart(t *testing.T) {
 	var flying []arrival
 	for _, next := range []arrival{
-		{"KDCA", "19", 12}, {"KDCA", "19", 14}, {"KDCA", "19", 16.5}, {"KDCA", "19", 18}, {"KDCA", "19", 24},
+		{"KDCA", "19", 5}, {"KDCA", "19", 7}, {"KDCA", "19", 9.5}, {"KDCA", "19", 11}, {"KDCA", "19", 24},
 	} {
 		if roomToLand(flying, next) {
 			flying = append(flying, next)
 		}
 	}
-	assert.Equal(t, []arrival{{"KDCA", "19", 12}, {"KDCA", "19", 18}, {"KDCA", "19", 24}}, flying)
+	assert.Equal(t, []arrival{{"KDCA", "19", 5}, {"KDCA", "19", 11}, {"KDCA", "19", 24}}, flying)
 }
 
 func TestWhoAnArrivalIsSpacedFrom(t *testing.T) {
@@ -28,8 +28,18 @@ func TestWhoAnArrivalIsSpacedFrom(t *testing.T) {
 	assert.True(t, roomToLand([]arrival{{"KORD", "28C", 20}}, next), "another runway")
 	assert.True(t, roomToLand([]arrival{{"KMDW", "27R", 20}}, next), "another field")
 	assert.False(t, roomToLand([]arrival{{"KORD", "", 22}}, next), "a real pilot, whose runway nobody knows yet")
-	assert.False(t, roomToLand([]arrival{{"KORD", "27r", 16}}, next))
-	assert.True(t, roomToLand([]arrival{{"KORD", "27R", 15}}, next))
+	assert.False(t, roomToLand([]arrival{{"KORD", "27r", 28}}, next))
+	assert.True(t, roomToLand([]arrival{{"KORD", "27R", 29}}, next))
+}
+
+// Further out aircraft are faster, so the same two minutes are more miles: 8.4 at
+// 250 knots and 14 at 420.
+func TestTheGapBetweenArrivalsIsLongerWhereTheyAreFaster(t *testing.T) {
+	for _, c := range []struct{ toGoNM, gapNM float64 }{{0, 5}, {20, 8.34}, {100, 14}} {
+		first := []arrival{{"KORD", "27R", c.toGoNM}}
+		assert.False(t, roomToLand(first, arrival{"KORD", "27R", c.toGoNM + c.gapNM - 0.1}), "%v miles out", c.toGoNM)
+		assert.True(t, roomToLand(first, arrival{"KORD", "27R", c.toGoNM + c.gapNM + 0.1}), "%v miles out", c.toGoNM)
+	}
 }
 
 func TestAFlightLeftOutIsAskedAboutAgain(t *testing.T) {

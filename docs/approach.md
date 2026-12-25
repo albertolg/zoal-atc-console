@@ -3643,9 +3643,51 @@ configuration lands on, every other one from the left is joined a thousand feet 
 The join moves out with it, to where the glidepath is at that altitude. The runway in use
 now says every end its configuration lands on (`contract.RunwayInUse.Arrivals`).
 
+**With it** (outside this package). An arrival is given a parallel on the side it comes
+from (`internal/runwayinuse/side.go`), and the console's own arrivals are put in the air
+two minutes apart per runway, not five miles (`internal/fleet/metering.go`).
+
 **Left as it is.** With three parallels the two outer ones share an altitude. A field with
 no authored configuration names no other runway, so nothing is raised there. A direct
 clearance to a published fix keeps the published altitude, and a visual gives none.
 
 **Tests.** `TestEveryOtherParallelBeingLandedOnIsJoinedAThousandFeetHigher`,
 `TestTheEndsAFlowLandsOnAreNamed`. Not verified in the simulator.
+
+## A104: a turn onto final said a minute after it was decided
+
+**What happened.** Simulated Los Angeles, 25 December 2026. FFT3303 was flying away from the field,
+ahead of UAL2434, and was cleared for the approach with the gap there. The channel was busy, and
+the clearance was heard about a minute later. FFT3303 had flown out to where UAL2434 was turning in,
+and the two flew the 24R final 0.1 miles apart for nearly six minutes. Clearances there waited 46
+seconds or less nine times in ten; at O'Hare, 98.
+
+**What changed** (`turnedOnFor`). A turn onto final still waiting for the channel after 30 seconds
+is dropped and decided again, where a heading has 60. It keeps its place in line.
+
+**Tried and taken out.** Holding the turn wherever a minute's delay would lose the gap. In
+`TestFiveArrivalsAtOnceIntoWashingtonAllReachTower` that sent arrivals back out across each other:
+the closest two came was 0.4 miles, against 3.4 without it.
+
+**Test.** `TestATurnOntoFinalIsNotSaidHalfAMinuteLate`. Not verified in the simulator.
+
+## A105: a visual cleared to an aircraft flying past the field
+
+**What happened.** Simulated O'Hare, 25 December 2026, two runs. DAL1147 called late, abeam the field at
+18,000 feet. It reported the field and was cleared for the visual. The clearance was slow to be said, and
+was given again 7 and 15 miles past the field, still flying away. A visual ends the vectors, so nothing
+turned the aircraft round. Other arrivals did the same.
+
+**What changed.** A visual is held (`pastJoining`) for an aircraft too high to come down in the miles it
+has left, or flying away from the runway and not beside it on a downwind. One that was never heard is said
+again only if it could still be given. An arrival that has reported the field and cannot be cleared for the
+visual is now vectored (`startVectors`). Before, the report alone stopped the vectors, so one held back for
+the arrival ahead was not turned either.
+
+The visual given with the turn onto final does not ask which way the aircraft was flying. On a base the
+runway is often a few degrees behind the wing, and in a trial flight seven such arrivals were given the
+instrument approach instead.
+
+**Tests.** `TestNoVisualIsClearedToAnAircraftFlyingPastTheField`,
+`TestALostVisualIsNotSaidAgainPastTheField`, `TestTheVisualComesWithTheTurnFromABaseLeadingAway`, `TestAVisualIsClearedOnTheDownwind`. Not verified in the
+simulator.

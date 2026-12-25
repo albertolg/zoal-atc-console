@@ -48,7 +48,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return outcome, err
 		}
 		if state.Unplayed < maxUnplayed && !state.sinceTerrainAlert(input.Since()) {
-			if outcome, said, err := m.resayVisual(rec, state, input); said || err != nil {
+			if outcome, said, err := m.resayVisual(ctx, rec, state, input); said || err != nil {
 				return outcome, err
 			}
 		}

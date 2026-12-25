@@ -51,7 +51,7 @@ Each of these is argued in the section named.
 | D3 | A transmission carries what it instructed as structured **uplink elements**, closed vocabulary, produced by the same phraseology call as the words. | [Uplink elements](#uplink-elements) |
 | D4 | A role marks the menu item a normally flown flight would press now (`MenuItem.Expected`). The AI pilot presses it. The role owns when it appears. | [The AI pilot](#the-ai-pilot) |
 | D5 | Which flights exist is the real traffic of the recorded day with today's weekday, shifted to today at the same UTC time of day. Its route comes from what was flown, and its clearance from our controllers. | [Where the flights come from](#where-the-flights-come-from) |
-| D6 | Aircraft within 30 NM of a connected real pilot are flown and drawn; they spawn at 30 NM and despawn past 35 NM. Beyond that, an aircraft on a real pilot's channel is flown, not drawn, out to 80 NM (85 to despawn). At most 12 to a channel, and arrivals to a runway five miles apart. | [The bubble](#the-bubble) |
+| D6 | Aircraft within 30 NM of a connected real pilot are flown and drawn; they spawn at 30 NM and despawn past 35 NM. Beyond that, an aircraft on a real pilot's channel is flown, not drawn, out to 80 NM (85 to despawn). At most 12 to a channel, and arrivals to a runway two minutes apart. | [The bubble](#the-bubble) |
 | D7 | The AI simulation runs 2 s ahead of the wall clock. A pilot's reaction delay is never shorter than that lead, so no sample is ever retracted. | [Time](#time) |
 | D8 | Real pilots' telemetry is relayed to other cockpits the moment it arrives, unchanged. The cockpit smooths it. | [Drawing](#drawing) |
 | D9 | The cockpit stops reporting TCAS traffic. Surveillance stays a picture of every aircraft, AI and real, built from what each one actually does and never from what it was told, so controllers can catch a pilot of either kind not complying. Fusion is deleted. | [Surveillance](#surveillance-every-aircraft-watched) |
@@ -483,10 +483,13 @@ for that minute.
   the Gulf of Alaska, no ring fills the frequency.
 - **Arrivals are metered** (Approach A86). Into Washington on 13 December five
   arrivals for National were caught aloft inside one second, on every side of
-  the field, and Approach's channel never recovered. A flight within 60 NM of
-  its destination is now put in the air only where it has five miles more or
+  the field, and Approach's channel never recovered. A flight within 200 NM of
+  its destination is put in the air only where it has two minutes more or
   fewer to go than every other arrival to that runway, real pilots included
-  (`roomToLand`, `internal/fleet/metering.go`). One with no gap is asked about
+  (`roomToLand`, `internal/fleet/metering.go`). Until #1518 it was five miles,
+  within 60 NM: at 300 knots that is one minute, so a runway was sent twice what
+  it can land. The runway is the one the field gives the flight, because the
+  recorded one is often not in use. One with no gap is asked about
   again every fifteen seconds. The cap of 12 on a channel counts inside the
   30 NM disc as well.
 - **The destination** is a second centre from the pilot's top of descent

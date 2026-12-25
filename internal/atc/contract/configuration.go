@@ -55,8 +55,8 @@ const (
 // given one keeps it in its own state until it sees the field has turned.
 type RunwayQuery struct {
 	Operation RunwayOperation
-	// FlightID is the aircraft. An arrival's runway is chosen from it, so it
-	// stays put while the aircraft moves.
+	// FlightID is the aircraft. An arrival's runway is chosen from it and the
+	// side it filed to come from, so it stays put while the aircraft moves.
 	FlightID string
 	// AircraftType is the ICAO designator, for the classes a use is for.
 	AircraftType string
@@ -70,6 +70,9 @@ type RunwayQuery struct {
 	// the operation it is the answer. Where it does not, it is ignored and the
 	// aircraft is given a runway as if it had planned none.
 	Runway string
+	// Origin is where an arrival filed from: which side of the field it comes
+	// from, where its Procedure does not say.
+	Origin string
 }
 
 // Filed is the query about airport asked with what the aircraft filed: the
@@ -92,6 +95,9 @@ func (q *RunwayQuery) Filed(plan FlightPlan, airport string) RunwayQuery {
 	}
 	if end = strings.TrimSpace(end); end != "" && !strings.EqualFold(end, strings.TrimSpace(airport)) {
 		return out
+	}
+	if out.Operation == RunwayArrival && strings.TrimSpace(out.Origin) == "" {
+		out.Origin = strings.TrimSpace(plan.Origin)
 	}
 	if strings.TrimSpace(out.Runway) == "" {
 		out.Runway = strings.TrimSpace(runway)

@@ -176,6 +176,8 @@ Which runway a field is using, as one answer every role reads.
   console reads the same one.
 - [`pick.go`](../../internal/runwayinuse/pick.go) — which runway of that
   configuration an aircraft is given, and its departure frequency.
+- [`side.go`](../../internal/runwayinuse/side.go) — which of several parallels an
+  arrival is given, by the side it comes from.
 - [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
   wind runway of a field whose files would choose another, and the runways a hub
   lands on and departs from where its flows give nearly every flight one.
@@ -197,7 +199,12 @@ and of the uses for what the aircraft is doing, those its class may make and its
 procedure serves, the one its filed plan names where the flow uses it
 (SimBrief's planned runway, a timetable flight's recorded one), and otherwise
 the nearest for a departure and for an arrival one spread by its flight ID, so
-it stays put as it moves. Every role asks with the filed plan
+it stays put as it moves. On parallels an arrival is spread over the half of them
+on the side it comes from (`side.go`, #1518), so that streams from two sides do not
+cross in front of the field; a middle runway takes some of each side. The side is
+the gate of the STAR it filed, or its origin where it filed none, never where it
+is. One from within 30° of the runways' line is from neither side and is spread
+over them all. Every role asks with the filed plan
 (`contract.FiledQuery`), so they agree. Which configuration the field works is
 decided once and recorded (`internal/runwayinuse`, `redis.RunwayDecisionStore`,
 #1230): the first console to ask after a new observation weighs it

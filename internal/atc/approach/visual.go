@@ -58,7 +58,7 @@ func (m *Module) visual(ctx context.Context, rec *recorder, state State, input c
 		// with the turn onto final.
 		return rec.speak(input, contract.CategoryAdvisory, rogerExpectVisualWords(callsign, runway))
 	}
-	if m.visualHeld(ctx, input, runway) {
+	if m.visualHeld(ctx, input, runway, false) {
 		// The report is kept, and the visual is cleared once the gap is there
 		// (clearVisualWhenClose). An instrument approach already cleared
 		// stands meanwhile.

@@ -272,6 +272,28 @@ func (p *Procedure) VectorSegment(runway, transition string) (headingDeg int, re
 	return 0, "", false
 }
 
+// Gate is the fix an arrival's transitions converge on, where aircraft come in
+// over it: the first fix of its common route, or of its first enroute transition
+// where it has no common route. Empty for any other kind of procedure.
+func (p *Procedure) Gate() string {
+	if p.Kind != ProcedureSTAR {
+		return ""
+	}
+	for _, kind := range []SegmentKind{SegmentCommon, SegmentEnroute} {
+		for _, segment := range p.Segments {
+			if segment.Kind != kind {
+				continue
+			}
+			for _, leg := range segment.Legs {
+				if leg.Fix != "" {
+					return leg.Fix
+				}
+			}
+		}
+	}
+	return ""
+}
+
 // Serves reports whether a procedure is published for a runway end.
 func (p *Procedure) Serves(runway string) bool {
 	wanted := NormalizeRunway(runway)

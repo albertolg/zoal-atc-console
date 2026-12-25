@@ -1806,3 +1806,19 @@ only turned the corner first (`internal/aipilot/motion/follow.go`, `goingAlong`)
 
 **Tests.** `TestTheOneRoundTheCornerFromTheHoldLineIsSecond`,
 `TestATaxiStopsBehindOneFacingPastARightAngleRoundTheCorner`. Not verified in the simulator.
+
+## T71: cleared through the first in the line, from the taxiway behind it
+
+**What happened.** Simulated O'Hare, 25 December 2026, two runs. ENY4212 stood at the line for 28R,
+turned in to face the runway. SKW3841 was 66 metres farther back, still on the taxiway beside it. SKW3841
+called first and was cleared for takeoff. ENY4212 was held for that departure, and nobody left 28R for the
+rest of the run. In the other run it was GJS4538 behind JIA5580.
+
+**Why.** An aircraft ahead on the taxiway had to be within 20 metres of the same line, and ENY4212 had
+turned 24 metres off it. Round the corner the two are farther apart than `queueSlant` allows, so they were
+taken for the first aircraft at two entries.
+
+**What changed** (`turnedIn`). For a departure still on the taxiway, one just ahead that has turned in
+toward the runway is ahead of it. Two that have both turned in, at two entries, are told apart as before.
+
+**Test.** `TestOneStillOnTheTaxiwayIsBehindTheOneTurnedInAtTheLine`. Not verified in the simulator.

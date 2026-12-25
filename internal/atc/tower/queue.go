@@ -98,12 +98,22 @@ func aheadOnTheParallel(on pavement, input contract.Input) (contract.Track, bool
 			continue
 		}
 		at, abreast, ok := besideRunway(on, track.Position())
-		if !ok || at > along-queueAheadMeters || at < -queueMeters || math.Abs(abreast-side) > onTaxiwayMeters {
+		if !ok || at > along-queueAheadMeters || at < -queueMeters ||
+			math.Abs(abreast-side) > onTaxiwayMeters && !turnedIn(on, along-at, abreast, side) {
 			continue
 		}
 		return track, true
 	}
 	return contract.Track{}, false
+}
+
+// turnedIn is an aircraft that has left the taxiway beside the runway for an
+// entry just ahead: on the same side, between the taxiway and the pavement. It
+// is at the line, and one still on the taxiway behind it is not, however far
+// apart along the runway the corner puts them.
+func turnedIn(on pavement, ahead, abreast, side float64) bool {
+	return ahead <= queueMeters && abreast*side > 0 &&
+		math.Abs(abreast) > halfWidthMeters(on.runway) && math.Abs(abreast) < math.Abs(side)
 }
 
 const (

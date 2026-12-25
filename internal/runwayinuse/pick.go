@@ -2,7 +2,6 @@ package runwayinuse
 
 import (
 	"context"
-	"hash/fnv"
 	"math"
 	"slices"
 	"strings"
@@ -19,10 +18,15 @@ import (
 // something is left.
 //
 // A departure takes the nearest threshold, for the shortest taxi; an arrival is
-// spread across them by its flight ID, which keeps it on one runway however it
-// moves. An aircraft with neither takes the flow's first. It finds nothing for
-// a query about the field, or a flow with no use for the operation.
-func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQuery, class string) (navdata.FlowRule, bool) {
+// spread across them by its flight ID and, on parallels, the side it comes from
+// (forArrival), which keep it on one runway however it moves. An aircraft with
+// neither takes the flow's first. It finds nothing for a query about the field,
+// or a flow with no use for the operation.
+//
+// comesFrom is where an arrival filed to come from, asked for only when there is
+// a choice of runway left. Nil says nothing.
+func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQuery, class string,
+	comesFrom func() (geo.Point, bool)) (navdata.FlowRule, bool) {
 	if query.Operation == contract.RunwayForField || flowName == "" {
 		return navdata.FlowRule{}, false
 	}
@@ -91,9 +95,7 @@ func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQue
 		}
 		return best, true
 	case query.Operation == contract.RunwayArrival && query.FlightID != "":
-		h := fnv.New32a()
-		_, _ = h.Write([]byte(query.FlightID))
-		return candidates[h.Sum32()%uint32(len(candidates))], true
+		return forArrival(airport, candidates, query.FlightID, comesFrom), true
 	}
 	return candidates[0], true
 }

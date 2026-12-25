@@ -21,9 +21,13 @@ const (
 	// calledFor is how long traffic, an alert or the field stays roughly where
 	// it was called: at 250 knots, three miles.
 	calledFor = 45 * time.Second
-	// vectoredFor is how long a heading, or the turn onto final, is right from
-	// where the aircraft has got to.
+	// vectoredFor is how long a heading is right from where the aircraft has got
+	// to.
 	vectoredFor = 60 * time.Second
+	// turnedOnFor is the same for the turn onto final. It is decided on a gap of
+	// four miles, and an aircraft flying away from the field loses nearly that in
+	// half a minute.
+	turnedOnFor = 30 * time.Second
 	// levelledFor is how long a level or a speed is right, which depends less
 	// on where the aircraft is.
 	levelledFor = 90 * time.Second
@@ -194,7 +198,7 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 				// is.
 				return 0, false
 			}
-			life, instructs = vectoredFor, true
+			life, instructs = turnedOnFor, true
 		case eventAltitudeIssued:
 			instructs = true
 			payload, err := contract.DecodeEvent[altitudeIssued](contract.RoleApproach, event)
