@@ -240,7 +240,7 @@ func (s *Server) unheard(ctx context.Context, id Identity, delivery event.Delive
 	now := s.cfg.Now()
 	s.publish(ctx, DeliveryStream, event.TypeDeliveryResult,
 		"delivery-"+strconv.FormatUint(reply.Generation, 10)+":"+ConnectionReplaced+":"+delivery.EntryID, now,
-		DeliveryResult{
+		&DeliveryResult{
 			FlightID: id.FlightID, InstallationID: id.InstallationID,
 			ConnectionID: id.ConnectionID, Epoch: out.Epoch, Console: id.Console,
 			SessionID: reply.SessionID, Generation: reply.Generation, OK: false, AckBasis: ConnectionReplaced, At: now,

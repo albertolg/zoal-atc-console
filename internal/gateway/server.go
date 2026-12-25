@@ -26,6 +26,10 @@ type StreamExpirer interface {
 	ExpireStream(ctx context.Context, stream string, ttl time.Duration) error
 }
 
+// identified is a payload about one flight. publish asks for it, not for any payload,
+// so that one passed by value, which has no flightID, does not compile.
+type identified interface{ flightID() string }
+
 // Config configures the aircraft leg.
 type Config struct {
 	// Console identifies this instance. It is stamped on every event and is
@@ -384,15 +388,13 @@ func (s *Server) serve(ctx context.Context, sess *session, remoteAddr string) {
 	}
 }
 
-func (s *Server) publish(ctx context.Context, stream string, eventType event.Type, id string, at time.Time, payload any) {
+func (s *Server) publish(ctx context.Context, stream string, eventType event.Type, id string, at time.Time, payload identified) {
 	envelope, err := event.New(id, eventType, at, payload)
 	if err != nil {
 		s.log.Error("event not built", "event_type", eventType, "id", id, "error", err)
 		return
 	}
-	if identified, ok := payload.(interface{ flightID() string }); ok {
-		envelope.FlightID = identified.flightID()
-	}
+	envelope.FlightID = payload.flightID()
 	if _, err := s.stream.Publish(ctx, stream, envelope); err != nil {
 		s.log.Error("event not published", "event_type", eventType, "stream", stream, "error", err)
 	}
@@ -400,6 +402,8 @@ func (s *Server) publish(ctx context.Context, stream string, eventType event.Typ
 
 // flightID lets publish stamp the envelope without every payload restating it.
 func (i *Identity) flightID() string { return i.FlightID }
+
+func (r *WeatherReport) flightID() string { return r.Identity.FlightID }
 
 // closeReason summarises why the read loop ended, for the disconnect event. It
 // is diagnostic text and nothing branches on it.
