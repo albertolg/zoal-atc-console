@@ -51,6 +51,7 @@ reason_landing_traffic = tránsito aterrizando
 reason_traffic_crossing = tránsito cruzando
 reason_traffic_beyond = tránsito al otro lado
 no_information = imposible, Torre no tiene información sobre eso.
+cancel_crossing = cancele autorización de cruce, mantenga posición, mantenga fuera de la pista {runway}.
 cross_runway = cruce la pista {runway}
 not_that_runway = negativo, está fuera de la pista {runway}, no de la pista {said}
 holding_short_of = negativo, está fuera de la pista {runway}

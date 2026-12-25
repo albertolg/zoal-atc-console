@@ -112,7 +112,7 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 	rec.Add(eventCrossingIssued, crossingIssued{
 		Runway: on.spoken, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), HoldShort: next, Meters: meters,
 		Side:    sideOf(on.runway, input.World.Ownship.Position()),
-		PastEnd: pastTheEnd(on.runway, input.World.Ownship),
+		PastEnd: pastTheEnd(on.runway, input.World.Ownship), HoldUntil: input.Since().Add(crossingHold),
 	})
 	return rec.instruct(input, contract.CategoryClearance, words, (&Crossing{Runway: on.spoken, HoldShort: next}).elements(),
 		readbacks.Arm(input.TransmissionID(), input.Since()))

@@ -1840,10 +1840,39 @@ than 150 metres away. It is "hold short of runway two eight right", the runway i
 crossing is given without asking again when the aircraft is first. One farther ahead on the taxiway
 beside the runway does not count: it is past the place this one crosses at.
 
-**Left as it is.** The hold for a crossing runs out after two minutes, but the clearance does not. An
-aircraft that is first and does not go can still cross later, when the runway may be somebody else's.
-FFT1596 kept its clearance for the rest of the run, while three others were cleared across 28R.
+**Left as it is.** The hold for a crossing ran out after two minutes, and the clearance did not. That
+is T73.
 
 **Tests.** `TestACrossingBehindAnotherInTheLineWaitsItsTurn`,
 `TestTheFirstAtTheLineCrossesAndTheOneRoundTheCornerWaits`,
 `TestAnAircraftFarAheadOnTheParallelDoesNotHoldACrossing`. Not verified in the simulator.
+
+## T73: still cleared across after the runway had gone back
+
+**What happened.** The same flight as T72. The hold on 28R for FFT1596 ran out after two minutes, and
+its clearance stood for the 71 minutes left of the run. GJS4614, UAL1878 and UAL1332 were cleared
+across 28R in that time.
+
+**Why.** The hold is a lease with an expiry (`crossingHold`). The clearance has none, and nothing
+looked at it again.
+
+**What changed** (`crossing_hold.go`). An aircraft cleared across and not started has the runway held for
+it, or is told that the crossing is cancelled.
+- 45 seconds before the hold runs out, a stopped aircraft is decided on again with the questions of
+  `crossingRefusal`. If the crossing could still be given, the runway is taken again, once.
+- Otherwise, or the second time: "cancel crossing clearance, hold position, hold short of runway two
+  eight right". FAA JO 7110.65 has no phrase for this. It is built from "cancel takeoff clearance"
+  (3-9-11) and the hold instructions of 3-7-2.
+- The runway goes back on the next report of the aircraft still stopped after the words have played. Not
+  delivered, they are said again. If they are never heard, the runway goes back when that last hold runs out
+  with the aircraft still stopped, and they go on being said.
+- The aircraft is then cleared again without calling. One that had the runway and did not go waits two
+  minutes first, so that others can have it. A pilot who asks sooner is answered.
+- An aircraft that is moving is not cancelled, and its hold is taken again as often as it needs.
+- One that goes all the same is watched across, and the runway is taken for it if it can be.
+
+**Left as it is.** This is decided on position reports. If none comes in the last 45 seconds of a hold, the
+runway can go to another before the crossing is cancelled. The console's own aircraft stop for "hold
+position" and do nothing for "hold short", so one stopped in a line does not move up until it is cleared.
+
+**Tests.** `crossing_hold_test.go`. Not verified in the simulator.

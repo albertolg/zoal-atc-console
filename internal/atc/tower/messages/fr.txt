@@ -51,6 +51,7 @@ reason_landing_traffic = trafic à l'atterrissage
 reason_traffic_crossing = trafic en traversée
 reason_traffic_beyond = trafic de l'autre côté
 no_information = impossible, la Tour n'a pas d'information à ce sujet.
+cancel_crossing = annulez autorisation de traversée, maintenez position, maintenez avant la piste {runway}.
 cross_runway = traversez la piste {runway}
 not_that_runway = négatif, vous êtes avant la piste {runway}, pas la piste {said}
 holding_short_of = négatif, vous êtes avant la piste {runway}

@@ -51,6 +51,7 @@ reason_landing_traffic = landing traffic
 reason_traffic_crossing = traffic crossing
 reason_traffic_beyond = traffic on the far side
 no_information = unable, Tower has no information on that.
+cancel_crossing = cancel crossing clearance, hold position, hold short of runway {runway}.
 cross_runway = cross runway {runway}
 not_that_runway = negative, you are holding short of runway {runway}, not runway {said}
 holding_short_of = negative, you are holding short of runway {runway}

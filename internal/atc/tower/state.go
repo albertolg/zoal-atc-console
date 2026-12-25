@@ -3,6 +3,7 @@ package tower
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/answer"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -41,6 +42,11 @@ const (
 	eventCrossingRounding      = "tower.crossing_rounding"
 	eventCrossingHeld          = "tower.crossing_held"
 	eventCrossingWithdrawn     = "tower.crossing_withdrawn"
+	eventCrossingRenewed       = "tower.crossing_renewed"
+	eventCrossingCancelled     = "tower.crossing_cancelled"
+	eventCancellationHeard     = "tower.crossing_cancellation_heard"
+	eventCancellationUnheard   = "tower.crossing_cancellation_unheard"
+	eventCancellationReadBack  = "tower.crossing_cancellation_read_back"
 	eventGoAroundIssued        = "tower.go_around_issued"
 	eventEmergencyDeclared     = "tower.emergency_declared"
 	eventGaveWay               = "tower.gave_way"
@@ -543,6 +549,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.IssuedPastEnd, s.Crossing.Rounding = payload.PastEnd, false
 			s.Crossing.Phrase = payload.Phrase
 			s.Crossing.HoldShort = payload.HoldShort
+			s.Crossing.HoldUntil, s.Crossing.Renewed, s.Crossing.Cancelled = payload.HoldUntil, false, nil
 		}
 		// Clearing an aircraft across a runway is working it. A hand-back still
 		// recorded from before would otherwise stop the aircraft being sent to
@@ -563,6 +570,42 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Crossing != nil {
 			s.Crossing.Started = true
+			s.Crossing.Cancelled = nil
+		}
+
+	case eventCrossingRenewed:
+		payload, err := contract.DecodeEvent[crossingRenewed](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			s.Crossing.HoldUntil = payload.HoldUntil
+			s.Crossing.Renewed = s.Crossing.Renewed || !payload.Moving
+		}
+
+	case eventCrossingCancelled:
+		payload, err := contract.DecodeEvent[crossingCancelled](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			// Back to a crossing asked for and held, which is given again.
+			s.Crossing.Issued, s.Crossing.Phrase, s.Crossing.HoldShort = "", contract.Phrase{}, ""
+			s.Crossing.Heard, s.Crossing.ReadBack, s.Crossing.Held = false, false, true
+			s.Crossing.HoldUntil = payload.HoldUntil
+			s.Crossing.Cancelled = &payload.Cancelled
+		}
+
+	case eventCancellationHeard, eventCancellationUnheard, eventCancellationReadBack:
+		payload, err := contract.DecodeEvent[transmissionConfirmed](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil && s.Crossing.Cancelled != nil && s.Crossing.Cancelled.ID == payload.ID {
+			cancelled := s.Crossing.Cancelled
+			cancelled.Failed = event.Kind == eventCancellationUnheard
+			cancelled.Heard = !cancelled.Failed
+			cancelled.ReadBack = event.Kind == eventCancellationReadBack
 		}
 
 	case eventCrossingRounding:
@@ -765,6 +808,13 @@ type Crossing struct {
 	// ReadBack is the pilot having said the crossing back. Until then, what the
 	// pilot says next is checked against it first.
 	ReadBack bool `json:"readBack,omitempty"`
+	// HoldUntil is when the hold on the runway for it runs out, and Renewed that
+	// it was taken again once for an aircraft that had not started.
+	HoldUntil time.Time `json:"holdUntil,omitzero"`
+	Renewed   bool      `json:"renewed,omitempty"`
+	// Cancelled is the crossing taken back before the aircraft started, until it
+	// is cleared again.
+	Cancelled *CancelledCrossing `json:"cancelled,omitempty"`
 }
 
 // crossingExpected is Ground saying an aircraft is on its way here to cross.
@@ -787,6 +837,8 @@ type crossingIssued struct {
 	Side int `json:"side,omitempty"`
 	// PastEnd is the aircraft beyond an end of it (pastTheEnd).
 	PastEnd bool `json:"pastEnd,omitempty"`
+	// HoldUntil is when the hold on the runway for it runs out.
+	HoldUntil time.Time `json:"holdUntil,omitzero"`
 }
 
 // crossingRounding is the aircraft seen close to the runway past its end.

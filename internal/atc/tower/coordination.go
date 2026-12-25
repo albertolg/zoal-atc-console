@@ -203,6 +203,18 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	if alert := state.TerrainAlert; alert != nil && alert.ID == result.TransmissionID && !result.Delivered {
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
+	if crossing := state.Crossing; crossing != nil && crossing.Cancelled != nil &&
+		crossing.Cancelled.ID != "" && crossing.Cancelled.ID == result.TransmissionID {
+		// The runway goes back on the next report that shows the aircraft still
+		// stopped, not here: it may have moved before it heard this.
+		confirmed := transmissionConfirmed{ID: result.TransmissionID}
+		if !result.Delivered {
+			rec.Add(eventCancellationUnheard, confirmed)
+			return rec.Silent("tower_crossing_cancellation_not_delivered")
+		}
+		rec.Add(eventCancellationHeard, confirmed)
+		return rec.Silent("tower_crossing_cancellation_delivered")
+	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	// A crossing the pilot never heard is withdrawn and its runway released,
 	// because the aircraft is still at the hold line.
