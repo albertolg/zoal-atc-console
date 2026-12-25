@@ -202,10 +202,9 @@ func placed(end contract.RunwayEnd) bool {
 	return end.LatitudeDeg != 0 || end.LongitudeDeg != 0
 }
 
-// matchFlow finds the authored configuration whose wind window contains the
-// reported wind. A window can wrap through north, which is why this is not a
-// simple comparison. A calm or variable wind is in no window, and takes the
-// first flow the field publishes whose speed limit admits it: the order is the
+// matchFlow finds the authored configuration one of whose wind rules admits the
+// reported wind. A calm or variable wind is in no window, and takes the first
+// flow the field publishes with a speed limit that admits it: the order is the
 // author's, and the first is the field's preferred configuration.
 func matchFlow(flows []navdata.Flow, wind contract.Wind, found bool) (navdata.Flow, bool) {
 	if !found {
@@ -215,17 +214,25 @@ func matchFlow(flows []navdata.Flow, wind contract.Wind, found bool) (navdata.Fl
 		if len(flow.Runways) == 0 {
 			continue
 		}
-		if flow.WindMaxKts > 0 && float64(wind.SpeedKts) > flow.WindMaxKts {
-			continue
-		}
-		if wind.Calm || wind.Variable {
+		if len(flow.Winds) == 0 && (wind.Calm || wind.Variable) {
 			return flow, true
 		}
-		if withinBearings(float64(wind.DirectionDeg), flow.WindFromDeg, flow.WindToDeg) {
-			return flow, true
+		for _, rule := range flow.Winds {
+			if admits(rule, wind) {
+				return flow, true
+			}
 		}
 	}
 	return navdata.Flow{}, false
+}
+
+// admits reports whether a wind is one a flow's rule names.
+func admits(rule navdata.FlowWind, wind contract.Wind) bool {
+	if rule.MaxKts > 0 && float64(wind.SpeedKts) > rule.MaxKts {
+		return false
+	}
+	return wind.Calm || wind.Variable || rule.ToDeg-rule.FromDeg >= 359 ||
+		withinBearings(float64(wind.DirectionDeg), rule.FromDeg, rule.ToDeg)
 }
 
 // withinBearings reports whether a bearing lies in a window that may wrap

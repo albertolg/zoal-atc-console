@@ -64,17 +64,23 @@ type Stand struct {
 }
 
 // Flow is one authored ATC traffic flow: the runway configuration a facility
-// uses in a given wind. Nothing consumes it yet; Tower will.
+// uses in a given wind.
 type Flow struct {
 	Name string `json:"name"`
-	// WindFromDeg and WindToDeg bound the wind direction this flow is used in,
-	// and WindMaxKts the speed above which it is abandoned.
-	WindFromDeg float64    `json:"wind_from_deg,omitempty"`
-	WindToDeg   float64    `json:"wind_to_deg,omitempty"`
-	WindMaxKts  float64    `json:"wind_max_kts,omitempty"`
+	// Winds are the winds this flow is used in: any one of them. A field often
+	// writes two, such as any light wind and its own side of the compass.
+	Winds       []FlowWind `json:"winds,omitempty"`
 	CeilingFt   float64    `json:"ceiling_ft,omitempty"`
 	VisibilityM float64    `json:"visibility_m,omitempty"`
 	Runways     []FlowRule `json:"runways,omitempty"`
+}
+
+// FlowWind is one wind rule of a flow: between two directions, clockwise, and
+// no faster than a speed, zero being any.
+type FlowWind struct {
+	FromDeg float64 `json:"from_deg"`
+	ToDeg   float64 `json:"to_deg"`
+	MaxKts  float64 `json:"max_kts,omitempty"`
 }
 
 // FlowRule is one runway's part in a flow.
@@ -254,8 +260,8 @@ func parseAirport(block []string, source Source) *Airport {
 		case "1001":
 			if len(flows) > 0 && len(fields) >= 5 {
 				flow := &flows[len(flows)-1]
-				flow.WindFromDeg, flow.WindToDeg = number(fields[2]), number(fields[3])
-				flow.WindMaxKts = number(fields[4])
+				flow.Winds = append(flow.Winds, FlowWind{
+					FromDeg: number(fields[2]), ToDeg: number(fields[3]), MaxKts: number(fields[4])})
 			}
 		case "1002":
 			if len(flows) > 0 && len(fields) >= 3 {

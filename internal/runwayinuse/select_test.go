@@ -31,8 +31,8 @@ func uses(runways ...string) []navdata.FlowRule {
 
 func ottawaFlows() []navdata.Flow {
 	return []navdata.Flow{
-		{Name: "East", WindFromDeg: 25, WindToDeg: 115, WindMaxKts: 99, Runways: uses("07", "04")},
-		{Name: "West", WindFromDeg: 205, WindToDeg: 295, WindMaxKts: 99, Runways: uses("25", "22")},
+		{Name: "East", Winds: []navdata.FlowWind{{FromDeg: 25, ToDeg: 115, MaxKts: 99}}, Runways: uses("07", "04")},
+		{Name: "West", Winds: []navdata.FlowWind{{FromDeg: 205, ToDeg: 295, MaxKts: 99}}, Runways: uses("25", "22")},
 	}
 }
 
@@ -75,7 +75,7 @@ func TestWindDecidesWhenNoFlowApplies(t *testing.T) {
 
 // A window can wrap through north, so 350 is inside 300 to 020.
 func TestAFlowWindowMayWrapThroughNorth(t *testing.T) {
-	flows := []navdata.Flow{{Name: "North", WindFromDeg: 300, WindToDeg: 20, WindMaxKts: 99, Runways: uses("32")}}
+	flows := []navdata.Flow{{Name: "North", Winds: []navdata.FlowWind{{FromDeg: 300, ToDeg: 20, MaxKts: 99}}, Runways: uses("32")}}
 	choice, found := runwayinuse.Select(observed(350, 8), true, flows, ottawaRunways(), nil)
 	require.True(t, found)
 	assert.Equal(t, "North", choice.Flow)
@@ -109,10 +109,10 @@ func TestCalmWindChoosesTheSameEndEveryTime(t *testing.T) {
 // winds up to fifteen knots, and the strong-wind pair after.
 func montrealFlows() []navdata.Flow {
 	return []navdata.Flow{
-		{Name: "06 Runways", WindFromDeg: 330, WindToDeg: 150, WindMaxKts: 15, Runways: uses("06L", "06R")},
-		{Name: "24 Runways", WindFromDeg: 150, WindToDeg: 330, WindMaxKts: 15, Runways: uses("24R", "24L")},
-		{Name: "West Runways strong", WindFromDeg: 150, WindToDeg: 330, WindMaxKts: 35, Runways: uses("24R", "24L")},
-		{Name: "East Runways strong", WindFromDeg: 330, WindToDeg: 150, WindMaxKts: 35, Runways: uses("06L", "06R")},
+		{Name: "06 Runways", Winds: []navdata.FlowWind{{FromDeg: 330, ToDeg: 150, MaxKts: 15}}, Runways: uses("06L", "06R")},
+		{Name: "24 Runways", Winds: []navdata.FlowWind{{FromDeg: 150, ToDeg: 330, MaxKts: 15}}, Runways: uses("24R", "24L")},
+		{Name: "West Runways strong", Winds: []navdata.FlowWind{{FromDeg: 150, ToDeg: 330, MaxKts: 35}}, Runways: uses("24R", "24L")},
+		{Name: "East Runways strong", Winds: []navdata.FlowWind{{FromDeg: 330, ToDeg: 150, MaxKts: 35}}, Runways: uses("06L", "06R")},
 	}
 }
 
@@ -157,9 +157,36 @@ func TestNoObservationChoosesNothing(t *testing.T) {
 }
 
 func TestAFlowIsAbandonedAboveItsWindLimit(t *testing.T) {
-	flows := []navdata.Flow{{Name: "Light", WindFromDeg: 200, WindToDeg: 250, WindMaxKts: 10, Runways: uses("25")}}
+	flows := []navdata.Flow{{Name: "Light", Winds: []navdata.FlowWind{{FromDeg: 200, ToDeg: 250, MaxKts: 10}}, Runways: uses("25")}}
 	choice, found := runwayinuse.Select(observed(220, 30), true, flows, ottawaRunways(), nil)
 	require.True(t, found)
 	assert.Empty(t, choice.Flow, "30 knots is past what this flow is authored for")
 	assert.Equal(t, "22", choice.Ident)
+}
+
+// Los Angeles writes its westerly flow with two wind rules: any wind to four
+// knots, or its own side of the compass. Only the last was read, and a light
+// easterly wind turned the field round.
+func TestAFlowIsUsedInAnyOfItsWinds(t *testing.T) {
+	flows := []navdata.Flow{
+		{Name: "Westerly", Winds: []navdata.FlowWind{{FromDeg: 0, ToDeg: 359, MaxKts: 4}, {FromDeg: 161, ToDeg: 339, MaxKts: 99}}, Runways: uses("25")},
+		{Name: "Easterly", Winds: []navdata.FlowWind{{FromDeg: 340, ToDeg: 160, MaxKts: 99}}, Runways: uses("07")},
+	}
+	for _, tc := range []struct {
+		direction, speed int
+		flow             string
+	}{{100, 4, "Westerly"}, {100, 5, "Easterly"}, {250, 12, "Westerly"}} {
+		choice, found := runwayinuse.Select(observed(tc.direction, tc.speed), true, flows, ottawaRunways(), nil)
+		require.True(t, found)
+		assert.Equal(t, tc.flow, choice.Flow, "%03d at %d", tc.direction, tc.speed)
+	}
+}
+
+// Two hundred flows write every direction as 000 to 360, which read as north
+// alone.
+func TestAWindRuleRoundTheCompassAdmitsEveryDirection(t *testing.T) {
+	flows := []navdata.Flow{{Name: "Light", Winds: []navdata.FlowWind{{FromDeg: 0, ToDeg: 360, MaxKts: 10}}, Runways: uses("07")}}
+	choice, found := runwayinuse.Select(observed(250, 8), true, flows, ottawaRunways(), nil)
+	require.True(t, found)
+	assert.Equal(t, "Light", choice.Flow)
 }

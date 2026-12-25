@@ -16,11 +16,11 @@ import (
 //
 // It is part of the dataset identity, so a fixed parser produces a new dataset
 // from the same bytes instead of the console reusing one the old parser built.
-const ParserVersion = "navdata-parser-v36"
+const ParserVersion = "navdata-parser-v37"
 
 // SchemaVersion changes whenever a stored chunk's shape changes. A reader that
 // does not know the schema refuses the dataset rather than decoding it wrongly.
-const SchemaVersion uint16 = 2
+const SchemaVersion uint16 = 3
 
 // Fingerprint is one source file identified by its content.
 type Fingerprint struct {
