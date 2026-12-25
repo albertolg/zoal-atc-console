@@ -39,6 +39,9 @@ const (
 	// has not started is decided on again: longer than the gap between two
 	// position reports.
 	crossingHoldMargin = 45 * time.Second
+	// underWayMargin is the same for one that has started. It is longer because
+	// reports can be a minute apart, and nothing is said to the pilot.
+	underWayMargin = 75 * time.Second
 
 	// occupiedMeters is how close another aircraft has to be to the pavement
 	// before Tower treats the runway as occupied. Wide enough to catch an

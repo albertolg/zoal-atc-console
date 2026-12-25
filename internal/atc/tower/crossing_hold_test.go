@@ -396,3 +396,93 @@ func TestACrossingWithdrawnUndeliveredAndFlownAnywayIsWatchedAcross(t *testing.T
 		})
 	}
 }
+
+// minutesApart is an aircraft cleared across 25 at the first place and then seen a
+// minute apart at the others, stopped or not, with the rest standing about it.
+func minutesApart(t *testing.T, cleared [2]float64, seen [][3]float64, others ...[2]float64) (*scenario.Harness, *authority, []atcruntime.Result) {
+	t.Helper()
+	h, runways, said := crossing25(t, besideRunway25(cleared[0], cleared[1]))
+	require.Contains(t, said, "cross runway two five")
+	var results []atcruntime.Result
+	for _, at := range seen {
+		view := beside25At(at[0], at[1], at[2])
+		for _, other := range others {
+			standing := besideRunway25(other[0], other[1])
+			view = stoppedAt(view, [2]float64{standing.LatitudeDeg, standing.LongitudeDeg}, "SKW5261")
+		}
+		h.World(view)
+		results = append(results, reportAfter(t, h, time.Minute))
+	}
+	return h, runways, results
+}
+
+// At O'Hare, going round the east end of 28R to 22L, with a report about once a
+// minute. Stopped in traffic past the end, both were told "cancel crossing clearance,
+// hold position", for an aircraft behind them, and stood there for the rest of the run.
+func TestACrossingStoppedInTrafficRoundTheEndIsOverNotCancelled(t *testing.T) {
+	for name, flown := range map[string]struct {
+		cleared [2]float64
+		seen    [][3]float64
+		others  [][2]float64
+	}{
+		"UAL2032": {[2]float64{-20, 140}, [][3]float64{{-82, 236, 0}}, [][2]float64{{-21, 141}, {53, 130}, {-164, 294}}},
+		"ENY3960": {[2]float64{-21, 141}, [][3]float64{{-62, 149, 9.9}, {-81, 166, 0}}, [][2]float64{{-11, 139}, {54, 106}, {-82, 243}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, runways, results := minutesApart(t, flown.cleared, flown.seen, flown.others...)
+			last := len(results) - 1
+			for _, result := range results[:last] {
+				assert.Nil(t, result.Transmission)
+			}
+			require.NotNil(t, results[last].Transmission)
+			assert.Contains(t, results[last].Transmission.Text, "contact Ground")
+			assert.False(t, held25(runways))
+			assert.Nil(t, towerState(t, h).Crossing)
+		})
+	}
+}
+
+// Stopped in traffic nearer than that, it has still started. The runway stays held, and
+// the one behind it, nearer the runway, is not ahead of it.
+func TestACrossingThatHasLeftItsPlaceIsNeverCancelled(t *testing.T) {
+	stopped := [][3]float64{}
+	for range 6 {
+		stopped = append(stopped, [3]float64{-62, 130, 0})
+	}
+	_, runways, results := minutesApart(t, [2]float64{-20, 140}, stopped, [2]float64{-11, 110})
+	for _, result := range results {
+		assert.Nil(t, result.Transmission)
+	}
+	assert.True(t, held25(runways))
+}
+
+// Told to hold short, never cleared, and seen on the other side or calling from there.
+func TestAnAircraftThatCrossedUnclearedGoesBackToGround(t *testing.T) {
+	for _, calls := range []bool{false, true} {
+		h, runways, said := crossing25(t, besideRunway25(185, 130), besideRunway25(120, 130))
+		require.Contains(t, said, "hold short")
+		h.World(beside25At(185, -200, 0))
+		var sent atcruntime.Result
+		if calls {
+			var err error
+			sent, err = h.Press(t.Context(), "request_crossing")
+			require.NoError(t, err)
+		} else {
+			sent = reportAfter(t, h, time.Minute)
+		}
+		require.NotNil(t, sent.Transmission)
+		assert.Contains(t, sent.Transmission.Text, "contact Ground")
+		assert.False(t, held25(runways))
+		assert.Nil(t, towerState(t, h).Crossing)
+	}
+}
+
+// Moving up in the line past the end of the runway is not leaving it.
+func TestAHeldCrossingMovingUpInTheLineStillWaits(t *testing.T) {
+	h, _, said := crossing25(t, besideRunway25(32, 133), besideRunway25(-20, 100))
+	require.Contains(t, said, "hold short")
+	h.World(beside25At(-20, 182, 0))
+	cleared := reportAfter(t, h, time.Minute)
+	require.NotNil(t, cleared.Transmission)
+	assert.Contains(t, cleared.Transmission.Text, "cross runway two five")
+}

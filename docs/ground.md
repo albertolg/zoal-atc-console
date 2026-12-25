@@ -3700,3 +3700,65 @@ still holds the way on.
 **Tests.** `TestAnAircraftWaitingToCrossDoesNotHoldThePavementPastTheRunway` on the recorded positions,
 `TestTwoAircraftAreNotSentHeadOnOverACrossing`, `TestARouteIsRefusedForAnAircraftComingPastTheCrossing`,
 `TestNobodyIsPushedOntoThePavementPastACrossing`. Not verified in the simulator.
+
+## G107: departures faced away from the runway, and into each other (#1534)
+
+**What happened.** Simulated O'Hare, 25 December 2026. Between concourses B and C of Terminal 1 four aircraft
+for 27L were pushed back in 40 seconds, and all of them were still there when the run ended 48 minutes later.
+
+| Aircraft | Gate | Pushed to face | Asked to taxi | Held for |
+| --- | --- | --- | --- | --- |
+| UAL436 | B12 | north | first | SKW4996's push |
+| UAL2802 | B8 | south | fourth | SKW4996 |
+| ENY3634 | E10 | north | second | UAL2802 |
+| SKW4996 | B18 | south, down the same lane | third | UAL2802, then UAL436 |
+
+UAL436 and SKW4996 blocked each other. The way to 27L is north out of the lane and east on Golf, past B18. EDV5029
+at B20 never pushed, and UAL1486, UAL2773, ENY3591, UAL2249 and AAL2917 were held behind them. In the run before,
+SKW4996 was pushed south from the same gate, against ENY3695 coming north.
+
+It is not the jam at 28R. The way to 27L was open: AAL1652, pushed from the next gate, taxied past them and left.
+
+**Why.** Ground faced a push the way its route leaves, but only looked within a right angle of the way the aircraft was
+pushed. Most lead-ins do not meet the taxiway square. From B18 the way east is 103 degrees off, so Ground chose the other
+one, which goes round every terminal. A tug turns the nose less to face east, not more: the aircraft was nose in to
+its stand. The check on noses (G96) then saw UAL436, found a way round it by the C side of the
+lane, and approved the push. It asked whether SKW4996 could get out past UAL436 and not the reverse.
+
+**What changed.** A push may face up to 135 degrees from the way it was pushed (`pushTurnDeg`).
+
+**Measured.** At O'Hare 40 to 43 of 348 stands faced the long way, depending on the runway, by 400 to 630 metres on
+average and 3.6 km at most. At Los Angeles it was 33 or 34 of 326. No stand looked at needs more than 135 degrees. Of
+the pushes approved in the two recordings, 26 of 134 and 25 of 120 now face another way.
+
+Flown again from the approvals in the recording, with everybody else where they were recorded, the four are in each
+other's way for about half an hour with the old code. With this change all four have a taxi within four minutes of the last
+push. The same for the 12 pushes at Terminals 1 and 2 late in the run before, measured
+with the marks below as well, shows no gain: neither jams, and the mean
+wait at the gate is 94 seconds against 69. That recording is poor evidence, as the console had old positions by then.
+
+The recorded push requests of both runs were also put through Ground from the start, in a simple model of the taxiing,
+six times each with the times varied and in half of them the traffic a quarter heavier:
+
+| | Before | Facing only | Facing and marks |
+| --- | --- | --- | --- |
+| Pushes | 1638 | 1636 | 1636 |
+| Held at all | 1359 | 1347 | 1352 |
+| Mean wait at the gate | 110 s | 104 s | 106 s |
+| Over 5 minutes | 173 | 175 | 172 |
+| Over 15 minutes | 49 | 40 | 40 |
+| Longest | 43 min | 65 min | 70 min |
+
+The model did not jam with the old code either, so it shows what the change costs and not what it cures. The two pushes
+missing are two flights the model had at one gate. The 65 minutes was for AAL2896, pushed for 22L and kept off Bravo by
+the stream for 27L.
+
+**Tried and left out.** A push also marked the first 500 metres of its way out until its aircraft had a taxi, and
+nobody was pushed across a mark. In the recorded standoff the facing cured everything and the marks nothing, no
+recorded push needed one, and an aircraft stuck behind a stream (#1398) then kept others at their gates as well.
+
+**Left as it is.** The check on noses still does not ask whether the aircraft already there can get out past the new
+one. A pushed aircraft whose way is reserved by a stream still has no place in line (#1398). Nothing undoes a standoff
+that has formed.
+
+**Tests.** `push_facing_test.go`, on the recorded positions. Not verified in the simulator.

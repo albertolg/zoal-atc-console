@@ -82,7 +82,7 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		return rec.instruct(input, contract.CategoryInstruction,
 			holdShortWords(callsign, on.spoken, finalWords(meters)), holdShort(on.spoken))
 	}
-	if ahead, queued := queuedBehind(on, input); queued {
+	if ahead, queued := queuedBehind(on, inThisLine(surface, on, input)); queued {
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "departure_ahead", HeldBy: ahead.Callsign})
 		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "departure_ahead"})
 		return rec.instruct(input, contract.CategoryInstruction,

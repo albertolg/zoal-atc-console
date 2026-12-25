@@ -28,6 +28,11 @@ const (
 	// four miles, and an aircraft flying away from the field loses nearly that in
 	// half a minute.
 	turnedOnFor = 30 * time.Second
+	// turnOnAhead is how far up the line the turn onto final goes: past the
+	// headings, levels and answers of the last two minutes. It has the shortest
+	// life of any instruction, and at the back of a full line it is out of date
+	// before it is reached.
+	turnOnAhead = 2 * time.Minute
 	// levelledFor is how long a level or a speed is right, which depends less
 	// on where the aircraft is.
 	levelledFor = 90 * time.Second
@@ -134,12 +139,26 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 		decision.Since = state.OwedSince
 		outcome.Transmission.OwedSince = state.OwedSince
 	}
+	if place := decision.At.Add(-turnOnAhead); life == turnedOnFor && nothingOutstanding(state) &&
+		(outcome.Transmission.OwedSince.IsZero() || place.Before(outcome.Transmission.OwedSince)) {
+		// Only the order of the line changes. The turn is said sooner after it was
+		// decided, and still never after its life.
+		outcome.Transmission.OwedSince = place
+	}
 	event, err := contract.Event(eventRadarDecided, decision)
 	if err != nil {
 		return contract.Outcome{}, err
 	}
 	outcome.Events = append([]contract.DomainEvent{event}, outcome.Events...)
 	return outcome, nil
+}
+
+// nothingOutstanding reports that the aircraft has heard, and read back, every
+// instruction this position gave it. Words put ahead of one still in line would be
+// flown first, and the older one after them.
+func nothingOutstanding(state State) bool {
+	return state.Answered == nil && (state.Assigned == nil || state.Assigned.ReadBack) &&
+		!slices.ContainsFunc(state.Unheard, func(d radarDecision) bool { return d.Instructs })
 }
 
 // answered records the state before an answer that gave the pilot a heading, a

@@ -93,7 +93,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 			contract.ContactElements(string(contract.RoleDeparture), channel, input.Station.FrequencyHz))
 	}
 
-	if crossing := state.Crossing; crossing.takenBack() &&
+	if crossing := state.Crossing; (crossing.takenBack() || crossing.heldUncleared()) &&
 		input.World.Ownship.OnGround && (interpreted == intentReadback || wantsToCross(interpreted)) {
 		if out, gone, err := m.calledFromAcross(ctx, rec, state, input, judged); gone || err != nil {
 			return out, err

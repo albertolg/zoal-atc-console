@@ -291,6 +291,9 @@ type facing struct {
 	known      bool
 	at         geo.Point
 	headingDeg float64
+	// withinDeg is how far from the heading a first leg may point, reverseDeg where
+	// it is not set.
+	withinDeg float64
 }
 
 // facingOf is the direction a route from this node has to leave in.
@@ -311,7 +314,11 @@ func (f *facing) leaves(toward contract.SurfaceNode) bool {
 	if f.at.SurfaceMeters(toward.Position()) < 1 {
 		return true
 	}
-	return headingDifference(f.at.BearingTo(toward.Position()), f.headingDeg) <= reverseDeg
+	within := f.withinDeg
+	if within == 0 {
+		within = reverseDeg
+	}
+	return headingDifference(f.at.BearingTo(toward.Position()), f.headingDeg) <= within
 }
 
 func (d *diagram) routeOnce(from string, facing facing, ahead, avoidRunways bool, candidates []contract.SurfaceNode, fromThreshold []float64) ([]contract.SurfaceEdge, contract.SurfaceNode, bool) {

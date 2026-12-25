@@ -1868,7 +1868,8 @@ it, or is told that the crossing is cancelled.
   with the aircraft still stopped, and they go on being said.
 - The aircraft is then cleared again without calling. One that had the runway and did not go waits two
   minutes first, so that others can have it. A pilot who asks sooner is answered.
-- An aircraft that is moving is not cancelled, and its hold is taken again as often as it needs.
+- An aircraft that is moving is not cancelled, and its hold is taken again as often as it needs. Nor is one
+  that has moved from where it was cleared (T77).
 - One that goes all the same is watched across, and the runway is taken for it if it can be.
 
 **Left as it is.** This is decided on position reports. If none comes in the last 45 seconds of a hold, the
@@ -1965,3 +1966,80 @@ traffic on a runway. A takeoff clearance already given is not cancelled. One tha
 without crossing stays with Tower until it calls.
 
 **Tests.** `crossing_hold_test.go`. Not verified in the simulator.
+
+## T77: a crossing cancelled for an aircraft that had already gone round the end
+
+**What happened.** Simulated O'Hare, 25 December 2026. UAL2032 was cleared across 28R, went round its east end
+toward 22L and stopped in traffic 249 metres from the runway. Two minutes after its clearance it was told
+"cancel crossing clearance, hold position", and stood there for the 74 minutes left of the run. ENY3960 was
+stopped the same way 185 metres from the runway. SKW5261, behind them at the line, could not move: its
+crossing was given and cancelled six times. The departures for 22L stood behind them.
+
+**Why.** Tower decided on each aircraft about once a minute, so nothing showed it going round. "Not started"
+meant not seen on the runway or close to its end, wherever the aircraft was by then. The reason given was
+another aircraft ahead in the line. It was the next one behind, still at the line and so nearer the runway.
+
+**What changed.**
+- The place an aircraft is cleared from is recorded (`issuedAt`). One more than 20 metres from it has started
+  (`startedOff`), whatever was seen in between, and is not cancelled. Nor is one whose place is not known.
+- While it has started and is not yet clear, the runway is taken again for it, moving or stopped, from 75
+  seconds before the hold runs out, so that reports a minute apart are enough.
+- Round the end, the crossing is over when the aircraft is more than 150 metres from the line of the runway,
+  carried on beyond its end, and more than 20 metres farther from it than where it was cleared
+  (`roundAndAway`). It goes back to Ground or is kept to depart, as for any crossing. The same is asked of one
+  whose crossing had been taken back.
+- An aircraft that has started is not "behind another". For one still at its place that remains a reason to
+  cancel: something has come between it and the runway, and it is cleared again as soon as it is first.
+- One told to hold short, never cleared, and seen on the other side, or more than 300 metres from the runway
+  and 150 farther than where it was told, goes back to Ground (`wentUncleared`). It was cleared across the
+  runway behind it, or waited for good.
+
+**Left as it is.** One that has started and stops for good short of the runway, or close in past its end, keeps
+the runway until it moves. An aircraft that was never cleared and went round an end is not looked for there: the
+line it waits at can be farther out than where it was told to hold.
+
+**Tests.** `TestACrossingStoppedInTrafficRoundTheEndIsOverNotCancelled` (both aircraft, a minute apart),
+`TestACrossingThatHasLeftItsPlaceIsNeverCancelled`, `TestAnAircraftThatCrossedUnclearedGoesBackToGround`,
+`TestAHeldCrossingMovingUpInTheLineStillWaits`. Not verified in the simulator.
+
+## T78: held for an aircraft at another entry, which was waiting for it
+
+**What happened.** Simulated O'Hare, 25 December 2026. RPA4393 stood first at the 28R hold line on Victor
+six from minute 52. From 54 to 82 it was "behind another". The other was UAL2744, at the hold line on
+November 78 metres away, facing east and going round the end of 28R to 22L by Victor six. Ground did not
+offer UAL2744 to Tower, because the pavement it needed was reserved for RPA4393 and the two behind it
+(G106). Each waited for the other. Nobody left 28R between minutes 58 and 86.
+
+**Why.** `queuedBehind` tells the line by distance from the runway. UAL2744 was 73 metres nearer and 78
+metres away, which is well inside `queueSlant`. T64 let go only of one off to the side.
+
+**What changed** (`inThisLine`, in `entry_line.go`). An aircraft at its hold line and facing the runway is
+not behind one stopped at another entry. That is one whose nearest hold line for this runway, within 60
+metres, is another one and on another taxiway. It counts all the same when it is within 20 metres of the
+line off this one's nose or of the straight way to where the runway begins. Nobody is let go of who is
+moving, or on the taxiway beside the runway for a departure still on it, or at a field whose diagram has no
+hold lines or no taxiway names. Two first at their own entries are told apart by the line-up spot and the
+runway hold, as since T64.
+
+The same goes for an aircraft that is to cross. Which way it goes past the runway is Ground's, and Ground
+offers it only with that way free (G106).
+
+**The others held long in that flight** were behind an aircraft in front of them, and still would be:
+- AAL249, minutes 59 to 94, on November behind AAL2896, 65 metres ahead on the same taxiway. AAL2896 was
+  itself behind UAL2744 until 82, and then held by Ground for spacing until 93.
+- AAL1792 behind RPA4393 on Victor six.
+- AAL2828, 124 to 139, at 27L. Six aircraft in turn were nearer the one hold line it was going to, joining
+  from the taxiway beside it. Nearest first is one order for two taxiways that join. It is not a fair one.
+- UAL1283, 141 to 180, behind SKW559A, 66 metres ahead on November.
+
+**Checked against the recordings.** On the positions of all 17 O'Hare runs the rule lets go of two pairs:
+this one, and SKW5825 at 22L on Victor seven, held for 18 minutes for GJS4613 first on Victor. It does not let
+go of SKW5825 behind AAL1792 in an earlier run. AAL1792 was at the same line as UAL2744, but facing the
+other way and 17 metres from the way out. UAL2744 was 23 metres from it.
+
+**Left as it is.** That difference is small. An aircraft stopped five metres farther over its line than
+UAL2744 holds the departure as before. The reservation of an aircraft that Tower has is not renewed for a
+departure. RPA4393's ran out at about minute 80, UAL2744 was offered and cleared, and in the simulation it
+taxied through RPA4393 and AAL1792. That is Ground's.
+
+**Tests.** `entry_line_test.go`, on the recorded positions. Not verified in the simulator.
