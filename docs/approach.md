@@ -3838,3 +3838,46 @@ few to show that it helps.
 
 **Tests.** `TestAnArrivalToThisRunwayBesideTheFinalHoldsTheTurn`, with the positions from the flight. Not flown, and
 not verified in the simulator.
+
+## A111: a clearance out of date before its turn on the channel
+
+**What happened.** Simulated O'Hare, 25 December 2026, the first 170 minutes. 62 of 165 approach clearances were never
+heard. Every one was dropped, still in line for the channel, at the end of its 30 seconds (A104). None was withdrawn by
+a rule, refused, or sent to an aircraft off the frequency. SKW5674's, at minute 24, was behind three older instructions.
+SKW5680's was decided five times in three minutes, from minute 79, before it was heard.
+
+| | Heard (103) | Never heard (62) |
+| --- | --- | --- |
+| Nobody ahead in line when it was decided | 74 | 6 |
+| Three or more ahead | 6 | 39 |
+| Channel in use, the five minutes before, median | 65% | 74% |
+| Decided to first word, median and 90% | 11 s, 27 s | |
+
+45 of the 62 were on one channel, KORD_APP, which lost 45 of its 79.
+
+**Why.** Instructions are said in the order they were decided, and one worked out again keeps the first one's place. A
+heading may wait 60 seconds and a level 90. The turn onto final may wait 30, and joined the back of the same line. On a
+full channel it was the first to be out of date.
+
+**What changed** (`stale_decisions.go`, `turnOnAhead`). The turn onto final takes a place in line two minutes earlier
+than it was decided, ahead of the headings, levels and answers waiting. It lives 30 seconds as before, and one out of date
+is still dropped and decided again. So it is said sooner after it was decided, never later. Safety alerts still go first.
+It stays at the back while the aircraft has an instruction still to hear or read back (`nothingOutstanding`), which
+would be flown after the turn. That was so for 4 of the 62.
+
+**What it is worth.** In 55 of the 62, an instruction it would now go ahead of was said within the 30 seconds; with one
+minute instead of two, 32. In 200 generated streams of fourteen arrivals into Washington on one channel, on the flight
+model of `washington_flow_internal_test.go`, clearances never heard fell from 2,149 of 4,816 to 347 of 3,210, pairs
+inside 3 miles from 4,367 to 3,679, and arrivals that reached Tower rose from 2,530 to 2,705 of 2,800. In 600 streams on
+quieter channels fewer clearances were lost, and separation did not change.
+
+**Left as it is.**
+
+- The channel is still full. What waits longer now is headings, levels and answers, by one clearance each.
+- One that is out of date is noticed only when the line reaches it: in a quarter of the 62 more than 30 seconds later,
+  with nobody turning the aircraft meanwhile. That is in `internal/transmission`.
+- The flight ran at three times real speed. Words take as long either way, so the line is the same at real speed, but
+  the pauses between them are shorter there. With no real pilot on the channel nothing waits for it, at any speed.
+
+**Tests.** `turn_on_place_internal_test.go`, with SKW5674's position from the flight. Not flown at O'Hare, and not
+verified in the simulator.

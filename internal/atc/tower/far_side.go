@@ -21,6 +21,9 @@ const (
 	// whole of it is: half an airliner's length. An aircraft is clear of a
 	// runway when all of it is past the holding position (AIM 4-3-20).
 	tailClearMeters = 20.0
+	// startedMeters is how far from where it was cleared a crossing aircraft has to
+	// be to have started. One waiting at its line does not move at all.
+	startedMeters = 20.0
 	// roomMeters is how far past the far hold line has to be free for another
 	// aircraft to cross and get its tail over the line: itself past the line,
 	// and the gap it stops at behind the one ahead.
@@ -109,6 +112,61 @@ func atItsOwnRunway(surface contract.Surface, crossing Crossing, runway contract
 		}
 	}
 	return false
+}
+
+// place is where an aircraft was, as an event keeps it.
+type place struct {
+	LatitudeDeg  float64 `json:"latitudeDeg"`
+	LongitudeDeg float64 `json:"longitudeDeg"`
+}
+
+// placeOf is where an aircraft is, or nil where its position cannot be used.
+func placeOf(aircraft contract.AircraftState) *place {
+	at := aircraft.Position()
+	if !at.Usable() {
+		return nil
+	}
+	return &place{LatitudeDeg: at.LatitudeDeg, LongitudeDeg: at.LongitudeDeg}
+}
+
+func (p *place) point() geo.Point { return geo.At(p.LatitudeDeg, p.LongitudeDeg) }
+
+// startedOff reports a crossing aircraft that is not where it was cleared from.
+func startedOff(crossing Crossing, ownship contract.AircraftState) bool {
+	at := ownship.Position()
+	if crossing.IssuedAt == nil || !at.Usable() {
+		return false
+	}
+	return at.SurfaceMeters(crossing.IssuedAt.point()) > startedMeters
+}
+
+// roundAndAway reports a crossing aircraft that has started round the end of the
+// runway and turned away from it, moving or stopped in traffic. It is clear of the
+// runway and of the line of it beyond the end, and farther from that line than
+// where it was cleared, so it is not on its way up to it.
+func roundAndAway(crossing Crossing, runway contract.Runway, ownship contract.AircraftState) bool {
+	if !startedOff(crossing, ownship) || (!crossing.IssuedPastEnd && !pastTheEnd(runway, ownship)) {
+		return false
+	}
+	meters := metersFromCentreline(runway, ownship.Position())
+	return meters > vacatedMeters &&
+		meters > metersFromCentreline(runway, crossing.IssuedAt.point())+tailClearMeters
+}
+
+// metersFromCentreline is how far a place is from the line of the runway, carried
+// on beyond both ends. Zero where the runway cannot say.
+func metersFromCentreline(runway contract.Runway, at geo.Point) float64 {
+	if len(runway.Ends) != 2 || !at.Usable() {
+		return 0
+	}
+	from := runway.Ends[0].Position()
+	east, north := from.OffsetMeters(runway.Ends[1].Position())
+	x, y := from.OffsetMeters(at)
+	length := math.Hypot(east, north)
+	if length == 0 {
+		return 0
+	}
+	return math.Abs(x*north-y*east) / length
 }
 
 // acrossAndClear reports a crossing aircraft off the runway it crossed: past

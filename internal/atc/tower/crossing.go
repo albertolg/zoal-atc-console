@@ -39,8 +39,10 @@ func (m *Module) cross(ctx context.Context, rec *recorder, state State, input co
 		return rec.speak(input, contract.CategoryAdvisory, standByWords(callsign))
 	}
 
-	if refusal, refused := m.crossingRefusal(ctx, rec, input, surface, on); refused {
-		rec.Add(eventCrossingHeld, crossingHeld{Runway: on.spoken, Reason: refusal.reason})
+	if refusal, refused := m.crossingRefusal(ctx, rec, input, surface, on, crossing); refused {
+		rec.Add(eventCrossingHeld, crossingHeld{
+			Runway: on.spoken, Reason: refusal.reason, At: placeOf(input.World.Ownship),
+		})
 		return rec.speak(input, contract.CategoryInstruction, crossingUnavailableWords(callsign, on.spoken, refusal.words))
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, said)
@@ -58,7 +60,7 @@ type refusal struct {
 // there is room on the other side, and the authority says whether the runway has
 // already been given away: one can be visibly clear and belong to an aircraft
 // cleared onto it seconds ago (7110.65 3-9-6, 3-10-3).
-func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement) (refusal, bool) {
+func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement, crossing Crossing) (refusal, bool) {
 	if track, busy := m.occupant(ctx, on.runway, input); busy {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "occupied", HeldBy: track.Callsign,
@@ -71,7 +73,9 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		})
 		return refusal{reason: "traffic_on_final", words: finalWords(meters)}, true
 	}
-	if track, queued := queuedToCross(on, input); queued {
+	// One that has moved on from where it was cleared was first there, and those
+	// nearer the runway now are the ones behind it.
+	if track, queued := queuedToCross(on, inThisLine(surface, on, input)); queued && !startedOff(crossing, input.World.Ownship) {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "behind_another", HeldBy: track.Callsign,
 		})
@@ -112,7 +116,8 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 	rec.Add(eventCrossingIssued, crossingIssued{
 		Runway: on.spoken, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), HoldShort: next, Meters: meters,
 		Side:    sideOf(on.runway, input.World.Ownship.Position()),
-		PastEnd: pastTheEnd(on.runway, input.World.Ownship), HoldUntil: input.Since().Add(crossingHold),
+		PastEnd: pastTheEnd(on.runway, input.World.Ownship), At: placeOf(input.World.Ownship),
+		HoldUntil: input.Since().Add(crossingHold),
 	})
 	return rec.instruct(input, contract.CategoryClearance, words, (&Crossing{Runway: on.spoken, HoldShort: next}).elements(),
 		readbacks.Arm(input.TransmissionID(), input.Since()))

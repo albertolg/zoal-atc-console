@@ -310,6 +310,8 @@ type runwayRefused struct {
 type crossingHeld struct {
 	Runway string `json:"runway"`
 	Reason string `json:"reason"`
+	// At is where the aircraft was.
+	At *place `json:"at,omitempty"`
 }
 type expectedRunway struct {
 	Runway string `json:"runway"`
@@ -551,6 +553,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.IssuedMeters = payload.Meters
 			s.Crossing.IssuedSide = payload.Side
 			s.Crossing.IssuedPastEnd, s.Crossing.Rounding = payload.PastEnd, false
+			s.Crossing.IssuedAt = payload.At
 			s.Crossing.Phrase = payload.Phrase
 			s.Crossing.HoldShort = payload.HoldShort
 			s.Crossing.HoldUntil, s.Crossing.Renewed, s.Crossing.Cancelled = payload.HoldUntil, false, nil
@@ -561,19 +564,25 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.HandedTo, s.HandedToHz = "", 0
 
 	case eventCrossingHeld:
-		if _, err := contract.DecodeEvent[crossingHeld](contract.RoleTower, event); err != nil {
+		payload, err := contract.DecodeEvent[crossingHeld](contract.RoleTower, event)
+		if err != nil {
 			return err
 		}
 		if s.Crossing != nil {
 			s.Crossing.Held = true
+			s.Crossing.HeldAt = payload.At
 		}
 
 	case eventCrossingStarted:
-		if _, err := contract.DecodeEvent[crossingStarted](contract.RoleTower, event); err != nil {
+		payload, err := contract.DecodeEvent[crossingStarted](contract.RoleTower, event)
+		if err != nil {
 			return err
 		}
 		if s.Crossing != nil {
 			s.Crossing.Started = true
+			if s.Crossing.IssuedSide == 0 {
+				s.Crossing.IssuedSide = payload.Side
+			}
 			s.Crossing.Cancelled = nil
 		}
 
@@ -813,6 +822,11 @@ type Crossing struct {
 	IssuedSide int `json:"issuedSide,omitempty"`
 	// IssuedPastEnd is whether it was cleared from beyond an end of the runway.
 	IssuedPastEnd bool `json:"issuedPastEnd,omitempty"`
+	// IssuedAt is where it was cleared from. An aircraft that is somewhere else has
+	// started, whether or not it was seen on the way. Nil means it is not known.
+	IssuedAt *place `json:"issuedAt,omitempty"`
+	// HeldAt is where it was when it was last told to hold short instead.
+	HeldAt *place `json:"heldAt,omitempty"`
 	contract.Phrase
 	// Held records that the crossing was asked for and refused. The aircraft is
 	// holding short on this frequency, and Tower gives the crossing when the
@@ -859,6 +873,8 @@ type crossingIssued struct {
 	Side int `json:"side,omitempty"`
 	// PastEnd is the aircraft beyond an end of it (pastTheEnd).
 	PastEnd bool `json:"pastEnd,omitempty"`
+	// At is where the aircraft was.
+	At *place `json:"at,omitempty"`
 	// HoldUntil is when the hold on the runway for it runs out.
 	HoldUntil time.Time `json:"holdUntil,omitzero"`
 }
@@ -871,6 +887,8 @@ type crossingRounding struct {
 // crossingStarted is the aircraft seen on the pavement.
 type crossingStarted struct {
 	Runway string `json:"runway"`
+	// Side is which side of it the aircraft started from, for one never cleared.
+	Side int `json:"side,omitempty"`
 }
 
 // crossingWithdrawn is a crossing this position cleared and the aircraft never

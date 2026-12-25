@@ -63,15 +63,21 @@ const reasonNotStarted = "not_started"
 // crossingNotStarted is a crossing aircraft still short of the runway.
 func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement, crossing Crossing) (contract.Outcome, error) {
 	moving := input.World.Ownship.GroundspeedKts > stoppedKts
-	if crossing.Cancelled != nil && !moving {
+	underWay := moving || crossing.IssuedAt == nil || startedOff(crossing, input.World.Ownship)
+	if crossing.Cancelled != nil && !moving && (crossing.Cancelled.Heard || !underWay) {
 		return m.cancelling(ctx, rec, input, on, crossing)
 	}
-	if input.Since().Before(crossing.HoldUntil.Add(-crossingHoldMargin)) {
+	margin := crossingHoldMargin
+	if underWay {
+		margin = underWayMargin
+	}
+	if input.Since().Before(crossing.HoldUntil.Add(-margin)) {
 		return rec.Silent("tower_crossing_not_started")
 	}
 	until := input.Since().Add(crossingHold)
-	if moving {
-		// On its way, and never cancelled: it could be told as it enters.
+	if underWay {
+		// On its way, stopped or not, or nothing says it is not. Never cancelled:
+		// it could be told as it enters, or stopped where it blocks the taxiway.
 		if _, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold); taken {
 			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until, Moving: true})
 		}
@@ -79,7 +85,7 @@ func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input co
 	}
 	reason := reasonNotStarted
 	if !crossing.Renewed {
-		refusal, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on)
+		refusal, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing)
 		if !refused {
 			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until})
 			return rec.Silent("tower_crossing_runway_held_again")
@@ -154,6 +160,11 @@ func (c *Crossing) takenBack() bool {
 	return c != nil && c.Issued == "" && (c.IssuedSide != 0 || c.Cancelled != nil)
 }
 
+// heldUncleared reports a crossing refused and never given, from a known place.
+func (c *Crossing) heldUncleared() bool {
+	return c != nil && c.Issued == "" && c.HeldAt != nil && !c.takenBack()
+}
+
 // crossingTakenBack is an aircraft whose crossing was taken back and whose runway
 // has gone back with it. One that went all the same, whether or not it heard, is
 // worked as the crossing it is. One still waiting is told again until it has heard
@@ -208,11 +219,28 @@ func (m *Module) crossingPlace(ctx context.Context, input contract.Input, crossi
 	return surface, on, meters, ""
 }
 
+// wentUncleared reports an aircraft that was told to hold short, never cleared, and
+// is now on the other side of the runway or well away from it. Round the end is not
+// asked: the line it holds at can be farther from the runway than where it was told.
+func wentUncleared(crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	if !crossing.heldUncleared() {
+		return false
+	}
+	there := crossing.HeldAt.point()
+	was, measurable := metersFromRunway(runway, stateAt(there))
+	if !measurable || was > heldShortMeters {
+		return false
+	}
+	side, now := sideOf(runway, there), sideOf(runway, ownship.Position())
+	return (side != 0 && now != 0 && side != now) ||
+		(meters > heldShortMeters && meters > was+vacatedMeters)
+}
+
 // gone reports an aircraft that is on the runway it was cleared across, over it, or
 // round the end of it: not one still at the line it was cleared from.
 func gone(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
 	return meters <= onTheRunwayMeters || overTheRunway(crossing, runway, ownship) ||
-		wentRound(crossing, runway, ownship, meters) ||
+		wentRound(crossing, runway, ownship, meters) || roundAndAway(crossing, runway, ownship) ||
 		atItsOwnRunway(surface, crossing, runway, ownship, meters)
 }
 
@@ -232,7 +260,7 @@ func (m *Module) followAcross(ctx context.Context, rec *recorder, state State, i
 	}
 	if _, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold); taken {
 		rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeCrossing})
-		rec.Add(eventCrossingStarted, crossingStarted{Runway: crossing.Runway})
+		rec.Add(eventCrossingStarted, crossingStarted{Runway: crossing.Runway, Side: crossing.IssuedSide})
 	}
 	return rec.Silent("tower_cancelled_crossing_under_way")
 }
@@ -243,7 +271,13 @@ func (m *Module) followAcross(ctx context.Context, rec *recorder, state State, i
 func (m *Module) calledFromAcross(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, bool, error) {
 	crossing := *state.Crossing
 	surface, on, meters, reason := m.crossingPlace(ctx, input, crossing)
-	if reason != "" || !gone(surface, crossing, on.runway, input.World.Ownship, meters) {
+	if reason != "" {
+		return contract.Outcome{}, false, nil
+	}
+	if wentUncleared(crossing, on.runway, input.World.Ownship, meters) {
+		crossing.IssuedSide = sideOf(on.runway, crossing.HeldAt.point())
+		state.Crossing = &crossing
+	} else if !crossing.takenBack() || !gone(surface, crossing, on.runway, input.World.Ownship, meters) {
 		return contract.Outcome{}, false, nil
 	}
 	m.establishContact(rec, state, input)

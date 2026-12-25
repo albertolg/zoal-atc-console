@@ -260,13 +260,19 @@ func (m *Module) nosesAlong(ctx context.Context, field *diagram, input contract.
 	return noses
 }
 
+// pushTurnDeg is how far the nose may be left pointing from the way the aircraft was
+// pushed. Past a right angle is the smaller turn on the tug, because the aircraft was
+// nose in to its stand; past this it has hardly been turned onto the taxiway at all.
+const pushTurnDeg = 135
+
 // facingFrom is an aircraft at `at` that came from `from`, pointed anywhere
 // but back the way it came: a route from the end of a push may leave in any
 // direction the tug can swing the aircraft to, which is any but back up the
 // lead-in.
 func facingFrom(from, at contract.SurfaceNode) facing {
 	position := at.Position()
-	return facing{known: true, at: at.Position(), headingDeg: math.Mod(position.BearingTo(from.Position())+180, 360)}
+	return facing{known: true, at: at.Position(), withinDeg: pushTurnDeg,
+		headingDeg: math.Mod(position.BearingTo(from.Position())+180, 360)}
 }
 
 // compassPoint is the nearest of the four cardinal directions to a true

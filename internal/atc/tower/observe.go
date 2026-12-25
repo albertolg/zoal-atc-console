@@ -40,7 +40,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	// only the contact to go on.
 	if crossing := state.Crossing; crossing != nil && (crossing.Held || state.ContactEstablished) &&
 		crossing.Issued == "" && state.HoldsPavement == "" && state.Clearance == nil {
-		return m.workTheHeldCrossing(ctx, input, *crossing)
+		return m.workTheHeldCrossing(ctx, state, input)
 	}
 	if state.GoAroundIssued && state.HoldsPavement == "" && state.HandedTo == "" && input.World.Ownship.OnGround {
 		return m.landedAfterGoAround(ctx, state, input)
@@ -90,6 +90,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 		if state.Crossing != nil && !state.Crossing.Started && !leftTheLine(*state.Crossing, meters) &&
 			!wentRound(*state.Crossing, on.runway, input.World.Ownship, meters) &&
+			!roundAndAway(*state.Crossing, on.runway, input.World.Ownship) &&
 			!atItsOwnRunway(surface, *state.Crossing, on.runway, input.World.Ownship, meters) &&
 			!overTheRunway(*state.Crossing, on.runway, input.World.Ownship) {
 			// Near the runway and never on it: waiting at the hold line.
@@ -456,7 +457,7 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	if stillOnItsWay(on, input.World.Ownship) {
 		return rec.Silent("tower_held_departure_not_at_the_end_yet")
 	}
-	if _, queued := queuedBehind(on, input); queued {
+	if _, queued := queuedBehind(on, inThisLine(surface, on, input)); queued {
 		// Second at the line: the one ahead goes first.
 		return rec.Silent("tower_held_departure_behind_another")
 	}
@@ -592,8 +593,9 @@ const stoppedKts = 3
 // free. "Hold short, traffic on the runway" tells the pilot the crossing is
 // coming (FAA JO 7110.65 3-7-2), so they wait rather than ask again. The checks
 // are the ones the pilot's own call gets, and a runway still busy says nothing.
-func (m *Module) workTheHeldCrossing(ctx context.Context, input contract.Input, crossing Crossing) (contract.Outcome, error) {
+func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
+	crossing := *state.Crossing
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 	}
@@ -611,11 +613,17 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, input contract.Input, 
 	if !resolved {
 		return rec.Silent("tower_cannot_place_the_runway_it_held_short")
 	}
-	if meters, measurable := metersFromRunway(on.runway, input.World.Ownship); !measurable || meters > heldShortMeters {
+	meters, measurable := metersFromRunway(on.runway, input.World.Ownship)
+	if measurable && wentUncleared(crossing, on.runway, input.World.Ownship, meters) {
+		crossing.IssuedSide = sideOf(on.runway, crossing.HeldAt.point())
+		state.Crossing = &crossing
+		return m.followAcross(ctx, rec, state, input, surface, on, meters)
+	}
+	if !measurable || meters > heldShortMeters {
 		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_crossing_not_at_the_runway")
 	}
-	if _, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on); refused {
+	if _, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing); refused {
 		return rec.Silent("tower_held_crossing_runway_busy")
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, "")

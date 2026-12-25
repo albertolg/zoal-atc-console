@@ -49,9 +49,12 @@ type inbound struct {
 }
 
 type call struct {
-	to     *inbound
-	said   *contract.Transmission
-	since  time.Time
+	to    *inbound
+	said  *contract.Transmission
+	since time.Time
+	// asked is when the wait began: since, but for a turn onto final, whose
+	// place in line is earlier than it was decided (turnOnAhead).
+	asked  time.Time
 	seq    int
 	onAir  time.Time
 	spoken bool
@@ -185,7 +188,11 @@ func (p *potomac) queue(a *inbound, said *contract.Transmission) {
 	if !said.OwedSince.IsZero() && said.OwedSince.Before(since) {
 		since = said.OwedSince
 	}
-	p.waiting = append(p.waiting, &call{to: a, said: said, since: since, seq: p.said + p.stale + len(p.waiting)})
+	asked := since
+	if said.Category == contract.CategoryClearance {
+		asked = p.now
+	}
+	p.waiting = append(p.waiting, &call{to: a, said: said, since: since, asked: asked, seq: p.said + p.stale + len(p.waiting)})
 }
 
 // rank is the transmission queue's order (internal/transmission).
@@ -218,13 +225,13 @@ func (p *potomac) radio() {
 			continue
 		}
 		p.said++
-		p.worstWait = max(p.worstWait, p.now.Sub(next.since))
+		p.worstWait = max(p.worstWait, p.now.Sub(next.asked))
 		if strings.Contains(next.said.Text, "traffic alert") {
 			p.alerts++
 		} else if strings.Contains(next.said.Text, "traffic,") {
 			p.traffic++
 		}
-		p.t.Logf("%s %3.0fs %s", p.now.Format("15:04:05"), p.now.Sub(next.since).Seconds(), next.said.Text)
+		p.t.Logf("%s %3.0fs %s", p.now.Format("15:04:05"), p.now.Sub(next.asked).Seconds(), next.said.Text)
 		// The words, and the readback of them.
 		p.busy = p.now.Add(time.Duration(float64(len(strings.Fields(next.said.Text)))/2.6*2*float64(time.Second)) + 2*time.Second)
 		_, err := next.to.h.Delivery(ctx, contract.DeliveryResult{TransmissionID: next.said.ID, Delivered: true})
