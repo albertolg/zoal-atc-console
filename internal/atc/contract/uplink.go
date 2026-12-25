@@ -52,6 +52,7 @@ const (
 	ElementMaintain           ElementKind = "maintain"            // Altitude
 	ElementExpectAltitude     ElementKind = "expect_altitude"     // Altitude; never flown
 	ElementFlyHeading         ElementKind = "fly_heading"         // Heading, Turn
+	ElementThreeSixty         ElementKind = "three_sixty"         // Turn: one full circle, then on as before
 	ElementSpeed              ElementKind = "speed"               // SpeedKts
 	ElementResumeSpeed        ElementKind = "resume_speed"        //
 	ElementDirectTo           ElementKind = "direct_to"           // Fix
@@ -79,7 +80,7 @@ var ElementKinds = []ElementKind{
 	ElementClearedAsFiled,
 	ElementPushback, ElementTaxi, ElementHoldShort, ElementCrossRunway, ElementHoldPosition, ElementContinueTaxi, ElementLineUpAndWait,
 	ElementClearedTakeoff, ElementVacate,
-	ElementClimb, ElementDescend, ElementMaintain, ElementExpectAltitude, ElementFlyHeading, ElementSpeed,
+	ElementClimb, ElementDescend, ElementMaintain, ElementExpectAltitude, ElementFlyHeading, ElementThreeSixty, ElementSpeed,
 	ElementResumeSpeed, ElementDirectTo, ElementResumeNavigation, ElementClearedArrival, ElementDescendVia, ElementClearedApproach, ElementClearedVisual,
 	ElementCancelApproach, ElementClearedLand, ElementGoAround, ElementHold,
 	ElementContact, ElementMonitor, ElementSquawk,
@@ -180,6 +181,8 @@ func (e *Element) Validate() error {
 		return need(e.Altitude != nil && e.Altitude.Feet > 0, "an altitude")
 	case ElementFlyHeading:
 		return need(e.Heading != nil && *e.Heading >= 1 && *e.Heading <= 360, "a heading of 1 to 360")
+	case ElementThreeSixty:
+		return need(e.Turn == TurnLeft || e.Turn == TurnRight, "a direction to turn")
 	case ElementSpeed:
 		return need(e.SpeedKts != nil && *e.SpeedKts > 0, "a speed")
 	case ElementDirectTo, ElementHold:
@@ -224,6 +227,9 @@ func Descend(to Altitude) Element  { return Element{Kind: ElementDescend, Altitu
 func Maintain(at Altitude) Element { return Element{Kind: ElementMaintain, Altitude: &at} }
 func FlyHeading(heading int, turn TurnDirection) Element {
 	return Element{Kind: ElementFlyHeading, Heading: new(heading), Turn: turn}
+}
+func ThreeSixty(turn TurnDirection) Element {
+	return Element{Kind: ElementThreeSixty, Turn: turn}
 }
 func Speed(knots int) Element     { return Element{Kind: ElementSpeed, SpeedKts: new(knots)} }
 func DirectTo(fix string) Element { return Element{Kind: ElementDirectTo, Fix: fix} }

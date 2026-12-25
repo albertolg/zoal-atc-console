@@ -76,7 +76,8 @@ func TestTheFlightDoesWhatItWasTold(t *testing.T) {
 	assert.Greater(t, f.State.AltitudeFt, 9000.0, "climbing to the cleared twelve thousand")
 
 	f.Obey([]contract.Element{contract.FlyHeading(90, contract.TurnEither)}, "CYOW", &field{})
-	advance(f, 90, nil)
+	// Past ten thousand feet and speeding up, so the turn is a wide one.
+	advance(f, 180, nil)
 	assert.InDelta(t, 77, f.State.HeadingDeg, 0.5, "090 magnetic is 077 true with 13 west")
 	f.Obey([]contract.Element{contract.Descend(contract.FeetOf(8000))}, "CYOW", &field{})
 	advance(f, 300, nil)

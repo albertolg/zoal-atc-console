@@ -123,8 +123,8 @@ before. The nearest field's centre frequency is the field's own 77% of the time
 in the US and 73% in Canada, so a boundary is approximate and costs a frequency
 change a few miles early or late. Two sectors of one centre are two people
 (`mine`, `StationView.Is`), and a sector keeps an aircraft that has crossed into
-the next one while the pilot is still on its channel, until it hands it on
-(`activation`'s `sectorOnRadio`). They are still one centre for a level: a
+the next one, or into another centre's, while the pilot is still on its channel,
+until it hands it on (`activation`'s `stillOnRadio`). They are still one centre for a level: a
 sector climbs an aircraft into the centre's own sky above and hands it up on the
 way, rather than saying "expect higher" from itself. A centre filed as two
 blocks, below FL180 and above, is over the same fields in both

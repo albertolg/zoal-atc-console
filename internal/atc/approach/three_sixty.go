@@ -61,7 +61,8 @@ func (m *Module) threeSixty(ctx context.Context, rec *recorder, state State, inp
 	assignment.Phrase = contract.PhraseOf(address(input.Flight.Callsign, line("three_sixty_"+direction)))
 	rec.Add(eventVectorsAmended, vectorsAmended{Orbit: true})
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
-	outcome, err := rec.instruct(input, contract.CategoryInstruction, assignment.Words(), nil,
+	outcome, err := rec.instruct(input, contract.CategoryInstruction, assignment.Words(),
+		[]contract.Element{contract.ThreeSixty(contract.TurnDirection(direction))},
 		readbacks.Arm(assignment.ID, input.Since()))
 	return outcome, true, err
 }

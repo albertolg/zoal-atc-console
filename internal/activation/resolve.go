@@ -2,7 +2,6 @@ package activation
 
 import (
 	"context"
-	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
@@ -98,11 +97,11 @@ func (f *facts) custody(ctx context.Context, record flight.Record, role contract
 				return f.onItsChannel(ctx, record, position), true, nil
 			}
 		}
-		// Another sector of the same centre may now work the sky here while the
-		// pilot is still on this sector's channel. This sector keeps the
+		// Another sector, or another centre, may now work the sky here while
+		// the pilot is still on this position's channel. This one keeps the
 		// aircraft until it hands it on; otherwise it could not tell the pilot
-		// where to go.
-		return f.sectorOnRadio(ctx, record, stationID, positions)
+		// where to go, and the one whose sky it is could not speak to them.
+		return f.stillOnRadio(ctx, record, stationID)
 	}
 	published, err := f.station.At(ctx, contract.StationFacility(stationID))
 	if err != nil {
@@ -142,25 +141,13 @@ func (f *facts) handedEnroute(ctx context.Context, record flight.Record, role co
 	return station, found && station.Role == role, nil
 }
 
-// sectorOnRadio is a centre's sector the pilot is still tuned to, where that
-// centre still covers the aircraft.
-func (f *facts) sectorOnRadio(ctx context.Context, record flight.Record, stationID string, covering []contract.StationView) (contract.StationView, bool, error) {
-	if record.ActiveFrequencyHz == 0 {
+// stillOnRadio is the enroute position last working the flight, while the pilot
+// is in the air and still tuned to its channel.
+func (f *facts) stillOnRadio(ctx context.Context, record flight.Record, stationID string) (contract.StationView, bool, error) {
+	if record.ActiveFrequencyHz == 0 || record.Ownship.OnGround {
 		return contract.StationView{}, false, nil
 	}
-	facility := contract.StationFacility(stationID)
-	for _, position := range covering {
-		if position.Role != contract.RoleCenter || position.Facility == "" ||
-			!strings.EqualFold(position.Facility, facility) {
-			continue
-		}
-		station, found, err := f.station.EnroutePosition(ctx, stationID, record.ActiveFrequencyHz)
-		if err != nil || !found {
-			return contract.StationView{}, false, err
-		}
-		return station, true, nil
-	}
-	return contract.StationView{}, false, nil
+	return f.station.EnroutePosition(ctx, stationID, record.ActiveFrequencyHz)
 }
 
 // onItsChannel is a centre on the channel the aircraft is working it on.

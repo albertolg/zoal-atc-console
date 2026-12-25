@@ -21,7 +21,7 @@ var everyKind = []contract.ElementKind{
 	contract.ElementHoldPosition, contract.ElementContinueTaxi, contract.ElementLineUpAndWait,
 	contract.ElementClearedTakeoff, contract.ElementVacate,
 	contract.ElementClimb, contract.ElementDescend, contract.ElementMaintain, contract.ElementExpectAltitude,
-	contract.ElementFlyHeading, contract.ElementSpeed,
+	contract.ElementFlyHeading, contract.ElementThreeSixty, contract.ElementSpeed,
 	contract.ElementResumeSpeed, contract.ElementDirectTo, contract.ElementResumeNavigation,
 	contract.ElementClearedArrival, contract.ElementDescendVia, contract.ElementClearedApproach,
 	contract.ElementClearedVisual, contract.ElementCancelApproach, contract.ElementClearedLand,

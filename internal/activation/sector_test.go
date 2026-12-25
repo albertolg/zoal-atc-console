@@ -11,11 +11,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A sector keeps an aircraft that has crossed into another of its own centre's
-// sectors until it hands it on, while the pilot is still on its channel. Once
-// the pilot has changed channel, or the sky belongs to another centre, the
-// sector there has it.
-func TestASectorKeepsAnAircraftStillOnItsChannelAcrossItsCentresBoundary(t *testing.T) {
+// A sector keeps an aircraft that has crossed into another sector, its own
+// centre's or another's, until it hands it on, while the pilot is still on its
+// channel. Once the pilot has changed channel, the sector there has it.
+//
+// An arrival that checked in with Toronto as it crossed into Montreal's sky was
+// Montreal's, which could not speak to it, and flew on at its cruise.
+func TestASectorKeepsAnAircraftStillOnItsChannelAcrossABoundary(t *testing.T) {
 	sector := func(id, facility string, channel contract.FrequencyHz) contract.StationView {
 		return contract.StationView{ID: id, Facility: facility, Role: contract.RoleCenter, FrequencyHz: channel}
 	}
@@ -29,7 +31,9 @@ func TestASectorKeepsAnAircraftStillOnItsChannelAcrossItsCentresBoundary(t *test
 		"changed to the sector it entered": {
 			sector("CZUL_WEST_CTR", "CZUL", centreChannel), sector("CZUL_EAST_CTR", "CZUL", groundChannel), "CZUL_EAST_CTR"},
 		"in another centre's sky": {
-			sector("CZUL_WEST_CTR", "CZUL", groundChannel), sector("CZYZ_CTR", "CZYZ", centreChannel), "CZYZ_CTR"},
+			sector("CZUL_WEST_CTR", "CZUL", groundChannel), sector("CZYZ_CTR", "CZYZ", centreChannel), "CZUL_WEST_CTR"},
+		"changed to another centre": {
+			sector("CZUL_WEST_CTR", "CZUL", centreChannel), sector("CZYZ_CTR", "CZYZ", groundChannel), "CZYZ_CTR"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			worker, out, _, noted := consoleWithStations(t, &namedCentres{

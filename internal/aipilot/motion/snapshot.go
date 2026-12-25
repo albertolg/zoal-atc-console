@@ -106,6 +106,9 @@ type Progress struct {
 	Cleared    float64 `json:"cleared,omitempty"`
 	HeadingDeg float64 `json:"heading_deg,omitempty"`
 	HasHeading bool    `json:"has_heading,omitempty"`
+	// CircleDeg is what is left of a three-sixty being flown, positive to the
+	// right.
+	CircleDeg float64 `json:"circle_deg,omitempty"`
 	// Departure is the procedure the clearance named, flown after take-off.
 	Departure string `json:"departure,omitempty"`
 	// Paused is a taxi held where it is ("hold position") until it continues.

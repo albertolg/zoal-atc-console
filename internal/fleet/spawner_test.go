@@ -211,6 +211,10 @@ func TestAFlightCaughtAloftFliesTheLevelItWasCleared(t *testing.T) {
 	assert.Equal(t, 7000, caughtAloftLevel(f, timetable.Point{SelectedAltFt: &selected}))
 	assert.Equal(t, 24000, caughtAloftLevel(f, timetable.Point{}))
 	assert.Zero(t, caughtAloftLevel(timetable.Flight{}, timetable.Point{}))
+
+	// Coming down, its cruise is behind it: cleared to that, it climbed back.
+	altitude, down := 11264, -1500
+	assert.Equal(t, 11000, caughtAloftLevel(f, timetable.Point{AltFt: &altitude, VerticalSpeedFPM: &down}))
 }
 
 // The clearance it was given before it reached the console goes on the
