@@ -3881,3 +3881,90 @@ quieter channels fewer clearances were lost, and separation did not change.
 
 **Tests.** `turn_on_place_internal_test.go`, with SKW5674's position from the flight. Not flown at O'Hare, and not
 verified in the simulator.
+
+## A112: an arrival never worked again after its three-sixty
+
+**What happened.** Simulated O'Hare, 25 December 2026. In run 16, up to minute 101, five arrivals were told nothing more
+after a circle, or for a long time after one, and flew on. Three different things stopped them.
+
+| | Reports to Approach after the circle | What stopped the next instruction |
+| --- | --- | --- |
+| SKW6228 | 943 | `turnAgain` passed over it because its last instruction was a circle |
+| SKW4739 | 201 | the same, once it had waited for traffic and crossed the final |
+| GJS4554, SKW5976 | none to five in two minutes, where the aircraft sent 60 | reports lost before Approach. The few that came were passed over because a level had replaced the heading, which A109 has mended |
+| DAL1147 | one in 23 minutes | reports lost before Approach, after the circle and a turn back out |
+
+In run 17 five arrivals went five minutes or more. Three (UAL2465, RPA4649, SKW5105) were passed over in the same way, until
+a new level replaced the circle on the record, and had reports lost too. The other two (RPA4388, SKW5997) were mostly
+waiting for traffic on the final.
+
+**Why.** `turnAgain` takes up an arrival whose vectors no longer lead to final. It left out one whose last instruction was
+a circle, so as not to turn it in the middle of one, and did so for ever.
+
+**What changed** (`circling`, `turnAgain`). The circle holds it back only until the aircraft is on the heading it left, or
+four minutes after it was told, which is time for a slow one. After that it is given a downwind or a base like any other,
+whether it flew the circle or not. A circle is no longer taken for the heading it was given on: an aircraft that
+rolled out on another and needs that one is told it. An arrival is given one circle at most each time it is vectored, as before.
+
+**What it is worth.** In 1,200 generated streams into Washington, not used to choose the change, 240 of 11,200 arrivals ended
+more than 40 miles away without reaching Tower, 211 of them after a circle. With it 30 did, none after a circle. Those that
+reached Tower rose from 10,959 to 11,170. The arrivals brought back are in the traffic again, so there are more close
+pairs: inside 3 miles 9,570 and 9,718, inside 1.5 miles 4,429 and 4,521, inside 1 mile 2,863 and 2,938. For each arrival that
+reached Tower the number is the same. In the five recorded cases the turn would have come 2 to 17 minutes sooner, and met
+nobody inside 3 miles and 1,000 feet in the next four minutes, with the others where they flew.
+
+**Left as it is.** An arrival cleared for its approach that does not turn onto it, and flies on, is not taken up again. That
+was the other 30 in the streams, and two arrivals in each run. A heading said twice and not flown is not said a third time.
+
+**Tests.** `next_step_internal_test.go`. One flies an arrival straight on after each kind of instruction, from 160 places and
+headings, with the final free and never free, and asks for another within 15 minutes. Not verified in the simulator.
+
+## A110: which of two uncleared arrivals is turned on first (nothing changed)
+
+**What was measured.** Two simulated flights of O'Hare, 25 December 2026, landing 27R, 27C and 28C: run 16, minutes 0 to
+101, and run 17, to minute 170. Over the same 101 minutes they had the same rate of close pairs, 20.0 and 20.3 in ten
+flight hours. Close pairs follow the number of low arrivals not yet cleared (r = 0.93 and 0.88). In run 17, 165 turns
+onto final became a turn back out, 155 of them for another aircraft. In 89 every aircraft in the way was itself not
+cleared, and in 72 of those the two were each waiting for the other. In run 16 it was 101, 99, 57 and 41.
+
+**Tried and taken out.** Of two arrivals to one runway, neither cleared, one goes first: by flight ID, as in A100, or by
+miles to go with a margin of four. The other does not hold its turn if the two are predicted to stay 3 miles or 1,000
+feet apart for 90 seconds.
+
+- It changed 7 of the 155 turns, and 1 of the 99. In all 8 another aircraft came inside 3 miles and 1,000 feet of the
+  path the turn would have flown. In 2 that was the one told to wait, once at 1.5 miles.
+- In 2 of the 8 the aircraft passed over had already been cleared, 27 and 62 seconds before.
+- In 300 generated streams of each of three kinds into Washington, arrivals reaching Tower went from 3,483 to 3,521 of
+  3,600, 2,377 to 2,377 of 2,400, and 2,360 to 2,379 of 2,400. Pairs inside 1.5 miles went from 1,929 to 1,879, 500 to
+  506, and 967 to 945. That is too little to set against the turns above.
+
+**Why it was left out.** A position cannot see that another aircraft has been cleared. What the positions share holds
+levels only, so "not cleared" is a guess from where an aircraft is and how it flies, and the guess was wrong in a
+quarter of the turns it changed. Even with that known, the one that waits is too often already in the way: with flight
+ID choosing, it came inside 3 miles and 1,000 feet in 53% of the turns freed.
+
+**What a later attempt needs.** "Cleared for the approach, to this runway" as a shared fact, written when the clearance
+is given and taken back with it. That is outside this package. It also needs the one that waits to be sent clear first,
+not only held.
+
+**The bases given far out, measured with it.** A base 20 miles out or more waits for nobody (`baseWaits`). In run 17, 327
+of 414 bases were given there, and in run 16, 184 of 228. It is a loop: of the 327, 109 were given to an aircraft sent
+back out from its turn and 88 to one already that far out after an earlier base; 65 had been carried on past 20 miles
+for traffic. Three were too high. 170 of the 327 would have waited nearer in. In run 17 those had 16 close pairs in 100
+minutes flown on them, and the far bases with nothing in the way 11. The bases nearer in had 12 to 16, so being far out
+is not by itself the cause.
+
+**Tried and taken out.** The downwind carried on to 28 miles for that traffic, only while it stays in this position's
+own airspace, clear of the ground, and clear of everybody for two minutes.
+
+- That can seldom be done at O'Hare. Of 163 bases in run 17 that would have waited with a limit of 33 miles, 63 had two
+  minutes of Approach's airspace left ahead. With all three conditions 18 bases of run 17 and 10 of run 16 waited, some
+  20 seconds each. Projected on, they met 50 aircraft inside 3 miles and 1,000 feet, against 54 turned in at once.
+- Without the look at the traffic ahead, 25 bases of run 16 waited and met 74 aircraft, against 64.
+- In the 300 streams it was chosen on, it helped a little. In 500 new ones of each kind it did not: pairs inside 1.5
+  miles went from 3,320 to 3,267, 863 to 857, and 1,515 to 1,490, none of them more than chance. On the busiest kind 173
+  streams were better and 174 worse, and arrivals reaching Tower went from 5,835 to 5,823 of 6,000.
+
+An aircraft that far out has nowhere to wait. The loop has to be broken before it, by fewer turns back out.
+
+**Tests.** None: no code changed. Not flown, and not verified in the simulator.
