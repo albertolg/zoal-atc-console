@@ -151,3 +151,31 @@ func TestAClearanceNothingIsEverHeardAboutIsTakenBack(t *testing.T) {
 	require.NotNil(t, again.Transmission)
 	assert.Contains(t, again.Transmission.Text, "cleared visual approach runway zero eight right")
 }
+
+// At a simulated O'Hare the channel was so busy that AAL3155's visual clearance was said
+// a minute and a half after it was decided, when Approach had already taken it back. The
+// pilot flew it, nobody handed the aircraft to Tower, and it went around and flew west
+// for two hours. Heard late, the clearance stands and is waited on for its readback.
+func TestAClearanceSaidAfterItWasTakenBackStands(t *testing.T) {
+	h := atAUSField(t, &speaking{turns: []judgementStub{
+		{Intent: "check_in", Confidence: 0.95},
+		{Intent: "field_in_sight", Confidence: 0.95},
+	}}, relativeTo(9, 3, trueCourse08R, 3000))
+	pilotSays(t, h, "approach, test one two three with you")
+	require.NoError(t, h.Played(context.Background()))
+	pilotSays(t, h, "field in sight")
+	cleared := *approachState(t, h).Approach
+
+	_, err := h.Advance(65*time.Second).TimerID(context.Background(), cleared.ID+":readback", "approach.readback_overdue")
+	require.NoError(t, err)
+	require.Nil(t, approachState(t, h).Approach)
+
+	result, err := h.Advance(20*time.Second).Delivery(context.Background(), contract.DeliveryResult{TransmissionID: cleared.ID, Delivered: true})
+	require.NoError(t, err)
+	assert.Equal(t, "approach_clearance_heard_after_all", result.Outcome.NoActionReason)
+	stands := approachState(t, h).Approach
+	require.NotNil(t, stands)
+	assert.Equal(t, cleared.ID, stands.ID)
+	assert.True(t, stands.Heard)
+	assert.Nil(t, approachState(t, h).Withdrawn, "not owed again")
+}

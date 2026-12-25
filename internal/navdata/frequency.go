@@ -164,11 +164,17 @@ var codeService = map[string]Service{
 // The name wins wherever it says anything, because it is what the chart says.
 // When several words in a name claim different things the first one wins, which
 // matches how names are written: "TWR VFR NORTH" is a tower, and the rest
-// qualifies it.
+// qualifies it. "Arrival ATIS" is the exception: there the first word says whose
+// broadcast it is. Los Angeles and Atlanta publish theirs that way, and pilots
+// were sent to Approach on it.
 func classify(code, name string) Service {
 	words := nameWords(name)
 	for i, word := range words {
 		if service, found := frequencyWords[word]; found && !partOfAName(words, i) {
+			if traffic := service == ServiceApproach || service == ServiceDeparture; traffic &&
+				i+1 < len(words) && frequencyWords[words[i+1]] == ServiceATIS {
+				return ServiceATIS
+			}
 			return service
 		}
 	}

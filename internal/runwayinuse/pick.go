@@ -4,6 +4,7 @@ import (
 	"context"
 	"hash/fnv"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -95,6 +96,26 @@ func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQue
 		return candidates[h.Sum32()%uint32(len(candidates))], true
 	}
 	return candidates[0], true
+}
+
+// landedOn is every end the named flow lands on that the field has.
+func landedOn(airport *navdata.Airport, flowName string) []string {
+	if flowName == "" {
+		return nil
+	}
+	var ends []string
+	for _, flow := range airport.Flows {
+		if flow.Name != flowName {
+			continue
+		}
+		for _, rule := range flow.Runways {
+			if _, exists := airport.Surface.FindRunway(rule.Runway); exists &&
+				usedFor(rule, string(contract.RunwayArrival)) && !slices.Contains(ends, rule.Runway) {
+				ends = append(ends, rule.Runway)
+			}
+		}
+	}
+	return ends
 }
 
 // usedFor is whether a flow's runway use is for the operation.

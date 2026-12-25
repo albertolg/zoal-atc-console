@@ -54,3 +54,26 @@ func TestATakeoffClearanceGivesTheLineUpSpotBack(t *testing.T) {
 	_, taken = runways.held("CYOW", contract.LineUpSpot("25"))
 	assert.False(t, taken, "cleared, it is no longer waiting there")
 }
+
+// A departure cleared for takeoff from its hold line still has to go through
+// the spot, so nobody else is lined up there until it is on the runway. At Los
+// Angeles two from neighbouring entries met on the threshold.
+func TestADepartureClearedFromTheHoldLineKeepsTheSpotUntilItIsOnTheRunway(t *testing.T) {
+	h, runways := ottawa(t, readyThenReadsBack("25"))
+	cleared, err := h.World(at("holdshort25", true)).Pilot(context.Background(), "ready for departure runway two five")
+	require.NoError(t, err)
+	require.NotNil(t, cleared.Transmission)
+	require.Contains(t, cleared.Transmission.Text, "cleared for takeoff")
+	_, taken := runways.held("CYOW", contract.LineUpSpot("25"))
+	assert.True(t, taken, "cleared, and still at the hold line")
+
+	_, err = h.World(at("holdshort25", true)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	_, taken = runways.held("CYOW", contract.LineUpSpot("25"))
+	assert.True(t, taken, "it has not moved yet")
+
+	_, err = h.World(at("threshold25", true)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	_, taken = runways.held("CYOW", contract.LineUpSpot("25"))
+	assert.False(t, taken, "on the runway, where the next departure can see it")
+}

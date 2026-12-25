@@ -259,7 +259,11 @@ func currentRecord(turn contract.Turn) (State, []contract.DomainEvent, error) {
 func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) (contract.Outcome, error) {
 	switch turn.Input.Kind {
 	case contract.InputPilotTranscript:
-		return m.handlePilot(ctx, state, turn.StateVersion, turn.Input)
+		outcome, err := m.handlePilot(ctx, state, turn.StateVersion, turn.Input)
+		if err != nil {
+			return outcome, err
+		}
+		return answered(state, turn.Input, outcome)
 	case contract.InputWorldChanged:
 		if ended := turn.Input.WorldEvent; ended != nil && ended.Kind == contract.WorldSessionEnded {
 			// The pilot pressed "new flight". A console knows a flight by its

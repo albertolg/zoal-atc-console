@@ -300,6 +300,9 @@ type State struct {
 	// that went out of date unsaid was decided (stale_decisions.go).
 	Unheard   []radarDecision `json:"unheard,omitempty"`
 	OwedSince time.Time       `json:"owedSince,omitzero"`
+	// Answered is the last instruction given in answer to the pilot, until word
+	// of it comes, with the record to go back to if it never reached them.
+	Answered *radarDecision `json:"answered,omitempty"`
 	// Unplayed counts the instructions in a row that did not reach the
 	// cockpit, up to maxUnplayed.
 	Unplayed uint8 `json:"unplayed,omitempty"`
@@ -312,6 +315,9 @@ type State struct {
 	// them again, and Resaid how many times one has been said again.
 	Withdrawn *Clearance `json:"withdrawn,omitempty"`
 	Resaid    uint8      `json:"resaid,omitempty"`
+	// GivenUp is the last approach clearance taken back as never heard. On a busy
+	// channel it can still be said (coordination.go, heardAfterAll).
+	GivenUp *Clearance `json:"givenUp,omitempty"`
 	// SpeedKts is the speed this position has assigned and not ended: on the
 	// arrival, on vectors, or restated with the approach clearance. A new
 	// speed is only ever lower, because adjustments that alternately slow
@@ -612,6 +618,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		vectoring := payload.Vectoring
 		s.Vectoring = &vectoring
+		s.GivenUp = nil
 		s.Runway = vectoring.Runway
 		s.keepFieldRunway()
 		s.MissedPending, s.BrokenOff, s.OnMissed = false, false, false
@@ -720,7 +727,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.forgetOwedOverGround()
 		s.Runway = clearance.Runway
 		s.keepFieldRunway()
-		s.Withdrawn = nil
+		s.Withdrawn, s.GivenUp = nil, nil
 		if payload.Again {
 			s.Resaid++
 		}
@@ -815,6 +822,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Approach != nil && s.Approach.ID == payload.ID {
 			// They never heard it, so they are not cleared for anything.
+			gone := *s.Approach
+			s.GivenUp = &gone
 			if s.Approach.Kind == "visual" {
 				// Their report of the field stands, so the clearance is still
 				// owed to them.
@@ -904,8 +913,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		} else {
 			s.LastDeliveryFailure = payload.Reason
 		}
-		if at := slices.IndexFunc(s.Unheard, func(d radarDecision) bool { return d.ID == payload.TransmissionID }); at >= 0 &&
-			!payload.Delivered && goneBackOn(s.Unheard[at], payload.Reason) {
+		if decision, found := s.unsettled(payload.TransmissionID); found &&
+			!payload.Delivered && goneBackOn(decision, payload.Reason) {
 			// eventUnsaid follows and settles it.
 			if payload.Reason != contract.DeliveryStale && s.Unplayed < maxUnplayed {
 				s.Unplayed++
@@ -920,6 +929,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.decided(payload)
+
+	case eventAnswered:
+		payload, err := contract.DecodeEvent[radarDecision](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.Answered = &payload
 
 	case eventUnsaid:
 		payload, err := contract.DecodeEvent[unsaid](contract.RoleApproach, event)
@@ -958,6 +974,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// the aircraft, and what was assigned on the way to it is gone. The
 		// channel goes with the handoff, so the menu does not offer a Tower
 		// that has handed the aircraft back.
+		s.GivenUp = nil
 		s.OnMissed = payload.Climbing || payload.FromTower && s.Approach != nil && s.Approach.Curved
 		s.Approach, s.Vectoring, s.Assigned, s.HandedTo, s.HandedFrequencyHz = nil, nil, nil, "", 0
 		s.SpeedKts = 0

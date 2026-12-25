@@ -3541,3 +3541,111 @@ The same down to 200 feet and round again: 0, 1, 76 and 123 before, and 0, 0, 1 
 `TestTouchingDownUnclearedIsNotAlerted`.
 
 **Open.** Not verified in the simulator.
+
+## A99: an answer that never went out stood as given
+
+**What happened.** Flying the timetable at Los Angeles on 24 December, CPA2090 went
+around, called, and was answered "turn right heading zero seven zero, climb and maintain
+three thousand six hundred, vectors ILS runway two five left approach". Its reports had
+stalled when the channel came free 104 seconds later, so the answer was not sent. Nothing
+more was said to it. It was still flying level away from the field fifteen minutes later.
+
+**Why.** What this position says of its own accord is taken back when nobody hears it
+(`stale_decisions.go`). An answer to a pilot was not, so the heading and the vectors stood
+on record, and every report after it found an aircraft already on vectors.
+
+**What changed** (`answered`). An answer with a heading, a level or a speed in it records
+the state before it (`approach.answered`), and goes back to it when the answer is not
+delivered. A missed approach reported in the same call is kept: the approach is over
+whether or not the pilot heard the reply. An answer still has no lifetime, and nothing
+waits on one that it did not wait on before.
+
+**Tests.** `TestAnAnswerThePilotNeverGotIsGivenAgain`. Not verified in the simulator.
+
+## A100: two bases toward each other, each arrival thinking itself first
+
+**What happened.** Flying the timetable at Los Angeles on 25 December, SKW5426 was
+turned base from north of 24R's final and, 57 seconds later, SWA2536 from the south,
+both at 4,000 feet. They met 1.4 NM apart. Both were sent out again and turned back in
+together, into two more arrivals. Four pairs came inside 1.5 NM in six minutes, the
+closest 0.2.
+
+**Why.** Two things, both in the sequence `baseWaits` asks.
+
+1. SKW5426 was flying in to its downwind at a slant, 38° off it. The sequence knew an
+   arrival only on the final, converging on it, within 30° of the downwind, or pointing
+   at the field, so this one was in nobody's sequence.
+2. The two were abreast: 20.7 and 20.1 miles to go. Who was ahead was read off those
+   miles, and every turn changes them. By the second decision the order had turned
+   round, so each was first when it was asked about.
+
+**What changed.** An aircraft the shared record says Approach is working is in the
+sequence anywhere it is vectored onto this final, whatever way it points
+(`speed.go`, `inPattern`). Of two arrivals from the two sides within five miles of each
+other, the one with the lower flight ID is ahead, whoever has the fewer miles
+(`opposite_base.go`, `oppositeAhead`). The other is kept a thousand feet up, or its base
+waits, as before (A86).
+
+**Tests.** `TestTwoArrivalsAbreastOnOppositeSidesAgreeWhoTurnsFirst`, with the positions
+from the flight.
+
+**Open.** Two from the same side still take their order from the miles. Not verified in
+the simulator.
+
+## A101: two arrivals turned onto one final together, 33 miles out
+
+**What happened.** Simulated Los Angeles, 25 December 2026. AAL774 from the south of 24R's
+final and UAL2808 from the north were cleared for the ILS fifteen seconds apart, both at
+4,000 feet, on two Approach positions. They joined within 0.2 NM and flew the whole final
+on top of each other, until Tower sent both around.
+
+**Why.** Past the last base, `baseWaits` lets a base be given whoever is opposite. The turn
+onto final then asked only for traffic within four miles beside the final, and AAL774 was
+farther. UAL2808 was nearer, but flying along the final's course three miles beside it,
+which reads as an arrival to a parallel.
+
+**What changed** (`turnOnWaits`). The turn onto final also waits for the arrival that is
+ahead from the other side (A100), at the same altitude and within four flying miles,
+however far beside the final it is. The one that waits is extended or orbited, as for any
+other traffic on the final.
+
+**Tests.** `TestTwoArrivalsLevelOnOppositeSidesAreNotBothTurnedOn`, with the positions from
+the flight. Not verified in the simulator.
+
+## A102: a clearance taken back, then heard
+
+**What happened.** Simulated O'Hare, 25 December 2026, some twenty arrivals on each Approach
+channel. AAL3155's visual clearance waited 82 to 90 seconds to be said, three times over.
+Each time Approach had taken it back at 60 seconds as never heard. The pilot heard them and
+flew the approach. Approach had no clearance on record, so it never handed the aircraft to
+Tower. With no landing clearance it went around, and flew the runway heading for the next
+two hours. At least a dozen others show the same clearances, taken back and then said.
+
+**What changed** (`coordination.go`, `heardAfterAll`). A clearance that is heard after it was
+taken back stands again, and its readback is waited for as usual. Not where the aircraft has
+been cleared again or put on vectors since, because those are said after it.
+
+**Left as it is.** The channel is overloaded: see issue #1518. An arrival that goes around
+while still with Approach is not sequenced again until its pilot says so.
+
+**Tests.** `TestAClearanceSaidAfterItWasTakenBackStands`. Not verified in the simulator.
+
+## A103: arrivals to different parallels all at one altitude (#1518)
+
+**What happened.** Simulated O'Hare, 25 December 2026, landing 27R, 27C and 28C. Every
+arrival was vectored at 4,000 feet until established, whichever runway it was for. Where
+two streams crossed there was nothing between them: of 59 pairs that came inside 3 miles
+and 1,000 feet, more than half were bound for different parallels.
+
+**What changed** (`parallel.go`, `riseFor`). Aircraft turning on to parallel approaches are
+a thousand feet apart until established (7110.65 5-9-7). Of the parallels the field's
+configuration lands on, every other one from the left is joined a thousand feet higher.
+The join moves out with it, to where the glidepath is at that altitude. The runway in use
+now says every end its configuration lands on (`contract.RunwayInUse.Arrivals`).
+
+**Left as it is.** With three parallels the two outer ones share an altitude. A field with
+no authored configuration names no other runway, so nothing is raised there. A direct
+clearance to a published fix keeps the published altitude, and a visual gives none.
+
+**Tests.** `TestEveryOtherParallelBeingLandedOnIsJoinedAThousandFeetHigher`,
+`TestTheEndsAFlowLandsOnAreNamed`. Not verified in the simulator.

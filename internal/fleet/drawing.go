@@ -44,6 +44,20 @@ func (f *sky) identify(flightID, callsign, icaoType string, modeS uint32) {
 	}
 }
 
+// flying is whether an aircraft of the fleet has this callsign now. An aircraft
+// that comes in late and leaves again under the same one is one aircraft, and
+// two of a callsign on a frequency cannot be told apart.
+func (f *sky) flying(callsign string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, flown := range f.flights {
+		if callsign != "" && flown.who.Callsign == callsign {
+			return true
+		}
+	}
+	return false
+}
+
 // draw writes the newest sample, ahead of the clock, of every flight due
 // one (drawInterval).
 func (f *sky) draw(ctx context.Context) {

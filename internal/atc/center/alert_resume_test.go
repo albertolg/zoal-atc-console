@@ -3,6 +3,7 @@ package center_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,7 +25,9 @@ func TestTheLevelAnAlertReplacedIsGivenBackWhenTheTrafficHasPassed(t *testing.T)
 	require.Less(t, resolution, 36000.0)
 
 	// The aircraft is down at the resolution and the traffic is gone: the
-	// encounter closes on one report and the level comes back on the next.
+	// encounter closes on one report and the level comes back on the next, once
+	// the stop has stood its minute.
+	h.Advance(time.Minute)
 	_, err := h.World(westbound(resolution)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	cleared, err := h.World(westbound(resolution)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -81,6 +84,21 @@ func TestTheLevelIsNotGivenBackWhileTheTrafficIsStillThere(t *testing.T) {
 	assert.NotEmpty(t, centerState(t, h).AlertedTracks)
 }
 
+// A stop for traffic stands for a minute, however clear the sky looks after it.
+// Two aircraft stopped short of each other each looked clear because of the
+// other's stop, and were sent on and stopped again ten times in a minute.
+func TestAStopForTrafficIsNotTakenBackOnTheNextReport(t *testing.T) {
+	h, _ := alertedAtFL360(t)
+	resolution := float64(centerState(t, h).Assigned.AltitudeFt)
+	for range 10 {
+		h.Advance(4 * time.Second)
+		result, err := h.World(westbound(resolution)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		assert.Nil(t, result.Transmission)
+	}
+	assert.NotEmpty(t, centerState(t, h).AlertedTracks)
+}
+
 // alertedAtFL360 is an aircraft that asked for flight level 360, was given it
 // and read it back, and was then alerted to traffic closing head-on there. It
 // also returns the alert.
@@ -100,4 +118,23 @@ func alertedAtFL360(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	require.NoError(t, err)
 	require.NotNil(t, alert.Transmission)
 	return h, alert
+}
+
+// Told something about traffic after being handed on, a pilot says it back, and
+// it is heard. Ignored, it stayed owed: one pilot read the same level back nine
+// times over two minutes before leaving for the new frequency.
+func TestAPressedReadbackIsHeardAfterTheHandoff(t *testing.T) {
+	h := arriving(t, filedTo("DCT ILUSI TICAT1"), near(40, 16000))
+	handedToApproach(t, h)
+	h.Advance(20 * time.Second).World(participant(near(36, 14000), "conflict", 180, 4, 14000, 0, 300))
+	alert, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, alert.Transmission)
+	require.NoError(t, h.Played(context.Background()))
+
+	key, offered := h.ReadbackKey(context.Background())
+	require.True(t, offered)
+	_, err = h.Press(context.Background(), key)
+	require.NoError(t, err)
+	assert.True(t, centerState(t, h).Assigned.ReadBack)
 }

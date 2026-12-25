@@ -70,6 +70,8 @@ The package has useful foundations:
 
 - deterministic airport-diagram routing with one-way edges and a preference to
   avoid runway pavement;
+- one preferred direction on each of two parallel taxiways, from the runway in
+  use (`direction.go`, G101);
 - outbound and inbound taxi instructions;
 - a hold at the first runway encountered and sequential handling of later
   runway holds;
@@ -3435,3 +3437,138 @@ again if the first was not heard.
 
 **Tests.** `TestAnAircraftStoppedAndBackOnItsRouteIsSentOn`,
 `TestAStoppedAircraftWhoseCorrectionIsNotHeardIsGivenItAgain`.
+
+## G96: two aircraft pushed nose to nose
+
+**What happened.** Flying the timetable out of Atlanta on 25 December, DAL1704 was
+pushed onto the lane between two concourses facing south, and EDV4644, 350 m further
+south, was pushed facing north. Each asked for taxi and was held for the other.
+DAL1704 was given another route ten minutes later but could not turn onto it. Both were
+still there over half an hour later, with SKW3904 and DAL380 pushed in between them.
+
+**Why.** A push reserves its own pavement and the junction it faces. The two had other
+junctions between them, so neither push refused the other, though each one's way to the
+runway ran through the other's nose.
+
+**What changed** (`pushback.go`, `nosesAlong`). Before choosing which way a push faces,
+Ground looks along the route to the runway for an aircraft within 500 m that was pushed
+to face the other way. The push then faces another way out. Where there is none, it is
+held until the other has taxied.
+
+**Tests.** `TestAPushFacesAwayFromAnAircraftAlreadyPushedIntoTheLane`,
+`TestAPushWithOneWayOutWaitsForTheAircraftFacingIt`.
+
+## G97: two aircraft pushed onto the same spot
+
+**What happened.** Flying the timetable at O'Hare on 25 December, SKW3841 at H9 and
+ACA500 at K10 were approved to push two seconds apart. Both stands push back onto the
+same point of the taxiway, and both aircraft were pushed onto it. Each then asked for
+taxi and was told to hold for the other.
+
+**Why.** Two routes that join at a point and leave it the same way are a merge, and the
+surface authority grants both, because one taxis on behind the other. Two pushes from
+different stands onto one point looked the same. But a pushed aircraft stops there.
+
+**What changed** (`pushback.go`, `pushStops`). A push also holds each point it goes over
+or ends on against every other push. The second is held until the first has its taxi
+and has moved off. Taxiing aircraft do not contend for it, so no taxi is refused that
+was granted before.
+
+**Tests.** `TestTwoStandsAreNotPushedOntoOneSpot`.
+
+## G98: a way out refused for the aircraft further along it (#1534)
+
+**What happened.** Flying the timetable at O'Hare on 25 December, AAL2896 on Uniform and
+UAL2610 and AAL2285 on Golf each stood on the other's way to its runway. AAL2896 was held
+for 110 minutes. Aircraft that pushed back later were held for those, and take-offs went
+from about ten every ten minutes to less than one.
+
+**Why.** After a minute or two a held taxi is planned again round what stands in the way.
+That went round everything within 300 m, but a route is refused for a stopped aircraft up
+to 800 m away. AAL2896 had a way out only 3 percent longer than its first, and it was
+refused for UAL1511, 318 m off, which the new route had not been asked to avoid.
+
+**What changed** (`standoff.go`, `refusing`). The new route goes round the aircraft that
+refuses it, and then round the one that refuses that route, up to six. Only if that finds
+nothing does it go round everything near by as before. On the recorded positions at
+minute 70, with no other pavement reserved, five of seven held aircraft are given a route
+where one was before. The other two are behind aircraft that then leave.
+
+A route round traffic also no longer ends at another entry when the full-length ones are
+blocked (`route.go`). It could end at the far end of the runway, which is meant for a field
+where nothing else is connected.
+
+**Left as it is.** Nothing limits how much longer the new route is: UAL751's, measured
+on the same positions, is 4.8 km against 2.1. A route refused because its pavement is reserved is not helped (#1398).
+
+**Tests.** `TestAHeldDepartureIsRoutedRoundAnAircraftFurtherAlongTheWayOut`. Not verified in
+the simulator.
+
+## G99: a pushed aircraft lost its pavement while it stood on it
+
+**What happened.** Simulated O'Hare, 25 December 2026. RPA4393 pushed back and was held for its
+taxi. A push's pavement was held for fifteen minutes from the approval and never renewed. When it
+lapsed, ENY3575 was told to follow RPA4393 and given the pavement ahead of it. RPA4393 was then
+refused a route because ENY3575 held it, and ENY3575 stood behind RPA4393, for the rest of the run.
+
+**What changed** (`renewPushback`). The pavement of a push is renewed while the aircraft waits for
+its taxi, as a taxi route is while its aircraft is on it.
+
+**Test.** `TestAPushedAircraftKeepsItsPavementWhileItWaitsForItsTaxi`. Not verified in the simulator.
+
+## G100: "continue taxi" that was never heard was not said again
+
+**What happened.** Simulated Denver, 25 December 2026. SWA1840 was held behind another aircraft,
+then told to continue. The call was not delivered: the simulator had stalled and the cockpit was
+not listening. Ground had ended the hold when it decided to say so, so nothing said it again, and a
+queue built up behind.
+
+**What changed** (`handleDelivery`). A "continue taxi" the cockpit reports unheard puts the hold
+back as already read back, and the next report with room ahead says it again.
+
+**Test.** `TestContinueTaxiThatWasNotHeardIsSaidAgain`. Not verified in the simulator.
+
+## G101: a taxi held for a stream coming the other way (#1506)
+
+**What happened.** Flying the timetable at Los Angeles on 25 December, a departure at the
+east end of Charlie asked to taxi to 24L and was held almost ten minutes, while three
+departures for 25R came along Charlie the other way. One of them got its route after the
+held aircraft had asked.
+
+**Why.** Each route was the shortest, so aircraft going opposite ways were sent along
+whichever of two parallel taxiways was nearer. A route is reserved for its whole length,
+and the first to reserve one kept everybody opposite off it.
+
+**What changed** (`direction.go`), as decided on the issue. Two named taxiways side by side
+along a runway are preferred one way each. No file publishes which way, so it is taken from
+the field's runway in use: the one beside the runway goes to the departure threshold, and
+the one outside it goes the way the runway is used. At Los Angeles in west flow that is
+Bravo and Echo east, Charlie and Delta west. A taxiway has one direction along the whole of
+a runway, and all of them turn round with the field.
+
+It is a preference. A metre against the direction counts as one and a half, so a route still
+goes against it where the way round is much further, and no request is refused for it. The
+push faces the way the taxi will go.
+
+**Measured** on the global scenery, over a sample of routes from stands to the departure
+runways and from the arrival runways to stands. Opposed is the share of the distance taxied
+that meets another of the routes going the other way.
+
+| Field, runway | Opposed before | After | Longest detour |
+| --- | --- | --- | --- |
+| Los Angeles, 25R | 35% | 21% | 191 m |
+| Los Angeles, 07L | 34% | 21% | 181 m |
+| Atlanta, 08R | 33% | 17% | 147 m |
+| Atlanta, 26L | 16% | 16% | 234 m |
+| Dallas/Fort Worth, 17R | 22% | 19% | 242 m |
+| O'Hare, 28R | 27% | 26% | 293 m |
+| San Francisco, 28R | 33% | 30% | 161 m |
+| Heathrow, 27L | 6% | 7% | 201 m |
+
+**Left as it is.** The direction is a convention and not what each field publishes, so it can
+differ from a field's own. Routes still meet on the connectors and where there is no second
+taxiway, and a held aircraft still has no place in line.
+
+**Tests.** `TestParallelTaxiwaysAreWorkedOneWayEach`,
+`TestDeparturesForTwoRunwaysDoNotMeetOnOneTaxiway`, `TestATaxiKeepsToTheTaxiwaysDirection`.
+Not verified in the simulator.

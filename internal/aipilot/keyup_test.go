@@ -90,7 +90,9 @@ func TestAPilotNobodyCanHearDoesNotWaitForTheChannel(t *testing.T) {
 	shared, _, _ := openConsole(t)
 	occupancy := redisstore.NewOccupancyStore(shared)
 	pilots, streams := quietPilot(t, occupancy,
-		func(context.Context, string, contract.FrequencyHz, time.Time) bool { return false })
+		func(context.Context, time.Time) func(string, contract.FrequencyHz) bool {
+			return func(string, contract.FrequencyHz) bool { return false }
+		})
 	start := time.Now()
 	require.NoError(t, occupancy.Occupy(ctx, 121900000, frequency.Site{}, frequency.ControllerHolder("CYOW_GND"), start.Add(5*time.Second)))
 	pilots.Menu(aircraft.FlightID, panel.PilotMenu{FrequencyHz: 121900000, Role: contract.RoleGround, Revision: 2,

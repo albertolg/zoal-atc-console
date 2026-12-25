@@ -577,11 +577,12 @@ func (m *Module) climbsOver(ctx context.Context, input contract.Input, along way
 // glidepath is at it. Where it catches up with the glidepath nowhere inside the
 // intercept window, nobody is vectored to this final.
 func (m *Module) overJoin(ctx context.Context, input contract.Input, f final) final {
-	altitude := f.interceptFt
+	planned := f.interceptFt + f.parallelFt
+	altitude := planned
 	for {
 		out := f.earliestJoinAt(altitude)
 		if out > interceptMaxNM {
-			f.joinGroundFt, f.walledIn = 0, altitude > f.interceptFt
+			f.joinGroundFt, f.walledIn = 0, altitude > planned
 			return f
 		}
 		raised := m.raisedOver(ctx, input, altitude, m.lowestMeasured(ctx, input, []geo.Point{f.at(out, 0)}))

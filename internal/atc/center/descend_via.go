@@ -499,10 +499,6 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 // (FAA JO 7110.65 4-5-7). It does nothing where no lower level is separated, or
 // the level standing is already as low.
 func (m *Module) stepDown(ctx context.Context, rec *recorder, state State, input contract.Input, plan arrivalPlan) (contract.Outcome, bool, error) {
-	if len(state.AlertedTracks) > 0 {
-		// A safety alert's level stands until the encounter is over (2-1-6).
-		return contract.Outcome{}, false, nil
-	}
 	level, held := m.clearLevel(ctx, state, input, plan.bottomFt)
 	if level == 0 || float64(level) > input.World.Ownship.AltitudeFtMSL-1000 {
 		return contract.Outcome{}, false, nil

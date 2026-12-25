@@ -157,3 +157,10 @@ func TestAPlanNamingARunwaysOldNumberIsThatRunway(t *testing.T) {
 	require.True(t, picked)
 	assert.Equal(t, "05", use.Runway)
 }
+
+// The ends a flow lands on are named to every arrival, once each, and never one it only
+// departs from.
+func TestTheEndsAFlowLandsOnAreNamed(t *testing.T) {
+	assert.ElementsMatch(t, []string{"05", "06R"}, landedOn(toronto(), "NE Flow"))
+	assert.Empty(t, landedOn(toronto(), ""))
+}

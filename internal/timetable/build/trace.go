@@ -83,7 +83,10 @@ func (s *sample) UnmarshalJSON(row []byte) error {
 	if err := json.NewDecoder(bytes.NewReader(rest)).Decode(&said); err != nil {
 		return err
 	}
-	s.callsign = strings.TrimSpace(said.Flight)
+	if callsign := strings.TrimSpace(said.Flight); strings.Trim(callsign, "0@") != "" {
+		// All zeros is a transponder nobody has given a callsign.
+		s.callsign = callsign
+	}
 	if said.Selected != nil {
 		s.selectedFt = value{*said.Selected, true}
 	}

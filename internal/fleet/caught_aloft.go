@@ -60,7 +60,7 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	code := s.squawk(ctx, flightID)
 	base := wire.TelemetrySnapshot{COM1FreqMHz: float64(channel) / 1e6, ActiveCOM: 1, TransponderCode: code}
 	fl := motion.Airborne(state, motion.PerformanceOf(f.ICAOType))
-	level := caughtAloftLevel(f, p)
+	level := caughtAloftLevel(f, p, toward)
 	if level > 0 {
 		fl.Altitude(float64(level))
 	}
@@ -93,7 +93,7 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	}
 	if s.strips != nil {
 		strip := caughtAloftStrip(f, flightID, fmt.Sprintf("%04d", code), level, departureFrequency, now)
-		if comingDown(p) {
+		if pastItsCruise(p, toward) {
 			// Written there, its cruise is a level it is to be climbed to.
 			strip.CruiseAltitudeFt = 0
 		}
@@ -109,16 +109,26 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 // caughtAloftLevel is the level a flight caught aloft was cleared to: the
 // altitude set on its autopilot when it was recorded, or its filed cruise
 // where none was heard. One coming down with none heard is cleared to the
-// thousand feet below it: its cruise is behind it, and it would climb back.
-// Zero where neither is known, and it holds the level it is at.
-func caughtAloftLevel(f timetable.Flight, p timetable.Point) int {
+// thousand feet below it, and one level on its way in to the level it is at:
+// its cruise is behind it, and it would climb back. Zero where neither is
+// known, and it holds the level it is at.
+func caughtAloftLevel(f timetable.Flight, p timetable.Point, toward captureLeg) int {
 	if p.SelectedAltFt != nil && *p.SelectedAltFt > 0 {
 		return *p.SelectedAltFt
 	}
 	if comingDown(p) && p.AltFt != nil {
 		return *p.AltFt / 1000 * 1000
 	}
+	if pastItsCruise(p, toward) && p.AltFt != nil {
+		return (*p.AltFt + 50) / 100 * 100
+	}
 	return max(f.CruiseFt, 0)
+}
+
+// pastItsCruise is a flight that has left its cruise for its destination:
+// coming down, or level on the arriving half of its route.
+func pastItsCruise(p timetable.Point, toward captureLeg) bool {
+	return comingDown(p) || toward == legArriving && !goingUp(p)
 }
 
 // comingDown and goingUp are a recorded vertical speed that says which way the

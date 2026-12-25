@@ -35,6 +35,9 @@ const (
 	// line of an intersecting departure runway can be for the crossing to end
 	// there. Most of that distance is the runway itself.
 	adjacentHoldMeters = 400.0
+	// atHoldLineMeters is how far from a hold line an aircraft stopped at it can
+	// be, measured to its centre.
+	atHoldLineMeters = 60.0
 )
 
 // sideOf is which side of the runway's centreline a place is on, -1 or 1, and
@@ -62,6 +65,50 @@ func sideOf(runway contract.Runway, at geo.Point) int {
 func overTheRunway(crossing Crossing, runway contract.Runway, ownship contract.AircraftState) bool {
 	side := sideOf(runway, ownship.Position())
 	return crossing.IssuedSide != 0 && side != 0 && side != crossing.IssuedSide
+}
+
+// pastTheEnd reports a place beyond either end of the runway, not beside it.
+func pastTheEnd(runway contract.Runway, ownship contract.AircraftState) bool {
+	at := ownship.Position()
+	if len(runway.Ends) != 2 || !at.Usable() {
+		return false
+	}
+	from := runway.Ends[0].Position()
+	east, north := from.OffsetMeters(runway.Ends[1].Position())
+	x, y := from.OffsetMeters(at)
+	along := x*east + y*north
+	return along < 0 || along > east*east+north*north
+}
+
+// wentRound reports a crossing aircraft whose taxi went round the end of the
+// runway and never touched it: seen close in past the end, and now beside the
+// runway and clear of it. Neither alone is enough. One past the end can be
+// waiting to cross, and one beside the runway can be on its way up to it.
+func wentRound(crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	return crossing.Rounding && meters > vacatedMeters && !pastTheEnd(runway, ownship)
+}
+
+// atItsOwnRunway reports a crossing aircraft whose taxi went round the end of the
+// runway too wide to be seen close to it (wentRound): cleared from past the end,
+// and now beside the runway, clear of it, and stopped at the hold line of the
+// runway it is taxiing to.
+func atItsOwnRunway(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	if !crossing.IssuedPastEnd || crossing.Destination == "" || meters <= vacatedMeters ||
+		ownship.GroundspeedKts > stoppedKts || pastTheEnd(runway, ownship) || runway.Designates(crossing.Destination) {
+		return false
+	}
+	own, known := runwayFor(surface, State{}, crossing.Destination, "")
+	if !known {
+		return false
+	}
+	here := ownship.Position()
+	for _, node := range surface.Nodes {
+		at := node.Position()
+		if holdsFor(node, own.runway) && at.SurfaceMeters(here) <= atHoldLineMeters {
+			return true
+		}
+	}
+	return false
 }
 
 // acrossAndClear reports a crossing aircraft off the runway it crossed: past

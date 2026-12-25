@@ -189,3 +189,26 @@ func TestTrafficBesideTheRouteDoesNotStopATaxi(t *testing.T) {
 	}
 	assert.Empty(t, groundState(t, h).SpacingHeld)
 }
+
+// At a simulated Denver "continue taxi" was not heard. Ground had ended the hold when
+// it said so, and the aircraft stood there with a queue behind it.
+func TestContinueTaxiThatWasNotHeardIsSaidAgain(t *testing.T) {
+	h := heldForSpacing(t)
+	going, err := h.World(along(t, 300, false)).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, going.Transmission)
+	require.Equal(t, "TEST123, continue taxi.", going.Transmission.Text)
+
+	_, err = h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: going.Transmission.ID, Reason: "not listening"})
+	require.NoError(t, err)
+	require.Equal(t, "ac23", groundState(t, h).SpacingHeld, "still held")
+
+	again, err := h.World(along(t, 300, false)).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission)
+	assert.Equal(t, "TEST123, continue taxi.", again.Transmission.Text)
+
+	_, err = h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: again.Transmission.ID, Delivered: true})
+	require.NoError(t, err)
+	assert.Empty(t, groundState(t, h).SpacingHeld)
+}

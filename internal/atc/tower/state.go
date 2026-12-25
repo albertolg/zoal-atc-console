@@ -38,6 +38,7 @@ const (
 	eventCrossingExpected      = "tower.crossing_expected"
 	eventCrossingIssued        = "tower.crossing_issued"
 	eventCrossingStarted       = "tower.crossing_started"
+	eventCrossingRounding      = "tower.crossing_rounding"
 	eventCrossingHeld          = "tower.crossing_held"
 	eventCrossingWithdrawn     = "tower.crossing_withdrawn"
 	eventGoAroundIssued        = "tower.go_around_issued"
@@ -539,6 +540,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.Issued = payload.ID
 			s.Crossing.IssuedMeters = payload.Meters
 			s.Crossing.IssuedSide = payload.Side
+			s.Crossing.IssuedPastEnd, s.Crossing.Rounding = payload.PastEnd, false
 			s.Crossing.Phrase = payload.Phrase
 			s.Crossing.HoldShort = payload.HoldShort
 		}
@@ -561,6 +563,14 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Crossing != nil {
 			s.Crossing.Started = true
+		}
+
+	case eventCrossingRounding:
+		if _, err := contract.DecodeEvent[crossingRounding](contract.RoleTower, event); err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			s.Crossing.Rounding = true
 		}
 
 	case eventCrossingWithdrawn:
@@ -736,6 +746,8 @@ type Crossing struct {
 	// IssuedSide is the side of the runway it was cleared from, so that being
 	// across is being on the other one. Zero means it is not known.
 	IssuedSide int `json:"issuedSide,omitempty"`
+	// IssuedPastEnd is whether it was cleared from beyond an end of the runway.
+	IssuedPastEnd bool `json:"issuedPastEnd,omitempty"`
 	contract.Phrase
 	// Held records that the crossing was asked for and refused. The aircraft is
 	// holding short on this frequency, and Tower gives the crossing when the
@@ -745,6 +757,9 @@ type Crossing struct {
 	// alone cannot tell an aircraft holding short from one that has finished
 	// crossing.
 	Started bool `json:"started,omitempty"`
+	// Rounding records that the aircraft has been seen close to the runway past
+	// the end of it, where a taxi round the end goes.
+	Rounding bool `json:"rounding,omitempty"`
 	// Heard is the cockpit saying the crossing played.
 	Heard bool `json:"heard,omitempty"`
 	// ReadBack is the pilot having said the crossing back. Until then, what the
@@ -770,6 +785,13 @@ type crossingIssued struct {
 	Meters float64 `json:"meters,omitempty"`
 	// Side is which side of it the aircraft was on (sideOf).
 	Side int `json:"side,omitempty"`
+	// PastEnd is the aircraft beyond an end of it (pastTheEnd).
+	PastEnd bool `json:"pastEnd,omitempty"`
+}
+
+// crossingRounding is the aircraft seen close to the runway past its end.
+type crossingRounding struct {
+	Runway string `json:"runway"`
 }
 
 // crossingStarted is the aircraft seen on the pavement.

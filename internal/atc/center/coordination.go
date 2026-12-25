@@ -73,12 +73,19 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 
 // handleDelivery is Center learning what became of something it said.
 //
-// A level the aircraft never received was never assigned, so it is withdrawn.
+// A level, an arrival or a direct the aircraft never received was never given,
+// so it is withdrawn.
 func (*Module) handleDelivery(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
 	if alert := state.TerrainAlert; alert != nil && alert.ID == result.TransmissionID && !result.Delivered {
 		rec.Add(eventTerrainUnheard, struct{}{})
+	}
+	if !result.Delivered && state.RouteBefore != nil && state.RouteBefore.ID == result.TransmissionID {
+		// An arrival or a direct the pilot never heard, with any level said in
+		// the same words, is worked out again on the next report.
+		rec.Add(eventRouteWithdrawn, altitudeWithdrawn{ID: result.TransmissionID, Reason: result.Reason})
+		return rec.Silent("center_route_not_delivered", readbacks.Cancel(result.TransmissionID))
 	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if result.Delivered && clearedHere(state, result.TransmissionID) &&

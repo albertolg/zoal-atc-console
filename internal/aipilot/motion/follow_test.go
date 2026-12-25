@@ -76,6 +76,22 @@ func TestATaxiRoundACornerStopsBehindTheAircraftAhead(t *testing.T) {
 	assert.Greater(t, gap, 50.0, "behind it, not inside it")
 }
 
+// The aircraft waiting past a right angle can face a little more than a right angle
+// away. UAL2333 drove up to 19 metres from UAL1643 at O'Hare's 27L.
+func TestATaxiStopsBehindOneFacingPastARightAngleRoundTheCorner(t *testing.T) {
+	start := At(33.94, -118.41)
+	corner := metres(start, 90, 300)
+	f := &Flight{State: State{Position: start, HeadingDeg: 90.1, OnGround: true}, Perf: a320, Phase: PhaseStopped}
+	f.Taxi([]Point{start, corner, metres(corner, 0, 200)}, nil)
+	waiting := State{Position: metres(corner, 0, 16), HeadingDeg: 358.2, OnGround: true}
+	f.Traffic([]Neighbour{{State: waiting}})
+	for range 480 {
+		f.Advance(0.25)
+	}
+	assert.Less(t, f.State.GroundspeedKts, 0.5, "stopped")
+	assert.Greater(t, DistanceNM(f.State.Position, waiting.Position)*MetresPerNM, 50.0, "a gap behind it")
+}
+
 // Two converging on a junction do not both wait for each other: the one the
 // other is pointed at goes.
 func TestTwoTaxisConvergingOnAJunctionDoNotBothWait(t *testing.T) {
@@ -183,4 +199,61 @@ func TestATaxiWaitsForARealPilotWhoMayNotWaitForIt(t *testing.T) {
 		}
 		assert.Less(t, DistanceNM(fjo.State.Position, start)*MetresPerNM, 5.0, "it waited for them")
 	})
+}
+
+// DAL1704 at a simulated Atlanta was given a route 23 metres on and then back
+// the way it came, round an aircraft 66 metres ahead that was not going to
+// move, and never moved itself.
+func TestATaxiSentBackIsNotHeldByTheAircraftItTurnsAwayFrom(t *testing.T) {
+	taxi := func(turnsM, aheadM float64) float64 {
+		start := At(33.641682, -84.430644)
+		f := &Flight{State: State{Position: start, HeadingDeg: 180, OnGround: true}, Perf: a320, Phase: PhaseStopped}
+		turn := metres(start, 180, turnsM)
+		f.Taxi([]Point{start, turn, metres(turn, 0, 400)}, nil)
+		f.Traffic([]Neighbour{{State: State{Position: metres(start, 180, aheadM), HeadingDeg: 180, OnGround: true}}})
+		for range 240 {
+			f.Advance(0.25)
+		}
+		return DistanceNM(f.State.Position, metres(turn, 0, 400)) * MetresPerNM
+	}
+	assert.Less(t, taxi(23, 66), 200.0, "it turns round and goes")
+	assert.Greater(t, taxi(23, 35), 300.0, "with no room to turn round behind it, it still waits")
+}
+
+// UAL2610 at a simulated O'Hare was routed round UAL751: its way turned 77 degrees
+// right 18 metres on, and UAL751 stood 48 metres past the turn. It never went, and
+// kept a route across the whole field reserved for 100 minutes.
+func TestATaxiThatTurnsOffIsNotHeldByTheAircraftPastTheTurn(t *testing.T) {
+	taxi := func(at Point) float64 {
+		start := At(41.981727, -87.910544)
+		turn := At(41.981637, -87.910725)
+		f := &Flight{State: State{Position: start, HeadingDeg: 236.4, OnGround: true}, Perf: a320, Phase: PhaseStopped}
+		f.Taxi([]Point{start, turn, metres(turn, 313, 400)}, nil)
+		f.Traffic([]Neighbour{{State: State{Position: at, HeadingDeg: 214.8, OnGround: true}}})
+		for range 240 {
+			f.Advance(0.25)
+		}
+		return DistanceNM(f.State.Position, metres(turn, 313, 400)) * MetresPerNM
+	}
+	assert.Less(t, taxi(At(41.981351, -87.911155)), 200.0, "it turns off and goes")
+	assert.Greater(t, taxi(metres(At(41.981637, -87.910725), 236.4, 15)), 350.0, "one standing at the turn is still waited for")
+}
+
+// UAL336 at a simulated Los Angeles was lined up on 24L with FFT1184 standing
+// at the next entry, 60 metres away and just off its nose. It waited for an
+// aircraft its own route turned away from, and FFT1184 was waiting for it.
+func TestALineUpIsNotHeldByTheAircraftAtTheNextEntry(t *testing.T) {
+	runway := Runway{Threshold: At(33.950222, -118.401489), CourseDeg: 263}
+	start, next := At(33.94914, -118.401269), At(33.94943, -118.400716)
+	lineUp := func(at Point) *Flight {
+		f := &Flight{State: State{Position: start, HeadingDeg: 83.1, OnGround: true}, Perf: a320, Phase: PhaseStopped}
+		f.Traffic([]Neighbour{{State: State{Position: at, HeadingDeg: 34.8, OnGround: true}}})
+		f.LineUp(runway)
+		advance(f, 120, func(f *Flight) bool { return f.Phase == PhaseLinedUp })
+		return f
+	}
+	assert.Equal(t, PhaseLinedUp, lineUp(next).Phase, "it goes round onto the runway")
+
+	onTheWay := metres(start, BearingDeg(start, runway.Threshold), 60)
+	assert.NotEqual(t, PhaseLinedUp, lineUp(onTheWay).Phase, "one on its own way there is still waited for")
 }

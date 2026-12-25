@@ -3,6 +3,7 @@ package ground_test
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -274,6 +275,53 @@ func TestAHeldDepartureIsRoutedRoundAnAircraftThatIsNotMoving(t *testing.T) {
 	require.NotNil(t, state.Taxi)
 	assert.False(t, passes(state.Taxi.Path, "e"))
 	assert.False(t, state.Held)
+}
+
+// At a simulated O'Hare AAL2896 was held 110 minutes. The way round the aircraft in
+// front of it was refused for another standing further along that way than Ground
+// looked, and the next way round, which was clear, was never tried.
+func TestAHeldDepartureIsRoutedRoundAnAircraftFurtherAlongTheWayOut(t *testing.T) {
+	h, err := scenario.New(ground.New(ground.Dependencies{
+		Model:    judging("taxi_request", 0.95, map[string]string{"destination": "runway 27"}),
+		Stations: stations(), Zones: newAuthority(),
+		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+			field := rampField()
+			// The second way out goes by W2, 354 m off, and a third, longer, by
+			// the north.
+			field.Edges = slices.DeleteFunc(field.Edges, func(edge contract.SurfaceEdge) bool {
+				return edge.From == "R_W" && edge.To == "R_SW"
+			})
+			field.Nodes = append(field.Nodes,
+				contract.SurfaceNode{ID: "R_N1", Kind: contract.SurfaceTaxiway, LatitudeDeg: 45.0090, LongitudeDeg: -75.0000},
+				contract.SurfaceNode{ID: "R_N2", Kind: contract.SurfaceTaxiway, LatitudeDeg: 45.0090, LongitudeDeg: -74.9960})
+			field.Edges = append(field.Edges,
+				contract.SurfaceEdge{From: "R_W2", To: "R_SW", Taxiway: "B"},
+				contract.SurfaceEdge{From: "R_L1", To: "R_N1", Taxiway: "N"},
+				contract.SurfaceEdge{From: "R_N1", To: "R_N2", Taxiway: "N"},
+				contract.SurfaceEdge{From: "R_N2", To: "R_SE", Taxiway: "N"})
+			return field, true, nil
+		}),
+	}))
+	require.NoError(t, err)
+	h.Station(contract.StationView{ID: "RAMP_GND", Facility: "RAMP", FrequencyHz: groundChannel})
+	h.Tune(groundChannel)
+	world := func(seen time.Time) contract.WorldView {
+		return onRamp("l1", "gate1", 0,
+			rampAircraft("ual2610", "B738", "l1", "e", 0.35, seen),
+			rampAircraft("ual1511", "B738", "w2", "sw", 0.05, seen))
+	}
+	h.World(world(scenarioNow))
+	held, err := h.Pilot(t.Context(), "ground, taxi to runway two seven")
+	require.NoError(t, err)
+	require.Contains(t, held.Transmission.Text, "hold position")
+
+	h.Advance(3 * time.Minute)
+	rerouted, err := h.World(world(scenarioNow.Add(3*time.Minute))).
+		WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, rerouted.Transmission)
+	assert.Contains(t, rerouted.Transmission.Text, "traffic ahead, new route, taxi to runway two seven via")
+	assert.True(t, passes(groundState(t, h).Taxi.Path, "n1"))
 }
 
 // The aircraft Ground gave way to may be parked on the stand itself. An arrival

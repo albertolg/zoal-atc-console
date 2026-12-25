@@ -23,6 +23,10 @@ const (
 	// alertHorizon is how close in time a predicted loss has to be before this
 	// position acts on it rather than leave it to the next assignment.
 	alertHorizon = 2 * time.Minute
+	// alertHold is how long what an alert said stands before the encounter may
+	// be called over. Two aircraft stopped short of each other each look clear
+	// because of the other's stop; let go at once, both set off again.
+	alertHold = time.Minute
 	// trafficConsideredNM is how far away another aircraft can be and still be
 	// worth projecting: two airliners closing head-on cover this in five
 	// minutes.
@@ -228,14 +232,21 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		}
 	}
 	others := m.others(ctx, input)
-	alertsEnded(rec, state, ownship, contract.EncounterOverAt(target, state.WantedFt), others)
+	if !state.holdsForTraffic(input.Since()) {
+		over := contract.EncounterOverAt(target, state.WantedFt)
+		if state.ViaSuspended && state.DescendViaFt > 0 {
+			// Stopped off a published descent, it is owed the rest of that.
+			over = float64(state.DescendViaFt)
+		}
+		alertsEnded(rec, state, ownship, over, others)
+	}
 	told := contract.EncountersTold{Urgent: state.UrgentTracks, All: state.AlertedTracks}
 	for found, urgent := range encounters.Due(input, target, others, told) {
 		other := found.Other
 		where := see(ownship, other.Track.LatitudeDeg, other.Track.LongitudeDeg)
 		resolution, verb := m.resolution(ctx, state, input, found)
 		event := safetyAlert{TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()),
-			DistanceNM: found.Miles, Planned: !urgent}
+			DistanceNM: found.Miles, Planned: !urgent, At: input.Since()}
 		if resolution == 0 && urgent {
 			rec.Add(eventSafetyAlert, event)
 			outcome, err := rec.speak(input, contract.CategorySafetyAlert,
@@ -300,6 +311,12 @@ func alertsEnded(rec *recorder, state State, ownship contract.AircraftState, tar
 			rec.Add(eventAlertEnded, alertEnded{TrackID: trackID})
 		}
 	}
+}
+
+// holdsForTraffic is an aircraft told to do something about traffic less than
+// alertHold ago.
+func (s *State) holdsForTraffic(now time.Time) bool {
+	return len(s.AlertedTracks) > 0 && now.Sub(s.AlertedAt) < alertHold
 }
 
 func alerted(state State, trackID string) bool {

@@ -139,6 +139,19 @@ func (m *Module) claimSpot(ctx context.Context, input contract.Input, end, purpo
 	return standing, taken
 }
 
+// spotUntilEntered keeps the line-up spot for a departure cleared for takeoff
+// from its hold line, until it is on the pavement. Cleared is not gone: it still
+// has to go through the spot, and a departure lined up from another entry
+// meanwhile would meet it there. Once it is on the runway it can be seen
+// (occupant), and the next departure may line up behind it.
+func (m *Module) spotUntilEntered(ctx context.Context, input contract.Input, on pavement, meters float64) {
+	if meters <= halfWidthMeters(on.runway) {
+		m.giveSpot(ctx, input, on.spoken)
+		return
+	}
+	m.takeSpot(ctx, input, on.spoken)
+}
+
 // giveSpot gives the place on the runway back, when this aircraft has it.
 func (m *Module) giveSpot(ctx context.Context, input contract.Input, end string) {
 	if spot := contract.LineUpSpot(end); m.runways != nil && spot != "" {

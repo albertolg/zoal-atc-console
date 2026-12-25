@@ -66,13 +66,14 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 	if err != nil || !found || len(airport.Surface.Runways) == 0 {
 		return contract.RunwayInUse{}, false, err
 	}
+	airport = withUses(airport, preferences[strings.ToUpper(strings.TrimSpace(icao))].Uses)
 	observation, reported, err := f.observations.Observed(ctx, icao)
 	if err != nil {
 		return contract.RunwayInUse{}, false, err
 	}
 	choice, chosen := Select(observation, reported, airport.Flows, airport.Surface.Runways,
 		calmWindPreferred(icao, ApproachPreference(airport.Procedures)))
-	choice, chosen, err = f.decide(ctx, icao, choice, chosen, observation, reported, airport.Surface.Runways)
+	choice, chosen, err = f.decide(ctx, icao, choice, chosen, observation, reported, airport)
 	if err != nil {
 		return contract.RunwayInUse{}, false, err
 	}
@@ -82,6 +83,7 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 	inUse := contract.RunwayInUse{
 		Runway: choice.Ident, Flow: choice.Flow, Reason: choice.Reason,
 		DepartureFrequencyHz: departureFrequency(airport.Flows, choice.Flow, choice.Ident),
+		Arrivals:             landedOn(airport, choice.Flow),
 	}
 	class := ""
 	if f.config.Classes != nil && strings.TrimSpace(query.AircraftType) != "" {
@@ -101,13 +103,13 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 // observation. Two consoles weighing one observation reach one decision, so
 // the one that loses the race reads the winner's.
 func (f *Fields) decide(ctx context.Context, icao string, fresh Choice, chosen bool,
-	observation contract.Observation, reported bool, runways []contract.Runway) (Choice, bool, error) {
+	observation contract.Observation, reported bool, airport *navdata.Airport) (Choice, bool, error) {
 	for range 3 {
 		current, revision, held, err := f.decisions.Decided(ctx, icao)
 		if err != nil {
 			return Choice{}, false, err
 		}
-		next, write, change := Settle(current, held, fresh, chosen, observation, reported, runways)
+		next, write, change := Settle(current, held, fresh, chosen, observation, reported, airport.Flows, airport.Surface.Runways)
 		if !write {
 			// Either the decision has weighed this observation already, or
 			// there is none and nothing to make one from.

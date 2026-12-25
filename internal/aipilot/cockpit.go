@@ -482,6 +482,16 @@ func (c *Cockpit) Stopped(flightID string, now time.Time) bool {
 	return s.OnGround && s.GroundspeedKts < stoppedKts
 }
 
+// airborne is whether an aircraft is flying, as its telemetry reports it now.
+func (c *Cockpit) airborne(flightID string, now time.Time) bool {
+	b, found := c.aboard(flightID)
+	if !found || b.position == nil {
+		return false
+	}
+	snapshot := b.position(now)
+	return !snapshot.OnGround
+}
+
 func (c *Cockpit) aboard(flightID string) (*boarded, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()

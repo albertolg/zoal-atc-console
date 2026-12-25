@@ -26,6 +26,10 @@ const placesTimeout = 2 * time.Second
 // point must be to be taken for it, where the route has none closer.
 const holdShortMatchM = 30.0
 
+// onHoldLineM is how much further from a holding position the end of a route may
+// be than an earlier point and still be the one it is held at.
+const onHoldLineM = 1.0
+
 // Places is the simulator's data as an aircraft the console flies needs it
 // (motion.Places): runway ends, fixes, procedures resolved to positions and
 // true courses, where along a taxi route each runway's hold short is, and the
@@ -219,6 +223,10 @@ func thresholdNamed(runways []contract.Runway, ident string) (motion.Point, bool
 // It is the nearest rather than the first within reach, because a route passes
 // junctions metres from hold lines it never takes, and an aircraft stopped
 // short of its own hold line is never handed to Tower.
+//
+// A route that ends at a hold line of the runway is held there, though it taxies
+// over another on the way: Los Angeles's Bravo runs through one of 25R's a mile
+// from the end. One that crosses the runway first is held before it crosses.
 func (p *Places) HoldShort(airport string, route []motion.Point, runways []string) []motion.Point {
 	ctx, cancel := context.WithTimeout(context.Background(), placesTimeout)
 	defer cancel()
@@ -237,20 +245,50 @@ func (p *Places) HoldShort(airport string, route []motion.Point, runways []strin
 				holds = append(holds, motion.At(node.LatitudeDeg, node.LongitudeDeg))
 			}
 		}
-		nearest, at, found := holdShortMatchM, motion.Point{}, false
-		for _, point := range route {
-			for _, hold := range holds {
-				metres := motion.DistanceNM(point, hold) * motion.MetresPerNM
-				if metres < nearest {
-					nearest, at, found = metres, point, true
-				}
+		nearest, stop, found := holdShortMatchM, 0, false
+		for i, point := range route {
+			metres := nearestM(point, holds)
+			if metres < nearest {
+				nearest, stop, found = metres, i, true
 			}
 		}
-		if found {
-			out = append(out, at)
+		if !found {
+			continue
 		}
+		last := len(route) - 1
+		if nearestM(route[last], holds) <= nearest+onHoldLineM && !crosses(apt.Surface.Runways, name, route[stop:]) {
+			stop = last
+		}
+		out = append(out, route[stop])
 	}
 	return out
+}
+
+// nearestM is how far p is from the nearest of holds, in metres.
+func nearestM(p motion.Point, holds []motion.Point) float64 {
+	nearest := math.Inf(1)
+	for _, hold := range holds {
+		nearest = min(nearest, motion.DistanceNM(p, hold)*motion.MetresPerNM)
+	}
+	return nearest
+}
+
+// crosses is whether a route goes from one side of a runway, named by either
+// end, to the other.
+func crosses(runways []contract.Runway, name string, route []motion.Point) bool {
+	for _, runway := range runways {
+		if len(runway.Ends) != 2 || !pavementEnds([]contract.Runway{runway}, name)[contract.NormalizeRunway(runway.Ends[0].Ident)] {
+			continue
+		}
+		a := motion.At(runway.Ends[0].LatitudeDeg, runway.Ends[0].LongitudeDeg)
+		b := motion.At(runway.Ends[1].LatitudeDeg, runway.Ends[1].LongitudeDeg)
+		for _, point := range route[1:] {
+			if math.Signbit(motion.CrossTrackNM(a, b, point)) != math.Signbit(motion.CrossTrackNM(a, b, route[0])) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pavementEnds is the normalized names of both ends of the runway one end of

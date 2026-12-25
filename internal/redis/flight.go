@@ -271,6 +271,9 @@ func (s *FlightStore) Load(ctx context.Context, flightID string) (flight.Record,
 	return recordFrom(flightID, fields), true, nil
 }
 
+// List reads every flight in one exchange with Redis rather than one each: it
+// is asked for every transmission and every call, and a wait on the network per
+// flight is seconds of it on a busy day.
 func (s *FlightStore) List(ctx context.Context) ([]flight.Record, error) {
 	// Drop what has aged out before reading, so a flight whose record expired
 	// does not linger on the index as an empty row forever.
@@ -283,14 +286,22 @@ func (s *FlightStore) List(ctx context.Context) ([]flight.Record, error) {
 	if err != nil {
 		return nil, fmt.Errorf("redis flight: list: %w", err)
 	}
+	if len(ids) == 0 {
+		return []flight.Record{}, nil
+	}
+	pipe := s.redis.Raw().Pipeline()
+	loads := make([]*redisgo.MapStringStringCmd, len(ids))
+	for i, id := range ids {
+		loads[i] = pipe.HGetAll(ctx, s.key(id))
+	}
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, fmt.Errorf("redis flight: list: load %d flights: %w", len(ids), err)
+	}
 	records := make([]flight.Record, 0, len(ids))
-	for _, id := range ids {
-		record, found, err := s.Load(ctx, id)
-		if err != nil {
-			return nil, err
-		}
-		if found {
-			records = append(records, record)
+	for i, id := range ids {
+		// One whose record expired since the index was read is empty.
+		if fields := loads[i].Val(); len(fields) > 0 {
+			records = append(records, recordFrom(id, fields))
 		}
 	}
 	return records, nil

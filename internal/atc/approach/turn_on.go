@@ -40,7 +40,7 @@ func (m *Module) interceptInTheTurn(ctx context.Context, rec *recorder, state St
 	if final.tooHigh(going) || !final.waitingOvershoots(ownship, assigned.HeadingTrueDeg) {
 		return contract.Outcome{}, false, nil
 	}
-	if _, _, crowded := final.gapAhead(input); crowded {
+	if m.turnOnWaits(ctx, state, input, final) {
 		return contract.Outcome{}, false, nil
 	}
 	if !m.groundAllowsTurnOn(ctx, state, input, final, vectoring.Runway) {
@@ -134,7 +134,7 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		// The base carries it closer, and moves the join further out.
 		return contract.Outcome{}, false, nil
 	}
-	if _, _, crowded := final.gapAhead(input); crowded {
+	if m.turnOnWaits(ctx, state, input, final) {
 		// Somebody on or turning onto the final too close ahead: the base
 		// carries on, out the other way while extensions last, and the turn
 		// waits for the gap.

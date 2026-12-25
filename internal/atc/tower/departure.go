@@ -74,7 +74,7 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 			readbacks.Arm(standing.ID, input.Since()))
 	}
 
-	if arriving, meters, inbound := departureFinal(on, input); inbound {
+	if arriving, meters, inbound := departureFinal(on, m.departingHere(ctx, surface, on, input)); inbound {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_on_final", HeldBy: arriving.Callsign,
 		})
@@ -87,6 +87,12 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "departure_ahead"})
 		return rec.instruct(input, contract.CategoryInstruction,
 			holdShortWords(callsign, on.spoken, reasonTrafficDeparting), holdShort(on.spoken))
+	}
+	if stillOnItsWay(on, input.World.Ownship) {
+		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "not_at_the_end_yet"})
+		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "not_at_the_end_yet"})
+		return rec.instruct(input, contract.CategoryInstruction,
+			holdShortWords(callsign, on.spoken, nil), holdShort(on.spoken))
 	}
 	if track, busy := m.occupant(ctx, on.runway, input); busy {
 		if rolling(track) || linedUpToDepart(on, track) || clearingDownfield(on, track) {
@@ -144,8 +150,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 
 // clearForTakeoff is the takeoff clearance, once the runway is this aircraft's.
 func (m *Module) clearForTakeoff(ctx context.Context, rec *recorder, state State, input contract.Input, on pavement, initial initialHeading) (contract.Outcome, error) {
-	// Rolling, it is no longer waiting: the next departure may line up.
-	m.giveSpot(ctx, input, on.spoken)
+	if meters, measurable := metersFromRunway(on.runway, input.World.Ownship); measurable {
+		m.spotUntilEntered(ctx, input, on, meters)
+	}
 	clearance := Clearance{
 		ID: input.TransmissionID(), Kind: ClearanceTakeoff,
 		Runway: on.spoken, Pavement: on.name,
@@ -181,7 +188,11 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 	toldToHold := state.HeldShort != nil && samePavement(state.HeldShort.Pavement, on.name) &&
 		input.Kind != contract.InputPilotTranscript
 	if !standingLineUp {
-		if arriving, meters, inbound := arrivalToDepartureEnd(on, input, landingClearanceMeters); inbound {
+		landing := input
+		if surface, issue := m.field(ctx, input); issue == "" {
+			landing = m.departingHere(ctx, surface, on, input)
+		}
+		if arriving, meters, inbound := arrivalToDepartureEnd(on, landing, landingClearanceMeters); inbound {
 			if toldToHold {
 				return rec.Silent("tower_held_departure_traffic_on_final")
 			}

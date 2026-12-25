@@ -9,15 +9,38 @@
 # noise, terrain or the side its terminal is on. Each entry here corrects one
 # such field.
 #
+# A flow also says which classes of aircraft use each runway, and at a hub that
+# gives nearly every flight, a jet, one runway to land on and one to depart from.
+# Uses corrects that: the ends listed are used for what is listed, by every
+# class, in every flow that has them. An end left out keeps what its flow says.
+#
 # This is the one place aviation data is typed by hand (CLAUDE.md). Say where
 # each entry comes from, and prefer a published source to a decision.
 #
 # airports:
 #   ICAO:
 #     calm_wind: runway end used when the wind is below five knots
+#     uses: runway ends the field lands on and departs from
+#       arrivals: [ends]
+#       departures: [ends]
 #     source: where that is published
 
 airports:
+  KATL:
+    uses:
+      arrivals: ["08L", "09R", "10", "26R", "27L", "28"]
+      departures: ["08R", "09L", "26L", "27R"]
+    # apt.dat lands jets on 10 or 28 alone and departs them from 08R or 26L
+    # alone (#1507).
+    source: "FAA Airport Capacity Profile, ATL, 2018, current operations, every weather condition, east and west flow: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/ATL-Airport-Capacity-Profile-2018.pdf"
+  KDFW:
+    uses:
+      arrivals: ["17C", "17L", "18R", "35C", "35R", "36L"]
+      departures: ["17R", "18L", "31L", "35L", "36R"]
+    # apt.dat lands jets on 17C or 35C alone and departs them from 17R or 35L
+    # alone (#1507). The profile lands on 13R and 31R too, but not in instrument
+    # conditions, so they keep what the flows say.
+    source: "FAA Airport Capacity Profile, DFW, 2018, current operations, every weather condition, north and south flow: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/DFW-Airport-Capacity-Profile-2018.pdf"
   KSAN:
     calm_wind: "27"
     # The only ILS is to 09, which the derivation would choose; the field

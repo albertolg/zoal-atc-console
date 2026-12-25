@@ -1652,3 +1652,157 @@ long queue standing across the exit holds a crossing until it moves. Where the d
 has no line on both sides nothing is asked, as before.
 
 **Tests.** `far_side_test.go`.
+
+## T63: held for an arrival to the other runway
+
+**What happened.** Flying the timetable at Los Angeles on 24 December, DAL515 held short
+of 24L from 15:16:41 to 15:20:44 for "traffic on final". The traffic was SKW4115 and then
+SKW3743, both landing on 24R. N77NG then stood first in the same line from 15:40:40 to
+15:48:51 for the same reason, with nine aircraft behind it.
+
+**Why.** Traffic counted as on final when it was within 450 metres of the extended
+centreline, or a mile for the opposite end and for lining up. The centrelines of 24L and
+24R are 217 metres apart, so an arrival to either was on final to both. Height was not
+asked at all: an airliner passing over at 13,000 feet counted.
+
+**What changed** (`final_traffic.go`).
+
+- An aircraft nearer a parallel's centreline than this runway's is on the parallel's
+  final. It no longer makes another arrival number two, or holds a crossing.
+- It no longer holds a departure either, where the centrelines are 700 feet apart or more
+  and the field reports basic VFR (FAA JO 7110.65 3-8-3). Closer together, in worse
+  weather or with no fresh report, it holds the departure as before.
+- An aircraft higher than 1,500 feet above the field plus 600 feet for each mile out is
+  passing over, not landing.
+
+**Tests.** `final_traffic_test.go`, on the Los Angeles north complex. Not verified in the
+simulator.
+
+## T64: passed over by everyone at the next entry
+
+**What happened.** The same queue. UAL336 reached an entry to 24L at 15:29:54 and was
+still "behind another" twenty minutes later. Every aircraft that came to the entry 80
+metres along, and was a little nearer the runway, was sent ahead of it.
+
+**Why.** The aircraft ahead in the line was any within 150 metres and at least 15 metres
+nearer the runway. That was meant not to reach the next entry, and at Los Angeles it does.
+
+**What changed** (`queuedBehind`). An aircraft ahead has also to be in front: no more
+than 2.2 times as far away as it is nearer the runway, which allows for a taxiway that
+meets the runway at 30 degrees. Two at neighbouring entries are both first, and the
+line-up spot decides between them.
+
+**Tests.** `TestAnAircraftAtTheNextEntryIsNotAheadInTheLine`,
+`TestAnAircraftAheadOnTheSameTaxiwayGoesFirst`. Not verified in the simulator.
+
+## T65: two departures sent to one threshold from two entries
+
+**What happened.** Simulated Los Angeles, 25 December 2026. UAL336 and FFT1184 were at
+neighbouring entries to 24L. UAL336 was lined up, and then cleared for takeoff at 15:28:02
+while still at its hold line. A second later FFT1184 was told to line up. Both taxied to
+the threshold and stopped about ten metres apart. Tower rightly cleared nobody else, and
+24L had no departure for the remaining hour and three quarters of the flight.
+
+**Why.** The line-up spot was given back with the takeoff clearance, as if the aircraft
+were already rolling. T64 made it matter: until then the one at the next entry was
+"behind another".
+
+**What changed** (`spotUntilEntered`). A departure cleared from its hold line keeps the
+spot until it is on the pavement. Lined up already, it gives it back with the clearance,
+as before.
+
+**Tests.** `TestADepartureClearedFromTheHoldLineKeepsTheSpotUntilItIsOnTheRunway`. Not
+verified in the simulator.
+
+## T66: round the end of the runway, and still "crossing"
+
+**What happened.** Simulated O'Hare, 25 December 2026. AAL1792 was cleared across 22L on
+its way to 28R at 15:18. That taxi goes round the threshold of 22L: it came within 82
+metres of the runway, never touched it, and stopped at 28R 250 metres off, on the side it
+started from. Tower read it as a crossing not started for the remaining two hours. It
+kept 22L, never took AAL1792 as a departure, and cleared SKW5825, standing behind it, for
+a takeoff it could not make. Both runways lost their departures.
+
+**Why.** T56 ends such a crossing only beyond 300 metres, and T61 only on the other side.
+
+**What changed** (`wentRound`). A crossing is also over once the aircraft has been seen
+within 150 metres of the runway past the end of it, and is then beside the runway and
+more than 150 metres off. One waiting past the end, or beside the runway and still coming
+up to it, is neither.
+
+**Tests.** `TestACrossingThatGoesRoundTheEndEndsBesideTheRunway`, with the distances
+AAL1792 had. Not verified in the simulator.
+
+## T67: cleared for takeoff a mile from the end, behind somebody else
+
+**What happened.** Simulated O'Hare, 25 December 2026. SKW553U called ready on the
+taxiway beside 27L, 1,600 metres from the end it was to depart from, and was cleared for
+takeoff. AAL3186 was a few hundred metres ahead of it on the same taxiway. At the end
+SKW553U stopped behind AAL3186, which was held short because the runway was SKW553U's.
+Nobody left 27L for the next 74 minutes.
+
+**Why.** `queuedBehind` finds who is first by distance from the runway. On a taxiway beside
+the runway everybody is equally far from it.
+
+**What changed** (`queue.go`). For a departure still taxiing along the runway toward its
+end:
+- another aircraft ahead of it on that taxiway goes first;
+- more than 300 metres from the end it is held short whoever is ahead, because others can
+  still join in front. It is cleared when it gets there, without calling again.
+
+One that has turned to face the runway is at an entry, and is decided as before.
+
+**Tests.** `TestADepartureStillTaxiingToTheEndIsNotCleared`,
+`TestADepartureFarFromTheEndIsClearedWhenItGetsThere`, `TestTheFirstOnTheParallelGoes`.
+Not verified in the simulator.
+
+## T68: round the end too wide to be seen near it
+
+**What happened.** The next flight of O'Hare after T66. RPA4393 was cleared across 22L and
+went round the end of it by a taxiway that is never nearer than 246 metres, to the 28R hold
+line. T66 wants the aircraft within 150 metres past the end, so 22L stayed taken, and
+RPA4393 stood first in the line for 28R without being taken as a departure.
+
+**What changed** (`atItsOwnRunway`). A crossing cleared from past the end of the runway is
+also over once the aircraft is beside it, more than 150 metres off, and stopped at the hold
+line of the runway it is taxiing to.
+
+**Left as it is.** One in the queue behind, not yet at the line, still has the crossed
+runway until it gets there.
+
+**Tests.** `TestACrossingRoundTheEndEndsAtTheHoldLineOfTheRunwayItIsTaxiingTo`. Not
+verified in the simulator.
+
+## T69: a line longer than 300 metres
+
+**What happened.** Simulated O'Hare, 25 December 2026, three aircraft on Victor for 22L.
+GJS4613 was at the hold line. SKW5261, 65 metres behind it and 309 from the runway, was
+told to line up and then cleared for takeoff. ENY4131, next, was told it was holding short
+of 10L. Nobody left 22L again.
+
+**Why.** `queuedBehind` looked for a line only within 300 metres of the runway, and
+`misplaced` took an aircraft farther than that from 22L, and nearer the end of 10L/28R, to
+be at the wrong runway.
+
+**What changed.** Both reach one queue length further, 450 metres (`lineMeters`). A
+departure is still worked from its hold only within 300.
+
+**Tests.** `TestALineLongerThanTheHoldLineIsStillALine`, with the recorded positions. Not
+verified in the simulator.
+
+## T70: second in the line, round the corner from the hold line
+
+**What happened.** Simulated O'Hare, 25 December 2026. UAL1643 stood at 27L's hold line on
+Papa Papa and UAL2333 19 metres from it, round the right angle before the line. UAL2333 was
+lined up and cleared for takeoff through UAL1643. Nobody left 27L for the last 95 minutes.
+
+**Why.** The one ahead had to be 15 metres nearer the runway, and it was 15.3. UAL2333 was in
+the line at one report and out of it at the next.
+
+**What changed.** Five metres nearer is enough (`lineAheadMeters`). Two abreast at two
+entries are told apart by `queueSlant`, as before. The console's own aircraft also no longer
+drive that close: they did not follow one facing more than a right angle away, though it had
+only turned the corner first (`internal/aipilot/motion/follow.go`, `goingAlong`).
+
+**Tests.** `TestTheOneRoundTheCornerFromTheHoldLineIsSecond`,
+`TestATaxiStopsBehindOneFacingPastARightAngleRoundTheCorner`. Not verified in the simulator.

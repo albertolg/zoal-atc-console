@@ -309,6 +309,7 @@ func (m *Module) interceptAltitude(ctx context.Context, state State, input contr
 	}
 	// Never below the ground where it is joined (overJoin).
 	f, drawn := m.finalFor(ctx, input, runway, chosen)
+	altitude += f.parallelFt
 	if drawn && !m.onPublishedArrival(ctx, state, input) {
 		return max(altitude, f.joinGroundFt, f.floorAt(input.World.Ownship.LatitudeDeg, input.World.Ownship.LongitudeDeg)), true
 	}

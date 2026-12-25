@@ -65,7 +65,7 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		})
 		return refusal{reason: "occupied", words: reasonTrafficOnRunway}, true
 	}
-	if arriving, meters, inbound := onFinal(on.runway, input); inbound {
+	if arriving, meters, inbound := onFinal(on.runway, m.landingHere(ctx, surface, on, input)); inbound {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_on_final", HeldBy: arriving.Callsign,
 		})
@@ -104,7 +104,8 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 	meters, _ := metersFromRunway(on.runway, input.World.Ownship)
 	rec.Add(eventCrossingIssued, crossingIssued{
 		Runway: on.spoken, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), HoldShort: next, Meters: meters,
-		Side: sideOf(on.runway, input.World.Ownship.Position()),
+		Side:    sideOf(on.runway, input.World.Ownship.Position()),
+		PastEnd: pastTheEnd(on.runway, input.World.Ownship),
 	})
 	return rec.instruct(input, contract.CategoryClearance, words, (&Crossing{Runway: on.spoken, HoldShort: next}).elements(),
 		readbacks.Arm(input.TransmissionID(), input.Since()))

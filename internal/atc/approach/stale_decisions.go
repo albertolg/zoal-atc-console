@@ -35,6 +35,7 @@ const (
 const (
 	eventRadarDecided = "approach.radar_decided"
 	eventUnsaid       = "approach.unsaid"
+	eventAnswered     = "approach.answered"
 )
 
 // radarDecision is something said of this position's own accord and not yet
@@ -136,6 +137,43 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 	return outcome, nil
 }
 
+// answered records the state before an answer that gave the pilot a heading, a
+// level or a speed, to go back to if it never reaches them. The answer stays
+// true however late it is said, so it has no lifetime. A clearance for an
+// approach is not recorded here: one not delivered is withdrawn. Nothing waits
+// on it as on a decision of this position's own (waitingToBeSaid).
+func answered(state State, input contract.Input, outcome contract.Outcome) (contract.Outcome, error) {
+	if outcome.Transmission == nil {
+		return outcome, nil
+	}
+	instructs := false
+	before := state
+	for _, event := range outcome.Events {
+		switch event.Kind {
+		case eventHandedOff, eventRunwayChanged, eventEmergencyDeclared, eventPassingThrough, eventApproachCleared:
+			return outcome, nil
+		case eventAltitudeIssued:
+			instructs = true
+		case eventMissedApproach:
+			// The approach is over whether or not the pilot heard the answer.
+			if err := before.apply(event); err != nil {
+				return contract.Outcome{}, err
+			}
+		}
+	}
+	if !instructs {
+		return outcome, nil
+	}
+	event, err := contract.Event(eventAnswered, radarDecision{
+		ID: outcome.Transmission.ID, At: input.Since(), Since: input.Since(), Instructs: true, Before: before.worked(),
+	})
+	if err != nil {
+		return contract.Outcome{}, err
+	}
+	outcome.Events = append([]contract.DomainEvent{event}, outcome.Events...)
+	return outcome, nil
+}
+
 // lifeOf is how long what was decided stays true, and whether it instructs;
 // zero for words that stay true however late they are said.
 func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
@@ -204,8 +242,25 @@ func (s *State) decided(decision radarDecision) {
 	}
 }
 
+// unsettled is a decision that no word has come of yet.
+func (s *State) unsettled(id string) (radarDecision, bool) {
+	if s.Answered != nil && s.Answered.ID == id {
+		return *s.Answered, true
+	}
+	at := slices.IndexFunc(s.Unheard, func(d radarDecision) bool { return d.ID == id })
+	if at < 0 {
+		return radarDecision{}, false
+	}
+	return s.Unheard[at], true
+}
+
 // settle forgets a decision that word has come of, and hands it back.
 func (s *State) settle(id string) (radarDecision, bool) {
+	if s.Answered != nil && s.Answered.ID == id {
+		answer := *s.Answered
+		s.Answered = nil
+		return answer, true
+	}
 	at := slices.IndexFunc(s.Unheard, func(d radarDecision) bool { return d.ID == id })
 	if at < 0 {
 		return radarDecision{}, false

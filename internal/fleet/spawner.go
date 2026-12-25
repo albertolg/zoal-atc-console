@@ -35,9 +35,11 @@ const (
 	// its clearance (docs/architecture/traffic-flow.md, 2).
 	taxiOut    = 15 * time.Minute
 	callBefore = 10 * time.Minute
-	// parkedFor is how long an arrival stands at the end of its flight
-	// before it goes.
-	parkedFor = 2 * time.Minute
+	// parkedFor is how long an arrival stands at its stand before it goes, and
+	// strandedFor how long one stands anywhere else: long enough for a queue
+	// to move, and not for ever where nobody taxies it in.
+	parkedFor   = 2 * time.Minute
+	strandedFor = 30 * time.Minute
 	// refusedFor is how long a timetable flight another console claimed is
 	// left alone before this one asks again: that console may stop, give it
 	// back, and leave it for somebody to fly.
@@ -218,7 +220,7 @@ func (s *spawner) tick(ctx context.Context) error {
 	var candidates []candidate
 	var beyond []string
 	for _, f := range airborne {
-		if s.flown[f.ID] || s.elsewhere(f.ID, now) || s.waits(f.ID, now) {
+		if s.flown[f.ID] || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.fleet.flying(f.Callsign) {
 			continue
 		}
 		track, err := s.day.Track(ctx, f.ID)
@@ -282,7 +284,7 @@ func (s *spawner) tick(ctx context.Context) error {
 		if len(s.fleet.IDs()) >= fleetCap {
 			break
 		}
-		if s.elsewhere(f.ID, now) {
+		if s.elsewhere(f.ID, now) || s.fleet.flying(f.Callsign) {
 			continue
 		}
 		s.flyDeparture(ctx, f, now)
@@ -462,7 +464,7 @@ func (s *spawner) flyDeparture(ctx context.Context, f timetable.Flight, now time
 }
 
 // letGo ends every flown flight that has left the bubble, or has finished
-// its flight and stood long enough.
+// its flight and stood long enough at its stand.
 func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) {
 	for flightID := range s.spawned {
 		state, found := s.fleet.Position(flightID)
@@ -476,12 +478,20 @@ func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) 
 			// Outside the bubble, and off every pilot's channel or past the
 			// hearing ring on one.
 			reason = "left_the_bubble"
-		case state.OnGround && state.GroundspeedKts < 1 && s.arrived(flightID):
-			if since, ok := s.stopped[flightID]; !ok {
+		case state.OnGround && state.GroundspeedKts < 1 && s.landedAndStopped(flightID):
+			since, ok := s.stopped[flightID]
+			if !ok {
 				s.stopped[flightID] = now
-			} else if now.Sub(since) >= parkedFor {
+				break
+			}
+			if stood := now.Sub(since); stood >= strandedFor {
+				reason = "stranded"
+			} else if stood >= parkedFor && s.fleet.arrived(flightID) {
 				reason = "parked"
 			}
+		default:
+			// Moving again: its next stop is counted from the start.
+			delete(s.stopped, flightID)
 		}
 		if reason == "" {
 			continue
@@ -500,8 +510,9 @@ func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) 
 	}
 }
 
-// arrived is whether a flown flight has flown and come to rest.
-func (s *spawner) arrived(flightID string) bool {
+// landedAndStopped is whether a flown flight has flown and stands still: at its
+// stand, or on its way there, waiting for a taxi or for traffic.
+func (s *spawner) landedAndStopped(flightID string) bool {
 	s.fleet.mu.Lock()
 	defer s.fleet.mu.Unlock()
 	flown, found := s.fleet.flights[flightID]

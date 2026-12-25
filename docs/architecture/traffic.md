@@ -215,7 +215,8 @@ path, so it is cheap and runs in the gate) for every explored flight.
   clearance it goes around at 200 ft above the field and presses the
   go-around call if the menu offers it.
 - It stops on a taxiway when another aircraft is within 80 m ahead on its
-  path, and moves on when the way is clear. A real pilot is one of them
+  path, and moves on when the way is clear. One past the place its own route
+  turns off is not on its path (`noseM`). A real pilot is one of them
   wherever they are, and is waited for whichever way they face: the fleet
   reads where every real pilot on the ground is once a second. At
   Minneapolis on 10 December FFT2166, shown only the fleet's own aircraft,
@@ -544,7 +545,8 @@ for that minute.
   leaves ahead of its schedule; one already past its call time calls at
   once, as it would have. They call Delivery, as every departure does.
 - **Arrivals into a field inside the bubble** are captured on their way in,
-  land, taxi to a stand, and despawn 2 minutes after parking.
+  land, taxi to a stand, and despawn 2 minutes after parking at it. One that
+  stands anywhere else, waiting for its taxi or for traffic, goes after 30.
 - **Despawn** happens when a flight is more than 35 NM from every real pilot
   (the 5 NM is hysteresis), is stalled, or has parked. A flight leaving the
   bubble mid-conversation has its session ended, as a pilot pressing "new
@@ -794,8 +796,13 @@ D10 is what makes the frequency feel busy instead of broken.
   up Ottawa (#1384). What is owed on a channel, and its load and waits, are
   read the same way. A station always waits for its own voice, however far
   apart its aircraft are. An AI pilot presses only on a quiet frequency, and
-  it waits up to 20 s before giving up on that press until the menu next
-  changes.
+  it waits up to 20 s before giving up on that press and trying again 30 to
+  90 s later. It gives up once: after that it listens until the call is made.
+  One in the air never gives up, and calls before any on the ground.
+  Of the pilots listening in range, the one who first tried longest ago calls
+  first. Before that a pilot came back behind every newcomer, and at a
+  simulated Atlanta one asked for taxi for over fourteen minutes, stopped
+  where others had to pass.
 - **Busy until it has been heard (#1138).** The estimate is when the console
   stopped talking, not when the cockpits did, and a queue fed faster than a
   cockpit speaks is how a real pilot's speech fell behind the text (#1135). So
