@@ -106,7 +106,7 @@ func (c *connection) open(ctx context.Context, frame wire.Frame, remoteAddr stri
 	}
 
 	now := s.cfg.Now()
-	s.publish(ctx, PresenceStream, event.TypePluginConnected, c.eventID("connected"), now, Connected{
+	s.publish(ctx, PresenceStream, event.TypePluginConnected, c.eventID("connected"), now, &Connected{
 		Identity: c.identity, Protocol: protocol, Capabilities: capabilities, Language: language, SimbriefID: simbriefID,
 		RemoteAddr: remoteAddr, Anonymous: installationID == "", At: now,
 	})
@@ -176,7 +176,7 @@ func (c *connection) close(ctx context.Context) {
 	defer cancel()
 
 	now := s.cfg.Now()
-	s.publish(releaseCtx, PresenceStream, event.TypePluginDisconnected, c.eventID("disconnected"), now, Disconnected{
+	s.publish(releaseCtx, PresenceStream, event.TypePluginDisconnected, c.eventID("disconnected"), now, &Disconnected{
 		Identity: c.identity, Reason: c.reason, At: now,
 	})
 	if err := s.own.Release(releaseCtx, c.lease); err != nil {
@@ -207,7 +207,7 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		c.publishedA = now
 		s.publish(ctx, TelemetryStream, event.TypePluginTelemetry,
 			c.eventID("telemetry-"+strconv.FormatInt(now.UnixMilli(), 10)), now,
-			TelemetryReport{Identity: c.identity, SessionID: v.SessionID, ObservedAt: now, SampledAt: sampled,
+			&TelemetryReport{Identity: c.identity, SessionID: v.SessionID, ObservedAt: now, SampledAt: sampled,
 				State: v.State})
 
 	case *wire.AudioStart:
@@ -241,7 +241,7 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		}
 		s.publish(ctx, DeliveryStream, event.TypeDeliveryResult,
 			c.eventID(id), now,
-			DeliveryResult{
+			&DeliveryResult{
 				Identity: c.identity, SessionID: v.SessionID, Generation: v.Generation,
 				OK: v.OK, AckBasis: v.AckBasis, SpeechAPI: v.SpeechAPI,
 				SpeechAPICalled: v.SpeechAPICalled, EstimatedDurationMS: v.EstimatedDurationMS,
@@ -272,14 +272,14 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		}
 		s.publish(ctx, WeatherStream, event.TypeWeatherReported,
 			c.eventID("weather-"+strconv.FormatInt(now.UnixMilli(), 10)), now,
-			WeatherReport{Identity: c.identity, ReportedAt: now, Text: v.Text})
+			&WeatherReport{Identity: c.identity, ReportedAt: now, Text: v.Text})
 
 	case *wire.TelemetryQueryResult:
 		// A controller asked the aircraft to read something it does not
 		// stream; the transmission worker returns it to that controller.
 		s.publish(ctx, ReadingStream, event.TypeAircraftReading,
 			c.eventID("reading-"+strconv.FormatUint(v.QueryID, 10)), now,
-			AircraftReading{Identity: c.identity, QueryID: v.QueryID, Values: v.Values, At: now})
+			&AircraftReading{Identity: c.identity, QueryID: v.QueryID, Values: v.Values, At: now})
 
 	default:
 		// Hello and navdata offers have no consumer, so they are not published.
@@ -306,7 +306,7 @@ func (c *connection) panelAsked(ctx context.Context, requestID uint64, action st
 	}
 	s.publish(ctx, PanelStream, event.TypePanelRequest,
 		c.eventID("panel-"+strconv.FormatUint(requestID, 10)+"-"+action), now,
-		PanelRequest{
+		&PanelRequest{
 			Identity: c.identity, Epoch: c.lease.Epoch, SimbriefID: c.simbriefID,
 			RequestID: requestID, Action: action, Payload: payload,
 			Radio: radioAt(c.state, c.stateAt, now), At: now,

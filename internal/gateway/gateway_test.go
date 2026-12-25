@@ -226,6 +226,28 @@ func TestAircraftIsClaimedAndHeard(t *testing.T) {
 	assert.Equal(t, connected.Epoch, epoch)
 }
 
+// Whoever reads a stream without knowing the payload, and Redis when it puts one
+// flight's unfinished entries in order, know the flight from the envelope only.
+func TestEveryEventFromAnAircraftNamesItsFlightOnTheEnvelope(t *testing.T) {
+	t.Parallel()
+	f := newFacility(t, gateway.Config{TelemetryInterval: time.Nanosecond})
+	a := f.mustDial()
+	a.say(wire.Hello{Type: wire.TypeHello, Protocol: 3, ClientID: "named"})
+	a.say(wire.Telemetry{Type: wire.TypeTelemetry, State: &wire.TelemetrySnapshot{AirportID: "KSFO"}})
+	a.say(wire.TelemetryQueryResult{Type: wire.TypeTelemetryQueryResult, QueryID: 4})
+
+	for _, stream := range []string{gateway.PresenceStream, gateway.TelemetryStream, gateway.ReadingStream} {
+		require.NoError(t, f.streams.EnsureGroup(t.Context(), stream, "envelopes"))
+		var deliveries []event.Delivery
+		require.Eventually(t, func() bool {
+			var err error
+			deliveries, err = f.streams.ReadNew(t.Context(), stream, "envelopes", "observer", 1, 200*time.Millisecond)
+			return err == nil && len(deliveries) == 1
+		}, 10*time.Second, time.Millisecond, stream)
+		assert.Equal(t, "named", deliveries[0].Event.FlightID, stream)
+	}
+}
+
 func TestNothingIsWrittenBeforeTheAircraftSpeaks(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{})
