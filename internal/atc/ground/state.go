@@ -43,6 +43,7 @@ const (
 	eventProgressiveAdvanced   = "ground.progressive_step_issued"
 	eventHandedToTower         = "ground.handed_to_tower"
 	eventHandoffRepeated       = "ground.handoff_repeated"
+	eventHandoffSettled        = "ground.handoff_settled"
 	eventHandoffOffered        = "ground.handoff_offered"
 	eventHandoffRefused        = "ground.handoff_refused"
 	eventHandoffWithdrawn      = "ground.handoff_withdrawn"
@@ -226,6 +227,8 @@ type State struct {
 	HandedRunway   string    `json:"handedRunway,omitempty"`
 	HandedAt       time.Time `json:"handedAt,omitzero"`
 	HandoffRepeats int       `json:"handoffRepeats,omitempty"`
+	// HandedID is that call while nobody knows yet whether the pilot heard it.
+	HandedID string `json:"handedId,omitempty"`
 	// SpacingHeld is the aircraft this one was stopped behind on the taxiway,
 	// until there is room to continue.
 	SpacingHeld string `json:"spacingHeld,omitempty"`
@@ -511,13 +514,27 @@ type handoffRefused struct {
 type handedToTower struct {
 	Runway  string `json:"runway,omitempty"`
 	Purpose string `json:"purpose,omitempty"`
-	// At is when the pilot was told, zero where there was nothing to say.
+	// At is when the pilot was told, and ID the call that told them. Zero
+	// where there was nothing to say.
 	At time.Time `json:"at,omitzero"`
+	ID string    `json:"id,omitempty"`
 }
 
 // handoffRepeated is the pilot told to contact Tower once more.
 type handoffRepeated struct {
 	At time.Time `json:"at"`
+	ID string    `json:"id,omitempty"`
+}
+
+// handoffSettled is what became of the last call to contact Tower. The minute
+// a pilot is given to change frequency starts when they heard it. One never
+// heard starts none, and is due again at once.
+type handoffSettled struct {
+	At        time.Time `json:"at"`
+	Delivered bool      `json:"delivered"`
+	// Unsaid is a repeat dropped for waiting too long for the channel. It does
+	// not count toward handoffRepeats.
+	Unsaid bool `json:"unsaid,omitempty"`
 }
 
 type coordinationSeen struct {
@@ -952,7 +969,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		// Blank where nothing was said: Tower already had the aircraft.
-		s.HandedRunway, s.HandedAt, s.HandoffRepeats = "", payload.At, 0
+		s.HandedRunway, s.HandedAt, s.HandoffRepeats, s.HandedID = "", payload.At, 0, payload.ID
 		if !payload.At.IsZero() {
 			s.HandedRunway = payload.Runway
 		}
@@ -974,8 +991,21 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.HandedAt = payload.At
+		s.HandedAt, s.HandedID = payload.At, payload.ID
 		s.HandoffRepeats++
+
+	case eventHandoffSettled:
+		payload, err := contract.DecodeEvent[handoffSettled](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.HandedAt, s.HandedID = payload.At, ""
+		if !payload.Delivered {
+			s.HandedAt = payload.At.Add(-handoffRepeatAfter)
+		}
+		if payload.Unsaid && s.HandoffRepeats > 0 {
+			s.HandoffRepeats--
+		}
 
 	case eventTaxiResumed:
 		payload, err := contract.DecodeEvent[taxiResumed](contract.RoleGround, event)

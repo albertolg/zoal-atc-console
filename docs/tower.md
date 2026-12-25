@@ -1822,3 +1822,28 @@ taken for the first aircraft at two entries.
 toward the runway is ahead of it. Two that have both turned in, at two entries, are told apart as before.
 
 **Test.** `TestOneStillOnTheTaxiwayIsBehindTheOneTurnedInAtTheLine`. Not verified in the simulator.
+
+## T72: cleared across from behind another aircraft in the line
+
+**What happened.** Simulated O'Hare, 25 December 2026, three runs, once in each. FFT1596 was third
+in the line beside 28R, 66 metres behind SKW3841, and was told "cross runway two eight right". It
+could not move, and 28R was held for it for two minutes. In the other two runs it was UAL529, 70
+metres behind the first aircraft at the line to cross 27C, round the corner. In one of them the first,
+SKW5674, called 28 seconds later and was told "hold short, traffic crossing". An arrival had the runway
+next, and SKW5674 crossed 13 minutes after UAL529 was cleared.
+
+**Why.** T62 asks whether there is room beyond the runway. Nothing asked whether another aircraft
+stood between this one and the runway, as `queuedBehind` does for a departure.
+
+**What changed** (`queuedToCross`). A crossing waits for an aircraft ahead in the same line, no more
+than 150 metres away. It is "hold short of runway two eight right", the runway is not taken, and the
+crossing is given without asking again when the aircraft is first. One farther ahead on the taxiway
+beside the runway does not count: it is past the place this one crosses at.
+
+**Left as it is.** The hold for a crossing runs out after two minutes, but the clearance does not. An
+aircraft that is first and does not go can still cross later, when the runway may be somebody else's.
+FFT1596 kept its clearance for the rest of the run, while three others were cleared across 28R.
+
+**Tests.** `TestACrossingBehindAnotherInTheLineWaitsItsTurn`,
+`TestTheFirstAtTheLineCrossesAndTheOneRoundTheCornerWaits`,
+`TestAnAircraftFarAheadOnTheParallelDoesNotHoldACrossing`. Not verified in the simulator.

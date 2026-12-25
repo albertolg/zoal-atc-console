@@ -1,0 +1,114 @@
+package approach
+
+import (
+	"context"
+	"math"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
+)
+
+// ohareRunways are O'Hare's three westbound parallels and one drawn too close to
+// 27C for independent approaches, as {threshold, far end}.
+func ohareRunways() map[string][2]geo.Point {
+	return map[string][2]geo.Point{
+		"27R": {geo.At(42.0028, -87.8993), geo.At(42.0028, -87.9268)},
+		"27C": {geo.At(41.9882, -87.8880), geo.At(41.9882, -87.9290)},
+		"28C": {geo.At(41.9657, -87.8916), geo.At(41.9657, -87.9316)},
+		"27L": {geo.At(41.9862, -87.8880), geo.At(41.9862, -87.9290)},
+	}
+}
+
+func ohareFinal(runway string) final {
+	ends := ohareRunways()[runway]
+	east, north := ends[0].OffsetMeters(ends[1])
+	length := math.Hypot(east, north)
+	return final{runway: runway, thresholdLat: ends[0].LatitudeDeg, thresholdLon: ends[0].LongitudeDeg,
+		unitEast: east / length, unitNorth: north / length,
+		trueCourse: math.Mod(math.Atan2(east, north)*180/math.Pi+360, 360)}
+}
+
+// givenRunway is a field that gives each flight the runway listed for it.
+type givenRunway map[string]string
+
+func (g givenRunway) InUse(_ context.Context, _ string, query contract.RunwayQuery) (contract.RunwayInUse, bool, error) {
+	runway, known := g[query.FlightID]
+	return contract.RunwayInUse{Runway: runway}, known, nil
+}
+
+func ohareApproach(given givenRunway) *Module {
+	surface := contract.Surface{AirportID: "KORD"}
+	for ident, ends := range ohareRunways() {
+		surface.Runways = append(surface.Runways, contract.Runway{Ends: []contract.RunwayEnd{
+			{Ident: ident, LatitudeDeg: ends[0].LatitudeDeg, LongitudeDeg: ends[0].LongitudeDeg},
+			{Ident: "far of " + ident, LatitudeDeg: ends[1].LatitudeDeg, LongitudeDeg: ends[1].LongitudeDeg}}})
+	}
+	levels := recordedLevels{}
+	for id := range given {
+		levels[id] = contract.LevelAssignment{FlightID: id, AltitudeFt: 4000, Role: contract.RoleApproach}
+	}
+	return New(Dependencies{Field: given, Levels: levels, Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+		return surface, true, nil
+	})})
+}
+
+// ohareWith is an arrival for 27C and one other aircraft, each placed in miles out
+// along 27C's final and to the north of it.
+func ohareWith(own, other [2]float64, ownFt, otherFt, ownTrack, otherTrack float64) contract.Input {
+	at := func(place [2]float64) geo.Point {
+		threshold := ohareRunways()["27C"][0]
+		out := threshold.Destination(90, place[0])
+		return out.Destination(0, place[1])
+	}
+	here, there := at(own), at(other)
+	return contract.Input{Flight: contract.FlightView{ID: "own"}, World: contract.WorldView{
+		Ownship: contract.AircraftState{LatitudeDeg: here.LatitudeDeg, LongitudeDeg: here.LongitudeDeg, AltitudeFtMSL: ownFt,
+			HeadingDeg: ownTrack, GroundTrackDeg: ownTrack, GroundTrackKnown: true, GroundspeedKts: 210, IndicatedAirspeedKts: 210},
+		Tracks: []contract.Track{{ID: "other", FlightID: "other", LatitudeDeg: there.LatitudeDeg, LongitudeDeg: there.LongitudeDeg,
+			AltitudeFtMSL: otherFt, GroundTrackDeg: otherTrack, GroundspeedKts: 210, Class: contract.TrackParticipant, Motion: contract.MotionMoving}},
+	}}
+}
+
+// At a simulated O'Hare a quarter of the arrivals sent out again from their base were
+// kept off the final only by one landing on another runway. It does not hold the turn
+// where the parallel is far enough away and they are a thousand feet apart.
+func TestAnArrivalToAnotherParallelDoesNotHoldTheTurnOntoFinal(t *testing.T) {
+	for name, c := range map[string]struct {
+		runway  string
+		otherFt float64
+		waits   bool
+	}{
+		"the parallel, a thousand feet up":       {"27R", 5000, false},
+		"the parallel, seven hundred feet up":    {"27R", 4700, true},
+		"the parallel, level":                    {"27R", 4000, true},
+		"this runway, a thousand feet up":        {"27C", 5000, true},
+		"a parallel too close to be independent": {"27L", 5000, true},
+		"nobody knows which runway":              {"", 5000, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			given := givenRunway{"own": "27C"}
+			if c.runway != "" {
+				given["other"] = c.runway
+			}
+			input := ohareWith([2]float64{14, 3}, [2]float64{14, 2}, 4000, c.otherFt, 240, 240)
+			assert.Equal(t, c.waits, ohareApproach(given).turnOnWaits(t.Context(), State{}, input, ohareFinal("27C")))
+		})
+	}
+}
+
+// A base is not given behind an arrival to the same runway that will reach it just
+// ahead, though that one is still too far beside the final to be joining it. Given, it
+// ended in a turn back out. One to another runway, well ahead, or behind holds nobody.
+func TestABaseWaitsForTheArrivalJustAheadFromTheSameSide(t *testing.T) {
+	waits := func(runway string, own, other [2]float64, otherTrack float64) bool {
+		input := ohareWith(own, other, 4000, 4000, 90, otherTrack)
+		return ohareApproach(givenRunway{"own": "27C", "other": runway}).baseWaits(t.Context(), State{}, input, ohareFinal("27C"))
+	}
+	assert.True(t, waits("27C", [2]float64{13, 6}, [2]float64{16, 5}, 180), "on its base, just ahead")
+	assert.False(t, waits("27R", [2]float64{13, 6}, [2]float64{16, 5}, 180), "to another runway")
+	assert.False(t, waits("27C", [2]float64{13, 6}, [2]float64{12, 6}, 90), "on the downwind behind")
+	assert.False(t, waits("27C", [2]float64{13, 6}, [2]float64{10, 5}, 180), "turned in, nine miles ahead")
+}

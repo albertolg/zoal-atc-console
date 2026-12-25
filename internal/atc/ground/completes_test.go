@@ -82,14 +82,27 @@ func TestAnAircraftThatNeverCallsTowerIsToldAgain(t *testing.T) {
 		return result.Transmission
 	}
 
+	h.Advance(90 * time.Second)
+	assert.Nil(t, report(), "the call may still be waiting for the channel")
+	require.NoError(t, h.Played(t.Context()))
 	h.Advance(30 * time.Second)
 	assert.Nil(t, report(), "time to change frequency")
-	for range 2 {
-		h.Advance(time.Minute)
-		again := report()
-		require.NotNil(t, again, "still here")
-		assert.Contains(t, again.Text, "contact Tower")
-	}
+	h.Advance(time.Minute)
+	again := report()
+	require.NotNil(t, again, "heard, and still here")
+	assert.Contains(t, again.Text, "contact Tower")
+	assert.False(t, again.StaleAt.IsZero(), "not said once it is late")
+
+	_, err = h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: again.ID, Reason: contract.DeliveryStale})
+	require.NoError(t, err)
+	h.Advance(3 * time.Second)
+	again = report()
+	require.NotNil(t, again, "not said, so due again at once")
+	assert.Contains(t, again.Text, "contact Tower")
+	require.NoError(t, h.Played(t.Context()))
+	h.Advance(2 * time.Minute)
+	require.NotNil(t, report(), "the one never said does not count")
+	require.NoError(t, h.Played(t.Context()))
 	h.Advance(time.Minute)
 	assert.Nil(t, report(), "twice is enough")
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
 // behindHold25 is sixty metres behind the 25 hold line, further from the
@@ -177,4 +178,62 @@ func TestOneStillOnTheTaxiwayIsBehindTheOneTurnedInAtTheLine(t *testing.T) {
 	assert.Equal(t, "TEST123, hold short of runway two five, traffic departing.", result.Transmission.Text)
 	_, held := runways.held("CYOW", "07/25")
 	assert.False(t, held, "the runway is still the first one's")
+}
+
+// crossing25 is an aircraft lent here to cross 25, and what it is told when it calls
+// with others standing about it.
+func crossing25(t *testing.T, own contract.AircraftState, others ...contract.AircraftState) (*scenario.Harness, *authority, string) {
+	t.Helper()
+	h, runways := ottawa(t, judging("crossing_request", 0.95, map[string]string{"runway": "25"}))
+	_, err := h.Coordination(t.Context(), lentToCross("25", "14"))
+	require.NoError(t, err)
+	view := contract.WorldView{Ownship: own}
+	for _, other := range others {
+		view = stoppedAt(view, [2]float64{other.LatitudeDeg, other.LongitudeDeg}, "SKW3841")
+	}
+	result := checksIn(t, h.World(view))
+	require.NotNil(t, result.Transmission)
+	return h, runways, result.Transmission.Text
+}
+
+// At O'Hare FFT1596 was third in the line beside 28R, 66 metres behind SKW3841, and was
+// cleared across. The distances are theirs, and ENY4212's at the line.
+func TestACrossingBehindAnotherInTheLineWaitsItsTurn(t *testing.T) {
+	own := besideRunway25(185, 130)
+	h, runways, said := crossing25(t, own, besideRunway25(120, 130), besideRunway25(54, 106))
+	assert.Equal(t, "TEST123, hold short of runway two five.", said)
+	_, held := runways.held("CYOW", "07/25")
+	assert.False(t, held, "the runway is not taken for one that cannot reach it")
+
+	waiting, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assert.Nil(t, waiting.Transmission)
+
+	first, err := h.World(contract.WorldView{Ownship: own}).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, first.Transmission, "first in the line now, without calling again")
+	assert.Contains(t, first.Transmission.Text, "cross runway two five")
+}
+
+// At O'Hare SKW5674 stood at the line to cross 27C and UAL529 70 metres behind it, round
+// the corner. UAL529 was cleared across, and SKW5674 was held short for it.
+func TestTheFirstAtTheLineCrossesAndTheOneRoundTheCornerWaits(t *testing.T) {
+	first, second := besideRunway25(500, 99), besideRunway25(486, 168)
+	first.HeadingDeg = math.Mod(first.HeadingDeg+90, 360)
+	second.HeadingDeg = math.Mod(second.HeadingDeg+196, 360)
+
+	_, runways, said := crossing25(t, second, first)
+	assert.Equal(t, "TEST123, hold short of runway two five.", said)
+	_, held := runways.held("CYOW", "07/25")
+	assert.False(t, held)
+
+	_, _, said = crossing25(t, first, second)
+	assert.Contains(t, said, "cross runway two five")
+}
+
+// One farther along the taxiway beside the runway is past the crossing, not in the
+// line for it.
+func TestAnAircraftFarAheadOnTheParallelDoesNotHoldACrossing(t *testing.T) {
+	_, _, said := crossing25(t, besideRunway25(900, 110), besideRunway25(500, 110))
+	assert.Contains(t, said, "cross runway two five")
 }

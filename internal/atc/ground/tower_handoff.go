@@ -116,7 +116,7 @@ func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contra
 // aircraft or the wait for that has run out.
 func (m *Module) sendToTower(ctx context.Context, rec *recorder, state State, input contract.Input, runway string) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
-	rec.Add(eventHandedToTower, handedToTower{Runway: runway, Purpose: state.OfferedPurpose, At: input.Since()})
+	rec.Add(eventHandedToTower, handedToTower{Runway: runway, Purpose: state.OfferedPurpose, At: input.Since(), ID: input.TransmissionID()})
 	tower := m.offeredTower(ctx, state, input)
 	if tower != 0 && tower == input.Station.FrequencyHz {
 		// One controller works both, so there is nothing to transfer and
@@ -135,10 +135,17 @@ const (
 	// handoffRepeats is how many times it is said again before this position
 	// stops.
 	handoffRepeats = 2
+	// handoffUnknownAfter is how long a call nobody has reported on stops
+	// another: on a busy channel it can still be waiting to be said, and one
+	// behind it would send the pilot back to Tower after they had returned.
+	handoffUnknownAfter = 4 * time.Minute
+	// handoffRepeatStands is how long a repeat stays true while it waits for the
+	// channel. After that it is not said.
+	handoffRepeatStands = 30 * time.Second
 )
 
 // repeatHandoff tells an aircraft sent to Tower and still on this frequency a
-// minute later to contact Tower again. The transfer is not complete until the
+// minute after it heard so to contact Tower again. The transfer is not complete until the
 // pilot is on the new frequency (FAA JO 7110.65 2-1-17). A call that was never
 // heard left one standing at the runway with every departure behind it.
 func (m *Module) repeatHandoff(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
@@ -147,15 +154,21 @@ func (m *Module) repeatHandoff(ctx context.Context, state State, input contract.
 		state.HandoffRepeats >= handoffRepeats || input.Since().Sub(state.HandedAt) < handoffRepeatAfter {
 		return contract.Outcome{}, false, nil
 	}
+	if state.HandedID != "" && input.Since().Sub(state.HandedAt) < handoffUnknownAfter {
+		return contract.Outcome{}, false, nil
+	}
 	tower := m.offeredTower(ctx, state, input)
 	if tower == input.Station.FrequencyHz {
 		// One controller works both.
 		return contract.Outcome{}, false, nil
 	}
 	rec := &recorder{}
-	rec.Add(eventHandoffRepeated, handoffRepeated{At: input.Since()})
+	rec.Add(eventHandoffRepeated, handoffRepeated{At: input.Since(), ID: input.TransmissionID()})
 	outcome, err := rec.instruct(input, contract.CategoryInstruction,
 		contactTowerWords(input.Flight.Callsign, tower, input.Station.FrequencyHz, m.standard(ctx, input)),
 		contract.ContactElements("tower", tower, input.Station.FrequencyHz))
+	if outcome.Transmission != nil {
+		outcome.Transmission.StaleAt = input.Since().Add(handoffRepeatStands)
+	}
 	return outcome, true, err
 }

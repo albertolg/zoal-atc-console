@@ -3595,3 +3595,16 @@ the tug, so it never expected the taxi request, and the aircraft blocked the all
 push has begun once it is 10 metres from there.
 
 **Test.** `TestAPushThatEndsNearItsStandIsOver`. Not verified in the simulator.
+
+## G104: a repeated "contact Tower" that played after the aircraft had come back
+
+**What happened.** Simulated O'Hare, 25 December 2026, flying G102. ENY3918 was sent to Tower to cross 28R.
+The call was waiting for the channel when the repeat was decided a minute later. The pilot heard the first,
+crossed, and came back to Ground, where the repeat was said 88 seconds after it was decided. It went back
+to the first Tower's frequency, missed its handoff to the other, and stood in the line for 22L for an hour.
+
+**What changed.** The minute starts when the pilot heard the call (`handoffSettled`). One that was not heard
+is said again at once, and one nobody has reported on stops another for four minutes. A repeat that has
+waited 30 seconds for the channel is not said, and does not count toward the two.
+
+**Test.** `TestAnAircraftThatNeverCallsTowerIsToldAgain`. Not verified in the simulator.

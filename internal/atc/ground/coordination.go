@@ -251,6 +251,12 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 		return rec.Silent("ground_runway_alert_not_delivered")
 
+	case state.HandedID != "" && state.HandedID == result.TransmissionID:
+		rec.Add(eventHandoffSettled, handoffSettled{
+			At: input.Since(), Delivered: result.Delivered, Unsaid: result.Reason == contract.DeliveryStale,
+		})
+		return rec.Silent("ground_contact_tower_settled")
+
 	case !result.Delivered && state.RouteWatch.ContinueID == result.TransmissionID:
 		// Still holding, and said again on the next report.
 		watch := state.RouteWatch

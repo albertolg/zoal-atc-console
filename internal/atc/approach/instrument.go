@@ -138,7 +138,7 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 		// Reporting established on an approach nobody has cleared yet. Where
 		// the radar agrees, the answer is the clearance; where it does not,
 		// it is the vectors the aircraft would have been given anyway.
-		if _, _, crowded := final.gapAhead(input); !crowded && final.established(input.World.Ownship) {
+		if _, _, crowded := final.gapAhead(m.gapFor(ctx, input, final)); !crowded && final.established(input.World.Ownship) {
 			return m.clearEstablished(rec, input, chosen, runway, preface)
 		}
 	}

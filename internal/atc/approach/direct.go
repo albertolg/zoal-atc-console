@@ -103,7 +103,7 @@ func (m *Module) askedDirect(ctx context.Context, rec *recorder, input contract.
 	if !onApproach(procedure, runway, named) {
 		named = ""
 	}
-	if _, _, crowded := f.gapAhead(input); !crowded {
+	if _, _, crowded := f.gapAhead(m.gapFor(ctx, input, f)); !crowded {
 		if join, joins := m.directToFix(ctx, input, f, procedure, runway, named); joins {
 			outcome, err := m.clearDirect(ctx, rec, input, f, join, procedure, runway, preface)
 			return outcome, nil, true, err

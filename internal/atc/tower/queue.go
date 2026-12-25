@@ -48,6 +48,21 @@ func queuedBehind(on pavement, input contract.Input) (contract.Track, bool) {
 	return contract.Track{}, false
 }
 
+// queuedToCross is another aircraft just ahead of one that is to cross. It is the
+// line a departure waits in, but only as far as queueMeters: one farther along the
+// taxiway beside the runway is past the place this one crosses at.
+func queuedToCross(on pavement, input contract.Input) (contract.Track, bool) {
+	here := input.World.Ownship.Position()
+	var near []contract.Track
+	for _, track := range input.World.Tracks {
+		if here.SurfaceMeters(track.Position()) <= queueMeters {
+			near = append(near, track)
+		}
+	}
+	input.World.Tracks = near
+	return queuedBehind(on, input)
+}
+
 // besideRunway is a place measured from the end this departure starts at: how far
 // down the runway it is, and how far to the side.
 func besideRunway(on pavement, at geo.Point) (along, side float64, ok bool) {

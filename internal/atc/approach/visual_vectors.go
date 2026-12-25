@@ -113,7 +113,7 @@ func (m *Module) vectorsForVisual(ctx context.Context, rec *recorder, state Stat
 	if !drawn {
 		return contract.Outcome{}, false, nil
 	}
-	if !state.BrokenOff && onFinal(input, final) {
+	if !state.BrokenOff && onFinal(m.gapFor(ctx, input, final), final) {
 		// Already on the runway's centreline, so there is nothing to vector it
 		// to; it only has to report the field.
 		return contract.Outcome{}, false, nil
