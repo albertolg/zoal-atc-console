@@ -67,6 +67,16 @@ func (m *Module) threeSixty(ctx context.Context, rec *recorder, state State, inp
 	return outcome, true, err
 }
 
+// circling reports a three-sixty still being flown: until the aircraft is back on
+// the heading it left, or has had the time to be. At speed the bank it takes makes
+// the circle longer than orbitWindow. After that it is worked like any other
+// arrival on vectors, whether it flew the circle or not.
+func circling(state State, input contract.Input) bool {
+	assigned := state.Assigned
+	return assigned != nil && assigned.Orbit && input.Since().Sub(assigned.At) < orbitWindow+turningWindow &&
+		math.Abs(angleBetween(input.World.Ownship.HeadingDeg, assigned.HeadingTrueDeg)) > onHeadingDeg
+}
+
 // orbitPoints is the circle a three-sixty flies.
 func orbitPoints(ownship contract.AircraftState, direction string) []geo.Point {
 	beside := 90.0

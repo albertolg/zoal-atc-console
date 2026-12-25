@@ -187,7 +187,7 @@ func (f *final) leadsToFinal(ownship contract.AircraftState) bool {
 // once it has had the time to fly the last.
 func (m *Module) turnAgain(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	vectoring, assigned := state.Vectoring, state.Assigned
-	if vectoring == nil || state.Approach != nil || assigned == nil || assigned.Orbit ||
+	if vectoring == nil || state.Approach != nil || assigned == nil || circling(state, input) ||
 		input.Since().Sub(assigned.At) < turningWindow {
 		return contract.Outcome{}, false, nil
 	}
@@ -202,9 +202,9 @@ func (m *Module) turnAgain(ctx context.Context, rec *recorder, state State, inpu
 	} else if f.pastDownwind(ownship) {
 		heading, base = f.baseHeading(ownship), true
 	}
-	if assigned.HeadingDeg == f.assignedHeading(heading) {
+	if !assigned.Orbit && assigned.HeadingDeg == f.assignedHeading(heading) {
 		// It already has the right heading and is not flying it, which
-		// offVectors handles.
+		// offVectors handles. A circle is not a heading, and is not said again.
 		return contract.Outcome{}, false, nil
 	}
 	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})
