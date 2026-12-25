@@ -89,7 +89,7 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 	if f.config.Classes != nil && strings.TrimSpace(query.AircraftType) != "" {
 		class = f.config.Classes(ctx, strings.TrimSpace(query.AircraftType))
 	}
-	if use, picked := pickUse(airport, choice.Flow, query, class); picked {
+	if use, picked := pickUse(airport, choice.Flow, query, class, f.comesFrom(ctx, airport, query)); picked {
 		inUse.Runway = use.Runway
 		inUse.Reason += ", " + string(query.Operation) + " runway for this aircraft"
 		if query.Operation == contract.RunwayDeparture && use.FrequencyHz != 0 {

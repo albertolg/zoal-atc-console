@@ -43,6 +43,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 		return contract.Outcome{NoActionReason: "aircraft_not_addressable_on_ground_frequency"}, nil
 	}
+	if outcome, decided, err := m.repeatHandoff(ctx, state, input); decided || err != nil {
+		return outcome, err
+	}
 	if state.Taxi == nil {
 		if state.Pushback != nil && !state.Pushback.Approved {
 			return m.resumeHeldPushback(ctx, state, input)

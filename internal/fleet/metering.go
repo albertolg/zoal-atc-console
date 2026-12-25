@@ -8,6 +8,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
@@ -16,23 +17,48 @@ import (
 // A recorded flight had been spaced by the controllers before it reached this
 // point, and that spacing does not match the runways and traffic here. Flown
 // wherever the timetable has them, several arrivals would reach Approach at
-// once and saturate its channel. So an arrival is started only with
-// arrivalGapNM between its distance to go and that of every other arrival to
-// its runway, real pilots included. One left out is asked about again after
+// once and saturate its channel. So an arrival is started only with arrivalGap
+// between its time to go and that of every other arrival to the runway the
+// field gives it, real pilots included. One left out is asked about again after
 // waitFor.
+//
+// The gap is a time because a distance shrinks on the way in: aircraft five
+// miles apart at 300 knots are a minute apart, and still are on the final, where
+// that is two and a half miles (#1518).
 
 const (
-	// arrivalGapNM is the spacing two arrivals to one runway are started with,
-	// by the distance each has to go. Five miles is about two minutes at
-	// approach speed, or thirty an hour: what one runway lands with departures
-	// between, and two miles more than radar separation needs.
-	arrivalGapNM = 5.0
-	// meteredNM is how near its destination a flight is spaced as an arrival.
-	// Further out there is still time for the controllers to space it.
-	meteredNM = 60.0
+	// arrivalGap is the spacing two arrivals to one runway are started with: two
+	// minutes, or thirty an hour, is what one runway lands with departures
+	// between. On the final it is five miles, two more than radar separation
+	// needs.
+	arrivalGap = 2 * time.Minute
+	// meteredNM is how near its destination a flight is spaced as an arrival:
+	// the last half hour or so. Nobody spaces one further out before it reaches
+	// Approach, and by then there is no room left to.
+	meteredNM = 200.0
 	// waitFor is how long a flight left out waits to be asked about again.
 	waitFor = 15 * time.Second
 )
+
+// inboundLegs is the speed every arrival is taken to fly at each distance to go,
+// nearest first. One profile for all of them keeps the time between two the same
+// all the way in. 250 knots is the limit below 10,000 feet (14 CFR 91.117).
+var inboundLegs = []struct{ WithinNM, Knots float64 }{
+	{15, 150}, {40, 250}, {math.Inf(1), 420},
+}
+
+// timeToGo is how long an arrival has to fly from a distance to go.
+func timeToGo(toGoNM float64) time.Duration {
+	hours, from := 0.0, 0.0
+	for _, leg := range inboundLegs {
+		if toGoNM <= from {
+			break
+		}
+		hours += (min(toGoNM, leg.WithinNM) - from) / leg.Knots
+		from = leg.WithinNM
+	}
+	return time.Duration(hours * float64(time.Hour))
+}
 
 // arrival is an aircraft on its way to a runway, and how far it has to go.
 // Runway is empty where nobody has said which.
@@ -48,7 +74,7 @@ func roomToLand(others []arrival, next arrival) bool {
 			contract.NormalizeRunway(other.Runway) != contract.NormalizeRunway(next.Runway)) {
 			continue
 		}
-		if math.Abs(other.ToGoNM-next.ToGoNM) < arrivalGapNM {
+		if (timeToGo(other.ToGoNM) - timeToGo(next.ToGoNM)).Abs() < arrivalGap {
 			return false
 		}
 	}
@@ -87,7 +113,9 @@ func (s *spawner) aloftNow(ctx context.Context, pilots []realPilot) *aloft {
 	return out
 }
 
-// landingRunway is the runway a flight this console flies filed to land on.
+// landingRunway is the runway a flight this console flies is to land on, asked
+// once: what its plan says does not change under it, and a tick asks about the
+// whole fleet. Empty where nobody can say yet.
 func (s *spawner) landingRunway(ctx context.Context, flightID string) string {
 	if runway, known := s.landing[flightID]; known {
 		return runway
@@ -99,22 +127,39 @@ func (s *spawner) landingRunway(ctx context.Context, flightID string) string {
 	if err != nil || !found {
 		return ""
 	}
+	runway := s.runwayToLand(ctx, timetable.Flight{ICAOType: plan.AircraftICAO, Origin: plan.Origin,
+		Destination: plan.Destination, Route: plan.Route, ArrivalRunway: plan.ArrivalRunway}, flightID)
+	if runway == "" {
+		return ""
+	}
 	if s.landing == nil {
 		s.landing = map[string]string{}
 	}
-	s.landing[flightID] = plan.ArrivalRunway
-	return plan.ArrivalRunway
+	s.landing[flightID] = runway
+	return runway
+}
+
+// runwayToLand is the runway the controllers at its destination will give a
+// flight, or the one it filed where the field has none to give.
+func (s *spawner) runwayToLand(ctx context.Context, f timetable.Flight, flightID string) string {
+	if given := s.runwayFor(ctx, f.Destination, contract.RunwayArrival, f, flightID, geo.Point{}); given.Known {
+		return given.Runway
+	}
+	return f.ArrivalRunway
 }
 
 // arrivalOf is a flight as an arrival, where it is near enough its destination
 // to be one.
-func (s *spawner) arrivalOf(ctx context.Context, f timetable.Flight, at motion.Point) (arrival, bool) {
+func (s *spawner) arrivalOf(ctx context.Context, f timetable.Flight, flightID string, at motion.Point) (arrival, bool) {
 	point := s.airportPoint(ctx, f.Destination)
 	if point == nil {
 		return arrival{}, false
 	}
 	toGo := motion.DistanceNM(at, *point)
-	return arrival{Field: strings.ToUpper(strings.TrimSpace(f.Destination)), Runway: f.ArrivalRunway, ToGoNM: toGo}, toGo <= meteredNM
+	if toGo > meteredNM {
+		return arrival{}, false
+	}
+	return arrival{Field: strings.ToUpper(strings.TrimSpace(f.Destination)), Runway: s.runwayToLand(ctx, f, flightID), ToGoNM: toGo}, true
 }
 
 // waits reports a flight left out a moment ago.

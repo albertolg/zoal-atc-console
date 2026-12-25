@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// The traffic a flight joins is every arrival within sixty miles of its field,
+// The traffic a flight joins is every arrival near its field,
 // real pilots included, and everybody on each channel, on the ground or not.
 func TestTheTrafficAFlightJoins(t *testing.T) {
 	t.Parallel()
@@ -30,7 +31,7 @@ func TestTheTrafficAFlightJoins(t *testing.T) {
 	}
 	near := motion.At(45, -73.5)
 	put("NEAR", " east ", near, false, 132.45)
-	put("FAR", "EAST", worldWest, false, 132.45)
+	put("FAR", "EAST", motion.Destination(worldEast, 270, 201), false, 132.45)
 	put("LOST", "ZZZZ", near, false, 132.45)
 	put("DOWN", "EAST", near, true, 119.1)
 	f := spawnedDeparture(1, spawnedNoon).Flight
@@ -57,19 +58,41 @@ func TestTheRunwayAFlightFiledToLandOnIsReadOnce(t *testing.T) {
 	assert.Empty(t, (&spawner{}).landingRunway(t.Context(), "ai:tt:1:20261224"), "nor does a console with no plans")
 }
 
-// A flight is an arrival within sixty miles of a field somebody publishes.
+// A flight is an arrival within two hundred miles of a field somebody publishes.
 func TestAFlightIsAnArrivalNearItsDestination(t *testing.T) {
 	r := spawnedOver(t, spawnedNoon)
 	f := spawnedDeparture(1, 0).Flight
 	f.Destination = " east "
-	got, arriving := r.arrivalOf(t.Context(), f, motion.Destination(worldEast, 270, 59))
+	got, arriving := r.arrivalOf(t.Context(), f, "ai:tt:1:20261224", motion.Destination(worldEast, 270, 199))
 	assert.True(t, arriving)
 	assert.Equal(t, "EAST", got.Field)
 	assert.Equal(t, "25", got.Runway)
-	assert.InDelta(t, 59, got.ToGoNM, 0.01)
-	_, arriving = r.arrivalOf(t.Context(), f, motion.Destination(worldEast, 270, 61))
+	assert.InDelta(t, 199, got.ToGoNM, 0.01)
+	_, arriving = r.arrivalOf(t.Context(), f, "ai:tt:1:20261224", motion.Destination(worldEast, 270, 201))
 	assert.False(t, arriving)
 	f.Destination = "ZZZZ"
-	_, arriving = r.arrivalOf(t.Context(), f, worldEast)
+	_, arriving = r.arrivalOf(t.Context(), f, "ai:tt:1:20261224", worldEast)
 	assert.False(t, arriving)
+}
+
+// Two flights whose filed runway is not in use are spaced on the runways the
+// field gives them, not on the ones they filed nor as if on one runway.
+func TestArrivalsAreSpacedOnTheRunwaysTheFieldGivesThem(t *testing.T) {
+	r := spawnedOver(t, spawnedNoon)
+	r.landing = nil
+	r.field = landsOn{"ai:tt:1:20261224": "24L", "ai:tt:2:20261224": "24R"}
+	f := spawnedDeparture(1, 0).Flight
+	require.NoError(t, r.file(t.Context(), "ai:tt:1:20261224", f, nil, time.Now()))
+	assert.Equal(t, "24L", r.landingRunway(t.Context(), "ai:tt:1:20261224"))
+	next, arriving := r.arrivalOf(t.Context(), f, "ai:tt:2:20261224", motion.Destination(worldEast, 270, 30))
+	require.True(t, arriving)
+	assert.Equal(t, "24R", next.Runway)
+}
+
+// landsOn is a field that gives each flight the runway listed for it.
+type landsOn map[string]string
+
+func (l landsOn) InUse(_ context.Context, _ string, query contract.RunwayQuery) (contract.RunwayInUse, bool, error) {
+	runway, known := l[query.FlightID]
+	return contract.RunwayInUse{Runway: runway}, known, nil
 }

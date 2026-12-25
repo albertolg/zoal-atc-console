@@ -44,7 +44,7 @@ func TestAFlightCaughtAloftFliesOnAsItWas(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, worldCentre, radio.Tuned)
 	assert.Equal(t, 1, with.onChannel[worldCentre], "the next flight finds it on the channel")
-	assert.Empty(t, with.arrivals, "seventy miles out it is nobody's arrival yet")
+	assert.Len(t, with.arrivals, 1, "the next arrival is spaced from it")
 
 	code, held, err := r.pool.Held(t.Context(), flightID)
 	require.NoError(t, err)

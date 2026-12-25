@@ -31,7 +31,7 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	flightID := timetableFlightID(f, now, -since)
 	// Its departure is behind it; its arrival is still to be flown.
 	f = s.refit(ctx, f, flightID, geo.At(p.LatDeg, p.LonDeg), false)
-	landing, arriving := s.arrivalOf(ctx, f, state.Position)
+	landing, arriving := s.arrivalOf(ctx, f, flightID, state.Position)
 	if arriving && !roomToLand(with.arrivals, landing) {
 		s.wait(f, now, "no_room_to_land", 0)
 		return

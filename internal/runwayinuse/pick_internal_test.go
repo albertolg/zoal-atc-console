@@ -59,18 +59,18 @@ func toronto() *navdata.Airport {
 func TestADepartureIsGivenTheNearestRunwayTheFlowDepartsFrom(t *testing.T) {
 	airport := toronto()
 	rampH := geo.At(43.682352, -79.599087)
-	use, picked := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "jets")
+	use, picked := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "jets", nil)
 	require.True(t, picked)
 	assert.Equal(t, "06L", use.Runway)
 	assert.Equal(t, contract.FrequencyHz(127575000), use.FrequencyHz, "and the departure frequency that use publishes")
 
 	northWest := geo.At(43.689029, -79.651636)
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest}, "jets")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest}, "jets", nil)
 	assert.Equal(t, "05", use.Runway)
 
 	// Never the arrival runway, however near.
 	besideArrivals := geo.At(43.6575, -79.6230)
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &besideArrivals}, "")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &besideArrivals}, "", nil)
 	assert.NotEqual(t, "06R", use.Runway)
 }
 
@@ -83,8 +83,8 @@ func TestArrivalsAreSpreadAndEachKeepsItsRunway(t *testing.T) {
 	for i := range 20 {
 		id := fmt.Sprintf("flight-%d", i)
 		here, far := geo.At(43.5, -79.9), geo.At(44.5, -78.0)
-		a, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: id, Position: &here}, "jets")
-		b, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: id, Position: &far}, "jets")
+		a, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: id, Position: &here}, "jets", nil)
+		b, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: id, Position: &far}, "jets", nil)
 		assert.Equal(t, a.Runway, b.Runway, "one aircraft, one runway, wherever it is")
 		assert.Contains(t, []string{"05", "06R"}, a.Runway)
 		seen[a.Runway] = true
@@ -99,18 +99,18 @@ func TestTheClassAndProcedureNarrowTheChoice(t *testing.T) {
 	airport := toronto()
 	airport.Flows[0].Runways[1].Classes = []string{"props", "turboprops"}
 	rampH := geo.At(43.682352, -79.599087)
-	use, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "heavy")
+	use, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "heavy", nil)
 	assert.Equal(t, "05", use.Runway, "06L is published for props and turboprops only")
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "props")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "props", nil)
 	assert.Equal(t, "06L", use.Runway)
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "fighters")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH}, "fighters", nil)
 	assert.Equal(t, "05", use.Runway, "fighters are published on 05 only here, so it narrows to 05")
 
 	airport = toronto()
 	airport.Procedures = []contract.Procedure{{Kind: contract.ProcedureSID, Ident: "DEDKI5", Runways: []string{"05"}}}
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH, Procedure: "DEDKI5"}, "")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH, Procedure: "DEDKI5"}, "", nil)
 	assert.Equal(t, "05", use.Runway, "the SID is published off 05 only")
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH, Procedure: "NOSUCH"}, "")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &rampH, Procedure: "NOSUCH"}, "", nil)
 	assert.Equal(t, "06L", use.Runway, "a procedure the field does not publish narrows nothing")
 }
 
@@ -118,9 +118,9 @@ func TestTheClassAndProcedureNarrowTheChoice(t *testing.T) {
 // from a flow, is the field's one answer.
 func TestTheFieldsOwnQuestionIsNotAnAircrafts(t *testing.T) {
 	airport := toronto()
-	_, picked := pickUse(airport, "NE Flow", contract.RunwayQuery{}, "")
+	_, picked := pickUse(airport, "NE Flow", contract.RunwayQuery{}, "", nil)
 	assert.False(t, picked)
-	_, picked = pickUse(airport, "", contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: "x"}, "")
+	_, picked = pickUse(airport, "", contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: "x"}, "", nil)
 	assert.False(t, picked)
 }
 
@@ -131,18 +131,18 @@ func TestTheFieldsOwnQuestionIsNotAnAircrafts(t *testing.T) {
 func TestThePlannedRunwayIsGivenWhereTheFlowUsesIt(t *testing.T) {
 	airport := toronto()
 	northWest := geo.At(43.689029, -79.651636)
-	use, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "06L"}, "jets")
+	use, _ := pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "06L"}, "jets", nil)
 	assert.Equal(t, "06L", use.Runway)
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "6L"}, "jets")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "6L"}, "jets", nil)
 	assert.Equal(t, "06L", use.Runway, "written without its zero")
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "24R"}, "jets")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "24R"}, "jets", nil)
 	assert.Equal(t, "05", use.Runway, "24R is not in use: the nearest, as for a plan with no runway")
-	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "06R"}, "jets")
+	use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayDeparture, Position: &northWest, Runway: "06R"}, "jets", nil)
 	assert.Equal(t, "05", use.Runway, "06R is in use for arrivals only")
 
 	for i := range 20 {
 		use, _ = pickUse(airport, "NE Flow", contract.RunwayQuery{Operation: contract.RunwayArrival,
-			FlightID: fmt.Sprintf("flight-%d", i), Runway: "06R"}, "jets")
+			FlightID: fmt.Sprintf("flight-%d", i), Runway: "06R"}, "jets", nil)
 		assert.Equal(t, "06R", use.Runway, "every arrival planned onto 06R lands 06R")
 	}
 }
@@ -153,7 +153,7 @@ func TestAPlanNamingARunwaysOldNumberIsThatRunway(t *testing.T) {
 	airport.Surface.Runways[0].Ends[0].Former = "04"
 	rampH := geo.At(43.682352, -79.599087)
 	use, picked := pickUse(airport, "NE Flow", contract.RunwayQuery{
-		Operation: contract.RunwayDeparture, Position: &rampH, Runway: "04"}, "jets")
+		Operation: contract.RunwayDeparture, Position: &rampH, Runway: "04"}, "jets", nil)
 	require.True(t, picked)
 	assert.Equal(t, "05", use.Runway)
 }

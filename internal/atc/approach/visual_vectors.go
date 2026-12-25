@@ -57,7 +57,7 @@ func (m *Module) turnOntoVectoredFinal(ctx context.Context, rec *recorder, state
 // visualOnTurn reports a turn onto final that clears the visual: the pilot has
 // the field, and keeps clear of the ground by sight from there.
 func (m *Module) visualOnTurn(ctx context.Context, state State, input contract.Input, runway string) bool {
-	return state.FieldInSight && state.Withdrawn == nil && m.reportedVisual(ctx, input) && !m.visualHeld(ctx, input, runway)
+	return state.FieldInSight && state.Withdrawn == nil && m.reportedVisual(ctx, input) && !m.visualHeld(ctx, input, runway, true)
 }
 
 // turnOnVisual is the intercept heading and the visual approach clearance with

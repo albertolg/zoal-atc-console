@@ -3572,3 +3572,26 @@ taxiway, and a held aircraft still has no place in line.
 **Tests.** `TestParallelTaxiwaysAreWorkedOneWayEach`,
 `TestDeparturesForTwoRunwaysDoNotMeetOnOneTaxiway`, `TestATaxiKeepsToTheTaxiwaysDirection`.
 Not verified in the simulator.
+
+## G102: "contact Tower" that was never heard was not said again
+
+**What happened.** Simulated O'Hare, 25 December 2026. JIA5580 and ENY3575 were sent to Tower. The
+simulation was behind at the time, and neither cockpit was given the call. Ground had recorded both as
+Tower's, so nobody spoke to them again. JIA5580 stood at the runway for an hour with every departure
+for 28R behind it.
+
+**What changed** (`repeatHandoff`). An aircraft sent to Tower, for a departure or a crossing, and
+still on Ground's frequency a minute later is told again, twice at most, as Center does.
+
+**Test.** `TestAnAircraftThatNeverCallsTowerIsToldAgain`. Not verified in the simulator.
+
+## G103: a push that ended near its stand was never over
+
+**What happened.** Simulated O'Hare, 25 December 2026, in two runs. LYM5745 was pushed off Gate F12
+and stopped 30 metres from it. Ground took an aircraft within 40 metres of its stand to be waiting for
+the tug, so it never expected the taxi request, and the aircraft blocked the alley for the rest of the run.
+
+**What changed** (`pushing`, `PushbackApproval.From`). The approval records where the aircraft was. The
+push has begun once it is 10 metres from there.
+
+**Test.** `TestAPushThatEndsNearItsStandIsOver`. Not verified in the simulator.

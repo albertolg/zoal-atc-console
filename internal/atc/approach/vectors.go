@@ -24,11 +24,18 @@ const routeStartNM = 60
 // startVectors runs an identified arrival onto the approach it was told to
 // expect, without waiting to be asked: the vector toward final and the descent
 // to the altitude it is joined at, or the turn on and the clearance where the
-// aircraft is already positioned for it (FAA JO 7110.65 5-9-1, 5-9-4). A pilot
-// who reported the field in sight is working the visual instead, and one with
-// a clearance or already on vectors has been given this.
+// aircraft is already positioned for it (FAA JO 7110.65 5-9-1, 5-9-4). One with
+// a clearance or already on vectors has been given this. A pilot who reported
+// the field is cleared for the visual first where it can be
+// (clearVisualWhenClose), and is brought round like anybody else where it
+// cannot: the visual then comes with the turn onto final.
 func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
-	if state.Approach != nil || state.Vectoring != nil || state.FieldInSight || state.HandedTo != "" {
+	if state.Approach != nil || state.Vectoring != nil || state.HandedTo != "" {
+		return contract.Outcome{}, false, nil
+	}
+	if state.FieldInSight && state.Withdrawn != nil && !m.visualHeld(ctx, input, state.Withdrawn.Runway, false) {
+		// Cleared for the visual, not heard, and able to fly it still:
+		// resayVisual says it again.
 		return contract.Outcome{}, false, nil
 	}
 	field, issue := m.field(ctx, input)

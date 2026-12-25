@@ -95,12 +95,15 @@ func TestTheSecondLinesUpWhenTheFirstRolls(t *testing.T) {
 
 // onTheParallel is an aircraft on a taxiway 110 metres beside runway 25, this
 // far down it from the threshold, taxiing toward it.
-func onTheParallel(along float64) contract.AircraftState {
+func onTheParallel(along float64) contract.AircraftState { return besideRunway25(along, 110) }
+
+// besideRunway25 is that aircraft at another distance from the runway.
+func besideRunway25(along, side float64) contract.AircraftState {
 	at := alongRunway25(along)
 	heading := bearing("threshold25", "threshold07") * math.Pi / 180
 	return contract.AircraftState{
-		LatitudeDeg:  at[0] - math.Sin(heading)*110/111_195,
-		LongitudeDeg: at[1] + math.Cos(heading)*110/(111_195*math.Cos(at[0]*math.Pi/180)),
+		LatitudeDeg:  at[0] - math.Sin(heading)*side/111_195,
+		LongitudeDeg: at[1] + math.Cos(heading)*side/(111_195*math.Cos(at[0]*math.Pi/180)),
 		HeadingDeg:   math.Mod(bearing("threshold25", "threshold07")+180, 360), OnGround: true,
 	}
 }
@@ -157,4 +160,21 @@ func TestADepartureFarFromTheEndIsClearedWhenItGetsThere(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cleared.Transmission)
 	assert.Contains(t, cleared.Transmission.Text, "cleared for takeoff")
+}
+
+// At O'Hare ENY4212 stood at the line for 28R with SKW3841 66 metres farther back,
+// still on the taxiway and 24 metres farther from the runway. SKW3841 was cleared for
+// takeoff, ENY4212 was held for it, and nobody left 28R again. The distances are theirs.
+func TestOneStillOnTheTaxiwayIsBehindTheOneTurnedInAtTheLine(t *testing.T) {
+	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
+	first := besideRunway25(54, 106)
+	view := contract.WorldView{Ownship: besideRunway25(120, 130)}
+	h.World(stoppedAt(view, [2]float64{first.LatitudeDeg, first.LongitudeDeg}, "ENY4212"))
+
+	result, err := h.Pilot(t.Context(), "ready runway two five")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+	assert.Equal(t, "TEST123, hold short of runway two five, traffic departing.", result.Transmission.Text)
+	_, held := runways.held("CYOW", "07/25")
+	assert.False(t, held, "the runway is still the first one's")
 }

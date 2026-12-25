@@ -42,6 +42,9 @@ const (
 	// where the push runs straight on (motion.PushSwingM), so this has to be
 	// wider than that.
 	pushStoppedMeters = 45.0
+	// pushBegunMeters is how far an aircraft has to be from where its push was
+	// approved for the push to have begun.
+	pushBegunMeters = 10.0
 	// pushMovingKts is the speed at which a pushed aircraft is still moving.
 	pushMovingKts = 0.5
 )
@@ -61,6 +64,9 @@ type PushbackApproval struct {
 	// Held is the place the push was held for traffic at, as said.
 	Held string    `json:"held,omitempty"`
 	At   time.Time `json:"at"`
+	// From is where the aircraft was when the push was approved, which says
+	// whether it has moved. Nil where that was not recorded.
+	From *geo.Point `json:"from,omitempty"`
 }
 
 // end is the node the push ends on.
@@ -319,6 +325,9 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 	approval := PushbackApproval{
 		ID: input.TransmissionID(), Stand: plan.stand.Name, Path: plan.path, Tail: plan.tail, At: input.Since(),
 	}
+	if from := input.World.Ownship.Position(); from.Usable() {
+		approval.From = &from
+	}
 	hold := func(where, why string) (contract.Outcome, bool, error) {
 		approval.Held = where
 		already := state.Pushback != nil && !state.Pushback.Approved
@@ -418,10 +427,13 @@ func pushing(field *diagram, approval PushbackApproval, ownship contract.Aircraf
 	if !found || !ownshipPosition.Usable() {
 		return false
 	}
-	if stand, standing := field.standAt(ownship); standing && stand.Name == approval.Stand {
-		// Approved and not moved yet: the tug is still being connected. Only
-		// the stand it was pushed from says that, because the end of the push
-		// may be within reach of a neighbouring stand.
+	if approval.From != nil {
+		// Approved and not moved yet: the tug is still being connected. Being
+		// near the stand does not say so, because a short push ends near it.
+		if approval.From.SurfaceMeters(ownshipPosition) < pushBegunMeters {
+			return true
+		}
+	} else if stand, standing := field.standAt(ownship); standing && stand.Name == approval.Stand {
 		return true
 	}
 	return ownshipPosition.SurfaceMeters(end.Position()) > pushStoppedMeters &&

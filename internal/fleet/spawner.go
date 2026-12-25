@@ -108,7 +108,7 @@ type spawner struct {
 	// to, by flight ID: kept once reached, so a pilot held level below the
 	// profile does not take the destination's traffic away again.
 	descending map[string]string
-	// landing is the runway each flight flown here filed to land on, and
+	// landing is the runway each flight flown here is to land on, and
 	// waiting when each one left out for now is asked about again
 	// (metering.go).
 	landing map[string]string

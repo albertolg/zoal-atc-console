@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -61,6 +62,36 @@ func TestTheDestinationHandoffCompletesTheTaxi(t *testing.T) {
 	require.NotNil(t, sent.Transmission)
 	assert.Contains(t, sent.Transmission.Text, "contact Tower")
 	assert.True(t, groundState(t, h).HandedToTower)
+}
+
+// At a simulated O'Hare "contact Tower" was not heard. Ground had handed the aircraft
+// over and said no more, and it stood at the runway for an hour with others behind it.
+func TestAnAircraftThatNeverCallsTowerIsToldAgain(t *testing.T) {
+	h := acrossToTwoFive(t, judgementStub{
+		Intent: "hold_short_report", Confidence: 0.96, Slots: map[string]string{"runway": "25"},
+	})
+	h.World(at("hold25"))
+	_, err := h.Pilot(t.Context(), "holding short runway two five, test one two three")
+	require.NoError(t, err)
+	sent, err := h.Coordination(t.Context(), *towerSays("tower.handoff_accepted", "25"))
+	require.NoError(t, err)
+	require.NotNil(t, sent.Transmission)
+	report := func() *contract.Transmission {
+		result, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		return result.Transmission
+	}
+
+	h.Advance(30 * time.Second)
+	assert.Nil(t, report(), "time to change frequency")
+	for range 2 {
+		h.Advance(time.Minute)
+		again := report()
+		require.NotNil(t, again, "still here")
+		assert.Contains(t, again.Text, "contact Tower")
+	}
+	h.Advance(time.Minute)
+	assert.Nil(t, report(), "twice is enough")
 }
 
 // A report at the intermediate hold short is a crossing, not a departure.

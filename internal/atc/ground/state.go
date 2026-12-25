@@ -42,6 +42,7 @@ const (
 	eventProgressiveStarted    = "ground.progressive_taxi_started"
 	eventProgressiveAdvanced   = "ground.progressive_step_issued"
 	eventHandedToTower         = "ground.handed_to_tower"
+	eventHandoffRepeated       = "ground.handoff_repeated"
 	eventHandoffOffered        = "ground.handoff_offered"
 	eventHandoffRefused        = "ground.handoff_refused"
 	eventHandoffWithdrawn      = "ground.handoff_withdrawn"
@@ -220,6 +221,11 @@ type State struct {
 	ProgressiveStep int    `json:"progressiveStep,omitempty"`
 	AlertedRunway   string `json:"alertedRunway,omitempty"`
 	HandedToTower   bool   `json:"handedToTower,omitempty"`
+	// HandedRunway is the runway the pilot was last told to contact Tower for,
+	// HandedAt when, and HandoffRepeats how many times since (repeatHandoff).
+	HandedRunway   string    `json:"handedRunway,omitempty"`
+	HandedAt       time.Time `json:"handedAt,omitzero"`
+	HandoffRepeats int       `json:"handoffRepeats,omitempty"`
 	// SpacingHeld is the aircraft this one was stopped behind on the taxiway,
 	// until there is room to continue.
 	SpacingHeld string `json:"spacingHeld,omitempty"`
@@ -505,7 +511,15 @@ type handoffRefused struct {
 type handedToTower struct {
 	Runway  string `json:"runway,omitempty"`
 	Purpose string `json:"purpose,omitempty"`
+	// At is when the pilot was told, zero where there was nothing to say.
+	At time.Time `json:"at,omitzero"`
 }
+
+// handoffRepeated is the pilot told to contact Tower once more.
+type handoffRepeated struct {
+	At time.Time `json:"at"`
+}
+
 type coordinationSeen struct {
 	Kind string `json:"kind"`
 }
@@ -937,6 +951,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		// Blank where nothing was said: Tower already had the aircraft.
+		s.HandedRunway, s.HandedAt, s.HandoffRepeats = "", payload.At, 0
+		if !payload.At.IsZero() {
+			s.HandedRunway = payload.Runway
+		}
 		if payload.Purpose == handoffForCrossing {
 			// Lent, not given: this position expects the aircraft back with the
 			// taxi unfinished.
@@ -949,6 +968,14 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.AwayAtTower = ""
 		s.OfferedToTower = ""
 		s.OfferedPurpose = ""
+
+	case eventHandoffRepeated:
+		payload, err := contract.DecodeEvent[handoffRepeated](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.HandedAt = payload.At
+		s.HandoffRepeats++
 
 	case eventTaxiResumed:
 		payload, err := contract.DecodeEvent[taxiResumed](contract.RoleGround, event)

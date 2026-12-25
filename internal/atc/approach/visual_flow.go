@@ -183,7 +183,7 @@ func (m *Module) clearVisualWhenClose(ctx context.Context, rec *recorder, state 
 	if state.Vectoring != nil && state.Vectoring.Runway != "" {
 		runway = state.Vectoring.Runway
 	}
-	if runway == "" || m.visualHeld(ctx, input, runway) || m.visualWaitsForVectors(ctx, state, input) {
+	if runway == "" || m.visualHeld(ctx, input, runway, false) || m.visualWaitsForVectors(ctx, state, input) {
 		return contract.Outcome{}, false, nil
 	}
 	outcome, err := m.clearVisual(ctx, rec, input, runway, "", false)
@@ -205,11 +205,12 @@ func (m *Module) vectoredProcedure(ctx context.Context, input contract.Input, ve
 }
 
 // resayVisual says again a visual approach clearance that never reached the
-// cockpit. The pilot's report of the field still stands, so it is still owed.
-func (m *Module) resayVisual(rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
+// cockpit. The pilot's report of the field still stands, so it is still owed,
+// but only while the aircraft can still be cleared from where it has got to.
+func (m *Module) resayVisual(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	withdrawn := state.Withdrawn
 	if withdrawn == nil || state.Approach != nil || !state.FieldInSight || state.Resaid >= maxResaid ||
-		!input.OnFrequency() {
+		!input.OnFrequency() || m.visualHeld(ctx, input, withdrawn.Runway, false) {
 		return contract.Outcome{}, false, nil
 	}
 	clearance := Clearance{
@@ -256,12 +257,15 @@ func expectInsteadWords(procedure contract.Procedure, runway string) contract.Wo
 // threshold would put it within finalGapNM of another arrival in the runway's
 // sequence, or of one on or turning onto its final. Nor is it cleared to one
 // inside departingNM of the threshold and not on the final, which is climbing
-// out of a missed approach. The vectors carry on, and clearVisualWhenClose
-// clears it once the gap is there.
+// out of a missed approach, or to one that cannot join from where it is
+// (pastJoining). The vectors carry on, and clearVisualWhenClose clears it once
+// that is over.
 
 // visualHeld reports that a visual approach to runway cannot be cleared now,
 // because of the arrivals around the aircraft or where the aircraft is.
-func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway string) bool {
+// turningOn is a visual given with the turn onto final, which points the
+// aircraft at the runway, so where it was heading before does not count.
+func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway string, turningOn bool) bool {
 	procedure, runway, expecting := m.expectedApproach(ctx, input, runway)
 	if !expecting {
 		return false
@@ -292,6 +296,9 @@ func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway st
 			return true
 		}
 	}
+	if !turningOn && f.pastJoining(ownship) {
+		return true
+	}
 	if _, _, gapAheadClose := f.gapAhead(input); gapAheadClose {
 		return true
 	}
@@ -305,4 +312,28 @@ func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway st
 		}
 	}
 	return false
+}
+
+// visualSteepestFtPerNM is the steepest descent to the threshold a visual is
+// cleared for, half as steep again as a normal glidepath.
+const visualSteepestFtPerNM = 1.5 * glidepathFtPerNM
+
+// pastJoining is an aircraft that cannot fly to the runway from where it is
+// without going away from it first: too high for the miles it has left, or
+// flying away from the threshold and not on a downwind beside it. Cleared for
+// the visual there it gets no more vectors, and flies on away from the field.
+func (f *final) pastJoining(ownship contract.AircraftState) bool {
+	if height := ownship.AltitudeFtMSL - f.field.ElevationFt; height > visualSteepestFtPerNM*f.flyingMiles(ownship, f.leastGate(ownship)) {
+		return true
+	}
+	course := ownship.HeadingDeg
+	if ownship.GroundTrackKnown {
+		course = ownship.GroundTrackDeg
+	}
+	here := ownship.Position()
+	if math.Abs(angleBetween(course, here.BearingTo(geo.At(f.thresholdLat, f.thresholdLon)))) <= 90 {
+		return false
+	}
+	_, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	return math.Abs(left) < downwindLeastLateralNM || math.Abs(angleBetween(course, f.trueCourse+180)) > downwindDeg
 }

@@ -31,36 +31,13 @@ type arrivalGate struct {
 	BearingDeg float64
 }
 
-// gateFixes is the gate of each of a field's STARs: the first fix of its
-// common route, where its transitions converge, or, for a STAR with no common
-// route, the first fix of its first enroute transition. Every other
-// procedure kind is ignored. Duplicates are removed; the result is sorted.
-// Never nil.
+// gateFixes is the gate of each of a field's STARs (contract.Procedure.Gate).
+// Duplicates are removed; the result is sorted. Never nil.
 func gateFixes(procedures []contract.Procedure) []string {
 	seen := map[string]bool{}
 	fixes := make([]string, 0, len(procedures))
-	first := func(procedure contract.Procedure, kind contract.SegmentKind) string {
-		for _, segment := range procedure.Segments {
-			if segment.Kind != kind {
-				continue
-			}
-			for _, leg := range segment.Legs {
-				if leg.Fix != "" {
-					return leg.Fix
-				}
-			}
-		}
-		return ""
-	}
 	for _, procedure := range procedures {
-		if procedure.Kind != contract.ProcedureSTAR {
-			continue
-		}
-		fix := first(procedure, contract.SegmentCommon)
-		if fix == "" {
-			fix = first(procedure, contract.SegmentEnroute)
-		}
-		if fix != "" && !seen[fix] {
+		if fix := procedure.Gate(); fix != "" && !seen[fix] {
 			seen[fix] = true
 			fixes = append(fixes, fix)
 		}
