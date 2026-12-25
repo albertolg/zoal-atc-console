@@ -58,7 +58,7 @@ func ControllerAirports(dataset *Dataset) contract.Airports {
 			return contract.Airport{}, false, err
 		}
 		return contract.Airport{
-			ICAO: airport.ICAO, Name: airport.Name, City: airport.City,
+			ICAO: airport.ICAO, Name: plainName(airport.Name), City: airport.City,
 			Country:     airport.Country,
 			LatitudeDeg: airport.LatitudeDeg, LongitudeDeg: airport.LongitudeDeg,
 			ElevationFt:          airport.ElevationFt,
@@ -80,6 +80,17 @@ func ControllerDeclination(dataset *Dataset) contract.Declination {
 	return contract.DeclinationFunc(func(ctx context.Context, latitude, longitude float64) (float64, bool, error) {
 		return dataset.Variation(ctx, latitude, longitude)
 	})
+}
+
+// plainName is an airport's name without the mark X-Plane puts before a closed
+// field's, a heliport's or a seaplane base's: "[S] Horseneck" is said
+// "Horseneck".
+func plainName(name string) string {
+	name = strings.TrimSpace(name)
+	if len(name) > 3 && name[0] == '[' && name[2] == ']' {
+		return strings.TrimSpace(name[3:])
+	}
+	return name
 }
 
 // ControllerNearby is the dataset's fields around a point, nearest first.

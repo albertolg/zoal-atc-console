@@ -102,6 +102,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, decided, err := m.watchRoute(ctx, rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}
+	if outcome, decided, err := watchStopped(rec, field, state, input); decided || err != nil {
+		return outcome, err
+	}
 	if !state.Progressive {
 		return rec.Silent("ground_world_observed")
 	}
