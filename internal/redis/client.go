@@ -87,14 +87,15 @@ func (c *Client) blockingReads() *redisgo.Client { return c.blocking }
 
 // Key builds a namespaced key from non-empty parts.
 func (c *Client) Key(parts ...string) string {
-	clean := make([]string, 0, len(parts)+1)
-	clean = append(clean, c.prefix)
+	var key strings.Builder
+	key.WriteString(c.prefix)
 	for _, part := range parts {
 		if part = strings.Trim(part, ":"); part != "" {
-			clean = append(clean, part)
+			key.WriteByte(':')
+			key.WriteString(part)
 		}
 	}
-	return strings.Join(clean, ":")
+	return key.String()
 }
 
 func (c *Client) Close() error {

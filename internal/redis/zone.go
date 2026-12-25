@@ -244,10 +244,8 @@ func (s *ZoneStore) Release(ctx context.Context, facility, flightID string, plac
 		return nil
 	}
 
-	keys := make([]string, 0, len(places)+1)
-	keys = append(keys, flightKey)
-	argv := make([]any, 0, len(places)+1)
-	argv = append(argv, flightID)
+	keys := []string{flightKey}
+	argv := []any{flightID}
 	for _, place := range places {
 		keys = append(keys, s.placeKey(facility, place))
 		argv = append(argv, place)

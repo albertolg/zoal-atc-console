@@ -84,6 +84,8 @@ console shares. A client reading faster than a person can (240 a minute,
 or sixty flights' routes in ten minutes) is logged once and then fed the
 same shapes with every waypoint, position, name and number wrong, the same
 way each time, rather than refused (#1183, `redis/dashboard_throttle.go`).
+The cookie is `Secure`, so a browser reading the board over plain HTTP from
+another machine drops it and is counted by its address alone.
 
 The dashboard is an operational debugging surface. It must remain read-only and
 must never consume authoritative work through a consumer group. It takes a

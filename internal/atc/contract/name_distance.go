@@ -8,12 +8,12 @@ package contract
 // two names are the same is the caller's decision, and only letters may be
 // matched this way: a number that differs is never close.
 func EditDistance(a, b string) int {
-	previous := make([]int, len(b)+1)
-	for j := range previous {
-		previous[j] = j
+	previous := []int{0}
+	for j := range len(b) {
+		previous = append(previous, j+1)
 	}
 	for i := 1; i <= len(a); i++ {
-		current := make([]int, len(b)+1)
+		current := make([]int, len(previous))
 		current[0] = i
 		for j := 1; j <= len(b); j++ {
 			cost := 1

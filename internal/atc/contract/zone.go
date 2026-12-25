@@ -92,7 +92,7 @@ func ZonesAlong(facility, flightID, purpose string, until time.Time, path []stri
 		// going.
 		return nil
 	}
-	zones := make([]SurfaceZone, 0, len(path)*2)
+	var zones []SurfaceZone
 	for i := 0; i+1 < len(path); i++ {
 		zones = append(zones, Segment(facility, flightID, path[i], path[i+1]))
 		if i+2 < len(path) {

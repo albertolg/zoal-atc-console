@@ -148,6 +148,7 @@ func TestABrowserIsGivenAnInstanceOnceAndKeepsIt(t *testing.T) {
 	issued := instanceIn(t, ask(handler, "/map"))
 	require.NotNil(t, issued)
 	assert.True(t, issued.HttpOnly, "a script on the page cannot read it")
+	assert.True(t, issued.Secure, "it is never sent in the clear")
 	assert.Equal(t, "/", issued.Path)
 	assert.Positive(t, issued.MaxAge, "it outlives the browser's session")
 
