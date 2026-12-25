@@ -187,3 +187,34 @@ func TestAFlightIsCaughtAloftWithoutThePoolOrTheBoard(t *testing.T) {
 	radio, _ := r.cockpit.Radio(flightID)
 	assert.Equal(t, codeValue(derivedSquawk(flightID)), radio.Squawk)
 }
+
+// The speed it was recorded at is not one it was assigned: caught climbing out
+// at 166 knots, a flight flew all the way to its destination at that.
+func TestAFlightCaughtClimbingSpeedsUpToItsCruise(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		verticalFPM, after int
+	}{"climbing": {1500, 250}, "coming down": {-1500, 166}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := spawnedOver(t, spawnedNoon)
+			altitude, speed, track, selected := 5000, 166, 90, 9000
+			if tc.verticalFPM < 0 {
+				altitude, selected = 9000, 5000
+			}
+			f := spawnedAloft(1, spawnedEnroute, altitude).Flight
+			now := time.Now().UTC()
+			r.flyAirborne(t.Context(), f, timetable.Point{LatDeg: spawnedEnroute.LatitudeDeg, LonDeg: spawnedEnroute.LongitudeDeg,
+				AltFt: &altitude, GroundspeedKts: &speed, TrackDeg: &track, SelectedAltFt: &selected,
+				VerticalSpeedFPM: &tc.verticalFPM}, now, 0, spawnedClearSky())
+			flightID := r.flying(1)
+			r.change(flightID, func(f *flown) {
+				for range 600 {
+					f.flight.Advance(0.5)
+				}
+			})
+			state, _ := r.fleet.state(flightID)
+			assert.InDelta(t, tc.after, state.Flight.State.GroundspeedKts, 1)
+		})
+	}
+}

@@ -272,7 +272,9 @@ func (f *Flight) TakeOff(runway Runway, clearedFt float64) {
 	if clearedFt > 0 {
 		f.now.Cleared = clearedFt
 	}
-	f.targets = Targets{TrackDeg: runway.CourseDeg, HasTrack: true, SpeedKts: f.Perf.ClimbKts, HasSpeed: true}
+	// No speed is assigned: the climb speed is its own (ownSpeedKts), and kept
+	// here it would be held to the destination.
+	f.targets = Targets{TrackDeg: runway.CourseDeg, HasTrack: true}
 }
 
 // BreakOff ends the approach being flown: present heading and speed, level,
@@ -300,7 +302,40 @@ func (f *Flight) Altitude(ft float64) {
 // Heading assigns a heading: the legs and any direct are dropped.
 func (f *Flight) Heading(deg float64) {
 	f.now.HeadingDeg, f.now.HasHeading = Wrap360(deg), true
-	f.steerer, f.legs, f.now.Via = nil, nil, nil
+	f.steerer, f.legs, f.now.Via, f.now.CircleDeg = nil, nil, nil, 0
+}
+
+// ThreeSixty flies one full circle, then goes on as before it. Anything that
+// says where to go next ends it.
+func (f *Flight) ThreeSixty(left bool) {
+	if f.Phase != PhaseAirborne {
+		return
+	}
+	f.now.CircleDeg = 360
+	if left {
+		f.now.CircleDeg = -360
+	}
+}
+
+// circle turns a flight on a three-sixty: always toward a quarter turn further
+// on, until less than that is left.
+func (f *Flight) circle(t Targets) Targets {
+	if f.now.CircleDeg != 0 {
+		t.TrackDeg, t.HasTrack = Wrap360(f.State.HeadingDeg+min(90, max(-90, f.now.CircleDeg))), true
+	}
+	return t
+}
+
+// circled takes the turn just flown off what is left of the circle.
+func (f *Flight) circled(fromDeg float64) {
+	if f.now.CircleDeg == 0 {
+		return
+	}
+	left := f.now.CircleDeg - AngleDiff(fromDeg, f.State.HeadingDeg)
+	if math.Abs(left) < 1 || math.Signbit(left) != math.Signbit(f.now.CircleDeg) {
+		left = 0
+	}
+	f.now.CircleDeg = left
 }
 
 // Speed assigns a speed; zero resumes the aircraft's own.
@@ -314,7 +349,7 @@ func (f *Flight) Speed(kts float64) {
 
 // Direct flies straight to a fix, then on through the legs that follow it.
 func (f *Flight) Direct(fix Point, then ...Leg) {
-	f.now.HasHeading, f.now.Via = false, nil
+	f.now.HasHeading, f.now.Via, f.now.CircleDeg = false, nil, 0
 	f.steerer = NewLeg(Leg{Path: "DF", Fix: fix, HasFix: true}, f.State.Position)
 	f.legs = steerers(fix, then)
 	f.rejoinAfter(append([]Leg{{Fix: fix, HasFix: true}}, then...))
@@ -322,7 +357,7 @@ func (f *Flight) Direct(fix Point, then ...Leg) {
 
 // Fly flies a procedure's legs in turn: a SID, a STAR, a missed approach.
 func (f *Flight) Fly(legs []Leg) {
-	f.now.HasHeading, f.now.Via = false, nil
+	f.now.HasHeading, f.now.Via, f.now.CircleDeg = false, nil, 0
 	f.steerer, f.legs = nil, steerers(f.State.Position, legs)
 	f.rejoinAfter(legs)
 }
@@ -417,7 +452,7 @@ func steerers(from Point, legs []Leg) []Steerer {
 
 // Approach flies the final to a runway and lands on it.
 func (f *Flight) Approach(runway Runway) {
-	f.now.Runway, f.now.HasHeading, f.now.Via = runway, false, nil
+	f.now.Runway, f.now.HasHeading, f.now.Via, f.now.CircleDeg = runway, false, nil, 0
 	f.final = NewFinal(Final{Threshold: runway.Threshold, CourseDeg: runway.CourseDeg, ElevationFt: runway.ElevationFt})
 	f.steerer, f.legs, f.Phase, f.now.LandingCleared, f.now.Missed = f.final, nil, PhaseFinal, false, nil
 	f.exitPlan, f.planned = nil, false
@@ -500,6 +535,9 @@ func (f *Flight) advance(dt float64) {
 		// Down the centreline, steered as the rollout is, so a roll begun a
 		// little off it comes back onto it gradually.
 		targets := f.targets
+		if !targets.HasSpeed {
+			targets.SpeedKts, targets.HasSpeed = f.Perf.ClimbKts, true
+		}
 		targets.TrackDeg = Centreline(f.now.Runway.Threshold, Destination(f.now.Runway.Threshold, f.now.Runway.CourseDeg, 1),
 			f.State.Position, RolloutPerNM, RolloutCutDeg)
 		f.State = Step(f.State, targets, f.Perf, dt)
@@ -521,7 +559,9 @@ func (f *Flight) advance(dt float64) {
 			f.now.Cleared, f.targets.AltitudeFt, f.targets.HasAltitude = ft, ft, true
 			targets.AltitudeFt, targets.HasAltitude = ft, true
 		}
-		f.State = Step(f.State, targets, f.Perf, dt)
+		from := f.State.HeadingDeg
+		f.State = Step(f.State, f.circle(targets), f.Perf, dt)
+		f.circled(from)
 	case PhaseFinal:
 		steer := f.final.Steer(f.State)
 		targets := Steering(f.final.Glide(f.State), steer)
@@ -561,13 +601,22 @@ func (f *Flight) advance(dt float64) {
 	}
 }
 
+// ownSpeedKts is the speed the aircraft flies with none assigned: its climb
+// speed while climbing below ten thousand feet, and its cruise otherwise.
+func (f *Flight) ownSpeedKts() float64 {
+	if f.State.AltitudeFt < SpeedLimitFt && f.targets.HasAltitude && f.targets.AltitudeFt > f.State.AltitudeFt {
+		return f.Perf.ClimbKts
+	}
+	return f.Perf.CruiseKts
+}
+
 // airborneTargets is what the aircraft steers by in the air: straight out
 // until it is high enough to turn, then the heading assigned, the steerer or
 // the next leg; and its speed, under the limit below ten thousand feet.
 func (f *Flight) airborneTargets() Targets {
 	t := f.targets
 	if !t.HasSpeed {
-		t.SpeedKts, t.HasSpeed = f.Perf.CruiseKts, true
+		t.SpeedKts, t.HasSpeed = f.ownSpeedKts(), true
 	}
 	if f.State.AltitudeFt < SpeedLimitFt && t.SpeedKts > SpeedLimitKts {
 		t.SpeedKts = SpeedLimitKts

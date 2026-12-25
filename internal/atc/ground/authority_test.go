@@ -602,3 +602,56 @@ func TestAJoinOntoTrafficComingTheOtherWayStillHolds(t *testing.T) {
 	require.NotNil(t, result.Transmission)
 	assert.Contains(t, result.Transmission.Text, "hold position")
 }
+
+// givenToTower is an aircraft taxiing to runway 25 that Tower has taken at this
+// hold line, and that has gone to Tower's channel.
+func givenToTower(t *testing.T, zones contract.SurfaceZones, where, runway string) *scenario.Harness {
+	t.Helper()
+	h := complexGroundHolding(t, taxiRequest(), zones)
+	h.World(seeing("gate12"))
+	_, err := h.Pilot(t.Context(), "ground, taxi to runway two five")
+	require.NoError(t, err)
+	require.NoError(t, h.Played(t.Context()))
+	h.World(seeing(where))
+	_, err = h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	_, err = h.Coordination(t.Context(), *towerSays("tower.handoff_accepted", runway))
+	require.NoError(t, err)
+	require.NoError(t, h.Played(t.Context()))
+	h.Tune(118_800_000)
+	return h
+}
+
+// Crossing a runway on Tower's channel, an aircraft is still taxiing its route,
+// and the pavement behind it goes back as it is seen past it.
+func TestPavementGoesBackWhileTowerCrossesTheAircraft(t *testing.T) {
+	zones := newAuthority()
+	h := givenToTower(t, zones, "hold14", "14")
+	require.Equal(t, "14", groundState(t, h).AwayAtTower)
+	before := zones.places("flight-1")
+
+	h.World(seeing("a3"))
+	_, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	after := zones.places("flight-1")
+	assert.Less(t, len(after), len(before))
+	assert.NotEmpty(t, after, "what is ahead of it is still its own")
+	assert.NotNil(t, groundState(t, h).Taxi)
+}
+
+// Once a departure is in the air none of its route is its own. Kept until it
+// lapsed, it held another aircraft's pushback for nine minutes.
+func TestADepartureInTheAirHoldsNoPavement(t *testing.T) {
+	zones := newAuthority()
+	h := givenToTower(t, zones, "hold25", "25")
+	require.True(t, groundState(t, h).HandedToTower)
+	require.NotEmpty(t, zones.places("flight-1"))
+
+	flying := seeing("hold25")
+	flying.Ownship.OnGround = false
+	h.World(flying)
+	_, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assert.Empty(t, zones.places("flight-1"))
+	assert.Nil(t, groundState(t, h).Taxi, "and it is given back once")
+}

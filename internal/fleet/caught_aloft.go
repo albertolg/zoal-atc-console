@@ -64,6 +64,12 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	if level > 0 {
 		fl.Altitude(float64(level))
 	}
+	if !comingDown(p) && (goingUp(p) || state.AltitudeFt >= motion.SpeedLimitFt) {
+		// Its speed is where its climb had got to, not one it was assigned. One
+		// coming down, or level near a field, is flown at the speed it was
+		// slowed to.
+		fl.Speed(0)
+	}
 	if !s.board(ctx, f, flightID, fl, fixes, base, now) {
 		// Not flown here. Another console flying it holds the same code under
 		// the same flight ID; otherwise nobody squawks it, and it goes back.
@@ -87,6 +93,10 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	}
 	if s.strips != nil {
 		strip := caughtAloftStrip(f, flightID, fmt.Sprintf("%04d", code), level, departureFrequency, now)
+		if comingDown(p) {
+			// Written there, its cruise is a level it is to be climbed to.
+			strip.CruiseAltitudeFt = 0
+		}
 		if _, err := s.strips.Post(ctx, strip); err != nil {
 			s.log.Warn("traffic flight's clearance not put on the board", "flight_id", flightID, "error", err)
 		}
@@ -98,13 +108,27 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 
 // caughtAloftLevel is the level a flight caught aloft was cleared to: the
 // altitude set on its autopilot when it was recorded, or its filed cruise
-// where none was heard. Zero where neither is known, and it holds the level it
-// is at.
+// where none was heard. One coming down with none heard is cleared to the
+// thousand feet below it: its cruise is behind it, and it would climb back.
+// Zero where neither is known, and it holds the level it is at.
 func caughtAloftLevel(f timetable.Flight, p timetable.Point) int {
 	if p.SelectedAltFt != nil && *p.SelectedAltFt > 0 {
 		return *p.SelectedAltFt
 	}
+	if comingDown(p) && p.AltFt != nil {
+		return *p.AltFt / 1000 * 1000
+	}
 	return max(f.CruiseFt, 0)
+}
+
+// comingDown and goingUp are a recorded vertical speed that says which way the
+// flight was going.
+func comingDown(p timetable.Point) bool {
+	return p.VerticalSpeedFPM != nil && *p.VerticalSpeedFPM <= -captureVerticalFPM
+}
+
+func goingUp(p timetable.Point) bool {
+	return p.VerticalSpeedFPM != nil && *p.VerticalSpeedFPM >= captureVerticalFPM
 }
 
 // caughtAloftClearance is the identity of the clearance a flight caught aloft

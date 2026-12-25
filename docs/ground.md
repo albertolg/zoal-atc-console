@@ -3399,3 +3399,21 @@ still not held where it starts, so G44 and the Ottawa route along 14/32 are as t
 were.
 
 **Tests.** `hold_short_started_near_internal_test.go`, on the Washington diagram.
+
+## G94: a departure long gone kept its taxi route
+
+**What happened.** Flying the timetable out of Ottawa on 24 December, JZA869 asked to
+push and was told to hold position for traffic on Bravo. The traffic was POE2208,
+which took off about two minutes later. JZA869 was held for nine minutes, while
+another flight asked after it and was pushed first.
+
+**Why.** A route is given back as Ground sees the aircraft past it, and Ground looked
+only at aircraft on its own channel. One on Tower's, crossing a runway or gone, kept
+every place it had not been seen past until the reservation lapsed after 15 minutes.
+
+**What changed** (`observe.go`, `watchPavementAway`). Ground gives back what is behind
+an aircraft Tower has, and all of it once a departure is in the air. It still says
+nothing to an aircraft that is not on its channel.
+
+**Tests.** `TestPavementGoesBackWhileTowerCrossesTheAircraft`,
+`TestADepartureInTheAirHoldsNoPavement`.

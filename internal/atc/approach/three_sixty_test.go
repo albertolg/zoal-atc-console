@@ -39,6 +39,9 @@ func TestAnArrivalStillTooHighIsGivenAThreeSixty(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, orbit.Transmission)
 	assert.Regexp(t, `^TEST123, make (left|right) three-sixty\.$`, orbit.Transmission.Text)
+	require.Len(t, orbit.Transmission.Elements, 1, "a pilot who flies by the elements turns too")
+	assert.Equal(t, contract.ElementThreeSixty, orbit.Transmission.Elements[0].Kind)
+	assert.Contains(t, orbit.Transmission.Text, "make "+string(orbit.Transmission.Elements[0].Turn)+" ")
 	assert.True(t, approachState(t, h).Vectoring.Orbited)
 	assert.Nil(t, approachState(t, h).Approach)
 

@@ -300,7 +300,7 @@ type Element struct {
 | surface | `taxi` | runway or stand, route, taxiways, hold shorts |
 | | `hold_short`, `cross_runway`, `hold_position`, `line_up_and_wait`, `cleared_takeoff`, `vacate` | runway |
 | air | `climb`, `descend`, `maintain`, `expect_altitude` | altitude |
-| | `fly_heading` | heading, turn |
+| | `fly_heading`, `three_sixty` | heading, turn |
 | | `speed`, `resume_speed` | speed |
 | | `direct_to`, `resume_navigation` | fix |
 | | `cleared_approach`, `cleared_visual`, `cancel_approach`, `cleared_land`, `go_around`, `hold` | procedure, runway, fix |
@@ -520,7 +520,10 @@ for that minute.
   set on the autopilot when it was recorded (the selected altitude ADS-B
   downlinks, which the timetable keeps on every track point) or its filed
   cruise where none was heard, and it flies toward that level rather than
-  holding the one it was caught at. That clearance goes on the board as its
+  holding the one it was caught at. One coming down with none heard is cleared
+  to the thousand feet below it, and its strip names no cruise to climb it to.
+  One climbing, or level above 10,000 feet, keeps its own speed from there
+  rather than the one it was recorded at. That clearance goes on the board as its
   strip (`contract.Strips`, cleared from its origin, the filed cruise above the
   level), because Departure and Center climb a check-in to the strip's level
   and say only "radar contact" to an aircraft without one; the cockpit takes

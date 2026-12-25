@@ -99,6 +99,8 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			if e.Heading != nil {
 				f.Heading(float64(*e.Heading) + places.Variation(f.State.Position))
 			}
+		case contract.ElementThreeSixty:
+			f.ThreeSixty(e.Turn == contract.TurnLeft)
 		case contract.ElementSpeed:
 			if e.SpeedKts != nil {
 				f.Speed(float64(*e.SpeedKts))

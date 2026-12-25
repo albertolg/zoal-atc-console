@@ -38,6 +38,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	// Off-frequency aircraft still remain in input.World.Tracks. This gate only
 	// prevents Ground from addressing the flight; it never filters surveillance.
 	if !input.OnFrequency() {
+		if outcome, decided, err := m.watchPavementAway(ctx, state, input); decided || err != nil {
+			return outcome, err
+		}
 		return contract.Outcome{NoActionReason: "aircraft_not_addressable_on_ground_frequency"}, nil
 	}
 	if state.Taxi == nil {
@@ -110,6 +113,31 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	rec.Add(eventProgressiveAdvanced, progressiveAdvanced{Step: step})
 	return rec.speak(input, contract.CategoryInstruction, words)
+}
+
+// watchPavementAway gives back the pavement of an aircraft that is on Tower's
+// channel. It holds its route until Ground sees it past, and it is still
+// taxiing: across a runway, or up to one. Kept until it lapsed, the route of a
+// departure long gone held a pushback for nine minutes.
+func (m *Module) watchPavementAway(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
+	if state.Taxi == nil || m.zones == nil || input.Station.Facility != state.Facility ||
+		!state.HandedToTower && state.AwayAtTower == "" {
+		return contract.Outcome{}, false, nil
+	}
+	if input.World.Ownship.OnGround {
+		if field, _ := m.field(ctx, input); field != nil {
+			m.releasePassed(ctx, input, field, state.Taxi.Path)
+		}
+		return contract.Outcome{}, false, nil
+	}
+	if !state.Taxi.DestinationRunway || !state.HandedToTower {
+		return contract.Outcome{}, false, nil
+	}
+	m.releaseRoute(ctx, input)
+	rec := &recorder{}
+	rec.Add(eventTaxiCompleted, taxiCompleted{ID: state.Taxi.ID, Destination: state.Taxi.Destination})
+	outcome, err := rec.Silent("ground_departure_airborne")
+	return outcome, true, err
 }
 
 // watchArrival hands the aircraft to Tower when it has reached the runway it
