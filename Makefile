@@ -33,12 +33,13 @@ DASHBOARD_TOKEN ?=
 # Every flight session is recorded here, one directory per "new flight", ready
 # for the replay (ZOAL_ATC_REPLAY_FLIGHT=<one of them>). RECORDINGS= turns it off.
 RECORDINGS ?= $(HOME)/atc-flights
-# The real day's airline traffic the console flies, exported from the research
-# repository's flight database (`make timetable`), routed against the
-# simulator's navdata so AI flights file a SID, STAR and route. Missing means
-# no traffic.
-RESEARCH  ?= $(HOME)/git/flight-data-research
-TIMETABLE ?= $(RESEARCH)/data/timetable.sqlite
+# The recorded days of airline traffic the console flies, which `make timetable`
+# makes from adsb.lol. One already exported by the
+# research repository is used where it is. Missing means no traffic.
+TIMETABLE ?= $(or $(wildcard $(HOME)/git/flight-data-research/data/timetable.sqlite),$(HOME)/.cache/zoal-atc/timetable/timetable.sqlite)
+# How many of the newest days `make timetable` records: 7 is a whole week, some
+# 3.5 GB of download each. Days it already has are left.
+DAYS ?= 1
 
 GO      ?= go
 FLIGHTS ?= 20
@@ -64,8 +65,8 @@ build: ## Build the console into bin/
 	$(GO) build -o $(BIN_DIR)/console ./cmd/console
 
 # What a person is given to run a console with no Docker, no Redis and no
-# repository: the settings, the schedule its traffic flies, the guide as
-# Markdown and as a PDF, and a program and a start file for each system the
+# repository: the settings, the schedule its traffic flies (made first
+# where there is none), the guide as Markdown and as a PDF, and a program and a start file for each system the
 # plugin ships on (deploy/standalone). It is one zip for every system because
 # the schedule is nearly all of it. It is the dashboard as committed, like
 # `build`. The programs are not signed, and the guide says what that asks of
@@ -76,7 +77,7 @@ STANDALONE_BUILD := CGO_ENABLED=0 $(GO) build -trimpath -ldflags="-s -w"
 
 .PHONY: standalone
 standalone: ## Zip a console for Mac, Windows and Linux without Docker or Redis, with its guide and flight schedule, into dist/
-	@test -s "$(TIMETABLE)" || { echo "standalone: no timetable at $(TIMETABLE); make timetable, or TIMETABLE=<file>" >&2; exit 1; }
+	@test -s "$(TIMETABLE)" || $(MAKE) timetable
 	rm -rf "$(STANDALONE)" "$(STANDALONE).zip"
 	mkdir -p "$(STANDALONE)/programs"
 	GOOS=darwin GOARCH=arm64 $(STANDALONE_BUILD) -o "$(STANDALONE)/programs/console-mac" ./cmd/console
@@ -237,8 +238,9 @@ $(FRONTEND)/node_modules: $(FRONTEND)/package-lock.json
 	@touch $@
 
 .PHONY: timetable
-timetable: ## Export the research flight database as the console's timetable, routed against XPLANE's navdata (RESEARCH=<repo>)
-	cd "$(RESEARCH)" && python3 -I tools/export_timetable.py --db data/flights.sqlite --out "$(TIMETABLE)" --force --xplane "$(XPLANE)"
+timetable: ## Record the newest days of real airline traffic into the console's timetable, routed against XPLANE's navdata (DAYS=7 for a week)
+	mkdir -p "$(dir $(TIMETABLE))"
+	$(GO) run ./cmd/timetable -days $(DAYS) -xplane "$(XPLANE)" -out "$(TIMETABLE)"
 
 .PHONY: run
 run: build ## Run every component, embedded dashboard as committed

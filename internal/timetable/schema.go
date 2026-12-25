@@ -1,16 +1,14 @@
 package timetable
 
-// SchemaVersion is the timetable layout this package reads. The exporter in
-// the research repository writes the same number and the same Schema text; a
-// file with any other version is refused.
+// SchemaVersion is the timetable layout this package reads and
+// internal/timetable/build writes. A file with any other version is refused.
 const SchemaVersion = 2
 
 // CellDeg is the size of an area cell, the same two degrees surveillance
 // partitions the picture by.
 const CellDeg = 2
 
-// Schema is the exporter's DDL, kept here so the tests can build a timetable
-// and so a change to the layout shows up as a diff in both repositories.
+// Schema is the DDL a timetable is built with.
 const Schema = `
 CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE flights (

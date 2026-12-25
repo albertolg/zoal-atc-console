@@ -57,6 +57,45 @@ func Runways(text string) []contract.Runway {
 	return out
 }
 
+// Threshold is one runway end as the file publishes it, with the elevation the
+// pavement dataset does not carry.
+type Threshold struct {
+	Ident        string
+	LatitudeDeg  float64
+	LongitudeDeg float64
+	ElevationFt  float64
+}
+
+// Thresholds reads every runway end the file publishes, paired or not.
+func Thresholds(text string) []Threshold {
+	var out []Threshold
+	for line := range strings.SplitSeq(text, "\n") {
+		body, isRunway := strings.CutPrefix(strings.TrimSpace(line), "RWY:")
+		if !isRunway {
+			continue
+		}
+		head, place, _ := strings.Cut(body, ";")
+		fields := strings.Split(head, ",")
+		idents := RunwayEnds(fields[0])
+		position := strings.Split(strings.TrimRight(place, ";"), ",")
+		if len(idents) != 1 || len(position) < 2 {
+			continue
+		}
+		latitude, okLatitude := coordinate(position[0], 2)
+		longitude, okLongitude := coordinate(position[1], 3)
+		if !okLatitude || !okLongitude {
+			continue
+		}
+		end := Threshold{Ident: idents[0], LatitudeDeg: latitude, LongitudeDeg: longitude}
+		if len(fields) > 3 {
+			// Blank where the file publishes none, which is sea level.
+			end.ElevationFt, _ = strconv.ParseFloat(strings.TrimSpace(fields[3]), 64)
+		}
+		out = append(out, end)
+	}
+	return out
+}
+
 // reciprocal is the other end's name: 15L's is 33R.
 func reciprocal(ident string) string {
 	number, err := strconv.Atoi(ident[:2])
