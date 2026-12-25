@@ -64,11 +64,14 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 		return rec.Silent("approach_readback_correct", readbacks.Cancel(clearance.ID))
 
 	case readback.Incorrect:
+		if clearanceWaiting(state, input) {
+			return rec.Silent("approach_readback_of_an_earlier_instruction")
+		}
 		rec.Add(eventReadbackRejected, clearance.rejected(verdict.Heard))
 		reissued := clearance.reissued(input)
 		rec.Add(eventApproachCleared, approachCleared{Clearance: reissued})
-		return rec.speak(input, contract.CategoryClearance,
-			correctionWords(callsign, clearance.Words()),
+		return rec.instruct(input, contract.CategoryClearance,
+			correctionWords(callsign, clearance.Words()), clearance.elements(),
 			readbacks.Arm(reissued.ID, input.Since()))
 
 	default:

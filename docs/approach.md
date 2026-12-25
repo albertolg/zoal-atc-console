@@ -3913,8 +3913,8 @@ pairs: inside 3 miles 9,570 and 9,718, inside 1.5 miles 4,429 and 4,521, inside 
 reached Tower the number is the same. In the five recorded cases the turn would have come 2 to 17 minutes sooner, and met
 nobody inside 3 miles and 1,000 feet in the next four minutes, with the others where they flew.
 
-**Left as it is.** An arrival cleared for its approach that does not turn onto it, and flies on, is not taken up again. That
-was the other 30 in the streams, and two arrivals in each run. A heading said twice and not flown is not said a third time.
+**Left as it is.** The other 30 in the streams were cleared for their approach, and never worked again. A113 has why. A
+heading said twice and not flown is not said a third time.
 
 **Tests.** `next_step_internal_test.go`. One flies an arrival straight on after each kind of instruction, from 160 places and
 headings, with the final free and never free, and asks for another within 15 minutes. Not verified in the simulator.
@@ -3968,3 +3968,51 @@ own airspace, clear of the ground, and clear of everybody for two minutes.
 An aircraft that far out has nowhere to wait. The loop has to be broken before it, by fewer turns back out.
 
 **Tests.** None: no code changed. Not flown, and not verified in the simulator.
+
+## A113: cleared for the approach, and never worked again
+
+**What happened.** Simulated O'Hare, runs 16 and 17 of 25 December 2026. Four arrivals were cleared, did not land, and flew
+on. All four had seemed to be pilots who did not join. None was.
+
+| | Heard its clearance | What stopped the next instruction |
+| --- | --- | --- |
+| CAO3107 (16) | no | The readback clock withdrew it 40 seconds before word came that it was never said. Its vectors were not put back. It flew 250 miles south, and 1,179 reports |
+| AAL1460 (17) | no | A level was given 16 seconds behind the clearance. The clearance went out of date in the line and stayed on record |
+| UAL2771 (16) | no | It was taken back correctly. Few reports arrived, and the rules of that day gave it no heading. Today's do |
+| GJS4554 (17) | yes, and flew the ILS | No report reached Approach for seven minutes, so it was never sent to Tower. It went around by itself, and was still on record as cleared an hour later |
+
+In 1,200 generated streams 30 of 11,200 arrivals were lost, all of them cleared. For 14 it was as for AAL1460. For 15 the pilot
+read back the heading before while the clearance waited, and was told "negative" and cleared again, in words that carried no
+clearance to the cockpit (`Elements`). For one, a level taken back put back the clearance as it was before it was heard,
+so it was never sent to Tower.
+
+**Why.** An arrival with a clearance on record is given nothing more. So it matters that a clearance nobody heard comes off
+the record, and that its vectors go back on it. Both depended on nothing else having happened since (`unsay`).
+
+**What changed.**
+
+- A clearance never heard comes off the record whatever was said after it, and the aircraft is back on its vectors
+  (`unclear`). So it is when the readback clock withdraws it.
+- Putting back a level or a heading no longer changes a clearance that has been heard since.
+- While a turn onto final waits for the channel, no level, speed or heading is given behind it (`clearanceWaiting`). Traffic
+  alerts and traffic calls still are.
+- A readback that does not match a clearance still waiting to be said is of something earlier, and is not answered.
+  When a clearance is corrected, the correction carries it to the cockpit.
+- An aircraft that heard its turn onto final and is plainly flying away has its clearance cancelled and is given a heading:
+  "GJS4554, cancel approach clearance, turn right heading one zero zero" (`not_joining.go`). It has to be 2 miles or more
+  from the final and further away in each of four positions over 90 seconds, none more than 10 seconds old. It never
+  happens to one established, climbing, with Tower, on a missed approach, in an emergency, or on a visual, a curved or a
+  published route, and at most twice to one arrival.
+
+**What it is worth.** In 1,200 other streams 25 of 11,200 arrivals were lost before, and none after: all 11,200 reached
+Tower. Close pairs are as they were: inside 3 miles 9,802 and 9,835, inside 1.5 miles 4,570 and 4,578, inside 1 mile 3,033 and
+3,042. In the two runs 151 turns onto final were heard. The cancellation would have been said once, to GJS4554, 11.6 miles
+west of the field. The nearest any other came to it was 32 seconds of the 90. In 1,791 clearances of the streams it was
+never said: with the record right, it is there for a flight like GJS4554's.
+
+**Left as it is.** A correction of a level or a heading, here and at the other positions, still carries nothing to the
+cockpit. It matters only to an aircraft the console flies, and those read back by pressing a button, which is never
+corrected. Reports lost before Approach are not Approach's to mend.
+
+**Tests.** `not_joining_internal_test.go`, and the case of an approach not flown in `next_step_internal_test.go`. Not verified in
+the simulator.

@@ -50,8 +50,15 @@ func (a *flownOn) told(assigned Assignment) {
 	a.state.Assigned = &assigned
 }
 
-// nextStep is how long it flies on before it is given a heading, a circle or its
-// approach, and false when it is not within noNextStepFor.
+// cleared is its turn onto final and approach clearance given now, heard and read back.
+func (a *flownOn) cleared() {
+	a.state.Vectoring = nil
+	a.state.Approach = &Clearance{ID: "told", Kind: "ils", Ident: "I28C", Runway: "28C", OffRoute: true,
+		At: a.input.OccurredAt, Heard: true, ReadBack: true}
+}
+
+// nextStep is how long it flies on before it is given a heading, a circle, its
+// approach or Tower, and false when it is not within noNextStepFor.
 func (a *flownOn) nextStep(t *testing.T) (time.Duration, bool) {
 	t.Helper()
 	const every = 12 * time.Second
@@ -59,12 +66,13 @@ func (a *flownOn) nextStep(t *testing.T) (time.Duration, bool) {
 		at := a.input.World.Ownship.Ahead(every)
 		a.input.World.Ownship.LatitudeDeg, a.input.World.Ownship.LongitudeDeg = at.LatitudeDeg, at.LongitudeDeg
 		a.input.OccurredAt = a.input.OccurredAt.Add(every)
+		a.input.World.ObservedAt = a.input.OccurredAt
 		outcome, err := a.m.observe(t.Context(), a.state, a.input)
 		require.NoError(t, err)
 		raw := encodeState(a.state)
 		for _, event := range outcome.Events {
 			switch event.Kind {
-			case eventApproachCleared, eventVectorsStarted:
+			case eventApproachCleared, eventVectorsStarted, eventHandedOff:
 				return elapsed, true
 			case eventVectorsAmended:
 				amended, err := contract.DecodeEvent[vectorsAmended](contract.RoleApproach, event)
@@ -145,6 +153,7 @@ func followedByAnother(t *testing.T, busy bool) {
 			a.state.Vectoring, a.state.BrokenOff = nil, true
 			a.told(Assignment{AltitudeFt: 6000})
 		},
+		"its approach, and not flying it": func(a *flownOn, _ float64) { a.cleared() },
 		"a missed approach": func(a *flownOn, _ float64) {
 			a.state.Vectoring, a.state.OnMissed = nil, true
 			a.told(Assignment{AltitudeFt: 4000})

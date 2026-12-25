@@ -68,6 +68,7 @@ type worked struct {
 	Approach      *Clearance  `json:"approach,omitempty"`
 	Withdrawn     *Clearance  `json:"withdrawn,omitempty"`
 	Resaid        uint8       `json:"resaid,omitempty"`
+	Cancelled     uint8       `json:"cancelled,omitempty"`
 	Vectoring     *Vectoring  `json:"vectoring,omitempty"`
 	WantedFt      int         `json:"wantedFt,omitempty"`
 	OverGround    bool        `json:"wantedOverGround,omitempty"`
@@ -87,7 +88,8 @@ type worked struct {
 
 func (s *State) worked() worked {
 	return worked{
-		Assigned: s.Assigned, Approach: s.Approach, Withdrawn: s.Withdrawn, Resaid: s.Resaid, Vectoring: s.Vectoring,
+		Assigned: s.Assigned, Approach: s.Approach, Withdrawn: s.Withdrawn, Resaid: s.Resaid,
+		Cancelled: s.Cancelled, Vectoring: s.Vectoring,
 		WantedFt: s.WantedFt, OverGround: s.WantedOverGround, SpeedKts: s.SpeedKts, SpeedAt: s.SpeedAt, BrokenOff: s.BrokenOff,
 		MissedPending: s.MissedPending, FieldInSight: s.FieldInSight, Altimeter: s.AltimeterGiven,
 		AlertedTracks: s.AlertedTracks, UrgentTracks: s.UrgentTracks, AlertedAt: s.AlertedAt, ClimbedAt: s.ClimbedAt,
@@ -249,6 +251,16 @@ func waitingToBeSaid(state State, input contract.Input) bool {
 		input.Since().Sub(state.Assigned.At) < vectoredFor+unheardWindow
 }
 
+// clearanceWaiting reports a turn onto final still waiting for the channel. What
+// is said after it would play behind it, and by its own words the aircraft is
+// already doing something else.
+func clearanceWaiting(state State, input contract.Input) bool {
+	cleared := state.Approach
+	return cleared != nil && !cleared.Heard && !cleared.ReadBack &&
+		slices.ContainsFunc(state.Unheard, func(d radarDecision) bool { return d.ID == cleared.ID }) &&
+		input.Since().Sub(cleared.At) < turnedOnFor+unheardWindow
+}
+
 const (
 	// mostUnheard bounds what is kept to go back to, and longestUnheard for
 	// how long: a transmission is dropped by then, or its console is gone.
@@ -318,7 +330,15 @@ func (s *State) unsay(gone unsaid) {
 	// pilot who never heard it is still flying the approach.
 	cancelled := s.Approach == nil && assignmentID(s.Assigned) == id
 	if decision.Instructs && heading && (cancelled || stands(clearanceID(s.Approach), clearanceID(before.Approach))) {
-		s.Assigned, s.Approach, s.Vectoring = before.Assigned, before.Approach, before.Vectoring
+		if s.Assigned == nil || assignmentID(s.Assigned) != assignmentID(before.Assigned) {
+			s.Assigned = before.Assigned
+		}
+		if s.Approach == nil || clearanceID(s.Approach) != clearanceID(before.Approach) {
+			// The same clearance is left as it is: it may have been heard, or read
+			// back, since the decision.
+			s.Approach = before.Approach
+		}
+		s.Vectoring, s.Cancelled = before.Vectoring, before.Cancelled
 		s.Withdrawn, s.Resaid = before.Withdrawn, before.Resaid
 		s.WantedFt, s.WantedOverGround = before.WantedFt, before.OverGround
 		s.SpeedKts, s.SpeedAt = before.SpeedKts, before.SpeedAt
@@ -328,6 +348,8 @@ func (s *State) unsay(gone unsaid) {
 		if !gone.Unplayed {
 			s.OwedSince = decision.Since
 		}
+	} else if decision.Instructs && clearanceID(s.Approach) == id {
+		s.unclear(decision)
 	}
 	if !decision.Calls {
 		return
@@ -335,6 +357,30 @@ func (s *State) unsay(gone unsaid) {
 	s.AlertedTracks, s.UrgentTracks = slices.Clone(before.AlertedTracks), slices.Clone(before.UrgentTracks)
 	s.AlertedAt, s.ClimbedAt = before.AlertedAt, before.ClimbedAt
 	s.CalledTracks, s.TrafficCalled = slices.Clone(before.CalledTracks), before.TrafficCalled
+}
+
+// unclear takes back an approach clearance never heard that something else was
+// said after, such as a level for traffic. What was said since stands, on the
+// vectors the aircraft is still flying.
+func (s *State) unclear(decision radarDecision) {
+	before := decision.Before
+	s.Approach, s.Vectoring = before.Approach, before.Vectoring
+	if s.Assigned != nil && before.Assigned != nil && s.Assigned.HeadingDeg == 0 && !before.Assigned.Orbit {
+		assigned := *s.Assigned
+		assigned.HeadingDeg, assigned.HeadingTrueDeg = before.Assigned.HeadingDeg, before.Assigned.HeadingTrueDeg
+		s.Assigned = &assigned
+	}
+	s.Unheard = slices.Clone(s.Unheard)
+	for i := range s.Unheard {
+		// Decided while it was on record. Taken back in turn, they would put it
+		// there again.
+		if since := &s.Unheard[i].Before; clearanceID(since.Approach) == decision.ID {
+			since.Approach, since.Vectoring = before.Approach, before.Vectoring
+			if since.Assigned == nil {
+				since.Assigned = before.Assigned
+			}
+		}
+	}
 }
 
 func assignmentID(assigned *Assignment) string {

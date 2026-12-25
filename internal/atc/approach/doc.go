@@ -15,7 +15,8 @@
 //     bearing and clock position).
 //   - Vectors: vectors.go (onto the downwind and the base), turn_on.go (onto
 //     final, with the clearance), direct.go (to a fix on the approach),
-//     deviation.go (an aircraft not flying them), three_sixty.go, plan.go,
+//     deviation.go (an aircraft not flying them), not_joining.go (one cleared
+//     and flying away), three_sixty.go, plan.go,
 //     terrain.go (the ground under a heading and a level), terrain_alert.go (an
 //     aircraft about to come too close to it).
 //   - The arrival: arrival.go (cleared for the approach off it), descent.go
