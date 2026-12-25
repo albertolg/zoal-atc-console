@@ -89,10 +89,12 @@ standalone: ## Zip a console for Mac, Windows and Linux without Docker or Redis,
 	@ls -lh "$(STANDALONE).zip"
 
 # Redis is not optional in tests: consumer groups, acknowledgement, reclaim,
-# compare-and-set state and outbox recovery are core behavior.
+# compare-and-set state and outbox recovery are core behavior. TESTFLAGS is for
+# more `go test` flags: CI measures coverage with it.
+TESTFLAGS ?=
 .PHONY: test
 test: redis-test ## Run the tests (against their own Redis)
-	REDIS_ADDR=$(TEST_REDIS) $(GO) test ./...
+	REDIS_ADDR=$(TEST_REDIS) $(GO) test $(TESTFLAGS) ./...
 
 # -count=1 because Go caches a passing test and cannot see the plugin's source
 # change: without it this passed, from the cache, against a path that did not

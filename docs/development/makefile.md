@@ -136,6 +136,7 @@ adds its own layers — a flag wins over the environment, the environment over
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `TESTFLAGS` | empty | More `go test` flags for `make test`; CI passes `-coverprofile`. |
 | `TEST_REDIS` | `127.0.0.1:6380` | The tests' own Redis, apart from the console's on 6379. |
 | `TEST_REDIS_CONTAINER` | `zoal-atc-redis-test` | Its Docker container name. |
 | `FLIGHTS` | `20` | `test-load`: how many aircraft key up at once. |

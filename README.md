@@ -1,5 +1,8 @@
 # ZOAL ATC console
 
+[![CI](https://github.com/x-z7a/zoal-atc-console/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/x-z7a/zoal-atc-console/actions/workflows/ci.yml?query=branch%3Amain)
+[![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fx-z7a%2Fzoal-atc-console%2Fbadges%2Fcoverage.json)](https://github.com/x-z7a/zoal-atc-console/actions/workflows/ci.yml?query=branch%3Amain)
+
 The Go console for an experimental multi-pilot X-Plane ATC system. Native
 plugins send ownship telemetry, observations of surrounding traffic and the
 words of each push-to-talk turn, transcribed in the cockpit; a scalable console
@@ -298,6 +301,10 @@ make test-plugin
 `make gate` runs formatting checks, `go vet` and all tests under the race
 detector. Tests require real Redis because consumer recovery and atomic state
 behavior are part of the contract; each test uses an isolated key prefix.
+
+Every pull request runs `make test` and `make gate`. Pushing a semver tag, such
+as `v1.2.3` or `v1.2.3-rc.1`, publishes the `make standalone` zip as a GitHub
+release ([release.yml](https://github.com/x-z7a/zoal-atc-console/blob/main/.github/workflows/release.yml)).
 
 `make test-plugin` is separate because it needs a C++ toolchain and the aircraft
 plugin's own source tree: it compiles that plugin's JSON parser and checks what
