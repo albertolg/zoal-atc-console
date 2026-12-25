@@ -196,16 +196,24 @@ func (m *Module) turnAgain(ctx context.Context, rec *recorder, state State, inpu
 	if !drawn || ownship.GroundspeedKts <= 0 || f.leadsToFinal(ownship) {
 		return contract.Outcome{}, false, nil
 	}
-	heading, base := f.downwindHeading(ownship), false
-	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); outbound > lastBaseNM {
-		heading, base = f.windowHeading(ownship), true
-	} else if f.pastDownwind(ownship) {
-		heading, base = f.baseHeading(ownship), true
-	}
+	heading, base := f.wayBack(ownship)
 	if !assigned.Orbit && assigned.HeadingDeg == f.assignedHeading(heading) {
 		// It already has the right heading and is not flying it, which
 		// offVectors handles. A circle is not a heading, and is not said again.
 		return contract.Outcome{}, false, nil
 	}
 	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})
+}
+
+// wayBack is the heading that brings an arrival flying away back to the final, and
+// whether it is a base.
+func (f *final) wayBack(ownship contract.AircraftState) (heading float64, base bool) {
+	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	switch {
+	case outbound > lastBaseNM:
+		return f.windowHeading(ownship), true
+	case f.pastDownwind(ownship):
+		return f.baseHeading(ownship), true
+	}
+	return f.downwindHeading(ownship), false
 }

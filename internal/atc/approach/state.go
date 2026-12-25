@@ -52,6 +52,7 @@ const (
 	eventAltimeterGiven        = "approach.altimeter_given"
 	eventLeaderReported        = "approach.leader_reported"
 	eventLevelHeld             = "approach.level_held"
+	eventLeavingNoted          = "approach.leaving_noted"
 	eventWindNoted             = "approach.wind_noted"
 	eventApproachRequested     = "approach.approach_requested"
 	eventAuthorisationLacking  = "approach.authorisation_lacking"
@@ -320,6 +321,10 @@ type State struct {
 	// GivenUp is the last approach clearance taken back as never heard. On a busy
 	// channel it can still be said (coordination.go, heardAfterAll).
 	GivenUp *Clearance `json:"givenUp,omitempty"`
+	// Leaving is an arrival cleared for its approach seen flying away from it, and
+	// Cancelled how many clearances were cancelled for that (not_joining.go).
+	Leaving   *Leaving `json:"leaving,omitempty"`
+	Cancelled uint8    `json:"cancelled,omitempty"`
 	// SpeedKts is the speed this position has assigned and not ended: on the
 	// arrival, on vectors, or restated with the approach clearance. A new
 	// speed is only ever lower, because adjustments that alternately slow
@@ -732,7 +737,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.forgetOwedOverGround()
 		s.Runway = clearance.Runway
 		s.keepFieldRunway()
-		s.Withdrawn, s.GivenUp = nil, nil
+		s.Withdrawn, s.GivenUp, s.Leaving = nil, nil, nil
 		if payload.Again {
 			s.Resaid++
 		}
@@ -791,6 +796,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Wind = payload.Wind
 		}
 
+	case eventLeavingNoted:
+		payload, err := contract.DecodeEvent[leavingNoted](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.Leaving = payload.Leaving
+
 	case eventLeaderReported:
 		if _, err := contract.DecodeEvent[leaderReported](contract.RoleApproach, event); err != nil {
 			return err
@@ -825,7 +837,10 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		if s.Approach != nil && s.Approach.ID == payload.ID {
+		if s.Approach != nil && s.Approach.ID == payload.ID && payload.Reason == reasonNotJoining {
+			s.Approach, s.Leaving = nil, nil
+			s.Cancelled++
+		} else if s.Approach != nil && s.Approach.ID == payload.ID {
 			// They never heard it, so they are not cleared for anything.
 			gone := *s.Approach
 			s.GivenUp = &gone
@@ -836,6 +851,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 				s.Withdrawn = &withdrawn
 			}
 			s.Approach = nil
+			if decision, waiting := s.unsettled(payload.ID); waiting && gone.Kind != "visual" && s.Vectoring == nil {
+				// It is still flying the vectors the clearance ended.
+				s.Vectoring = decision.Before.Vectoring
+				if s.Assigned == nil {
+					s.Assigned = decision.Before.Assigned
+				}
+			}
 		}
 
 	case eventReadbackRejected:

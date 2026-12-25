@@ -56,6 +56,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if !transit {
 		noteLevelHeld(rec, state, input)
 		noteWind(rec, state, input)
+		state.Leaving = m.noteLeaving(ctx, rec, state, input)
 	}
 	if state.sinceTerrainAlert(input.Since()) && state.Emergency == nil {
 		// Climbing away from the ground, or checking. A turn, or an approach
@@ -79,10 +80,10 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return outcome, err
 		}
 	}
-	if !transit && state.Unplayed < maxUnplayed {
+	if !transit && state.Unplayed < maxUnplayed && !clearanceWaiting(state, input) {
 		var steps []observeStep
 		if state.HandedTo == "" {
-			steps = append(steps, m.followRunwayChange, m.owedLevel, m.offVectors)
+			steps = append(steps, m.followRunwayChange, m.vectorAgain, m.owedLevel, m.offVectors)
 		}
 		steps = append(steps, m.clearVisualWhenClose, m.towardPublished, m.turnOntoFinal, m.turnAgain)
 		if state.HandedTo == "" {
