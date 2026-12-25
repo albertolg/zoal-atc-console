@@ -61,7 +61,8 @@ jobs:
       - name: Push coverage.json to the badges branch
         run: |
           color=$(awk -v p="$PERCENT" 'BEGIN {print (p >= 80) ? "brightgreen" : (p >= 60) ? "yellow" : "red"}')
-          git init --object-format=sha1 -q -b badges badges
+          # The format of this repository: GitHub refuses a push from a SHA-1 one.
+          git init --object-format=sha256 -q -b badges badges
           cd badges
           printf '{"schemaVersion":1,"label":"coverage","message":"%s%%","color":"%s"}\n' "$PERCENT" "$color" > coverage.json
           git add coverage.json
