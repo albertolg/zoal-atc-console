@@ -62,8 +62,8 @@ func stored(t *testing.T, airports ...*navdata.Airport) *navdata.Dataset {
 // pearson is Toronto with a flow for each half of the compass.
 func pearson() *navdata.Airport {
 	airport := toronto()
-	airport.Flows[0].WindFromDeg, airport.Flows[0].WindToDeg = 330, 150
-	airport.Flows = append(airport.Flows, navdata.Flow{Name: "SW Flow", WindFromDeg: 150, WindToDeg: 330,
+	airport.Flows[0].Winds = []navdata.FlowWind{{FromDeg: 330, ToDeg: 150}}
+	airport.Flows = append(airport.Flows, navdata.Flow{Name: "SW Flow", Winds: []navdata.FlowWind{{FromDeg: 150, ToDeg: 330}},
 		Runways: []navdata.FlowRule{
 			{Runway: "23", FrequencyHz: 128800000, Operations: []string{"arrivals", "departures"}},
 			{Runway: "24R", FrequencyHz: 127575000, Operations: []string{"departures"}},
