@@ -1,0 +1,78 @@
+name: Release
+
+# A semver tag (v1.2.3, or v1.2.3-rc.1 for a prerelease) publishes the zip that
+# `make standalone` builds.
+#
+# The flight schedule in that zip is exported on a maintainer's machine from
+# data no runner has, so it is read from this repository's `timetable` release:
+#
+#   zstd -T0 "$TIMETABLE" -o timetable.sqlite.zst
+#   gh release create timetable --prerelease --title "Flight schedule data" \
+#     --notes "Read by the release workflow." timetable.sqlite.zst
+#
+# and after a new export: gh release upload timetable timetable.sqlite.zst --clobber
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  release:
+    # Not in forks.
+    if: github.repository == 'x-z7a/zoal-atc-console'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - name: Check the tag is semver
+        id: tag
+        run: |
+          num='(0|[1-9][0-9]*)'
+          id='(0|[1-9][0-9]*|[0-9]*[a-zA-Z-][0-9a-zA-Z-]*)'
+          if ! [[ "$TAG" =~ ^v$num\.$num\.$num(-$id(\.$id)*)?(\+[0-9a-zA-Z-]+(\.[0-9a-zA-Z-]+)*)?$ ]]; then
+            echo "::error::$TAG is not a semver tag such as v1.2.3 or v1.2.3-rc.1"
+            exit 1
+          fi
+          if [[ "${TAG%%+*}" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the flight schedule is published
+        run: |
+          gh release view timetable --json assets --jq '.assets[].name' | grep -qx timetable.sqlite.zst || {
+            echo "::error::No timetable.sqlite.zst on the timetable release; release.yml says how to upload it"
+            exit 1
+          }
+
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - run: make gate
+
+      - name: Download the flight schedule
+        run: |
+          gh release download timetable --pattern timetable.sqlite.zst --dir "$RUNNER_TEMP"
+          zstd -d --rm "$RUNNER_TEMP/timetable.sqlite.zst"
+
+      - run: make standalone TIMETABLE="$RUNNER_TEMP/timetable.sqlite"
+        env:
+          CHROME: /usr/bin/google-chrome
+
+      - name: Publish the release
+        run: >-
+          gh release create "$TAG" dist/zoal-atc-console.zip --verify-tag
+          --title "$TAG" --generate-notes --prerelease="$PRERELEASE"
+        env:
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
