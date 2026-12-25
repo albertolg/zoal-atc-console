@@ -75,6 +75,7 @@ type worked struct {
 	AlertedTracks []string    `json:"alertedTracks,omitempty"`
 	UrgentTracks  []string    `json:"urgentTracks,omitempty"`
 	AlertedAt     time.Time   `json:"alertedAt,omitzero"`
+	ClimbedAt     time.Time   `json:"climbedAt,omitzero"`
 	CalledTracks  []string    `json:"calledTracks,omitempty"`
 	TrafficCalled uint8       `json:"trafficCalled,omitempty"`
 }
@@ -84,7 +85,7 @@ func (s *State) worked() worked {
 		Assigned: s.Assigned, Approach: s.Approach, Withdrawn: s.Withdrawn, Resaid: s.Resaid, Vectoring: s.Vectoring,
 		WantedFt: s.WantedFt, OverGround: s.WantedOverGround, SpeedKts: s.SpeedKts, SpeedAt: s.SpeedAt, BrokenOff: s.BrokenOff,
 		MissedPending: s.MissedPending, FieldInSight: s.FieldInSight, Altimeter: s.AltimeterGiven,
-		AlertedTracks: s.AlertedTracks, UrgentTracks: s.UrgentTracks, AlertedAt: s.AlertedAt,
+		AlertedTracks: s.AlertedTracks, UrgentTracks: s.UrgentTracks, AlertedAt: s.AlertedAt, ClimbedAt: s.ClimbedAt,
 		CalledTracks: s.CalledTracks, TrafficCalled: s.TrafficCalled,
 	}
 }
@@ -192,6 +193,11 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 		switch event.Kind {
 		case eventHandedOff, eventRunwayChanged, eventEmergencyDeclared, eventPassingThrough:
 			return 0, false
+		case eventSafetyAlert:
+			// A climb for traffic level with it goes to a level others use.
+			if payload, err := contract.DecodeEvent[safetyAlert](contract.RoleApproach, event); err == nil && payload.FromLevel {
+				life = calledFor
+			}
 		case eventApproachCleared:
 			if state.Vectoring == nil {
 				// A clearance with no turn in it is true wherever the aircraft
@@ -308,7 +314,7 @@ func (s *State) unsay(gone unsaid) {
 		return
 	}
 	s.AlertedTracks, s.UrgentTracks = slices.Clone(before.AlertedTracks), slices.Clone(before.UrgentTracks)
-	s.AlertedAt = before.AlertedAt
+	s.AlertedAt, s.ClimbedAt = before.AlertedAt, before.ClimbedAt
 	s.CalledTracks, s.TrafficCalled = slices.Clone(before.CalledTracks), before.TrafficCalled
 }
 

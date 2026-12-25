@@ -123,6 +123,10 @@ type TaxiInstruction struct {
 	// Reserved is when the pavement this route holds was last taken or renewed
 	// (renewRoute).
 	Reserved time.Time `json:"reserved"`
+	// ReservedTo is the hold line of the runway this route holds its pavement as
+	// far as, where the rest is taken before the crossing (onward.go). Empty is
+	// the whole route.
+	ReservedTo string `json:"reservedTo,omitempty"`
 }
 
 // taxiElement is a taxi instruction as an element: where to, the way, the
@@ -497,6 +501,9 @@ type handoffOffered struct {
 	Purpose string `json:"purpose,omitempty"`
 	// Channel is the channel of the position it is offered to.
 	Channel contract.FrequencyHz `json:"channel,omitempty"`
+	// ReservedTo is where the route is reserved to now that the pavement past
+	// this runway has been taken, and nil where none was.
+	ReservedTo *string `json:"reservedTo,omitempty"`
 }
 
 // handoffWithdrawn is this position taking back an offer Tower has not
@@ -772,7 +779,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Taxi != nil && s.Taxi.ID == payload.ID {
 			s.Taxi.Path = payload.Path
-			s.Taxi.Reserved = payload.Reserved
+			s.Taxi.Reserved, s.Taxi.ReservedTo = payload.Reserved, payload.ReservedTo
 			if payload.Taxi != nil {
 				s.Taxi.Taxi = payload.Taxi
 			}
@@ -914,6 +921,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Taxi != nil {
 			s.Taxi.Reserved = payload.At
+			if payload.ReservedTo != nil {
+				s.Taxi.ReservedTo = *payload.ReservedTo
+			}
 		}
 
 	case eventSpacingResumed:
@@ -948,6 +958,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.OfferedToTower = payload.Runway
 		s.OfferedPurpose = payload.Purpose
 		s.TowerChannel = payload.Channel
+		if s.Taxi != nil && payload.ReservedTo != nil {
+			s.Taxi.ReservedTo = *payload.ReservedTo
+		}
 
 	case eventHandoffRefused:
 		if _, err := contract.DecodeEvent[handoffRefused](contract.RoleGround, event); err != nil {
@@ -1102,6 +1115,8 @@ func (s *State) heldForTraffic() bool { return s.Held || s.HeldForTraffic != "" 
 // not lapse under an aircraft still on it.
 type taxiRouteRenewed struct {
 	At time.Time `json:"at"`
+	// ReservedTo is where the route is reserved to, where that has changed.
+	ReservedTo *string `json:"reservedTo,omitempty"`
 }
 
 // taxiRerouted is a taxi planned again round an aircraft that was standing

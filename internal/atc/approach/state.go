@@ -259,6 +259,8 @@ type State struct {
 	AltimeterGiven bool `json:"altimeterGiven,omitempty"`
 	// AlertedAt is when the latest alert was given.
 	AlertedAt time.Time `json:"alertedAt"`
+	// ClimbedAt is when it was last climbed for traffic level with it.
+	ClimbedAt time.Time `json:"climbedAt,omitzero"`
 	// Assigned is the latest altitude, heading or speed instruction.
 	Assigned      *Assignment `json:"assigned,omitempty"`
 	SchemaVersion uint16      `json:"schemaVersion"`
@@ -665,6 +667,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.UrgentTracks = append(s.UrgentTracks, payload.TrackID)
 		}
 		s.AlertedAt = payload.At
+		if payload.FromLevel {
+			s.ClimbedAt = payload.At
+		}
 
 	case eventAltimeterGiven:
 		if _, err := contract.DecodeEvent[altimeterGiven](contract.RoleApproach, event); err != nil {

@@ -451,8 +451,8 @@ func TestPavementGoesBackAsTheAircraftIsSeenPastIt(t *testing.T) {
 	issued := zones.places("flight-1")
 	require.NotEmpty(t, issued)
 
-	// The aircraft is now at A3, most of the way down its route.
-	h.World(seeing("a3"))
+	// The aircraft is now at A2, short of the runway it holds short of.
+	h.World(seeing("a2"))
 	_, err = h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 

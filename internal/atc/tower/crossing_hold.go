@@ -121,7 +121,7 @@ func (*Module) sayCancelled(rec *recorder, input contract.Input, crossing Crossi
 	if !addressable {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}
-	return rec.instruct(input, contract.CategoryInstruction, words, cancelledCrossing(crossing.Runway), timers...)
+	return rec.instruct(input, contract.CategoryInstruction, words, cancelCrossing(crossing.Runway), timers...)
 }
 
 // cancelling is an aircraft stopped short of the runway whose crossing was
@@ -147,35 +147,123 @@ func (m *Module) sayCancelledAgain(rec *recorder, input contract.Input, crossing
 	return m.sayCancelled(rec, input, crossing, cancelled, "not_heard")
 }
 
-// unheardCancellation is an aircraft whose runway has gone back and which has not
-// heard that its crossing is cancelled. It is told again. Seen on the runway or
-// over it, it is crossing on the clearance it had: the runway is taken for it as
-// soon as it can be, and the crossing is watched to its end.
-func (m *Module) unheardCancellation(ctx context.Context, input contract.Input, crossing Crossing) (contract.Outcome, error) {
+// takenBack reports a crossing given once that does not stand now: cancelled, or
+// withdrawn because it was said again and did not play. Either way the pilot may
+// have heard it the first time, and go.
+func (c *Crossing) takenBack() bool {
+	return c != nil && c.Issued == "" && (c.IssuedSide != 0 || c.Cancelled != nil)
+}
+
+// crossingTakenBack is an aircraft whose crossing was taken back and whose runway
+// has gone back with it. One that went all the same, whether or not it heard, is
+// worked as the crossing it is. One still waiting is told again until it has heard
+// a cancellation. The second return is false for one with nothing more to hear: it
+// waits to be cleared again.
+func (m *Module) crossingTakenBack(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
 	rec := &recorder{}
+	crossing := *state.Crossing
+	surface, on, meters, reason := m.crossingPlace(ctx, input, crossing)
+	if reason != "" {
+		out, err := rec.Silent(reason)
+		return out, true, err
+	}
+	ownship := input.World.Ownship
+	if gone(surface, crossing, on.runway, ownship, meters) {
+		out, err := m.followAcross(ctx, rec, state, input, surface, on, meters)
+		return out, true, err
+	}
+	if !crossing.Rounding && meters <= vacatedMeters && pastTheEnd(on.runway, ownship) {
+		rec.Add(eventCrossingRounding, crossingRounding{Runway: crossing.Runway})
+	}
+	if crossing.Cancelled == nil || crossing.Cancelled.Heard {
+		if len(rec.Events) == 0 {
+			return contract.Outcome{}, false, nil
+		}
+		out, err := rec.Silent("tower_crossing_cancelled")
+		return out, true, err
+	}
+	if ownship.GroundspeedKts > stoppedKts {
+		out, err := rec.Silent("tower_crossing_cancelled")
+		return out, true, err
+	}
+	out, err := m.sayCancelledAgain(rec, input, crossing)
+	return out, true, err
+}
+
+// crossingPlace is the runway of a crossing and how far from it the aircraft is,
+// or why this position cannot say.
+func (m *Module) crossingPlace(ctx context.Context, input contract.Input, crossing Crossing) (contract.Surface, pavement, float64, string) {
 	surface, issue := m.field(ctx, input)
 	if issue != "" {
-		return rec.Silent("tower_surface_unavailable")
+		return surface, pavement{}, 0, "tower_surface_unavailable"
 	}
 	on, resolved := runwayFor(surface, State{}, crossing.Runway, "")
 	if !resolved {
-		return rec.Silent("tower_cannot_place_the_runway_it_held_short")
+		return surface, on, 0, "tower_cannot_place_the_runway_it_held_short"
 	}
 	meters, measurable := metersFromRunway(on.runway, input.World.Ownship)
 	if !measurable {
-		return rec.Silent("tower_has_no_usable_position")
+		return surface, on, 0, "tower_has_no_usable_position"
 	}
-	if meters <= onTheRunwayMeters || overTheRunway(crossing, on.runway, input.World.Ownship) {
-		if _, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold); taken {
-			rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeCrossing})
-			rec.Add(eventCrossingStarted, crossingStarted{Runway: crossing.Runway})
+	return surface, on, meters, ""
+}
+
+// gone reports an aircraft that is on the runway it was cleared across, over it, or
+// round the end of it: not one still at the line it was cleared from.
+func gone(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	return meters <= onTheRunwayMeters || overTheRunway(crossing, runway, ownship) ||
+		wentRound(crossing, runway, ownship, meters) ||
+		atItsOwnRunway(surface, crossing, runway, ownship, meters)
+}
+
+// followAcross works an aircraft that went after its crossing was taken back. The
+// runway is taken for it as soon as it can be, and the crossing is then watched
+// like any other. One already clear of the runway needs none of that: its crossing
+// is over, whoever has the runway now.
+func (m *Module) followAcross(ctx context.Context, rec *recorder, state State, input contract.Input, surface contract.Surface, on pavement, meters float64) (contract.Outcome, error) {
+	crossing := *state.Crossing
+	if meters > onTheRunwayMeters && acrossAndClear(surface, crossing, on.runway, input.World.Ownship, meters) {
+		// Giving it back frees only a hold of this flight's own.
+		state.HoldsPavement = on.name
+		if crossing.HoldShort != "" {
+			return m.keptToDepart(ctx, rec, state, input, crossing)
 		}
-		return rec.Silent("tower_cancelled_crossing_under_way")
+		return m.released(ctx, rec, state, input, reasonCrossingComplete, contract.RoleGround)
 	}
-	if input.World.Ownship.GroundspeedKts > stoppedKts {
-		return rec.Silent("tower_crossing_cancelled")
+	if _, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold); taken {
+		rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeCrossing})
+		rec.Add(eventCrossingStarted, crossingStarted{Runway: crossing.Runway})
 	}
-	return m.sayCancelledAgain(rec, input, crossing)
+	return rec.Silent("tower_cancelled_crossing_under_way")
+}
+
+// calledFromAcross is the pilot of such an aircraft calling before a report has
+// shown where it is. It is not cleared across the runway behind it, nor told to
+// hold short of it. The second return is false for one still at the line.
+func (m *Module) calledFromAcross(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, bool, error) {
+	crossing := *state.Crossing
+	surface, on, meters, reason := m.crossingPlace(ctx, input, crossing)
+	if reason != "" || !gone(surface, crossing, on.runway, input.World.Ownship, meters) {
+		return contract.Outcome{}, false, nil
+	}
+	m.establishContact(rec, state, input)
+	out, err := m.followAcross(ctx, rec, state, input, surface, on, meters)
+	if err != nil || out.Transmission != nil || judged.Intent == intentReadback {
+		return out, true, err
+	}
+	if out.NoActionReason != "tower_crossing_complete_kept_to_depart" {
+		out, err = rec.speak(input, contract.CategoryAdvisory, standByWords(input.Flight.Callsign))
+		return out, true, err
+	}
+	// At the runway it departs from, and this position's to clear.
+	state.Crossing, state.HoldsPavement, state.HoldPurpose = nil, "", ""
+	state.ExpectedRunway, state.ExpectedIntersection = crossing.HoldShort, crossing.Intersection
+	if judged.Intent == intentDepartureRequest {
+		out, err = m.departure(ctx, rec, state, input, judged)
+	} else {
+		out, err = rec.speak(input, contract.CategoryAdvisory, goAheadWords(input.Flight.Callsign))
+	}
+	return out, true, err
 }
 
 // cancellationReadback is the pilot saying the cancellation back.

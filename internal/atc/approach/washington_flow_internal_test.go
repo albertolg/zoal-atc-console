@@ -122,6 +122,9 @@ func (p *potomac) add(after time.Duration, bearing, outNM, altitudeFt float64) {
 	}
 	module := New(Dependencies{
 		Model: readsBack(), Fixes: dcaFixes(), Levels: p.levels,
+		Jurisdictions: contract.JurisdictionsFunc(func(context.Context, float64, float64, float64) ([]contract.StationView, error) {
+			return []contract.StationView{{ID: "KDCA_APP", Facility: "KDCA", Role: contract.RoleApproach}}, nil
+		}),
 		Airports: contract.AirportsFunc(func(context.Context, string) (contract.Airport, bool, error) { return field, true, nil }),
 		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
 			return contract.Surface{AirportID: "KDCA", Runways: []contract.Runway{{Ends: []contract.RunwayEnd{kdca01, kdca19}}}}, true, nil

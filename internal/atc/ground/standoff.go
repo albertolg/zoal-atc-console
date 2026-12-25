@@ -322,7 +322,7 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		outcome, err := rec.Silent("ground_ramp_held")
 		return outcome, true, err
 	}
-	reservation, authoritative := m.reserveRoute(ctx, input, remaining)
+	reservation, authoritative := m.reserveRoute(ctx, input, remaining, instruction.ReservedTo)
 	if authoritative && !reservation.Granted {
 		outcome, err := rec.Silent("ground_ramp_held")
 		return outcome, true, err
@@ -403,14 +403,9 @@ func (m *Module) releaseAhead(ctx context.Context, input contract.Input, field *
 		input.Since().Add(routeAuthority), path[:here+1]) {
 		behind[zone.Place] = true
 	}
-	places := make([]string, 0, len(ahead))
-	for _, zone := range ahead {
-		if !behind[zone.Place] {
-			places = append(places, zone.Place)
-		}
-	}
-	if len(places) == 0 {
+	ahead = slices.DeleteFunc(ahead, func(zone contract.SurfaceZone) bool { return behind[zone.Place] })
+	if len(ahead) == 0 {
 		return
 	}
-	_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, places...)
+	_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, placesOf(ahead)...)
 }

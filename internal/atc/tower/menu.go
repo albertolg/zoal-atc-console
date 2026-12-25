@@ -103,7 +103,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	clearance := state.Clearance
 	crossing := state.Crossing
 	switch {
-	case onGround && crossing != nil && crossing.Issued == "" && crossing.Runway != "":
+	case onGround && crossing != nil && crossing.Issued == "" && !crossing.Started && crossing.Runway != "":
 		// Lent by Ground to get across, and not across yet: the call is the
 		// crossing, not the departure.
 		offer(menuCross, "Cross "+crossing.Runway,

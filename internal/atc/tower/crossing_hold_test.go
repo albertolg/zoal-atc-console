@@ -231,3 +231,168 @@ func TestTheSimulatedPilotObeysACancelledCrossing(t *testing.T) {
 	taxis()
 	assert.Greater(t, motion.DistanceNM(start, flight.State.Position), 0.35)
 }
+
+// heardAndGivenBack is an aircraft that has heard its crossing cancelled, with the
+// runway given back.
+func heardAndGivenBack(t *testing.T) (*scenario.Harness, *authority) {
+	t.Helper()
+	h, runways, id := cancelledAtTheLine(t)
+	delivered(t, h, id, true)
+	reportAfter(t, h, 5*time.Second)
+	require.False(t, held25(runways))
+	return h, runways
+}
+
+func beside25At(along, side, knots float64) contract.WorldView {
+	at := besideRunway25(along, side)
+	at.GroundspeedKts = knots
+	return contract.WorldView{Ownship: at}
+}
+
+// Heard, and it went all the same: already rolling, or misheard.
+func TestACancelledCrossingHeardAndFlownAnywayIsWatchedAcross(t *testing.T) {
+	h, runways := heardAndGivenBack(t)
+	h.World(beside25At(185, 10, 15))
+	assert.Nil(t, reportAfter(t, h, 5*time.Second).Transmission)
+	assert.True(t, held25(runways), "nobody else is cleared onto it")
+	menu, _, err := h.Menu(t.Context())
+	require.NoError(t, err)
+	assert.False(t, menu.Lists("request_crossing"))
+	called, err := h.Pilot(t.Context(), "request crossing runway two five")
+	require.NoError(t, err)
+	require.NotNil(t, called.Transmission)
+	assert.Equal(t, "TEST123, stand by.", called.Transmission.Text, "not cleared across from the middle of it")
+
+	h.World(beside25At(185, -200, 15))
+	sent := reportAfter(t, h, 5*time.Second)
+	require.NotNil(t, sent.Transmission)
+	assert.Contains(t, sent.Transmission.Text, "contact Ground")
+	assert.False(t, held25(runways))
+	assert.Nil(t, towerState(t, h).Crossing)
+}
+
+// Every report in between missed, and the runway somebody else's by now: it is
+// across all the same, and theirs is left alone.
+func TestACancelledCrossingSeenOnlyOnTheFarSideIsOver(t *testing.T) {
+	h, runways := heardAndGivenBack(t)
+	runways.givenTo("flight-arriving", "07/25", "arrival")
+	h.World(beside25At(185, 10, 15))
+	assert.Nil(t, reportAfter(t, h, 5*time.Second).Transmission)
+	require.NotNil(t, towerState(t, h).Crossing, "on a runway that is another's: still followed")
+
+	h.World(beside25At(185, -200, 0))
+	sent := reportAfter(t, h, time.Minute)
+	require.NotNil(t, sent.Transmission)
+	assert.Contains(t, sent.Transmission.Text, "contact Ground")
+	standing, held := runways.held("CYOW", "07/25")
+	require.True(t, held)
+	assert.Equal(t, "flight-arriving", standing.FlightID)
+}
+
+// Calling from the far side before a report has shown it there, it was cleared
+// across the runway behind it, and stood there for good.
+func TestACallFromTheFarSideIsNotClearedAcrossAgain(t *testing.T) {
+	given, givenRunways := heardAndGivenBack(t)
+	told, toldRunways, _ := cancelledAtTheLine(t)
+	for name, flown := range map[string]struct {
+		h       *scenario.Harness
+		runways *authority
+	}{"given back": {given, givenRunways}, "still held": {told, toldRunways}} {
+		t.Run(name, func(t *testing.T) {
+			flown.h.World(beside25At(185, -200, 0))
+			answered, err := flown.h.Press(t.Context(), "request_crossing")
+			require.NoError(t, err)
+			require.NotNil(t, answered.Transmission)
+			assert.Contains(t, answered.Transmission.Text, "contact Ground")
+			assert.False(t, held25(flown.runways))
+		})
+	}
+}
+
+// Cleared from past the end of the runway and still there, it has not gone round.
+func TestACancelledCrossingStillPastTheEndHasNotGone(t *testing.T) {
+	own := besideRunway25(-31, 142)
+	h, runways, said := crossing25(t, own)
+	require.Contains(t, said, "cross runway two five")
+	reportAfter(t, h, 5*time.Second)
+	require.Nil(t, reportAfter(t, h, 80*time.Second).Transmission)
+	cancelled := reportAfter(t, h, 80*time.Second)
+	require.NotNil(t, cancelled.Transmission)
+	delivered(t, h, cancelled.Transmission.ID, true)
+	for range 3 {
+		assert.Nil(t, reportAfter(t, h, 5*time.Second).Transmission)
+	}
+	assert.False(t, held25(runways))
+	again := reportAfter(t, h, 2*time.Minute)
+	require.NotNil(t, again.Transmission)
+	assert.Contains(t, again.Transmission.Text, "cross runway two five")
+}
+
+// Cleared across 15 and to hold short of 19, it is this position's to depart when it
+// gets there, cancelled or not, seen there or calling from there.
+func TestACancelledCrossingToTheDepartureRunwayIsKeptToDepart(t *testing.T) {
+	arrived := func(t *testing.T) (*scenario.Harness, *authority) {
+		h, runways := washingtonTower(t, judging("contact", 0.95, nil))
+		_, err := h.Coordination(t.Context(), lentToCross("15", "19"))
+		require.NoError(t, err)
+		checksIn(t, h.World(atNational("juliett line for 15", 0)))
+		reportAfter(t, h, 80*time.Second)
+		cancelled := reportAfter(t, h, 80*time.Second)
+		require.NotNil(t, cancelled.Transmission)
+		require.Contains(t, cancelled.Transmission.Text, "cancel crossing clearance")
+		delivered(t, h, cancelled.Transmission.ID, true)
+		reportAfter(t, h, 5*time.Second)
+		return h.World(atNational("19 line", 0)), runways
+	}
+	t.Run("seen", func(t *testing.T) {
+		h, _ := arrived(t)
+		sent := reportAfter(t, h, 5*time.Second)
+		coordinated(t, sent.Coordination, "tower.taxi_complete")
+		ready, err := h.Press(t.Context(), "ready_departure")
+		require.NoError(t, err)
+		require.NotNil(t, ready.Transmission)
+		assert.Contains(t, ready.Transmission.Text, "runway one niner")
+		assert.Contains(t, ready.Transmission.Text, "cleared for takeoff")
+	})
+	t.Run("called", func(t *testing.T) {
+		h, _ := arrived(t)
+		answered, err := h.Press(t.Context(), "request_crossing")
+		require.NoError(t, err)
+		coordinated(t, answered.Coordination, "tower.taxi_complete")
+		require.NotNil(t, answered.Transmission)
+		assert.Contains(t, answered.Transmission.Text, "go ahead")
+		assert.Equal(t, "19", towerState(t, h).ExpectedRunway)
+	})
+}
+
+// Cancelled, asked for again, and that clearance never played: it goes on the one it
+// heard before.
+func TestACrossingWithdrawnUndeliveredAndFlownAnywayIsWatchedAcross(t *testing.T) {
+	for name, places := range map[string][]contract.WorldView{
+		"seen on it":     {beside25At(185, 10, 15), beside25At(185, -200, 15)},
+		"seen across it": {beside25At(185, -200, 15)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, runways := heardAndGivenBack(t)
+			again, err := h.Press(t.Context(), "request_crossing")
+			require.NoError(t, err)
+			require.NotNil(t, again.Transmission)
+			require.Contains(t, again.Transmission.Text, "cross runway two five")
+			delivered(t, h, again.Transmission.ID, false)
+			require.False(t, held25(runways))
+
+			for i, place := range places {
+				h.World(place)
+				seen := reportAfter(t, h, 5*time.Second)
+				if i < len(places)-1 {
+					assert.Nil(t, seen.Transmission, "not cleared across from the middle of it")
+					assert.True(t, held25(runways))
+					continue
+				}
+				require.NotNil(t, seen.Transmission)
+				assert.Contains(t, seen.Transmission.Text, "contact Ground")
+				assert.False(t, held25(runways))
+			}
+		})
+	}
+}

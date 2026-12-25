@@ -257,34 +257,6 @@ func landingAhead(on pavement, input contract.Input) (contract.Track, float64, b
 	return best, bestMeters, ahead
 }
 
-// inTrailMeters is how close behind an arrival still in the air another one
-// cannot land: a mile is half a minute at approach speed, and a landed airliner
-// takes longer than that to leave the runway (FAA JO 7110.65 3-10-3). inTrailFt
-// is the most two aircraft can differ in height and still be in trail.
-const (
-	inTrailMeters = 1852.0
-	inTrailFt     = 1000.0
-)
-
-// tooCloseBehind is the arrival this one is too close behind to land after,
-// once it is on a three-mile final. Farther out than that Approach's spacing
-// may still open, and the aircraft is told to continue. It is checked while the
-// one ahead is still airborne, because by the time that one is on the pavement
-// this one could be over the threshold.
-func tooCloseBehind(on pavement, input contract.Input) (contract.Track, bool) {
-	ownOut, arrivals := arrivalsAhead(on, input)
-	if ownOut > finalMeters {
-		return contract.Track{}, false
-	}
-	for _, arrival := range arrivals {
-		if ownOut-arrival.out < inTrailMeters &&
-			math.Abs(arrival.track.AltitudeFtMSL-input.World.Ownship.AltitudeFtMSL) <= inTrailFt {
-			return arrival.track, true
-		}
-	}
-	return contract.Track{}, false
-}
-
 // arrivalOut is an airborne arrival and how far it is from the threshold.
 type arrivalOut struct {
 	track contract.Track
@@ -294,6 +266,19 @@ type arrivalOut struct {
 // arrivalsAhead is how far out on the final this aircraft is, and every
 // arrival on it nearer the threshold.
 func arrivalsAhead(on pavement, input contract.Input) (float64, []arrivalOut) {
+	ownOut, arrivals := arrivalsOn(on, input)
+	ahead := arrivals[:0]
+	for _, arrival := range arrivals {
+		if arrival.out < ownOut {
+			ahead = append(ahead, arrival)
+		}
+	}
+	return ownOut, ahead
+}
+
+// arrivalsOn is how far out on the final this aircraft is, and every arrival on
+// it, ahead or behind.
+func arrivalsOn(on pavement, input contract.Input) (float64, []arrivalOut) {
 	threshold, far, found := ends(on)
 	if !found {
 		return 0, nil
@@ -317,9 +302,8 @@ func arrivalsAhead(on pavement, input contract.Input) (float64, []arrivalOut) {
 		x, y := thresholdPosition.OffsetMeters(track.Position())
 		out := -(x*unitX + y*unitY)
 		across := math.Abs(x*unitY - y*unitX)
-		if out <= 0 || out >= ownOut || out > landingSequenceMeters || across > finalLateralMeters {
-			// Over the runway already, behind this aircraft, too far out, or
-			// off the centreline.
+		if out <= 0 || out > landingSequenceMeters || across > finalLateralMeters {
+			// Over the runway already, too far out, or off the centreline.
 			continue
 		}
 		if math.Abs(math.Mod(track.GroundTrackDeg-landing+540, 360)-180) > finalAlignedDeg {

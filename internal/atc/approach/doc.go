@@ -19,7 +19,8 @@
 //     terrain.go (the ground under a heading and a level), terrain_alert.go (an
 //     aircraft about to come too close to it).
 //   - The arrival: arrival.go (cleared for the approach off it), descent.go
-//     (the descent, and the altitude the approach is joined at).
+//     (the descent, and the altitude the approach is joined at),
+//     climb_to_join.go (up to it, from below).
 //   - The approach: instrument.go (which one, and its clearance), visual.go
 //     (the field or the traffic ahead in sight), visual_expected.go,
 //     visual_vectors.go (vectored for it), visual_flow.go (seen through to the
@@ -28,7 +29,8 @@
 //     field turning round), announce.go (telling the frequency).
 //   - Sequence and separation: speed.go, final_gap.go (room ahead on the
 //     final), opposite_base.go, separation.go, separation_levels.go,
-//     planned_path.go (where each aircraft will be).
+//     level_climb.go (one of two level with each other), planned_path.go
+//     (where each aircraft will be).
 //   - Not landing here: transit.go, transit_arrival.go, transit_climb.go,
 //     departures.go.
 //   - Other positions: handoff.go (to Tower), handoff_offer.go, coordination.go,

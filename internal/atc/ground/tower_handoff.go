@@ -41,7 +41,7 @@ func (m *Module) holdShortReport(ctx context.Context, rec *recorder, state State
 	if instruction.DestinationRunway && sameRunway(instruction.Destination, runway) {
 		// They are where Ground sent them, and the runway is not Ground's.
 		return m.handOffToTower(ctx, rec, input, runway,
-			handoffForDeparture, instruction.Destination, instruction.Intersection, true, confirming...)
+			handoffForDeparture, instruction.Destination, instruction.Intersection, true, nil, confirming...)
 	}
 	// A runway in the way of somewhere else. The aircraft goes to Tower for
 	// that too, and comes back with the taxi unfinished.
@@ -79,10 +79,16 @@ func (m *Module) requestCrossing(ctx context.Context, rec *recorder, state State
 			contract.ContactElements("tower", tower, input.Station.FrequencyHz), also...)
 	}
 	destination, intersection := "", ""
+	var reservedTo *string
 	if state.Taxi != nil {
+		field, _ := m.field(ctx, input)
+		clear := false
+		if reservedTo, clear = m.takeOnward(ctx, input, field, *state.Taxi, runway); !clear {
+			return rec.speak(input, contract.CategoryInstruction, holdShortWords(input.Flight.Callsign, runway), also...)
+		}
 		destination, intersection = state.Taxi.Destination, state.Taxi.Intersection
 	}
-	return m.handOffToTower(ctx, rec, input, runway, handoffForCrossing, destination, intersection, true, also...)
+	return m.handOffToTower(ctx, rec, input, runway, handoffForCrossing, destination, intersection, true, reservedTo, also...)
 }
 
 // handOffToTower offers the aircraft to Tower at a runway. Both ways of getting
@@ -91,8 +97,9 @@ func (m *Module) requestCrossing(ctx context.Context, rec *recorder, state State
 //
 // ready is the pilot at the hold line asking for the runway now. On a channel
 // Tower shares, where one controller works both, Tower is told so and answers
-// the request itself.
-func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contract.Input, runway, purpose, destination, intersection string, ready bool, also ...contract.TimerChange) (contract.Outcome, error) {
+// the request itself. reservedTo is where the route is reserved to once the
+// pavement past the runway has been taken (takeOnward).
+func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contract.Input, runway, purpose, destination, intersection string, ready bool, reservedTo *string, also ...contract.TimerChange) (contract.Outcome, error) {
 	// The offer names the position the pilot will be sent to. A field may have
 	// several Tower positions, and one that agreed to take the aircraft must be
 	// the one it calls.
@@ -101,7 +108,7 @@ func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contra
 	// Offered, not handed over: a transfer of communications belongs after the
 	// receiving controller has the aircraft (FAA JO 7110.65 2-1-14). Nothing is
 	// said until Tower answers or handoffTimer runs out.
-	rec.Add(eventHandoffOffered, handoffOffered{Runway: runway, Purpose: purpose, Channel: tower})
+	rec.Add(eventHandoffOffered, handoffOffered{Runway: runway, Purpose: purpose, Channel: tower, ReservedTo: reservedTo})
 	rec.coordinateAt(coordinationHandoff, contract.RoleTower, contract.StationOn(ctx, m.stations, input.Station.Facility, contract.RoleTower, tower),
 		crossingCoordination{
 			Runway: runway, Callsign: input.Flight.Callsign,

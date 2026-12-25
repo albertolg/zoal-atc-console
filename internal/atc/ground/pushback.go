@@ -3,6 +3,7 @@ package ground
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -348,7 +349,11 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 	}
 	zones := pushZones(input.Station.Facility, input.Flight.ID, input.Since().Add(routeAuthority), plan.path)
 	if m.zones != nil {
-		reservation, err := m.zones.Reserve(ctx, zones)
+		// Nor onto pavement a taxi goes over after the crossing it is waiting for.
+		// The marks are asked for and not kept: once pushed, it is the pavement
+		// itself that refuses a taxi.
+		marks := marked(zones, "pushback")
+		reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marks...))
 		if err != nil {
 			// Authority this console cannot reach is not permission.
 			return hold("", "authority_unreachable")
@@ -358,6 +363,11 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 			where = conflictsPlace(field, reservation.Conflicts)
 			return hold(where, "reserved")
 		}
+		places := make([]string, 0, len(marks))
+		for _, mark := range marks {
+			places = append(places, mark.Place)
+		}
+		_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, places...)
 	}
 	approval.Approved = true
 	rec.Add(eventPushbackApproved, pushbackApproved{Approval: approval})

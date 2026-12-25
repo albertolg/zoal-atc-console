@@ -283,7 +283,7 @@ drives every other unprompted transmission:
 | Role | Notices | Says |
 | --- | --- | --- |
 | Ground | An aircraft crossing a hold-short line it was not cleared past | A runway incursion alert |
-| Tower | An arrival on short final to a runway that is not clear | A go-around |
+| Tower | An arrival on short final to a runway that is not clear, or inside six miles without the room to land after another | A go-around |
 | Departure, Approach, Center | Traffic near the aircraft in the fused picture | A traffic advisory |
 | Departure, Approach, Center | A loss of separation predicted inside two minutes | A turn or level that prevents it, or one traffic call; a safety alert only for unsafe proximity (A86, #1423) |
 | Approach | An arrival that has landed and slowed to a taxi | Nothing said; its vectors and clearance end, and it is passed to Ground where Ground is on the same channel (A93) |

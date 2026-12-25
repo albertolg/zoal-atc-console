@@ -112,3 +112,40 @@ func TestABaseWaitsForTheArrivalJustAheadFromTheSameSide(t *testing.T) {
 	assert.False(t, waits("27C", [2]float64{13, 6}, [2]float64{12, 6}, 90), "on the downwind behind")
 	assert.False(t, waits("27C", [2]float64{13, 6}, [2]float64{10, 5}, 180), "turned in, nine miles ahead")
 }
+
+// Two pairs at a simulated O'Hare turned in beside each other onto one final, and flew
+// it together. The other of each was flying along the final two and four miles beside
+// it, and was taken for an arrival to a parallel though the field had given both the
+// same runway. One that is landing on the parallel, or whose runway nobody knows, still
+// holds nobody from there.
+func TestAnArrivalToThisRunwayBesideTheFinalHoldsTheTurn(t *testing.T) {
+	type place struct{ lat, lon, ft, track, kts float64 }
+	for name, c := range map[string]struct {
+		runway     string
+		own, other place
+	}{
+		"SKW6204 beside SKW5414": {"27R", place{42.058396, -87.364792, 3000, 260.5, 210}, place{42.035194, -87.363978, 4000, 284.6, 180}},
+		"RPA3454 beside SKW6198": {"27C", place{42.056291, -87.400880, 6720, 146.6, 250}, place{42.049023, -87.349199, 5000, 255.4, 210}},
+	} {
+		waits := func(landing string, climbFpm float64) bool {
+			given := givenRunway{"own": c.runway}
+			if landing != "" {
+				given["other"] = landing
+			}
+			input := contract.Input{Flight: contract.FlightView{ID: "own"}, World: contract.WorldView{
+				Ownship: contract.AircraftState{LatitudeDeg: c.own.lat, LongitudeDeg: c.own.lon, AltitudeFtMSL: c.own.ft,
+					HeadingDeg: c.own.track, GroundTrackDeg: c.own.track, GroundTrackKnown: true, GroundspeedKts: c.own.kts},
+				Tracks: []contract.Track{{ID: "other", FlightID: "other", LatitudeDeg: c.other.lat, LongitudeDeg: c.other.lon,
+					AltitudeFtMSL: c.other.ft, GroundTrackDeg: c.other.track, GroundspeedKts: c.other.kts, VerticalSpeedFpm: climbFpm,
+					Class: contract.TrackParticipant, Motion: contract.MotionMoving}},
+			}}
+			return ohareApproach(given).turnOnWaits(t.Context(), State{}, input, ohareFinal(c.runway))
+		}
+		t.Run(name, func(t *testing.T) {
+			assert.True(t, waits(c.runway, 0), "landing on this runway")
+			assert.False(t, waits("28C", 0), "landing on a parallel")
+			assert.False(t, waits("", 0), "nobody knows which runway")
+			assert.False(t, waits(c.runway, 2000), "climbing away")
+		})
+	}
+}

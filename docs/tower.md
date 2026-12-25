@@ -1876,3 +1876,92 @@ runway can go to another before the crossing is cancelled. The console's own air
 position" and do nothing for "hold short", so one stopped in a line does not move up until it is cleared.
 
 **Tests.** `crossing_hold_test.go`. Not verified in the simulator.
+
+## T74: two arrivals level on one final
+
+**What happened.** Simulated O'Hare, 25 December 2026. SKW5414 and SKW6204 flew the 27R final level with
+each other from 19 miles out, 1,000 feet apart until eight miles and at the same height from seven. Both
+were handed to Tower and each was told to continue, "traffic one mile final" and "traffic two mile
+final": the other. SKW6204 was sent around at 2.9 miles and 1,630 feet, two minutes after its first call.
+
+**Why.** T55 sends the one behind around, from three miles in. Farther out the gap might still have
+opened, and a runway still occupied hid the question altogether. Two aircraft level with each other had
+no order: each report decided from where the other had been some seconds before, so both could have
+been sent around, or neither.
+
+**What changed** (`in_trail.go`).
+- The question is asked from six miles, where a landing clearance is first given, and on the call as well
+  as on every report. Between six miles and three, only aircraft both flying this final's course count, and
+  not when the speeds they are flying will have opened a mile by the time the first lands.
+- The one behind goes. Of two within a quarter of a mile, the one with the later flight ID goes, and inside
+  three miles whichever is decided first.
+- One arrival at a time is sent around for spacing on a final. That is a hold of a minute in the runway
+  authority, under a name of its own, so it keeps nobody off the pavement. An arrival is not sent around for
+  the one that has it. A third one waits, and may have room once the second has gone.
+- An aircraft back from Approach after a go-around can be sent around again. It could not before.
+
+**Checked against the flight.** On its recorded positions the rule applies to four pairs. In all four the
+one behind went around in the end, and no aircraft that landed would have been sent around.
+
+**Left as it is.** An uncleared arrival a quarter of a mile or more ahead of one that is cleared to land is
+not sent around, and has to go around by itself.
+
+**Tests.** `two_on_final_test.go` and `in_trail_test.go`, one with traffic level on the parallel final. Not
+verified in the simulator.
+
+## T75: cleared to land while flying away from the runway
+
+**What happened.** The same flight. RPA3487 was told to continue on the 27C final behind traffic. It
+reached its minimum without a landing clearance and went around by itself, as a pilot should. A minute later,
+three and a half miles past the threshold, climbing through 3,180 feet and heading away, it was told
+"runway two seven center, wind two zero zero at five, cleared to land". Nothing was said to it after that.
+It turned back by itself and joined the final beside SKW5804. GJS4458 was cleared the same way, and six
+more were never told anything.
+
+**Why.** Going around without a word is seen only within a mile of the runway (`seenGoingAround`). At 250
+knots that lasts half a minute, and Tower had decided nothing about RPA3487 for two and a half minutes. Past
+that mile it was an arrival owed a clearance, near enough and with the runway free.
+
+**What changed** (`gone_around.go`).
+- Tower records that an arrival has been on its final (`OnFinal`). One that has, and is then past the
+  threshold and more than 300 feet up, has gone around, however far away it is by then. The clearance ends,
+  the runway goes back, and it is told what to fly and to contact Approach.
+- An arrival never seen on the final still counts only within a mile. A downwind is past the threshold and
+  high too. A call from off the final begins another approach.
+- One that Tower sent around, and that has not answered, is told the same once it is past the threshold.
+- "Going around" from an arrival told to continue ends what it was owed.
+
+**Left as it is.** An arrival told to continue behind a departure lined up and waiting, or while the runway
+is held for a crossing, is not sent around. It reaches its minimum without a word and goes around by itself.
+Five did in this flight. The departure meanwhile waits for the arrival. Which of the two should go is not
+decided here.
+
+**Tests.** `gone_around_test.go`, with RPA3487's recorded position. Not verified in the simulator.
+
+## T76: across the runway after its crossing was cancelled
+
+**What happened.** `make explore`, 25 December 2026, on the departure from Ottawa. An aircraft did not go for
+its crossing of 14, was told that it was cancelled (T73) and heard it. The runway went back. Then it crossed all
+the same, and stood at the line for 25 for good: not sent to Ground, not offered "ready for departure", and
+cleared across 14 again, behind it, if it called.
+
+**Why.** Only an aircraft that had not heard the cancellation was looked for on the runway. One that had was
+taken to be waiting at its line, wherever it was.
+
+**What changed** (`crossingTakenBack`, `followAcross`).
+- Heard or not, one seen on the runway or over it is worked as the crossing it is. The runway is taken for it
+  as soon as it can be, and the crossing is watched to its end.
+- One seen only when it is already clear is across, whoever has the runway by then. It goes back to Ground or,
+  told to hold short of its departure runway, stays here to depart. A cancellation no longer forgets that.
+- Where it is, is judged as for any crossing: by the side it was cleared from, and round the end by T66 and
+  T68. One still at its line waits to be cleared again.
+- The same for a crossing said again that did not play, and was withdrawn. The pilot may have heard it the
+  first time. Seen on the runway, such an aircraft was cleared across from the middle of it.
+- One that calls from there is answered by where it is, and is not cleared across again.
+
+**Left as it is.** Tower says nothing to an aircraft entering a runway that is somebody else's by then. To stop
+it there is worse than to let it go. An arrival is sent around for it and no departure is cleared, as for any
+traffic on a runway. A takeoff clearance already given is not cancelled. One that turns away from its line
+without crossing stays with Tower until it calls.
+
+**Tests.** `crossing_hold_test.go`. Not verified in the simulator.

@@ -135,6 +135,16 @@ func (m *Module) watchPavementAway(ctx context.Context, state State, input contr
 	if input.World.Ownship.OnGround {
 		if field, _ := m.field(ctx, input); field != nil {
 			m.releasePassed(ctx, input, field, state.Taxi.Path)
+			// One waiting to cross still has the way on to itself, however long
+			// Tower keeps it.
+			rec := &recorder{}
+			if state.AwayAtTower != "" {
+				m.renewRoute(ctx, rec, input, field, *state.Taxi)
+			}
+			if len(rec.Events) > 0 {
+				outcome, err := rec.Silent("ground_route_renewed_while_away")
+				return outcome, true, err
+			}
 		}
 		return contract.Outcome{}, false, nil
 	}
@@ -205,11 +215,21 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		if nearest > arrivedMeters || input.World.Ownship.GroundspeedKts >= arrivedBelowKts {
 			continue
 		}
+		var reservedTo *string
+		if arrival.purpose == handoffForCrossing {
+			taken, clear := m.takeOnward(ctx, input, field, instruction, arrival.runway)
+			if !clear {
+				// It waits at the line, and is offered once there is a way on.
+				outcome, err := rec.Silent("ground_crossing_waits_for_the_way_on")
+				return outcome, true, err
+			}
+			reservedTo = taken
+		}
 		// Stopped at a runway it has to cross is asking for the crossing.
 		// Stopped at the runway it is departing is not yet asking for takeoff.
 		outcome, err := m.handOffToTower(ctx, rec, input, arrival.runway,
 			arrival.purpose, instruction.Destination, instruction.Intersection,
-			arrival.purpose == handoffForCrossing, cancelReadbackTimer(instruction.ID))
+			arrival.purpose == handoffForCrossing, reservedTo, cancelReadbackTimer(instruction.ID))
 		return outcome, true, err
 	}
 	return contract.Outcome{}, false, nil

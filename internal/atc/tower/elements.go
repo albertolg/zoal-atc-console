@@ -46,9 +46,9 @@ func holdShort(runway string) []contract.Element {
 	return []contract.Element{contract.OnRunway(contract.ElementHoldShort, runway)}
 }
 
-// cancelledCrossing is an aircraft cleared across and stopped again. "Hold
+// cancelCrossing is an aircraft cleared across and stopped again. "Hold
 // position" is what stops one already released from its hold line.
-func cancelledCrossing(runway string) []contract.Element {
+func cancelCrossing(runway string) []contract.Element {
 	return append([]contract.Element{contract.Actionless(contract.ElementHoldPosition)}, holdShort(runway)...)
 }
 
