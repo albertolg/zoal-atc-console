@@ -35,6 +35,7 @@ const (
 	eventAltimeterQueried      = "center.altimeter_queried"
 	eventTransmissionConfirmed = "center.transmission_confirmed"
 	eventAltitudeWithdrawn     = "center.altitude_withdrawn"
+	eventRouteWithdrawn        = "center.route_withdrawn"
 	eventReadbackRejected      = "center.readback_rejected"
 	eventReadbackOverdue       = "center.readback_overdue"
 	eventTrafficCalled         = "center.traffic_called"
@@ -154,6 +155,8 @@ type State struct {
 	// AlertedTracks are the aircraft this one has had a safety alert about, so
 	// one encounter is one alert.
 	AlertedTracks []string `json:"alertedTracks,omitempty"`
+	// AlertedAt is when the last of them was said (alertHold).
+	AlertedAt time.Time `json:"alertedAt,omitzero"`
 	// UrgentTracks are those of them alerted about for unsafe proximity
 	// (2-1-6). One kept apart with an ordinary instruction first may still be
 	// alerted about, once, if that did not do it.
@@ -172,6 +175,9 @@ type State struct {
 	// and DirectClearance the transmission that did, for its readback.
 	Direct          string       `json:"direct,omitempty"`
 	DirectClearance *Instruction `json:"directClearance,omitempty"`
+	// RouteBefore is the route as it was before the last arrival or direct
+	// cleared, until that has played (route_unheard.go).
+	RouteBefore *routeBefore `json:"routeBefore,omitempty"`
 	// LastIssued is the ID of the newest instruction that needs a readback, so
 	// a readback is checked against what was said last.
 	LastIssued string `json:"lastIssued,omitempty"`
@@ -334,7 +340,8 @@ type safetyAlert struct {
 	DistanceNM float64 `json:"distanceNm"`
 	// Planned is a loss kept from happening with an ordinary instruction,
 	// rather than a safety alert.
-	Planned bool `json:"planned,omitempty"`
+	Planned bool      `json:"planned,omitempty"`
+	At      time.Time `json:"at,omitzero"`
 }
 type transmissionConfirmed struct {
 	ID       string `json:"id"`
@@ -586,6 +593,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		s.AlertedAt = payload.At
 		if !slices.Contains(s.AlertedTracks, payload.TrackID) {
 			s.AlertedTracks = append(s.AlertedTracks, payload.TrackID)
 		}
@@ -640,6 +648,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		if s.RouteBefore != nil && s.RouteBefore.ID == payload.ID {
+			s.RouteBefore = nil
+		}
 		if s.Assigned != nil && s.Assigned.ID == payload.ID {
 			s.Assigned.Heard = true
 			s.Assigned.Reminders = 0
@@ -668,6 +679,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Assigned != nil && s.Assigned.ID == payload.ID {
 			s.Assigned = nil
 		}
+
+	case eventRouteWithdrawn:
+		payload, err := contract.DecodeEvent[altitudeWithdrawn](contract.RoleCenter, event)
+		if err != nil {
+			return err
+		}
+		s.withdrawRoute(payload.ID)
 
 	case eventReadbackRejected:
 		if _, err := contract.DecodeEvent[readbackRejected](contract.RoleCenter, event); err != nil {
@@ -698,6 +716,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		s.keepRoute(payload.ID)
 		if payload.Procedure != s.Arrival || payload.Via != "" {
 			s.ArrivalTransition, s.ArrivalVia = payload.Transition, payload.Via
 		}
@@ -739,6 +758,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		s.keepRoute(payload.ID)
 		// Direct to a fix is the end of any vector.
 		s.OnVector = nil
 		s.Deviating = false

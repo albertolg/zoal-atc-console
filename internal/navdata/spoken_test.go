@@ -92,6 +92,12 @@ func TestCNTRAndRDRAreClassified(t *testing.T) {
 	assert.Equal(t, ServiceDelivery, classify("1053", "CLR"))
 	// DEL here is part of a place name.
 	assert.Equal(t, ServiceApproach, classify("1055", "DEL RIO APP"))
+
+	// Whose broadcast it is, whichever way round it is written.
+	for _, label := range []string{"Los Angeles Arrival ATIS", "Atlanta Departure ATIS", "ATIS Arrival", "D-ATIS(DEP)"} {
+		assert.Equal(t, ServiceATIS, classify("1050", label), label)
+	}
+	assert.Equal(t, ServiceTower, classify("1054", "TOWER/ATIS"), "a tower that broadcasts on its own channel")
 	assert.Equal(t, ServiceDelivery, classify("1052", "CLNC DEL"))
 	assert.Equal(t, ServiceDelivery, classify("1052", "DEL"))
 }

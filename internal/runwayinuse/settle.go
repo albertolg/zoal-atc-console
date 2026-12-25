@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
 // A field turns its runways round when the wind has convincingly moved, not on
@@ -53,11 +54,12 @@ type Changeover struct {
 // The first decision is the fresh choice. After it, a choice that agrees clears
 // any candidate; one that differs becomes the candidate and is taken once
 // flowConfirmations observations in a row have chosen it, or at once when the
-// tailwind on the runway in use is over flowTailwindKts. An observation that
+// tailwind on the runway in use is over flowTailwindKts or the hours of the flow
+// in use are over, because a clock does not swing back as a wind does. An observation that
 // chooses nothing leaves the field where it was. A decision for a runway the
 // field no longer has is no decision.
 func Settle(current Decision, held bool, fresh Choice, chosen bool,
-	observation contract.Observation, reported bool, runways []contract.Runway) (Decision, bool, *Changeover) {
+	observation contract.Observation, reported bool, flows []navdata.Flow, runways []contract.Runway) (Decision, bool, *Changeover) {
 	ends := endsOf(runways)
 	heading, exists := endHeading(ends, current.Ident)
 	if !held || !exists {
@@ -88,6 +90,10 @@ func Settle(current Decision, held bool, fresh Choice, chosen bool,
 			turn = true
 		}
 	}
+	if !turn && hoursOver(flows, current.Flow, observation.ObservedAt) {
+		fresh.Reason += ", the hours of " + current.Flow + " are over"
+		turn = true
+	}
 	if !turn {
 		if next.Candidate != nil && sameChoice(*next.Candidate, fresh) {
 			next.Confirmed++
@@ -102,6 +108,22 @@ func Settle(current Decision, held bool, fresh Choice, chosen bool,
 	}
 	change := &Changeover{From: current.Choice, To: fresh, At: observation.ObservedAt}
 	return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt}, true, change
+}
+
+// hoursOver reports that the field publishes the named flow, and not for this
+// time of day.
+func hoursOver(flows []navdata.Flow, name string, at time.Time) bool {
+	over := false
+	for _, flow := range flows {
+		if name == "" || flow.Name != name {
+			continue
+		}
+		if inHours(flow, at) {
+			return false
+		}
+		over = true
+	}
+	return over
 }
 
 // sameChoice is one configuration: the same flow and the same runway end.

@@ -12,10 +12,10 @@ import "context"
 // role's.
 //
 // The split is read from the published names by a language model, because no
-// geometry for it is published, so it can fail. Names that carry no sector, a
-// name the model cannot place and a provider that is down all answer false, and
-// the role falls back to the channel it would have named anyway. A clearance
-// never depends on it.
+// geometry for it is published, so it can fail. Where nothing published tells
+// the open positions apart, the answer is the one whose channel is quietest. It
+// is false where no load is kept to say so, and the role falls back to the
+// channel it would have named anyway. A clearance never depends on it.
 type Sectors interface {
 	// Working reports the position that works this aircraft, where the field
 	// publishes several for the role and the aircraft can be placed among

@@ -196,12 +196,44 @@ func TestPlacesHoldShortPassesAHoldLineOffTheRoute(t *testing.T) {
 // stops at the first.
 func TestPlacesHoldShortStopsBeforeTheRunwayItCrosses(t *testing.T) {
 	near, far := motion.At(33.940271, -118.383368), motion.At(33.938771, -118.383148)
-	places := NewPlaces(&exits{nodes: []contract.SurfaceNode{
-		{ID: "n54", Kind: contract.SurfaceRunwayHold, Runway: "25", LatitudeDeg: far.LatitudeDeg, LongitudeDeg: far.LongitudeDeg},
-		{ID: "n55", Kind: contract.SurfaceRunwayHold, Runway: "07", LatitudeDeg: near.LatitudeDeg, LongitudeDeg: near.LongitudeDeg},
-	}})
+	places := NewPlaces(&losAngeles25R{exits{nodes: []contract.SurfaceNode{
+		{ID: "n54", Kind: contract.SurfaceRunwayHold, Runway: "25R", LatitudeDeg: far.LatitudeDeg, LongitudeDeg: far.LongitudeDeg},
+		{ID: "n55", Kind: contract.SurfaceRunwayHold, Runway: "07L", LatitudeDeg: near.LatitudeDeg, LongitudeDeg: near.LongitudeDeg},
+	}}})
 	route := []motion.Point{motion.At(33.94049, -118.383401), near, far}
-	assert.Equal(t, []motion.Point{near}, places.HoldShort("CYOW", route, []string{"25"}))
+	assert.Equal(t, []motion.Point{near}, places.HoldShort("CYOW", route, []string{"25R"}))
+}
+
+// losAngeles25R is a field with 07L/25R and these hold lines.
+type losAngeles25R struct{ exits }
+
+func (l *losAngeles25R) Airport(ctx context.Context, icao string) (*Airport, bool, error) {
+	airport, found, err := l.exits.Airport(ctx, icao)
+	if airport != nil {
+		airport.Surface.Runways = []contract.Runway{{Ends: []contract.RunwayEnd{
+			{Ident: "07L", LatitudeDeg: 33.935824, LongitudeDeg: -118.419340},
+			{Ident: "25R", LatitudeDeg: 33.939867, LongitudeDeg: -118.379776},
+		}}}
+	}
+	return airport, found, err
+}
+
+// FDX3617, bound for 25R at B1 along Bravo, stopped for good at a hold line Bravo
+// taxies over, a mile from the end. The route goes on past it, unless it crosses
+// the runway.
+func TestPlacesHoldShortIsTheEndOfTheRouteNotALineTaxiedOver(t *testing.T) {
+	onBravo, atB1 := motion.At(33.938571, -118.402202), motion.At(33.940643, -118.380078)
+	across := motion.At(33.936300, -118.401900)
+	places := NewPlaces(&losAngeles25R{exits{nodes: []contract.SurfaceNode{
+		{ID: "n92", Kind: contract.SurfaceRunwayHold, Runway: "07L", LatitudeDeg: onBravo.LatitudeDeg, LongitudeDeg: onBravo.LongitudeDeg},
+		{ID: "n58", Kind: contract.SurfaceRunwayHold, Runway: "25R", LatitudeDeg: atB1.LatitudeDeg, LongitudeDeg: atB1.LongitudeDeg},
+		{ID: "south", Kind: contract.SurfaceRunwayHold, Runway: "25R", LatitudeDeg: across.LatitudeDeg, LongitudeDeg: across.LongitudeDeg},
+	}}})
+	start := motion.At(33.938347, -118.404413)
+	along := []motion.Point{start, onBravo, motion.At(33.938743, -118.400506), atB1}
+	assert.Equal(t, []motion.Point{atB1}, places.HoldShort("CYOW", along, []string{"25R"}))
+	assert.Equal(t, []motion.Point{onBravo}, places.HoldShort("CYOW", []motion.Point{start, onBravo, across}, []string{"25R"}),
+		"across the runway: held before it")
 }
 
 // Off the runway after landing: the hold line ahead, nearest, and on past it

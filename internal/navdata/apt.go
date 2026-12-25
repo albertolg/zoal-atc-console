@@ -69,10 +69,21 @@ type Flow struct {
 	Name string `json:"name"`
 	// Winds are the winds this flow is used in: any one of them. A field often
 	// writes two, such as any light wind and its own side of the compass.
-	Winds       []FlowWind `json:"winds,omitempty"`
-	CeilingFt   float64    `json:"ceiling_ft,omitempty"`
-	VisibilityM float64    `json:"visibility_m,omitempty"`
-	Runways     []FlowRule `json:"runways,omitempty"`
+	Winds []FlowWind `json:"winds,omitempty"`
+	// CeilingFt and VisibilitySM are the least ceiling, in feet above the
+	// field, and visibility, in statute miles, the flow is used in. Zero is any.
+	CeilingFt    float64 `json:"ceiling_ft,omitempty"`
+	VisibilitySM float64 `json:"visibility_sm,omitempty"`
+	// Hours are when the flow is used: any one of them. None is all day.
+	Hours   []FlowHours `json:"hours,omitempty"`
+	Runways []FlowRule  `json:"runways,omitempty"`
+}
+
+// FlowHours is one time rule of a flow, in minutes after midnight UTC. It wraps
+// through midnight where it ends before it starts.
+type FlowHours struct {
+	FromMin int `json:"from_min"`
+	ToMin   int `json:"to_min"`
 }
 
 // FlowWind is one wind rule of a flow: between two directions, clockwise, and
@@ -269,7 +280,16 @@ func parseAirport(block []string, source Source) *Airport {
 			}
 		case "1003":
 			if len(flows) > 0 && len(fields) >= 3 {
-				flows[len(flows)-1].VisibilityM = number(fields[2])
+				flows[len(flows)-1].VisibilitySM = number(fields[2])
+			}
+		case "1004":
+			if len(flows) > 0 && len(fields) >= 3 {
+				from, fromOK := clockMinutes(fields[1])
+				to, toOK := clockMinutes(fields[2])
+				if fromOK && toOK {
+					flow := &flows[len(flows)-1]
+					flow.Hours = append(flow.Hours, FlowHours{FromMin: from, ToMin: to})
+				}
 			}
 		case "1110":
 			if len(flows) > 0 && len(fields) >= 4 {
@@ -297,6 +317,16 @@ func parseAirport(block []string, source Source) *Airport {
 		airport.LatitudeDeg, airport.LongitudeDeg = surfaceCentre(airport.Surface)
 	}
 	return airport
+}
+
+// clockMinutes reads a time of day written "1930", in minutes after midnight.
+// Midnight at the end of a day is 2400.
+func clockMinutes(hhmm string) (int, bool) {
+	value, err := strconv.Atoi(hhmm)
+	if err != nil || value < 0 || value > 2400 || value%100 > 59 {
+		return 0, false
+	}
+	return value/100*60 + value%100, true
 }
 
 func applyMetadata(airport *Airport, fields []string) {

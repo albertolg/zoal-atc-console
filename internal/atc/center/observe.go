@@ -57,7 +57,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 		// No descent while the aircraft is being told it is too low.
 		sinking := state.sinceAlerted(input.Since())
-		if !sinking {
+		if !sinking && !state.holdsForTraffic(input.Since()) {
 			if outcome, cleared, err := m.descendVia(ctx, rec, state, input); cleared || err != nil {
 				return outcome, err
 			}

@@ -94,21 +94,31 @@ func (d *Directory) Working(ctx context.Context, facility string, role contract.
 	if chosen, ok := d.byArrivalGate(ctx, *airport, role, candidates, at); ok {
 		return chosen, true, nil
 	}
-	if d.model == nil {
+	if chosen, ok := d.byName(ctx, facility, *airport, role, candidates, at); ok {
+		return chosen, true, nil
+	}
+	if d.load == nil {
 		return contract.StationView{}, false, nil
 	}
-	where, placed := placeAircraft(*airport, at)
+	// Nothing published says which one works this aircraft, so any of them may.
+	return d.quietest(ctx, *airport, candidates), true, nil
+}
+
+// byName is the position the field's published names give an aircraft, read by
+// the model. It answers nothing for positions published alike, an aircraft too
+// far out for the names to say anything about, a provider that is down, a reply
+// that cannot be parsed, and names that carry no split.
+func (d *Directory) byName(ctx context.Context, facility string, airport navdata.Airport, role contract.Role,
+	candidates []contract.StationView, at contract.AircraftState) (contract.StationView, bool) {
+	if d.model == nil || oneLabel(airport, candidates) {
+		return contract.StationView{}, false
+	}
+	where, placed := placeAircraft(airport, at)
 	if !placed {
-		return contract.StationView{}, false, nil
+		return contract.StationView{}, false
 	}
-	chosen, found, err := d.askSector(ctx, facility, *airport, role, candidates, where)
-	if err != nil || !found {
-		// A provider that is down, a reply this cannot parse, or names that
-		// carry no split. The caller names the channel it would have named
-		// anyway.
-		return contract.StationView{}, false, nil
-	}
-	return chosen, true, nil
+	chosen, found, err := d.askSector(ctx, facility, airport, role, candidates, where)
+	return chosen, found && err == nil
 }
 
 // forRole is the role's positions, one per distinct frequency, in the order the

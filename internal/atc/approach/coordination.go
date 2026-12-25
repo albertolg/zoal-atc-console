@@ -83,6 +83,11 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		rec.Add(eventUnsaid, gone)
 		return rec.Silent("approach_decision_nobody_heard_unsaid", readbacks.Cancel(result.TransmissionID))
 	}
+	if heardAfterAll(state, result) {
+		rec.Add(eventApproachCleared, approachCleared{Clearance: *state.GivenUp})
+		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
+		return rec.Silent("approach_clearance_heard_after_all", readbacks.Arm(result.TransmissionID, input.Since()))
+	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if state.Approach == nil || state.Approach.ID != result.TransmissionID {
 		return rec.Silent("approach_delivery_result_recorded", restart...)
@@ -93,6 +98,15 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	}
 	rec.Add(eventApproachWithdrawn, approachWithdrawn{ID: result.TransmissionID, Reason: result.Reason})
 	return rec.Silent("approach_clearance_not_delivered", readbacks.Cancel(result.TransmissionID))
+}
+
+// heardAfterAll is a clearance taken back as never heard that has now been said: it
+// had only waited for the channel. The pilot is flying it, so it stands, unless this
+// position has cleared the aircraft again or put it on vectors since. Those are said
+// after it.
+func heardAfterAll(state State, result contract.DeliveryResult) bool {
+	return result.Delivered && state.Approach == nil && state.HandedTo == "" &&
+		state.GivenUp != nil && state.GivenUp.ID == result.TransmissionID
 }
 
 // playedAwaitingReadback restarts the readback window where what has just

@@ -33,7 +33,7 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 			readbacks.Arm(standing.ID, input.Since()))
 	}
 
-	if _, meters, ahead := landingAhead(on, input); ahead && !input.World.Ownship.OnGround {
+	if _, meters, ahead := landingAhead(on, m.landingHere(ctx, surface, on, input)); ahead && !input.World.Ownship.OnGround {
 		// Number two behind an arrival still in the air: continue, and the
 		// landing clearance follows once the one ahead has landed and vacated.
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "landing_traffic_ahead"})

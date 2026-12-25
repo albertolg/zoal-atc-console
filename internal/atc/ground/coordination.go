@@ -258,6 +258,14 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 		return rec.Silent("ground_continue_not_delivered")
 
+	case !result.Delivered && state.ResumedID == result.TransmissionID && state.ResumedFrom != "" &&
+		state.Taxi != nil && state.SpacingHeld == "":
+		// The pilot is still holding, having read the hold back. Said again on
+		// the next report that finds room.
+		rec.Add(eventSpacingHeld, spacingHeld{TrackID: state.ResumedFrom, At: input.Since()})
+		rec.Add(eventHoldReadBack, holdReadBack{})
+		return rec.Silent("ground_continue_taxi_not_delivered")
+
 	case state.Taxi != nil && state.Taxi.ID == result.TransmissionID:
 		if result.Delivered {
 			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})

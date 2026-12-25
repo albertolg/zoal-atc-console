@@ -24,7 +24,8 @@ Nothing hand-types aviation data and there is no staffing file, with two
 exceptions: `navdata.terminalReachExempt`, described under TRACONs, and
 `internal/runwayinuse/preferences.yaml`, which names a field's calm wind runway
 where its files would choose another (San Diego's only ILS is to 09, and 27 is
-its runway). A field's own flows still come first, and below five knots the calm
+its runway), and the runways a hub lands on and departs from where its flows are
+too coarse (Atlanta, Dallas/Fort Worth). A field's own flows still come first, and below five knots the calm
 wind runway is otherwise the end of the longest runway its approaches recommend
 most, never the end the light wind happens to favour (#1172). Each entry says
 where it comes from. A facility exists where a pilot is: routing resolves a

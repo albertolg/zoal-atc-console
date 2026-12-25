@@ -40,3 +40,21 @@ func TestAFlowKeepsEveryWindRule(t *testing.T) {
 	assert.Equal(t, []navdata.FlowWind{{FromDeg: 0, ToDeg: 359, MaxKts: 4}, {FromDeg: 161, ToDeg: 339, MaxKts: 99}},
 		airport.Flows[0].Winds)
 }
+
+// A flow keeps its least ceiling and visibility and every time rule. A time
+// that is not one is left out.
+func TestAFlowKeepsItsCeilingVisibilityAndHours(t *testing.T) {
+	airport := parseField(t, strings.Replace(smallField, "1300 45.0025", `1000 VFR flow
+1002 CTST 1000
+1003 CTST 3.0
+1004 1230 2400
+1004 0000 0300
+1004 1275 2500
+1110 25 120425 departures heavy|jets 000000 237237
+1300 45.0025`, 1))
+	require.Len(t, airport.Flows, 1)
+	flow := airport.Flows[0]
+	assert.InDelta(t, 1000, flow.CeilingFt, 0)
+	assert.InDelta(t, 3, flow.VisibilitySM, 0)
+	assert.Equal(t, []navdata.FlowHours{{FromMin: 750, ToMin: 1440}, {FromMin: 0, ToMin: 180}}, flow.Hours)
+}

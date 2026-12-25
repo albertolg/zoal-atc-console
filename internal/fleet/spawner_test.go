@@ -208,13 +208,20 @@ func TestTheTimetableCanBeFlownAtAChosenHour(t *testing.T) {
 func TestAFlightCaughtAloftFliesTheLevelItWasCleared(t *testing.T) {
 	selected := 7000
 	f := timetable.Flight{CruiseFt: 24000}
-	assert.Equal(t, 7000, caughtAloftLevel(f, timetable.Point{SelectedAltFt: &selected}))
-	assert.Equal(t, 24000, caughtAloftLevel(f, timetable.Point{}))
-	assert.Zero(t, caughtAloftLevel(timetable.Flight{}, timetable.Point{}))
+	assert.Equal(t, 7000, caughtAloftLevel(f, timetable.Point{SelectedAltFt: &selected}, legArriving))
+	assert.Equal(t, 24000, caughtAloftLevel(f, timetable.Point{}, legDeparting))
+	assert.Zero(t, caughtAloftLevel(timetable.Flight{}, timetable.Point{}, legDeparting))
 
 	// Coming down, its cruise is behind it: cleared to that, it climbed back.
 	altitude, down := 11264, -1500
-	assert.Equal(t, 11000, caughtAloftLevel(f, timetable.Point{AltFt: &altitude, VerticalSpeedFPM: &down}))
+	assert.Equal(t, 11000, caughtAloftLevel(f, timetable.Point{AltFt: &altitude, VerticalSpeedFPM: &down}, legArriving))
+
+	// Level at 2,794 ft on final at Atlanta, one was sent back up to its
+	// cruise and crossed the runway at 5,700 ft.
+	final, level := 2794, 0
+	onFinal := timetable.Point{AltFt: &final, VerticalSpeedFPM: &level}
+	assert.Equal(t, 2800, caughtAloftLevel(f, onFinal, legArriving))
+	assert.Equal(t, 24000, caughtAloftLevel(f, onFinal, legDeparting), "a climb that has levelled off still has its cruise ahead")
 }
 
 // The clearance it was given before it reached the console goes on the

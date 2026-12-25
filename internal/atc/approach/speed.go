@@ -200,25 +200,50 @@ func (f *final) arriving(track contract.Track) bool {
 	return math.Abs(angleBetween(track.GroundTrackDeg, trackPosition.BearingTo(threshold))) <= towardFieldDeg
 }
 
-// sequenceLeader is the arrival this one follows to the runway: of those with
-// fewer flying miles to go, the one with the most. The gap is the difference.
-func (f *final) sequenceLeader(input contract.Input) (contract.Track, float64, bool) {
-	own := f.ownMiles(input.World.Ownship)
-	best, bestMiles, found := contract.Track{}, 0.0, false
+// inSequence is another arrival to this runway and the miles it has still to
+// fly to it.
+type inSequence struct {
+	track contract.Track
+	miles float64
+}
+
+// sequence is every other arrival to this runway. Vectored are the aircraft
+// this role is known to be working.
+func (f *final) sequence(input contract.Input, vectored map[string]bool) []inSequence {
+	var arrivals []inSequence
 	for _, track := range input.World.Tracks {
-		if !f.arriving(track) {
+		if !f.arriving(track) && !(vectored[track.FlightID] && f.inPattern(track)) {
 			continue
 		}
 		state := trackState(track)
-		miles := f.flyingMiles(state, f.leastGate(state))
-		if miles >= own {
-			continue
-		}
-		if !found || miles > bestMiles {
-			best, bestMiles, found = track, miles, true
+		arrivals = append(arrivals, inSequence{track: track, miles: f.flyingMiles(state, f.leastGate(state))})
+	}
+	return arrivals
+}
+
+// leader is the arrival one with own miles to go follows to the runway: of
+// those with fewer, the one with the most. The gap is the difference.
+func leader(own float64, arrivals []inSequence) (contract.Track, float64, bool) {
+	best, found := inSequence{}, false
+	for _, other := range arrivals {
+		if other.miles < own && (!found || other.miles > best.miles) {
+			best, found = other, true
 		}
 	}
-	return best, own - bestMiles, found
+	return best.track, own - best.miles, found
+}
+
+// inPattern reports a track out along this final where arrivals are vectored
+// onto it, whatever way it is pointing. One on its way to the downwind at a
+// slant, or sent out again to make room, flies in none of the directions
+// arriving knows. It is asked only of an aircraft this role is working.
+func (f *final) inPattern(track contract.Track) bool {
+	if track.OnGround || track.AltitudeFtMSL <= 0 || track.AltitudeFtMSL > sequenceCeilingFt ||
+		track.VerticalSpeedFpm >= departingFpm {
+		return false
+	}
+	out, left := f.position(track.LatitudeDeg, track.LongitudeDeg)
+	return out >= departingNM && out <= interceptMaxNM && math.Abs(left) <= downwindLateralNM
 }
 
 // sequenceSteps are the speeds an arrival is stepped down through in the
@@ -328,26 +353,33 @@ func (m *Module) finalSpeed(ctx context.Context, input contract.Input, f final) 
 	return steps.final
 }
 
-// sequenceLeader is the arrival ahead in the sequence. It leaves out every
+// sequenceLeader is the arrival ahead in the sequence.
+func (m *Module) sequenceLeader(ctx context.Context, input contract.Input, f final) (contract.Track, float64, bool) {
+	return leader(f.ownMiles(input.World.Ownship), m.sequence(ctx, input, f))
+}
+
+// sequence is every other arrival to this runway. It leaves out every
 // aircraft the shared record says is climbing: one assigned a level more than
 // climbingFt above it, or assigned one by Departure. The radar alone cannot
 // tell a departure turning crosswind from an arrival on a base.
-func (m *Module) sequenceLeader(ctx context.Context, input contract.Input, f final) (contract.Track, float64, bool) {
+func (m *Module) sequence(ctx context.Context, input contract.Input, f final) []inSequence {
 	if m.levels == nil {
-		return f.sequenceLeader(input)
+		return f.sequence(input, nil)
 	}
-	arrivals := input
+	arrivals, vectored := input, map[string]bool{}
 	arrivals.World.Tracks = nil
 	for _, track := range input.World.Tracks {
 		if track.FlightID != "" {
-			if assigned, found, err := m.levels.Assigned(ctx, track.FlightID); err == nil && found &&
-				(assigned.Role == contract.RoleDeparture || float64(assigned.AltitudeFt) > track.AltitudeFtMSL+climbingFt) {
-				continue
+			if assigned, found, err := m.levels.Assigned(ctx, track.FlightID); err == nil && found {
+				if assigned.Role == contract.RoleDeparture || float64(assigned.AltitudeFt) > track.AltitudeFtMSL+climbingFt {
+					continue
+				}
+				vectored[track.FlightID] = assigned.Role == contract.RoleApproach
 			}
 		}
 		arrivals.World.Tracks = append(arrivals.World.Tracks, track)
 	}
-	return f.sequenceLeader(arrivals)
+	return f.sequence(arrivals, vectored)
 }
 
 // speedsInKnots is a state whose speed phrases carry their unit: Doc 4444's

@@ -35,11 +35,14 @@ type PilotsConfig struct {
 	// pilot's own aircraft is, so a voice out of range holds it up neither.
 	// Optional.
 	Listeners Listeners
-	// Audible answers whether a real pilot can hear a flight on a channel now
-	// (flight.Audible). Where none can, a pilot keys up as soon as it has
-	// decided to: the gap it waits for is for a person listening. Optional:
-	// nil is always somebody.
-	Audible func(ctx context.Context, flightID string, channel contract.FrequencyHz, now time.Time) bool
+	// Audible reads who is flying now, and answers from that whether a real
+	// pilot can hear a flight on a channel (flight.Audible). It is read once
+	// for all the pilots with a call due: once each, a busy field's pilots
+	// spent the time they should have been speaking reading the same list.
+	// Where no real pilot can hear, a pilot keys up as soon as it has decided
+	// to: the gap it waits for is for a person listening. Optional: nil is
+	// always somebody.
+	Audible func(ctx context.Context, now time.Time) func(flightID string, channel contract.FrequencyHz) bool
 	// StallAfter is how long a pilot standing still with nothing to do waits
 	// before reporting it. Zero is the package's StallAfter.
 	StallAfter time.Duration
@@ -119,6 +122,13 @@ type pilotMind struct {
 	action Action
 	// waiting is when the action due first found its channel busy.
 	waiting time.Time
+	// wanted is when it first did, kept through giving up, so the pilot who
+	// has tried longest calls first; gaveUp is that it has given up once;
+	// from and airborne are where the aircraft was when it last looked.
+	wanted   time.Time
+	gaveUp   bool
+	from     frequency.Site
+	airborne bool
 	// readyAt is the first moment the pilot makes a call of its own: a
 	// departure's time to call for its clearance
 	// (docs/architecture/traffic-flow.md, 2). Zero is at once. Readbacks are
@@ -295,6 +305,9 @@ func (p *Pilots) tick(ctx context.Context) {
 			continue
 		}
 		m.stall, m.stalled = "", time.Time{}
+		if action.identity() != m.action.identity() {
+			m.leaveLine()
+		}
 		if m.due.IsZero() || action.identity() != m.action.identity() {
 			m.action, m.due = action, now.Add(p.delay(id, m, action))
 			p.log.Debug("ai pilot decided", "flight_id", id, "action", action.identity(), "due_in", m.due.Sub(now))

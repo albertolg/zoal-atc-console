@@ -119,6 +119,12 @@ sector, and names only the open positions; combined, it names the first publishe
 - **Who moves:** nobody already working a position. Routing still sends a call by the frequency it was made
   on, so an aircraft on a position that closes keeps talking to it; only the next aircraft named into the
   sector hears the change.
+- **Which position** the next aircraft is named: the one its STAR gate or the published names say (item 3).
+  Where neither answers, it is the open one whose channel was held least over the last 5 minutes
+  (`Directory.quietest`): positions published under one label, no model, or an aircraft more than 9 km from
+  the field, as every arrival handed to Approach is. Until 25 December 2026 it was the first published, so
+  a split moved nobody. In a simulated Los Angeles all three Approach positions opened and 124.5 kept every
+  arrival, with up to 100 instructions in ten minutes going out of date before they could be said.
 - **Real pilots** are named the same positions as AI aircraft.
 - A record or a load that cannot be read names every published position, which is what a controller named
   before this existed.

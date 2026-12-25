@@ -3,6 +3,7 @@ package center_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -49,6 +50,9 @@ func TestTheArrivalIsGivenBackOnceTheTrafficHasPassed(t *testing.T) {
 		assert.NotContains(t, still.Text, "descend via", "the traffic is still in the descent")
 	}
 
+	// Not on the next report: the stop stands for a minute first.
+	assert.Nil(t, observed(t, h, eastOfBooth(63, 440)))
+	h.Advance(time.Minute)
 	cleared := observed(t, h, eastOfBooth(60, 440))
 	require.NotNil(t, cleared)
 	assert.Equal(t, "TEST123, descend via the CANUC seven arrival, landing east.", cleared.Text)

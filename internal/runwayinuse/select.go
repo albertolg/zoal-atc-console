@@ -3,6 +3,7 @@ package runwayinuse
 import (
 	"math"
 	"strings"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
@@ -29,7 +30,8 @@ type Choice struct {
 //
 // A calm or variable wind has no direction to choose from, so it takes the
 // field's preferred configuration: the first flow it publishes that admits the
-// wind's speed. Where no flow applies, the same wind takes a stable choice
+// wind's speed. A flow's ceiling, visibility and hours are held to as well as
+// its winds, the hours at the time of the observation. Where no flow applies, the same wind takes a stable choice
 // rather than none, because departure procedures depend on a runway.
 //
 // It returns nothing when there is no observation: the pilot would read back
@@ -49,7 +51,7 @@ func Select(observation contract.Observation, found bool, flows []navdata.Flow, 
 		wind = contract.Wind{}
 	}
 
-	if flow, matched := matchFlow(flows, wind, found); matched {
+	if flow, matched := matchFlow(flows, observation, found); matched {
 		reason := "airport flow " + flow.Name
 		if wind.Calm || wind.Variable {
 			reason += ", the field's first in a wind with no direction"
@@ -202,29 +204,84 @@ func placed(end contract.RunwayEnd) bool {
 	return end.LatitudeDeg != 0 || end.LongitudeDeg != 0
 }
 
-// matchFlow finds the authored configuration one of whose wind rules admits the
-// reported wind. A calm or variable wind is in no window, and takes the first
-// flow the field publishes with a speed limit that admits it: the order is the
-// author's, and the first is the field's preferred configuration.
-func matchFlow(flows []navdata.Flow, wind contract.Wind, found bool) (navdata.Flow, bool) {
+// matchFlow finds the first authored configuration whose every rule the
+// observation meets. A flow with no wind rule is used in any wind, as is one
+// whose rules admit the speed of a calm or variable wind, which is in no window:
+// the order is the author's, and the first is the field's preferred
+// configuration.
+func matchFlow(flows []navdata.Flow, observation contract.Observation, found bool) (navdata.Flow, bool) {
 	if !found {
 		return navdata.Flow{}, false
 	}
 	for _, flow := range flows {
-		if len(flow.Runways) == 0 {
-			continue
-		}
-		if len(flow.Winds) == 0 && (wind.Calm || wind.Variable) {
+		if len(flow.Runways) > 0 && inWinds(flow, observation.Wind) && inHours(flow, observation.ObservedAt) &&
+			aboveCeiling(flow, observation) && inVisibility(flow, observation) {
 			return flow, true
-		}
-		for _, rule := range flow.Winds {
-			if admits(rule, wind) {
-				return flow, true
-			}
 		}
 	}
 	return navdata.Flow{}, false
 }
+
+// inWinds reports whether any of a flow's wind rules admits the wind.
+func inWinds(flow navdata.Flow, wind contract.Wind) bool {
+	if len(flow.Winds) == 0 {
+		return true
+	}
+	for _, rule := range flow.Winds {
+		if admits(rule, wind) {
+			return true
+		}
+	}
+	return false
+}
+
+// inHours reports whether a flow is used at this time of day.
+func inHours(flow navdata.Flow, at time.Time) bool {
+	if len(flow.Hours) == 0 {
+		return true
+	}
+	at = at.UTC()
+	minute := at.Hour()*60 + at.Minute()
+	for _, hours := range flow.Hours {
+		if hours.FromMin <= hours.ToMin && minute >= hours.FromMin && minute <= hours.ToMin {
+			return true
+		}
+		if hours.FromMin > hours.ToMin && (minute >= hours.FromMin || minute <= hours.ToMin) {
+			return true
+		}
+	}
+	return false
+}
+
+// aboveCeiling reports whether the reported ceiling is at least the flow's. A
+// sky with no broken or overcast layer has no ceiling, and meets any. The layers
+// are read here because CeilingFtAGL answers zero for a layer on the ground too.
+func aboveCeiling(flow navdata.Flow, observation contract.Observation) bool {
+	for _, layer := range observation.Clouds {
+		if layer.Ceiling() && float64(layer.BaseFtAGL) < flow.CeilingFt {
+			return false
+		}
+	}
+	return observation.VerticalVisibilityFt == 0 || float64(observation.VerticalVisibilityFt) >= flow.CeilingFt
+}
+
+// inVisibility reports whether the reported visibility is at least the flow's.
+// A report of ten kilometres or more meets any, being the most many stations
+// can say, and one that gives no visibility rules nothing out.
+func inVisibility(flow navdata.Flow, observation contract.Observation) bool {
+	meters := observation.VisibilityMeters
+	if observation.CAVOK || meters == 0 || meters >= unlimitedMeters {
+		return true
+	}
+	// A metre of slack, because three miles is reported as a whole number of
+	// metres.
+	return float64(meters)+1 >= flow.VisibilitySM*metersPerStatuteMile
+}
+
+const (
+	unlimitedMeters      = 10000
+	metersPerStatuteMile = 1609.344
+)
 
 // admits reports whether a wind is one a flow's rule names.
 func admits(rule navdata.FlowWind, wind contract.Wind) bool {

@@ -157,9 +157,9 @@ func misplaced(surface contract.Surface, ownship contract.AircraftState, said st
 	if !at || strings.EqualFold(actual.runway.Name(), named.Name()) {
 		return pavement{}, false
 	}
-	if meters, measurable := metersFromRunway(named, ownship); measurable && meters <= heldShortMeters {
-		// Close to both, as between close parallels, so its position cannot
-		// show a mistake.
+	if meters, measurable := metersFromRunway(named, ownship); measurable && meters <= lineMeters {
+		// Close to both, as between close parallels or well back in the line for
+		// one that ends beside another, so its position cannot show a mistake.
 		return pavement{}, false
 	}
 	return actual, true

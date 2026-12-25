@@ -148,7 +148,7 @@ func pressed(t *testing.T, ctx context.Context, streams *redisstore.Streams) []s
 }
 
 func quietPilot(t *testing.T, occupancy frequency.Occupancy,
-	audible ...func(context.Context, string, contract.FrequencyHz, time.Time) bool) (*aipilot.Pilots, *redisstore.Streams) {
+	audible ...func(context.Context, time.Time) func(string, contract.FrequencyHz) bool) (*aipilot.Pilots, *redisstore.Streams) {
 	t.Helper()
 	_, own, streams := openConsole(t)
 	config := aipilot.PilotsConfig{Occupancy: occupancy}
@@ -215,4 +215,56 @@ func TestAPilotOnABusyChannelTriesAgainLater(t *testing.T) {
 		return false
 	}, 10*time.Second, 20*time.Millisecond, "the call was never tried again")
 	assert.GreaterOrEqual(t, at.Sub(start), 3500*time.Millisecond, "tried again before its backoff")
+}
+
+// Having given up once, it stays listening until its call is made.
+func TestAPilotGivesUpOnACallOnlyOnce(t *testing.T) {
+	ctx := t.Context()
+	giveUp := aipilot.GiveUpAfter
+	t.Cleanup(func() { aipilot.GiveUpAfter = giveUp })
+	aipilot.GiveUpAfter = 200 * time.Millisecond
+	bound(t, &aipilot.BackoffMin, &aipilot.BackoffMax, 3*time.Second, 3*time.Second)
+	occupancy := newBusy()
+	pilots, streams := quietPilot(t, occupancy)
+	require.NoError(t, occupancy.Occupy(ctx, 121900000, frequency.Site{}, "pilot:chatty", time.Now().Add(time.Hour)))
+	pilots.Menu(aircraft.FlightID, panel.PilotMenu{FrequencyHz: 121900000, Role: contract.RoleGround, Revision: 2,
+		Items: []panel.PilotMenuItem{{Key: "taxi_departure", Label: "Taxi", Sentence: "request taxi", Expected: true}}})
+	go func() { _ = pilots.Run(ctx) }()
+
+	// It gives up at about 1 s and is back at 4 s. Giving up again would come
+	// at 5 s and last until 8 s.
+	time.Sleep(5500 * time.Millisecond)
+	require.NoError(t, occupancy.Release(ctx, 121900000, "pilot:chatty"))
+	require.Eventually(t, func() bool { return len(pressed(t, ctx, streams)) > 0 },
+		1800*time.Millisecond, 20*time.Millisecond, "gave up a second time")
+}
+
+// Delta 2161 at Atlanta gave up on a busy Tower from short final, and was back
+// after it had climbed away with no landing clearance.
+func TestAPilotInTheAirDoesNotGiveUp(t *testing.T) {
+	ctx := t.Context()
+	giveUp := aipilot.GiveUpAfter
+	t.Cleanup(func() { aipilot.GiveUpAfter = giveUp })
+	aipilot.GiveUpAfter = 200 * time.Millisecond
+	bound(t, &aipilot.BackoffMin, &aipilot.BackoffMax, time.Minute, time.Minute)
+	bound(t, &aipilot.DwellMin, &aipilot.DwellMax, 0, time.Millisecond)
+	occupancy := newBusy()
+	_, own, streams := openConsole(t)
+	pilots, cockpit, err := aipilot.NewPilots(own, streams, aipilot.CockpitConfig{Consumer: "console-a"},
+		aipilot.PilotsConfig{Occupancy: occupancy, Every: 20 * time.Millisecond}, nil)
+	require.NoError(t, err)
+	require.NoError(t, cockpit.Board(ctx, aircraft, func(time.Time) wire.TelemetrySnapshot {
+		return wire.TelemetrySnapshot{LatitudeDeg: 45.3, LongitudeDeg: -75.8, AltitudeFtMSL: 1500, COM1FreqMHz: 118.8}
+	}))
+	t.Cleanup(func() { _ = cockpit.Leave(context.Background(), aircraft.FlightID, "test") })
+	require.NoError(t, streams.EnsureGroup(ctx, gateway.PanelStream, "test"))
+	require.NoError(t, occupancy.Occupy(ctx, 118800000, frequency.Site{}, "pilot:chatty", time.Now().Add(time.Hour)))
+	pilots.Menu(aircraft.FlightID, panel.PilotMenu{FrequencyHz: 118800000, Role: contract.RoleTower, Revision: 2,
+		Items: []panel.PilotMenuItem{{Key: "inbound_landing", Label: "Inbound", Sentence: "inbound for landing", Expected: true}}})
+	go func() { _ = pilots.Run(ctx) }()
+
+	time.Sleep(2500 * time.Millisecond)
+	require.NoError(t, occupancy.Release(ctx, 118800000, "pilot:chatty"))
+	require.Eventually(t, func() bool { return len(pressed(t, ctx, streams)) > 0 },
+		3*time.Second, 20*time.Millisecond, "gave up on final")
 }

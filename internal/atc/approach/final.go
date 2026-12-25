@@ -60,6 +60,9 @@ type final struct {
 	// variation is true minus magnetic: variationFor.
 	variation   float64
 	interceptFt int
+	// parallelFt is how much higher than that final is joined, to keep clear of
+	// arrivals turning on to a parallel (riseFor).
+	parallelFt int
 	// joinGroundFt is the lowest altitude over the ground where final is
 	// joined, and walledIn a final no altitude inside the window joins clear of
 	// it (overJoin).
@@ -130,6 +133,7 @@ func (m *Module) finalFor(ctx context.Context, input contract.Input, runway stri
 				f = m.alongPublished(ctx, f)
 			}
 			f.steep = m.steepDescentOf(ctx, f)
+			f.parallelFt = m.riseFor(ctx, input, surface, f)
 			return m.overJoin(ctx, input, f), true
 		}
 	}
@@ -888,10 +892,11 @@ func (f *final) sectorAt(latitude, longitude float64) int {
 }
 
 // joinAltitude is the altitude an aircraft here is brought down to and held at
-// until established: the approach's own intercept altitude, or the sector
-// altitude or the ground where it is joined, where that is higher.
+// until established: the approach's own intercept altitude, raised where a
+// parallel is landed on too, or the sector altitude or the ground where it is
+// joined, where that is higher.
 func (f *final) joinAltitude(ownship contract.AircraftState) int {
-	return max(f.interceptFt, f.joinGroundFt, f.floorAt(ownship.LatitudeDeg, ownship.LongitudeDeg))
+	return max(f.interceptFt+f.parallelFt, f.joinGroundFt, f.floorAt(ownship.LatitudeDeg, ownship.LongitudeDeg))
 }
 
 func roundUpHundred(feet int) int {

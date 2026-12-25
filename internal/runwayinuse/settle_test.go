@@ -21,7 +21,7 @@ func windAt(minute int, from, speed int) contract.Observation {
 func settle(t *testing.T, current Decision, held bool, observation contract.Observation) (Decision, bool, *Changeover) {
 	t.Helper()
 	fresh, chosen := Select(observation, true, nil, flowRunways, nil)
-	return Settle(current, held, fresh, chosen, observation, true, flowRunways)
+	return Settle(current, held, fresh, chosen, observation, true, nil, flowRunways)
 }
 
 // The first observation decides; there is nothing to turn from.
@@ -93,11 +93,11 @@ func TestSettleIgnoresWhatItHasSeenAndWhatChoosesNothing(t *testing.T) {
 	}
 	calm := windAt(30, 0, 0)
 	calm.Wind = contract.Wind{}
-	next, write, change := Settle(decision, true, Choice{}, false, calm, true, flowRunways)
+	next, write, change := Settle(decision, true, Choice{}, false, calm, true, nil, flowRunways)
 	if !write || change != nil || next.Ident != "25" || !next.BasedOn.Equal(calm.ObservedAt) {
 		t.Fatalf("an observation choosing nothing: %+v write=%v change=%v", next, write, change)
 	}
-	if _, write, _ := Settle(decision, true, Choice{}, false, contract.Observation{}, false, flowRunways); write {
+	if _, write, _ := Settle(decision, true, Choice{}, false, contract.Observation{}, false, nil, flowRunways); write {
 		t.Fatal("no observation at all was recorded as weighed")
 	}
 }

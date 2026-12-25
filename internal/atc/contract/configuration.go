@@ -27,6 +27,9 @@ type RunwayInUse struct {
 	// positions a departure calls, and it depends on the runway rather than
 	// on where the aircraft is.
 	DepartureFrequencyHz FrequencyHz `json:"departure_frequency_hz,omitempty"`
+	// Arrivals are the ends this configuration lands on, whichever of them this
+	// aircraft is given. Empty where no authored configuration applied.
+	Arrivals []string `json:"arrivals,omitempty"`
 }
 
 // RunwayOperation is what the aircraft is using the runway for.

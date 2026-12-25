@@ -41,6 +41,13 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	judged := heard.primary()
 	interpreted := judged.Intent
 	callsign := input.Flight.Callsign
+	if _, owed := owedReadback(state); owed && interpreted == intentReadback && input.Transcript.Selection != nil &&
+		state.handedOnBy(input.Station.ID) && state.IdentifiedBy == input.Station.ID {
+		// Told something about traffic after the frequency, and saying it
+		// back. Ignored, it stays owed, and the pilot says it again instead of
+		// leaving.
+		return m.readback(ctx, rec, state, stateVersion, input)
+	}
 	if state.Emergency == nil && state.handedOnBy(input.Station.ID) && (heard.Doubted || interpreted == intentReadback ||
 		interpreted == intentOffProcedure || interpreted == intentUnknown) {
 		// Handed on, and what came back is a sign-off: the new frequency said

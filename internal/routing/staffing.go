@@ -10,6 +10,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
 // Which of a role's published positions are open
@@ -241,6 +242,27 @@ func (d *Directory) staffed(ctx context.Context, facility string, role contract.
 		}
 	}
 	return open
+}
+
+// quietest is the open position whose channel was held least over the last
+// splitWindow, the first published of equals or where a load cannot be read. A
+// position opened to take some of the talking takes none unless aircraft are
+// named to it. O'Hare publishes four Tower positions as "TWR", and Los Angeles
+// numbers its Approach positions ("SOCAL APP 1") and hands arrivals to them too
+// far out to ask about: with every one open, all were still named to the first.
+func (d *Directory) quietest(ctx context.Context, airport navdata.Airport, open []contract.StationView) contract.StationView {
+	site, now := frequency.FieldSite(geo.At(airport.LatitudeDeg, airport.LongitudeDeg)), d.clock()
+	best, least := open[0], 0.0
+	for i, station := range open {
+		busy, err := d.load.Busy(ctx, station.FrequencyHz, site, splitWindow, now)
+		if err != nil {
+			return open[0]
+		}
+		if i == 0 || busy < least {
+			best, least = station, busy
+		}
+	}
+	return best
 }
 
 // fieldSite is where a field's channels are used, so traffic on the same

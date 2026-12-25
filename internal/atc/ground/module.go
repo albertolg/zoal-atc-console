@@ -398,6 +398,19 @@ func (m *Module) inUse(ctx context.Context, input contract.Input) string {
 	return choice.Runway
 }
 
+// fieldRunway is the runway the field as a whole is using, the same for every
+// aircraft, or nothing where it is not known.
+func (m *Module) fieldRunway(ctx context.Context, input contract.Input) string {
+	if m.configuration == nil || input.Station.Facility == "" {
+		return ""
+	}
+	choice, chosen, err := m.configuration.InUse(ctx, input.Station.Facility, contract.RunwayQuery{Operation: contract.RunwayForField})
+	if err != nil || !chosen {
+		return ""
+	}
+	return choice.Runway
+}
+
 // say builds a Ground transmission. Whether it needs a readback is decided by
 // its category, so no clearance can be sent without one.
 func say(input contract.Input, category contract.TransmissionCategory, words contract.Words) *contract.Transmission {

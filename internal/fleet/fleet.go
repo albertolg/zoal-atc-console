@@ -112,12 +112,11 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 		// heard.
 		Hearings: hearings, Listeners: flights,
 		// Where only the console's own aircraft are, nobody waits for a voice.
-		Audible: func(ctx context.Context, flightID string, channel contract.FrequencyHz, now time.Time) bool {
+		Audible: func(ctx context.Context, now time.Time) func(string, contract.FrequencyHz) bool {
 			records, err := flights.List(ctx)
-			if err != nil {
-				return true
+			return func(flightID string, channel contract.FrequencyHz) bool {
+				return err != nil || flight.Audible(records, flightID, channel, flight.DefaultFreshness, now)
 			}
-			return flight.Audible(records, flightID, channel, flight.DefaultFreshness, now)
 		}}
 	// Which console flies each day's timetable flight, and which ends the
 	// session of a flight whose console died, are decided across every

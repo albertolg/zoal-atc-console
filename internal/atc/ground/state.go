@@ -227,6 +227,10 @@ type State struct {
 	// routes it round an aircraft that never moves (breakHeadOn). Zero is a
 	// hold of unknown age and counts as old enough.
 	SpacingHeldAt time.Time `json:"spacingHeldAt"`
+	// ResumedID is the last transmission that ended such a hold, and ResumedFrom
+	// the aircraft it was behind, so a pilot who never heard it is still held.
+	ResumedID   string `json:"resumedId,omitempty"`
+	ResumedFrom string `json:"resumedFrom,omitempty"`
 	// RampHeld is the aircraft an arrival was stopped short of the stand for:
 	// a departure coming out of the lane it is going into, or standing on
 	// the stand it was sent to (watchRamp). RampHeldAt is since when.
@@ -398,9 +402,11 @@ type taxiGivesWay struct {
 // holds, and "unidentified" and "stale" are targets Ground cannot name or
 // place.
 type taxiHeldForTraffic struct {
-	Where        string           `json:"where,omitempty"`
-	Why          string           `json:"why"`
-	Traffic      string           `json:"traffic,omitempty"`
+	Where   string `json:"where,omitempty"`
+	Why     string `json:"why"`
+	Traffic string `json:"traffic,omitempty"`
+	// TrackID is that traffic in the picture, for going round it (refusedFor).
+	TrackID      string           `json:"trackId,omitempty"`
 	Conversation TaxiConversation `json:"conversation"`
 	// Supersedes is the instruction "hold position" replaced, where the
 	// aircraft was following one when it asked for another.
@@ -880,9 +886,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 
 	case eventSpacingResumed:
-		if _, err := contract.DecodeEvent[spacingResumed](contract.RoleGround, event); err != nil {
+		payload, err := contract.DecodeEvent[spacingResumed](contract.RoleGround, event)
+		if err != nil {
 			return err
 		}
+		s.ResumedID, s.ResumedFrom = payload.ID, s.SpacingHeld
 		s.SpacingHeld = ""
 		s.SpacingHeldAt = time.Time{}
 		s.RampHeld, s.RampHeldAt = "", time.Time{}
@@ -1013,6 +1021,8 @@ type holdReadBack struct{}
 // spacingResumed is the taxi continued once there was room.
 type spacingResumed struct {
 	Meters float64 `json:"meters,omitempty"`
+	// ID is the transmission that said to go on.
+	ID string `json:"id,omitempty"`
 }
 
 // facilityWorked is the airport this record is about, recorded when the

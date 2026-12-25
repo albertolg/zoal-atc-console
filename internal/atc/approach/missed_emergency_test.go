@@ -195,3 +195,32 @@ func TestTheMissedApproachIsTheCallExpectedAfterTheTowerGivesItBack(t *testing.T
 	assert.Contains(t, back.Transmission.Text, "vectors ILS runway zero eight right approach")
 	assert.False(t, approachState(t, h).MissedPending)
 }
+
+// A pilot who called the missed approach and never got the answer is worked
+// again. The heading stood on record as given, so nothing more was said, and an
+// airliner flew level away from Los Angeles until the run ended.
+func TestAnAnswerThePilotNeverGotIsGivenAgain(t *testing.T) {
+	h := vectoring(t, saying(judgementStub{Intent: "missed_approach", Confidence: 0.95}), relativeTo(17, -3, 99, 4000))
+	_, err := h.Pilot(context.Background(), "request the ILS runway zero eight right")
+	require.NoError(t, err)
+	missed, err := h.Advance(flown).World(relativeTo(-1, 0, trueCourse08R, 1500)).
+		Pilot(context.Background(), "missed approach")
+	require.NoError(t, err)
+	require.NotNil(t, missed.Transmission)
+	require.NotNil(t, approachState(t, h).Vectoring)
+
+	_, err = h.Delivery(context.Background(), contract.DeliveryResult{
+		TransmissionID: missed.Transmission.ID, Reason: "aircraft_not_listening_on_frequency",
+	})
+	require.NoError(t, err)
+	state := approachState(t, h)
+	if state.Assigned != nil {
+		assert.NotEqual(t, missed.Transmission.ID, state.Assigned.ID, "never heard, so never assigned")
+	}
+
+	again, err := h.Advance(flown).World(relativeTo(-4, 0, trueCourse08R, 2500)).
+		WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission, "%s", again.NoActionReason)
+	assert.Contains(t, again.Transmission.Text, "vector")
+}

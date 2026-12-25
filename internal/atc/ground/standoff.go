@@ -3,6 +3,7 @@ package ground
 import (
 	"context"
 	"hash/fnv"
+	"slices"
 	"strings"
 	"time"
 
@@ -171,11 +172,17 @@ func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram,
 	return m.reroute(ctx, rec, state, input, destinationSlot(*state.Taxi), []contract.Track{ahead}, "head_on")
 }
 
+// mostRefusals is how many aircraft standing in the way one new route is planned
+// round, each found by the route that went round the ones before it.
+const mostRefusals = 6
+
 // rerouteHeld routes a taxi held for traffic round the aircraft standing in the
 // way, once the hold has lasted long enough to say they are not going.
 // resumeHeldTaxi covers a way that clears; this covers one that does not.
-// Everything standing still within reach and not parked on a stand is gone
-// round, because Ground cannot tell which of them refused the route.
+//
+// It goes round the aircraft that refuse the route, wherever they stand. Where that
+// finds nothing it goes round everything standing still within reach and not parked
+// on a stand as well, for a route refused for another reason.
 func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
 	request := state.openTaxiConversation(input.Since())
 	if request == nil || strings.TrimSpace(request.Destination) == "" {
@@ -188,13 +195,64 @@ func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.In
 	if field == nil {
 		return contract.Outcome{}, false, nil
 	}
-	ownship := input.World.Ownship
+	refusing, err := m.refusing(ctx, state, input, request.Destination)
+	if err != nil {
+		return contract.Outcome{}, true, err
+	}
+	if outcome, decided, err := m.reroute(ctx, &recorder{}, state, input, request.Destination, refusing, "held"); decided || err != nil {
+		return outcome, decided, err
+	}
+	return m.reroute(ctx, &recorder{}, state, input, request.Destination, standingNear(field, input, refusing), "held")
+}
+
+// refusing is the aircraft standing where this taxi's route goes, and where the
+// route round those goes, until one is found that nobody stands on.
+func (m *Module) refusing(ctx context.Context, state State, input contract.Input, destination string) ([]contract.Track, error) {
 	var around []contract.Track
-	for _, track := range input.World.Tracks {
-		if track.FlightID == input.Flight.ID || !standingStill(track, input) {
+	var obstacles []geo.Point
+	judged := judgement{Intent: intentTaxiRequest, Confidence: 1, Slots: contract.Slots{"destination": destination}}
+	for len(around) < mostRefusals {
+		outcome, err := m.taxiAround(ctx, &recorder{}, state, input, judged, amendment{Around: obstacles})
+		if err != nil {
+			return nil, err
+		}
+		track, found := refusedFor(outcome, input)
+		if !found || slices.ContainsFunc(around, func(seen contract.Track) bool { return seen.ID == track.ID }) {
+			break
+		}
+		around = append(around, track)
+		obstacles = append(obstacles, track.Position())
+	}
+	return around, nil
+}
+
+// refusedFor is the aircraft standing still that a planned taxi was held for.
+func refusedFor(outcome contract.Outcome, input contract.Input) (contract.Track, bool) {
+	for _, event := range outcome.Events {
+		if event.Kind != eventTaxiHeldForTraffic {
 			continue
 		}
-		ownshipPosition := ownship.Position()
+		held, err := contract.DecodeEvent[taxiHeldForTraffic](contract.RoleGround, event)
+		if err != nil {
+			continue
+		}
+		if track, seen := trackWithID(input, held.TrackID); seen && standingStill(track, input) {
+			return track, true
+		}
+	}
+	return contract.Track{}, false
+}
+
+// standingNear adds to some aircraft every other one standing still within reach
+// and not parked on a stand.
+func standingNear(field *diagram, input contract.Input, already []contract.Track) []contract.Track {
+	around := slices.Clone(already)
+	ownshipPosition := input.World.Ownship.Position()
+	for _, track := range input.World.Tracks {
+		if track.FlightID == input.Flight.ID || !standingStill(track, input) ||
+			slices.ContainsFunc(already, func(seen contract.Track) bool { return seen.ID == track.ID }) {
+			continue
+		}
 		if ownshipPosition.SurfaceMeters(track.Position()) > rampWatchMeters {
 			continue
 		}
@@ -205,7 +263,7 @@ func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.In
 		}
 		around = append(around, track)
 	}
-	return m.reroute(ctx, &recorder{}, state, input, request.Destination, around, "held")
+	return around
 }
 
 // watchRamp stops an arrival short of traffic coming out of where it is going,
@@ -270,7 +328,7 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		return outcome, true, err
 	}
 	rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
-	rec.Add(eventSpacingResumed, spacingResumed{})
+	rec.Add(eventSpacingResumed, spacingResumed{ID: input.TransmissionID()})
 	outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, line("continue_taxi")),
 		[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
 	return outcome, true, err

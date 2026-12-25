@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
 // queuedBehind is another aircraft on the ground just ahead of this one at the
@@ -13,8 +14,11 @@ import (
 // JO 7110.65 3-9-4 is for the departure next to go).
 func queuedBehind(on pavement, input contract.Input) (contract.Track, bool) {
 	own, measurable := metersFromRunway(on.runway, input.World.Ownship)
-	if !measurable || own > heldShortMeters {
+	if !measurable || own > lineMeters {
 		return contract.Track{}, false
+	}
+	if track, ahead := aheadOnTheParallel(on, input); ahead {
+		return track, true
 	}
 	ownPosition := input.World.Ownship.Position()
 	for _, track := range input.World.Tracks {
@@ -24,13 +28,77 @@ func queuedBehind(on pavement, input contract.Input) (contract.Track, bool) {
 		meters, measurable := metersFromRunway(on.runway, contract.AircraftState{
 			LatitudeDeg: track.LatitudeDeg, LongitudeDeg: track.LongitudeDeg,
 		})
-		if !measurable || meters > own-queueAheadMeters || meters <= halfWidthMeters(on.runway) {
+		if !measurable || meters > own-lineAheadMeters || meters <= halfWidthMeters(on.runway) {
 			// Behind or beside this one, or already on the pavement, which
 			// occupant looks for.
 			continue
 		}
 		east, north := ownPosition.OffsetMeters(track.Position())
-		if math.Hypot(east, north) > queueMeters {
+		apart := math.Hypot(east, north)
+		if apart > queueMeters {
+			continue
+		}
+		if nearer := own - meters; apart > nearer*queueSlant {
+			// Off to one side: at the next entry along the runway, which has a
+			// line of its own.
+			continue
+		}
+		return track, true
+	}
+	return contract.Track{}, false
+}
+
+// besideRunway is a place measured from the end this departure starts at: how far
+// down the runway it is, and how far to the side.
+func besideRunway(on pavement, at geo.Point) (along, side float64, ok bool) {
+	from, heading, ok := departureEnd(on)
+	if !ok || !at.Usable() {
+		return 0, 0, false
+	}
+	fromPosition := from.Position()
+	east, north := fromPosition.OffsetMeters(at)
+	radians := heading * math.Pi / 180
+	return east*math.Sin(radians) + north*math.Cos(radians), east*math.Cos(radians) - north*math.Sin(radians), true
+}
+
+// taxiingToTheEnd is a departure still on the taxiway beside its runway, heading
+// for the end it starts from, and how far down the runway it is. One that has
+// turned to face the runway is at an entry instead.
+func taxiingToTheEnd(on pavement, ownship contract.AircraftState) (along, side float64, ok bool) {
+	_, heading, known := departureEnd(on)
+	along, side, measured := besideRunway(on, ownship.Position())
+	if !known || !measured || along <= 0 || math.Abs(side) <= halfWidthMeters(on.runway) {
+		return 0, 0, false
+	}
+	return along, side, angleBetween(ownship.HeadingDeg, math.Mod(heading+180, 360)) <= besideDeg
+}
+
+// stillOnItsWay is a departure too far from the end of its runway to be the next
+// to go, whoever is ahead of it now: others can still join the taxiway in front.
+func stillOnItsWay(on pavement, ownship contract.AircraftState) bool {
+	along, _, taxiing := taxiingToTheEnd(on, ownship)
+	return taxiing && along > heldShortMeters
+}
+
+// aheadOnTheParallel is another aircraft ahead of this one on the taxiway beside
+// the runway. Everybody there is as far from the runway as everybody else, so
+// distance from it does not tell who is first.
+func aheadOnTheParallel(on pavement, input contract.Input) (contract.Track, bool) {
+	along, side, taxiing := taxiingToTheEnd(on, input.World.Ownship)
+	if !taxiing {
+		return contract.Track{}, false
+	}
+	_, heading, _ := departureEnd(on)
+	for _, track := range input.World.Tracks {
+		if !track.OnGround || rolling(track) {
+			continue
+		}
+		if track.Motion == contract.MotionMoving && angleBetween(track.GroundTrackDeg, heading) < 90 {
+			// Going the other way.
+			continue
+		}
+		at, abreast, ok := besideRunway(on, track.Position())
+		if !ok || at > along-queueAheadMeters || at < -queueMeters || math.Abs(abreast-side) > onTaxiwayMeters {
 			continue
 		}
 		return track, true
@@ -39,11 +107,26 @@ func queuedBehind(on pavement, input contract.Input) (contract.Track, bool) {
 }
 
 const (
+	// besideDeg is how nearly an aircraft has to face along the runway to be
+	// taxiing beside it.
+	besideDeg = 30.0
 	// queueMeters is how far from this aircraft the one ahead of it at the
 	// same hold line can be: a few airliner lengths along the taxiway, and
 	// not the next entry along the runway.
 	queueMeters = 150.0
-	// queueAheadMeters is how much nearer the runway the aircraft ahead has
-	// to be. Two standing side by side at two entries are both first.
+	// lineMeters is how far from the runway a departure can be and still be in
+	// the line for it: behind the last one that counts as at the hold line.
+	lineMeters = heldShortMeters + queueMeters
+	// lineAheadMeters is how much nearer the runway the aircraft ahead has to be.
+	// One round the corner from the hold line can be nose to tail with the first
+	// and hardly farther from the runway. Two side by side at two entries are told
+	// apart by queueSlant.
+	lineAheadMeters = 5.0
+	// queueAheadMeters is how much nearer the end the aircraft ahead has to be on
+	// the taxiway beside the runway.
 	queueAheadMeters = 15.0
+	// queueSlant is how much farther away than nearer the runway the aircraft
+	// ahead can be. A taxiway meeting the runway at 30 degrees makes it two. The
+	// entries to 24L at Los Angeles are 80 metres apart, inside queueMeters.
+	queueSlant = 2.2
 )

@@ -400,6 +400,24 @@ func TestAFullFleetBoardsNoDeparture(t *testing.T) {
 	assert.NotEmpty(t, r.flying(1), "there is room for one again")
 }
 
+// An aircraft that leaves again under the callsign it came in with waits for its
+// own arrival. Two of N77NG were on one frequency at Los Angeles.
+func TestACallsignIsFlownOnceAtATime(t *testing.T) {
+	first, second := spawnedDeparture(1, spawnedNoon+30*time.Minute), spawnedDeparture(2, spawnedNoon+35*time.Minute)
+	second.Callsign = first.Callsign
+	r := spawnedOver(t, spawnedNoon, first, second)
+	r.pilotAt(worldWest, true, 0)
+	require.NoError(t, r.tick(t.Context()))
+	flying := r.flying(1)
+	require.NotEmpty(t, flying)
+	assert.Empty(t, r.flying(2))
+
+	require.NoError(t, r.cockpit.Leave(t.Context(), flying, "parked"))
+	r.fleet.remove(flying)
+	require.NoError(t, r.tick(t.Context()))
+	assert.NotEmpty(t, r.flying(2), "the callsign is free again")
+}
+
 // A tick that cannot read who is flying, or the timetable, says so, and lets
 // go of nobody it could not look for.
 func TestATickThatCannotReadSaysSo(t *testing.T) {
@@ -643,7 +661,7 @@ func TestAFlightOutsideTheBubbleIsKeptWhileAPilotHearsIt(t *testing.T) {
 func TestAnArrivalStandsTwoMinutesBeforeItGoes(t *testing.T) {
 	t.Parallel()
 	r, arrived, waiting := spawnedPair(t)
-	r.change(arrived, func(f *flown) { f.departed, f.flight.Phase = true, motion.PhaseStopped })
+	r.stand(t, arrived, true)
 
 	here := []realPilot{{Position: worldWest}}
 	stopped := time.Now().UTC()
@@ -656,6 +674,48 @@ func TestAnArrivalStandsTwoMinutesBeforeItGoes(t *testing.T) {
 	r.letGo(t.Context(), here, stopped.Add(parkedFor))
 	assert.Equal(t, []string{waiting}, r.cockpit.Aboard())
 	assert.Equal(t, []string{"ai_parked"}, spawnedEndings(t, r.console.streams))
+}
+
+// An arrival standing off the runway for its taxi is not at the end of its
+// flight. Three at Los Angeles were taken away two minutes after they cleared
+// the runway, with their taxi on its way to them. It goes only when nobody has
+// moved it for half an hour, counted again from every stop.
+func TestAnArrivalWaitingToTaxiInIsNotLetGo(t *testing.T) {
+	t.Parallel()
+	r, arrived, _ := spawnedPair(t)
+	r.stand(t, arrived, false)
+
+	here := []realPilot{{Position: worldWest}}
+	stopped := time.Now().UTC()
+	r.letGo(t.Context(), here, stopped)
+	r.letGo(t.Context(), here, stopped.Add(2*parkedFor))
+	assert.Contains(t, r.cockpit.Aboard(), arrived)
+
+	r.change(arrived, func(f *flown) { f.flight.State.GroundspeedKts = 15 })
+	r.letGo(t.Context(), here, stopped.Add(3*parkedFor))
+	r.stand(t, arrived, true)
+	in := stopped.Add(4 * parkedFor)
+	r.letGo(t.Context(), here, in)
+	r.letGo(t.Context(), here, in.Add(parkedFor-time.Second))
+	assert.Contains(t, r.cockpit.Aboard(), arrived, "two minutes at the stand, not since it cleared the runway")
+
+	r.stand(t, arrived, false)
+	r.letGo(t.Context(), here, in.Add(strandedFor))
+	assert.NotContains(t, r.cockpit.Aboard(), arrived)
+	assert.Equal(t, []string{"ai_stranded"}, spawnedEndings(t, r.console.streams))
+}
+
+// stand puts a flight on the ground after landing: at its stand, or on the way.
+func (r *spawnedRig) stand(t *testing.T, flightID string, atStand bool) {
+	t.Helper()
+	r.change(flightID, func(f *flown) {
+		now := f.flight.Snapshot()
+		now.Phase, now.Landed, now.AtStand = motion.PhaseStopped, true, atStand
+		now.State.OnGround, now.State.GroundspeedKts = true, 0
+		restored, err := motion.Restore(now, &nowhere{})
+		require.NoError(t, err)
+		f.departed, f.flight = true, restored
+	})
 }
 
 // An aircraft an operator took away is no longer the spawner's to let go.

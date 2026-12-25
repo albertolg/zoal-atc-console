@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
 // A route that leaves the way the aircraft points is preferred among
@@ -53,6 +54,22 @@ func TestTheFarEndIsTakenWhereNothingElseReaches(t *testing.T) {
 		[]contract.SurfaceNode{threshold, farEnd}, []float64{60, 2760})
 	require.True(t, found)
 	assert.Equal(t, "b1", chosen.ID)
+}
+
+// Traffic on the way to the threshold is waited for. The far end is not given instead.
+func TestTheFarEndIsNotTakenRoundTraffic(t *testing.T) {
+	node := func(id string, kind contract.SurfaceNodeKind, lon float64) contract.SurfaceNode {
+		return contract.SurfaceNode{ID: id, Kind: kind, LatitudeDeg: 0.001, LongitudeDeg: lon, Runway: "09"}
+	}
+	threshold := node("b10", contract.SurfaceRunwayHold, 0)
+	farEnd := node("b1", contract.SurfaceRunwayHold, 0.025)
+	field := newDiagram(contract.Surface{
+		Nodes: []contract.SurfaceNode{threshold, node("s", contract.SurfaceTaxiway, 0.015), farEnd},
+		Edges: []contract.SurfaceEdge{{From: "s", To: "b10", Taxiway: "B"}, {From: "s", To: "b1", Taxiway: "B1"}},
+	})
+	_, _, found := field.avoiding([]geo.Point{{LatitudeDeg: 0.001, LongitudeDeg: 0.007}}).
+		route("s", facing{}, []contract.SurfaceNode{threshold, farEnd}, []float64{60, 2760})
+	assert.False(t, found)
 }
 
 // Holding short at the far end of the runway is not being at the departure

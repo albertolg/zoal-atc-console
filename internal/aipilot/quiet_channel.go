@@ -12,7 +12,9 @@ import (
 // GiveUpAfter is how long a call waits for a quiet channel before the pilot
 // stops listening for a gap and tries again later (Backoff). It retries on a
 // timer because the menu of a position the aircraft has not called may never
-// change. A readback never gives up: the controller is waiting for it.
+// change. A readback never gives up: the controller is waiting for it. Nor does
+// a call that has given up once, which keeps its turn (inTurn) until it is
+// made, or an aircraft in the air, which cannot stop and wait.
 var GiveUpAfter = 20 * time.Second
 
 // lookAgain is the longest a pilot waiting on a busy channel goes without
@@ -26,10 +28,14 @@ const lookAgain = time.Second
 // let go once it has waited GiveUpAfter.
 func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []work) []work {
 	var out []work
+	heardByAny := func(string, contract.FrequencyHz) bool { return true }
+	if p.cfg.Audible != nil && len(ready) > 0 {
+		heardByAny = p.cfg.Audible(ctx, now)
+	}
 	for _, w := range ready {
 		channel := p.cockpit.Tuned(w.flightID)
 		site := p.site(ctx, w.flightID)
-		audible := p.cfg.Audible == nil || p.cfg.Audible(ctx, w.flightID, channel, now)
+		audible := heardByAny(w.flightID, channel)
 		// The window kept for this aircraft's own readback is not a reason for
 		// it to wait. Nor, for a readback, is an instruction to a real pilot
 		// waiting for the channel: the answer to the last instruction comes
@@ -51,7 +57,11 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 			// No voice claims the channel, but a cockpit is still playing one.
 			quiet = now.Add(lookAgain)
 		}
+		airborne := p.cockpit.airborne(w.flightID, now)
 		p.mu.Lock()
+		if !quiet.After(now) && audible && !w.action.Readback && !p.inTurn(w.flightID, channel, site, airborne) {
+			quiet = now.Add(lookAgain)
+		}
 		m, found := p.minds[w.flightID]
 		if !found || m.action.identity() != w.action.identity() || m.due.IsZero() {
 			p.mu.Unlock()
@@ -61,9 +71,13 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 			if m.waiting.IsZero() {
 				m.waiting = now
 			}
-			if !w.action.Readback && now.Sub(m.waiting) >= GiveUpAfter {
+			if m.wanted.IsZero() {
+				m.wanted = now
+			}
+			m.from, m.airborne = site, airborne
+			if !w.action.Readback && !m.gaveUp && !airborne && now.Sub(m.waiting) >= GiveUpAfter {
 				retry := Backoff(w.flightID + ":" + w.action.Item.Key + ":" + m.waiting.String())
-				m.due, m.waiting = now.Add(retry), time.Time{}
+				m.due, m.waiting, m.gaveUp = now.Add(retry), time.Time{}, true
 				p.log.Info("ai pilot gave up on a busy channel", "flight_id", w.flightID,
 					"key", w.action.Item.Key, "retry_in", retry)
 			} else {
@@ -78,7 +92,8 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 			p.mu.Unlock()
 			continue
 		}
-		m.mind, m.due, m.waiting = m.mind.Pressing(w.action), time.Time{}, time.Time{}
+		m.mind, m.due = m.mind.Pressing(w.action), time.Time{}
+		m.leaveLine()
 		m.mind.PressedAt = now
 		p.mu.Unlock()
 		said := w.action.Item.Sentence
@@ -100,6 +115,43 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 		out = append(out, w)
 	}
 	return out
+}
+
+// inTurn is whether no other pilot in range has been trying longer to make a
+// call on the channel and is listening for a gap now. One in the air goes
+// before any on the ground: an arrival that cannot reach Tower goes around.
+// Without the order a pilot who
+// gave up came back behind every newcomer: at Atlanta one asked for taxi for
+// over fourteen minutes from the middle of an apron. A pilot who has given up
+// and not come back yet holds nobody up. Called with p.mu held.
+func (p *Pilots) inTurn(flightID string, channel contract.FrequencyHz, site frequency.Site, airborne bool) bool {
+	mine, found := p.minds[flightID]
+	if !found {
+		return true
+	}
+	for id, other := range p.minds {
+		if id == flightID || other.due.IsZero() || other.waiting.IsZero() || other.wanted.IsZero() ||
+			other.action.Kind != Press || other.action.Readback || other.mind.Tuned != channel ||
+			!other.from.Reaches(site, channel) {
+			continue
+		}
+		if other.airborne != airborne {
+			if other.airborne {
+				return false
+			}
+			continue
+		}
+		if mine.wanted.IsZero() || other.wanted.Before(mine.wanted) ||
+			other.wanted.Equal(mine.wanted) && id < flightID {
+			return false
+		}
+	}
+	return true
+}
+
+// leaveLine forgets the wait for a call that was made or is no longer wanted.
+func (m *pilotMind) leaveLine() {
+	m.waiting, m.wanted, m.gaveUp = time.Time{}, time.Time{}, false
 }
 
 // site is where a pilot's aircraft is. One that cannot be read is a place not

@@ -22,6 +22,9 @@ type diagram struct {
 	// obstacles are aircraft standing where they are not going to move from,
 	// which no route may pass (avoiding).
 	obstacles []geo.Point
+	// against is the segments, from and to, that go against the direction a
+	// taxiway is preferred in (directed).
+	against map[[2]string]bool
 }
 
 // avoiding is a copy of the diagram whose routes keep off the pavement some
@@ -228,7 +231,7 @@ func (d *diagram) taxiwayBetween(from, to string) (string, bool) {
 // A pass that reaches only holds further down than the full-length entries goes
 // on to the next, because the holds ahead of an aircraft may all be at the far
 // end of the runway. Its answer is used only if no pass reaches a full-length
-// entry.
+// entry. It is not used where aircraft stand in the way (avoiding).
 func (d *diagram) route(from string, facing facing, candidates []contract.SurfaceNode, fromThreshold []float64) ([]contract.SurfaceEdge, contract.SurfaceNode, bool) {
 	fullLength := math.Inf(1)
 	for _, length := range fromThreshold {
@@ -257,6 +260,11 @@ func (d *diagram) route(from string, facing facing, candidates []contract.Surfac
 				break
 			}
 		}
+	}
+	if len(d.obstacles) > 0 && fellBack {
+		// Traffic is in the way of the full-length entries. An aircraft waits for it
+		// rather than being sent to an entry further down, or to the far end.
+		return nil, contract.SurfaceNode{}, false
 	}
 	return fallback, fallbackTo, fellBack
 }
@@ -350,7 +358,16 @@ func (d *diagram) routeOnce(from string, facing facing, ahead, avoidRunways bool
 	return best.path, best.candidate, true
 }
 
-// pathMeters is how far a route is to taxi.
+// weigh is how far a segment counts as: longer than it is where it goes against
+// the taxiway's preferred direction.
+func (d *diagram) weigh(edge contract.SurfaceEdge, meters float64) float64 {
+	if d.against[[2]string{edge.From, edge.To}] {
+		return meters * againstFactor
+	}
+	return meters
+}
+
+// pathMeters is how far a route counts as to taxi (weigh).
 func (d *diagram) pathMeters(from string, path []contract.SurfaceEdge) float64 {
 	total := 0.0
 	at, known := d.nodes[from]
@@ -360,7 +377,7 @@ func (d *diagram) pathMeters(from string, path []contract.SurfaceEdge) float64 {
 	for _, edge := range path {
 		next := d.nodes[edge.To]
 		position := at.Position()
-		total += position.SurfaceMeters(next.Position())
+		total += d.weigh(edge, position.SurfaceMeters(next.Position()))
 		at = next
 	}
 	return total
@@ -513,7 +530,7 @@ func (d *diagram) shortest(from, to string, avoidRunways bool, facing facing, ah
 			from, to := d.nodes[current], d.nodes[edge.To]
 			fromPosition := from.Position()
 			next := cost{best[current].crossings + d.edgeCrossings(edge),
-				best[current].meters + fromPosition.SurfaceMeters(to.Position())}
+				best[current].meters + d.weigh(edge, fromPosition.SurfaceMeters(to.Position()))}
 			if known, seen := best[edge.To]; seen && !less(next, known) {
 				continue
 			}

@@ -24,6 +24,10 @@ const (
 	// oppositeBaseNM is how close behind the arrival ahead, in flying miles,
 	// the two are on their bases at about the same time.
 	oppositeBaseNM = 10.0
+	// abreastNM is how close two arrivals from the two sides are in flying miles
+	// before which of them is ahead is not read off the miles. Each turn either
+	// is given changes them, so each could find itself ahead in its own turn.
+	abreastNM = 5.0
 	// besideFinalNM is how far off the course an arrival has to be to be on a
 	// side of it at all.
 	besideFinalNM = 1.0
@@ -33,22 +37,31 @@ const (
 
 // oppositeAhead is the arrival ahead in the sequence, still to turn onto this
 // final from its other side.
+//
+// Of two abreast, the one with the lower flight ID is ahead, whoever has the
+// fewer miles: both decisions then agree, and go on agreeing as they turn.
 func (m *Module) oppositeAhead(ctx context.Context, input contract.Input, f final) (contract.Track, bool) {
 	ownship := input.World.Ownship
 	_, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	if math.Abs(left) < besideFinalNM {
 		return contract.Track{}, false
 	}
-	leader, gap, found := m.sequenceLeader(ctx, input, f)
-	if !found || gap > oppositeBaseNM {
+	opposite := func(track contract.Track) bool {
+		out, across := f.position(track.LatitudeDeg, track.LongitudeDeg)
+		return out > 0 && math.Abs(across) >= besideFinalNM && math.Abs(across) <= interceptLateralNM &&
+			math.Signbit(across) != math.Signbit(left)
+	}
+	own, arrivals := f.ownMiles(ownship), m.sequence(ctx, input, f)
+	for _, other := range arrivals {
+		if math.Abs(own-other.miles) <= abreastNM && opposite(other.track) && other.track.FlightID < input.Flight.ID {
+			return other.track, true
+		}
+	}
+	ahead, gap, found := leader(own, arrivals)
+	if !found || gap <= abreastNM || gap > oppositeBaseNM || !opposite(ahead) {
 		return contract.Track{}, false
 	}
-	out, across := f.position(leader.LatitudeDeg, leader.LongitudeDeg)
-	if out <= 0 || math.Abs(across) < besideFinalNM || math.Abs(across) > interceptLateralNM ||
-		math.Signbit(across) == math.Signbit(left) {
-		return contract.Track{}, false
-	}
-	return leader, true
+	return ahead, true
 }
 
 // stepped is how low an arrival may be brought: a thousand feet above where
@@ -106,6 +119,26 @@ func (m *Module) baseWaits(ctx context.Context, state State, input contract.Inpu
 	}
 	leader, opposite := m.oppositeAhead(ctx, input, f)
 	return opposite && math.Abs(leader.AltitudeFtMSL-ownship.AltitudeFtMSL) < oppositeBaseFt
+}
+
+// turnOnWaits reports a turn onto final that would bring this arrival in beside
+// another: one on the final or turning onto it, or one ahead of it from the other
+// side at its own altitude and as far to go. The second is asked however far beside
+// the final the other still is, and however far out the two are, because a base may
+// be given past the last base whoever is opposite (baseWaits).
+func (m *Module) turnOnWaits(ctx context.Context, state State, input contract.Input, f final) bool {
+	if _, _, crowded := f.gapAhead(input); crowded {
+		return true
+	}
+	if state.Emergency != nil {
+		return false
+	}
+	other, opposite := m.oppositeAhead(ctx, input, f)
+	if !opposite || math.Abs(other.AltitudeFtMSL-input.World.Ownship.AltitudeFtMSL) >= oppositeBaseFt {
+		return false
+	}
+	apart, _ := f.milesApart(input.World.Ownship, other)
+	return apart < finalGapNM
 }
 
 // An arrival that has missed its turn is turned again. The base is given once

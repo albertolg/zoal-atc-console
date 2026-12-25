@@ -2,12 +2,14 @@ package tower_test
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/atc/tower"
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
@@ -90,4 +92,88 @@ func TestACrossingNeverSeenOnTheRunwayEndsOnceTheAircraftHasGone(t *testing.T) {
 	assert.False(t, held, "the runway comes back")
 	require.NotNil(t, gone.Transmission)
 	assert.Contains(t, gone.Transmission.Text, "contact Ground")
+}
+
+// At O'Hare AAL1792 was cleared across 22L on a taxi that goes round the end of
+// it. It came within 82 metres, past the threshold, and stopped 250 metres off
+// on the side it started from. Tower held 22L for it for two hours.
+func TestACrossingThatGoesRoundTheEndEndsBesideTheRunway(t *testing.T) {
+	h, runways := ottawa(t, judging("contact", 0.95, nil))
+	off := beside25
+	seen := func(along, side float64) string {
+		result, err := h.World(off(along, side)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		return result.NoActionReason
+	}
+	h.World(off(-117, 254))
+	_, err := h.Coordination(context.Background(), lentToCross("25", "14"))
+	require.NoError(t, err)
+	checksIn(t, h)
+	_, held := runways.held("CYOW", "07/25")
+	require.True(t, held)
+
+	assert.Equal(t, "tower_crossing_not_started", seen(60, 250), "beside it on the way up to it, it may still cross")
+	assert.Equal(t, "tower_crossing_not_started", seen(-85, 207))
+	assert.Equal(t, "tower_crossing_going_round_the_end", seen(-26, 83))
+	assert.Equal(t, "tower_crossing_not_started", seen(-26, 83), "past the end, it may be waiting there")
+	assert.Equal(t, "tower_crossing_not_started", seen(47, 142))
+	_, held = runways.held("CYOW", "07/25")
+	require.True(t, held, "not clear of it yet")
+
+	gone, err := h.World(off(157, 251)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	_, held = runways.held("CYOW", "07/25")
+	assert.False(t, held, "the runway comes back")
+	require.NotNil(t, gone.Transmission)
+	assert.Contains(t, gone.Transmission.Text, "contact Ground")
+}
+
+// beside25 is a place this far down runway 25 from its threshold, and this far to
+// one side of it.
+func beside25(along, side float64) contract.WorldView {
+	at := alongRunway25(along)
+	heading := bearing("threshold25", "threshold07") * math.Pi / 180
+	return contract.WorldView{Ownship: contract.AircraftState{
+		LatitudeDeg:  at[0] - math.Sin(heading)*side/111_195,
+		LongitudeDeg: at[1] + math.Cos(heading)*side/(111_195*math.Cos(at[0]*math.Pi/180)), OnGround: true,
+	}}
+}
+
+// RPA4393 at O'Hare went round the end of 22L on a taxiway that is never nearer
+// it than 246 metres, to the hold line of the runway it was departing from.
+func TestACrossingRoundTheEndEndsAtTheHoldLineOfTheRunwayItIsTaxiingTo(t *testing.T) {
+	field, line := cyow(), beside25(76, 265).Ownship
+	field.Nodes = append(field.Nodes, contract.SurfaceNode{
+		ID: "line for 14", Kind: contract.SurfaceRunwayHold, Runway: "14/32",
+		LatitudeDeg: line.LatitudeDeg, LongitudeDeg: line.LongitudeDeg,
+	})
+	runways := newAuthority()
+	h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
+		Model: judging("contact", 0.95, nil), Runways: runways, Stations: stations(),
+		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+			return field, true, nil
+		}),
+		Weather: reporting(observedAt, contract.Wind{DirectionDeg: 250, SpeedKts: 8}),
+	})
+	h.World(beside25(-164, 275))
+	_, err := h.Coordination(context.Background(), lentToCross("25", "14"))
+	require.NoError(t, err)
+	checksIn(t, h)
+
+	report := func(view contract.WorldView) string {
+		out, err := h.World(view).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		return out.NoActionReason
+	}
+	assert.Equal(t, "tower_crossing_not_started", report(beside25(-92, 232)))
+	moving := beside25(76, 265)
+	moving.Ownship.GroundspeedKts = 15
+	assert.Equal(t, "tower_crossing_not_started", report(moving), "it may be going past the line")
+	assert.Equal(t, "tower_crossing_not_started", report(beside25(400, 265)), "stopped, and not at its line")
+	_, held := runways.held("CYOW", "07/25")
+	require.True(t, held)
+
+	report(beside25(76, 265))
+	_, held = runways.held("CYOW", "07/25")
+	assert.False(t, held, "the runway comes back")
 }

@@ -177,7 +177,8 @@ Which runway a field is using, as one answer every role reads.
 - [`pick.go`](../../internal/runwayinuse/pick.go) — which runway of that
   configuration an aircraft is given, and its departure frequency.
 - [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
-  wind runway of a field whose files would choose another.
+  wind runway of a field whose files would choose another, and the runways a hub
+  lands on and departs from where its flows give nearly every flight one.
 - [`change.go`](../../internal/runwayinuse/change.go) — a field turning round,
   published on `field-runway-changed`.
 
@@ -202,7 +203,7 @@ decided once and recorded (`internal/runwayinuse`, `redis.RunwayDecisionStore`,
 #1230): the first console to ask after a new observation weighs it
 (`runwayinuse.Settle`), and the field turns only when two observations in a row
 favour the other configuration, or at once with more than five knots behind the
-runway in use (FAA JO 7110.65 3-5-1). Each report on its own turned a field on
+runway in use (FAA JO 7110.65 3-5-1) or the flow's hours over. Each report on its own turned a field on
 the boundary between flows round and back inside an hour. Which runway of that
 configuration an aircraft gets is still computed for the aircraft, so every role
 and console asking about one aircraft agrees; a role keeps a runway it has
@@ -218,11 +219,27 @@ name no aircraft: `CategoryBroadcast`, which the runtime refuses if it wants a
 readback or instructs anything. A field that publishes neither gets the
 question, because there is nothing to send anybody to.
 
+A flow is used only when the observation meets all its rules (#1501): any of its
+winds, or any wind where it names none; its least ceiling and visibility (rows
+1002 and 1003, feet and statute miles); and any of its hours (row 1004, UTC). The
+time is the observation's, so a replay chooses as the flight did, and a field
+turns on the first report after a flow's hours end rather than on the minute. A
+report of ten kilometres or more meets any visibility, and one that gives none
+rules nothing out. A rule may name another field's report; the field's own is
+used.
+
 A field's runway uses name a departure frequency each, and the runway in use
 carries the departure frequency of its flow: Montreal departs 06 on 124.65 and
 24 on 120.425. Delivery clears with it and Tower hands a departure to the
 frequency on its strip, so the pilot hears one departure frequency, the one the
 field publishes for the runway.
+
+A flow divides its runways by class of aircraft, and at a hub nearly everything is
+a jet: Atlanta's gave every jet 08R to depart and 10 to land (#1507). For such a
+field `preferences.yaml` lists the ends it lands on and departs from, from the
+FAA's Airport Capacity Profile. They replace what each flow says of those ends,
+for every class, and the choice between them is made as at any other field. An
+end not listed keeps its flow's row, and frequencies stay the flow's.
 
 ## `internal/atis`
 

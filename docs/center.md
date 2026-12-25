@@ -2984,3 +2984,49 @@ anybody, is not asked to verify its altitude when it leaves the one it checked
 in at.
 
 Tests: `reported_level_test.go`. Not verified in the simulator.
+
+## C107 — stopped for traffic, sent on, and stopped again ten times in a minute
+
+**What happened.** Flying the timetable at Los Angeles on 24 December, FFT1184 and
+UAL417 closed head-on under one centre. FFT1184 was stopped at 17,000 and climbed
+again to flight level 270 seven times in 80 seconds, and UAL417 was stopped and
+climbed four times. AAL2710 was told to descend via the ANJLL four arrival and
+stopped at flight level 320 eight times. All of it queued for one channel, and a
+clearance given to AAL2710 there was heard almost five minutes later.
+
+**Why.** Two causes:
+
+- Each of the two head-on looked clear because of the other's stop. Both were let go
+  on the next report, and both were in the way again.
+- An arrival stopped off a published descent was measured against the level it was
+  stopped at, which is clear by construction, and not against the descent it is owed.
+
+After the handoff FFT1184 read its last level back nine times. A readback from an
+aircraft handed on was taken for a sign-off and ignored, so it stayed owed.
+
+**What changed.** A stop for traffic stands for a minute before the encounter may be
+called over (`alertHold`, as at Approach). An arrival is measured against the bottom of
+the descent it is owed. After that minute an arrival whose published descent is still
+not clear is stepped down as far as it is. A readback the pilot pressed is heard after a
+handoff where one is still owed.
+
+**Tests.** `TestAStopForTrafficIsNotTakenBackOnTheNextReport`,
+`TestTheArrivalIsGivenBackOnceTheTrafficHasPassed`,
+`TestAPressedReadbackIsHeardAfterTheHandoff`. Not verified in the simulator.
+
+## C108 — descending via an arrival it never heard
+
+**What happened.** Flying the timetable at Los Angeles on 24 December, SKW6290 was
+cleared "descend via the IRNMN two arrival" while its reports had stalled, so the words
+were not sent. Eight minutes later it was handed to Approach still level at flight level
+310.
+
+**Why.** A level nobody heard was withdrawn. An arrival or a direct was not: the record
+said the aircraft was descending via it, and nothing was owed.
+
+**What changed** (`route_unheard.go`). The route before an arrival or a direct is
+cleared is kept until the words have played, and put back if they never do
+(`center.route_withdrawn`). The next report works it out again from where the aircraft
+is. A level given in the meantime stands.
+
+**Tests.** `TestAnArrivalNobodyHeardIsGivenAgain`. Not verified in the simulator.

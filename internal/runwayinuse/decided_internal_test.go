@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
 type memoryDecisions struct {
@@ -51,7 +52,7 @@ func asked(t *testing.T, c *Fields, minute, from, speed int) string {
 		Wind: contract.Wind{DirectionDeg: from, SpeedKts: speed},
 	}
 	fresh, chosen := Select(observation, true, nil, ottawa, nil)
-	choice, ok, err := c.decide(context.Background(), "cyow", fresh, chosen, observation, true, ottawa)
+	choice, ok, err := c.decide(context.Background(), "cyow", fresh, chosen, observation, true, &navdata.Airport{Surface: contract.Surface{Runways: ottawa}})
 	require.NoError(t, err)
 	require.True(t, ok)
 	return choice.Ident

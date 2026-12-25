@@ -3,6 +3,7 @@ package ground_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -111,4 +112,38 @@ func TestNoPushEndsOnTheJunctionAnotherPushIsFacing(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, approved.Transmission)
 	assert.Contains(t, approved.Transmission.Text, "push back approved")
+}
+
+// At a simulated O'Hare a pushed aircraft waited longer for its taxi than its
+// pavement was held for, and another was sent up behind it. Neither could go.
+func TestAPushedAircraftKeepsItsPavementWhileItWaitsForItsTaxi(t *testing.T) {
+	zones := newAuthority()
+	h := pushGround(t, zones, "1")
+	place := pushPlaces["gatea"]
+	world := contract.WorldView{Ownship: contract.AircraftState{
+		LatitudeDeg: place[0], LongitudeDeg: place[1], OnGround: true}}
+	h.World(world)
+	_, err := h.Pilot(t.Context(), "request pushback")
+	require.NoError(t, err)
+	pushed := groundState(t, h).Pushback
+	require.NotNil(t, pushed)
+	require.True(t, pushed.Approved)
+	before := map[string]time.Time{}
+	held, err := zones.Held(t.Context(), "PUSH", "1")
+	require.NoError(t, err)
+	require.NotEmpty(t, held)
+	for _, zone := range held {
+		before[zone.Place] = zone.Until
+	}
+
+	h.Advance(6 * time.Minute)
+	_, err = h.World(world).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+
+	held, err = zones.Held(t.Context(), "PUSH", "1")
+	require.NoError(t, err)
+	require.Len(t, held, len(before))
+	for _, zone := range held {
+		assert.True(t, zone.Until.After(before[zone.Place].Add(5*time.Minute)), "%s is held for longer", zone.Place)
+	}
 }

@@ -178,6 +178,32 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 	rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
 }
 
+// renewPushback keeps the pavement a push holds while the aircraft stands on it
+// waiting for its taxi, however long that is. Left to lapse, another aircraft
+// was sent up behind one still held there, and each then kept the other from
+// going.
+func (m *Module) renewPushback(ctx context.Context, state State, input contract.Input) {
+	if m.zones == nil || state.Pushback == nil || !state.Pushback.Approved || !input.World.Ownship.OnGround {
+		return
+	}
+	held, err := m.zones.Held(ctx, input.Station.Facility, input.Flight.ID)
+	if err != nil {
+		return
+	}
+	until := input.Since().Add(routeAuthority)
+	var renewing []contract.SurfaceZone
+	for _, zone := range held {
+		if zone.Purpose == "pushback" && until.Sub(zone.Until) >= routeRenewal {
+			zone.Until = until
+			renewing = append(renewing, zone)
+		}
+	}
+	if len(renewing) > 0 {
+		// Its own pavement, extended. Failing, it is tried again on the next report.
+		_, _ = m.zones.Reserve(ctx, renewing)
+	}
+}
+
 // progressAlong is how far down its own route the aircraft has got, as the
 // index of the place it is nearest to. It reports false when the aircraft is
 // not within pavementMeters of any place on the route, because between two
@@ -552,6 +578,7 @@ func conflictPlace(field *diagram, zone contract.SurfaceZone) string {
 		}
 	}
 	if node, isPoint := zone.At(); isPoint {
+		node = strings.TrimPrefix(node, pushedOnto)
 		if place, known := field.nodes[node]; known {
 			if name := placeName(field, place); name != "" {
 				return name

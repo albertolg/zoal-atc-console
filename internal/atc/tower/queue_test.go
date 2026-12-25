@@ -2,6 +2,7 @@ package tower_test
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,4 +91,70 @@ func TestTheSecondLinesUpWhenTheFirstRolls(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, lined.Transmission)
 	assert.Contains(t, lined.Transmission.Text, "line up and wait")
+}
+
+// onTheParallel is an aircraft on a taxiway 110 metres beside runway 25, this
+// far down it from the threshold, taxiing toward it.
+func onTheParallel(along float64) contract.AircraftState {
+	at := alongRunway25(along)
+	heading := bearing("threshold25", "threshold07") * math.Pi / 180
+	return contract.AircraftState{
+		LatitudeDeg:  at[0] - math.Sin(heading)*110/111_195,
+		LongitudeDeg: at[1] + math.Cos(heading)*110/(111_195*math.Cos(at[0]*math.Pi/180)),
+		HeadingDeg:   math.Mod(bearing("threshold25", "threshold07")+180, 360), OnGround: true,
+	}
+}
+
+// At O'Hare SKW553U called ready 1,600 metres from the end of 27L with AAL3186
+// ahead of it on the same taxiway, and was cleared for takeoff. It could never
+// get past, and nobody else was given the runway.
+func TestADepartureStillTaxiingToTheEndIsNotCleared(t *testing.T) {
+	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
+	seen := func(own, other float64) contract.WorldView {
+		view, ahead := contract.WorldView{Ownship: onTheParallel(own)}, onTheParallel(other)
+		return stoppedAt(view, [2]float64{ahead.LatitudeDeg, ahead.LongitudeDeg}, "AAL3186")
+	}
+	result, err := h.World(seen(1600, 1300)).Pilot(context.Background(), "ready runway two five")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+	assert.Equal(t, "TEST123, hold short of runway two five, traffic departing.", result.Transmission.Text)
+	_, held := runways.held("CYOW", "07/25")
+	assert.False(t, held, "the runway is still anybody's")
+
+	report := func(view contract.WorldView) contract.Outcome {
+		out, err := h.World(view).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		return out.Outcome
+	}
+	assert.Equal(t, "tower_held_departure_not_at_the_end_yet", report(seen(900, 20)).NoActionReason)
+	assert.Equal(t, "tower_held_departure_behind_another", report(seen(110, 20)).NoActionReason, "at the end, and second there")
+	cleared := report(contract.WorldView{Ownship: onTheParallel(60)})
+	require.NotNil(t, cleared.Transmission)
+	assert.Contains(t, cleared.Transmission.Text, "cleared for takeoff", "first, without calling again")
+}
+
+// The one ahead on the parallel is not held by those behind it.
+func TestTheFirstOnTheParallelGoes(t *testing.T) {
+	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
+	behind := onTheParallel(110)
+	h.World(stoppedAt(contract.WorldView{Ownship: onTheParallel(20)}, [2]float64{behind.LatitudeDeg, behind.LongitudeDeg}, "SKW553U"))
+	result, err := h.Pilot(context.Background(), "ready runway two five")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+	assert.Contains(t, result.Transmission.Text, "cleared for takeoff")
+}
+
+// With nobody ahead yet, somebody can still join in front before the end, so it
+// is cleared when it gets there.
+func TestADepartureFarFromTheEndIsClearedWhenItGetsThere(t *testing.T) {
+	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
+	result, err := h.World(contract.WorldView{Ownship: onTheParallel(1600)}).Pilot(context.Background(), "ready runway two five")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+	assert.Equal(t, "TEST123, hold short of runway two five.", result.Transmission.Text)
+
+	cleared, err := h.World(contract.WorldView{Ownship: onTheParallel(200)}).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, cleared.Transmission)
+	assert.Contains(t, cleared.Transmission.Text, "cleared for takeoff")
 }

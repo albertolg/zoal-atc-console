@@ -52,6 +52,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	if field == nil {
 		return rec.noDiagram(input, issue)
 	}
+	field = field.directed(m.fieldRunway(ctx, input))
 	if len(change.Around) > 0 {
 		field = field.avoiding(change.Around)
 	}
@@ -177,7 +178,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	case trafficHold:
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
 			Where: ahead.where, Why: ahead.why,
-			Traffic: ahead.track.Callsign, Conversation: request,
+			Traffic: ahead.track.Callsign, TrackID: ahead.track.ID, Conversation: request,
 		}, change.Reason)
 	case trafficFollow:
 		// A leader that cannot be described gives the pilot nothing to look

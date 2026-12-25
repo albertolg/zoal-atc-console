@@ -48,8 +48,10 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return m.resumeHeldPushback(ctx, state, input)
 		}
 		if state.heldForTraffic() && !state.HandedToTower {
+			m.renewPushback(ctx, state, input)
 			return m.resumeHeldTaxi(ctx, state, input)
 		}
+		m.renewPushback(ctx, state, input)
 		return contract.Outcome{NoActionReason: "ground_has_no_instruction_in_force"}, nil
 	}
 	field, issue := m.field(ctx, input)
@@ -452,7 +454,7 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 		if found && meters < spacingResumeMeters {
 			return contract.Outcome{}, false, nil
 		}
-		rec.Add(eventSpacingResumed, spacingResumed{Meters: meters})
+		rec.Add(eventSpacingResumed, spacingResumed{Meters: meters, ID: input.TransmissionID()})
 		outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, line("continue_taxi")),
 			[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
 		return outcome, true, err
