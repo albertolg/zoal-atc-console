@@ -87,7 +87,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		steps = append(steps, m.clearVisualWhenClose, m.towardPublished, m.turnOntoFinal, m.turnAgain)
 		if state.HandedTo == "" {
 			// After the turns, which check terrain themselves.
-			steps = append(steps, m.keepClear)
+			steps = append(steps, m.keepClear, m.climbToJoin)
 		}
 		// Offer the traffic to follow before giving up on the field being
 		// reported in sight.

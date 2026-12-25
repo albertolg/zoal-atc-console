@@ -669,8 +669,8 @@ contact, takeoff and landing clearances with the field's own wind, a mayday or
 pan-pan acknowledged and, on final, cleared to land at once, the runway made for
 an aircraft in distress by taking a departure off it (T54), hold short and
 continue when the runway is not available, the go-around for an arrival on short
-final to a runway that is not clear, the runway given back on departure or
-vacation, the crossing Ground asks for, and handoff to Departure or Ground.
+final to a runway that is not clear or without the room to land after another
+(T74), the runway given back on departure or vacation, the crossing Ground asks for, and handoff to Departure or Ground.
 Departure: radar identification on check-in, climbs bounded by the published
 airspace, traffic advisories from the fused picture, and the handoff to the
 centre when the aircraft leaves the terminal area. Approach: identification by

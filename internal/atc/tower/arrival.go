@@ -26,6 +26,12 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 	if !resolved {
 		return rec.speak(input, contract.CategoryAdvisory, sayRunwayWords(callsign))
 	}
+	if state.OnFinal != "" && !onTheFinal(on, input.World.Ownship) {
+		// Calling from somewhere else: the final it was seen on was another
+		// approach, a circuit ago.
+		rec.Add(eventArrivalOnFinal, arrivalOnFinal{})
+	}
+	noteOnFinal(rec, state, on, input)
 	kind := arrivalKind(judged.Slot("request"), m.standard(ctx, input))
 	if standing := state.Clearance; standing != nil && standing.Kind == kind &&
 		samePavement(standing.Pavement, on.name) {
@@ -33,6 +39,9 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 			readbacks.Arm(standing.ID, input.Since()))
 	}
 
+	if track, none := m.noRoomToLand(ctx, state, input, surface, on); none {
+		return m.sendAround(rec, input, on.spoken, track)
+	}
 	if _, meters, ahead := landingAhead(on, m.landingHere(ctx, surface, on, input)); ahead && !input.World.Ownship.OnGround {
 		// Number two behind an arrival still in the air: continue, and the
 		// landing clearance follows once the one ahead has landed and vacated.
@@ -166,6 +175,10 @@ func (m *Module) goingAround(ctx context.Context, rec *recorder, state State, in
 	}
 	if input.World.Ownship.OnGround {
 		return rec.speak(input, contract.CategoryAdvisory, rogerWords(input.Flight.Callsign), timers...)
+	}
+	if state.Continuing != nil {
+		// Told to continue, it is owed a landing clearance no longer.
+		rec.Add(eventGoAroundSeen, goAroundSeen{Runway: state.Continuing.Runway})
 	}
 	return m.missedApproach(ctx, rec, state, input, true, timers)
 }

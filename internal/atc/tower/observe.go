@@ -29,9 +29,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if held := state.HeldShort; held != nil && state.HoldsPavement == "" && state.Clearance == nil {
 		return m.workTheHeldDeparture(ctx, state, input, *held)
 	}
-	if crossing := state.Crossing; crossing != nil && crossing.Cancelled != nil && !crossing.Cancelled.Heard &&
-		state.HoldsPavement == "" && state.Clearance == nil {
-		return m.unheardCancellation(ctx, input, *crossing)
+	if crossing := state.Crossing; crossing.takenBack() &&
+		state.HoldsPavement == "" && state.Clearance == nil && input.World.Ownship.OnGround {
+		if out, decided, err := m.crossingTakenBack(ctx, state, input); decided || err != nil {
+			return out, err
+		}
 	}
 	// Refused, or lent here and already talking to this position: either way
 	// the aircraft at the line is waiting for Tower. A record without Held has
@@ -42,6 +44,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	if state.GoAroundIssued && state.HoldsPavement == "" && state.HandedTo == "" && input.World.Ownship.OnGround {
 		return m.landedAfterGoAround(ctx, state, input)
+	}
+	if state.GoAroundIssued && !state.GoAroundAcknowledged && state.HandedTo == "" && !input.World.Ownship.OnGround {
+		// Sent around and not answered. It is still the one going, so nobody is
+		// sent around for it meanwhile.
+		m.holdTheGoAround(ctx, input, state.WentAroundFrom)
 	}
 	if state.HoldsPavement == "" {
 		return contract.Outcome{NoActionReason: "tower_holds_no_runway_for_this_aircraft"}, nil
@@ -114,6 +121,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 
 	case purposeArrival:
 		if !input.World.Ownship.OnGround {
+			noteOnFinal(rec, state, on, input)
 			return m.watchApproach(ctx, rec, state, input, on, meters)
 		}
 		// Once it is on the ground, the next departure may line up behind it as
@@ -501,6 +509,12 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 	if !resolved {
 		return rec.Silent("tower_cannot_place_the_runway_it_continued")
 	}
+	noteOnFinal(rec, state, on, input)
+	if track, none := m.noRoomToLand(ctx, state, input, surface, on); none {
+		// Before the runway itself: one still occupied may be clear in time, and
+		// the two arrivals are no farther apart for it.
+		return m.sendAround(rec, input, continuing.Runway, track)
+	}
 	if track, busy := m.landingTraffic(ctx, on, input); busy {
 		meters, measurable := metersFromRunway(on.runway, input.World.Ownship)
 		if measurable && meters <= goAroundMeters && !state.GoAroundIssued {
@@ -511,13 +525,6 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 				goAroundWords(input.Flight.Callsign, reasonTrafficOnRunway), goAround())
 		}
 		return rec.Silent("tower_continuing_arrival_runway_occupied")
-	}
-	if track, tooClose := tooCloseBehind(on, m.landingHere(ctx, surface, on, input)); tooClose && !state.GoAroundIssued {
-		rec.Add(eventGoAroundIssued, goAroundIssued{
-			Runway: continuing.Runway, Reason: "too_close_behind_landing_traffic", Traffic: track.Callsign,
-		})
-		return rec.instruct(input, contract.CategorySafetyAlert,
-			goAroundWords(input.Flight.Callsign, reasonTrafficLanding), goAround())
 	}
 	if _, _, ahead := landingAhead(on, m.landingHere(ctx, surface, on, input)); ahead {
 		// The arrival ahead has not landed yet.
@@ -580,78 +587,6 @@ func stoppedOffThePavement(ownship contract.AircraftState, meters float64) bool 
 
 // stoppedKts is slower than anything still rolling out or taxiing off.
 const stoppedKts = 3
-
-// seenGoingAround is an arrival this position was landing, or had told to
-// continue, flying over its threshold too high to be landing: going around
-// without a word. It is told what to fly and who to talk to whether or not it
-// called.
-//
-// The test is past the landing threshold, airborne, and more than
-// goneAroundAboveFieldFt up; a landing aircraft crosses the threshold at about
-// fifty feet. A touch-and-go or the option climbs away past the threshold on
-// purpose, so only a full stop, or an arrival continuing for one, is tested.
-func (m *Module) seenGoingAround(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
-	runway, pavementName := "", ""
-	switch {
-	case state.HandedTo != "" || input.World.Ownship.OnGround:
-		return contract.Outcome{}, false, nil
-	case state.Continuing != nil && (state.Continuing.Kind == "" || state.Continuing.Kind == ClearanceLanding):
-		runway, pavementName = state.Continuing.Runway, state.Continuing.Pavement
-	case state.Clearance != nil && state.Clearance.Kind == ClearanceLanding:
-		runway, pavementName = state.Clearance.Runway, state.Clearance.Pavement
-	default:
-		return contract.Outcome{}, false, nil
-	}
-	elevation, known := m.fieldElevation(ctx, input)
-	if !known {
-		return contract.Outcome{}, false, nil
-	}
-	surface, issue := m.field(ctx, input)
-	if issue != "" {
-		return contract.Outcome{}, false, nil
-	}
-	on, resolved := runwayFor(surface, State{ExpectedRunway: pavementName}, runway, "")
-	if !resolved {
-		return contract.Outcome{}, false, nil
-	}
-	threshold, far, ends := thresholdAndEnd(on)
-	meters, measurable := metersFromRunway(on.runway, input.World.Ownship)
-	if !ends || !measurable || meters > goneAroundWithinMeters {
-		return contract.Outcome{}, false, nil
-	}
-	ownship := input.World.Ownship
-	height := ownship.AltitudeFtMSL - elevation
-	thresholdPosition := threshold.Position()
-	course := thresholdPosition.BearingTo(far.Position())
-	if height <= goneAroundAboveFieldFt || alongFrom(threshold, course, ownship.Position()) <= 0 {
-		return contract.Outcome{}, false, nil
-	}
-	rec := &recorder{}
-	rec.Add(eventGoAroundSeen, goAroundSeen{Runway: runway, HeightFt: int(height)})
-	if state.HoldsPavement != "" && m.give(ctx, input, state.HoldsPavement) {
-		rec.Add(eventRunwayReleased, runwayReleased{Pavement: state.HoldsPavement, Reason: "went_around"})
-	}
-	var timers []contract.TimerChange
-	if state.Clearance != nil {
-		rec.Add(eventClearanceWithdrawn, clearanceWithdrawn{ID: state.Clearance.ID, Reason: "went_around"})
-		timers = append(timers, readbacks.Cancel(state.Clearance.ID))
-	}
-	if !input.OnFrequency() {
-		out, err := rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
-		return out, true, err
-	}
-	out, err := m.missedApproach(ctx, rec, state, input, false, timers)
-	return out, true, err
-}
-
-const (
-	// goneAroundAboveFieldFt is how high over the threshold an arrival is
-	// not landing. One landing crosses it at fifty feet.
-	goneAroundAboveFieldFt = 300
-	// goneAroundWithinMeters is how near the runway an aircraft is still
-	// going around from it rather than somewhere else.
-	goneAroundWithinMeters = 1852
-)
 
 // workTheHeldCrossing gives a crossing it refused as soon as the runway is
 // free. "Hold short, traffic on the runway" tells the pilot the crossing is

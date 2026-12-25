@@ -149,6 +149,8 @@ type pathAdopted struct {
 	Path     []string          `json:"path"`
 	Taxi     *contract.Element `json:"taxi,omitempty"`
 	Reserved time.Time         `json:"reserved"`
+	// ReservedTo is TaxiInstruction.ReservedTo for the new path.
+	ReservedTo string `json:"reservedTo,omitempty"`
 }
 
 // routeWatchable is an aircraft Ground is taxiing on a route it has heard.
@@ -492,7 +494,9 @@ func (d *diagram) follows(path []string, ownship contract.AircraftState) bool {
 // lights follow it.
 func (m *Module) adoptPath(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input, path []string) (contract.Outcome, bool, error) {
 	instruction := *state.Taxi
-	reservation, authoritative := m.reserveRoute(ctx, input, path)
+	reservedTo := reserveUpTo(field, path, field.edgesAlong(path), field.nodes[instruction.DestinationNode],
+		place{Label: instruction.Destination, Runway: instruction.DestinationRunway}, instruction.HoldShort)
+	reservation, authoritative := m.reserveRoute(ctx, input, path, reservedTo)
 	if authoritative && !reservation.Granted {
 		// Somebody else has it. Held as any aircraft is, and not told it is off
 		// its route, because it is not.
@@ -506,7 +510,7 @@ func (m *Module) adoptPath(ctx context.Context, rec *recorder, field *diagram, s
 	}
 	m.releaseSuperseded(ctx, input, instruction.Path, path)
 	instruction.Path = path
-	adopted := pathAdopted{ID: instruction.ID, Path: path, Reserved: input.Since()}
+	adopted := pathAdopted{ID: instruction.ID, Path: path, Reserved: input.Since(), ReservedTo: reservedTo}
 	if instruction.Taxi != nil {
 		element := taxiElement(field, instruction, instruction.HoldShort)
 		element.GiveWayAt = instruction.Taxi.GiveWayAt
@@ -695,14 +699,19 @@ func (d *diagram) alongTheWords(instruction TaxiInstruction, under contract.Surf
 	return nil, false
 }
 
-// meetsTheSameHold reports a way that stops where the instruction said to.
-func (d *diagram) meetsTheSameHold(instruction TaxiInstruction, path []string) bool {
+// edgesAlong is a path of places as the pavement between them.
+func (d *diagram) edgesAlong(path []string) []contract.SurfaceEdge {
 	edges := make([]contract.SurfaceEdge, 0, len(path))
 	for i := 0; i+1 < len(path); i++ {
 		taxiway, _ := d.taxiwayBetween(path[i], path[i+1])
 		edges = append(edges, contract.SurfaceEdge{From: path[i], To: path[i+1], Taxiway: taxiway})
 	}
-	hold := holdShortFor(d, path[0], edges, d.nodes[instruction.DestinationNode], instruction.Flow)
+	return edges
+}
+
+// meetsTheSameHold reports a way that stops where the instruction said to.
+func (d *diagram) meetsTheSameHold(instruction TaxiInstruction, path []string) bool {
+	hold := holdShortFor(d, path[0], d.edgesAlong(path), d.nodes[instruction.DestinationNode], instruction.Flow)
 	return hold == instruction.HoldShort || samePavement(d, hold, instruction.HoldShort)
 }
 

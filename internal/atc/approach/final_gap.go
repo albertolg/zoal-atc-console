@@ -38,6 +38,13 @@ const (
 	independentFt = 4300.0
 )
 
+// gapPicture is what the gap on a final is judged from: the traffic, and which of
+// it, by track ID, is known to be landing on this runway.
+type gapPicture struct {
+	contract.Input
+	landingHere map[string]bool
+}
+
 // descendingTo is a track that is landing on this runway from out miles along
 // its final, however far above or below this arrival it is: an arrival as far
 // as the radar can tell, and no higher than one could be there and still get
@@ -55,12 +62,12 @@ func (f *final) descendingTo(track contract.Track, out float64) bool {
 // second is what they will be apart on the final: an arrival still running out
 // on its downwind may be miles along the final from one on its way in and still
 // join it right beside that one.
-func (f *final) gapAhead(input contract.Input) (contract.Track, float64, bool) {
+func (f *final) gapAhead(input gapPicture) (contract.Track, float64, bool) {
 	ownship := input.World.Ownship
 	ownOut, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	closest, closestGap, found := contract.Track{}, math.Inf(1), false
 	for _, track := range input.World.Tracks {
-		if !f.joinsWith(ownship, track) {
+		if !f.joinsWith(ownship, track, input.landingHere[track.ID]) {
 			continue
 		}
 		out, _ := f.position(track.LatitudeDeg, track.LongitudeDeg)
@@ -78,9 +85,9 @@ func (f *final) gapAhead(input contract.Input) (contract.Track, float64, bool) {
 // turnsInClose reports a base that would bring this arrival onto final too
 // close behind one already turning onto it, or in front of one on it. Carrying
 // the downwind on opens the gap by two miles for every one.
-func (f *final) turnsInClose(input contract.Input) bool {
+func (f *final) turnsInClose(input gapPicture) bool {
 	for _, track := range input.World.Tracks {
-		if !f.joinsWith(input.World.Ownship, track) {
+		if !f.joinsWith(input.World.Ownship, track, input.landingHere[track.ID]) {
 			continue
 		}
 		if apart, counts := f.milesApart(input.World.Ownship, track); counts && apart < finalGapNM {
@@ -103,8 +110,9 @@ func (f *final) milesApart(ownship contract.AircraftState, track contract.Track)
 }
 
 // joinsWith reports a track on this final or turning onto it, at a height where
-// it is on the same approach as this arrival.
-func (f *final) joinsWith(ownship contract.AircraftState, track contract.Track) bool {
+// it is on the same approach as this arrival. LandingHere is a track known to be
+// landing on this runway.
+func (f *final) joinsWith(ownship contract.AircraftState, track contract.Track, landingHere bool) bool {
 	if track.OnGround || track.AltitudeFtMSL <= 0 {
 		return false
 	}
@@ -120,29 +128,41 @@ func (f *final) joinsWith(ownship contract.AircraftState, track contract.Track) 
 		// Flying away from the field: not landing ahead of anybody.
 		return false
 	}
-	// Established on a parallel runway's final is not on this one.
-	return off > alignedDeg || math.Abs(left) < parallelFinalNM
+	// Flying along the course beside this final is established on a parallel
+	// runway's, unless the aircraft is known to be landing here.
+	return landingHere || off > alignedDeg || math.Abs(left) < parallelFinalNM
 }
 
 // gapFor is the picture the gap on a final is judged from: every track but the
 // ones landing on a parallel far enough away for approaches independent of this
 // one, with a thousand feet between them and this arrival. Those are separated
 // from it while either turns on, and by their own final after that (FAA JO
-// 7110.65 5-9-7). An aircraft whose runway is not known counts as landing on this
-// one.
-func (m *Module) gapFor(ctx context.Context, input contract.Input, f final) contract.Input {
+// 7110.65 5-9-7).
+//
+// Known to be landing here is an arrival in this runway's sequence that the field
+// gives this runway. One whose runway is not known is judged by how it flies: along
+// the course beside the final it is a parallel's, and otherwise it is joining this
+// one (joinsWith).
+func (m *Module) gapFor(ctx context.Context, input contract.Input, f final) gapPicture {
 	ownship := input.World.Ownship
 	tracks := make([]contract.Track, 0, len(input.World.Tracks))
 	for _, track := range input.World.Tracks {
 		// Compared in the hundreds of feet the radar shows.
 		apart := math.Round(math.Abs(track.AltitudeFtMSL-ownship.AltitudeFtMSL)/100) * 100
-		if apart >= parallelRiseFt && f.joinsWith(ownship, track) && m.independent(ctx, input, f, m.landingOn(ctx, input, track)) {
+		if apart >= parallelRiseFt && f.joinsWith(ownship, track, false) && m.independent(ctx, input, f, m.landingOn(ctx, input, track)) {
 			continue
 		}
 		tracks = append(tracks, track)
 	}
 	input.World.Tracks = tracks
-	return input
+	landingHere := map[string]bool{}
+	for _, other := range m.sequence(ctx, input, f) {
+		// The field is asked only where the answer changes anything.
+		if f.joinsWith(ownship, other.track, true) && !f.joinsWith(ownship, other.track, false) {
+			landingHere[other.track.ID] = m.landingOn(ctx, input, other.track) == f.runway
+		}
+	}
+	return gapPicture{Input: input, landingHere: landingHere}
 }
 
 // independent is whether a runway is a parallel at least independentFt from this

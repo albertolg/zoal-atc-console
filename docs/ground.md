@@ -77,6 +77,8 @@ The package has useful foundations:
   runway holds;
 - a pilot-requested progressive-taxi mode;
 - Tower approval before a Ground-issued crossing instruction;
+- a route reserved as far as the next runway it crosses, and the rest before
+  that crossing (`onward.go`, G106);
 - a conservative wait when Tower does not answer;
 - exact currently modeled taxi/crossing readbacks, transaction-fenced bounded
   reminders, and delivery-result compensation for those instructions;
@@ -3629,3 +3631,72 @@ hold. The next report, about two seconds later, approves it if the way is still 
 recorded runs at O'Hare it was not.
 
 **Test.** `TestAHeldPushIsNotApprovedByAReportFromBeforeTheHold`. Not verified in the simulator.
+
+## G106: departures stood for hours because of pavement nobody was near
+
+**What happened.** Simulated O'Hare, 25 December 2026, three hours. RPA4393 was pushed back at Terminal 5
+at minute 2 and asked to taxi to 28R at minute 9. It was held for 105 minutes, UAL723 and AAL1792 beside
+it for 85 and 65, and a dozen others for an hour or more, at their gates and on the taxiways.
+
+**Why.** RPA4393's way to 28R is down Victor and over to the line on Victor six. Departures for 22L from
+the main terminals come the other way over the same 250 metres, after crossing the end of 28R. Each had
+its whole route reserved from its gate, so that piece was held by aircraft over a kilometre off and by those
+stopped at the line for 28R, and before one had passed there was always another.
+
+The pushes held longest were not held by the routes of taxiing aircraft, as #1398 says of Los Angeles.
+Rebuilt minute by minute from the recording, what they needed was held by an aircraft already pushed back and
+standing on it, itself waiting for a taxi:
+
+| Held | By | Which was held by |
+| --- | --- | --- |
+| AAL1682 at 104B, ENY3575 on the lane | RPA4393 | the 22L stream past 28R |
+| UAL2495, UAL2787, UAL2145 at Terminal 5 | ENY3575 | RPA4393 |
+| UAL723 on Victor five | AAL1792 and the stream | the 22L stream past 28R |
+| UAL729, AAL3198, ENY3798, RPA4717 at the K gates | SKW5593 | UAL535, then UAL723 and AAL1792 |
+| ENY3550 at B21, ENY3420 | UAL1094 | UAL723 and AAL1792, and traffic on Bravo |
+
+**What changed** (`onward.go`). A route over a runway holds its pavement as far as the line it is held short
+at. The rest is taken when the aircraft is at the line, before it is offered to Tower. If it is not free the
+aircraft waits there, as it was told to, and is offered as soon as it is.
+
+**Why two aircraft cannot be left facing each other.**
+
+- To take any pavement, all that is left of the route has to be free, although only the first piece is kept.
+  An aircraft at its line can then wait only for one that took its pavement later than it did itself. That
+  cannot go round in a circle, so neither two aircraft nor any ring of them wait for each other.
+- The rest is taken before the offer and not when Tower clears the crossing. Ground is not told of the
+  clearance, and an aircraft refused after it would stop on or just past the runway.
+- The pavement past the crossing is marked, and nobody is pushed back onto it. An aircraft there could have no
+  way out but over the same crossing. No push in this recording was near any.
+- The way on is renewed while Tower has the aircraft. Before, it lapsed after fifteen
+  minutes; AAL2896 waited ten.
+
+**Not done.** Holding only the next few hundred metres of a route with no runway to stop at was left out. Two
+aircraft could each be given their piece of one taxiway and meet where neither can turn off.
+
+**Measured** on the recording's positions, minute by minute, taking away each aircraft a few minutes after it
+would have gone. It is an estimate: the aircraft that go would be somewhere else.
+
+| Flight | Held in the same estimate before | After |
+| --- | --- | --- |
+| RPA4393 | 79 min | 12 min |
+| ENY3575 | 73 min | 6 min |
+| UAL2495 | 75 min | 8 min |
+| UAL2787 | 67 min | 1 min |
+| UAL723 | 83 min | 30 min |
+| AAL1792 | 39 min | 4 min |
+| SKW5593 | 62 min | 24 min |
+| UAL729, AAL3198 | 68 min | 30 min |
+
+UAL1094 is not in the estimate. From minute 86 to 101 only UAL723 and AAL1792 refused it, and both would have
+gone.
+
+**Left as it is.** The jam round Terminals 1 and 2 after minute 126 is another fault: ENY3695, AAL1328 and
+SKW4996 stood pushed back in each other's way with no crossing between them, and RPA4757, AAL1670, RPA3581,
+FFT3241 and others waited for those. Nobody has a place in line: a stream from Terminal 5 could now keep
+an aircraft for 22L waiting at the line, though far fewer go that way. An aircraft waiting for Tower at the line
+still holds the way on.
+
+**Tests.** `TestAnAircraftWaitingToCrossDoesNotHoldThePavementPastTheRunway` on the recorded positions,
+`TestTwoAircraftAreNotSentHeadOnOverACrossing`, `TestARouteIsRefusedForAnAircraftComingPastTheCrossing`,
+`TestNobodyIsPushedOntoThePavementPastACrossing`. Not verified in the simulator.

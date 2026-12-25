@@ -38,21 +38,41 @@ func continuing(t *testing.T, world contract.WorldView) *scenario.Harness {
 	return h
 }
 
-// An arrival 0.4 miles behind another is told to continue until three miles, in
-// case the spacing opens, and is then sent around.
-func TestAnArrivalTooCloseBehindAnotherGoesAroundAtThreeMiles(t *testing.T) {
-	h := continuing(t, finalTo25(5, 0.4))
+// An arrival 0.4 miles behind another at the same speed will not have the runway
+// in time, and is sent around once it is near enough to be cleared to land.
+func TestAnArrivalTooCloseBehindAnotherGoesAroundEarly(t *testing.T) {
+	h := continuing(t, finalTo25(8, 0.4))
 
-	far, err := h.World(finalTo25(4, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	far, err := h.World(finalTo25(6.5, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
-	assert.Nil(t, far.Transmission, "the gap may still open")
+	assert.Nil(t, far.Transmission, "the spacing is still Approach's")
 
-	sent, err := h.World(finalTo25(2.9, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	sent, err := h.World(finalTo25(5.8, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, sent.Transmission)
 	assert.Equal(t, "TEST123, go around, landing traffic. Go around.", sent.Transmission.Text)
 	assert.Equal(t, contract.CategorySafetyAlert, sent.Transmission.Category)
 	assert.True(t, towerState(t, h).GoAroundIssued)
+}
+
+// One the aircraft ahead is flying away from is told to continue until three
+// miles, in case the spacing opens, and is then sent around.
+func TestAnArrivalTheOneAheadIsLeavingBehindIsGivenUntilThreeMiles(t *testing.T) {
+	opening := func(miles, gap float64) contract.WorldView {
+		view := finalTo25(miles, gap)
+		view.Ownship.GroundspeedKts, view.Tracks[0].GroundspeedKts = 120, 160
+		return view
+	}
+	h := continuing(t, opening(5, 0.6))
+
+	far, err := h.World(opening(4, 0.8)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assert.Nil(t, far.Transmission, "the gap may still open")
+
+	sent, err := h.World(opening(2.9, 0.9)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, sent.Transmission)
+	assert.Contains(t, sent.Transmission.Text, "go around")
 }
 
 func TestAnArrivalWithRoomBehindAnotherContinues(t *testing.T) {

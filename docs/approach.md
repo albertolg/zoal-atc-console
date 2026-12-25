@@ -3721,3 +3721,120 @@ descent.
 
 **Tests.** `TestAnArrivalToAnotherParallelDoesNotHoldTheTurnOntoFinal`,
 `TestABaseWaitsForTheArrivalJustAheadFromTheSameSide`. Not flown, and not verified in the simulator.
+
+## A107: two arrivals level with each other, and no level to give either (#1518)
+
+**What happened.** Simulated O'Hare, 25 December 2026, the first 101 minutes. Of 235 pairs of arrivals that came
+inside 3 miles and 1,000 feet, Approach foresaw 192, typically over a minute ahead, and gave a level in nine. 198
+pairs were level with each other. SKW5674 and RPA3565, both at 4,000 feet, were each told of the other 65 seconds
+ahead, and met half a mile apart.
+
+**Why.** A level aircraft has no climb or descent to stop short of the traffic. The way out was looked for below it,
+unless the traffic was more than 100 feet lower (`resolution`), and a descent is never given (`mayResolveTo`).
+
+**What changed** (`level_climb.go`). One of the two is climbed to the next thousand feet, 1,000 above the traffic
+(7110.65 4-5-1), as an ordinary instruction with the traffic it is for. If the first word is a safety alert, the climb
+goes with it. Its own level is owed, and comes back as any other does (A12).
+
+- **Which one.** The one with the higher flight ID, whoever works the two. Nothing else on both sides' record is the
+  same for both: distance changes between two reports, and 144 of the 235 pairs were on two positions. If that one may
+  not climb, neither does.
+- **Never** one cleared for its approach, established or turning on, in distress, passing through, already owed a lower
+  level, with an instruction still waiting for the channel, or climbed for this in the last five minutes.
+- **The level is free.** Nobody at it, or climbing or descending toward it, within six miles now, and no loss predicted
+  there until three minutes after it is reached, on the present heading, on the last one given, and down the final.
+- **It is this position's airspace**, where the aircraft is and two minutes ahead. Where that is not known, no climb.
+- **It can come down again.** After eight more miles at the higher level there are still three miles for each
+  thousand feet down to where the approach is joined.
+- It is dropped if not said within 45 seconds, not 90, because someone else may have come to the level.
+
+**With it** (`turnAgain`). A level said after a heading leaves no heading on the record, and an arrival with none was
+not turned again however far it flew. The climb and the descent after it made that more common: in the streams below, 20 of 600
+arrivals never reached Tower, against 10 without the climb. It is now turned like any other, and 9 of 600 do not.
+
+**With the climb to the join** (A109). One climbed from below the join is owed the join, not the level it left, or it
+would be brought down and sent up again. And an arrival below the join is not climbed to it while the other of a level
+pair is the one to climb (`otherIsClimbed`), or both could go up together. In three of the recorded pairs, where that
+other one could not be climbed, this keeps the first one low until the traffic is past.
+
+**What it is worth.** Asked again about the recorded pairs, it climbs one aircraft in 43 of 235. In 21 of them the higher
+level is inside the airspace published for O'Hare's Approach, and only those are given. In 3 of the 21 another aircraft
+came inside 3 miles at the new level within two minutes (6 if the climb is heard 45 seconds late). Left where they were,
+10 of the 21 met a third aircraft as well as the traffic. The six miles
+is a trade, measured before the airspace was asked: at five 8 of 56 met somebody, at six 3 of 45, at eight 1 of 24.
+
+In 75 generated streams of eight arrivals into Washington, on the flight model of
+`washington_flow_internal_test.go`, safety alerts fell from 779 to 425, and streams in which two aircraft came
+inside a mile from 64 to 41.
+
+**Left as it is.**
+
+- Most of the pairs. Someone is already at the next thousand feet in 70 of them, the one to climb is cleared in 21, and
+  40 are not foreseen by that one. The climb is no substitute for spacing.
+- Many arrivals were 30 miles out, beyond the published airspace, where no climb is given.
+- Two aircraft in two different pairs, decided in the same instant, can be climbed to one level. Each is on the shared
+  record a moment later, and the next report sees it.
+
+**Tests.** `TestOneOfTwoLevelArrivalsIsClimbed`, `TestTwoPositionsNeverBothClimbTheirs`,
+`TestAClimbForLevelTrafficThatIsNotGiven`, `TestAnArrivalClimbedAndBroughtDownIsStillTurnedAgain`,
+`TestAnArrivalBelowTheJoinWaitsWhileTheOtherIsClimbed`, `TestAnArrivalClimbedFromBelowTheJoinComesDownToTheJoin`. The Washington
+flights now know their airspace, so they are flown with the climb. Not flown at O'Hare, and not verified in the simulator.
+
+## A109: below the altitude its final is joined at, and never climbed to it
+
+**What happened.** Simulated O'Hare, 25 December 2026, landing 27R, 27C and 28C. 27C is joined at 5,000 feet
+and the two beside it at 4,000 (A103). SKW4707 and UAL2414 went around from 27C with Tower and came back to
+Approach climbing to 4,000. Each was told "turn right heading zero niner five, vector for visual approach
+runway two seven center", with no altitude, and was still at 4,000 some fifteen minutes later, among the
+arrivals to 27R and 28C. Twelve more vectors in that flight left an arrival low the same way.
+
+**Why.** The first vector gave an altitude only to an aircraft above the join. Only a pilot who reported the
+missed approach to Approach was climbed (`missed.go`). Every later heading then kept the altitude never given.
+
+**What changed** (`climb_to_join.go`). An arrival put on vectors 300 feet or more below the join is climbed to
+it with the heading, after the check a descent gets along that heading, and no lower than the ground there
+allows. Where traffic is in the way it goes as far up as is separated. Where that is no higher than it is
+already going, it gets the heading alone. While it is on vectors and not cleared, every report looks again
+(`climbToJoin`), so the climb comes once it is clear. That also catches an arrival left low by a change of
+runway, or by the field starting to land on a parallel.
+
+**Why this way.** The climb is not recorded as a level owed: that outlives the vectors, and an aircraft cleared
+for its approach must not be told to climb. A heading is never held back for the climb, because the aircraft
+would fly on with nobody turning it. It waits a minute after a traffic alert. It is not given on a base so close
+in that the aircraft would meet the final above the glidepath, nor to an aircraft in distress.
+
+**Left as it is.** The altitude given to a pilot who reports the missed approach (`missed.go`) is not checked
+against traffic. Vectors to a runway with no instrument approach have no altitude to join at, so none is given.
+
+**Tests.** `climb_to_join_test.go`. Not flown, and not verified in the simulator.
+
+## A108: two arrivals turned in side by side onto one runway
+
+**What happened.** Simulated O'Hare, 25 December 2026. SKW5414 was cleared for the ILS to 27R. Forty-five
+seconds later SKW6204, a mile and a half beside it and a thousand feet below, was cleared for the same one.
+They flew the final together, at the end within 0.1 miles and 100 feet of each other.
+
+**Why.** An aircraft flying along the final's course three quarters of a mile or more beside it was taken for
+one established on a parallel (`joinsWith`). SKW5414 was, though the field had given it 27R.
+
+**What changed** (`final_gap.go`). That aircraft is in the gap when it is known to be landing on this runway: it
+is in this runway's sequence, and the field gives it this runway (`gapFor`, `landingHere`). One landing on a
+parallel holds nobody from there, as before, and A106's rule for parallels is unchanged. One whose runway is not
+known is still taken for a parallel's while it flies along the course beside the final, and for this runway's when
+it is turning toward it.
+
+**What it is worth.** Asked again about the first 101 minutes of that flight, the rule holds 13 of the 67 turns onto
+final it had passed, and one base of 229. All 14 were for an arrival to the same runway within four miles. In two of
+the turns the other aircraft was already cleared: SKW5414, and one that came within 3.2 miles of the aircraft turned
+in. In the other 11 it was not. Three of the 13 turns ended with two aircraft on the final inside three miles (the
+two of this pair, and RPA3454 with SKW6198, 1.2 miles). Five clearances were never heard.
+
+**Left as it is.** Two arrivals neither of which is cleared now both wait in this case too, as they already did in
+every other. Who should go first is a separate question. Of the turns that still pass, most of those with such
+traffic near have it flying away on a downwind, or more than four miles beside the final. Whether one flying away
+will be turned in ahead cannot be told from where it is, so holding for it would hold turns for nothing. Holding the
+turn as a base is held (`followsClose`) was tried on the same flight and left out: it held only three more turns, too
+few to show that it helps.
+
+**Tests.** `TestAnArrivalToThisRunwayBesideTheFinalHoldsTheTurn`, with the positions from the flight. Not flown, and
+not verified in the simulator.

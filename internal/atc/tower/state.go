@@ -53,6 +53,7 @@ const (
 	eventGaveWayReadBack       = "tower.gave_way_read_back"
 	eventGoAroundAcknowledged  = "tower.go_around_acknowledged"
 	eventGoAroundSeen          = "tower.go_around_seen"
+	eventArrivalOnFinal        = "tower.arrival_on_final"
 	eventRolledOut             = "tower.arrival_on_the_runway"
 	eventHandedOff             = "tower.handed_off"
 	eventHandoffTaken          = "tower.handoff_taken"
@@ -227,6 +228,9 @@ type State struct {
 	// A pilot who lands anyway is still on it, and still this position's to
 	// send to Ground once clear.
 	WentAroundFrom string `json:"wentAroundFrom,omitempty"`
+	// OnFinal is the runway this arrival has been seen on the final to, until
+	// that approach is over.
+	OnFinal string `json:"onFinal,omitempty"`
 	// OnThePavement is an arrival seen on the ground on its runway. Until then,
 	// being on the ground away from the runway means it has landed short of it,
 	// not turned off it.
@@ -590,7 +594,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Crossing != nil {
 			// Back to a crossing asked for and held, which is given again.
-			s.Crossing.Issued, s.Crossing.Phrase, s.Crossing.HoldShort = "", contract.Phrase{}, ""
+			// Where it was cleared from and what it was to hold short of beyond
+			// stay: one that goes all the same is followed by them.
+			s.Crossing.Issued, s.Crossing.Phrase = "", contract.Phrase{}
 			s.Crossing.Heard, s.Crossing.ReadBack, s.Crossing.Held = false, false, true
 			s.Crossing.HoldUntil = payload.HoldUntil
 			s.Crossing.Cancelled = &payload.Cancelled
@@ -657,6 +663,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// The approach it was issued against is over, and the aircraft is not
 		// landing on this clearance.
 		s.GoAroundIssued = true
+		s.OnFinal = ""
 		s.Continuing = nil
 		s.Clearance = nil
 		s.GoAroundAcknowledged = false
@@ -671,6 +678,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// all is still on this position's runway.
 		s.WentAroundFrom = payload.Runway
 		s.GoAroundIssued, s.GoAroundAcknowledged = true, true
+		s.OnFinal = ""
 		s.Continuing = nil
 		s.Clearance = nil
 
@@ -695,6 +703,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 	case eventTerrainCleared:
 		s.TerrainAlert = nil
 
+	case eventArrivalOnFinal:
+		payload, err := contract.DecodeEvent[arrivalOnFinal](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		s.OnFinal = payload.Runway
+
 	case eventRolledOut:
 		s.OnThePavement = true
 
@@ -703,12 +718,18 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.GoAroundAcknowledged = true
 
 	case eventHandoffTaken:
-		if _, err := contract.DecodeEvent[handoffTaken](contract.RoleTower, event); err != nil {
+		payload, err := contract.DecodeEvent[handoffTaken](contract.RoleTower, event)
+		if err != nil {
 			return err
 		}
 		// The aircraft is this position's again, so the earlier hand-off is
 		// over.
 		s.HandedTo, s.HandedToHz = "", 0
+		if payload.From == contract.RoleApproach {
+			// On another approach. The go-around that ended the last one says
+			// nothing about this one, which may need its own.
+			s.GoAroundIssued, s.GoAroundAcknowledged, s.WentAroundFrom = false, false, ""
+		}
 
 	case eventHandedOff:
 		payload, err := contract.DecodeEvent[handedOff](contract.RoleTower, event)
@@ -717,6 +738,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.HeldShort = nil
 		s.Continuing = nil
+		s.OnFinal = ""
 		s.Unheard = nil
 		s.HandedTo = string(payload.To)
 		s.Handoff, s.HandoffSaid = payload.Words, payload.Said

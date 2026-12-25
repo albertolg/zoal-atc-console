@@ -76,7 +76,7 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 // because it is on it or turning onto it with nobody too close ahead. A vector
 // would turn it away from the runway. With somebody too close ahead it is
 // vectored for spacing.
-func onFinal(input contract.Input, f final) bool {
+func onFinal(input gapPicture, f final) bool {
 	_, _, crowded := f.gapAhead(input)
 	return !crowded && f.joining(input.World.Ownship)
 }
@@ -223,6 +223,15 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		altitude = m.separatedDescent(ctx, rec, state, input, f, heading, join, needFt)
 		descending = altitude > 0
 	}
+	left, climbed := f.leftBelowJoin(state, input), false
+	if left && !m.otherIsClimbed(ctx, state, input) {
+		// Left where it is, it would fly its vectors among the arrivals to a
+		// parallel (climb_to_join.go).
+		if level := m.separatedJoin(ctx, state, input.OnHeading(heading), lowest, needFt); level > 0 {
+			altitude, verb, climbed = level, m.verbTo(ctx, input, level), true
+			descending = verb == verbDescend
+		}
+	}
 	said := m.raisedFurther(ctx, input, heading, ground.levelFt, needFt)
 	if altitude == 0 && lowest > join {
 		// The level it was last cleared to is unknown, and the ground is above
@@ -244,8 +253,12 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		// Nothing assigned here yet, and already down near where the
 		// approach is joined: that is the level it keeps.
 		altitude = lowest
+		if left {
+			// Below it, with traffic in the way up.
+			altitude = m.goingTo(ctx, state, input)
+		}
 	}
-	if restate && altitude > 0 && !raised {
+	if restate && altitude > 0 && !raised && !climbed {
 		verb = verbMaintain
 	}
 	speed := m.speedOffArrival(ctx, state, input, f)
@@ -262,7 +275,7 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		At: input.Since(), HeadingTrueDeg: heading, SpeedKts: speed.kts,
 	}
 	var level contract.Words
-	if altitude > 0 && (descending || raised || restate) {
+	if altitude > 0 && (descending || raised || climbed || restate) {
 		level = assignWords(verb, altitude, m.airportFor(ctx, input))
 	}
 	assignment.Phrase = contract.PhraseOf(vectorsWords(callsign, turnWord(ownship.HeadingDeg, heading),

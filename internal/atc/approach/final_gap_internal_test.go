@@ -53,7 +53,7 @@ func TestTheTurnOnWaitsForAGapOnFinal(t *testing.T) {
 		Ownship: ac122,
 		Tracks:  []contract.Track{ws640(43.4861488, -79.3449326, 21.4)},
 	}}
-	traffic, gap, crowded := f.gapAhead(input)
+	traffic, gap, crowded := f.gapAhead(gapPicture{Input: input})
 	require.True(t, crowded)
 	assert.Equal(t, "WS640", traffic.Callsign)
 	assert.Less(t, gap, finalGapNM)
@@ -63,14 +63,14 @@ func TestTheTurnOnWaitsForAGapOnFinal(t *testing.T) {
 	ws640Clear := ws640(0, 0, f.trueCourse)
 	ws640Clear.LatitudeDeg, ws640Clear.LongitudeDeg = pointOut(f, out-5)
 	input.World.Tracks = []contract.Track{ws640Clear}
-	_, _, crowded = f.gapAhead(input)
+	_, _, crowded = f.gapAhead(gapPicture{Input: input})
 	assert.False(t, crowded)
 
 	// One established on the parallel 33R final is another runway's.
 	parallel := ws640(0, 0, f.trueCourse)
 	parallel.LatitudeDeg, parallel.LongitudeDeg = pointBeside(f, out-1, 1.0)
 	input.World.Tracks = []contract.Track{parallel}
-	_, _, crowded = f.gapAhead(input)
+	_, _, crowded = f.gapAhead(gapPicture{Input: input})
 	assert.False(t, crowded)
 }
 
@@ -88,7 +88,7 @@ func TestHeightIsNoGapBetweenTwoArrivalsToOneRunway(t *testing.T) {
 			AltitudeFtMSL: a.AltitudeFtMSL, GroundTrackDeg: a.HeadingDeg, GroundspeedKts: a.GroundspeedKts}
 	}
 	crowded := func(own contract.AircraftState, other contract.Track) bool {
-		_, _, found := f.gapAhead(contract.Input{World: contract.WorldView{Ownship: own, Tracks: []contract.Track{other}}})
+		_, _, found := f.gapAhead(gapPicture{Input: contract.Input{World: contract.WorldView{Ownship: own, Tracks: []contract.Track{other}}}})
 		return found
 	}
 	high, low := at(27, 1.5, 7800, 20), at(27.5, -2, 3000, -40)

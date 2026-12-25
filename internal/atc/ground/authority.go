@@ -40,22 +40,33 @@ const (
 // second result reports whether shared authority was asked at all.
 //
 // The lock is directional: aircraft going one way down a taxiway queue on it,
-// and two sent at each other are refused.
+// and two sent at each other are refused. The whole route has to be free, and
+// what is after `to`, the line it is held short of a runway at, is then given
+// back and only marked (onward.go).
 //
 // Without the port Ground still taxis aircraft. A single console sees every
 // route it has issued; what it cannot do is coordinate with a second one.
-func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []string) (contract.SurfaceReservation, bool) {
+func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []string, to string) (contract.SurfaceReservation, bool) {
 	if m.zones == nil || len(path) < 2 {
 		return contract.SurfaceReservation{Granted: true}, false
 	}
 	zones := contract.ZonesAlong(
 		input.Station.Facility, input.Flight.ID, "taxi",
 		input.Since().Add(routeAuthority), path)
-	reservation, err := m.zones.Reserve(ctx, zones)
+	_, after := piece(zones, path, to)
+	reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marked(after, "taxi")...))
 	if err != nil {
 		// Another console may already have given this pavement away, so an
 		// unreachable authority refuses the route.
 		return contract.SurfaceReservation{}, true
+	}
+	if reservation.Granted && len(after) > 0 {
+		places := make([]string, 0, len(after))
+		for _, zone := range after {
+			places = append(places, zone.Place)
+		}
+		// One that fails leaves the whole route held, which is only slower.
+		_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, places...)
 	}
 	return reservation, true
 }
@@ -89,10 +100,7 @@ func (m *Module) releasePassed(ctx context.Context, input contract.Input, field 
 	behind := contract.ZonesAlong(
 		input.Station.Facility, input.Flight.ID, "taxi",
 		input.Since().Add(routeAuthority), path[:here])
-	places := make([]string, 0, len(behind))
-	for _, zone := range behind {
-		places = append(places, zone.Place)
-	}
+	places := placesOf(behind)
 	if len(places) == 0 {
 		return
 	}
@@ -114,16 +122,16 @@ func (m *Module) releaseSuperseded(ctx context.Context, input contract.Input, pr
 	for _, zone := range contract.ZonesAlong(facility, flightID, "taxi", until, current) {
 		keeping[zone.Place] = true
 	}
-	var giving []string
+	var giving []contract.SurfaceZone
 	for _, zone := range contract.ZonesAlong(facility, flightID, "taxi", until, previous) {
 		if !keeping[zone.Place] {
-			giving = append(giving, zone.Place)
+			giving = append(giving, zone)
 		}
 	}
 	if len(giving) == 0 {
 		return
 	}
-	_ = m.zones.Release(ctx, facility, flightID, giving...)
+	_ = m.zones.Release(ctx, facility, flightID, placesOf(giving)...)
 }
 
 // routeRenewal is how long a route's pavement goes before Ground takes it
@@ -143,7 +151,8 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 	if m.zones == nil || field == nil || len(instruction.Path) < 2 {
 		return
 	}
-	if !instruction.Reserved.IsZero() && input.Since().Sub(instruction.Reserved) < routeRenewal {
+	over := wentOver(field, input, instruction)
+	if !over && !instruction.Reserved.IsZero() && input.Since().Sub(instruction.Reserved) < routeRenewal {
 		return
 	}
 	facility, flightID := input.Station.Facility, input.Flight.ID
@@ -152,8 +161,20 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 	if here, ok := progressAlong(field, input.World.Ownship, instruction.Path); ok && here >= 1 {
 		remaining = instruction.Path[here-1:]
 	}
-	if len(remaining) >= 2 {
-		reservation, err := m.zones.Reserve(ctx, contract.ZonesAlong(facility, flightID, "taxi", until, remaining))
+	if over {
+		// Across the runway without having been offered to Tower. It is on the
+		// rest of its route, so that is taken as soon as it is free.
+		next := lineAfter(field, instruction, instruction.ReservedTo)
+		if reservation, _ := m.reserveRoute(ctx, input, remaining, next); reservation.Granted {
+			rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since(), ReservedTo: &next})
+			return
+		}
+		if !instruction.Reserved.IsZero() && input.Since().Sub(instruction.Reserved) < routeRenewal {
+			return
+		}
+	} else if len(remaining) >= 2 {
+		zones, after := piece(contract.ZonesAlong(facility, flightID, "taxi", until, remaining), remaining, instruction.ReservedTo)
+		reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marked(after, "taxi")...))
 		if err == nil && reservation.Granted {
 			rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
 			return
@@ -569,6 +590,7 @@ func conflictPlace(field *diagram, zone contract.SurfaceZone) string {
 	if field == nil {
 		return ""
 	}
+	zone.Place = strings.TrimPrefix(zone.Place, pastCrossing)
 	if from, to, isSegment := zone.Between(); isSegment {
 		if taxiway, named := field.taxiwayBetween(from, to); named {
 			return taxiway

@@ -187,7 +187,7 @@ func (f *final) leadsToFinal(ownship contract.AircraftState) bool {
 // once it has had the time to fly the last.
 func (m *Module) turnAgain(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	vectoring, assigned := state.Vectoring, state.Assigned
-	if vectoring == nil || state.Approach != nil || assigned == nil || assigned.HeadingDeg == 0 || assigned.Orbit ||
+	if vectoring == nil || state.Approach != nil || assigned == nil || assigned.Orbit ||
 		input.Since().Sub(assigned.At) < turningWindow {
 		return contract.Outcome{}, false, nil
 	}

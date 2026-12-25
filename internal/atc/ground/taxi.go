@@ -197,7 +197,14 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	// The pavement is taken before the instruction is spoken, because another
 	// console could otherwise give it to somebody coming the other way in
 	// between.
-	reservation, authoritative := m.reserveRoute(ctx, input, places)
+	fieldRunway := m.inUse(ctx, input)
+	flow := fieldRunway
+	if destination.place.Runway && !strings.Contains(destination.place.Label, "/") {
+		flow = destination.place.Label
+	}
+	holdShort := holdShortFor(field, origin.ID, path, arrival, flow)
+	reservedTo := reserveUpTo(field, places, path, arrival, destination.place, holdShort)
+	reservation, authoritative := m.reserveRoute(ctx, input, places, reservedTo)
 	if authoritative && !reservation.Granted {
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
 			Where: conflictsPlace(field, reservation.Conflicts), Why: "reserved", Conversation: request,
@@ -243,11 +250,6 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	// So does the push it followed, now that the aircraft is off it.
 	m.releasePushback(ctx, input, state, places)
 
-	fieldRunway := m.inUse(ctx, input)
-	flow := fieldRunway
-	if destination.place.Runway && !strings.Contains(destination.place.Label, "/") {
-		flow = destination.place.Label
-	}
 	if refusal == nil {
 		refusal = change.Reason
 	}
@@ -259,10 +261,11 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		Intersection:      destination.place.At,
 		Inbound:           arrival.Kind == contract.SurfaceParking,
 		Path:              places,
-		HoldShort:         holdShortFor(field, origin.ID, path, arrival, flow),
+		HoldShort:         holdShort,
 		Flow:              flow,
 		FieldRunway:       fieldRunway,
 		Reserved:          input.Since(),
+		ReservedTo:        reservedTo,
 	}
 	instruction.Route, instruction.AlongRunways = field.routeLegs(origin.ID, path)
 	instruction.Phrase = contract.PhraseOf(taxiWords(callsign, destination.place, instruction.Route,
@@ -378,18 +381,24 @@ func (m *Module) progressiveRequest(ctx context.Context, rec *recorder, state St
 // is "" where the route meets none and ends elsewhere. An aircraft standing at
 // a hold line and sent over the runway it protects is held there.
 func holdShortFor(field *diagram, origin string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, flow string) string {
-	if at := field.nodes[origin]; at.Kind == contract.SurfaceRunwayHold && origin != arrival.ID {
-		if runway, known := field.surface.FindRunway(at.Runway); known && field.entersFrom(nodeIDs(origin, path), 0, runway) {
-			return field.flowEnd(at.Runway, flow)
-		}
-	}
-	if crossing, found := field.firstCrossing(origin, path, arrival.ID); found {
+	if crossing, found := field.crossingLine(origin, path, arrival); found {
 		return field.flowEnd(crossing.Runway, flow)
 	}
 	if arrival.Kind == contract.SurfaceRunwayHold {
 		return field.flowEnd(arrival.Runway, flow)
 	}
 	return ""
+}
+
+// crossingLine is the hold line of the first runway a route has to cross, which
+// is where it begins for an aircraft standing at the line it is sent over.
+func (d *diagram) crossingLine(origin string, path []contract.SurfaceEdge, arrival contract.SurfaceNode) (contract.SurfaceNode, bool) {
+	if at := d.nodes[origin]; at.Kind == contract.SurfaceRunwayHold && origin != arrival.ID {
+		if runway, known := d.surface.FindRunway(at.Runway); known && d.entersFrom(nodeIDs(origin, path), 0, runway) {
+			return at, true
+		}
+	}
+	return d.firstCrossing(origin, path, arrival.ID)
 }
 
 // locate is where Ground believes the aircraft is standing. Telemetry comes

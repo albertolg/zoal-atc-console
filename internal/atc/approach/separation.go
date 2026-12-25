@@ -183,7 +183,13 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		found, unsafe := m.unsafe(ctx, state, input, target, other)
 		if !unsafe {
 			found, lost := planned.loses(other, alertHorizon)
-			if !lost || m.theirsToWork(ctx, input, other) {
+			if !lost {
+				continue
+			}
+			if outcome, said, err := m.climbOverLevel(ctx, rec, state, input, other, found, where); said || err != nil {
+				return outcome, true, err
+			}
+			if m.theirsToWork(ctx, input, other) {
 				continue
 			}
 			if alerted(state, other.Track.ID) {
@@ -199,11 +205,18 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			}
 			continue
 		}
+		level, climbing := m.resolution(ctx, input, found)
+		replaced, fromLevel := previousLevel(state), false
+		if level == 0 {
+			if level, fromLevel = m.climbFromLevel(ctx, state, input, other); fromLevel {
+				climbing = true
+				replaced = m.levelAfterClimb(ctx, state, input, level)
+			}
+		}
 		rec.Add(eventSafetyAlert, safetyAlert{
 			At: input.Since(), TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()), DistanceNM: found.Miles,
-			Kind: alertUrgent,
+			Kind: alertUrgent, FromLevel: fromLevel,
 		})
-		level, climbing := m.resolution(ctx, input, found)
 		if state.Approach != nil && state.Emergency != nil {
 			// An aircraft in distress keeps its approach; the other one moves
 			// (2-1-4).
@@ -235,7 +248,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		}
 		// A resolution is for one encounter. The level it replaces is owed to
 		// the aircraft once the traffic is clear.
-		oweReplacedLevel(rec, state, previousLevel(state), level)
+		oweReplacedLevel(rec, state, replaced, level)
 		// What is read back, reminded and corrected is the instruction, not the
 		// alert, whose traffic position is out of date a few seconds later.
 		outcome, err := m.issueAlertLevel(ctx, rec, input, contract.CategorySafetyAlert, level, climbing, text)
@@ -494,6 +507,8 @@ type safetyAlert struct {
 	// Kind is how it was worked: one of the alert constants. An event without
 	// one is urgent.
 	Kind string `json:"kind,omitempty"`
+	// FromLevel is a climb for traffic at the aircraft's own level.
+	FromLevel bool `json:"fromLevel,omitempty"`
 }
 
 // flownAs is the aircraft as it will be flown for the next few minutes, which
