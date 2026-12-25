@@ -790,3 +790,44 @@ func TestARouteGivenBehindTheAircraftIsTurnedToInPeace(t *testing.T) {
 		assert.Equal(t, "TEST123, hold position. Hold short of runway one eight.", said[0])
 	})
 }
+
+// Told to hold position short of a runway, an aircraft that has turned back
+// onto its route by then is told to go on. One was not, and stood there until
+// the day ended.
+func TestAnAircraftStoppedAndBackOnItsRouteIsSentOn(t *testing.T) {
+	d := driving(t, closeRunway(), nil)
+	d.taxied("gate", "a0", "a2")
+	alert, _ := d.along(wrongTurns["a2"], spot{800, 0})
+	require.NotNil(t, alert.Transmission)
+	require.NoError(t, d.Played(t.Context()))
+
+	on := d.stopped(wrongTurns["a2"], 270, 3)
+	require.NotNil(t, on.Transmission)
+	assert.Equal(t, "TEST123, continue taxi.", on.Transmission.Text)
+	assert.Equal(t, contract.ElementContinueTaxi, on.Transmission.Elements[0].Kind)
+
+	_, err := d.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: on.Transmission.ID, Reason: contract.DeliveryStale})
+	require.NoError(t, err)
+	again := d.stopped(wrongTurns["a2"], 270, 3)
+	require.NotNil(t, again.Transmission, "not heard, so said again")
+	require.NoError(t, d.Played(t.Context()))
+	assert.Nil(t, d.stopped(wrongTurns["a2"], 270, 5).Transmission, "and once is enough")
+}
+
+// The new route it was to be given may never be heard. It is still holding, so
+// it is still owed one.
+func TestAStoppedAircraftWhoseCorrectionIsNotHeardIsGivenItAgain(t *testing.T) {
+	d := driving(t, closeRunway(), nil)
+	d.taxied("gate", "a0", "a2")
+	alert, gone := d.along(wrongTurns["a2"], spot{800, 0})
+	require.NotNil(t, alert.Transmission)
+	require.NoError(t, d.Played(t.Context()))
+	where := spot{600 + gone + 10, 0}
+	first := d.stopped(where, 90, 1)
+	require.NotNil(t, first.Transmission)
+	_, err := d.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: first.Transmission.ID, Reason: contract.DeliveryStale})
+	require.NoError(t, err)
+	again := d.stopped(where, 90, 3)
+	require.NotNil(t, again.Transmission)
+	assert.Equal(t, first.Transmission.Text, again.Transmission.Text)
+}

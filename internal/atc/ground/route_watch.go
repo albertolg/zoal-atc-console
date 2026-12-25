@@ -61,6 +61,10 @@ const (
 	// correctedFor is how long a correction is right from where the aircraft
 	// has got to. Said later than that, it is worked out again instead.
 	correctedFor = 15 * time.Second
+	// stopObeyedWithin is how long after "hold position" an aircraft may still
+	// be rolling to its stop. One rolling on its route after that has gone on
+	// by itself.
+	stopObeyedWithin = 45 * time.Second
 )
 
 const (
@@ -101,6 +105,10 @@ type RouteWatch struct {
 	Runway   string `json:"runway,omitempty"`
 	AlertID  string `json:"alertId,omitempty"`
 	Repeated bool   `json:"repeated,omitempty"`
+	// HeldSince is when the guard told the aircraft to hold position, until it
+	// is told to go on, and ContinueID the transmission telling it to.
+	HeldSince  time.Time `json:"heldSince,omitzero"`
+	ContinueID string    `json:"continueId,omitempty"`
 	// OwedSince is when a correction still unsaid was first decided, which is
 	// its place in line on a busy channel.
 	OwedSince time.Time `json:"owedSince,omitzero"`
@@ -112,6 +120,9 @@ type RouteCorrection struct {
 	ID       string          `json:"id"`
 	Since    time.Time       `json:"since"`
 	Replaced TaxiInstruction `json:"replaced"`
+	// HeldSince is the watch's, for a pilot who does not hear this and is
+	// still holding.
+	HeldSince time.Time `json:"heldSince,omitzero"`
 }
 
 // routeWatched is the watch having seen something new.
@@ -270,7 +281,7 @@ func watchWrongRunway(rec *recorder, field *diagram, state State, input contract
 		watch = watch.leftRoute(input, false)
 	}
 	watch.Repeated = watch.Runway != ""
-	watch.Runway, watch.AlertID = name, input.TransmissionID()
+	watch.Runway, watch.AlertID, watch.HeldSince = name, input.TransmissionID(), input.Since()
 	rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 	outcome, err := rec.instruct(input, contract.CategorySafetyAlert, holdPositionWords(input.Flight.Callsign, name),
 		[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
@@ -293,8 +304,11 @@ func (m *Module) watchRoute(ctx context.Context, rec *recorder, field *diagram, 
 		return contract.Outcome{}, false, nil
 	}
 	watch, ownship := state.RouteWatch, input.World.Ownship
-	stopped := watch.stopOutstanding()
-	if !stopped && !watch.confirmed(field.metersFromRoute(state.Taxi.Path, ownship), input) {
+	meters := field.metersFromRoute(state.Taxi.Path, ownship)
+	// One still holding where it was stopped is not rolling, and would never be
+	// seen to leave its route again.
+	stopped := watch.stopOutstanding() || !watch.HeldSince.IsZero() && watch.strayed(meters)
+	if !stopped && !watch.confirmed(meters, input) {
 		return contract.Outcome{}, false, nil
 	}
 	under, on := field.taxiwayUnder(ownship)
@@ -332,6 +346,28 @@ func (m *Module) watchRoute(ctx context.Context, rec *recorder, field *diagram, 
 	return outcome, true, err
 }
 
+// watchStopped sends on an aircraft the guard stopped that is back on its route.
+// It was told to hold position, and holds until it is told otherwise.
+func watchStopped(rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
+	watch, ownship := state.RouteWatch, input.World.Ownship
+	if watch.HeldSince.IsZero() || watch.stopOutstanding() || !routeWatchable(state, input) || state.SpacingHeld != "" ||
+		watch.strayed(field.metersFromRoute(state.Taxi.Path, ownship)) {
+		return contract.Outcome{}, false, nil
+	}
+	if ownship.GroundspeedKts > spacingMovingKts {
+		if input.Since().Sub(watch.HeldSince) > stopObeyedWithin {
+			watch.HeldSince = time.Time{}
+			rec.Add(eventRouteWatched, routeWatched{Watch: watch})
+		}
+		return contract.Outcome{}, false, nil
+	}
+	watch.HeldSince, watch.ContinueID = time.Time{}, input.TransmissionID()
+	rec.Add(eventRouteWatched, routeWatched{Watch: watch})
+	outcome, err := rec.instruct(input, contract.CategoryInstruction, address(input.Flight.Callsign, line("continue_taxi")),
+		[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
+	return outcome, true, err
+}
+
 // confirmed is a deviation that has lasted: long enough that it is the way the
 // aircraft is going and not a wide corner.
 func (w *RouteWatch) confirmed(meters float64, input contract.Input) bool {
@@ -358,6 +394,7 @@ func (m *Module) correctRoute(ctx context.Context, rec *recorder, state State, i
 		ID: input.TransmissionID(), Since: input.Since(), Replaced: *state.Taxi,
 		Why: why,
 	}
+	corrected.HeldSince = state.RouteWatch.HeldSince
 	if change.On != nil {
 		corrected.On = change.On.Taxiway
 	}

@@ -3,6 +3,7 @@ package ground
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
@@ -246,9 +247,16 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		// The pilot did not hear it, so the next report that finds them still
 		// rolling at the runway says it again.
 		watch := state.RouteWatch
-		watch.Runway, watch.AlertID, watch.Repeated = "", "", false
+		watch.Runway, watch.AlertID, watch.Repeated, watch.HeldSince = "", "", false, time.Time{}
 		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 		return rec.Silent("ground_runway_alert_not_delivered")
+
+	case !result.Delivered && state.RouteWatch.ContinueID == result.TransmissionID:
+		// Still holding, and said again on the next report.
+		watch := state.RouteWatch
+		watch.HeldSince, watch.ContinueID = input.Since(), ""
+		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
+		return rec.Silent("ground_continue_not_delivered")
 
 	case state.Taxi != nil && state.Taxi.ID == result.TransmissionID:
 		if result.Delivered {

@@ -770,7 +770,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			replaced := s.Correction.Replaced
 			replaced.Reserved = time.Time{}
 			s.Taxi = &replaced
-			s.RouteWatch = RouteWatch{Joined: true, OwedSince: s.Correction.Since}
+			s.RouteWatch = RouteWatch{Joined: true, OwedSince: s.Correction.Since, HeldSince: s.Correction.HeldSince}
 			s.Correction = nil
 			s.TaxiConversation = nil
 			s.HeldForTraffic, s.Held, s.HoldReadBack = "", false, false

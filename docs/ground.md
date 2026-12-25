@@ -3417,3 +3417,21 @@ nothing to an aircraft that is not on its channel.
 
 **Tests.** `TestPavementGoesBackWhileTowerCrossesTheAircraft`,
 `TestADepartureInTheAirHoldsNoPavement`.
+
+## G95: stopped short of a runway, and never told to go on
+
+**What happened.** Also out of Ottawa, POE2208 took a wrong turn toward 14 and was told
+"hold position. Hold short of runway one four." The new route that follows was still
+waiting for the channel when it was dropped as stale. By then the aircraft was back
+beside its route, so Ground had nothing to correct. It stood there until the run ended.
+
+**Why.** The stop was remembered only as the runway it was about, and coming back onto
+the route cleared that. Nothing recorded that the pilot had been told to hold.
+
+**What changed** (`route_watch.go`, `RouteWatch.HeldSince`). A stop is remembered until
+the aircraft is given a taxi, is told to go on, or has gone on by itself. One standing
+on its route is told "continue taxi". One standing off it is given its new route
+again if the first was not heard.
+
+**Tests.** `TestAnAircraftStoppedAndBackOnItsRouteIsSentOn`,
+`TestAStoppedAircraftWhoseCorrectionIsNotHeardIsGivenItAgain`.
