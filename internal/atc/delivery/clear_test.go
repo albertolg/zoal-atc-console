@@ -297,10 +297,8 @@ type assertError struct{}
 func (*assertError) Error() string { return "model unavailable" }
 
 // A clearance issued before the simulator reported a callsign is repeated with
-// the callsign in front once it has. Replaying CYYZ, the stored "Cleared to
-// Montreal..." went out again with AC21 known, the runtime refused a
-// transmission that named nobody, and the worker died on the same turn every
-// time it came back.
+// the callsign in front once it is known. The runtime refuses a transmission
+// that names nobody.
 func TestAClearanceIssuedBeforeTheCallsignIsRepeatedWithIt(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95, Slots: map[string]string{

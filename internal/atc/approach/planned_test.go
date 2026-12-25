@@ -13,7 +13,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A43: the descent goes with the identification, not at twenty-five miles.
+// The descent goes with the identification, however far out that is.
 func TestTheIdentificationCarriesTheDescent(t *testing.T) {
 	_, said := expecting(t, judging("check_in", 0.95, nil), relativeTo(40, 6, 99, 11000))
 
@@ -25,8 +25,8 @@ func TestTheIdentificationCarriesTheDescent(t *testing.T) {
 // the rest is owed (5-5-4).
 func TestTheIdentificationDescentStopsAboveTraffic(t *testing.T) {
 	world := relativeTo(40, 6, 99, 9000)
-	// A mile ahead: inside the mile and a half an aircraft nobody here works
-	// is kept from (7-9-4, A62).
+	// A mile ahead: inside the mile and a half an aircraft nobody here works is
+	// kept from (7-9-4).
 	ahead := relativeTo(39, 6, 99, 5000).Ownship
 	world.Tracks = []contract.Track{{
 		ID: "ahead", Callsign: "JZA9", AircraftType: "DH8D", Class: contract.TrackParticipant,
@@ -41,7 +41,7 @@ func TestTheIdentificationDescentStopsAboveTraffic(t *testing.T) {
 	assert.Equal(t, 3000, state.WantedFt, "the rest is owed")
 }
 
-// A45: one seven zero is spacing. A jet still at 250 knots is turned on and
+// One seven zero is for spacing. A jet still at 250 knots is turned on and
 // cleared with no speed when nobody is ahead of it.
 func TestNoOneSeventyWithNobodyAhead(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(), flying(relativeTo(8, -3, 99, 3000), "A319", 250),
@@ -54,9 +54,9 @@ func TestNoOneSeventyWithNobodyAhead(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "knots")
 }
 
-// The ILS 08R with an initial approach fix, WESTI, eighteen miles out and
-// eight north of final, whose transition runs to BUBUL, the intermediate fix,
-// and down final to TAVPI, the final approach fix.
+// ilsWithTransition is the ILS 08R with an initial approach fix, WESTI,
+// eighteen miles out and eight north of final, whose transition runs to BUBUL,
+// the intermediate fix, and down final to TAVPI, the final approach fix.
 func ilsWithTransition(holdInLieu bool) contract.Procedure {
 	transition := []contract.ProcedureLeg{
 		{Fix: "WESTI", Path: "IF", AltitudeFt: 4000, AltitudeRule: "+", Role: contract.FixInitialApproach},
@@ -134,9 +134,9 @@ func directingWith(t *testing.T, world contract.WorldView, procedure contract.Pr
 	return h
 }
 
-// A47: inbound to the initial approach fix within ninety degrees and low
-// enough for a normal descent from there, the arrival is cleared direct to it
-// and flies the approach as published (FAA JO 7110.65 4-8-1, 5-9-4).
+// Inbound to the initial approach fix within ninety degrees and low enough for
+// a normal descent from there, the arrival is cleared direct to it and flies
+// the approach as published (FAA JO 7110.65 4-8-1, 5-9-4).
 func TestAnArrivalIsClearedDirectToTheInitialApproachFix(t *testing.T) {
 	h := directing(t, relativeTo(33, 10, 99, 9000), ilsWithTransition(false))
 
@@ -231,8 +231,8 @@ func TestTheIntermediateFixOnlyWhereNoInitialFixIsPublished(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "cleared direct BUBUL, cross BUBUL at or above three thousand")
 }
 
-// #1444: an aircraft with an arrival to fly is vectored, as it was at every
-// runway whose name no file of fixes has, and goes direct where its pilot asks.
+// An aircraft with an arrival to fly is vectored, and goes direct only where
+// its pilot asks.
 func TestOnAnArrivalDirectIsForAPilotWhoAsks(t *testing.T) {
 	ctx := context.Background()
 	asking := func(direct string) *speaking {

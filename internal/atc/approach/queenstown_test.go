@@ -15,8 +15,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Queenstown's runway 23 as cycle 2612 publishes it, and ANZ115's way there on
-// 15 December (A89).
+// Queenstown's runway 23 as cycle 2612 publishes it, and an arrival's way
+// there.
 
 var queenstownFixes = map[string]geo.Point{
 	"DOVOT": geo.At(-44.1593, 168.939869), "POPON": geo.At(-44.354564, 168.737711),
@@ -176,9 +176,9 @@ const anz115Route = "LEVR2P KAPAI Y320 DOVOT UBDA6B"
 var zuluAsked = judgementStub{Intent: "approach_request", Confidence: 0.95,
 	Slots: map[string]string{"approach": "rnav", "letter": "Z", "runway": "23"}}
 
-// ANZ115's first two calls, where it made them. It was told to expect the
-// Yankee, brought down to a sector altitude forty-nine miles out off the levels
-// its arrival publishes, and answered "RNAV Zulu" with a heading for the Yankee.
+// An arrival that joins the approach keeps the levels its arrival publishes, is
+// told to expect the approach that arrival leads to, and is cleared for the one
+// it asks for by letter.
 func TestAnArrivalIntoQueenstownFliesThePublishedPath(t *testing.T) {
 	ctx := context.Background()
 	h, said := (&queenstown{route: anz115Route, turns: []judgementStub{zuluAsked}}).
@@ -199,7 +199,8 @@ func TestAnArrivalIntoQueenstownFliesThePublishedPath(t *testing.T) {
 	assert.Nil(t, state.Vectoring)
 }
 
-// Nobody asks: it is cleared inside the terminal area, and never vectored.
+// With nobody asking, it is cleared inside the terminal area, and never
+// vectored.
 func TestTheClearanceFromTheArrivalIsGivenUnasked(t *testing.T) {
 	h, _ := (&queenstown{route: anz115Route}).identified(t, between("DOVOT", "UBDAM", 0.3, 30000))
 	acknowledged(t, h)
@@ -216,8 +217,8 @@ func TestAnAmericanConnectionDescendsViaTheArrival(t *testing.T) {
 	assert.Contains(t, said, "Descend via the UBDA6B arrival, except after LADIP maintain one one thousand four hundred")
 }
 
-// 4-8-1: the clearance is three miles before the fix. Past that it is not given
-// from the arrival.
+// The clearance is given at least three miles before the fix (4-8-1). Past that
+// it is not given from the arrival.
 func TestTheConnectionIsClearedThreeMilesBefore(t *testing.T) {
 	h, _ := (&queenstown{route: anz115Route}).identified(t, between("MABGA", "UGPED", 0.4, 11400))
 	text, _ := observed(t, h.Advance(time.Minute), between("MABGA", "UGPED", 0.5, 11400))

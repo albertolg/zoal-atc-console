@@ -12,12 +12,10 @@ import (
 
 // buildSurface turns the taxi rows into the graph a ground controller works.
 //
-// The interesting part is that apt.dat contains no holding positions. What it
-// contains is which taxi segments lie inside a runway's protected area, and the
-// hold line is painted exactly where that area begins: a node joining a segment
-// inside the zone to one outside it is where an aircraft stops. Deriving it
-// here means the work happens once per dataset build rather than in a pilot's
-// turn.
+// apt.dat contains no holding positions. It says which taxi segments lie inside
+// a runway's protected area, and the hold line is painted where that area
+// begins, so a node joining a segment inside the zone to one outside it is
+// where an aircraft stops.
 func buildSurface(surface *contract.Surface, nodes []taxiNode, edges []taxiEdge, stands []Stand) {
 	if len(nodes) == 0 {
 		return
@@ -76,8 +74,8 @@ func buildSurface(surface *contract.Surface, nodes []taxiNode, edges []taxiEdge,
 	index := map[int]string{}
 	for _, node := range nodes {
 		if !touched[node.id] {
-			// A node no segment uses is a point the file left behind. Carrying
-			// it would give a controller a place it cannot route to or from.
+			// A node no segment uses is a place a controller could not route to
+			// or from.
 			continue
 		}
 		id := fmt.Sprintf("n%d", node.id)
@@ -112,9 +110,9 @@ func buildSurface(surface *contract.Surface, nodes []taxiNode, edges []taxiEdge,
 
 // taxiwayName is what a pilot is told to follow along a segment.
 //
-// A segment on runway pavement is named for the runway, because "via runway
-// two five" is a real instruction. An unnamed connector keeps its blank name;
-// phraseology drops it rather than inventing a letter for it.
+// A segment on runway pavement is named for the runway, because "via runway two
+// five" is a real instruction. An unnamed connector keeps its blank name, and
+// phraseology leaves it out.
 func taxiwayName(edge taxiEdge) string {
 	if edge.onRunway {
 		if edge.runway != "" {
@@ -141,8 +139,7 @@ func splitRunwayPair(name string) []string {
 //
 // A holding position can bound more than one runway, and it is spoken with one
 // name. The runway whose pavement is closest is the one an aircraft reaches
-// first, and the end nearest the hold is the direction it would be entering, so
-// that is the name a controller and a pilot would both use.
+// first, and the end nearest the hold is the direction it would be entering.
 func nearestZoneRunway(surface contract.Surface, node taxiNode, zones map[string]bool) (string, bool) {
 	names := make([]string, 0, len(zones))
 	for zone := range zones {
@@ -167,8 +164,8 @@ func nearestZoneRunway(surface contract.Surface, node taxiNode, zones map[string
 		}
 	}
 	if !found {
-		// The zone named a runway this airport's rows never described. Naming
-		// it anyway would give a controller a hold short of nothing.
+		// The zone named a runway this airport's rows never described, so there
+		// is nothing to hold short of.
 		return "", false
 	}
 	return best, true
@@ -176,20 +173,16 @@ func nearestZoneRunway(surface contract.Surface, node taxiNode, zones map[string
 
 // attachStands puts the gates on the map.
 //
-// Startup locations are their own rows and are not part of the taxi network, so
-// each is joined to the network where it comes nearest: the nearest point along
-// a segment, which becomes a node of its own, or a node where one is about as
-// near. A gate joined to the nearest node alone was joined wherever a segment
-// happened to end. Ottawa's default scenery draws no taxilanes among its gates,
-// and Gates 12 to 16 were all joined to the far end of the one taxilane past
-// them, so the green lights to Gate 16 ran 225 metres past the gate and came
-// back across the apron to it. The taxilane passes 119 metres from the gate,
-// and the route leaves it there now.
+// Startup locations are not part of the taxi network, so each is joined to it
+// where it comes nearest: the nearest point along a segment, which becomes a
+// node of its own, or a node where one is about as near. Joining to the nearest
+// node alone would route an aircraft past its gate and back wherever a long
+// segment passes the gate and ends beyond it.
 //
-// The lead-in has no taxiway name because there is nothing painted on it to
-// say. No gate is joined halfway along runway pavement or inside a runway's
-// protected area (protected, one per edge), because the point it joined would
-// be a way onto the runway that skips the hold line.
+// The lead-in has no taxiway name because none is painted on it. No gate is
+// joined halfway along runway pavement or inside a runway's protected area
+// (protected, one per edge), because the point it joined would be a way onto
+// the runway that skips the hold line.
 func attachStands(surface *contract.Surface, stands []Stand, protected []bool) {
 	if len(surface.Nodes) == 0 {
 		return
@@ -207,7 +200,7 @@ func attachStands(surface *contract.Surface, stands []Stand, protected []bool) {
 		}
 		if !ok || meters > standLeadInMeters {
 			// A stand nowhere near the taxi network cannot be taxied to or
-			// from. Better absent than present and unreachable.
+			// from, so it is left out.
 			continue
 		}
 		id := fmt.Sprintf("s%d", i)
@@ -226,10 +219,9 @@ func attachStands(surface *contract.Surface, stands []Stand, protected []bool) {
 // be considered joined to it.
 const standLeadInMeters = 400
 
-// standJoinSlackMeters is how much nearer than the nearest node a point along
-// a segment has to be to be joined instead: a node a few metres further off is
-// the same place, and a segment split a few metres from its end is a node a
-// controller would have to name for nothing.
+// standJoinSlackMeters is how much nearer than the nearest node a point along a
+// segment has to be to be joined instead. Within it the two are the same place,
+// and splitting the segment would only add a needless node.
 const standJoinSlackMeters = 10
 
 // standSplitEndMeters is how near either end of a segment its nearest point

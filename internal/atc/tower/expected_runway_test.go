@@ -8,20 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A crossing handoff names a runway in the way of somewhere else, and this
-// position used to write it down as the runway it would launch the aircraft
-// from.
-//
-// From the cockpit at CYYZ. Ground offered a crossing of 15L with the taxi
-// going to 05; this recorded ExpectedRunway "15L" before it read the purpose,
-// and there it stayed. The pilot later called for departure, was worked on the
-// runway they had just been crossed over, and Departure took its own
-// departureRunway from the handoff that followed — so it chose the 15 runway
-// transition of a SID the aircraft flew off 05. One field, three positions
-// wrong, from one field being filled in a line too early.
-//
-// Nothing needs it during a crossing: saidRunway prefers Crossing.Runway, which
-// is the end Ground asked about and is expecting back.
+// A crossing handoff names a runway in the way of somewhere else. It must not
+// be recorded as the runway the aircraft departs from, which is also passed on
+// to Departure.
 
 func TestACrossingHandoffIsNotADepartureRunway(t *testing.T) {
 	h, _ := ottawa(t, &speaking{})
@@ -38,7 +27,7 @@ func TestACrossingHandoffIsNotADepartureRunway(t *testing.T) {
 	assert.Equal(t, "07", state.Crossing.Destination)
 }
 
-// The departure handoff is the one that names it, and still does.
+// The departure handoff is the one that names the departure runway.
 func TestADepartureHandoffIsStillTheRunwayItDepartsThemFrom(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{Intent: "departure_request", Confidence: 0.95}}}
 	h, _ := ottawa(t, model)
@@ -48,9 +37,8 @@ func TestADepartureHandoffIsStillTheRunwayItDepartsThemFrom(t *testing.T) {
 	assert.Equal(t, "25", towerState(t, h).ExpectedRunway)
 }
 
-// And the whole sequence the live flight flew: crossed over one runway, then
-// handed over for departure from another. The second is what this position
-// launches them from.
+// Crossed over one runway, then handed over for departure from another: the
+// second is the one it departs from.
 func TestTheDepartureRunwayAfterACrossingIsTheOneGroundHandedOverFor(t *testing.T) {
 	h, _ := ottawa(t, &speaking{})
 
@@ -64,8 +52,7 @@ func TestTheDepartureRunwayAfterACrossingIsTheOneGroundHandedOverFor(t *testing.
 		"the runway they were taxied to, not the one they were crossed over")
 }
 
-// A crossing does not overwrite a departure runway this position already holds
-// either, which is the same rule from the other direction.
+// Nor does a crossing overwrite a departure runway this position already holds.
 func TestACrossingLeavesAnExpectedDepartureRunwayAlone(t *testing.T) {
 	h, _ := ottawa(t, &speaking{})
 

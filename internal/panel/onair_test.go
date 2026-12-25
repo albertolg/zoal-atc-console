@@ -16,10 +16,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// A real pilot's typed or pressed call is a transmission, and holds the
-// channel while the cockpit says it (#1143), as a push-to-talk does: nobody,
-// the controller answering included, talks over it. An AI pilot claims its
-// own when it presses, so nothing is claimed here for one.
+// A real pilot's typed or pressed call holds the channel while the cockpit says
+// it, as a push-to-talk does. An AI pilot claims its own when it presses, so
+// nothing is claimed here for one.
 func TestARealPilotsCallHoldsTheChannel(t *testing.T) {
 	for _, tc := range []struct {
 		name, flight, action string

@@ -24,10 +24,9 @@ func (w *withFar) At(ctx context.Context, facility string) ([]contract.StationVi
 	return w.stations.At(ctx, facility)
 }
 
-// The landline is between two positions (docs/architecture/lookups.md). Center
-// phones the destination's approach position, which is nowhere near the
-// aircraft and is not the approach position the aircraft is nearest; and the
-// answer goes back to the centre that asked.
+// An inquiry is between two positions (docs/architecture/lookups.md). Center
+// asks the destination's approach position, which is not the one nearest the
+// aircraft, and the answer goes back to the centre that asked.
 func TestALandlineCallReachesThePositionItNamesAndIsAnsweredToTheCaller(t *testing.T) {
 	near := contract.StationView{ID: "CYOW_APP", Facility: "CYOW", Name: "OTTAWA TERMINAL", Role: contract.RoleApproach, FrequencyHz: 128_175_000}
 	far := contract.StationView{ID: "CYUL_APP", Facility: "CYUL", Name: "MONTREAL ARRIVAL", Role: contract.RoleApproach, FrequencyHz: 124_650_000}

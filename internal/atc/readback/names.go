@@ -10,21 +10,15 @@ import (
 
 // Names through a speech recogniser.
 //
-// Into Ottawa on 26 October Center cleared "descend via the DEANS four
-// arrival", and the pilot's readbacks reached the check as "DENDS4", "DINGS4"
-// and "Delta Echo Alpha November, SYRIA4" — whisper's rendering of a name it
-// had in its prompt, and of the same name spelled in phonetics with "Sierra
-// four" run together. Each was ruled incorrect and answered "negative" with the
-// whole clearance, three times, until the pilot read it back in the
-// controller's own words. A name that is audibly the same name is not a
-// readback error; a controller corrects a different procedure, not an accent.
-// The values that must come back exactly are still exact: this is about letters
-// in a name, and never about a number.
+// A recogniser may bend a name ("DENDS4" for DEANS four) or run the last letter
+// of one spelled in phonetics into its number ("Delta Echo Alpha November,
+// SYRIA4"). A name that is audibly the same name is not a readback error. The
+// allowance is only for the letters in a name. A number must match exactly.
 
-// letterOf is the letter a phonetic word stands for, allowing the recogniser a
-// misspelling: "SYRIA" is Sierra. Same first letter, close in spelling.
-//
-// The alphabet is contract's; how far a word may be bent is this check's.
+// letterOf is the letter a phonetic word stands for. The recogniser is allowed
+// a misspelling with the same first letter and close in spelling: "SYRIA" is
+// Sierra. The alphabet is contract's; how far a word may be bent is decided
+// here.
 func letterOf(word string) (rune, bool) {
 	word = strings.ToUpper(word)
 	if letter, known := contract.SpelledLetter(word); known {
@@ -43,11 +37,11 @@ func letterOf(word string) (rune, bool) {
 
 var instructionName = regexp.MustCompile(`\b[A-Z]{3,5}\b`)
 
-// spellNames rewrites a name the controller said, where the pilot spelled it
-// in phonetics, as the name: "Delta Echo Alpha November Sierra four" and
-// "Delta Echo Alpha November, SYRIA4" are both "DEANS4" when the instruction
-// said DEANS. Only names the instruction carries are rewritten, so a taxi route
-// read as "Bravo, Charlie, Echo" stays three taxiways.
+// spellNames rewrites a name the controller said, where the pilot spelled it in
+// phonetics, as the name: "Delta Echo Alpha November Sierra four" and "Delta
+// Echo Alpha November, SYRIA4" are both "DEANS4" when the instruction said
+// DEANS. Only names the instruction carries are rewritten, so a taxi route read
+// as "Bravo, Charlie, Echo" stays three taxiways.
 func spellNames(heard, instruction string) string {
 	names := instructionName.FindAllString(instruction, -1)
 	if len(names) == 0 {
@@ -129,8 +123,8 @@ func spokenDigitWord(token string) (string, bool) {
 	return digit, ok
 }
 
-// nameMatch is how a heard name compares with the expected one: the same name
-// through the recogniser, near enough to ask again, or a different name.
+// nameMatch is how a heard name compares with the expected one: the same name,
+// near enough to ask again, or a different name.
 type nameMatch int
 
 const (
@@ -142,16 +136,12 @@ const (
 // nameFillers are the words a model quotes around a name.
 var nameFillers = map[string]bool{"THE": true, "ARRIVAL": true, "DEPARTURE": true, "VIA": true, "DIRECT": true, "STAR": true, "SID": true}
 
-// compareNames compares an expected and a heard value that are both names: at
-// least five letters, then at most a number. Five because a name is pronounced
-// and a code is spelled: a five-letter fix or procedure is said as a word and
-// bent as a word, while an airport identifier is four letters read one by one,
-// and CYUL for CYYZ — two letters off — is another airport, not an accent. The
-// number has to be the same;
-// the letters may be the recogniser's, sharing the first letter and within two
-// edits of each other (DENDS for DEANS), or within three to be worth asking
-// again (DINGS). Anything that is not a name is a different value here, and
-// stays the model's verdict.
+// compareNames compares an expected and a heard value that are both names:
+// letters, then at most a number, with at least spokenNameLetters expected.
+// Where both have a number, it must be the same. The letters must share the
+// first letter and be within two edits of each other to be the same name (DENDS
+// for DEANS), or within three to be worth asking again (DINGS). Anything that
+// is not a name is a different value here, and stays the model's verdict.
 func compareNames(expected, heard string) nameMatch {
 	wantLetters, wantDigits, wantOK := asName(expected)
 	gotLetters, gotDigits, gotOK := asName(heard)
@@ -170,7 +160,9 @@ func compareNames(expected, heard string) nameMatch {
 	return differentName
 }
 
-// spokenNameLetters is the shortest name that is said as a word.
+// spokenNameLetters is the shortest name that is said as a word and so can be
+// bent as one. A four-letter airport identifier is read letter by letter, and
+// CYUL for CYYZ is another airport, not a mishearing.
 const spokenNameLetters = 5
 
 // asName splits a value into a name's letters and its number.

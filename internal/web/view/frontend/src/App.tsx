@@ -10,9 +10,9 @@ import type {FlightLineView, PositionView, PositionsView, RouteView, TrafficView
 const PLUGIN_RELEASE = "https://github.com/x-z7a/zoal-atc/releases/latest";
 
 // The board is about flights, not positions: every aircraft on the radar, a
-// search to find one, a few pinned beside the map, and one opened with
-// everything it said and was told and the flight it is on. Read-only: the
-// page follows streams and never touches controller work.
+// search, pinned flights beside the map, and one flight opened with its
+// conversation and route. Read-only: the page follows streams and never touches
+// controller work.
 
 const PINS_KEY = "atc.dashboard.pins";
 const OPEN_KEY = "atc.dashboard.pinsOpen";

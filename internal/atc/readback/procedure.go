@@ -7,18 +7,16 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Another procedure's name is not a readback of this one. On its own corpus
-// the model called "descend via the MERIT four arrival" a readback of "descend
-// via the DEANS four arrival" two runs in three. A pilot flying an arrival
-// they were not given descends on somebody else's constraints.
+// Another procedure's name is not a readback of this one. A model may call
+// "descend via the MERIT four arrival" a readback of the DEANS four arrival,
+// and a pilot flying the wrong arrival descends on the wrong constraints, so a
+// different name is decided in code.
 //
-// The names rule (names.go) lets a name through that the transcriber bent,
-// DENDS for DEANS; this is its other half. When the pilot's words name an
-// arrival or departure, as a name, a number and the kind, and that name is
-// not the controller's under the same allowance, the readback is incorrect,
-// whatever the model said. It is decided only when a different name is
-// plainly there. A procedure left out, a name with no number, or one the
-// pilot was spelling stays the model's, because this only ever turns
+// The names rule (names.go) accepts a name the transcriber bent, such as DENDS
+// for DEANS. When the pilot's words contain a procedure's name, number and
+// kind, and the name is not the controller's under that same allowance, the
+// readback is incorrect. A procedure left out, a name with no number, or one
+// the pilot was spelling stays the model's to judge. The rule only turns
 // "correct" into "incorrect".
 
 // procedureSaid is a procedure in the controller's words, once they are
@@ -29,10 +27,10 @@ var procedureSaid = regexp.MustCompile(`\b([A-Z]{3,6}) ?([0-9][A-Z]?) (?i:(arriv
 // arrival", or run into the name, "DENDS4 arrival".
 var procedureHeard = regexp.MustCompile(`(?i)\b([A-Z]{3,10}) ?([0-9]|zero|one|two|three|tree|four|fower|five|fife|six|seven|eight|niner|nine)([A-Z]?) (arrival|departure)\b`)
 
-// otherProcedure reports a procedure named in the pilot's words that is not
-// the one the controller gave, with the element and the procedure as said.
-// The element is "procedure" for an arrival and a departure alike, the word
-// the model itself uses for it.
+// otherProcedure reports a procedure named in the pilot's words that is not the
+// one the controller gave, with the element and the procedure as said. The
+// element is "procedure" for an arrival and a departure alike, the word the
+// model uses for it.
 func otherProcedure(said, heard string) (element, expected string, other bool) {
 	given := procedureSaid.FindStringSubmatch(said)
 	if given == nil {
@@ -63,8 +61,8 @@ func otherProcedure(said, heard string) (element, expected string, other bool) {
 			continue
 		}
 		if len(name) < spokenNameLetters && got[0] == name[0] && contract.EditDistance(got, name) <= 1 {
-			// A short name is spelled rather than said, and this rule is not
-			// the place to argue one letter of it.
+			// A short name is spelled rather than said, and one letter's
+			// difference in it is left to the model.
 			continue
 		}
 		return "procedure", expected, true

@@ -26,10 +26,8 @@ func onFinalTo07(view contract.WorldView, meters float64) contract.WorldView {
 	return view
 }
 
-// At San Diego the runway in use turned from 27 to 09 with arrivals still on
-// final to 27, and a departure was cleared off 09 toward an A321 three miles
-// out. An arrival on final to the far end is held against a departure out to
-// ten miles, because the two close at both their speeds.
+// An arrival on final to the far end holds a departure out to ten miles,
+// because the two close at both their speeds.
 func TestNoTakeoffTowardAnArrivalOnFinalToTheFarEnd(t *testing.T) {
 	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	h.World(onFinalTo07(at("holdshort25", true), 6*1852))

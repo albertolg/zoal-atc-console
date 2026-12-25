@@ -169,8 +169,7 @@ func TestServiceWritesFullModelEvidenceAtDebugLevel(t *testing.T) {
 	assert.Contains(t, output.String(), "raw-provider-evidence")
 }
 
-// The model is the one thing several pilots share. Left unbounded, a busy
-// frequency turns into every pilot waiting for every other pilot.
+// The model is shared by every pilot, so the calls that reach it are bounded.
 func TestNoMoreCallsReachTheProviderAtOnceThanItWasGiven(t *testing.T) {
 	var inFlight, peak atomic.Int64
 	release := make(chan struct{})
@@ -210,8 +209,8 @@ func TestNoMoreCallsReachTheProviderAtOnceThanItWasGiven(t *testing.T) {
 		"the provider was given more turns at once than the console has capacity for")
 }
 
-// A turn that spends its whole budget queueing has taken as long as one that
-// spent it being answered, and the pilot is owed the same safe outcome.
+// Time spent queueing counts against the turn's deadline, and running out of it
+// there gives the same safe failure.
 func TestATurnThatCannotGetThroughInTimeFailsRatherThanWaits(t *testing.T) {
 	holding := make(chan struct{})
 	started := make(chan struct{}, 1)
@@ -245,9 +244,8 @@ func TestATurnThatCannotGetThroughInTimeFailsRatherThanWaits(t *testing.T) {
 }
 
 // A judgement has its own short deadline, and the answer that is allowed to
-// reason keeps the long one. One judgement that hung for the whole three
-// minutes froze Montreal Center with the pilot's next two calls queued behind
-// it.
+// reason keeps the long one, so a hung judgement does not hold up the calls
+// queued behind it.
 func TestAJudgementGivesUpLongBeforeAnAnswerWould(t *testing.T) {
 	deadlines := map[contract.ModelTask]time.Duration{}
 	var mu sync.Mutex

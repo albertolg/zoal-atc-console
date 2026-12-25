@@ -11,11 +11,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/departure"
 )
 
-// overlapping is the sky out of Incheon on 1 November, laid over Ottawa: a
-// neighbour's approach volume (Osan's) is the smallest owner out to twenty
-// miles below 14,500 feet, while this position's own controller, filed under
-// the field across the way that publishes its channel (Gimpo's copy of Seoul),
-// covers out to forty miles below 18,500. A centre is above and beyond both.
+// overlapping is two approach volumes laid over Ottawa. A neighbour's is the
+// smallest owner out to twenty miles below 14,500 feet, while this position's
+// own controller, filed under another field that publishes its channel, covers
+// out to forty miles below 18,500. A centre is above and beyond both.
 var (
 	neighbour = contract.StationView{
 		ID: "KOSA_APP", Facility: "KOSA", Name: "OSAN",
@@ -82,7 +81,7 @@ func TestAnOverlappingNeighbourIsNotABoundary(t *testing.T) {
 	assert.Contains(t, beyond.Transmission.Text, "contact Montreal Center")
 }
 
-// Without the listing the smallest volume still decides, as before.
+// Without the listing the smallest volume decides.
 func TestWithoutJurisdictionsTheSmallestVolumeDecides(t *testing.T) {
 	airspace, _ := overlapping()
 	h := working(t, departure.Dependencies{

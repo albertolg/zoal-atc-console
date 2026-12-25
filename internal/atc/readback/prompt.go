@@ -9,8 +9,8 @@ import (
 )
 
 // facts is the pair of texts the question is about. It goes to the model as
-// JSON rather than as quoted prose because both halves are transcribed speech
-// and a pilot who says "roger" mid-sentence must not be able to close a quote.
+// JSON rather than quoted prose because both halves are transcribed speech, and
+// nothing said in them may close a quote.
 type facts struct {
 	ControllerSaid string `json:"controller_said"`
 	PilotSaid      string `json:"pilot_said"`
@@ -29,13 +29,9 @@ func compose(instruction Instruction, transcript contract.Transcript) (string, e
 	return instructions + "\n" + string(encoded), nil
 }
 
-// instructions is the whole of what this console asks about a readback.
-//
-// It says what an aviation readback is rather than what a string comparison is,
-// because the ways a correct readback differs from the instruction are the
-// ways pilots actually talk: abbreviated, reordered, in phonetics, with the
-// courtesy words a controller never said. Every rule here replaced a check
-// somewhere in a controller package that got one of those wrong.
+// instructions is the whole prompt for the readback question. It describes an
+// aviation readback rather than a string comparison, because pilots abbreviate,
+// reorder, use phonetics and add courtesy words in a correct readback.
 const instructions = `You are the readback-checking component inside an air traffic control console.
 You are given one instruction a controller transmitted and one transmission a pilot made in
 reply. Decide whether the pilot read that instruction back correctly. You do not issue, amend,

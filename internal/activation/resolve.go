@@ -9,46 +9,26 @@ import (
 )
 
 func (f *facts) resolve(ctx context.Context, record flight.Record, role contract.Role) (contract.StationView, bool, error) {
-	// Who has the aircraft, before where the aircraft is.
-	//
-	// A role that has worked this flight worked it from one position, and that
-	// position keeps it until it hands it on: that is custody, and it is how
-	// the job is done (FAA JO 7110.65 5-4-5). Every question below answers
-	// with a place instead, and the place has been wrong over and over — the
-	// nearest airport is a satellite on the climb out, a field underneath
-	// enroute, and a small field short of the destination. Into Incheon it was
-	// Wonju, and Seoul Approach's handoff and everything after it went to
-	// Wonju's approach.
+	// Custody first. A role that has worked this flight worked it from one
+	// position, which keeps the aircraft until it hands it on (FAA JO 7110.65
+	// 5-4-5). The questions below go by place, and the nearest airport is often
+	// a satellite field or one merely being overflown.
 	if station, found, err := f.custody(ctx, record, role); err != nil || found {
 		return station, found, err
 	}
-	// The position this role works that the aircraft is actually listening to.
-	//
-	// It is asked before anything else because the three questions below all
-	// answer with a place, and a place can be wrong in a way that silences the
-	// role completely: a controller may address a flight only where the radio
-	// fact matches its staffed frequency, so a station at the wrong facility is
-	// a role that decides correctly and then cannot speak.
-	//
-	// That is not hypothetical. An aircraft twenty-five miles east of Toronto
-	// at twenty-six thousand feet has Oshawa as its nearest airport, and Oshawa
-	// publishes a Departure position — on 133.400, which nobody was on. So
-	// Toronto Departure's own aircraft was stationed at a field it was merely
-	// overflying, `OnFrequency` was false on every activation, and the handoff
-	// to the centre it was owed could not be spoken. It stayed on Departure's
-	// frequency for the rest of the flight.
+	// Then the position this role works that the aircraft is listening to. A
+	// controller may address a flight only on its staffed frequency, so a
+	// station at the wrong facility could decide but never speak. The nearest
+	// airport of an aircraft enroute may well publish this role on a channel
+	// the aircraft is not on.
 	if station, found, err := f.tunedTo(ctx, record, role); err != nil || found {
 		return station, found, err
 	}
 	if enroute(role) {
 		// A centre's or an oceanic position's airspace is what makes it this
-		// aircraft's controller, and the nearest airport is somewhere the
-		// aircraft happens to be passing over. Asked first, that airport wins
-		// with whichever centre position it lists: near Sault Ste. Marie,
-		// CYAM publishes "Toronto Center" on 132.650, an aircraft working
-		// Toronto Center on 124.025 was stationed there, and every position
-		// report for the next hour was "not addressable" — including the ones
-		// that should have handed it to Minneapolis before the boundary.
+		// aircraft's controller. It is asked before the airport, because an
+		// airport can list a centre position on a channel other than the one
+		// the aircraft is working.
 		station, found, err := f.station.Controller(ctx,
 			record.Ownship.LatitudeDeg, record.Ownship.LongitudeDeg, record.Ownship.AltitudeFtMSL)
 		if err != nil {
@@ -79,8 +59,7 @@ func (f *facts) resolve(ctx context.Context, record flight.Record, role contract
 }
 
 // custody is the position this role last worked the flight from, where that
-// position is still published: a role's own record of who it is, rather than
-// a guess from the map.
+// position is still published and still reaches the aircraft.
 func (f *facts) custody(ctx context.Context, record flight.Record, role contract.Role) (contract.StationView, bool, error) {
 	if f.interest == nil {
 		return contract.StationView{}, false, nil
@@ -95,9 +74,8 @@ func (f *facts) custody(ctx context.Context, record flight.Record, role contract
 		return contract.StationView{}, false, err
 	}
 	if enroute(role) {
-		// A centre's custody is decided by its airspace: the sky the
-		// aircraft is in names the sector, and the record says whether this
-		// one is it.
+		// A centre's custody is decided by its airspace: this position keeps
+		// the aircraft while it owns the sky the aircraft is in.
 		station, found, err := f.station.Controller(ctx,
 			record.Ownship.LatitudeDeg, record.Ownship.LongitudeDeg, record.Ownship.AltitudeFtMSL)
 		if err != nil {
@@ -106,12 +84,10 @@ func (f *facts) custody(ctx context.Context, record flight.Record, role contract
 		if found && station.ID == stationID {
 			return f.onItsChannel(ctx, record, station), true, nil
 		}
-		// Still its own sky, under somebody else's smaller volume: a terminal
-		// area is delegated out of the centre's, and an arrival descending
-		// into it is the centre's until the centre hands it on. Into Chengdu,
-		// Kunming Center heard nothing of AC21 after it went below Chengdu's
-		// terminal ceiling, still short of the ring it hands arrivals to
-		// Approach at, so it never did.
+		// It also keeps the aircraft under a smaller volume inside its own,
+		// such as a terminal area delegated out of the centre's airspace. A
+		// descending arrival is the centre's until the centre hands it on, so
+		// it must still hear about it there.
 		positions, err := f.station.Covering(ctx,
 			record.Ownship.LatitudeDeg, record.Ownship.LongitudeDeg, record.Ownship.AltitudeFtMSL)
 		if err != nil {
@@ -122,11 +98,10 @@ func (f *facts) custody(ctx context.Context, record flight.Record, role contract
 				return f.onItsChannel(ctx, record, position), true, nil
 			}
 		}
-		// Another sector of the same centre now works the sky here, and the
-		// pilot is still on this sector's channel: it keeps the aircraft until
-		// it hands it on, as a sector does. Asked of the sky alone, the sector
-		// the aircraft just left would never hear of it again, and could not
-		// tell the pilot where to go.
+		// Another sector of the same centre may now work the sky here while the
+		// pilot is still on this sector's channel. This sector keeps the
+		// aircraft until it hands it on; otherwise it could not tell the pilot
+		// where to go.
 		return f.sectorOnRadio(ctx, record, stationID, positions)
 	}
 	published, err := f.station.At(ctx, contract.StationFacility(stationID))
@@ -137,13 +112,10 @@ func (f *facts) custody(ctx context.Context, record flight.Record, role contract
 		if station.ID != stationID || station.Role != role {
 			continue
 		}
-		// Custody is the position working the aircraft, while the aircraft is
-		// where that position works. Into Sydney on 10 November, Ground's last
-		// position was Queenstown's, four hours and a sea earlier, and Tower's
-		// arrival handoff and every position report went there. Sydney Ground
-		// never heard of the aircraft it was talking to. Routing asks the same
-		// question of a call (`routing.Directory.Reaches`), and a role that
-		// has left the field it worked from is the next field's.
+		// Custody holds only while the aircraft is within the position's reach.
+		// Once it has flown away, as on a later leg, the role belongs to the
+		// field it is at now. Routing asks the same question of a call
+		// (routing.Directory.Reaches).
 		there, within, err := f.station.Reaches(ctx, station.ID, station.FrequencyHz, record.Ownship)
 		if err != nil || !within {
 			return contract.StationView{}, false, err
@@ -194,11 +166,8 @@ func (f *facts) sectorOnRadio(ctx context.Context, record flight.Record, station
 // onItsChannel is a centre on the channel the aircraft is working it on.
 //
 // A centre publishes many channels and its airspace names one. A pilot on
-// another of the same centre's is still talking to it, and a position told it
-// is on a channel the aircraft is not on can decide but never speak. Over
-// Guangxi, AC21 worked Guangzhou on 118.975 while every radar input named
-// Guangzhou on 118.95. All of them were refused as not addressable, and the
-// handoff to Hanoi at the border never came.
+// another of them is still talking to that centre, and a position given a
+// channel the aircraft is not on can decide but never speak.
 func (f *facts) onItsChannel(ctx context.Context, record flight.Record, station contract.StationView) contract.StationView {
 	tuned := record.ActiveFrequencyHz
 	if tuned == 0 || tuned == station.FrequencyHz {
@@ -212,31 +181,19 @@ func (f *facts) onItsChannel(ctx context.Context, record flight.Record, station 
 }
 
 // tunedTo is the position working this role on the frequency the aircraft has
-// tuned, whichever of two facilities publishes it.
+// tuned.
 //
-// Two candidates and no more: the field the aircraft is at, and the facility
-// this role has been working it from. Both are places this role could
-// legitimately be, and the radio decides between them — the same rule
-// `routing.Directory.Resolve` applies among one facility's positions, applied
-// one level up. It is deliberately not a search: a frequency identifies a
-// channel only within a facility, and 121.9 is Ground at a few thousand of
-// them, so asking "who publishes this number" of the whole world would answer
-// with somebody else's airport.
+// There are only two candidate facilities: the field the aircraft is on, and
+// the one this role has been working it from. It is not a search for whoever
+// publishes the frequency, because channels are reused: 121.9 is Ground at
+// thousands of fields.
 //
-// Where both publish the channel the aircraft is on, the facility this role
-// has been working it from is the answer. Out of Ottawa, Departure was working
-// AC21 on 128.175 when, climbing through 6,800 feet, its nearest airport became
-// Carp — an untowered satellite that lists Ottawa Terminal's 128.175 as a
-// departure position of its own. Asked first, Carp won, Departure found itself
-// at a facility it had never identified the aircraft from, and the handoff to
-// Montreal Center at the top of the terminal area never came. A satellite
-// listing the terminal's channel is the terminal working it (AIM 3-2-4), and a
-// role keeps its aircraft only until it hands it on, so this cannot hold one
-// at a field the aircraft has left behind for good.
+// The facility the role has been working from is asked first. A satellite field
+// may list the terminal's channel as its own departure position, but it is the
+// terminal working it (AIM 3-2-4), and picking the satellite would move the
+// role to a facility it never worked the aircraft from.
 //
-// An aircraft that has reported no frequency is not answered here. There is
-// nothing for the radio to decide between, and the questions below know more
-// than a guess would.
+// An aircraft that has reported no frequency is not answered here.
 func (f *facts) tunedTo(ctx context.Context, record flight.Record, role contract.Role) (contract.StationView, bool, error) {
 	if record.ActiveFrequencyHz == 0 {
 		return contract.StationView{}, false, nil
@@ -272,35 +229,26 @@ func (f *facts) tunedTo(ctx context.Context, record flight.Record, role contract
 	return contract.StationView{}, false, nil
 }
 
-// working is the position this role has actually been working the aircraft
-// from, and it is the answer the places resolve asks about cannot give.
+// working is the last resort: the position at the facility this role has been
+// working the aircraft from.
 //
-// The field and the sky both ask where the aeroplane is. A facility is its
-// nearest airport, and the owner of the sky is whoever the boundary names — so
-// a departure that has flown twenty miles down track has a nearest airport that publishes no
-// departure position and is inside a centre's airspace, and both questions say
-// this role is nobody. The role is not nobody: it is radar identified, it is on
-// the frequency, and it is the only controller the pilot is talking to.
+// The field and the sky both go by where the aircraft is. A departure some
+// miles out may be over an airport that publishes no departure position and
+// inside a centre's airspace, yet Departure is still the controller it is
+// talking to. Without this, leaving the role's airspace would also stop the
+// reports that prompt it to hand the aircraft on.
 //
-// That is not an edge case; it is the shape of the job. And it silenced the one
-// thing the role was waiting to notice — a live departure was never handed to
-// the centre because the condition that would have made it hand over, leaving
-// this airspace, is the same condition that stopped it being told anything at
-// all. The last world change reached it at 5,634 feet and the aircraft was
-// still climbing on that frequency twenty minutes later.
-//
-// So a role that has committed an outcome for this flight keeps being told
-// about it, from the facility it was working then, until it hands the aircraft
-// on or the session ends. Which is what the interest record already means: a
-// role with state about an aircraft is a role that needs to hear about it.
+// A role that has committed an outcome for the flight therefore keeps hearing
+// about it from that facility, for as long as the position reaches the
+// aircraft.
 func (f *facts) working(ctx context.Context, record flight.Record, role contract.Role) (contract.StationView, bool, error) {
 	if f.interest == nil {
 		return contract.StationView{}, false, nil
 	}
 	facility, known, err := f.interest.Facility(ctx, record.ID, role)
 	if err != nil || !known || facility == "" || facility == record.AirportID {
-		// Nothing recorded, or the same field the first question already asked
-		// about and did not answer.
+		// Nothing recorded, or the same field that was already asked about and
+		// did not answer.
 		return contract.StationView{}, false, err
 	}
 	station, found, err := f.station.Resolve(ctx, facility, role, record.ActiveFrequencyHz)
@@ -319,10 +267,9 @@ func (f *facts) working(ctx context.Context, record flight.Record, role contract
 	return station, true, nil
 }
 
-// onField reports an aircraft on the ground at the airport the simulator
-// names, which is the one place that airport is where it is talking: taxiing,
-// it is on that field's surface and calling that field's positions. Airborne
-// the nearest airport is only what is underneath.
+// onField reports an aircraft on the ground at the airport the simulator names,
+// where it is calling that field's positions. Airborne, the nearest airport is
+// only what is underneath.
 func onField(record flight.Record) bool {
 	return record.AirportID != "" && record.Ownship.OnGround
 }

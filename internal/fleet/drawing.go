@@ -9,14 +9,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// How often each AI aircraft's newest sample is written for drawing, by what
-// it is doing (docs/architecture/traffic.md, "How often: measured"). Once a
-// second, which the cockpit's smoother draws within a fifth of a metre and,
-// with the nosewheel's turn eased in (#1141), within 1.4 degrees of heading in
-// a taxi corner; twice a second pushed back, which a tug still turns at
-// once; every five seconds standing still, well inside the fifteen a cockpit
-// waits before it drops a target. Each sample is the Lead ahead of the clock,
-// so a cockpit always holds the next one.
+// How often each AI aircraft's newest sample is written for drawing
+// (docs/architecture/traffic.md, "How often: measured"). Once a second is
+// enough for the cockpit's smoother; a pushback turns more abruptly and gets
+// two. Standing still, five seconds is well inside the fifteen a cockpit waits
+// before it drops a target. Each sample is Lead ahead of the clock, so a
+// cockpit always holds the next one.
 const (
 	drawEvery       = 500 * time.Millisecond
 	drawEveryMoving = time.Second

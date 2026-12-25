@@ -6,8 +6,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "..");
 const staticDir = path.resolve(root, "../static");
 
-// The radar board. The pilot's guide is not here: it is published from the
-// plugin repository to GitHub Pages, and /docs redirects there.
+// The radar board. The pilot's guide is not built here: it is published from
+// the plugin repository to GitHub Pages, and /docs redirects there.
 await build({
   entryPoints: {dashboard: path.join(root, "src/main.tsx")},
   outdir: staticDir,

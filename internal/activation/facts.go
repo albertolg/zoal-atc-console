@@ -20,11 +20,10 @@ type facts struct {
 
 // assemble builds the shared half of a controller input.
 //
-// The station is resolved rather than remembered, because the same role is
-// worked from different positions as an aircraft moves: the field's own
-// published position where there is one, and whoever owns the sky otherwise. A
-// role staffed nowhere near the aircraft gets no input at all, which is how an
-// aircraft that has flown out of a position's reach stops being its problem.
+// The station is resolved each time rather than remembered, because an aircraft
+// moves between positions (see resolve). A role staffed nowhere near the
+// aircraft gets no input, which is how an aircraft that has flown out of its
+// reach stops being its problem.
 func (f *facts) assemble(ctx context.Context, flightID string, role contract.Role) (contract.Input, bool, error) {
 	record, found, err := f.flights.Get(ctx, flightID)
 	if err != nil || !found {
@@ -37,26 +36,19 @@ func (f *facts) assemble(ctx context.Context, flightID string, role contract.Rol
 	return f.inputAt(ctx, record, station), true, nil
 }
 
-// assembleNamed builds the input for a handoff at the position it named, where
-// that position is one an airport publishes.
+// assembleNamed builds the input for a handoff at the position it named.
 //
-// A handoff says who the pilot was told to contact, and that is a better answer
-// than any the aircraft's position can give. Into Ottawa, Approach handed AC21
-// to Tower on the RNAV 25 eight miles out, where the nearest airport was CPK7 —
-// which publishes no Tower — and the sky over the aircraft answered a tower
-// position at Raleigh. So Ottawa Tower was never told about the arrival it had
-// been handed, and treated the aircraft's first call as a stranger's (T25).
+// A handoff says who the pilot was told to contact, which is more reliable than
+// the aircraft's position: the nearest airport or the sky overhead can belong
+// to a different facility with a position of the same role.
 //
-// The named position is looked for at its own field, then at the field the
-// handing controller was working, then at the aircraft's own; a centre's
-// position is not published by an airport and is placed by its airspace as
-// before. Its own field first: Incheon Control handed AC21 to RKSI_APP_2, Seoul
-// Approach for Incheon, while the nearest airport was Wonju, and the handoff
-// reached Wonju's approach position instead (A32).
+// An airport's position is looked for at its own field, then at the field the
+// handing controller was working, then at the aircraft's own when it is on the
+// ground there.
 //
-// Enroute positions are found by their published ID and channel. An offer can
-// reach the receiving facility before the aircraft enters its airspace. One
-// not found by its ID is looked for along the aircraft's track.
+// Enroute positions are found by their published ID and channel, because an
+// offer can reach the receiving facility before the aircraft enters its
+// airspace. One not found by its ID is looked for along the aircraft's track.
 func (f *facts) assembleNamed(ctx context.Context, flightID string, role contract.Role, stationID, from string, channel contract.FrequencyHz) (contract.Input, bool, error) {
 	record, found, err := f.flights.Get(ctx, flightID)
 	if err != nil || !found || stationID == "" {
@@ -101,14 +93,15 @@ func (f *facts) assembleNamed(ctx context.Context, flightID string, role contrac
 }
 
 // position is the input for one named position in the handoff protocol: the
-// position an offer is for, or the one its answer goes back to.
+// position an offer is for, or the one its answer goes back to. It tries, in
+// order:
 //
-// In order: where a handoff to it would find it — published at its field, or a
-// centre on the channel offered; then the position this role is working the
-// aircraft from, when that is the one named, which is where an answer to the
-// position holding the aircraft is found, on the channel the aircraft is on;
-// and failing both, that position by its ID, which keeps its own record even
-// where it cannot be placed.
+//  1. where a handoff to it would find it: published at its field, or a centre
+//     on the channel offered;
+//  2. the position this role is working the aircraft from, when that is the one
+//     named, on the channel the aircraft is on;
+//  3. the position by its ID alone, which keeps its own record even where it
+//     cannot be placed.
 func (f *facts) position(ctx context.Context, flightID string, role contract.Role, stationID, from string, channel contract.FrequencyHz) (contract.Input, bool, error) {
 	if named, found, err := f.assembleNamed(ctx, flightID, role, stationID, from, channel); err != nil || found {
 		return named, found, err
@@ -150,11 +143,10 @@ func (f *facts) at(ctx context.Context, flightID string, role contract.Role, sta
 			if station.ID != stationID || station.Role != role {
 				continue
 			}
-			// Found, but only on its channel while the aircraft is within
-			// its reach, as custody is. Into LaGuardia on 1 December a
-			// reminder Toronto City's Ground/Delivery had set fired 300 miles
-			// from it, on the 121.7 both fields publish, and its menu asked
-			// JZA536 to call Billy Bishop for an IFR clearance (#1295).
+			// Found, but it is on its channel only while the aircraft is within
+			// its reach, as custody is. Fields far apart publish the same
+			// frequency, so a matching channel alone would let it speak to an
+			// aircraft that has left.
 			there, within, err := f.station.Reaches(ctx, station.ID, station.FrequencyHz, record.Ownship)
 			if err != nil {
 				return contract.Input{}, false, err
@@ -174,9 +166,8 @@ func (f *facts) inputAt(ctx context.Context, record flight.Record, station contr
 			ID:                record.ID,
 			Callsign:          record.Callsign,
 			ActiveFrequencyHz: record.ActiveFrequencyHz,
-			// The count is carried on a timer as much as on a transcript, and
-			// this is the one that matters: a deadline firing needs to know
-			// whether the pilot is already answering it.
+			// A deadline that fires needs the count to know whether the pilot
+			// is already answering it.
 			TurnsCaptured: record.TurnsCaptured,
 			Language:      record.Language,
 			Datalink:      record.Can(wire.CapabilityDatalink),
@@ -186,9 +177,8 @@ func (f *facts) inputAt(ctx context.Context, record flight.Record, station contr
 	}
 }
 
-// picture is the same view routing gives a transcript, because it is literally
-// the same assembly: a role told about traffic when a pilot speaks and told
-// nothing when that aircraft moves would believe two different skies.
+// picture is the view routing gives a transcript, built by the same assembly,
+// so a role sees the same traffic whether a pilot spoke or an aircraft moved.
 func (f *facts) picture(ctx context.Context, record flight.Record) contract.WorldView {
 	view, _ := surveillance.Around(ctx, f.world, surveillance.Subject{
 		FlightID:   record.ID,

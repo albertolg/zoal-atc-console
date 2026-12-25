@@ -13,13 +13,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
 )
 
-// occupyChannel is a Lua script that takes KEYS[1], ARGV[1]=holder,
-// ARGV[2]=until ms, ARGV[3]=now ms (time.Now().UnixMilli() from Go),
-// ARGV[4]=gap ms (frequency.Gap.Milliseconds()), ARGV[5]=the site. It HSETs
-// the holder to "<until>|<site>",
-// then computes ttl = until + gap - now; if ttl < 1 then ttl = 1; it reads
-// PTTL of the key and sets PEXPIRE ttl only when the current PTTL is < ttl
-// (PTTL returns -1 for no expiry, -2 for missing).
+// occupyChannel records a holder's claim on a channel. KEYS[1] is the channel's
+// hash; ARGV: holder, until ms, now ms, frequency.Gap in ms, site.
+//
+// It sets the holder's field to "<until>|<site>" and extends the key's expiry
+// to until + gap when that is later than the current one. The TTL is at least 1
+// ms, so a claim already over expires at once. PTTL is -1 for a key with no
+// expiry and -2 for a missing one.
 var occupyChannel = redisgo.NewScript(`
 local key = KEYS[1]
 local holder = ARGV[1]
@@ -39,13 +39,14 @@ end
 return 1
 `)
 
-// recordClaim keeps the history Busy reads (#1094). KEYS[1] is the channel's
-// claims as a sorted set, member "<site>|<holder>|<from ms>|<until ms>" scored
-// by its start; KEYS[2] is a hash of each holder's latest claim,
+// recordClaim keeps the history Busy reads. KEYS[1] is the channel's claims as
+// a sorted set, member "<site>|<holder>|<from ms>|<until ms>" scored by its
+// start; KEYS[2] is a hash of each holder's latest claim,
 // "<from>:<until>:<site>". ARGV: holder, until ms, now ms, how long history is
-// kept in ms, site. A holder's
-// earlier claim still running is cut off at now, because one holder holds one
-// claim at a time; a claim ending at or before now is not kept.
+// kept in ms, site.
+//
+// A holder has one claim at a time, so an earlier claim still running is cut
+// off at now. A claim ending at or before now is not kept.
 var recordClaim = redisgo.NewScript(`
 local holder = ARGV[1]
 local until_ms = ARGV[2]
@@ -84,19 +85,20 @@ const historyKept = 15 * time.Minute
 const longestClaim = 2 * time.Minute
 
 // OccupancyStore is frequency.Occupancy over Redis: one hash per channel,
-// key("frequency", "busy", <hz>), holder -> the Unix milliseconds its claim
-// ends and where it is made, "<until>|<site>". The key expires when its latest claim has ended plus frequency.Gap,
-// so a console that dies holding a channel never silences it.
+// key("frequency", "busy", <hz>), from holder to "<until>|<site>", the Unix
+// milliseconds its claim ends and where it is made. The key expires when its
+// latest claim has ended plus frequency.Gap, so a console that dies holding a
+// channel never silences it.
 type OccupancyStore struct {
 	redis *Client
 }
 
 func NewOccupancyStore(client *Client) *OccupancyStore { return &OccupancyStore{redis: client} }
 
-// Occupy sets holder's end to until (HSET) and extends the key's expiry to
-// until + Gap if that is later than its current one (a Lua script, so two
-// consoles cannot shorten each other's). An until at or before now is
-// recorded and expires at once.
+// Occupy sets holder's end to until and extends the key's expiry to until + Gap
+// if that is later than its current one, in one script so two consoles cannot
+// shorten each other's. An until at or before now is recorded and expires at
+// once.
 func (s *OccupancyStore) Occupy(ctx context.Context, channel contract.FrequencyHz, site frequency.Site, holder string, until time.Time) error {
 	key := s.redis.Key("frequency", "busy", strconv.FormatInt(int64(channel), 10))
 	untilMs := until.UnixMilli()
@@ -200,8 +202,8 @@ func (s *OccupancyStore) WaitedFor(ctx context.Context, channel contract.Frequen
 	return frequency.P95(waits), len(waits), nil
 }
 
-// splitSite reads the site a member begins with, and the rest of it. One
-// written before members had a site is all rest, at a place not known.
+// splitSite reads the site a member begins with, and the rest of it. A member
+// written without a site is all rest, at an unknown place.
 func splitSite(member string) (frequency.Site, string) {
 	if written, rest, found := strings.Cut(member, "|"); found {
 		if site, ok := frequency.ParseSite(written); ok {
@@ -230,7 +232,7 @@ func claimInterval(member string) (frequency.Interval, bool) {
 	return frequency.Interval{From: time.UnixMilli(from), Until: time.UnixMilli(until)}, true
 }
 
-// Release removes holder's claim (HDEL).
+// Release removes holder's claim.
 func (s *OccupancyStore) Release(ctx context.Context, channel contract.FrequencyHz, holder string) error {
 	key := s.redis.Key("frequency", "busy", strconv.FormatInt(int64(channel), 10))
 	_, err := s.redis.Raw().HDel(ctx, key, holder).Result()
@@ -240,8 +242,8 @@ func (s *OccupancyStore) Release(ctx context.Context, channel contract.Frequency
 	return s.record(ctx, channel, frequency.Site{}, holder, "", time.Now().UnixMilli())
 }
 
-// QuietFrom reads every claim (HGETALL) and returns max(now, latest end in
-// range of site + Gap). Unparseable entries are ignored.
+// QuietFrom returns max(now, latest claim end in range of site + Gap).
+// Unparseable entries are ignored.
 func (s *OccupancyStore) QuietFrom(ctx context.Context, channel contract.FrequencyHz, site frequency.Site, now time.Time, except ...string) (time.Time, error) {
 	key := s.redis.Key("frequency", "busy", strconv.FormatInt(int64(channel), 10))
 	result, err := s.redis.Raw().HGetAll(ctx, key).Result()
@@ -254,14 +256,14 @@ func (s *OccupancyStore) QuietFrom(ctx context.Context, channel contract.Frequen
 		if frequency.Excepted(holder, except) {
 			continue
 		}
-		// A claim written before claims had a site is at a place not known.
+		// A claim written without a site is at an unknown place, and counts
+		// everywhere.
 		ends, written, _ := strings.Cut(value, "|")
 		if at, ok := frequency.ParseSite(written); ok && !site.Reaches(at, channel) {
 			continue
 		}
 		untilMs, err := strconv.ParseInt(ends, 10, 64)
 		if err != nil {
-			// Ignore unparseable entries
 			continue
 		}
 		if untilMs > latest {

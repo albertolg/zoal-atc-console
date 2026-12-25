@@ -11,27 +11,24 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
-// Arrivals come at the rate a runway can land them.
+// Arrivals are put in the air at the rate a runway can land them.
 //
-// A flight caught aloft inside the bubble was flown wherever the timetable had
-// it. Into Washington on 13 December five arrivals for National were put in the
-// air inside a second, on every side of the field. The day they were recorded
-// on, a center and an approach control had been spacing
-// them for an hour; here they arrived at Approach unspaced, all at once, and
-// its channel never recovered (Approach A86).
-//
-// So an arrival is put in the air only behind a gap: arrivalGapNM to go from
-// every other arrival to its runway, real pilots included. The ones left out
-// are asked about again, and join when there is room.
+// A recorded flight had been spaced by the controllers before it reached this
+// point, and that spacing does not match the runways and traffic here. Flown
+// wherever the timetable has them, several arrivals would reach Approach at
+// once and saturate its channel. So an arrival is started only with
+// arrivalGapNM between its distance to go and that of every other arrival to
+// its runway, real pilots included. One left out is asked about again after
+// waitFor.
 
 const (
 	// arrivalGapNM is the spacing two arrivals to one runway are started with,
-	// by the distance each has to go. Five miles is two minutes at approach
-	// speed: thirty an hour, what one runway lands with departures between, and
-	// two more than radar separation needs, for an approach to spend.
+	// by the distance each has to go. Five miles is about two minutes at
+	// approach speed, or thirty an hour: what one runway lands with departures
+	// between, and two miles more than radar separation needs.
 	arrivalGapNM = 5.0
-	// meteredNM is how near its destination a flight is an arrival to be
-	// spaced. Further out there is the time to space it.
+	// meteredNM is how near its destination a flight is spaced as an arrival.
+	// Further out there is still time for the controllers to space it.
 	meteredNM = 60.0
 	// waitFor is how long a flight left out waits to be asked about again.
 	waitFor = 15 * time.Second

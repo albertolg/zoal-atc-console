@@ -12,9 +12,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A menu is a projection of the role's state, so it is drawn from data no role
-// has checked. These are the ways a menu can be wrong in the cockpit rather
-// than in a test.
+// Menus that the cockpit could not draw or the console could not act on.
 
 func option(key, sentence string) contract.MenuItem {
 	return contract.MenuItem{Key: key, Label: key, Sentence: sentence}
@@ -50,8 +48,7 @@ func TestAMenuTheCockpitCouldNotDrawIsRefused(t *testing.T) {
 			want: `"again" is offered twice`,
 		},
 		{
-			// The keys are one namespace, so a role cannot offer the same
-			// call from two places and have the press land twice.
+			// Keys are one namespace, so that a press names exactly one call.
 			name: "a key repeated inside a choice",
 			menu: contract.Menu{Items: []contract.MenuItem{
 				{Key: "level", Label: "Level", Sentence: "", Options: []contract.MenuItem{
@@ -96,9 +93,8 @@ func TestAMenuTheCockpitCouldNotDrawIsRefused(t *testing.T) {
 			}},
 		},
 		{
-			// A pilot pressing a choice presses its first, likeliest option,
-			// so an option marked expected could never be reached by the
-			// console's own pilots.
+			// The expected call of a choice is its first option, so a mark on
+			// an option could never be reached.
 			name: "an option marked expected",
 			menu: contract.Menu{Items: []contract.MenuItem{
 				{Key: "level", Label: "Level", Sentence: "", Options: []contract.MenuItem{
@@ -145,14 +141,12 @@ func TestOneCallIsMarkedExpectedAndTheRestAreNot(t *testing.T) {
 
 	marked := menu.Expecting("level")
 
-	// The role's own menu is untouched: expecting is a copy the role hands
-	// to the cockpit, so a state that offers two menus keeps both.
+	// Expecting returns a copy and leaves the role's own menu untouched.
 	assert.False(t, menu.Items[1].Expected)
 	assert.False(t, marked.Items[0].Expected)
 	assert.True(t, marked.Items[1].Expected)
 
-	// Expecting a key the menu does not offer marks nothing, which leaves the
-	// pilot with nothing to say rather than the wrong call.
+	// A key the menu does not offer marks nothing.
 	unmarked := menu.Expecting("descend")
 	assert.False(t, unmarked.Items[0].Expected)
 	nothing, found := unmarked.Expected()
@@ -161,8 +155,8 @@ func TestOneCallIsMarkedExpectedAndTheRestAreNot(t *testing.T) {
 }
 
 func TestTheExpectedCallIsTheChoiceThePilotWouldPress(t *testing.T) {
-	// A choice says nothing itself; the pilot presses one of its options, so
-	// the expected call of an expected choice is its first, likeliest option.
+	// A choice says nothing itself, so the expected call of an expected choice
+	// is its first option.
 	choice := contract.Menu{Items: []contract.MenuItem{
 		option("request", "request"),
 		{Key: "level", Label: "Level", Options: []contract.MenuItem{
@@ -177,17 +171,16 @@ func TestTheExpectedCallIsTheChoiceThePilotWouldPress(t *testing.T) {
 	assert.Equal(t, "six_thousand", expected.Key)
 	assert.Equal(t, "climb and maintain six thousand", expected.Sentence)
 
-	// Nothing expected at all is a pilot with nothing to say, not a wrong call.
+	// With nothing marked there is no expected call.
 	silent := contract.Menu{Items: []contract.MenuItem{option("a", "a")}}
 	_, found = silent.Expected()
 	assert.False(t, found)
 }
 
 func TestTheReadbackButtonIsTakenAwayUntilTheInstructionHeard(t *testing.T) {
-	// Out of Ottawa a cockpit's auto-readback pressed "proceed direct TUKIR"
-	// 67 ms after Center decided it and 21 seconds before the pilot heard it,
-	// queued behind two transmissions still playing. The button is offered
-	// only once the cockpit has reported the instruction played.
+	// The readback button is offered only once the cockpit has reported the
+	// instruction played, so that an automatic readback cannot answer something
+	// the pilot has not heard.
 	menu := contract.Menu{Items: []contract.MenuItem{
 		{Key: "readback", Label: "Read back", Sentence: "proceed direct TUKIR", Readback: true},
 		option("again", "say again"),
@@ -203,8 +196,7 @@ func TestTheReadbackButtonIsTakenAwayUntilTheInstructionHeard(t *testing.T) {
 	require.Len(t, without.Items, 1)
 	assert.Equal(t, "again", without.Items[0].Key)
 
-	// It changes what is offered and nothing else: the role still recognises
-	// the press, because the cockpit reads back on its own when it has heard.
+	// Only what is offered changes: the role still recognises the press.
 	_, found = menu.Offered("readback")
 	assert.True(t, found)
 }
@@ -217,7 +209,7 @@ func TestAChoiceIsNotItselfACall(t *testing.T) {
 		}},
 	}}
 
-	// The choice's own key names no call, so a press of it is not one.
+	// The choice's own key names no call.
 	_, found := menu.Offered("level")
 	assert.False(t, found)
 
@@ -233,9 +225,9 @@ func TestAChoiceIsNotItselfACall(t *testing.T) {
 func TestAPressOfSomethingNoLongerOfferedIsWordsAlone(t *testing.T) {
 	menu := contract.Menu{Items: []contract.MenuItem{option("again", "say again")}}
 
-	// A role recomputes its menu after every turn, so a key the cockpit is
-	// still showing may be gone by the time the press arrives. It is then
-	// only words, and nothing here says what to do with them.
+	// A role recomputes its menu after every turn, so a key the cockpit still
+	// shows may be gone when the press arrives. The turn is then only its
+	// words.
 	_, found := menu.Pressed(&contract.Transcript{Selection: &contract.Selection{Key: "again"}})
 	assert.True(t, found)
 
@@ -285,9 +277,8 @@ func exchangesOf(exchanges ...contract.Exchange) contract.Exchanges {
 }
 
 func TestSayAgainRepeatsWhatThisSeatLastSaid(t *testing.T) {
-	// "Say again" repeats, so it must repeat what the pilot heard from this
-	// position, not what the last position on the frequency said: how the
-	// pilot got here is usually on a frequency they have left.
+	// "Say again" repeats what this position last said, not what another
+	// position on an earlier frequency did.
 	recent := []contract.Exchange{
 		{Pilot: "departure, AC21", Controller: "AC21, ground", By: contract.RoleGround},
 		{Pilot: "ground", Controller: "AC21, taxi", By: contract.RoleGround},
@@ -303,13 +294,11 @@ func TestSayAgainRepeatsWhatThisSeatLastSaid(t *testing.T) {
 		assert.Equal(t, seat.want, said)
 	}
 
-	// A seat that has said nothing in the last few exchanges repeats nothing
-	// rather than something another seat said.
+	// A seat that has said nothing recently repeats nothing.
 	_, found := contract.LastSaid(t.Context(), exchangesOf(recent...), "AC21", contract.RoleApproach)
 	assert.False(t, found)
 
-	// A record that cannot be read is not an empty record: the role is told
-	// there is nothing to repeat rather than being handed a blank to say.
+	// A record that cannot be read gives nothing to repeat.
 	broken := contract.ExchangesFunc(func(context.Context, string, int) ([]contract.Exchange, error) {
 		return nil, errors.New("redis is away")
 	})
@@ -347,9 +336,8 @@ func TestSayAgainIsSaidInTheLanguageThePilotHeardIt(t *testing.T) {
 }
 
 func TestAnExchangeWithNoWordsIsNotSaid(t *testing.T) {
-	// A handoff on a timer and a reminder have no pilot behind them; what
-	// matters here is a row with nothing in Controller, which a role must not
-	// repeat as an empty transmission.
+	// A row with nothing in Controller must not be repeated as an empty
+	// transmission.
 	recent := []contract.Exchange{
 		{Pilot: "AC21", By: contract.RoleTower},
 		{Controller: "  ", By: contract.RoleTower},
@@ -358,9 +346,7 @@ func TestAnExchangeWithNoWordsIsNotSaid(t *testing.T) {
 	assert.False(t, found)
 }
 
-// The expected call of an expected call is the call itself; the expected call of
-// an expected choice is the option the pilot would press, which
-// TestTheExpectedCallIsTheChoiceThePilotWouldPress covers.
+// The expected call of a plain item is the item itself.
 func TestTheExpectedCallOfAPlainItemIsItself(t *testing.T) {
 	menu := contract.Menu{Items: []contract.MenuItem{
 		option("hold_short", "hold short runway three three left"),

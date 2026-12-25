@@ -22,12 +22,9 @@ func winnipeg(t *testing.T) *diagram {
 	return newDiagram(surface)
 }
 
-// AC1122 at Winnipeg on 15 November, pushed back onto Echo and stopped facing
-// 076, eight metres past the junction with Lima, asked for runway 18. Ground
-// said "taxi to runway one eight via Echo, Whiskey, Foxtrot, Tango": west
-// along Echo, 258, straight behind the aircraft, and the pilot turned the A319
-// round to fly it. The route has to leave the way the aircraft points, which
-// here is the left turn onto Lima the pilot took anyway.
+// A route must leave the way the aircraft points. Here the aircraft is on Echo
+// at the junction with Lima, facing east, so the route starts with the left
+// turn onto Lima and not west along Echo behind it.
 func TestATaxiRouteLeavesTheWayTheAircraftPoints(t *testing.T) {
 	field := winnipeg(t)
 	ownship := contract.AircraftState{
@@ -50,7 +47,7 @@ func TestATaxiRouteLeavesTheWayTheAircraftPoints(t *testing.T) {
 	names, _ := field.routeLegs(origin.ID, path)
 	assert.Equal(t, []string{"L", "K", "F", "T"}, names)
 
-	// Facing the other way, Echo west is ahead and is the route it always was.
+	// Facing the other way, west along Echo is ahead and is the route.
 	ownship.HeadingDeg = 258
 	path, _, routed = field.route(origin.ID, facingOf(ownship, origin), goal.candidates, goal.fromThreshold)
 	require.True(t, routed)
@@ -58,8 +55,7 @@ func TestATaxiRouteLeavesTheWayTheAircraftPoints(t *testing.T) {
 	assert.Equal(t, []string{"E", "W", "F", "T"}, names)
 }
 
-// A field that offers nothing ahead still gets a route, because a controller
-// with a route behind the aircraft is better than one with none.
+// When nothing is ahead, a route behind the aircraft is still given.
 func TestADeadEndAheadStillGetsARoute(t *testing.T) {
 	surface := contract.Surface{
 		Nodes: []contract.SurfaceNode{

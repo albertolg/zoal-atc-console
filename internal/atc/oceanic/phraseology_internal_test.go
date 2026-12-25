@@ -8,10 +8,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A level is said as it is flown: a flight level from eighteen thousand, and
-// feet below it. Oceanic traffic is above the transition everywhere it flies,
-// so the feet are the rare case — and the one where a misheard digit puts an
-// aircraft somewhere it was not cleared to be.
+// A level is a flight level from eighteen thousand, and feet below it.
 func TestALevelIsSaidAsItIsFlown(t *testing.T) {
 	for _, one := range []struct {
 		feet int
@@ -28,10 +25,8 @@ func TestALevelIsSaidAsItIsFlown(t *testing.T) {
 	}
 }
 
-// What is verified is the level the aircraft is at, said as a level is said and
-// rounded to the hundred a pilot would have read out: 34,960 feet is the level
-// three five zero, and asking about the difference between them is asking
-// whether the pilot can count.
+// The level to verify is the aircraft's altitude rounded to the hundred, so
+// 34,960 feet is said as flight level three five zero.
 func TestAVerifiedLevelIsRoundedToWhatAPilotWouldSay(t *testing.T) {
 	assert.Equal(t, 35000, roundLevel(34960))
 	assert.Equal(t, 34900, roundLevel(34949))
@@ -39,9 +34,8 @@ func TestAVerifiedLevelIsRoundedToWhatAPilotWouldSay(t *testing.T) {
 		verifyLevelWords("TEST123", 34960).In(contract.LanguageEnglish))
 }
 
-// A position with no published name is called by the work it does. Oceanic
-// hands an aircraft on to three kinds of position and says each by its own
-// word; anything else is not a position it would name at all.
+// A position with no published name is called by its role. Oceanic hands an
+// aircraft on to three kinds of position and has a word for each.
 func TestAPositionIsCalledByTheWorkItDoes(t *testing.T) {
 	for _, one := range []struct {
 		role contract.Role
@@ -59,16 +53,14 @@ func TestAPositionIsCalledByTheWorkItDoes(t *testing.T) {
 		"a published name is what is said, not the role appended to it")
 }
 
-// The two ways "unable" is said: with the position the level is expected from,
-// and with no name to give.
+// "Unable" names the position the level is expected from, when there is one.
 func TestUnableNamesThePositionTheLevelIsExpectedFrom(t *testing.T) {
 	assert.Equal(t, "TEST123, unable, expect it from Shanwick.",
 		unableLevelWords("TEST123", "Shanwick").In(contract.LanguageEnglish))
 	assert.Equal(t, "TEST123, unable.", unableLevelWords("TEST123", "").In(contract.LanguageEnglish))
 }
 
-// A position with no channel published is contacted, but not tuned to: the
-// pilot is sent somewhere, and nothing invented for the radio to dial.
+// A position with no published channel is named without a frequency.
 func TestAContactWithNoChannelNamesOnlyThePosition(t *testing.T) {
 	assert.Equal(t, "TEST123, contact Shanwick.",
 		contactWords("TEST123", "Shanwick", 0, contract.StandardUK).In(contract.LanguageEnglish))

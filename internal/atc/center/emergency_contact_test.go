@@ -11,10 +11,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An aircraft in distress sent to its field's approach is told "contact" with
-// the element a cockpit tunes from, as every other handoff is, and the
-// receiver is told who sent it and the level it was left at. Without the
-// element an aircraft the console flies stayed on the centre's channel (#1436).
+// An aircraft in distress sent to its field's approach gets the contact element
+// a cockpit tunes from, as in every other handoff; an aircraft the console
+// flies would otherwise stay on the centre's channel. The receiver is told who
+// sent it and the level it was left at.
 func TestACentreEmergencyHandoffCarriesTheContact(t *testing.T) {
 	h := returning(t, judgementStub{Intent: "distress", Confidence: 0.98,
 		Slots: map[string]string{"problem": "engine failure", "airport": "CYOW"}})

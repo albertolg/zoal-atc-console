@@ -13,10 +13,10 @@ import (
 	atcruntime "github.com/x-z7a/zoal-atc-console/internal/atc/runtime"
 )
 
-// OfferedMenuStore keeps the newest menu each position offered each flight:
-// one hash per flight, one field per position, gone half an hour after the
-// last menu, as plans are. Routing reads it to tell a call two seats on one
-// channel both offered from one only the pressed seat did.
+// OfferedMenuStore keeps the newest menu each position offered each flight: one
+// hash per flight, one field per position, expiring half an hour after the last
+// menu. Routing reads it to tell whether a call was offered by both seats on a
+// shared channel or only by the one pressed.
 type OfferedMenuStore struct {
 	redis *Client
 }

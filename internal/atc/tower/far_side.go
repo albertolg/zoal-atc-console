@@ -11,13 +11,10 @@ import (
 // The far side of a runway an aircraft is crossing: whether it has got there,
 // and whether there is room for it.
 //
-// Out of Washington National on 17 December AAL909 was cleared across 15 on its
-// way to 19 and stopped, as it should, at the 19 hold line. That line is 138
-// metres from 15's centreline, and an aircraft was off a runway it crossed only
-// beyond vacatedMeters, so this position held it as crossing for half an hour:
-// nobody told it anything, and it was offered nothing to say. Three more were
-// cleared across behind it with nowhere to go, and the last of them stopped on
-// 15 and shut it to seven others (T61, T62).
+// A hold line can be nearer the centreline than vacatedMeters, notably that of
+// an intersecting runway. Distance alone would leave an aircraft correctly
+// stopped there held as still crossing, and would let others be cleared across
+// behind it with nowhere to go.
 
 const (
 	// tailClearMeters is how far past the hold line an aircraft is before the
@@ -35,9 +32,8 @@ const (
 	// the other.
 	farLineMeters = 500.0
 	// adjacentHoldMeters is how far from an aircraft at the crossing the hold
-	// line of an intersecting departure runway can be, and the crossing end
-	// there. At Washington National the 19 line is 337 metres from the 15 line
-	// on Juliett, most of it the runway itself.
+	// line of an intersecting departure runway can be for the crossing to end
+	// there. Most of that distance is the runway itself.
 	adjacentHoldMeters = 400.0
 )
 
@@ -61,7 +57,8 @@ func sideOf(runway contract.Runway, at geo.Point) int {
 }
 
 // overTheRunway reports a crossing aircraft on the other side of the runway
-// from where it was cleared. False for a crossing from before the side was kept.
+// from where it was cleared. False where the side it was cleared from is not
+// recorded.
 func overTheRunway(crossing Crossing, runway contract.Runway, ownship contract.AircraftState) bool {
 	side := sideOf(runway, ownship.Position())
 	return crossing.IssuedSide != 0 && side != 0 && side != crossing.IssuedSide
@@ -168,8 +165,8 @@ type taxiSegment struct{ from, to geo.Point }
 //
 // Which way the aircraft turns past the line is Ground's route and is not known
 // here, so every taxiway leading on from it counts, except one that leads only
-// to a stand or back to this runway. Where the field's diagram does not say how
-// the runway is crossed, nothing is asked.
+// to a stand or back to this runway. Where the field's diagram does not show
+// how the runway is crossed, this reports nothing.
 func noRoomBeyond(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
 	segments := farSide(surface, on.runway, input.World.Ownship.Position())
 	for _, track := range input.World.Tracks {
@@ -267,7 +264,7 @@ func wayAcross(runway contract.Runway, nodes map[string]contract.SurfaceNode, ne
 }
 
 // offThePavement is the part of a segment on the far side of the runway and off
-// its pavement. What is on the pavement is the occupant's question.
+// its pavement. An aircraft on the pavement itself is found by occupant.
 func offThePavement(runway contract.Runway, far int, from, to geo.Point) (taxiSegment, bool) {
 	const steps = 20
 	edge := halfWidthMeters(runway)
@@ -307,8 +304,8 @@ func onwards(runway contract.Runway, nodes map[string]contract.SurfaceNode, next
 				there = geo.At(here.LatitudeDeg+(there.LatitudeDeg-here.LatitudeDeg)*part,
 					here.LongitudeDeg+(there.LongitudeDeg-here.LongitudeDeg)*part)
 			} else if used[id] = true; node.Kind != contract.SurfaceRunwayHold {
-				// Past another runway's hold line is that runway, and what is
-				// on it is not standing in the way here.
+				// Beyond another runway's hold line is that runway, and an
+				// aircraft on it is not in the way here.
 				ahead = append(ahead, step{id, at.left - meters})
 			}
 			out = append(out, taxiSegment{from: here, to: there})

@@ -9,12 +9,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// stateSchema is 2 rather than 1 because an Approach that decided nothing
-// shipped first, and its private state was also version 1.
+// stateSchema starts at 2 because version 1 is an earlier, incompatible private
+// state.
 const stateSchema uint16 = 2
 
-// Approach's own operating limits. Every one of them is a judgement about a
-// radar picture or a weather report, so they are constants in this package.
+// Approach's own operating limits.
 const (
 	readbackWindow       = 20 * time.Second
 	maxReadbackReminders = 2
@@ -48,8 +47,7 @@ const (
 
 const timerReadbackOverdue = "approach.readback_overdue"
 
-// coordinationHandoff is Approach passing an arrival to Tower. What arrives
-// from Departure and the centre is recorded rather than answered.
+// coordinationHandoff is Approach passing an arrival to Tower.
 const coordinationHandoff = "approach.handoff"
 
 // handoff is the payload that travels with an aircraft.
@@ -61,8 +59,8 @@ type handoff struct {
 	// it knows what it is doing rather than only where it is.
 	Approach string `json:"approach,omitempty"`
 	// Emergency is "distress" or "urgency" for an aircraft that declared one,
-	// with what is wrong where the pilot said: the tower is told before the
-	// pilot calls, rather than finding out from them (A53).
+	// with what is wrong where the pilot said, so the tower knows before the
+	// pilot calls.
 	Emergency string `json:"emergency,omitempty"`
 	Problem   string `json:"problem,omitempty"`
 }
@@ -101,9 +99,9 @@ type Dependencies struct {
 	// Model judges what a pilot meant. It never authorizes anything.
 	Model contract.LanguageModel
 	// Plans is what the pilot filed, read for the arrival the route ends on,
-	// and Fixes places that arrival's fixes: an aircraft flying an arrival
-	// that joins its approach is cleared from it rather than vectored (A35).
-	// Without them every arrival is vectored.
+	// and Fixes places that arrival's fixes: an aircraft flying an arrival that
+	// joins its approach is cleared from it rather than vectored. Without them
+	// every arrival is vectored.
 	Plans contract.FlightPlans
 	Fixes contract.Fixes
 	// Airports is the field an arrival is going to: where it is, and what it is
@@ -117,19 +115,18 @@ type Dependencies struct {
 	Stations contract.Stations
 
 	// Sectors is which of this field's positions for a role works an aircraft
-	// where it is, at a field that publishes several. It is optional: without
-	// it this position names the channel it always named.
+	// where it is, at a field that publishes several. Optional: without it the
+	// first published position is named.
 	Sectors contract.Sectors
-	// Weather is the field's own report. A visual approach is a weather
-	// decision before it is anything else.
+	// Weather is the field's own report, which decides whether a visual
+	// approach is available.
 	Weather contract.Weather
 	// Field is the runway in use at this facility, which is the runway an
 	// arrival is told to expect before it has been given one. Optional:
 	// without it the runway is only what the pilot asked for.
 	Field contract.Configuration
-	// Surfaces is the airport diagram, which is where the runway is. It is
-	// what a vector to final is measured from; without it an approach is
-	// cleared without one, as it was before.
+	// Surfaces is the airport diagram, which places the runway a vector to
+	// final is measured from. Without it an approach is cleared with no vector.
 	Surfaces contract.Surfaces
 	// Telephony is each operator's published radio name, FAA JO 7340.2's, so a
 	// callsign is said the way it is said rather than the way it is written.
@@ -143,27 +140,26 @@ type Dependencies struct {
 	// turbojets: the speeds this position may assign depend on it (FAA JO
 	// 7110.65 5-7-3). Optional: without it no speed is assigned.
 	Sizes contract.AircraftSizes
-	// Wake is each type's wake turbulence category, for the caution an
-	// arrival following a heavy is given with its visual approach (FAA JO
-	// 7110.65 2-1-20, A63). Optional: without it no caution is said.
+	// Wake is each type's wake turbulence category, for the caution an arrival
+	// following a heavy is given with its visual approach (FAA JO 7110.65
+	// 2-1-20). Optional: without it no caution is said.
 	Wake contract.WakeCategories
 	// Strips is the clearance an aircraft departed under, which says where it
 	// is going: an aircraft cleared to somewhere else is passing through this
-	// position's sky, not landing in it (A34). Optional: without it the filed
+	// position's airspace, not landing in it. Optional: without it the filed
 	// plan and the handoff decide.
 	Strips contract.Strips
 	// Jurisdictions is every position whose airspace contains a point, so an
 	// aircraft passing through is handed on when it leaves this position's own
-	// sky rather than when somebody else's smaller volume appears under it
-	// (FAA JO 7110.65 2-1-14, 5-4-5). Optional: without it the smallest volume
-	// decides.
+	// airspace rather than when a smaller volume appears under it (FAA JO
+	// 7110.65 2-1-14, 5-4-5). Optional: without it the smallest volume decides.
 	Jurisdictions contract.Jurisdictions
 	// Nearby is the fields around an aircraft, so one landing at another is not
-	// warned of the ground (A92). Optional.
+	// warned of the ground. Optional.
 	Nearby contract.NearbyAirports
-	// Terrain is the ground under a heading or a level this position gives
-	// (A91), and under an aircraft on its frequency (A92). Optional: without it, and wherever it has no answer, the published
-	// sector altitudes are the only floor.
+	// Terrain is the ground under a heading or a level this position gives, and
+	// under an aircraft on its frequency. Optional: without it, and wherever it
+	// has no answer, the published sector altitudes are the only floor.
 	Terrain contract.Terrain
 }
 
@@ -247,13 +243,10 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 // event that started it again where what it remembered was about another
 // airport.
 //
-// A record about another airport is not this one's. Approach's record of one
-// arrival (its runway, its clearance, the vectors it was on) would otherwise
-// meet the same aircraft arriving somewhere else. A flight keeps one ID for its
-// whole journey, so the record now says which field it is about, and an
-// aircraft on this position's frequency at another field starts from nothing.
-// Only on the frequency: position reports are filed under whichever airport is
-// nearest, and passing one is not working it.
+// A flight keeps one ID for its whole journey, so the record says which field
+// it is about, and an aircraft on this position's frequency at another field
+// starts from nothing. Only on the frequency: position reports are filed under
+// whichever airport is nearest, and passing one is not working it.
 func currentRecord(turn contract.Turn) (State, []contract.DomainEvent, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -272,10 +265,7 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 			// The pilot pressed "new flight". A console knows a flight by its
 			// plugin installation, so the next journey arrives under the same
 			// flight ID, and everything this position remembers is about the
-			// last one. Out of Ottawa, Departure answered a check-in with
-			// "contact Toronto Center one two four point zero two five": the
-			// handoff it had given the same aircraft leaving Toronto an hour
-			// before.
+			// last one.
 			rec := &recorder{}
 			rec.Add(eventFlightSessionEnded, flightSessionEnded{})
 			return rec.Silent("approach_flight_session_ended")
@@ -332,9 +322,9 @@ func (r *recorder) coordinate(kind string, to contract.Role, station string, pay
 	r.Tell(contract.CoordinationEffect{Kind: kind, From: contract.RoleApproach, To: to, StationID: station}, payload)
 }
 
-// The words are said twice: in English, which is the transmission's Text and
-// what every check reads, and in the pilot's language where this position
-// speaks it, which is what they hear.
+// speak says words that instruct nothing. They are said twice: in English,
+// which is the transmission's Text and what every check reads, and in the
+// pilot's language where this position speaks it, which is what they hear.
 func (r *recorder) speak(input contract.Input, category contract.TransmissionCategory, words contract.Words, timers ...contract.TimerChange) (contract.Outcome, error) {
 	return r.instruct(input, category, words, nil, timers...)
 }

@@ -30,8 +30,8 @@ type departureUtterance struct {
 }
 
 var departureCorpus = []*departureUtterance{
-	// One act each: what Departure heard before "also" existed, kept so the longer
-	// prompt is seen not to cost them.
+	// One act each, kept to show that the longer multi-act prompt still reads a
+	// single act.
 	{Name: "check in", Says: "Ottawa departure, test one two three, passing two thousand for five thousand", Want: "check_in"},
 	{Name: "radio check", Says: "Ottawa departure, test one two three, how do you read", Want: "radio_check"},
 	{Name: "whisper-damaged check in", Says: "ottawa the parture test 1 2 3 passing 2000 for 5000", Want: "check_in"},
@@ -75,8 +75,7 @@ func TestConfiguredModelHearsDepartureCorpus(t *testing.T) {
 	corpus.Run(t)
 }
 
-// A pilot offered the nearest field takes it in whatever words they have
-// (#1387).
+// A pilot offered the nearest field takes it in whatever words they have.
 func TestConfiguredModelHearsAnOfferedFieldTaken(t *testing.T) {
 	judge, _ := llmtest.OpenJudge(t, 3*time.Minute)
 	for pass := 1; pass <= departureAcceptanceRepeats; pass++ {

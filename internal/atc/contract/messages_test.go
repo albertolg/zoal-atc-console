@@ -10,10 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The words a pilot hears are written once per language and reviewed like a
-// phrasebook. What is checked here is that a book cannot be built out of
-// something that is not a set of sentences, and that what comes back out is
-// the sentence asked for with its values in it.
+// A set of messages has to hold sentences, and gives back the one asked for
+// with its values filled in.
 func TestACatalogueIsEverySentenceInTheSetItWasGiven(t *testing.T) {
 	messages, err := contract.NewMessages(map[contract.Language]map[string]string{
 		contract.LanguageEnglish: {"roger": "roger.", "squawk": "squawk {code}."},
@@ -21,21 +19,17 @@ func TestACatalogueIsEverySentenceInTheSetItWasGiven(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Sorted, because the order a map happens to give is not a sentence order:
-	// a review of what a role can say has to read the same twice.
+	// Sorted, so that a listing reads the same every time.
 	assert.Equal(t, []string{"roger", "squawk"}, messages.Keys())
 	assert.Empty(t, messages.Placeholders("roger"))
 	assert.Equal(t, []string{"code"}, messages.Placeholders("squawk"))
-	// A key English does not hold has no placeholders to list rather than
-	// panicking: a role asking about its own mistake gets an empty answer.
+	// An unknown key has no placeholders and does not panic.
 	assert.Nil(t, messages.Placeholders("nonsense"))
 }
 
 func TestACatalogueWithNoEnglishToCheckAgainstIsRefused(t *testing.T) {
-	// English is the canonical language: it holds every key, and a language
-	// may only hold keys and placeholders English holds. With no English there
-	// is nothing to check a translation against, and every sentence in it would
-	// be unreviewed.
+	// English holds every key and placeholder that a translation is checked
+	// against, so there has to be one.
 	_, err := contract.NewMessages(nil)
 	assert.EqualError(t, err, "messages: no English")
 
@@ -44,8 +38,7 @@ func TestACatalogueWithNoEnglishToCheckAgainstIsRefused(t *testing.T) {
 	})
 	assert.EqualError(t, err, "messages: no English")
 
-	// A language this console has no words for cannot be a book either: a
-	// pilot would be handed a language the console cannot speak the rest in.
+	// Only a language this console speaks is accepted.
 	_, err = contract.NewMessages(map[contract.Language]map[string]string{
 		contract.LanguageEnglish: {"roger": "roger."},
 		"de":                     {"roger": "Roger."},
@@ -78,9 +71,8 @@ func TestASentenceIsSaidWithEveryValueItAsksFor(t *testing.T) {
 }
 
 func TestASentenceThatCannotBeSaidIsAMistakeIntheroleNotOnTheRadio(t *testing.T) {
-	// Every one of these would otherwise put something on the radio that is
-	// not a sentence: the key itself, half a sentence with a value missing, or
-	// a call with its arguments out of step.
+	// Each of these would otherwise put something on the radio that is not a
+	// whole sentence, so it panics.
 	messages, err := contract.NewMessages(map[contract.Language]map[string]string{
 		contract.LanguageEnglish: {"squawk": "squawk {code}."},
 	})
@@ -98,9 +90,8 @@ func TestASentenceThatCannotBeSaidIsAMistakeIntheroleNotOnTheRadio(t *testing.T)
 }
 
 func TestASetOfBooksIsReadFromTheDirectoryItSitsIn(t *testing.T) {
-	// A role keeps one file per language beside its code, and a file that is
-	// not a language's book is not read: a review copy, an editor's backup and
-	// a README sitting in the same directory must not become sentences.
+	// A role keeps one file per language beside its code, and other files in
+	// the directory are ignored.
 	files := fstest.MapFS{
 		"messages/en.txt": {Data: []byte("roger = roger.\nsquawk = squawk {code}.\n")},
 		"messages/fr.txt": {Data: []byte("roger = reçu.\n")},
@@ -110,8 +101,7 @@ func TestASetOfBooksIsReadFromTheDirectoryItSitsIn(t *testing.T) {
 	assert.Equal(t, []string{"roger", "squawk"}, messages.Keys())
 	assert.Equal(t, "reçu.", messages.Say(contract.LanguageFrench, "roger"))
 
-	// A mistake here is the build's rather than the pilot's, so it stops the
-	// console rather than being reported on a frequency.
+	// A mistake in the files stops the console at start-up.
 	assert.Panics(t, func() { contract.MustMessages(files, "nowhere") })
 	assert.Panics(t, func() {
 		contract.MustMessages(fstest.MapFS{
@@ -121,23 +111,21 @@ func TestASetOfBooksIsReadFromTheDirectoryItSitsIn(t *testing.T) {
 }
 
 func TestAKeyIsTheNameOfASentenceAndNothingElse(t *testing.T) {
-	// Lowercase letters, digits and underscores. Anything else is a line that
-	// is not a key, and saying so at the line it is on is the difference
-	// between a review and a guess.
+	// A key is lowercase letters, digits and underscores. An error names the
+	// line it is on.
 	for _, line := range []string{"Roger = roger.", "say again = say again.", "say-again = x", " = roger."} {
 		_, err := contract.ParseMessages(line)
 		assert.Error(t, err, line)
 		assert.ErrorContains(t, err, "messages line 1")
 	}
-	// A digit on its own is a key: the line number is what a review needs.
+	// A digit on its own is a key.
 	book, err := contract.ParseMessages("0 = roger.")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"0": "roger."}, book)
 }
 
 func TestTheFirstLetterOfASentenceIsCapitalisedOrLowered(t *testing.T) {
-	// Whichever script it is in: a sentence put at the front of another has to
-	// read as a sentence, and the callsign already said before it is capital.
+	// Both work in any script the messages use.
 	for text, want := range map[string]string{
 		"climb":      "Climb",
 		"Climb":      "Climb",
@@ -157,7 +145,6 @@ func TestTheFirstLetterOfASentenceIsCapitalisedOrLowered(t *testing.T) {
 	} {
 		assert.Equal(t, want, contract.Uncapitalised(text), "Uncapitalised(%q)", text)
 	}
-	// What one does to the other: a callsign put back together after being
-	// stripped off a sentence still reads as a sentence.
+	// One undoes the other.
 	assert.Equal(t, "Climb", contract.Capitalised(contract.Uncapitalised("Climb")))
 }

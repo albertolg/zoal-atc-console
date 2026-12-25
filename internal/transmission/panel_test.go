@@ -42,9 +42,8 @@ func (a *aircraft) ask(requestID uint64, action string, payload any) *wire.GUIRe
 	}
 }
 
-// A pilot with no microphone, no quiet room, or no confidence in their
-// phraseology types instead. The words take the same road: the same ordinal,
-// the same frequency gate, the same controller, the same radio back.
+// A pilot may type instead of speaking. The words take the same road: the same
+// ordinal, the same frequency gate, the same controller, the same radio back.
 func TestAPilotWhoTypesIsAnsweredOnTheRadio(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
@@ -67,9 +66,8 @@ func TestAPilotWhoTypesIsAnsweredOnTheRadio(t *testing.T) {
 	assert.Contains(t, strings.ToLower(reply.Text), "you are readable")
 }
 
-// The same words on a frequency nobody works are still not answered. Typing
-// must not be a way around the gate: the console would be talking over people
-// on UNICOM, which is the whole reason the gate exists.
+// The same words on a frequency nobody works are still not answered: typing
+// must not be a way around the gate.
 func TestTypingOnAnUnstaffedChannelIsNotAnswered(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
@@ -94,9 +92,8 @@ func TestTypingOnAnUnstaffedChannelIsNotAnswered(t *testing.T) {
 	}
 }
 
-// The chat window. A radio has no scrollback, which is why a pilot who missed a
-// taxi route has to ask for it again; this is the record that makes that
-// unnecessary, and it holds both sides of the exchange.
+// The chat window holds both sides of the exchange, so a pilot who missed a
+// taxi route can read it back.
 func TestTheChatWindowShowsBothSidesOfTheExchange(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
@@ -133,9 +130,8 @@ func TestTheChatWindowShowsBothSidesOfTheExchange(t *testing.T) {
 	assert.False(t, entries[0].At.IsZero())
 }
 
-// An action this console does not serve is refused by name. A blank tab looks
-// exactly like a console that is not there, and the two need different things
-// done about them.
+// An action this console does not serve is refused by name, so the panel can
+// tell it from a console that is not there.
 func TestAnActionThisConsoleDoesNotServeSaysSo(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")

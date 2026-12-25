@@ -13,8 +13,6 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Below the published sector altitude, at a field in mountains (A96).
-
 // mountains is a field in them: what the ground needs over each point as it is,
 // and what it needs where all of it counts as mountainous, a thousand feet more
 // over a plain.
@@ -124,9 +122,8 @@ func TestTheSectorStandsWithoutMountainsUnderIt(t *testing.T) {
 	}
 }
 
-// An aircraft flying its arrival has the altitudes that publishes. Into Salzburg
-// on NUBR3R it was brought down below them, "cancel level restrictions", and
-// passed 370 feet over a mountain.
+// An aircraft flying its arrival has the altitudes that publishes, and is not
+// brought down below them.
 func TestAnArrivalAsPublishedKeepsTheSector(t *testing.T) {
 	star, ils, fixes := joiningArrival()
 	field := cyow
@@ -146,9 +143,9 @@ func TestAnArrivalAsPublishedKeepsTheSector(t *testing.T) {
 	}
 }
 
-// Higher ground under the base than under the downwind: the downwind is flown at
-// what the base needs. Into Kelowna an arrival brought down to 8,100 on one had
-// to be climbed to 8,700 for the other.
+// Where the ground under the base is higher than under the downwind, the
+// downwind is flown at what the base needs, so the aircraft never has to climb
+// between the two.
 func TestTheDownwindIsFlownAtWhatTheBaseNeeds(t *testing.T) {
 	terrain := valley(3600)
 	terrain.all = hill(4800, func(out, left float64) bool { return out > 10 && left > 0.2 && left < 3 })
@@ -164,9 +161,8 @@ func TestTheDownwindIsFlownAtWhatTheBaseNeeds(t *testing.T) {
 	}
 }
 
-// What a level with a heading leaves out, the next heading finds. Each of these
-// was sent down to what the first few minutes of its vector needed and was under
-// the minimum two minutes later, at Eagle and at Innsbruck.
+// A level given with a heading allows for the ground under the headings that
+// follow it, not only for the first few minutes of this one.
 func TestALevelWithAHeadingIsForWhatComesAfterIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		start contract.WorldView

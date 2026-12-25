@@ -49,8 +49,8 @@ func (f *aiFleet) Leave(_ context.Context, id string) (fleet.Left, error) {
 
 const boarding = `{"callsign":"aca451","airport":"cyow","destination":"cyyz"}`
 
-// Done here is a different answer from put in line for the console that flies
-// the fleet: a script told 201 looks for the aircraft at once.
+// Done here is a different answer from queued for the console that flies the
+// fleet: a script told 201 looks for the aircraft at once.
 func TestAnOperatorIsToldWhetherItIsDoneOrInLine(t *testing.T) {
 	here := &aiFleet{}
 	handler := web.New(web.Router{Fleet: here}, nil)

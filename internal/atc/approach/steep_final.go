@@ -8,21 +8,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A final that comes down more steeply than three degrees (A97).
+// A final that comes down more steeply than three degrees.
 //
-// Where an arrival is turned onto final depends on where the glidepath is at the
-// altitude it is held at until established (FAA JO 7110.65 5-9-1), and this
-// position took every glidepath for three degrees. The localizer to Aspen's 15
-// comes down at 4.55: three degrees puts 13,600 feet eighteen miles out, and the
-// procedure puts it under thirteen, so arrivals were taken five miles further up a
-// valley between mountains than the approach asks.
+// Where an arrival is turned onto final depends on where the glidepath is at
+// the altitude it is held at until established (FAA JO 7110.65 5-9-1). Taking
+// a steeper glidepath for three degrees places that point miles too far out.
 //
-// The descent is the angle published on the last leg of the final, drawn back from
-// the altitude published there: at the runway, or at a missed approach point short
-// of it. Not worked out from that altitude and the final approach fix's, which is
-// how it began. An ILS is met from the altitude at its fix, which is not a point on
-// the glidepath: 317 of the 6,332 ILS and GLS approaches in cycle 2612 would have
-// read steep that are not, every ILS into Toronto among them.
+// The descent is the angle published on the last leg of the final, drawn back
+// from the altitude published there: at the runway, or at a missed approach
+// point short of it. It is not worked out from the final approach fix's
+// altitude, because an ILS is met from that altitude, which is not a point on
+// the glidepath, and many ordinary ILS approaches would read steep.
 
 // steepDescent is a descent through a fix on final. The zero value is none
 // published that is steeper than three degrees.
@@ -33,10 +29,10 @@ type steepDescent struct {
 
 const (
 	// steepestOrdinaryDeg is clear of the many published at up to 3.5 degrees,
-	// for which three places final well enough.
+	// which three degrees places final well enough for.
 	steepestOrdinaryDeg = 3.7
-	// steepestFlownDeg is past any published for an aeroplane: more is an error
-	// in the data.
+	// steepestFlownDeg is past any published for an aeroplane: anything
+	// steeper is an error in the data.
 	steepestFlownDeg = 10.0
 )
 

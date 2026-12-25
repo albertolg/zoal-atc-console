@@ -13,9 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
-// A console identifies a flight by the plugin installation, so nothing else
-// distinguishes flying again tomorrow from still sitting at the gate. This is
-// the pilot saying which it is.
+// A console identifies a flight by the plugin installation, so only the pilot
+// can say for certain that a new one has begun.
 func TestEndingTheSessionPublishesOneFactAboutTheFlight(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 
@@ -36,8 +35,8 @@ func TestEndingTheSessionPublishesOneFactAboutTheFlight(t *testing.T) {
 	assert.False(t, ended.At.IsZero())
 }
 
-// The panel retries a promise it never saw settle. Ending one session twice is
-// not ending two: the id is the fact's own, so whoever carries it deduplicates.
+// The panel retries a promise it never saw settle. The retry has the same event
+// ID, so it is deduplicated.
 func TestARetriedEndIsTheSameEndedSession(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 
@@ -51,9 +50,8 @@ func TestARetriedEndIsTheSameEndedSession(t *testing.T) {
 	assert.Equal(t, entries[0].Event.ID, entries[1].Event.ID)
 }
 
-// Nothing here decides what an ended session costs anybody. The answer says the
-// console took the message, because that is all this has done: a role retiring
-// its state is a turn that has not happened yet.
+// The answer says only that the console took the message: the roles have not
+// yet retired their state.
 func TestEndingTheSessionPromisesNothingAboutAClearance(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 
@@ -67,11 +65,8 @@ func TestEndingTheSessionPromisesNothingAboutAClearance(t *testing.T) {
 	assert.Equal(t, map[string]any{"accepted": true}, payload)
 }
 
-// The panel numbers its requests from one again on every connection. Pressing
-// "new flight" on 22 October at 16:32, 18:00 and 21:09 was request 3 each time,
-// and every controller dropped the second and third as duplicates of the
-// first: the next departure out of CYUL was answered from the last one. The
-// same request on a later connection is another press.
+// The panel numbers its requests from one again on every connection, so the
+// same request number on a later connection is another press, not a duplicate.
 func TestTheSamePressOnALaterConnectionIsAnotherEndedSession(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 

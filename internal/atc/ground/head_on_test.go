@@ -38,18 +38,15 @@ func heldNotFollowing(t *testing.T, traffic contract.Track) *scenario.Harness {
 	return h
 }
 
-// Into Toronto on 2 December ACA1039 was told "follow the B38M" for UAL2603,
-// which Ground had told to hold position for traffic half an hour before and
-// never sent. ACA1039 stopped behind it, and so did everything behind
-// ACA1039. A stopped aircraft holding no taxi route is going nowhere, and the
-// aircraft that would follow it is held instead.
+// A stopped aircraft that holds no taxi route is going nowhere, so an aircraft
+// behind it is held rather than told to follow it.
 func TestAnAircraftHoldingIsNotOneToFollow(t *testing.T) {
 	h := heldNotFollowing(t, aircraftOn("ual2603", "a2", "B38M"))
 	assert.True(t, groundState(t, h).Held)
 }
 
-// The same aircraft cleared to taxi the same way is a queue, and the aircraft
-// is sent behind it as before.
+// The same stopped aircraft with a taxi route the same way is a queue, and is
+// followed.
 func TestAStoppedAircraftWithARouteIsStillOneToFollow(t *testing.T) {
 	zones := newAuthority()
 	zones.give(taxiZone("aca1039", "FAA_COMPLEX_A2", "FAA_COMPLEX_H14"))
@@ -89,11 +86,10 @@ func bearing(a, b [2]float64) float64 {
 	return math.Mod(math.Atan2(east, north)*180/math.Pi+360, 360)
 }
 
-// Pavement goes back as the aircraft passes it, and an aircraft more than
-// halfway down a segment is nearest the place at its far end without being
-// past anything. Released there, the segment under it went to whoever asked
-// for the other direction: into Toronto ACA763, taxiing in to Gate A3, met
-// JZA780 taxiing out of the same lane nose to nose.
+// Pavement is released as the aircraft passes it. An aircraft more than halfway
+// down a segment is nearest the place at its far end but is still on the
+// segment, so it keeps it. Releasing it would let another aircraft in from the
+// other direction.
 func TestTheSegmentUnderTheAircraftIsNotGivenBack(t *testing.T) {
 	zones := newAuthority()
 	h := complexGroundHolding(t, taxiRequest(), zones)
@@ -109,10 +105,9 @@ func TestTheSegmentUnderTheAircraftIsNotGivenBack(t *testing.T) {
 	assert.NotContains(t, held, "segment:FAA_COMPLEX_A1|FAA_COMPLEX_GATE12", "the gate is behind it")
 }
 
-// A route is held while its aircraft is on it. Its zones carry an expiry so a
-// dead console does not keep a field's pavement for ever, and into Toronto on
-// 2 December aircraft held on the ramp outlived it: the lanes they stood in
-// lapsed under them and went to aircraft taxiing the other way.
+// Zones carry an expiry so that a dead console does not keep a field's pavement
+// for ever. A route is therefore renewed while its aircraft is on it, however
+// long that takes.
 func TestARouteIsRenewedWhileItsAircraftIsOnIt(t *testing.T) {
 	zones := newAuthority()
 	h := complexGroundHolding(t, taxiRequest(), zones)

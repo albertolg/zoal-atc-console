@@ -34,8 +34,8 @@ func (*renamed) CurrentAirport(_ context.Context, ident string) (string, error) 
 
 // The simulator names the field from its own scenery, which still calls Palm
 // Beach KPBI; the record holds the console's KDJT, so a controller at KDJT
-// comparing the two sees one field (#1302). A dataset that cannot answer
-// costs the rename, never the report.
+// comparing the two sees one field. A dataset that cannot answer costs the
+// rename, never the report.
 func TestTheRecordHoldsTheConsolesIdentifierForTheSimulatorsAirport(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
 	require.NoError(t, err)

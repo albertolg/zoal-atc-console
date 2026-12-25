@@ -15,15 +15,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		return contract.Outcome{NoActionReason: "aircraft_not_addressable_on_center_frequency"}, nil
 	}
 	// This position sent the aircraft to another channel and the pilot is on
-	// it. A centre's published block can list that channel too — Montreal's
-	// lists Montreal Arrival's 118.9 — so the gate above lets the world change
-	// through, and Center went on working AC4552 over Approach: two traffic
-	// alerts with resolutions, one "descend and maintain one thousand
-	// immediately" to an aircraft Approach had at three thousand on the ILS
-	// (C74). The transfer of communications gave the aircraft away (FAA JO
-	// 7110.65 2-1-17); from here the position it went to does the talking. A
-	// handoff back, on a missed approach, records another station as the one
-	// that handed it, and this stops applying.
+	// it. A centre's published block can list that channel too, so the gate
+	// above lets the world change through, and Center must not work an aircraft
+	// it has transferred (FAA JO 7110.65 2-1-17). A handoff back, on a missed
+	// approach, records another station as the one that handed it, and this
+	// stops applying.
 	if handedHere(state, input) {
 		return contract.Outcome{NoActionReason: "center_aircraft_handed_to_this_channel"}, nil
 	}
@@ -43,23 +39,19 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		return outcome, err
 	}
 	// Everything after this is about an aircraft in the air: its arrival, its
-	// descent, who works it next and the traffic around it. An aeroplane on the
-	// ground is not flying any of that yet, whatever its filed plan says (C73).
-	// At Centre Bush, N172SP sat parked on 120.9 with a plan into Queenstown 50
-	// miles away, and every "New Flight" wiped this position's memory of having
-	// said it, so each one was answered "cleared via the UBDA6B arrival".
+	// descent, who works it next and the traffic around it. A parked aircraft
+	// with a filed plan near its destination would otherwise be cleared for the
+	// arrival.
 	if input.World.Ownship.OnGround {
 		return rec.Silent("center_aircraft_on_the_ground")
 	}
 	// None of the filed arrival is for an aircraft in an emergency landing
-	// somewhere else: it is going straight there, as it is able.
+	// somewhere else.
 	if !diverting(state) {
-		// The arrival first, because it is the thing the pilot needs before the
-		// frequency change: a handoff that arrives before the clearance for the
-		// procedure leaves them talking to a new controller about a route the last
-		// one never gave them.
-		// An arrival already cleared, to a runway the field has stopped using,
-		// is amended before anything else is said about it (#1237).
+		// The arrival comes first: the pilot needs the clearance for the
+		// procedure before the frequency change. An arrival already cleared to
+		// a runway the field has stopped using is amended before anything else
+		// is said about it.
 		if outcome, amended, err := m.followRunwayChange(ctx, rec, state, input); amended || err != nil {
 			return outcome, err
 		}
@@ -73,55 +65,36 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		if outcome, cleared, err := m.clearArrival(ctx, rec, state, input); cleared || err != nil {
 			return outcome, err
 		}
-		// Then down, before the terminal facility: an arrival handed over at the
-		// flight levels is one the approach controller cannot yet do anything with.
+		// Then the descent, before the handoff to the terminal facility: an
+		// arrival still at the flight levels is too high for the approach
+		// controller to work.
 		if !sinking {
 			if outcome, issued, err := m.descend(ctx, rec, state, input); issued || err != nil {
 				return outcome, err
 			}
 		}
 	}
-	// Then the terminal facility their destination publishes, which is a
-	// different question from who owns the sky here and is asked first for the
-	// reason in arrival.go.
+	// Then the terminal facility the destination publishes, before who owns the
+	// sky here, for the reason in arrival.go.
 	if outcome, handed, err := m.toApproach(ctx, rec, state, input); handed || err != nil {
 		return outcome, err
 	}
 	if outcome, handed, err := m.handoff(ctx, rec, state, input); handed || err != nil {
 		return outcome, err
 	}
-	// An aircraft on somebody's vector goes back to its route as soon as the
-	// turn is clear (C54).
+	// An aircraft on a vector goes back to its route as soon as the turn is
+	// clear.
 	if !diverting(state) {
 		if outcome, resumed, err := m.resumeRoute(ctx, rec, state, input, false); resumed || err != nil {
 			return outcome, err
 		}
 	}
-	// Identification gates the traffic call and nothing before it.
-	//
-	// It used to gate the whole of this function, and that cost a live flight
-	// everything an enroute controller does. AC21 checked in and was never
-	// recorded as radar contact, so 897 world changes were refused with
-	// `center_has_not_identified_this_aircraft` while the aeroplane sat inside
-	// Toronto Centre's airspace on Toronto Centre's frequency, plainly being
-	// worked: this position had already issued it flight level three three zero
-	// and taken the readback.
-	//
-	// What the refusals ate, in the order the pilot should have had them: the
-	// arrival procedure, due a hundred miles out; the handoff to the terminal
-	// facility; and the handoff to Montreal Centre when the aircraft crossed the
-	// boundary. The last one is the trap. Once across, the station resolves to
-	// the position that owns the sky, and that position cannot address a pilot
-	// still tuned to the one behind them — so 308 more outcomes committed
-	// `aircraft_not_addressable_on_center_frequency`, three requests for lower
-	// went unanswered, and the pilot found Montreal themselves.
-	//
-	// So the gate belongs here. Identification is about whether this position
-	// can point at a return and tell somebody about it, which is what a traffic
-	// call needs. It is not about whether an aeroplane that was coordinated to
-	// this position and has reached the edge of its airspace gets handed on:
-	// that one must never wait for anything, because the aircraft leaves either
-	// way and the only question is whether anybody is talking to it.
+	// Identification gates only what follows: separation, altitude checks and
+	// the traffic call, which need this position to point at a return. The
+	// arrival clearance and the handoffs above must not wait for it. An
+	// aircraft that crosses the boundary without a handoff is out of reach: the
+	// station then resolves to the next centre, which cannot address a pilot
+	// still tuned to this one.
 	if !state.Identified {
 		return rec.Silent("center_has_not_identified_this_aircraft")
 	}
@@ -164,15 +137,14 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 	case timerHandoffAnswerDue:
 		return m.offerUnanswered(ctx, state, input)
 	case timerAnswerDue:
-		// The one timer here that is not a deadline about the pilot. It is
-		// this controller's own note that it owes somebody an answer, and it
-		// comes due immediately: the waiting it exists for is the model's.
+		// Not a deadline about the pilot: this controller owes an answer, and
+		// the timer is due immediately. The wait is for the model.
 		return m.answering(ctx, rec, state, stateVersion, input)
 
 	case timerReadbackOverdue:
 		if !remindingIsMine(state, input) {
-			// Another position's instruction, or one this position has
-			// handed on: not this frequency's to chase (C55).
+			// Another position's instruction, or one this position has handed
+			// on: not this frequency's to chase.
 			return rec.Silent("center_reminder_not_this_positions")
 		}
 		arrival := state.ArrivalClearance
@@ -181,9 +153,8 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			arrival = direct
 		}
 		if arrival != nil && input.Timer.ID == contract.ReadbackTimerID(arrival.ID) {
-			// The arrival's own clock. It is not the level's, and reminding a
-			// pilot about a level they read back because the arrival is
-			// overdue says the wrong instruction at them.
+			// The arrival's own clock, not the level's: the reminder has to
+			// name the instruction that is overdue.
 			if arrival.ReadBack || !input.OnFrequency() {
 				return rec.Silent("center_readback_already_complete")
 			}
@@ -204,27 +175,21 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		}
 		if input.Timer.ID != contract.ReadbackTimerID(state.Assigned.ID) {
 			// The clock of a level since replaced. Reminding the pilot of the
-			// level standing now, on a clock that is not its own, says it
-			// again whenever an older one runs out: into San Diego a second
-			// safety alert's level was given while the first's clock still
-			// ran (#1266).
+			// current level on it would repeat that level whenever an older
+			// clock runs out.
 			return rec.Silent("center_reminder_for_a_replaced_level")
 		}
-		// The cockpit has not said the words have played yet. The deadline set
-		// when this position decided was running while the model thought and
-		// the reply queued; at CYOW Ground's ran out two seconds before its
-		// instruction finished playing, and "verify" followed it at once.
-		// Nobody can be late reading back what they have not heard. The
-		// delivery result restarts the clock with the full window; this only
-		// keeps a lost result from leaving the instruction unwatched.
+		// The cockpit has not said the words have played yet, and nobody can be
+		// late reading back what they have not heard. The delivery result
+		// restarts the clock with the full window; re-arming here only keeps a
+		// lost result from leaving the instruction unwatched.
 		if !state.Assigned.Heard {
 			return rec.Silent("center_level_not_yet_heard",
 				readbacks.Arm(state.Assigned.ID, input.Since()))
 		}
-		// The pilot is already answering: a transmission of theirs has been
-		// captured since this deadline was set and is still being transcribed
-		// or judged. Reminding them now would be answering somebody
-		// mid-sentence, so the clock is restarted and nothing is said.
+		// A transmission of the pilot's has been captured since this deadline
+		// was set and is still being transcribed or judged. It may be the
+		// readback, so the clock is restarted and nothing is said.
 		if input.PilotIsAnswering(input.Timer.ArmedAtTurn) {
 			return rec.Silent("center_pilot_is_already_answering",
 				readbacks.Arm(state.Assigned.ID, input.Since()))

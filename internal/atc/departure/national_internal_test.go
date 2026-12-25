@@ -8,9 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A level is assigned the way the field's state says it (NAT-P2): "and
-// maintain" in North America, "to" with the unit under ICAO, and the UK's "to"
-// dropped before a flight level.
+// A level is assigned the way the field's state says it: "and maintain" in
+// North America, "to" with the unit under ICAO, and the UK's "to" dropped
+// before a flight level.
 func TestALevelIsAssignedTheWayTheStateSaysIt(t *testing.T) {
 	field := func(country string) contract.Airport {
 		return contract.Airport{Country: country, TransitionAltitudeFt: 5000}
@@ -36,8 +36,7 @@ func TestALevelIsAssignedTheWayTheStateSaysIt(t *testing.T) {
 	}
 }
 
-// Identification is "radar contact" to the FAA and "identified" under ICAO
-// (NAT-P1).
+// Identification is "radar contact" to the FAA and "identified" under ICAO.
 func TestIdentificationIsSaidTheWayTheStateSaysIt(t *testing.T) {
 	where := relative{DistanceNM: 5, Bearing: "east"}
 	assert.Equal(t, "DLH4, radar contact, five miles east of Frankfurt.",
@@ -50,7 +49,7 @@ func TestIdentificationIsSaidTheWayTheStateSaysIt(t *testing.T) {
 }
 
 // A short navaid is spelled and a waypoint is a word. Departure writes "X-ray"
-// with its hyphen, where the other seats' values have "Xray".
+// with its hyphen.
 func TestAShortFixIsSpelledAndALongOneIsAWord(t *testing.T) {
 	assert.Equal(t, "Alpha X-ray Yankee", spokenFix("axy"))
 	assert.Equal(t, "Yankee 2", spokenFix("Y2"))

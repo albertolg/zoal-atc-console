@@ -19,9 +19,8 @@ func handedBy(from string, payload map[string]any) contract.CoordinationEvent {
 	}
 }
 
-// A centre handed an aircraft already descending via its arrival is told so,
-// and does not clear it again: into Chengdu, every centre on the way said its
-// own "descend via the AKDK6K arrival" (docs/architecture/positions.md).
+// A centre receiving an aircraft already descending via its arrival is told so,
+// and does not clear it again (docs/architecture/positions.md).
 func TestAnAircraftHandedOnTheArrivalIsNotClearedOntoItAgain(t *testing.T) {
 	h := intoVancouver(t, "08R", eastOfBooth(140, 440))
 	_, err := h.Coordination(context.Background(), handedBy("CZEG_CTR", map[string]any{
@@ -44,7 +43,7 @@ func TestAnAircraftHandedOnTheArrivalIsNotClearedOntoItAgain(t *testing.T) {
 	}
 }
 
-// The level the last centre gave is the one standing here, read back already.
+// The level the last centre gave stands here, already read back.
 func TestTheLevelTheLastCentreGaveStandsHere(t *testing.T) {
 	h := intoVancouver(t, "08R", eastOfBooth(140, 440))
 	_, err := h.Coordination(context.Background(), handedBy("CZEG_CTR", map[string]any{
@@ -58,8 +57,8 @@ func TestTheLevelTheLastCentreGaveStandsHere(t *testing.T) {
 	assert.True(t, state.Assigned.ReadBack, "the pilot read it back to the last centre")
 }
 
-// And a centre handing on says who it is, so the next does not hand the
-// aircraft straight back (handedHereEarly) without sharing a record.
+// A centre handing on says who it is, so the next one does not hand the
+// aircraft straight back (handedHereEarly). The two share no record.
 func TestAHandoffSaysWhoSentIt(t *testing.T) {
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}),
 		departing(12000, 34000), flying(-74, 13000, 270))

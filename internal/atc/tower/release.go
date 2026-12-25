@@ -11,21 +11,16 @@ import (
 
 // The departure release.
 //
-// An IFR departure is the radar controller's from the moment it is airborne,
-// so the tower does not let one go until that controller says it may (FAA JO
-// 7110.65 4-3-4: released, hold for release, release times). At a field with
-// its own Departure the release is a landline call this console has no reason
-// to model. At a field with only a tower, the radar controller is the centre
-// over it, working the field's Departure from its own channel, and the release
-// is the one moment the tower and the centre agree on the aircraft before it
-// is in the air: AC4418 left Thunder Bay with nobody above knowing it was
-// coming.
+// An IFR departure is the radar controller's from the moment it is airborne, so
+// the tower does not let one go until that controller releases it (FAA JO
+// 7110.65 4-3-4). A field with its own Departure is not modelled as needing
+// one. At a field with only a tower, the radar controller is the centre over
+// it, working the field's Departure from its own channel.
 //
-// So the tower asks that seat before the takeoff clearance, and the pilot holds
-// short meanwhile: "hold for release". The answer, or an answer that does not
-// come, clears the aircraft. Silence is not a refusal: a seat that cannot be
-// reached must not strand a departure at the hold line, which is the same rule
-// the handoff protocol keeps.
+// The tower asks that seat before the takeoff clearance, and the pilot is told
+// "hold for release" meanwhile. Silence is not a refusal: a seat that cannot be
+// reached must not strand a departure at the hold line, so the aircraft goes
+// when the release window runs out.
 
 const (
 	coordinationReleaseRequest = "tower.release_request"

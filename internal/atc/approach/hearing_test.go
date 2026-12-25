@@ -26,7 +26,7 @@ func TestAPanPanSaidBehindAReadbackIsThePanPan(t *testing.T) {
 	assert.Equal(t, []string{"readback"}, state.AlsoHeard, "the act not answered is recorded, not dropped")
 }
 
-// One act is still one act: nothing is recorded beside it.
+// A single act records nothing beside it.
 func TestOneActLeavesNothingBesideIt(t *testing.T) {
 	assert.Empty(t, approachState(t, arriving(t)).AlsoHeard)
 }

@@ -19,13 +19,12 @@ type Listeners interface {
 	List(ctx context.Context) ([]flight.Record, error)
 }
 
-// clear is whether a routine transmission may go out on its channel now
-// (#1138): nobody is on the air, by the estimate every voice claims
-// (frequency.Occupancy, which a real pilot's push-to-talk holds too), and
-// everything said there before has finished playing in every cockpit still
-// tuned to it (frequency.Hearings). A controller waits for the frequency like
-// anybody else, so a busy channel never piles a queue into a cockpit that is
-// still saying the last thing. A record that cannot be read is clear.
+// clear is whether a routine transmission may go out on its channel now: nobody
+// is on the air, by the estimate every voice claims (frequency.Occupancy, which
+// a real pilot's push-to-talk holds too), and everything said there before has
+// finished playing in every cockpit still tuned to it (frequency.Hearings).
+// Waiting here keeps a queue from piling up in a cockpit that is still saying
+// the last thing. A record that cannot be read is clear.
 //
 // Only what is said in range of the addressee, or by the station itself,
 // counts (frequency.Site).
@@ -76,10 +75,9 @@ func (w *Worker) siteOf(ctx context.Context, addressee, station string) frequenc
 	return recordSite.For(station)
 }
 
-// audible is whether a real pilot can hear what is said to addressee on
-// channel now (flight.Audible). A
-// list that cannot be read, or a worker with no list, is somebody: the
-// channel keeps the pace a person needs.
+// audible is whether a real pilot can hear what is said to addressee on channel
+// now (flight.Audible). A list that cannot be read, or a worker with no list,
+// counts as somebody, so the channel keeps the pace a person needs.
 func (w *Worker) audible(ctx context.Context, addressee string, channel contract.FrequencyHz, now time.Time) bool {
 	listeners, ok := w.flights.(Listeners)
 	if !ok {
@@ -93,8 +91,8 @@ func (w *Worker) audible(ctx context.Context, addressee string, channel contract
 }
 
 // othersOn is every other aircraft that hears what is said to addressee on a
-// channel now (flight.Listening). A list that
-// cannot be read is nobody, and says so: the addressee still hears it.
+// channel now (flight.Listening). A list that cannot be read is logged and
+// counts as nobody: the addressee still hears it.
 func (w *Worker) othersOn(ctx context.Context, addressee string, channel contract.FrequencyHz, now time.Time) []flight.Record {
 	listeners, ok := w.flights.(Listeners)
 	if !ok {
@@ -121,9 +119,9 @@ func Owing(listeners []flight.Record) []string {
 }
 
 // expect records who owes a hearing of something said on channel, and is the
-// hearing's ID, or empty when nobody does or it could not be recorded: an AI
-// aircraft then acts on what it heard as it did before, rather than not at
-// all, and the channel is clear by its estimate alone.
+// hearing's ID. It is empty when nobody owes one or it could not be recorded:
+// an AI aircraft then acts on what it heard without waiting, and the channel is
+// clear by its estimate alone.
 func expect(ctx context.Context, hearings frequency.Hearings, id string, channel contract.FrequencyHz,
 	site frequency.Site, owed []string, log *slog.Logger) string {
 	if hearings == nil || len(owed) == 0 {
@@ -142,10 +140,10 @@ func expect(ctx context.Context, hearings frequency.Hearings, id string, channel
 // On a real frequency every aircraft hears every transmission: the clearance
 // for the aircraft ahead is how the one behind knows what is happening, and a
 // pilot about to call waits for the frequency to go quiet. Each listener gets
-// the same words in the same voice at the same moment, with no generation, so its aircraft
-// acknowledges nothing: the delivery that counts is the addressee's. Where the
-// addressee waits on the frequency (hearing), the listeners who owe it are
-// asked to say when it has played.
+// the same words in the same voice at the same moment. There is no generation,
+// so its aircraft acknowledges nothing: the delivery that counts is the
+// addressee's. Where hearing names a record, the listeners who owe it are asked
+// to say when it has played.
 func (w *Worker) partyLine(ctx context.Context, decided event.Envelope, transmission contract.Transmission,
 	voice int, listeners []flight.Record, hearing string) {
 	now := w.config.Now()

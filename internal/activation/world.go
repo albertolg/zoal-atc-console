@@ -21,11 +21,9 @@ func (w *Worker) followTelemetry(ctx context.Context) error {
 }
 
 // Reported turns one position report into a world change, at most one per
-// interval per flight.
-//
-// The interval is also the event ID, rounded: two consoles following the same
-// aircraft in the same window produce the same input, which the controller
-// runtime deduplicates rather than handling twice.
+// interval per flight. The event ID is built from the interval, so two consoles
+// following the same aircraft in the same window produce the same input, which
+// the controller runtime deduplicates.
 func (w *Worker) Reported(ctx context.Context, delivery event.Delivery) error {
 	stream := gateway.TelemetryStream
 	if delivery.Event.Type != event.TypePluginTelemetry {
@@ -39,8 +37,8 @@ func (w *Worker) Reported(ctx context.Context, delivery event.Delivery) error {
 	if w.told(report.FlightID, bucket) {
 		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
 	}
-	// A report taken over from a console that stopped can be hours old, and
-	// the aircraft has reported since: a controller is not shown where it was.
+	// A report taken over from a console that stopped can be old. If the
+	// aircraft has reported since, a controller is not shown where it was.
 	record, found, err := w.facts.flights.Get(ctx, report.FlightID)
 	if err != nil {
 		return err
@@ -68,8 +66,8 @@ func (w *Worker) Reported(ctx context.Context, delivery event.Delivery) error {
 			return err
 		}
 	}
-	// Only now. Marked before it was published, a report that failed on the
-	// way was taken for one already carried when it was delivered again.
+	// Marked only after publishing, so a report that failed on the way is not
+	// taken for one already carried when it is delivered again.
 	w.tell(report.FlightID, bucket)
 	return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
 }
@@ -99,25 +97,15 @@ func (w *Worker) followSessions(ctx context.Context) error {
 	}).Follow(ctx, w.stream, event.Each(w.Ended))
 }
 
-// Ended puts one ended session in front of every role.
+// Ended puts one ended session in front of every role, not only the roles the
+// interest record names. That record expires and a controller's private state
+// does not, so a role missing from it could hold the old flight's clearance
+// against the next one. A role with nothing to forget makes one empty commit.
 //
-// Every role, and not the roles the interest record still names. That record
-// lingers two hours and a controller's private state does not expire at all,
-// so a pilot who presses "new flight" three hours after the last one finds the
-// record gone and every controller still holding yesterday. Out of Incheon on
-// 2 November Delivery still had the previous evening's clearance, read back
-// and handed to Ground: it read the same clearance out again and took the
-// readback, which named the departure frequency, for the pilot leaving for
-// Ground. Nothing answered it. Forgetting costs a role with nothing to forget
-// one empty commit, and is the only way to be sure.
-//
-// It is a world change rather than an input kind of its own, because that is
-// what it is from a controller's side: something about the aircraft is now
-// different from what this role believed. A role that does not care ignores the
-// kind, exactly as it ignores a position report it has nothing to say about.
-//
-// The event ID is the fact's own, so two consoles carrying the same ended
-// session produce one input per role rather than two.
+// It is a world change rather than an input kind of its own, and a role that
+// does not care ignores the kind as it does any other. The event ID is built
+// from the ended session's own, so two consoles carrying it produce one input
+// per role.
 func (w *Worker) Ended(ctx context.Context, delivery event.Delivery) error {
 	stream := flight.SessionEndedStream
 	if delivery.Event.Type != event.TypeFlightSessionEnded {
@@ -128,14 +116,10 @@ func (w *Worker) Ended(ctx context.Context, delivery event.Delivery) error {
 		return w.stream.Ack(ctx, stream, flight.SessionEndedGroup, delivery.EntryID)
 	}
 	for _, role := range contract.Roles {
-		// Delivered with no station. Forgetting a flight needs no station, no
-		// frequency and no position — every role handles the end of a session
-		// before it looks at any of them — and resolving one would place the
-		// old flight's outcome at a position the next flight would then be
-		// held by. The pilot pressed "new flight" before the new flight's
-		// first telemetry, the record still placed the aircraft where
-		// yesterday's ended, and Departure answered the next check-in with an
-		// hour-old handoff.
+		// Delivered with no station: every role handles the end of a session
+		// before it looks at one. Resolving a station would record the old
+		// flight's outcome at a position, which would then hold the next
+		// flight.
 		input := contract.Input{
 			EventID:    delivery.Event.ID + ":" + string(role),
 			Kind:       contract.InputWorldChanged,
@@ -150,8 +134,8 @@ func (w *Worker) Ended(ctx context.Context, delivery event.Delivery) error {
 			return err
 		}
 	}
-	// And nobody holds the aircraft any more: the next flight's first call
-	// finds its controller from where it is, not from where this one ended.
+	// Nobody holds the aircraft any more: the next flight's first call finds
+	// its controller from where it is, not from where this one ended.
 	if err := w.interest.Forget(ctx, ended.FlightID); err != nil {
 		return err
 	}

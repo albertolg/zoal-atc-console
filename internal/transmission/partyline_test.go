@@ -158,7 +158,7 @@ func TestADatalinkClearanceIsShownNotSaid(t *testing.T) {
 
 // Each spoken transmission records how long it waited for its channel, which
 // staffing splits a position on; a datalink one waits for nobody and records
-// nothing (#1103).
+// nothing.
 func TestASpokenTransmissionRecordsItsWaitForTheChannel(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	client := sharedRedis(t)

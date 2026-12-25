@@ -32,8 +32,8 @@ func (m *Module) Menu(ctx context.Context, turn contract.Turn) (contract.Menu, e
 	if text, owed := owedReadback(state); owed && !owedHeard(state, text) {
 		menu = menu.WithoutReadback()
 	}
-	// The call after a hand-off: "with you". Offered only while the
-	// aircraft is not identified, which is exactly when a pilot makes it.
+	// The first call after a handoff. It is offered only while the aircraft is
+	// not identified.
 	return menu.Expecting(menuCheckIn), nil
 }
 

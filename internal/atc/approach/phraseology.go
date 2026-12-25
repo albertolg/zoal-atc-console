@@ -8,7 +8,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The words Approach actually says.
+// The words Approach says.
 //
 // The clearance follows FAA JO 7110.65 7-4-3: "(call sign) CLEARED VISUAL
 // APPROACH RUNWAY (number)", with "WEATHER NOT AVAILABLE" where that is what
@@ -102,9 +102,8 @@ func radarContactWithAltimeter(callsign string, where relative, field string, st
 	return address(callsign, then(words, "."))
 }
 
-// reportFieldWords is the instruction that leads to the only approach this
-// console can clear: 7-4-3 needs the pilot to have the airport in sight, and
-// they have to be asked before they can say so.
+// reportFieldWords asks the pilot to report the airport in sight, which 7-4-3
+// requires before a visual approach may be cleared.
 func reportFieldWords(callsign, field string) contract.Words {
 	if field == "" {
 		return address(callsign, line("report_field"))
@@ -119,13 +118,13 @@ func approachRunway(kind, runway string) contract.Words {
 	return line("approach_runway", "approach", kind, "runway", spokenRunway(runway))
 }
 
-// instrumentApproachWords is the clearance for a procedure the field actually
-// publishes: the kind, the runway, and the word that makes it a clearance.
+// instrumentApproachWords is the clearance for a published instrument
+// approach.
 func instrumentApproachWords(callsign string, procedure contract.Procedure, runway string) contract.Words {
 	kind := procedure.SpokenName()
 	if kind == "" {
-		// A type this console does not recognise is still a published approach,
-		// and the identifier is what a pilot has on the plate in front of them.
+		// An unrecognised type is still a published approach, and its
+		// identifier is what the pilot has on the plate.
 		kind = procedure.Ident
 	}
 	return address(callsign, then(line("cleared_approach", "approach", approachRunway(kind, runway)), "."))
@@ -139,8 +138,8 @@ func noApproachWords(callsign, runway, field string) contract.Words {
 	return address(callsign, then(line("no_approach", "runway", spokenRunway(runway)), "."))
 }
 
-// otherApproachWords refuses the approach they asked for by naming the ones
-// they can have. A pilot told only "unable" has to guess what to ask for next.
+// otherApproachWords refuses the approach they asked for and names the ones
+// available, so the pilot knows what to ask for next.
 func otherApproachWords(callsign string, wanted contract.ApproachKind, letter string, published []contract.Procedure, runway string) contract.Words {
 	var available []string
 	seen := map[string]bool{}
@@ -167,10 +166,9 @@ func otherApproachWords(callsign string, wanted contract.ApproachKind, letter st
 	return address(callsign, then(words, "."))
 }
 
-// visualApproachWords is the clearance itself. "Weather not available" is not
-// an apology: 7-4-3 allows the visual either with VFR conditions at the field
-// or with the pilot told there is no weather for it, and saying which one this
-// is keeps the difference on the radio where the pilot can act on it.
+// visualApproachWords is the visual approach clearance. 7-4-3 allows it either
+// with VFR conditions at the field or with the pilot told "weather not
+// available", so the words say which one applies.
 func visualApproachWords(callsign, runway string, weatherKnown bool) contract.Words {
 	cleared := line("cleared_visual", "runway", spokenRunway(runway))
 	if !weatherKnown {
@@ -213,8 +211,8 @@ func leaderWords(callsign string, where relative, track contract.Track) contract
 	return address(callsign, then(joined(", ", parts...), "."))
 }
 
-// unableVisualWords refuses the visual and says what the field is reporting,
-// because the weather is the whole reason and the pilot is planning around it.
+// unableVisualWords refuses the visual and gives the reported weather that is
+// the reason, so the pilot can plan around it.
 func unableVisualWords(callsign, field string, observation contract.Observation, standard contract.Standard) contract.Words {
 	words := line("unable_visual")
 	if field != "" {
@@ -229,8 +227,8 @@ func unableVisualWords(callsign, field string, observation contract.Observation,
 	return address(callsign, then(words, "."))
 }
 
-// spokenVisibility is said in statute miles, which is the unit a ceiling and
-// visibility report is judged in here.
+// spokenVisibility is said in statute miles, or in metric units where the
+// field's standard is ICAO's.
 func spokenVisibility(meters int, standard contract.Standard) contract.Words {
 	if standard.ICAOFamily() {
 		// ICAO reports visibility in metres below five kilometres and in
@@ -304,20 +302,16 @@ func verifyReadbackWords(callsign string, clearance contract.Words) contract.Wor
 	return address(callsign, line("verify_readback", "instruction", contract.Unaddressed(callsign, clearance)))
 }
 
-// The two sentences for a transmission this controller heard and could not
-// place. Neither is "say again", which is the point: the words arrived.
-
-// sayYourRequestWords is the floor — what a pilot gets when this console does
-// not know what they wanted, and when there was nothing to be asked about. It
-// asks for the request rather than for the words, because the words were heard.
+// sayYourRequestWords is for a transmission that was heard but not understood,
+// with no question to answer. It asks for the request, not for the words
+// again, because the words arrived.
 func sayYourRequestWords(callsign string) contract.Words {
 	return address(callsign, line("say_request"))
 }
 
 // notMyFactWords answers a request this position understood and holds nothing
-// for. It names nobody else: this is for a question no position in this console
-// can answer, and sending a pilot somewhere else for it would be sending them
-// to somebody with no more of an answer.
+// for. It names no other position, because none in this console can answer it
+// either.
 func notMyFactWords(callsign string) contract.Words {
 	return address(callsign, line("no_information"))
 }
@@ -495,9 +489,6 @@ func levelPhrase(feet int, field contract.Airport) contract.Words {
 // four thousand feet" (CAP 413).
 //
 // Above the field's transition altitude a level is a flight level everywhere.
-// This position used to say feet whatever the level, which no North American
-// arrival noticed under an 18,000-foot transition altitude, and which at
-// Frankfurt's 5,000 would say FL120 as "one two thousand".
 func assignWords(verb levelVerb, feet int, field contract.Airport) contract.Words {
 	flightLevel := field.FlightLevel(float64(feet))
 	level := levelPhrase(feet, field)

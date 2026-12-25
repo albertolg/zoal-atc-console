@@ -9,14 +9,11 @@ const DefaultLanguage = "en"
 // Language is the language a turn on this situation's channel is to be
 // transcribed in, sent to the cockpit beside the prompt (stt_context).
 //
-// A recogniser left to detect the language itself hears a clipped, accented
-// English call as something else often enough to matter, and an English
-// transcript of French is no help to anybody either; naming the language is
-// what keeps it on one. Today every channel is English. A console that works
-// a station in another language — a French-speaking Quebec tower, a Spanish
-// approach — decides it here, from the situation, and nothing downstream
-// changes: the cockpit transcribes in what it is told, and an older cockpit
-// that does not read the field keeps transcribing in English.
+// A recogniser left to detect the language itself can take a clipped, accented
+// English call for something else, so the language is always named. Every
+// channel is English today. A console that works a station in another language
+// decides it here, from the situation; a cockpit that does not read the field
+// transcribes in English.
 func Language(_ Situation) string {
 	return DefaultLanguage
 }

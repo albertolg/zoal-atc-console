@@ -14,10 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// C106. NER12 out of Washington on 17 December had no strip: "new flight" had
-// been pressed just after takeoff. It checked in with Washington Center at
-// 19,800 feet on the way to flight level three five zero, and every centre
-// after that held 19,800 as the level it was assigned.
+// A level a pilot reports while climbing or descending through it is not a
+// level the aircraft was assigned, and must not be recorded or passed to the
+// next centre as one. A check-in with no strip has nothing else to correct it.
 
 // changing is an aircraft climbing or descending at a rate.
 func changing(view contract.WorldView, fpm float64) contract.WorldView {
@@ -45,7 +44,8 @@ func fromDeparture(altitudeFt int) contract.CoordinationEvent {
 	}
 }
 
-// handedOn is the level this centre tells Toronto, across the boundary.
+// handedOn is the level this centre gives Toronto when the aircraft crosses the
+// boundary.
 func handedOn(t *testing.T, h *scenario.Harness, altitudeFt, fpm float64) int {
 	t.Helper()
 	h.Advance(flown).World(changing(flying(-81, altitudeFt, 270), fpm))
@@ -85,7 +85,7 @@ func TestALevelReportedAndHeldIsHandedOn(t *testing.T) {
 }
 
 func TestALevelReportedAsTheOneClimbedToIsHandedOn(t *testing.T) {
-	// Easing off on the way up, as NER12 did, changes nothing.
+	// Easing off the climb on the way up changes nothing.
 	for name, fpm := range map[string]float64{"climbing": 2500, "easing off": 250} {
 		t.Run(name, func(t *testing.T) {
 			h := checkingIn(t, newLevelBook(), "34000", changing(flying(-74, 19800, 270), fpm))
@@ -97,8 +97,8 @@ func TestALevelReportedAsTheOneClimbedToIsHandedOn(t *testing.T) {
 	}
 }
 
-// Departure said where the aircraft was going, and the pilot saying where it
-// is does not replace that.
+// Departure's handoff said where the aircraft is going, and the pilot reporting
+// the level they are passing does not replace that.
 func TestTheLevelDepartureHandsOverOutlastsTheOneReportedPassing(t *testing.T) {
 	h := checkingIn(t, newLevelBook(), "19800", changing(flying(-74, 19300, 270), 2500))
 	_, err := h.Coordination(context.Background(), fromDeparture(34000))
@@ -111,17 +111,17 @@ func TestTheLevelDepartureHandsOverOutlastsTheOneReportedPassing(t *testing.T) {
 	assert.Equal(t, 34000, handedOn(t, h, 28000, 2500))
 }
 
-// besideACRJ is NER12 as Boston saw it: level at its cruise, and a regional jet
-// climbing through 14,400 feet a mile away the same way. Nobody has recorded a
-// level for the jet, so it is read two minutes up its climb, at 19,400.
+// besideACRJ is an aircraft level at its cruise with a regional jet climbing
+// through 14,400 feet a mile away in the same direction. No level is recorded
+// for the jet, so it is projected two minutes up its climb, to 19,400.
 func besideACRJ() contract.WorldView {
 	view := participant(flying(-74, 35000, 90), "jet", 120, 1, 14400, 80, 300)
 	view.Tracks[0].VerticalSpeedFpm = 2500
 	return view
 }
 
-// Boston's half: a level that came down the line of centres, that nobody
-// recorded giving and the aircraft is nowhere near, is not where it is going.
+// A handed-over level that nobody recorded giving, and that the aircraft is
+// nowhere near, is not where it is going.
 func TestAHandedLevelNobodyGaveIsNotSeparatedOn(t *testing.T) {
 	book := newLevelBook()
 	h := checkingIn(t, book, "35000", flying(-74, 35000, 90))

@@ -58,15 +58,13 @@ type State struct {
 	// Emergency is the emergency this aircraft is in, once declared.
 	Emergency *Emergency `json:"emergency,omitempty"`
 	// Clearance is the clearance this record is about, from the strip Delivery
-	// posted. A flight keeps one ID for every journey it flies, and an en-route
-	// position's record carries on across centres within one, so neither the
-	// flight nor the airspace says when a journey ended. A new clearance does.
+	// posted. A flight keeps one ID for every journey it flies, so a new
+	// clearance is what marks the end of the last one.
 	Clearance     string `json:"clearance,omitempty"`
 	SchemaVersion uint16 `json:"schemaVersion"`
-	// Asking is the transmission this controller heard, could not place,
-	// and stood the pilot by about. The words are kept because the
-	// activation that answers them is not the one that heard them:
-	// answering reasons, and that takes tens of seconds.
+	// Asking is the transmission this controller heard, could not place, and
+	// stood the pilot by about. The words are kept because a later activation
+	// answers them.
 	Asking     *answer.Question `json:"asking,omitempty"`
 	PilotTurns uint64           `json:"pilotTurns"`
 	LastIntent string           `json:"lastIntent,omitempty"`
@@ -74,13 +72,11 @@ type State struct {
 	// answered.
 	AlsoHeard []string `json:"alsoHeard,omitempty"`
 
-	// Reports counts the position reports this aircraft has made, because on a
-	// procedural position that is the whole of what the controller knows about
-	// an aircraft between one report and the next.
+	// Reports counts the position reports this aircraft has made.
 	Reports uint64 `json:"reports,omitempty"`
 	// ReportedAltitudeFt is the level the pilot last said they were at, and
-	// NextFix is where they said they were going. Both are the pilot's words:
-	// nothing here confirms a fix, because no fix data reaches a controller.
+	// NextFix is where they said they were going. Both are the pilot's words,
+	// and nothing here confirms a fix.
 	ReportedAltitudeFt int    `json:"reportedAltitudeFt,omitempty"`
 	NextFix            string `json:"nextFix,omitempty"`
 	// AltitudeQueried is set when the level the pilot reported did not match
@@ -153,8 +149,8 @@ type coordinationSeen struct {
 }
 type deliveryRecorded = contract.DeliveryRecorded
 
-// flightSessionEnded carries nothing: which session ended is the input's own
-// business, and everything about it is forgotten.
+// flightSessionEnded carries nothing, because the whole state is forgotten
+// whichever session ended.
 type flightSessionEnded struct{}
 
 func (s *State) apply(event contract.DomainEvent) error {
@@ -168,8 +164,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if payload.Reset || (s.Clearance != "" && s.Clearance != payload.Clearance) {
-			// A different clearance is a different journey, and everything
-			// remembered was about the last one.
+			// A different clearance is a different journey, so the record
+			// starts again.
 			*s = State{SchemaVersion: s.SchemaVersion}
 		}
 		s.Clearance = payload.Clearance
@@ -178,10 +174,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleOceanic, event); err != nil {
 			return err
 		}
-		// A new session in the same airframe is a different journey. All of
-		// it goes rather than chosen fields, because the failures this fixes
-		// were fields nobody thought to choose (Ground's G39 was the same
-		// shape).
+		// A new session is a different journey. The whole state is reset, so
+		// that a field added later cannot be missed.
 		*s = State{SchemaVersion: s.SchemaVersion}
 
 	case eventPilotTurnObserved:
@@ -320,6 +314,6 @@ func (s *State) apply(event contract.DomainEvent) error {
 // clearanceWorked is the clearance this record is about.
 type clearanceWorked = contract.ClearanceWorked
 
-// words is this level's instruction as it went out, in whichever language it
-// is asked for.
+// words is this level's instruction as it went out, in every language it was
+// kept in.
 func (l *Level) words() contract.Words { return kept(l.Text, l.Said) }

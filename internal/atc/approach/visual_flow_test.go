@@ -12,12 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Minneapolis on 24 November BSC24 was told "vector for visual approach
-// runway one seven", never reported the field, and was next told "cleared
-// localizer runway one seven approach" with nothing between (A61). Vectored
-// for the visual, the pilot is shown where the field is (FAA JO 7110.65
-// 7-4-3), and still without it at the base is told the approach to expect has
-// changed (4-7-10) before being cleared for it.
+// Vectored for the visual, the pilot is shown where the field is (FAA JO
+// 7110.65 7-4-3). Still without it at the base, they are told the approach to
+// expect has changed (4-7-10) before being cleared for it.
 func TestAPilotWhoNeverSeesTheFieldIsShownItThenToldOfTheChange(t *testing.T) {
 	for _, start := range []contract.WorldView{
 		// Vectors that begin on a base: the change is said on its own.
@@ -50,8 +47,8 @@ func TestAPilotWhoNeverSeesTheFieldIsShownItThenToldOfTheChange(t *testing.T) {
 	}
 }
 
-// The pilot who reports the field on the way in is cleared for the visual,
-// and pointed out to nobody.
+// The pilot who reports the field on the way in is cleared for the visual, and
+// the field is not pointed out.
 func TestAPilotWhoReportsTheFieldIsNotPointedAtIt(t *testing.T) {
 	start := relativeTo(14, 9, trueCourse08R+180, 4000)
 	start.Ownship.GroundspeedKts = 210
@@ -67,10 +64,8 @@ func TestAPilotWhoReportsTheFieldIsNotPointedAtIt(t *testing.T) {
 	assert.NotContains(t, text, "o'clock")
 }
 
-// Into Minneapolis "cleared visual approach runway one seven" was never sent:
-// the telemetry had stopped, and the console would not speak to a pilot it had
-// not heard from. The pilot still has the field, so the clearance is still
-// theirs, and it is said again once they can hear it (A61).
+// A visual clearance that could not be delivered is said again once the pilot
+// can hear it: they still have the field, so the clearance is still theirs.
 func TestAVisualClearanceThatNeverReachedTheCockpitIsSaidAgain(t *testing.T) {
 	start := relativeTo(9, 3, trueCourse08R, 3000)
 	h := atAUSField(t, &speaking{turns: []judgementStub{
@@ -98,8 +93,8 @@ func TestAVisualClearanceThatNeverReachedTheCockpitIsSaidAgain(t *testing.T) {
 	assert.Equal(t, uint8(1), state.Resaid)
 }
 
-// Said again only so often: a radio that never plays does not get the
-// clearance every few seconds for ever.
+// A clearance is said again only so often: a radio that never plays does not
+// get it every few seconds for ever.
 func TestAVisualClearanceIsSaidAgainOnlyTwice(t *testing.T) {
 	start := relativeTo(9, 3, trueCourse08R, 3000)
 	h := atAUSField(t, &speaking{turns: []judgementStub{
@@ -127,9 +122,9 @@ func TestAVisualClearanceIsSaidAgainOnlyTwice(t *testing.T) {
 	assert.Equal(t, 2, resaid)
 }
 
-// A clearance the cockpit never says a word about — no "played", no "could
-// not play" — was never heard either. Into Minneapolis the reminder re-armed
-// every twenty seconds until the aircraft had landed.
+// A clearance the cockpit never reports on, neither played nor failed, counts
+// as never heard and is taken back, so its readback reminder does not re-arm
+// for ever.
 func TestAClearanceNothingIsEverHeardAboutIsTakenBack(t *testing.T) {
 	start := relativeTo(9, 3, trueCourse08R, 3000)
 	h := atAUSField(t, &speaking{turns: []judgementStub{

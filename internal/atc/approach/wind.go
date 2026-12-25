@@ -7,20 +7,19 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The wind, remembered (A87).
+// The wind, remembered.
 //
 // A heading that makes good a track needs the drift the aircraft will have on
-// that heading, not the drift it has on the one it is leaving: turned ninety
-// degrees, a headwind is all crosswind. So the wind is kept as a wind. It is
-// what is left of the radar's track at its groundspeed once the aircraft's own
-// heading and airspeed are taken off, and it is measured only from an aircraft
+// that heading, not on the one it is leaving, so the wind itself is kept
+// rather than the drift. It is the radar's track and groundspeed less the
+// aircraft's own heading and airspeed. It is taken only from an aircraft
 // flying straight, because the radar's track is drawn between two sweeps and
-// trails the nose all the way round a turn.
+// trails the nose in a turn.
 
 const (
 	// straightDeg is how far the nose may move and the aircraft still be
-	// flying straight, and straightFor how long it must have for the radar's
-	// track to be of the heading it is on: two sweeps.
+	// flying straight. straightFor is how long it must have flown straight for
+	// the radar's track to match its heading: two sweeps.
 	straightDeg = 3.0
 	straightFor = 10 * time.Second
 	// windChangeKts is how far the wind must have changed for the new one to
@@ -31,7 +30,7 @@ const (
 	aimAgainDeg = 10.0
 )
 
-// Wind is the air an arrival was last measured flying through: where it is
+// Wind is the air an arrival was last found flying through: where it is
 // blowing to, in knots.
 type Wind struct {
 	EastKts  float64 `json:"eastKts"`
@@ -44,7 +43,7 @@ type Straight struct {
 	Since      time.Time `json:"since"`
 }
 
-// windNoted is the event that moves either mark. Nil leaves that one alone.
+// windNoted updates either mark. Nil leaves that one alone.
 type windNoted struct {
 	Straight *Straight `json:"straight,omitempty"`
 	Wind     *Wind     `json:"wind,omitempty"`
@@ -63,7 +62,7 @@ func noteWind(rec *recorder, state State, input contract.Input) {
 	if input.Since().Sub(state.Straight.Since) < straightFor {
 		return
 	}
-	// What is measured, whatever was held.
+	// Clear the reported wind so that air derives it from the radar track.
 	ownship.Cockpit = nil
 	_, east, north := air(ownship)
 	if state.Wind != nil && math.Hypot(east-state.Wind.EastKts, north-state.Wind.NorthKts) < windChangeKts {
@@ -72,9 +71,9 @@ func noteWind(rec *recorder, state State, input contract.Input) {
 	rec.Add(eventWindNoted, windNoted{Wind: &Wind{EastKts: east, NorthKts: north}})
 }
 
-// inWind is the aircraft with the wind this position last measured for it,
-// where the aircraft reports none of its own. A report of no wind at all is
-// not one: the client read its wind from a place that always answers zero.
+// inWind is the aircraft with the wind this position last derived for it,
+// where the aircraft reports none of its own. A reported wind of zero counts
+// as none, because clients may send zero when they do not know it.
 func inWind(ownship contract.AircraftState, wind *Wind) contract.AircraftState {
 	if wind == nil {
 		return ownship
@@ -94,7 +93,7 @@ func inWind(ownship contract.AircraftState, wind *Wind) contract.AircraftState {
 }
 
 // air is how fast an aircraft is flying through the air and where the wind is
-// carrying it, in knots. With no wind known it is measured from the radar's
+// carrying it, in knots. With no wind reported it is derived from the radar's
 // track, and with no track there is none.
 func air(ownship contract.AircraftState) (speedKts, eastKts, northKts float64) {
 	ground := ownship.GroundspeedKts
@@ -114,7 +113,7 @@ func air(ownship contract.AircraftState) (speedKts, eastKts, northKts float64) {
 		ground*math.Cos(track) - speedKts*math.Cos(heading)
 }
 
-// windOn is the wind an aircraft is in, as a wind.
+// windOn is the wind an aircraft is in.
 func windOn(ownship contract.AircraftState) *Wind {
 	_, east, north := air(ownship)
 	return &Wind{EastKts: east, NorthKts: north}

@@ -29,9 +29,7 @@ func bearing(from, to string) float64 {
 	return math.Mod(math.Atan2(east, north)*180/math.Pi+360, 360)
 }
 
-// An arrival on a one-mile final holds the departure. At Ottawa a DH8D was a
-// mile out on 14, lined up and descending through 700 feet, and the aircraft
-// holding short of 14 was told "cleared for takeoff" (FAA JO 7110.65 3-9-6).
+// An arrival on a one-mile final holds the departure (FAA JO 7110.65 3-9-6).
 func TestADepartureIsHeldForTrafficOnFinal(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	h.World(flying(at("holdshort25", true), "shortfinal25", "PD2238", bearing("shortfinal25", "threshold25")))

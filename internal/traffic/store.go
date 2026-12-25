@@ -20,8 +20,8 @@ type Participant struct {
 	State       State     `json:"state"`
 	ObservedAt  time.Time `json:"observed_at"`
 	// SampledAt is when State was true, where that is known better than
-	// ObservedAt: a pilot's report on the simulator's own clock (#1129). A
-	// cockpit interpolates on it; freshness is ObservedAt's.
+	// ObservedAt: a pilot's report on the simulator's own clock. A cockpit
+	// interpolates on it; freshness is ObservedAt's.
 	SampledAt time.Time `json:"sampled_at,omitzero"`
 }
 

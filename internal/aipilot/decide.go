@@ -9,10 +9,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
-// The AI pilot's airmanship on the radio (docs/architecture/traffic.md, "The
-// AI pilot"): a small deterministic machine, never a model. Decide is the
-// whole of it; the driver in pilot.go only keeps what it knows and acts on
-// what it decides, when it is due.
+// The AI pilot's radio procedure (docs/architecture/traffic.md, "The AI
+// pilot"): a small deterministic machine, never a model. Decide makes every
+// choice; the driver in pilots.go only keeps what it knows and acts on what it
+// decides, when it is due.
 
 // ActionKind is what the pilot does.
 type ActionKind string
@@ -99,9 +99,8 @@ func Echoing(mind Mind) (panel.PilotMenuItem, bool) {
 }
 
 // Unanswered is the readback the tuned position still offers that the pilot
-// will not give again, having given it and heard nothing since: a position
-// that took a readback without a word and kept asking for it, which is the
-// role's bug to find, not the pilot's to loop on.
+// will not give again, having given it and heard nothing since. A position that
+// keeps asking for a readback it has taken is a fault in the role.
 func Unanswered(mind Mind) (panel.PilotMenuItem, bool) {
 	if mind.Menu == nil || mind.Menu.FrequencyHz != mind.Tuned {
 		return panel.PilotMenuItem{}, false
@@ -114,18 +113,14 @@ func Unanswered(mind Mind) (panel.PilotMenuItem, bool) {
 	return panel.PilotMenuItem{}, false
 }
 
-// Repeat is the mind that makes its last call again, and whether it should:
-// a call nobody answered, as a crew calls again after a minute or two of
-// silence, because a controller misses a call and forgets one. It holds while
-// the pilot waits on the same position's menu, nothing has been said to it
-// since it pressed, RepeatAfter has passed, and it has called again fewer
-// than MaxRepeats times; after that it waits and the stall is reported
-// (Stalled). A readback is never made again this way (readIntoSilence), and a
-// position that expects no call is never guessed at (#1218): the pilot only
-// says again what it already said.
-//
-// Before this, a pilot whose call went unanswered waited for good, and the
-// aircraft behind it with it.
+// Repeat is the mind that makes its last call again, and whether it should: a
+// call nobody answered, as a crew calls again after a minute or two of silence.
+// It holds while the pilot waits on the same position's menu, nothing has been
+// said to it since it pressed, RepeatAfter has passed, and it has called again
+// fewer than MaxRepeats times; after that it waits and the stall is reported
+// (Stalled). A readback is never made again this way (readIntoSilence), and the
+// pilot never guesses at a call the position does not expect: it only says
+// again what it already said.
 func Repeat(mind Mind, now time.Time) (Mind, bool) {
 	menu := mind.Menu
 	if menu == nil || menu.FrequencyHz != mind.Tuned || !mind.Pressed || mind.PressedKey == "" ||
@@ -175,9 +170,9 @@ var (
 	BackoffMax = 90 * time.Second
 )
 
-// Delays, each drawn from an ID so a replay and a test hear the same pilot.
-// A pilot answers within seconds and never in no time, which is also what
-// lets the console compute the aircraft's next seconds ahead (D7).
+// Delays, each drawn from an ID so a replay and a test hear the same pilot. The
+// reaction is never zero, which lets the console compute the aircraft's next
+// seconds ahead.
 var (
 	ReactionMin = 1500 * time.Millisecond
 	ReactionMax = 4 * time.Second
@@ -215,9 +210,9 @@ func between(id string, low, high time.Duration) time.Duration {
 }
 
 // Stall is why a pilot on its position's menu has had nothing to do: the
-// position never marked a call as the one it expects, or never answered the
-// one the pilot made. Either is the role's to fix and never the pilot's to
-// guess at (#1218), so the pilot reports it and keeps waiting.
+// position never marked a call as the one it expects, or never answered the one
+// the pilot made. Either is the role's to fix, so the pilot reports it and
+// keeps waiting rather than guessing at a call.
 type Stall string
 
 const (
@@ -228,12 +223,12 @@ const (
 	StallSameAnswer Stall = "same_answer"
 )
 
-// Stalled is whether this mind has nothing to do for a reason a position
-// should hear about: on the tuned position's menu, with no readback owed and
-// no channel to go to, either waiting on an answer that has not come or
-// offered calls of which none is the one expected. A pilot with something to
-// do, or no menu yet, is not stalled. Whether long enough to report, and
-// whether the aircraft is somewhere it should be moving, is the driver's.
+// Stalled is whether this mind has nothing to do for a reason a position should
+// hear about: on the tuned position's menu, with no readback owed and no
+// channel to go to, either waiting on an answer that has not come or offered
+// calls of which none is the one expected. A pilot with something to do, or no
+// menu yet, is not stalled. The driver judges whether it has lasted long enough
+// to report, and whether the aircraft should be moving.
 func Stalled(mind Mind) (Stall, bool) {
 	if _, ok := Decide(mind); ok {
 		return "", false
@@ -256,8 +251,7 @@ func Stalled(mind Mind) (Stall, bool) {
 	return StallNoExpectedCall, true
 }
 
-// StallAfter is how long a pilot stopped on the ground goes with nothing to
-// do before it says so, unless PilotsConfig.StallAfter says otherwise. Long
-// enough for a taxi held behind traffic, which resumes unasked; ACA465 sat at
-// Ottawa's Gate 16 for good.
+// StallAfter is how long a pilot stopped on the ground goes with nothing to do
+// before it says so, unless PilotsConfig.StallAfter says otherwise. It is long
+// enough for a taxi held behind traffic, which resumes unasked.
 const StallAfter = 5 * time.Minute

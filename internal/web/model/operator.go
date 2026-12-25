@@ -59,22 +59,21 @@ func (o *Operator) failing() map[string]Failing {
 	return o.Failing()
 }
 
-// Health is whether this console is whole.
+// Health is whether this console is ready and what is failing in it.
 type Health struct {
 	Status      string             `json:"status"`
 	Instance    string             `json:"instance"`
 	Components  []string           `json:"components"`
 	Controllers []contract.Role    `json:"controllers"`
 	Failing     map[string]Failing `json:"failing"`
-	// Ready is false when the aircraft leg is refusing new aircraft, which a
-	// load balancer has to be told rather than left to keep sending pilots.
+	// Ready is false when the aircraft leg is refusing new aircraft, so that a
+	// load balancer stops sending pilots here.
 	Ready bool `json:"-"`
 }
 
 // Health answers a load balancer and an operator alike. A gateway that cannot
-// see shared state is refusing new aircraft, so the console is not ready; a
-// console whose workers are restarting is running but not whole, and is
-// degraded while still ready.
+// see shared state is refusing new aircraft, so the console is not ready. A
+// console whose workers are restarting is degraded but still ready.
 func (o *Operator) Health() Health {
 	health := Health{
 		Status: "ready", Instance: o.Instance, Ready: true,

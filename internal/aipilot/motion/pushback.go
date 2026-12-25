@@ -2,7 +2,7 @@ package motion
 
 import "math"
 
-// Pushing back, named so a test and a reader agree.
+// Pushback speeds and distances.
 const (
 	// PushKts is a tug pushing an aircraft back.
 	PushKts = 3.0
@@ -18,20 +18,14 @@ const (
 	pushStepM = 0.5
 )
 
-// Push is an aircraft pushed back from a stand: tail first along the way
-// from the stand onto the taxiway, swung round onto the taxiway so the nose
-// ends facing the way it will taxi, and stopped there.
+// Push is an aircraft pushed back from a stand: tail first along the way from
+// the stand onto the taxiway, swung round so the nose ends facing the way it
+// will taxi, and stopped there.
 //
-// The aircraft moves the way its tail points, always. A tug turns it by
-// steering the nosewheel, so a corner is an arc the aircraft rolls round, and
-// the swing is an arc off the lead-in onto the taxiway's line, ending tail
-// first along it. Pushed in a straight line while the nose was turned
-// separately, an aircraft at San Diego slid sideways at up to 117 degrees to
-// the way it was moving, and the cockpit drew a push that lurched.
-//
-// Without a push at all, an aircraft at a gate given a taxi route that begins
-// behind it turned round on the spot to taxi it: a 360 at the gate, through
-// whatever was parked beside it (#1068).
+// The aircraft always moves the way its tail points. A tug turns it by steering
+// the nosewheel, so a corner is an arc the aircraft rolls round, and the swing
+// is an arc off the lead-in onto the taxiway's line. Turning the nose
+// separately from the path would make it slide sideways.
 type Push struct {
 	// now is the path and how far along it the aircraft is.
 	now PushSnapshot

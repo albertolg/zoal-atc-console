@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
-// ACA465 at Ottawa on 28 November: pushed back, and Ground's menu offered
-// "Request taxi" without marking it expected, so the pilot had nothing to do
-// and did nothing, for good, and nobody heard about it (#1218).
+// Ground's menu offers "Request taxi" without marking it expected, so the pilot
+// has nothing to do and the stall is reported.
 func TestAPilotOfferedNothingExpectedIsStalled(t *testing.T) {
 	unexpectedTaxi := panel.PilotMenuItem{Key: "taxi_departure", Label: "Request taxi", Sentence: "request taxi"}
 	stall, stalled := aipilot.Stalled(aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 4, unexpectedTaxi, radio)})

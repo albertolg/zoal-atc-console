@@ -11,27 +11,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// An aircraft this position never recorded as radar contact still leaves its
-// airspace, and used to leave it talking to nobody.
-//
-// From the cockpit. AC21 checked in with Toronto Centre, was never identified,
-// and the refusal ate everything an enroute controller does: 897 world changes
-// committed `center_has_not_identified_this_aircraft` while the aeroplane sat
-// inside that airspace on that frequency, plainly being worked — this position
-// had already issued it flight level three three zero and taken the readback.
-//
-// What went with them, in the order the pilot should have had them: the arrival
-// procedure, due a hundred miles out; the handoff to the terminal facility; and
-// the handoff to Montreal Centre at the boundary.
-//
-// The last is the trap. Once across, the station resolves to the position that
-// owns the sky, and that position cannot address a pilot still tuned to the one
-// behind them — so 308 more outcomes committed
-// `aircraft_not_addressable_on_center_frequency`, three requests for lower went
-// unanswered, and the pilot found Montreal themselves.
+// A position can be working an aircraft it never identified: one it has
+// assigned a level but never told "radar contact". That aircraft is still owed
+// its arrival and its handoffs. The handoff at the boundary matters most,
+// because once across, the next position cannot address a pilot still tuned to
+// this one.
 
 // unidentified is an aircraft this position is working and never called radar
-// contact: a level assigned and read back, and no identification.
+// contact: it has a level assigned and read back, and no identification.
 func unidentified(t *testing.T) *scenario.Harness {
 	t.Helper()
 	model := &speaking{turns: []judgementStub{
@@ -49,8 +36,7 @@ func unidentified(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// The one that must never wait. An aeroplane at the edge of the airspace is
-// leaving whatever this position has written down about it.
+// The handoff at the boundary never waits for identification.
 func TestAnUnidentifiedAircraftLeavingTheAirspaceIsStillHandedOn(t *testing.T) {
 	h := unidentified(t)
 
@@ -63,8 +49,8 @@ func TestAnUnidentifiedAircraftLeavingTheAirspaceIsStillHandedOn(t *testing.T) {
 	assert.Equal(t, string(contract.RoleCenter), centerState(t, h).HandedTo)
 }
 
-// And the next controller is told, which is what makes it a handoff rather than
-// an aircraft arriving unannounced.
+// The next controller is told about the aircraft too, so it does not arrive
+// unannounced.
 func TestTheNextCentreIsToldAboutAnUnidentifiedAircraftToo(t *testing.T) {
 	h := unidentified(t)
 
@@ -75,12 +61,13 @@ func TestTheNextCentreIsToldAboutAnUnidentifiedAircraftToo(t *testing.T) {
 	assert.Equal(t, contract.RoleCenter, result.Coordination[0].To)
 }
 
-// The traffic call is the one identification is actually about: pointing at a
-// return and telling somebody where it is. That still waits.
+// A traffic call points out a return relative to the aircraft's own, so it does
+// wait for identification.
 func TestTrafficIsStillNotCalledToAnUnidentifiedAircraft(t *testing.T) {
 	h := unidentified(t)
 
-	// Inside this airspace, with something worth calling alongside.
+	// The aircraft is inside this airspace, with traffic worth calling
+	// alongside.
 	h.World(alongside(flying(-74, 23000, 90), "traffic-1", 90, 5, 23500))
 	result, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
@@ -89,8 +76,7 @@ func TestTrafficIsStillNotCalledToAnUnidentifiedAircraft(t *testing.T) {
 	assert.Zero(t, centerState(t, h).TrafficCalled)
 }
 
-// An identified aircraft is unaffected: the traffic call it was always going to
-// get still happens.
+// An identified aircraft still gets its traffic call.
 func TestAnIdentifiedAircraftIsStillToldAboutTraffic(t *testing.T) {
 	h := identified(t)
 
@@ -102,8 +88,8 @@ func TestAnIdentifiedAircraftIsStillToldAboutTraffic(t *testing.T) {
 	assert.Equal(t, uint8(1), centerState(t, h).TrafficCalled)
 }
 
-// A pilot who is not listening is still not somebody to transmit at, whatever
-// this position has decided. That gate is the outer one and is unchanged.
+// A pilot on another frequency is not transmitted to, whatever this position
+// has decided.
 func TestAnAircraftOnAnotherFrequencyIsStillNotAddressed(t *testing.T) {
 	h := unidentified(t)
 	h.Tune(centreChannel + 25000)

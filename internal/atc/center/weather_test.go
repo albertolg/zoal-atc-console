@@ -54,8 +54,7 @@ func ottawaObservation() *contract.Observation {
 	}
 }
 
-// Toronto Center was asked for Ottawa's weather at FL387 and said it had no
-// information. A centre controller reads the destination's observation.
+// A centre controller can read the destination's observation to the pilot.
 func TestCenterReadsTheDestinationWeather(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"destination_weather"}}
 	h := toOttawa(t, model, ottawaObservation(), true)
@@ -70,8 +69,8 @@ func TestCenterReadsTheDestinationWeather(t *testing.T) {
 	assert.Contains(t, model.asked[contract.ModelTaskAnswer], "A2992", "the model sees the report it is choosing")
 }
 
-// An observation older than one missed report is not read out, and the field's
-// ATIS is where the pilot is sent instead.
+// An observation older than one missed report is not read out. The pilot is
+// sent to the field's ATIS instead.
 func TestWithoutACurrentObservationThePilotIsSentToTheATIS(t *testing.T) {
 	stale := ottawaObservation()
 	stale.ObservedAt = time.Date(2026, 1, 1, 6, 0, 0, 0, time.UTC)
@@ -86,7 +85,7 @@ func TestWithoutACurrentObservationThePilotIsSentToTheATIS(t *testing.T) {
 	assert.Contains(t, answered.Text, "unable, I have no weather for Ottawa, the ATIS is on one two one")
 }
 
-// A destination publishing no ATIS is never offered as one.
+// A pilot is never sent to an ATIS the destination does not publish.
 func TestNoATISIsNeverOffered(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "the weather at Ottawa", explain: "destination_atis"}
 	h := toOttawa(t, model, nil, false)

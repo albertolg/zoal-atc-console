@@ -16,10 +16,9 @@ import (
 )
 
 // The aircraft arrives at the point its base is turned from, in whatever wind,
-// and the turn it is given there is the base. Before A87 six of these
-// fifty-two failed: five were turned away from the field there to find the
-// room for a base, then back for it half a minute later, and one passed the
-// point two miles to the side.
+// and the turn it is given there is the base. It is not turned away from the
+// field there to find the room for one, and does not pass the point to the
+// side.
 func TestADownwindInTheWindIsFlownToTheBaseTurn(t *testing.T) {
 	for _, s := range []struct {
 		name                          string
@@ -165,7 +164,7 @@ func flyInWind(t *testing.T, world contract.WorldView, ias, windKts, windFrom fl
 	return result
 }
 
-// The wind is measured from an aircraft flying straight, and kept. In a turn
+// The wind is worked out from an aircraft flying straight, and kept. In a turn
 // the radar's track trails the nose, which looks like a wind and is none.
 func TestTheWindIsMeasuredStraightAndKeptThroughATurn(t *testing.T) {
 	at := func(heading, track, ground float64) contract.WorldView {

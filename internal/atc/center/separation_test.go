@@ -81,11 +81,9 @@ func requesting(feet string) judgementStub {
 	return judgementStub{Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": feet}}
 }
 
-// The live case. AC21 was cleared to FL400 and DAL114, four miles behind it on
-// the same route, asked for FL400 too and was given it; they levelled off at
-// the same level three and a half miles apart (FAA JO 7110.65 5-5-4: five).
-// The level that is taken is refused, and the nearest separated one is given
-// with the rest to follow.
+// A level taken by traffic on the same route is refused, and the nearest
+// separated one is given with the rest to follow. Radar separation here is five
+// miles (FAA JO 7110.65 5-5-4).
 func TestALevelTakenByTrafficAheadIsNotGivenAgain(t *testing.T) {
 	book := newLevelBook()
 	require.NoError(t, book.Assign(context.Background(), contract.LevelAssignment{
@@ -111,7 +109,8 @@ func TestALevelTakenByTrafficAheadIsNotGivenAgain(t *testing.T) {
 	assert.Equal(t, 38000, given.AltitudeFt)
 }
 
-// Once the traffic is clear the owed level is given, without being asked for.
+// The level still owed is given once the traffic is clear, without being asked
+// for.
 func TestTheOwedLevelIsGivenWhenTheTrafficIsClear(t *testing.T) {
 	book := newLevelBook()
 	require.NoError(t, book.Assign(context.Background(), contract.LevelAssignment{
@@ -124,7 +123,7 @@ func TestTheOwedLevelIsGivenWhenTheTrafficIsClear(t *testing.T) {
 	_, err = h.Pilot(context.Background(), "request flight level four zero zero")
 	require.NoError(t, err)
 
-	// AC21 has turned off north and is thirty miles away.
+	// The traffic has turned off north and is thirty miles away.
 	h.World(participant(westbound(30000), "ac21", 0, 30, 40000, 0, 400))
 	result, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
@@ -149,8 +148,8 @@ func TestASeparatedLevelIsGivenAsAsked(t *testing.T) {
 	assert.Equal(t, "TEST123, climb and maintain flight level three six zero.", result.Transmission.Text)
 }
 
-// Two aircraft at one level closing head-on: a safety alert, at once, with the
-// level that resolves it (FAA JO 7110.65 2-1-6).
+// Two aircraft at one level closing head-on get an immediate safety alert with
+// the level that resolves it (FAA JO 7110.65 2-1-6).
 func TestAnAircraftAboutToLoseSeparationIsAlerted(t *testing.T) {
 	h, result := alertedHeadOn(t)
 	assert.Contains(t, result.Transmission.Text, "traffic alert, twelve o'clock")
@@ -164,15 +163,13 @@ func TestAnAircraftAboutToLoseSeparationIsAlerted(t *testing.T) {
 	require.NoError(t, err)
 	if again.Transmission != nil {
 		assert.NotContains(t, again.Transmission.Text, "traffic alert", "one encounter, one alert")
-		// Nor called as ordinary traffic a moment later, as if it were news:
-		// out of Cincinnati a CRJ2 was alerted on and then "traffic, two
-		// o'clock, six miles" eight seconds after (C51).
+		// Nor is it called as ordinary traffic a moment after the alert.
 		assert.NotContains(t, again.Transmission.Text, "traffic, ", "an alerted aircraft is not called again")
 	}
 }
 
-// A loss a minute and a half away is kept from happening with an ordinary
-// instruction, and alerted about only if that did not do it (#1423).
+// A loss of separation a minute and a half away is prevented with an ordinary
+// instruction, and alerted only if that does not work.
 func TestALossStillAWayOffIsPreventedRatherThanAlerted(t *testing.T) {
 	h := separating(t, newLevelBook(), judgementStub{Intent: "readback", Confidence: 0.95})
 	h.World(westbound(35000))
@@ -188,7 +185,7 @@ func TestALossStillAWayOffIsPreventedRatherThanAlerted(t *testing.T) {
 	assert.Equal(t, contract.CategoryInstruction, result.Transmission.Category)
 	require.Len(t, result.Transmission.Elements, 1)
 
-	// And then it comes down into the level this one was given.
+	// The traffic then descends into the level this aircraft was given.
 	h.World(participant(westbound(34000), "oncoming", 270, 10, 34000, 90, 450))
 	alert, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
@@ -197,7 +194,7 @@ func TestALossStillAWayOffIsPreventedRatherThanAlerted(t *testing.T) {
 	assert.Equal(t, contract.CategorySafetyAlert, alert.Transmission.Category)
 }
 
-// Of two aircraft this position works, one is moved.
+// Of two aircraft this position works, only one is moved.
 func TestOneOfAPairIsMoved(t *testing.T) {
 	for other, moved := range map[string]bool{"flight-0": false, "flight-2": true} {
 		book := newLevelBook()
@@ -222,11 +219,8 @@ func TestOneOfAPairIsMoved(t *testing.T) {
 // scenarioStart is the clock the scenario harness starts on.
 func scenarioStart() time.Time { return time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC) }
 
-// The replay's 15:07:52. AC21, cleared to FL400, was 2.8 miles ahead of DAL114
-// on the same route, both climbing. Projected along slightly different headings
-// they drifted apart on paper, Center cleared DAL114 to FL400 as well, and they
-// ended up 914 feet apart one above the other. Going the same way inside the
-// minimum is in trail, and two aircraft in trail do not share a level.
+// Two aircraft going the same way inside the minimum are in trail and may not
+// share a level, even if slightly different headings project them apart.
 func TestTwoAircraftInTrailAreNotClearedToOneLevel(t *testing.T) {
 	book := newLevelBook()
 	require.NoError(t, book.Assign(context.Background(), contract.LevelAssignment{
@@ -245,7 +239,7 @@ func TestTwoAircraftInTrailAreNotClearedToOneLevel(t *testing.T) {
 }
 
 // alertedHeadOn is an aircraft at flight level 350 alerted to traffic closing
-// head-on at its level, and the alert.
+// head-on at its level. It also returns the alert.
 func alertedHeadOn(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	t.Helper()
 	h := separating(t, newLevelBook())
@@ -260,9 +254,8 @@ func alertedHeadOn(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	return h, alert
 }
 
-// A safety alert is said once. What is read back, and reminded when it is not,
-// is the instruction in it: replayed, "verify readback. traffic alert, six
-// o'clock, one miles…" went out eight times with the traffic long since moved.
+// A safety alert is said once. A reminder repeats only the instruction in it,
+// because the traffic has moved by then.
 func TestASafetyAlertIsRemindedAsItsInstructionAlone(t *testing.T) {
 	h, alert := alertedHeadOn(t)
 	require.Contains(t, alert.Transmission.Text, "traffic alert")
@@ -278,14 +271,14 @@ func TestASafetyAlertIsRemindedAsItsInstructionAlone(t *testing.T) {
 	assert.NotContains(t, reminder.Transmission.Text, "traffic alert")
 }
 
-// The encounter over, the aircraft the alert was about is still not news: out
-// of Cincinnati a CRJ2 was alerted on, the encounter closed thirteen seconds
-// later, and five seconds after that it was called as fresh traffic (C51).
+// Traffic an alert was about is not called as new traffic after the encounter
+// ends.
 func TestTrafficAnAlertWasAboutIsNotCalledAfterTheEncounterEnds(t *testing.T) {
 	h, alert := alertedHeadOn(t)
 	require.Contains(t, alert.Transmission.Text, "traffic alert")
 
-	// Down at the resolution, the oncoming aircraft still close but separated.
+	// The aircraft is down at the resolution, with the oncoming traffic still
+	// close but separated.
 	for range 3 {
 		later, err := h.World(participant(westbound(34000), "oncoming", 270, 6, 35000, 90, 450)).
 			WorldChanged(context.Background(), contract.WorldPositionReport, "")

@@ -9,15 +9,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/web/view"
 )
 
-// GuideURL is where the pilot's guide is published. It is Markdown in the
-// plugin repository (zoal-atc guide/), built by MkDocs and deployed to GitHub
-// Pages on every push to its main, so it carries screenshots without building
-// them into this binary and can be read when no console is running (#1198).
+// GuideURL is where the pilot's guide is published. Its source is Markdown in
+// the plugin repository (zoal-atc guide/), built by MkDocs and deployed to
+// GitHub Pages, so it can be read when no console is running.
 const GuideURL = "https://x-z7a.github.io/zoal-atc/"
 
-// guidePages are the pages the console used to serve at /docs/{slug}, so a
-// link written before the move still lands on the page it meant. Quick start
-// is the guide's front page.
+// guidePages maps each /docs/{slug} to its page in the published guide, so old
+// links keep working. Quick start is the guide's front page.
 var guidePages = map[string]string{
 	"quick-start":   "",
 	"using-atc":     "using-atc/",

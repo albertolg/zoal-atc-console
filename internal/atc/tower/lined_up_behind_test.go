@@ -38,10 +38,8 @@ func linedUp(t *testing.T) (*scenario.Harness, context.Context) {
 	return h, context.Background()
 }
 
-// At San Diego three departures were lined up on 27, each saw the others on
-// the runway, and none was cleared for takeoff for eleven minutes while every
-// arrival went around. An aircraft lined up behind this one is not in the way
-// of its takeoff roll; one ahead of it still is.
+// An aircraft lined up behind this one is not in the way of its takeoff roll;
+// one ahead of it still is.
 func TestALinedUpDepartureIsNotHeldByTheOneBehindIt(t *testing.T) {
 	h, ctx := linedUp(t)
 

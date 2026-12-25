@@ -13,15 +13,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// flyAirborne captures a flight in the air, from its recorded track, on the
-// channel its own pilot would be on there (captureStation), squawking the code
-// it would have been given before it reached us and flying the clearance it
-// was given then. One with no gap to land in, or whose channel is full, is left
-// out for now (metering.go).
+// flyAirborne boards a flight caught in the air, from its recorded track, on
+// the channel its own pilot would be on there (captureStation), with a
+// discrete code and the clearance it would already have. One with no gap to
+// land in, or whose channel is full, is left out for now (metering.go).
 //
-// flyAirborne boards a flight caught in the air. heardOn is the channel it was
-// chosen for being heard on, outside the bubble; 0 is one inside it, flown
-// whatever its channel.
+// heardOn is the channel a flight outside the bubble was chosen for being
+// heard on; 0 is a flight inside it, flown whatever its channel.
 func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetable.Point, now time.Time, heardOn contract.FrequencyHz, with *aloft) {
 	heading := 0.0
 	if p.TrackDeg != nil {
@@ -47,8 +45,8 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	}
 	channel := tuned.Channel
 	if heardOn != 0 && channel != heardOn {
-		// Refitted to the runways in use, it would be on a channel nobody
-		// hears: not flown, and not asked about again for a minute.
+		// Refitted to the runways in use, it would be on a channel no pilot
+		// hears. It is not flown, nor asked about again for tunedFor.
 		if s.tunedAt == nil {
 			s.tunedAt = map[int64]tuning{}
 		}
@@ -99,13 +97,9 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 }
 
 // caughtAloftLevel is the level a flight caught aloft was cleared to: the
-// altitude its crew had set on the autopilot when it was recorded, which ADS-B
-// downlinks and the timetable keeps, or its filed cruise where none was heard.
-// Zero where neither is known, and it holds the level it is at.
-//
-// Every capture used to hold the altitude it was caught at, because nobody
-// here had cleared it anywhere: RPA3500 was caught at 2,500 feet out of
-// Toronto filed for FL240 and flew on at 2,500 feet for eight minutes.
+// altitude set on its autopilot when it was recorded, or its filed cruise
+// where none was heard. Zero where neither is known, and it holds the level it
+// is at.
 func caughtAloftLevel(f timetable.Flight, p timetable.Point) int {
 	if p.SelectedAltFt != nil && *p.SelectedAltFt > 0 {
 		return *p.SelectedAltFt
@@ -119,15 +113,11 @@ func caughtAloftLevel(f timetable.Flight, p timetable.Point) int {
 func caughtAloftClearance(flightID string) string { return flightID + ":caught-aloft" }
 
 // caughtAloftStrip is that clearance as the strip every position after
-// Delivery works from (contract.Strip). Nobody here issued it, as nobody here
-// gave the flight its code; but it was issued, and without it a radar position
-// has no level to climb the aircraft to. Departure answers a check-in from an
-// aircraft with no strip with "radar contact" and nothing else, and so does
-// Center: RPA3500 heard that from both, and was never climbed.
+// Delivery works from. Without a strip a radar position has no level to climb
+// the aircraft to, and answers its check-in with "radar contact" alone.
 //
-// The level is the one it was cleared to (caughtAloftLevel), and the cruise
-// is written above it where it is higher, as Delivery writes a departure's
-// "expect" level.
+// The filed cruise is written beside the cleared level only where it is
+// higher, as Delivery writes a departure's "expect" level.
 func caughtAloftStrip(f timetable.Flight, flightID, code string, levelFt int, departureFrequency contract.FrequencyHz, now time.Time) contract.Strip {
 	strip := contract.Strip{
 		FlightID: flightID, Facility: strings.ToUpper(strings.TrimSpace(f.Origin)), Callsign: f.Callsign, IFR: true,

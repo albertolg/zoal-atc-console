@@ -137,11 +137,9 @@ func named(words, operator []string, company []string, from int) (int, int, bool
 	return 0, 0, false
 }
 
-// splitRunTogether reads a telephony of several words written as one as the
-// telephony. Out of Sydney, CCA858's "request taxi to RWY 16R/ airchina 858"
-// was answered "verify callsign": the transcriber had written AIR CHINA as one
-// word, and only the two words are in the table. Only the whole telephony
-// joined, so "air" alone or "chinaeastern" is nothing.
+// splitRunTogether reads a telephony of several words that a transcriber wrote
+// as one, such as "airchina", as its separate words. Only the whole telephony
+// joined matches, so "air" alone or "chinaeastern" does not.
 func splitRunTogether(words, operator []string) []string {
 	if len(operator) < 2 {
 		return words
@@ -183,8 +181,8 @@ func CompanyWords(telephony Telephony, designator string) []string {
 	return words
 }
 
-// corporateForm ends a company's name as it is said: nobody calls "Air New
-// Zealand Limited fifteen fifty-one".
+// corporateForm is the words that end a company's name as it is said: they and
+// anything after them are not spoken on the radio.
 var corporateForm = map[string]bool{
 	"ltd": true, "limited": true, "inc": true, "incorporated": true, "llc": true,
 	"plc": true, "corp": true, "corporation": true, "co": true, "company": true,
@@ -267,11 +265,9 @@ func CallsignAsWritten(telephony Telephony, spoken, known string) string {
 // SaysCallsign is whether a transmission says the known flight's callsign
 // anywhere in it, written or spoken as its operator's telephony.
 //
-// Every place the operator's name appears is read, not only the first. Out of
-// Toronto DAL2988 read back a taxi "via Delta Romeo, Delta, Delta three, ...,
-// Delta twenty-nine eighty-eight": the first Delta was the taxiway, the
-// callsign at the end stayed words, and a pilot who had just said it was asked
-// to verify their callsign, 154 times (#1122).
+// Every place the operator's name appears is read, not only the first, because
+// the name may also be a taxiway: a readback "via Delta, Delta three, ...,
+// Delta twenty-nine eighty-eight" says the callsign only at its end.
 func SaysCallsign(telephony Telephony, said, known string) bool {
 	wanted := ReduceCallsign(known)
 	if wanted == "" {

@@ -41,8 +41,8 @@ type FlightList interface {
 type CockpitConfig struct {
 	// Consumer names this console in consumer groups and events.
 	Consumer string
-	// TelemetryEvery is how often an AI flight reports where it is. Two
-	// seconds: controllers throttle world changes per flight anyway, and
+	// TelemetryEvery is how often an AI flight reports where it is. Two seconds
+	// by default: controllers throttle world changes per flight anyway, and
 	// drawing does not go through this stream.
 	TelemetryEvery time.Duration
 	// LeaseRenew is how often every lease this cockpit holds is renewed.
@@ -63,9 +63,9 @@ type CockpitConfig struct {
 	Flights FlightList
 	// SweepEvery is how often Flights is read for them.
 	SweepEvery time.Duration
-	// AbandonedAfter is how long an AI flight with no lease must also have
-	// been silent before its session is ended: the lease is the fact, and the
-	// silence is a second one, so one failed lease read ends nobody.
+	// AbandonedAfter is how long an AI flight with no lease must also have been
+	// silent before its session is ended. Requiring both means one failed lease
+	// read ends nobody.
 	AbandonedAfter time.Duration
 	// Kept is whether an AI flight's state is kept for the fleet to fly on;
 	// the sweep leaves such a flight to it. Optional.
@@ -78,10 +78,10 @@ type CockpitConfig struct {
 	Ended func(ctx context.Context, flightID, reason string)
 	// Sleep waits out the saying of a transmission; tests replace it.
 	Sleep func(context.Context, time.Duration) error
-	// Announce says a call to the real pilots on the aircraft's channel
-	// before it is made (transmission.Calls.Announce), so no controller
-	// answers a call the pilots listening have not heard (#1135). Optional:
-	// without it a call is made the moment it is pressed.
+	// Announce says a call to the real pilots on the aircraft's channel before
+	// it is made (transmission.Calls.Announce), so no controller answers a call
+	// the pilots listening have not heard. Optional: without it a call is made
+	// the moment it is pressed.
 	Announce func(ctx context.Context, flightID, id string, channel contract.FrequencyHz, said string) (Announcement, error)
 	// Hearings is who on the channel still owes something said there
 	// (frequency.Hearings). With it, the aircraft acts on what it was told,
@@ -147,8 +147,8 @@ func NewCockpit(own gateway.Ownership, stream event.Stream, cfg CockpitConfig, l
 }
 
 // Run renews every lease the cockpit holds until the context ends, and lets a
-// flight go whose lease another console has taken: two consoles flying one
-// aircraft is the thing the lease exists to prevent.
+// flight go whose lease another console has taken, so two consoles never fly
+// one aircraft.
 func (c *Cockpit) Run(ctx context.Context) error {
 	ticker := time.NewTicker(c.cfg.LeaseRenew)
 	defer ticker.Stop()
@@ -222,10 +222,10 @@ func (c *Cockpit) Board(ctx context.Context, aircraft Aircraft, position Positio
 	return c.board(ctx, aircraft, position, nil)
 }
 
-// Resume takes on an aircraft another console was flying, with its radios
-// where that console's pilot had set them. They are set before the first
-// report: one frame on the channel it started on would be a pilot who had
-// retuned, to every frequency gate in the console.
+// Resume takes on an aircraft another console was flying, with its radios where
+// that console's pilot had set them. They are set before the first report,
+// because one frame on the starting channel would look to every frequency gate
+// like a pilot who had retuned.
 func (c *Cockpit) Resume(ctx context.Context, aircraft Aircraft, position Position, radio Radio) error {
 	return c.board(ctx, aircraft, position, &radio)
 }
@@ -291,15 +291,12 @@ func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Positio
 	return nil
 }
 
-// Leave ends a flight: the session ends for every position, and the lease
-// goes back.
+// Leave ends a flight: the session ends for every position, and the lease goes
+// back.
 //
-// The session ends first. A disconnect alone is what a real pilot's redial
-// looks like, and every position rightly keeps a pilot through one; an AI
-// aircraft that leaves is never coming back as the same flight, and until
-// 26 November nothing told the positions so. Out of Toronto ACA1033's taxi
-// route stayed reserved for fifteen minutes after its console stopped, and
-// two departures behind it were told "hold position, traffic" (#1079).
+// The session ends first. A disconnect alone looks like a real pilot's redial,
+// which every position keeps a pilot through, so clearances and reserved taxi
+// routes would stay held for an aircraft that is not coming back.
 func (c *Cockpit) Leave(ctx context.Context, flightID, reason string) error {
 	return c.leave(ctx, flightID, reason, true)
 }
@@ -417,10 +414,9 @@ func (c *Cockpit) renew(ctx context.Context) {
 		}
 		c.mu.Unlock()
 		if found {
-			// Stopped, and not waited for: the aircraft's loop takes a moment
-			// to land its radio, and on 27 November waiting for each of forty
-			// in turn held every other lease's renewal past its expiry, so one
-			// burst of losses made the next.
+			// Not waited for: the aircraft's loop takes a moment to finish, and
+			// waiting for each of many in turn could hold the other leases'
+			// renewal past their expiry.
 			b.stop()
 			c.log.Warn("ai lease lost; another console flies it now", "flight_id", lease.FlightID)
 		}

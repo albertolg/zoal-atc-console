@@ -12,17 +12,15 @@ import (
 )
 
 // A large field splits a role across several positions and publishes the split
-// in their names. Which of them works this aircraft is a fact about the
-// facility, answered by `contract.Sectors` and not by this controller — Ground
-// asks and says the number, exactly as it says a runway in use it did not pick.
+// in their names. contract.Sectors decides which one works this aircraft;
+// Ground asks and says the number.
 
 const (
 	towerSouth contract.FrequencyHz = 118350000
 	towerNorth contract.FrequencyHz = 118700000
 )
 
-// twoTowers publishes the field with a north and a south tower, which is
-// Toronto's real shape.
+// twoTowers publishes the field with a north and a south tower.
 func twoTowers() contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, airport string) ([]contract.StationView, error) {
 		if airport != "FAA-COMPLEX" {
@@ -65,8 +63,8 @@ func TestTheHandoffNamesTheSectorThatWorksTheAircraft(t *testing.T) {
 		"Tower South is what the field published first, and is not this aircraft's")
 }
 
-// With no answer the pilot still gets a number, because a pilot given none is
-// the only one who cannot act on it. It is the first published.
+// With no sector answer, the pilot is given the first published frequency
+// rather than none.
 func TestTheHandoffFallsBackToTheFirstPublished(t *testing.T) {
 	quiet := contract.SectorsFunc(func(_ context.Context, _ string, _ contract.Role,
 		_ contract.AircraftState) (contract.StationView, bool, error) {
@@ -77,8 +75,7 @@ func TestTheHandoffFallsBackToTheFirstPublished(t *testing.T) {
 	assert.Contains(t, takenByTower(t, h).Text, "contact Tower one one eight point three five")
 }
 
-// And a console with no sector answer at all behaves exactly as it did before
-// this existed.
+// Sectors is optional: without it, the first published frequency is used.
 func TestNoSectorPortIsTheOldBehaviour(t *testing.T) {
 	h := splitField(t, nil)
 

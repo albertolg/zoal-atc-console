@@ -45,8 +45,8 @@ func TestATimerComesDueWithWhatTheControllerCalledIt(t *testing.T) {
 	assert.Equal(t, "ground.readback_overdue", due[0].Kind)
 }
 
-// A controller rescheduling its own timer means "this one, later". Two entries
-// would ask the pilot twice.
+// Rescheduling a timer moves its deadline. Two entries would ask the pilot
+// twice.
 func TestReschedulingReplacesTheDeadlineRatherThanAddingOne(t *testing.T) {
 	store := controllerTimerStore(t)
 	now := time.Now().UTC()
@@ -130,9 +130,8 @@ func TestATimerNeedsAFlightARoleAndAName(t *testing.T) {
 	}
 }
 
-// A timer comes back armed at the turn it was set at. Without it every
-// deadline about the pilot asked "have they ever spoken?" rather than "have
-// they spoken since?", and a readback reminder was silenced for good.
+// A timer comes back armed at the turn it was set at, so its controller can
+// tell whether the pilot has spoken since rather than ever.
 func TestATimerRemembersTheTurnItWasArmedAt(t *testing.T) {
 	store := controllerTimerStore(t)
 	now := time.Now().UTC().Truncate(time.Millisecond)

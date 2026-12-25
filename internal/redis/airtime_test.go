@@ -49,8 +49,7 @@ func drainOrder(t *testing.T, store *redisstore.AirtimeStore, consumer string) [
 	}
 }
 
-// The reason this exists: two consoles working one position must not both
-// transmit on its frequency.
+// Two consoles working one position must not both transmit on its frequency.
 func TestOnlyOneConsoleHoldsAStationsMicrophone(t *testing.T) {
 	store := airtimeStore(t)
 
@@ -74,9 +73,8 @@ func TestOnlyOneConsoleHoldsAStationsMicrophone(t *testing.T) {
 	assert.True(t, after, "a station put down is a station somebody else can work")
 }
 
-// Priority is by duty rather than by arrival. A safety alert queued behind an
-// ordinary instruction is a console that got its own responsibilities in the
-// wrong order.
+// Priority is by duty before arrival, so a safety alert overtakes an ordinary
+// instruction queued ahead of it.
 func TestASafetyAlertGoesOutAheadOfOrdinaryWork(t *testing.T) {
 	store := airtimeStore(t)
 	base := time.Now().Truncate(time.Millisecond)
@@ -120,8 +118,7 @@ func TestTheSameOutcomeQueuesOneTransmission(t *testing.T) {
 	entry := queued("taxi-1", transmission.DutyRoutine, base)
 	require.NoError(t, store.Wait(t.Context(), entry))
 	require.NoError(t, store.Wait(t.Context(), entry))
-	// A redelivery decided later must not send it to the back of a queue it is
-	// already waiting in either.
+	// A redelivery with a later time must keep its original place in the queue.
 	later := queued("taxi-1", transmission.DutyRoutine, base.Add(time.Minute))
 	require.NoError(t, store.Wait(t.Context(), later))
 	require.NoError(t, store.Wait(t.Context(), queued("taxi-2", transmission.DutyRoutine, base.Add(time.Second))))
@@ -154,7 +151,7 @@ func TestAConsoleThatLostTheStationSaysNothingMore(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, found, "the old holder is told nothing, rather than talking over the new one")
 
-	// And it cannot clear somebody else's queue either.
+	// Nor can it remove an entry from the queue.
 	require.NoError(t, store.Spoken(t.Context(), "CYOW_GND", "console-a", "taxi-1"))
 	waiting, found, err := store.Next(t.Context(), "CYOW_GND", "console-b")
 	require.NoError(t, err)
@@ -185,7 +182,7 @@ func TestWhatOneConsoleDidNotSayAnotherStillCan(t *testing.T) {
 	require.Equal(t, "said", first.ID)
 	require.NoError(t, store.Spoken(t.Context(), "CYOW_GND", "console-a", first.ID))
 
-	// console-a dies here without yielding.
+	// console-a gives up the station with one transmission still unsaid.
 	require.NoError(t, store.Yield(t.Context(), "CYOW_GND", "console-a"))
 	require.NoError(t, err)
 
@@ -217,11 +214,9 @@ func TestDutyFollowsTheTransmissionsCategory(t *testing.T) {
 	}
 }
 
-// Two consoles working one station both produce an outcome for one world
-// change, and they do not arrive together. On the flight that found this the
-// first was said and taken out of the queue two hundred milliseconds before the
-// second was offered, so nothing was left to recognise it by — and the pilot
-// heard "contact Tower" twice.
+// Two consoles working one station can both produce an outcome for one world
+// change, and the second may be offered after the first has been said and taken
+// out of the queue. It must still be recognised as already said.
 func TestATransmissionAlreadySaidIsNotSaidAgain(t *testing.T) {
 	store := airtimeStore(t)
 	base := time.Now().Truncate(time.Millisecond)
@@ -237,8 +232,7 @@ func TestATransmissionAlreadySaidIsNotSaidAgain(t *testing.T) {
 	assert.Empty(t, drainOrder(t, store, "console-a"), "said once, whoever offers it")
 }
 
-// What it remembers is one transmission, not the station. Everything else still
-// goes out.
+// The said set remembers one transmission, not the station.
 func TestRememberingOneTransmissionDoesNotSilenceTheRest(t *testing.T) {
 	store := airtimeStore(t)
 	base := time.Now().Truncate(time.Millisecond)
@@ -254,8 +248,8 @@ func TestRememberingOneTransmissionDoesNotSilenceTheRest(t *testing.T) {
 	assert.Equal(t, []string{"second"}, drainOrder(t, store, "console-a"))
 }
 
-// One station's memory is its own. The same outcome id on another frequency is
-// another aircraft's business.
+// The said set is per station: the same outcome ID on another frequency is a
+// different transmission.
 func TestWhatOneStationSaidDoesNotSilenceAnother(t *testing.T) {
 	store := airtimeStore(t)
 	base := time.Now().Truncate(time.Millisecond)
@@ -279,9 +273,8 @@ func TestWhatOneStationSaidDoesNotSilenceAnother(t *testing.T) {
 	assert.Equal(t, "shared", waiting.ID)
 }
 
-// An instruction to a real pilot goes out ahead of routine work for the
-// aircraft the console flies, whenever each was decided (#1211); a safety alert
-// still goes first.
+// Instructions to real pilots go out ahead of routine work for the aircraft the
+// console flies, whenever each was decided. A safety alert still goes first.
 func TestARealPilotIsAnsweredAheadOfTheConsolesOwnAircraft(t *testing.T) {
 	store := airtimeStore(t)
 	base := time.Now().Truncate(time.Millisecond)

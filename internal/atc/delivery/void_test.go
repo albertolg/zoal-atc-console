@@ -13,12 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The clearance that stops being one at a stated time.
-//
-// A towered field releases its own departures and the clearance stands until
-// somebody says otherwise. A field with no tower has nobody to do that, so the
-// clearance carries its own limit — and when the limit passes it withdraws
-// permission to leave, not the route, the level or the code.
+// Clearance void times. A field with no tower has nobody to release its
+// departures, so the clearance carries its own time limit. When it passes, only
+// the permission to leave is withdrawn, not the route, the level or the code.
 
 // voidTimeWindow mirrors the package's own void window, so a scenario can step
 // past a deadline the controller set for itself.
@@ -50,7 +47,8 @@ func seenAirborne(at time.Time) contract.WorldView {
 	}
 }
 
-// voidAt is the deadline the controller set for a clearance.
+// voidTimer is the ID and deadline of the void timer set for the clearance in
+// force.
 func voidTimer(t *testing.T, h *scenario.Harness) (string, time.Time) {
 	t.Helper()
 	state := deliveryState(t, h)
@@ -59,9 +57,8 @@ func voidTimer(t *testing.T, h *scenario.Harness) (string, time.Time) {
 	return state.Clearance.ID + ":void", state.Clearance.VoidAt
 }
 
-// A field with nobody to release its departures gives the pilot the limit
-// itself, in both halves: when the clearance stops being one, and by when to
-// say what they are doing if they are still on the ground.
+// The pilot of an unreleased departure is told when the clearance becomes void,
+// and by when to report if still on the ground.
 func TestAFieldWithNoTowerIssuesAVoidTime(t *testing.T) {
 	h, _, _ := uncontrolled(t)
 
@@ -71,8 +68,8 @@ func TestAFieldWithNoTowerIssuesAVoidTime(t *testing.T) {
 	assert.Contains(t, text, "advise not later than one two four zero of intentions")
 }
 
-// A field with a tower has somebody to put the aircraft on the runway, and a
-// clearance that stands until they say otherwise.
+// A towered field releases its own departures, so its clearances carry no void
+// time.
 func TestAToweredFieldIssuesNoVoidTime(t *testing.T) {
 	h, _, _ := readingBack(t)
 
@@ -82,10 +79,8 @@ func TestAToweredFieldIssuesNoVoidTime(t *testing.T) {
 	assert.NotContains(t, state.Clearance.Text, "void")
 }
 
-// The time arrives with the aircraft still on the ground. What it takes away is
-// permission to leave — a controller that modelled this by deleting the
-// clearance would have thrown away the route, the level and the code, all of
-// which still stand.
+// When the time passes with the aircraft still on the ground, permission to
+// leave is withdrawn. The route, the level and the code still stand.
 func TestAVoidTimeThatPassesWithdrawsPermissionAndNothingElse(t *testing.T) {
 	h, _, _ := uncontrolled(t)
 	_, clearance := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -106,15 +101,14 @@ func TestAVoidTimeThatPassesWithdrawsPermissionAndNothingElse(t *testing.T) {
 	assert.Equal(t, "CYYZ", state.Clearance.DestinationICAO)
 }
 
-// They went, which is what the time was for. Nothing is said and nothing is
-// withdrawn.
+// An aircraft that departed in time is told nothing and loses nothing.
 func TestAnAircraftThatDepartedBeforeTheVoidTimeIsLeftAlone(t *testing.T) {
 	h, _, _ := uncontrolled(t)
 	issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
 	id, _ := voidTimer(t, h)
 
-	// Reported as the time arrives, not ten minutes before it: a position that
-	// old says where they were, and the controller is asking where they are.
+	// Reported as the time arrives, because a report ten minutes old would not
+	// say where the aircraft is now.
 	h.Advance(voidTimeWindow).World(seenAirborne(harnessClock.Add(voidTimeWindow)))
 	result, err := h.TimerID(context.Background(), id, "delivery.clearance_void")
 	require.NoError(t, err)
@@ -123,8 +117,8 @@ func TestAnAircraftThatDepartedBeforeTheVoidTimeIsLeftAlone(t *testing.T) {
 	assert.False(t, deliveryState(t, h).Clearance.Void)
 }
 
-// A report this console does not have is not evidence that anybody departed.
-// The void time is the safe thing to apply.
+// A missing position report is not evidence that the aircraft departed, so the
+// void time applies.
 func TestAnAircraftNobodyCanSeeIsNotAssumedToHaveGone(t *testing.T) {
 	h, _, _ := uncontrolled(t)
 	issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -137,8 +131,8 @@ func TestAnAircraftNobodyCanSeeIsNotAssumedToHaveGone(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.Void)
 }
 
-// Asking again after the time has passed is asking for a release, not for the
-// same words with a time in them that is already gone.
+// Asking again after the time has passed gets a new void time, not the old
+// words repeated.
 func TestAskingAgainAfterAVoidTimeGetsANewOne(t *testing.T) {
 	h, model, _ := uncontrolled(t)
 	_, first := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -158,8 +152,8 @@ func TestAskingAgainAfterAVoidTimeGetsANewOne(t *testing.T) {
 	assert.True(t, again.VoidAt.After(first.VoidAt))
 }
 
-// A deadline set for a clearance that has since been reissued. The one in force
-// has a void time of its own and has not reached it.
+// A deadline set for a clearance that has since been reissued voids nothing.
+// The new clearance has its own void time.
 func TestAVoidTimerFromASupersededClearanceVoidsNothing(t *testing.T) {
 	h, model, _ := uncontrolled(t)
 	_, first := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -179,8 +173,8 @@ func TestAVoidTimerFromASupersededClearanceVoidsNothing(t *testing.T) {
 	assert.False(t, deliveryState(t, h).Clearance.Void)
 }
 
-// A time passing is not something the pilot has to hear for it to have passed.
-// The clearance is void either way; there is simply nobody listening here.
+// The clearance becomes void whether or not the pilot is still on the frequency
+// to be told.
 func TestAVoidTimeStillPassesForAPilotWhoHasRetuned(t *testing.T) {
 	h, _, _ := uncontrolled(t)
 	issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -193,8 +187,8 @@ func TestAVoidTimeStillPassesForAPilotWhoHasRetuned(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.Void)
 }
 
-// A VFR departure is a code and a channel and nothing that authorizes leaving
-// the ground, so there is no permission for a void time to withdraw.
+// A VFR departure is only a code and a channel, so there is no permission for a
+// void time to withdraw.
 func TestAVFRDepartureGetsNoVoidTime(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{Intent: "vfr_request", Confidence: 0.95}}}
 	h := working(t, "CYND", "CYND_DEL", delivery.Dependencies{
@@ -206,8 +200,7 @@ func TestAVFRDepartureGetsNoVoidTime(t *testing.T) {
 	assert.NotContains(t, text, "void")
 }
 
-// The board says the clearance is void and keeps everything else on it. A
-// position reading it is looking at an aircraft that is not departing on it.
+// The board says the clearance is void and keeps everything else on it.
 func TestTheBoardSaysAClearanceHasGoneVoid(t *testing.T) {
 	h, _, record := uncontrolled(t)
 	_, clearance := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")

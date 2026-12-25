@@ -1,11 +1,10 @@
 // Package navdata turns an X-Plane installation into the console's own
 // versioned dataset.
 //
-// The console reads the simulator's files directly. Nothing arrives over the
-// aircraft socket: the shipped client still offers navdata bodies by hash on
-// every connection and the console still declines by silence, because a pilot's
-// scenery folder is not an authority this facility can verify. What an operator
-// points this at is a folder they control.
+// The console reads the simulator's files directly, from a folder the operator
+// controls. Nothing arrives over the aircraft socket: the shipped client offers
+// navdata bodies by hash on every connection and the console declines by not
+// answering, because it cannot verify a pilot's scenery folder.
 //
 // # Where things are
 //
@@ -21,7 +20,7 @@
 //     frequency.go what a published frequency is.
 //   - renames.go gives a field the cycle renamed its new identifier.
 //   - spoken.go is the name a position is called by on the radio.
-//   - cifp.go decodes the published procedures.
+//   - procedures.go reads the published procedures, through internal/cifp.
 //
 // The Navigraph export, where the installation has one:
 //   - navigraph.go (frequencies), navigraph_proc.go, navigraph_ils.go,

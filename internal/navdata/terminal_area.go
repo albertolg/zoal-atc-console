@@ -11,32 +11,27 @@ import (
 )
 
 // terminalReachNM is how far from its field any part of a terminal-area volume
-// may lie. The largest terminal areas published sit inside it — London's TMA
-// eighty miles out from Luton — and the control areas over whole countries
-// that the files also publish lie well beyond it.
+// may lie. The largest published terminal areas are inside it, London's TMA at
+// eighty miles from Luton, and the control areas over whole countries that the
+// files also publish lie well beyond it.
 const terminalReachNM = 100.0
 
 // TerminalArea is the airspace a field's own approach and departure positions
 // work, worked out from the published volumes over it.
 //
-// The hard part is that the class letter does not say which volumes those are,
-// and reading it as if it did gets a whole country wrong. In the United States
-// a terminal area is Class B or C rising from the surface — New York's Class B
-// is the ground to 7,000 feet, Los Angeles' the ground to 10,000. In Canada
-// Class B is not terminal at all: Ottawa's and Vancouver's both run 12,501 to
-// 17,999 feet, which is low-level controlled airspace and a centre's to work.
-// Both are "Class B named after the city" and only one of them is Terminal.
+// The class letter does not say which volumes those are. In the United States a
+// terminal area is Class B or C rising from the surface. In Canada Class B runs
+// from 12,501 to 17,999 feet, which is low-level controlled airspace and a
+// centre's to work.
 //
 // What separates them is whether the column reaches the ground. A terminal area
 // is the airspace an aircraft climbs into as it leaves the runway, so it
-// connects to the surface airspace the tower owns; the low-level structure
-// starts in the middle of the sky and belongs to whoever works the sky. So the
-// rule reads floors rather than letters: take the volumes over this field, keep
-// the ones of a single class that stack up from the tower's own zone without a
-// gap, and where several classes qualify take the column that reaches highest.
+// connects to the surface airspace the tower owns. So the rule reads floors
+// rather than letters: take the volumes over this field, keep the ones of a
+// single class that stack up from the tower's own zone without a gap, and where
+// several classes qualify take the column that reaches highest.
 //
-// Nothing here decides who works the result. That is still the published
-// frequency's own name.
+// Who works the result is still decided by the published frequency's own name.
 func TerminalArea(over []ControlledAirspace, latitude, longitude float64) ([]Volume, bool) {
 	column, found := terminalColumn(over, latitude, longitude)
 	if !found {
@@ -58,8 +53,8 @@ func terminalColumn(over []ControlledAirspace, latitude, longitude float64) ([]C
 			continue
 		}
 		if airspace.controlZone() {
-			// The tower's own zone. It is not the terminal area, and it is
-			// where the terminal area has to start from.
+			// The tower's own zone, which is where the terminal area has to
+			// start from.
 			if airspace.CeilingFt > surface {
 				surface = airspace.CeilingFt
 			}
@@ -69,14 +64,9 @@ func terminalColumn(over []ControlledAirspace, latitude, longitude float64) ([]C
 			continue
 		}
 		if airspace.reachNM(latitude, longitude) > terminalReachNM {
-			// A control area, not a terminal area. AUCKLAND CTA/C runs from
-			// 1,500 feet to FL600 over 380 miles of New Zealand and the sea
-			// west of it, and it stacked onto Gisborne's tower zone: Gisborne
-			// Approach owned the sky AC21 crossed 200 miles out of Auckland,
-			// and both the centre and the oceanic position handed it there.
-			// Frankfurt's column reached 361 miles, Sydney's 470. A terminal
-			// area is the sky round one field, and no volume reaching further
-			// than this from it is one.
+			// A control area, not a terminal area. Some control areas start low
+			// enough to stack onto a small field's tower zone, and would give
+			// that field's approach position sky hundreds of miles away.
 			continue
 		}
 		candidates = append(candidates, airspace)
@@ -98,10 +88,8 @@ func terminalColumn(over []ControlledAirspace, latitude, longitude float64) ([]C
 // columnFrom stacks one class of airspace up from the surface, and reports how
 // high it got.
 //
-// "Without a gap" allows for the one the publisher leaves on purpose: a volume
-// ending at 12,500 and the next beginning at 12,501 are adjacent, because a
-// limit is inclusive at both ends and a foot of unowned sky is a rounding
-// convention rather than a hole.
+// "Without a gap" allows for the foot the publisher leaves on purpose: a volume
+// ending at 12,500 and the next beginning at 12,501 are adjacent.
 func columnFrom(candidates []ControlledAirspace, class string, surface float64) ([]ControlledAirspace, float64, bool) {
 	stack := make([]ControlledAirspace, 0, len(candidates))
 	for _, airspace := range candidates {
@@ -114,8 +102,7 @@ func columnFrom(candidates []ControlledAirspace, class string, surface float64) 
 	reach, column := surface, make([]ControlledAirspace, 0, len(stack))
 	for _, airspace := range stack {
 		if airspace.FloorFt > reach+1 {
-			// The column has stopped. Everything above this is somebody
-			// else's, whatever it is called.
+			// The column has stopped. Everything above this is somebody else's.
 			break
 		}
 		column = append(column, airspace)
@@ -155,38 +142,27 @@ func sortByFloor(airspaces []ControlledAirspace) {
 // TerminalFacilities gives a field's published approach and departure positions
 // the airspace they actually work.
 //
-// It is the join, and it is deliberately one-directional. atc.dat remains the
-// only authority for which role is worked on which channel, and this adds no
-// position that was not already published: a field with no departure or
-// approach frequency in its own apt.dat gets nothing here, however much
-// airspace happens to sit over it. What the airspace file contributes is the
-// boundary, which is the half atc.dat is missing — it names no TRACON at all
-// over Canada, so the terminal positions Canadian fields publish owned no sky
-// and could justify nothing.
+// atc.dat remains the only authority for which role is worked on which channel,
+// and this adds no position that was not already published: a field with no
+// departure or approach frequency in its own apt.dat gets nothing here. The
+// airspace file contributes the boundary, which atc.dat lacks wherever it names
+// no TRACON, as over all of Canada.
 //
 // A field with a published terminal position and no terminal area over it gets
-// nothing rather than a guess. Hamilton is that case and it is the right
-// answer: it has a control zone of its own and sits under Toronto's terminal
-// area, so there is no volume to give it and inventing one would hand it
-// somebody else's sky.
+// nothing rather than a guess. It may sit under a neighbour's terminal area,
+// and an invented volume would be somebody else's sky.
 //
-// The volume belongs to the primary airport and nobody else. Class C airspace
-// is designated around an airport with an operating control tower served by a
+// The volume belongs to the primary airport only. Class C airspace is
+// designated around an airport with an operating control tower served by a
 // radar approach control (AIM 3-2-4; FAA JO 7400.2), and that approach control
-// works every satellite field under it. Gatineau is one: uncontrolled, inside
-// Ottawa's Class C, and publishing Ottawa Terminal's 128.175 and 127.7 so its
-// pilots can find them. Read as Gatineau's own approach control, it took
-// Ottawa's terminal area, and a departure out of Ottawa was sent by the centre
-// "back to Ottawa/Gatineau Approach". So a field with no tower is never given
-// terminal airspace, and where towered fields share one column it goes to the
-// one its core is drawn around.
+// works every satellite field under it. A satellite may publish the approach
+// control's channels so its pilots can find them, which does not make it the
+// owner. So a field with no tower is never given terminal airspace, and where
+// towered fields share a volume one of them is chosen, below.
 //
-// Only a field publishing a terminal position of its own can be that one. The
-// Montreal column was drawn nearer to CSZ8, Sacre-Coeur hospital's helipad,
-// than to Trudeau: it lists Montreal Tower's 119.9, so it read as towered, took
-// the column, and having no departure or approach frequency to give it to,
-// left Montreal with no terminal area at all. Departure at CYUL owned no sky,
-// could climb nobody, and handed a departure to the centre at 3,000 feet.
+// Only a field publishing a terminal position of its own can be chosen. A
+// heliport may list the city tower's frequency and so read as towered, and if
+// it took the volume there would be no position to give it to.
 func TerminalFacilities(airports map[string]*Airport, published []ControlledAirspace) []Facility {
 	icaos := make([]string, 0, len(airports))
 	for icao := range airports {
@@ -194,53 +170,31 @@ func TerminalFacilities(airports map[string]*Airport, published []ControlledAirs
 	}
 	sort.Strings(icaos)
 
-	// Every volume has one owner: of the fields whose column it is part of,
-	// the one the volume is designated for, and failing that the one nearest
-	// the middle of it.
+	// Every volume has one owner among the fields whose column it is part of.
+	// Two towered fields under one terminal area stack different slices of it
+	// over themselves, so without a single owner both would own the shared
+	// rings and an aircraft would be handed back and forth.
 	//
-	// Nearest alone was the rule until 30 November, and it put a field's own
-	// terminal area under its neighbours. Two towered fields under one terminal
-	// area stack different slices of it over themselves — Billy Bishop's zone
-	// sits under Toronto's lower rings and Pearson's under its core — so their
-	// columns were never the same column, both were "primary", and both owned
-	// the 4,500-to-12,500-foot ring; ACA122 climbing out of Pearson was sent by
-	// Toronto Center to Billy Bishop Approach and straight back, over and over.
-	// Vancouver's five shelves, every one published as "VANCOUVER", went to
-	// Vancouver, Boundary Bay and Victoria by which was nearest each shelf's
-	// middle, and ACA252 climbing out of Vancouver was handed to Center at
-	// 5,000 feet, to Boundary Bay Departure, to Victoria Approach and back.
-	//
-	// Terminal airspace is designated around a primary airport and delegated
-	// to the approach control serving it, which works every satellite under it
-	// (14 CFR 71 and FAA JO 7400.2, AIM 3-2-3 and 3-2-4; Transport Canada's
+	// Terminal airspace is designated around a primary airport and delegated to
+	// the approach control serving it, which works every satellite under it (14
+	// CFR 71 and FAA JO 7400.2, AIM 3-2-3 and 3-2-4; Transport Canada's
 	// Designated Airspace Handbook). So of the fields under a volume, in order:
 	//   - one the volume's published name designates, by the field's name or
-	//     its city, before one it does not: "VANCOUVER" is Vancouver Intl's
-	//     or Boundary Bay's (whose city is Vancouver), never Victoria's;
-	//   - a civil field before a military one, because a base beside a city
-	//     is under its terminal area rather than the reason for it: Las
-	//     Vegas's is McCarran's and not Nellis's;
-	//   - a field that is not the area's satellite before one that is: a field
-	//     whose every terminal channel is published under the area's name,
-	//     whose own name is not that name, and with a longer runway beside it
-	//     under the area, as Boundary Bay publishes "VANCOUVER DEP" 132.3 for
-	//     its pilots to find (AIM 3-2-4);
+	//     its city, before one it does not;
+	//   - a civil field before a military one, because a base beside a city is
+	//     under its terminal area rather than the reason for it;
+	//   - a field that is not the area's satellite before one that is
+	//     (satelliteOf);
 	//   - and the field nearest the middle of the whole area of that name, not
-	//     of the one shelf: the area is drawn round the primary airport and the
-	//     shelves are rings round it. Measured per shelf, Vancouver's outer
-	//     shelves were nearer Boundary Bay's and Victoria's middles than
-	//     Vancouver's.
+	//     of the one shelf: the shelves are rings drawn round the primary
+	//     airport, and an outer one can be nearer a satellite.
 	//
-	// Each test was measured against the whole world's files, and these were
-	// refused. A field's own name before its city gave Winnipeg's area to
-	// "Winnipeg St. Andrews" over "James A Richardson Intl", and Manila's to
-	// the harbour heliport. A satellite as any field whose channels carry
-	// another field's name made DFW one: its "RGNL APP" is Regional Approach,
-	// and X-Plane calls every regional airport "Rgnl". The longest runway on
-	// its own gave Montreal's to Mirabel and Washington's to Andrews; it only
-	// keeps a primary that publishes its area's name, as Ninoy Aquino
-	// publishes "MANILA DEP", from being called a satellite. The middle of
-	// the area on its own gave Vancouver's to Boundary Bay.
+	// Simpler tests fail on real fields. The city has to count as well as the
+	// field's own name, because a primary is often named for a person while a
+	// satellite carries the city's name. The longest runway alone picks a
+	// distant or military field over the primary, so it only serves to keep a
+	// primary that publishes its area's name from being called a satellite.
+	// Distance from the middle alone can pick a satellite.
 	type claim struct {
 		icao      string
 		named     bool
@@ -350,8 +304,9 @@ func primaryCandidate(airport *Airport) bool {
 		len(terminalFrequencies(airport)) > 0
 }
 
-// usableAirportPosition refuses the positions a terminal area cannot be looked
-// up from. Null island is a real coordinate and no airport is on it.
+// usableAirportPosition refuses positions a terminal area cannot be looked up
+// from. No airport is at 0, 0, which is what a record with no position reads
+// as.
 func usableAirportPosition(airport *Airport) bool {
 	if airport.LatitudeDeg == 0 && airport.LongitudeDeg == 0 {
 		return false
@@ -414,9 +369,9 @@ var militaryWords = map[string]bool{
 }
 
 // areaCores is the middle of each named terminal area: the middles of the
-// volumes of that name in any field's column, each weighted by its size, so
-// the rings drawn round the primary airport decide it and a small shelf off to
-// one side — Toronto's 1,701-foot shelf over Billy Bishop — barely moves it.
+// volumes of that name in any field's column, each weighted by its size, so the
+// rings drawn round the primary airport decide it and a small shelf off to one
+// side barely moves it.
 func areaCores(columns map[string][]ControlledAirspace) map[string]Point {
 	type piece struct {
 		middle Point
@@ -503,7 +458,7 @@ type fieldRunway struct {
 // satelliteOf reports a field publishing the area's approach control as its
 // own: every terminal channel it lists is labelled with the area's name, its
 // own name is not that name, and another field under the area has a longer
-// runway. Boundary Bay lists "VANCOUVER DEP" 132.3 and nothing else.
+// runway (AIM 3-2-4).
 func satelliteOf(areaName string, airport *Airport, under []fieldRunway) bool {
 	stem := airspaceNameWords(areaName)
 	if len(stem) == 0 || allIn(stem, airspaceNameWords(airport.Name)) {

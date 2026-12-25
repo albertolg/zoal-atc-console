@@ -58,7 +58,7 @@ func TestParseJudgementSalvagesABrokenTailOnlyWhenItIsNoGoAround(t *testing.T) {
 }
 
 // What an emergency asked for is the emergency's, whichever act the model filed
-// it under, and what it only read back is not (C101).
+// it under. What it only read back is not.
 func TestParseJudgementGivesAnEmergencyWhatTheRestOfTheCallAskedFor(t *testing.T) {
 	heard, err := parseJudgement(`{"intent":"distress","confidence":0.98,"slots":{"problem":"engine fire"},` +
 		`"also":[{"intent":"inbound_report","confidence":0.93,"slots":{"runway":"25"}}]}`)

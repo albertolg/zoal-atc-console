@@ -11,11 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/departure"
 )
 
-// Out of CYUL for KMIA the record still held the same aircraft's departure out
-// of CYUL an hour before. Same field, so the airport rule did not clear it, and
-// the check-in was answered with that departure's "contact Montreal Center"
-// (P28). Tower handing up an aircraft this position already handed on is the
-// next departure, and it starts from nothing.
+// Tower handing up an aircraft this position already handed on is the next
+// departure, even at the same field, and it starts from nothing.
 func TestTowerHandingUpAnAircraftAlreadyHandedOnIsANewDeparture(t *testing.T) {
 	board := cleared("4776", 12000)
 	board.strip.CruiseAltitudeFt = 32000

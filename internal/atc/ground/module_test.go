@@ -27,8 +27,8 @@ func TestRadioCheckRunsEntireGroundSlice(t *testing.T) {
 	assert.Equal(t, contract.CategoryAdvisory, result.Transmission.Category)
 	assert.Equal(t, "Air Canada one two three, you are readable.", result.Transmission.Text)
 	assert.False(t, result.Transmission.RequiresReadback)
-	// The first turn on the frequency records which airport this is about,
-	// then the turn itself and the contact.
+	// The first turn on the frequency records which airport this is about, then
+	// the turn itself and the contact.
 	assert.Len(t, result.Events, 3)
 	assert.Equal(t, "ground.facility_worked", result.Events[0].Kind)
 	assert.Equal(t, uint64(1), result.StateVersion)
@@ -230,13 +230,9 @@ func TestGroundStateSurvivesAnEmptyTurnRoundTrip(t *testing.T) {
 	assert.Error(t, err, "Ground must refuse to reduce another controller's event")
 }
 
-// Schema 2 is no longer readable, and saying so is the right answer.
-//
-// It predated crossing request identities and stored one receipt bit for a
-// crossing this position coordinated. None of that exists now — the crossing
-// is Tower's — so there is nothing to migrate it into, and a worker that
-// invented an empty state from it would be a controller that had forgotten an
-// aircraft mid-taxi without anybody noticing.
+// Schema 2 state is refused. It has no equivalent for its crossing receipt in
+// the current state, and starting empty would silently forget an aircraft in
+// mid-taxi.
 func TestGroundRefusesSchemaTwoState(t *testing.T) {
 	module := ground.New(ground.Dependencies{})
 	legacy, err := json.Marshal(map[string]any{

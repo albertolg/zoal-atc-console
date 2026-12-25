@@ -19,21 +19,17 @@ type pavement struct {
 	spoken string
 }
 
-// field is the airport this station works.
-//
-// The second return is why there is no diagram, which becomes a Tower event
-// rather than a log line: a controller that cannot see the field cannot tell
-// which ends are one runway, and everything it declines to do follows from it.
+// field is the airport this station works. The second return is why there is no
+// diagram, which becomes a Tower event: without one Tower cannot tell which
+// ends are one runway, and it clears nobody.
 func (m *Module) field(ctx context.Context, input contract.Input) (contract.Surface, string) {
 	return contract.SurfaceOf(ctx, m.surfaces, input.Station)
 }
 
-// runwayFor is the pavement this turn is about.
-//
-// The pilot's own word comes first. Failing that it is the runway Ground handed
-// them over for, then the runway the field is using, then the only runway the
-// field has. Anywhere else Tower asks, because a runway assumed is a clearance
-// onto pavement nobody checked.
+// runwayFor is the pavement this turn is about: the runway the pilot named,
+// then the one this position expects them on, then the one the field is using,
+// then the only one the field has. Otherwise it reports false and Tower asks
+// rather than assume a runway.
 func runwayFor(surface contract.Surface, state State, spoken, inUse string) (pavement, bool) {
 	for _, candidate := range []string{spoken, state.ExpectedRunway, inUse, soleRunway(surface)} {
 		if strings.TrimSpace(candidate) == "" {
@@ -71,20 +67,14 @@ func spokenEnd(runway contract.Runway, said string) string {
 	return said
 }
 
-// The runway an aircraft says it is at, and the one it is at.
-//
-// Out of Incheon AC21 called "hold short of runway 33R" at the 33L hold line.
-// Ground had lent it to cross 33L, so Tower cleared the right thing — "cross
-// runway three three left, hold short of runway three three right" — and said
-// nothing about the runway the pilot had named. A pilot who believes they are
-// somewhere else is how runway incursions start, and a controller who can see
-// the aircraft corrects it (T33). The same mistake on a departure request was
-// worse: the runway is resolved from what the pilot said, so "holding short
-// 33R, ready" from the 33L hold line would have been answered with 33R.
+// The runway an aircraft says it is at, and the one it is at. A pilot who
+// believes they are somewhere else can cause a runway incursion, so a mismatch
+// is corrected. The runway is also resolved from what the pilot said, so
+// without the check a pilot at one runway could be cleared onto another.
 
 // holdingShortOf is the runway an aircraft on the ground is at: the nearest
-// within heldShortMeters, named by the end the pilot's words point at — the
-// end with the same number — where it has one.
+// within heldShortMeters. It is named by the end with the same number as the
+// one the pilot said, where it has one.
 func holdingShortOf(surface contract.Surface, ownship contract.AircraftState, said string) (pavement, bool) {
 	ownshipPosition := ownship.Position()
 	if !ownship.OnGround || !ownshipPosition.Usable() {
@@ -106,17 +96,15 @@ func holdingShortOf(surface contract.Surface, ownship contract.AircraftState, sa
 	return pavement{runway: best, name: contract.PavementName(best.Name()), spoken: endNumbered(best, said)}, true
 }
 
-// endHeldAt is the end of the runway in use an aircraft holding short of it is
-// at, when that is not the end in use (#1230).
+// endHeldAt is the end of the runway in use that an aircraft holding short of
+// it is at, when that is not the end in use.
 //
-// The runway in use is the field's, and a new METAR can turn it round while a
-// departure waits at the old end. Told nothing by Ground and naming no runway,
-// it was cleared for takeoff on the end in use, a runway length away, and with
-// an arrival on final to that end the clearance was not even held. It departs
-// from where it is, with the wind said, and the arrival on final to the far end
-// holds it short as any opposite-direction traffic does. Only the pavement in
-// use: an aircraft at the hold line of a runway it is crossing is not asking to
-// depart from it.
+// The runway in use can turn round while a departure waits at the old end. A
+// departure naming no runway must not be cleared on the end a runway length
+// away, so it departs from where it is, and an arrival on final to the far end
+// holds it short as opposite-direction traffic. Only the pavement in use is
+// considered: an aircraft at the hold line of a runway it is crossing is not
+// asking to depart from it.
 func endHeldAt(surface contract.Surface, ownship contract.AircraftState, inUse string) (string, bool) {
 	if strings.TrimSpace(inUse) == "" {
 		return "", false
@@ -170,19 +158,17 @@ func misplaced(surface contract.Surface, ownship contract.AircraftState, said st
 		return pavement{}, false
 	}
 	if meters, measurable := metersFromRunway(named, ownship); measurable && meters <= heldShortMeters {
-		// Close to both, as between close parallels: not a mistake this can
-		// tell from where the aircraft is.
+		// Close to both, as between close parallels, so its position cannot
+		// show a mistake.
 		return pavement{}, false
 	}
 	return actual, true
 }
 
 // inUse is the runway the field is working for the aircraft, or nothing when
-// the console cannot say. It is a facility fact and not this controller's
-// opinion: the flows the airport publishes and the weather it is reporting
-// decide it, and a field that answers neither leaves a pilot to name their own
-// runway. Where the flow separates them, an aircraft on the ground is a
-// departure and one in the air an arrival.
+// the console cannot say. The airport's published flows and its reported
+// weather decide it. Where the flow separates them, an aircraft on the ground
+// is a departure and one in the air an arrival.
 func (m *Module) inUse(ctx context.Context, input contract.Input) string {
 	return m.inUseFor(ctx, input, input.World.Ownship.OnGround)
 }
@@ -213,10 +199,8 @@ func halfWidthMeters(runway contract.Runway) float64 {
 	return 22.5
 }
 
-// wind is the field's own report, or nothing at all.
-//
-// An old wind is worse than none in a takeoff clearance: it is the number a
-// pilot sets their expectations by on a runway somebody else chose.
+// wind is the field's own report, or nil where there is no fresh one: an old
+// wind in a clearance would mislead the pilot.
 func (m *Module) wind(ctx context.Context, input contract.Input) contract.Words {
 	observation, fresh := contract.FreshObservation(ctx, m.weather, input, staleObservation)
 	if !fresh {

@@ -8,8 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A clearance's level and channel are said under the standard it was composed
-// under (NAT-D1, NAT-F1), and so is the correction of its level.
+// A clearance's level and channel, and the correction of its level, are said
+// under the standard it was composed under.
 func TestAClearanceIsSaidUnderItsOwnStandard(t *testing.T) {
 	clearance := Clearance{
 		Rules: RulesIFR, DestinationICAO: "EDDM", AltitudeFt: 5000,

@@ -5,23 +5,16 @@ import (
 	"math"
 )
 
-// The picture is partitioned by area.
-//
-// It used to be partitioned by the reporter's nearest airport, which is the
-// simulator's answer and not a radar's: a controller sees the airspace it
-// works, not the aircraft whose nearest field happens to match. Into Incheon
-// the arrival's nearest airport was RK52, so Approach saw only traffic filed
-// under RK52 — and an aircraft with no nearest airport at all, which is most
-// of them at cruise, was in no picture anywhere.
+// The picture is partitioned by area rather than by the reporter's nearest
+// airport, because a controller sees the airspace it works, and an aircraft at
+// cruise may have no nearest airport at all.
 //
 // A cell is two degrees of latitude by two of longitude: big enough that a
 // report from inside one is filed only there unless it is near an edge. A
-// report is filed into
-// the cell the reporter is in and into every other cell within cellReachNM of
-// it, so the picture of any cell holds every reporter within that distance of
-// any point in it — and with them everything their traffic feeds could see. A
-// controller reads the one cell its aircraft is in and loses nobody across an
-// edge.
+// report is filed into the cell the reporter is in and into every other cell
+// within cellReachNM of it, so the picture of any cell holds every reporter
+// within that distance of any point in it. A controller reads the one cell its
+// aircraft is in and loses nobody across an edge.
 const (
 	cellDeg = 2.0
 	// cellReachNM is how close another reporter must be to appear in an

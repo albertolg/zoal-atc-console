@@ -9,32 +9,23 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The transmission this controller heard perfectly and cannot place.
+// Answers to a transmission this controller read confidently and cannot place
+// on its procedural list. The reasoning is in docs/delivery.md.
 //
-// Approach's share of D49, which is recorded in docs/delivery.md where the
-// evidence and the measurement live. A pilot who is understood and whose
-// request is on no procedural list used to get "say again", which says the
-// words did not arrive — so they repeat themselves and hear it again. Most of
-// what a real frequency carries between the procedural exchanges is this.
+// "Say again" is kept for doubt: a provider that failed, a reading below the
+// confidence gate, or audio the transcriber could barely read.
 //
-// The three doubts keep the answer they had. A provider that failed, a reading
-// below the confidence gate and audio the transcriber could barely read are
-// still "say again": nothing arrived, or what arrived is in doubt, and
-// reasoning over a reading nobody trusted produces a confident fiction.
+// Approach can report what it has cleared, the field's own weather and the
+// Tower channel it hands to. Nothing here clears an approach or a descent:
+// reading out the approach an aircraft already holds is not issuing it again.
 //
-// What Approach can report is what it has cleared, the field's own weather
-// and the Tower channel it hands to. Nothing here clears an approach or a
-// descent: reading out the approach an aircraft already holds is not
-// issuing it again.
-//
-// What the model chooses is which question was asked. The values are looked up
+// The model chooses only which question was asked. The values are looked up
 // here afterwards, by key, so nothing it wrote reaches a radio.
 
-// timerAnswerDue is this controller going to find an answer it could not give
-// inside the turn that asked for it. Its deadline is already past when it is
-// set: the answering call reasons and takes tens of seconds where a judge takes
-// under three, and one activation produces at most one transmission, so the
-// wait is spent here rather than with a pilot listening to silence.
+// timerAnswerDue starts the search for an answer that could not be given inside
+// the turn that asked for it. Its deadline is already past when it is set. The
+// answering call takes tens of seconds and one activation produces at most one
+// transmission, so the pilot is told to stand by first.
 const timerAnswerDue = "approach.answer_due"
 
 // answerTimerID is fixed, so a second unplaceable transmission replaces the
@@ -57,8 +48,8 @@ var sentences = answer.Sentences{
 	SayAgain: sayAgainWords, StandBy: standByWords, SayRequest: sayYourRequestWords, Replied: replied,
 }
 
-// The facts this position can report, as keys. Constants because the key is
-// what comes back from the shared question and what the value is looked up by.
+// The facts this position can report, as keys. The shared question returns a
+// key, and the value is looked up by it.
 const (
 	factApproachCleared = "approach_cleared"
 	factLandingRunway   = "landing_runway"
@@ -68,11 +59,9 @@ const (
 	factTowerFrequency  = "tower_frequency"
 )
 
-// sheet is everything this position can report, right now, for this flight.
-//
-// Only facts it actually has. A key offered with nothing behind it invites a
-// question that cannot be answered, so an element that was never issued and a
-// source this console cannot read are left off rather than offered empty.
+// sheet is everything this position can report now for this flight. A fact with
+// no value is left off, because a key offered with nothing behind it invites a
+// question that cannot be answered.
 func (m *Module) sheet(ctx context.Context, state State, input contract.Input) []answer.Fact {
 	var facts []answer.Fact
 	offer := func(key, detail string) {
@@ -109,8 +98,8 @@ func (m *Module) sheet(ctx context.Context, state State, input contract.Input) [
 	return facts
 }
 
-// unplaced is the first of the two transmissions: the pilot is told to stand
-// by, and this controller goes to find out what they wanted.
+// unplaced is the first of the two transmissions: the pilot is told to stand by
+// while this controller works out what they wanted.
 func (m *Module) unplaced(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	category, words, timers := questions.Place(&rec.Recorder, input, sentences, func() int { return len(m.sheet(ctx, state, input)) })
 	return rec.speak(input, category, words, timers...)
@@ -130,9 +119,9 @@ func (m *Module) answering(ctx context.Context, rec *recorder, state State, stat
 	case answer.Unreachable:
 		return rec.Silent("aircraft_not_addressable_on_approach_frequency")
 	case answer.Prepare, answer.NoReply, answer.OpenNoReply:
-		// Worked out below.
+		// Prepared below.
 	}
-	// Worked out now, said on the next activation.
+	// Prepared in this activation and said on the next.
 	rec.Add(eventQuestionPrepared, m.prepareAnswer(ctx, state, stateVersion, input, *state.Asking))
 	return rec.Silent("approach_answer_prepared", turn.Timer)
 }
@@ -143,8 +132,9 @@ func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion ui
 	found := m.find(ctx, state, stateVersion, input, asked)
 	if found.Elsewhere {
 		// Understood, and not a fact this position holds. The reason is the
-		// model's prose about what they wanted: recorded, never spoken, and
-		// the context for choosing what to tell the pilot to do instead.
+		// model's prose about what they wanted. It is recorded and never
+		// spoken, and is the context for choosing what to tell the pilot to do
+		// instead.
 		return m.heldElsewhere(ctx, state, stateVersion, input, asked, found.Situation, found.Reason)
 	}
 	return questions.Report(sentences, input, found, m.report(ctx, state, input, found.Keys))
@@ -152,9 +142,8 @@ func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion ui
 
 // find is which of the facts here the stood-by question was about.
 func (m *Module) find(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) answer.Finding {
-	// What else is known about the flight, gathered once: the answer reads
-	// the exchanges before this one, and the explanation after "unable"
-	// reads those with the aircraft and its plan.
+	// The answer reads the exchanges before this one, and the explanation after
+	// "unable" reads those with the aircraft and its plan.
 	situation := answer.Situate(ctx, input, asked, m.plans, m.exchanges)
 	return questions.Find(ctx, m.model, m.sheet(ctx, state, input), nil, situation, input, asked, stateVersion)
 }
@@ -192,8 +181,8 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		if !found || observation.CeilingFtAGL() <= 0 {
 			return nil
 		}
-		// The field's own report, which is the same observation the visual
-		// approach was allowed or refused on. Reporting it decides nothing.
+		// The same observation the visual approach is allowed or refused on.
+		// Reporting it decides nothing.
 		return line("fact_ceiling", "level", spokenAltitude(observation.CeilingFtAGL()))
 	case factVisibility:
 		observation, found := m.observed(ctx, input)
@@ -213,7 +202,7 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		channel, published := m.channelFor(ctx, input, contract.RoleTower)
 		if published != 1 {
 			// A field working several Tower positions gets none of them named,
-			// for the same reason the handoff does.
+			// as in the handoff.
 			return nil
 		}
 		if channel == 0 {
@@ -221,8 +210,8 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		}
 		return line("fact_tower", "frequency", frequency(channel, m.standard(ctx, input)))
 	default:
-		// A key this controller offered and cannot say is a bug in the sheet
-		// rather than in the answer, and saying nothing keeps it off the radio.
+		// An offered key with no phrase is a bug in the sheet. Saying nothing
+		// keeps it off the radio.
 		return nil
 	}
 }
@@ -239,12 +228,8 @@ func (m *Module) runwayInUse(ctx context.Context, input contract.Input) (string,
 	return inUse.Runway, true
 }
 
-// expectRunway is the runway an arrival should brief, said the way a
-// controller says it: the approach this position would run them onto — the ILS
-// where the runway has one — and the runway. "Which runway are we expecting?"
-// is this position's question; into Vancouver it was answered "unable,
-// Approach has no information on that", because the only runway it knew was
-// one the pilot had asked for.
+// expectRunway is the runway an arrival should brief and the approach this
+// position would run them onto, the ILS where the runway has one.
 func (m *Module) expectRunway(ctx context.Context, state State, input contract.Input) contract.Words {
 	runway, known := m.runwayInUse(ctx, input)
 	if !known {

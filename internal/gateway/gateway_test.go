@@ -26,9 +26,8 @@ import (
 )
 
 // facility is one console instance with a live aircraft endpoint, over a real
-// Redis. The behaviours under test — a compare-and-set claim, consumer-group
-// delivery, an epoch that fences one connection from the next — are exactly the
-// ones a fake approximates worst.
+// Redis: a fake would not reproduce the compare-and-set claim, consumer-group
+// delivery and epoch fencing under test.
 type facility struct {
 	t       *testing.T
 	streams *redisstore.Streams
@@ -85,9 +84,8 @@ func newFacilityOn(t *testing.T, shared *redisstore.Client, cfg gateway.Config, 
 // aircraft is a client that behaves the way the shipped one does: text frames,
 // no ping, no subprotocol, and it speaks first.
 //
-// It reads continuously in the background rather than on demand, because a read
-// abandoned mid-flight takes the whole connection down with it — and one of the
-// things worth asserting here is that the console said nothing at all.
+// It reads continuously in the background, because abandoning a read closes the
+// whole connection, and some tests assert that the console says nothing.
 type aircraft struct {
 	t     *testing.T
 	conn  *websocket.Conn
@@ -156,9 +154,8 @@ func (a *aircraft) hear(within time.Duration) (wire.Frame, bool) {
 
 // hearRadio is hear, past the console's greeting.
 //
-// Every connection now opens with one pushed frame, so that the client's panel
-// bridge learns something is on the other end; a test asserting what reached
-// the radio wants the transmission rather than the hello.
+// Every connection opens with one pushed frame for the client's panel bridge; a
+// test asserting what reached the radio skips it.
 func (a *aircraft) hearRadio(within time.Duration) (wire.Frame, bool) {
 	a.t.Helper()
 	deadline := time.Now().Add(within)
@@ -222,7 +219,7 @@ func TestAircraftIsClaimedAndHeard(t *testing.T) {
 	assert.InDelta(t, 37.62, report.State.LatitudeDeg, 1e-9)
 
 	// The lease is what makes connectedness knowable from any instance, so it
-	// must actually be held rather than merely recorded.
+	// must actually be held.
 	console, epoch, held := f.own.Holder(t.Context(), "7a90cf648896d57d")
 	assert.True(t, held)
 	assert.Equal(t, "console-a", console)
@@ -234,10 +231,9 @@ func TestNothingIsWrittenBeforeTheAircraftSpeaks(t *testing.T) {
 	f := newFacility(t, gateway.Config{})
 	a := f.mustDial()
 
-	// The client reads its handshake response 512 bytes at a time and discards
-	// whatever followed the blank line in that buffer, so a frame sharing a TCP
-	// segment with the 101 is silently eaten. An accepted socket that has not
-	// been spoken on yet must therefore stay silent.
+	// The client discards whatever shares a TCP segment with the handshake
+	// response, so an accepted socket must stay silent until the aircraft has
+	// spoken.
 	_, spoke := a.hear(300 * time.Millisecond)
 	assert.False(t, spoke, "the console volunteered a frame before the aircraft said anything")
 
@@ -267,10 +263,9 @@ func TestEgressIsFencedToTheLiveConnection(t *testing.T) {
 	var connected gateway.Connected
 	require.True(t, await(t, f.streams, gateway.PresenceStream, event.TypePluginConnected, &connected))
 
-	// Work produced for a connection that has since dropped must not be read out
-	// on the next one, to a pilot who has re-announced and is somewhere else.
-	// The stale entry is published first, so its silence is real: if the fence
-	// were missing it would arrive before the current one.
+	// Work produced for a dropped connection must not be read out on the next
+	// one. The stale entry is published first, so without the fence it would
+	// arrive before the current one.
 	stale, err := gateway.NewEgressEnvelope("stale", time.Now().UTC(), connected.FlightID, connected.Epoch+1,
 		&wire.ATCReply{Type: wire.TypeATCReply, Generation: 1, Text: "cleared for takeoff"})
 	require.NoError(t, err)
@@ -303,10 +298,8 @@ func TestUnfencedEgressIsDelivered(t *testing.T) {
 	var connected gateway.Connected
 	require.True(t, await(t, f.streams, gateway.PresenceStream, event.TypePluginConnected, &connected))
 
-	// Epoch zero is work that is still correct on whatever connection the
-	// aircraft happens to have next. A commanded report rate is the clearest
-	// case: the client forgets it when the socket drops, so it has to be
-	// re-commanded per connection and can never be stale.
+	// Epoch zero is work that is correct on whatever connection the aircraft
+	// has next.
 	envelope, err := gateway.NewEgressEnvelope("any-connection", time.Now().UTC(), connected.FlightID, 0,
 		&wire.TelemetryControl{Type: wire.TypeTelemetryControl, Profile: "approach", IntervalSecs: 0.5})
 	require.NoError(t, err)
@@ -324,9 +317,8 @@ func TestOneInstallationTwoSimsAreTwoFlights(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{ReconnectQuiet: 300 * time.Millisecond})
 
-	// An installation ID names a configuration file, and two sims launched from
-	// one X-Plane directory share it. Merging them would put two pilots'
-	// transmissions on one flight.
+	// Two sims launched from one X-Plane directory share an installation ID.
+	// Merging them would put two pilots' transmissions on one flight.
 	first := f.mustDial()
 	first.say(wire.Hello{Type: wire.TypeHello, Protocol: 3, ClientID: "shared"})
 	var opened gateway.Connected
@@ -363,9 +355,8 @@ func TestAircraftWithoutAHelloIsStillItsOwnFlight(t *testing.T) {
 	assert.NotEmpty(t, connected.FlightID)
 }
 
-// An audio_start without the radio it keyed — the shipped protocol before the
-// aircraft said — takes the transmit radio from the freshest telemetry, and
-// says it is inferred.
+// An audio_start without the radio it keyed takes the transmit radio from the
+// freshest telemetry and says it is inferred.
 func TestAnUnkeyedTurnInfersItsRadio(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{TelemetryInterval: time.Nanosecond})
@@ -393,9 +384,9 @@ func TestAnUnkeyedTurnInfersItsRadio(t *testing.T) {
 	assert.Equal(t, uint64(121_900_000), uint64(completed.Radio.FrequencyHz))
 }
 
-// A plugin that predates cockpit transcription uploads its recording. Nothing
-// here transcribes, so the turn is refused with the reason, and it takes no
-// ordinal, so the pilot's next transmission is not held behind it.
+// A plugin that predates cockpit transcription uploads its recording. The turn
+// is refused with the reason and takes no ordinal, so the pilot's next
+// transmission is not held behind it.
 func TestUploadedAudioIsRefused(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{})
@@ -444,8 +435,8 @@ func TestCancelledTurnIsNotTranscribed(t *testing.T) {
 	// A late transcript for the cancelled turn finds nothing to close.
 	a.say(wire.Transcript{Type: wire.TypeTranscript, SessionID: "s1", Sequence: 1,
 		DurationMS: 100, Model: "m", Text: "abandoned"})
-	// A second, complete turn proves the stream was reachable all along, so the
-	// absence of the cancelled one means something.
+	// A second, complete turn shows the stream was reachable, so the absence of
+	// the cancelled one means something.
 	a.say(wire.AudioStart{
 		Type: wire.TypeAudioStart, SessionID: "s1", Sequence: 2,
 		SampleRateHz: wire.AudioSampleRateHz, Channels: wire.AudioChannels, Format: wire.AudioFormat,
@@ -479,8 +470,8 @@ func TestSpeakAckBecomesADeliveryResult(t *testing.T) {
 }
 
 // Something overheard that played in the cockpit comes back as a delivery
-// result for nobody's generation, naming the hearing it answers (#1135); a
-// generation-zero ack naming nothing is not published at all.
+// result with generation zero, naming the hearing it answers. A generation-zero
+// ack that names nothing is not published.
 func TestAHeardAckNamesItsHearing(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{})
@@ -517,13 +508,9 @@ func (a *aircraft) report(ctx context.Context, every time.Duration) {
 	}()
 }
 
-// The aircraft redials the moment its socket fails, and the console may not
-// know the old one has: a half-open connection behind the load balancer reads
-// nothing and reports no error. On 8 November AC127 reconnected eight seconds
-// after Toronto Tower cleared it to land; the reconnect became flight "#2" with
-// an older session's callsign, and every readback was answered "Air Canada
-// twenty-one, say again". A silent holder is the socket the aircraft left, and
-// the reconnect is the same flight.
+// A half-open connection behind the load balancer reads nothing and reports no
+// error. A silent holder is the socket the aircraft left, and the reconnect is
+// the same flight.
 func TestAReconnectTakesItsFlightBackFromASilentSocket(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{ReconnectQuiet: 300 * time.Millisecond})
@@ -532,7 +519,7 @@ func TestAReconnectTakesItsFlightBackFromASilentSocket(t *testing.T) {
 	dead.say(wire.Hello{Type: wire.TypeHello, Protocol: 3, ClientID: "ac127"})
 	var opened gateway.Connected
 	require.True(t, await(t, f.streams, gateway.PresenceStream, event.TypePluginConnected, &opened))
-	// Then nothing: the socket stays open and says no more, as a half-open one does.
+	// Then nothing: the socket stays open and silent, as a half-open one does.
 
 	again := f.mustDial()
 	again.say(wire.Hello{Type: wire.TypeHello, Protocol: 3, ClientID: "ac127"})
@@ -567,10 +554,10 @@ func TestDisconnectReleasesTheFlight(t *testing.T) {
 	assert.Equal(t, "leaver", gone.FlightID)
 	assert.Equal(t, connected.Epoch, gone.Epoch)
 
-	// Released rather than left to expire, so a reconnect is immediate. The
-	// disconnect is published while this console still holds the lease, so that
-	// presence for one flight stays ordered by whoever owns it; the release
-	// lands just after the event rather than with it.
+	// Released, not left to expire, so a reconnect is immediate. The disconnect
+	// is published while this console still holds the lease, which keeps
+	// presence for one flight ordered by its owner, so the release lands just
+	// after the event.
 	assert.Eventually(t, func() bool {
 		_, _, held := f.own.Holder(t.Context(), "leaver")
 		return !held
@@ -615,21 +602,18 @@ func TestUpgradeNeedsTheConfiguredToken(t *testing.T) {
 
 func TestOversizedFrameIsRefusedBeforeItReachesTheSocket(t *testing.T) {
 	t.Parallel()
-	// The client closes its connection on a frame over its own limit, so this
-	// would otherwise surface as a mystery disconnect far from its cause.
+	// The client closes its connection on a frame over its own limit, so the
+	// frame is refused before it is published.
 	_, err := gateway.NewEgressEnvelope("too-big", time.Now().UTC(), "any", 0,
 		&wire.ATCReply{Type: wire.TypeATCReply, Generation: 1, Text: string(make([]byte, gateway.MaxFrameToAircraft+1))})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "over the client's")
 }
 
-// Into Sydney on 10 November the aircraft dialled twice when its socket died.
-// The first redial took the flight back, flushed what it had queued and was
-// never written to again. The second was the client's real socket, and found
-// the holder heard half a second before its wait ended: the flush. It became
-// "#2", a flight with no callsign and no history. A holder that falls silent
-// for the quiet window after the arrival is a socket the aircraft left, however
-// recently it said something.
+// An aircraft can dial twice when its socket dies: the first redial flushes
+// what it had queued and is abandoned, and the second is the live socket. A
+// holder that falls silent for the quiet window is a socket the aircraft left,
+// however recently it said something.
 func TestTwoRedialsAtOnceAreStillOneFlight(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{ReconnectQuiet: 300 * time.Millisecond})
@@ -656,14 +640,11 @@ func TestTwoRedialsAtOnceAreStillOneFlight(t *testing.T) {
 		flushed.say(wire.Telemetry{Type: wire.TypeTelemetry, State: &wire.TelemetrySnapshot{AirportID: "YSSY"}})
 	}
 
-	// The flight goes to the socket still talking, whichever redial claimed it
-	// first. If the flushed one did, the talking one takes it over once the
-	// flushed one has been quiet for its windows. If the talking one found the
-	// flight free while the flushed one was still waiting out its own takeover
-	// of the dead socket, it simply keeps it, and the flushed one is left a
-	// flight of its own until it closes; it never speaks again. Both orders
-	// happen, so what is asserted is where the flight ends up: a frame sent to
-	// whoever holds it reaches the talking socket.
+	// Either redial may claim the flight first. If the flushed one does, the
+	// talking one takes it over once the flushed one has been quiet for its
+	// windows. If the talking one does, it keeps it, and the flushed one gets a
+	// flight of its own. The assertion is therefore where the flight ends up: a
+	// frame sent to whoever holds it reaches the talking socket.
 	deadline := time.Now().Add(6 * time.Second)
 	for attempt := 0; ; attempt++ {
 		require.True(t, time.Now().Before(deadline), "the aircraft's flight is the socket still talking")
@@ -702,9 +683,8 @@ func heardControl(a *aircraft, wait time.Duration) bool {
 	}
 }
 
-// Of two silent sockets, a reconnect takes the one heard from last: the socket
-// the client has just lost. Into Sydney the oldest was taken, sixty-nine
-// seconds silent, and the pilot went back to a flight they had left.
+// Of two silent sockets, a reconnect takes the one heard from last, which is
+// the one the client has just lost.
 func TestAReconnectTakesTheSocketItJustLost(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{ReconnectQuiet: 300 * time.Millisecond})
@@ -740,8 +720,7 @@ func TestAReconnectTakesTheSocketItJustLost(t *testing.T) {
 }
 
 // A reply fenced to another connection is not said, and the controller that
-// decided it is told so: refused in silence, its words were in the pilot's
-// record and its acknowledgement was waited for forever.
+// decided it is told so.
 func TestAFencedReplyIsReportedUndelivered(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{})

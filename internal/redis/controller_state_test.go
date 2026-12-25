@@ -93,11 +93,9 @@ func TestRedisCommitRejectsAStaleStateRevision(t *testing.T) {
 	assert.Equal(t, atcruntime.CommitConflict, result.Status)
 }
 
-// A controller is asked far more often than it decides, and the times it
-// declines must not cost anything. Two declined turns in a row leave the
-// version where it was, so a third turn that was decided against that version —
-// the slow one, the one with a pilot waiting on a language model — still
-// commits rather than losing a race it never entered.
+// A controller declines far more often than it decides. Declined turns leave
+// the version where it was, so a slower turn decided against that version still
+// commits.
 func TestRedisCommitLeavesTheVersionAloneForATurnThatDecidedNothing(t *testing.T) {
 	first, _ := redisClients(t)
 	store := redisstore.NewControllerStateStore(first)
@@ -124,8 +122,8 @@ func TestRedisCommitLeavesTheVersionAloneForATurnThatDecidedNothing(t *testing.T
 	require.NoError(t, err)
 	assert.Equal(t, atcruntime.CommitApplied, result.Status)
 
-	// And the declined turns are still recorded, so replaying one republishes
-	// the same outcome instead of running policy again.
+	// The declined turns are still recorded, so replaying one republishes the
+	// same outcome instead of running policy again.
 	replayed, found, err := store.LoadTurn(context.Background(), ref, "world-1")
 	require.NoError(t, err)
 	require.True(t, found)
@@ -133,8 +131,8 @@ func TestRedisCommitLeavesTheVersionAloneForATurnThatDecidedNothing(t *testing.T
 }
 
 // The pilot's turn a role has worked through is stored with the commit, read
-// back by every instance, and only ever moves forward — including on a turn
-// that decided nothing, which is most of what a controller hears.
+// back by every instance, and only ever moves forward, including on a turn that
+// decided nothing.
 func TestRedisRemembersTheTurnARoleHasWorkedThrough(t *testing.T) {
 	first, second := redisClients(t)
 	a := redisstore.NewControllerStateStore(first)

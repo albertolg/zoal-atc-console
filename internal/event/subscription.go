@@ -7,9 +7,9 @@ import (
 
 // Every hop in this console is a worker reading one stream through a consumer
 // group, and they all read it the same way: take over what another consumer
-// left unacknowledged, then take what is new. That loop is here once. What a
-// worker does with an entry — and when it acknowledges, which is the whole of
-// its delivery guarantee — stays in the worker.
+// left unacknowledged, then take what is new. What a worker does with an entry,
+// and when it acknowledges it, which decides its delivery guarantee, stays in
+// the worker.
 
 // Pace is how a consumer reads: how many entries it takes at once, how long it
 // waits for new work before looking again, and how long another consumer's

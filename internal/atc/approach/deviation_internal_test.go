@@ -25,7 +25,7 @@ func bermuda30() final {
 }
 
 // The approach gate is a mile outside the final approach fix, not outside
-// wherever the final segment starts (FAA JO 7110.65 5-9-1, A83).
+// wherever the final segment starts (FAA JO 7110.65 5-9-1).
 func TestTheGateIsMeasuredFromTheFinalApproachFix(t *testing.T) {
 	f := bermuda30()
 	assert.Equal(t, 2000, f.interceptFt, "held at the intermediate fix's altitude until established")
@@ -41,9 +41,9 @@ func TestTheGateIsMeasuredFromTheFinalApproachFix(t *testing.T) {
 	assert.InDelta(t, (2000.0-12)/glidepathFtPerNM+approachGateNM+joinOutsideGateNM, f.earliestJoinNM(own), 0.01)
 }
 
-// DAL584 converging on the ILS Y 30 at 3,000 feet, 16.6 miles out and 4.8
-// beside final, with 2,000 assigned: ten miles of intercept to come down in,
-// not an extension (A83).
+// Converging on the ILS Y 30 at 3,000 feet, 16.6 miles out and 4.8 beside
+// final, with 2,000 assigned, the aircraft has ten miles of intercept to come
+// down in and needs no extension.
 func TestHeightStillToLoseOnTheInterceptIsNotTooHigh(t *testing.T) {
 	f := bermuda30()
 	own := abeam(f, 16.6, -4.8, 3000)

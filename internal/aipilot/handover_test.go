@@ -13,12 +13,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// A cockpit holds a reply unacknowledged while it says it out, and a fleet
-// handed to another console in that window left the reply pending under the
-// old console's name. The next cockpit read only new frames, so the aircraft
-// never answered it and its controller waited on a readback that could not
-// come. The cockpit that takes the aircraft over hears what was left, and an
-// older lease's frame is reported not played, so the controller says it again.
+// A cockpit holds a reply unacknowledged while it says it out, so a handover in
+// that window leaves the reply pending under the old console's name. The
+// cockpit that takes the aircraft over hears what was left, and an older
+// lease's frame is reported not played, so the controller says it again.
 func TestACockpitTakingAnAircraftOverHearsWhatTheLastOneLeft(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()

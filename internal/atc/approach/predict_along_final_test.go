@@ -21,11 +21,9 @@ func oncoming(view contract.WorldView, outboundNM, leftNM, altitudeFt float64) c
 	return view
 }
 
-// Into Chengdu AC21, cleared for the ILS 20R and on its intercept heading,
-// was projected across the final toward MU5470 coming the other way three
-// miles beside it, and told to climb immediately; it joined the localizer
-// and passed 3.4 miles apart (A38). Cleared and intercepting, it is predicted
-// along the final course.
+// An aircraft cleared for the approach and intercepting is predicted along the
+// final course. Projected straight on, its intercept heading would carry it
+// across the final toward traffic it will never meet.
 func TestAClearedAircraftIsPredictedAlongItsFinal(t *testing.T) {
 	model := requestingTheILS()
 	h := vectoring(t, model, relativeTo(17, -3, 99, 4000))
@@ -44,15 +42,15 @@ func TestAClearedAircraftIsPredictedAlongItsFinal(t *testing.T) {
 			"three miles abeam on its final is separated")
 	}
 
-	// A mile beside the final and four hundred feet below, the same aircraft
-	// is inside the mile and a half and five hundred feet another aircraft
-	// is kept from (7-9-4, A62), and is still worked.
+	// A mile beside the final and four hundred feet below, the same aircraft is
+	// inside the mile and a half and five hundred feet another aircraft is kept
+	// from (7-9-4), and is still worked.
 	closing := oncoming(relativeTo(14, -0.7, trueCourse08R-30, 3000), 0, 1.0, 2600)
 	alerted, err := h.World(closing).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, alerted.Transmission)
 	// Fourteen miles and two minutes away it is traffic, called; "traffic
-	// alert" is for a loss inside a minute (2-1-6, A62).
+	// alert" is for a loss inside a minute (2-1-6).
 	assert.Contains(t, alerted.Transmission.Text, "traffic, one o'clock, one four miles")
 	assert.NotContains(t, alerted.Transmission.Text, "traffic alert")
 }

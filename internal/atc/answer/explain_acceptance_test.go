@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// The explanation prompt against the model that will actually hear it. What is
-// asserted is the key chosen; never the confidence or the provider's prose.
+// The explanation prompt against the real model. It asserts the key chosen,
+// never the confidence or the provider's prose.
 func TestNextStepCorpusAgainstTheRealModel(t *testing.T) {
 	provider, name := llmtest.Open(t, perCase)
 	t.Logf("corpus %s against %s, prompt %s",

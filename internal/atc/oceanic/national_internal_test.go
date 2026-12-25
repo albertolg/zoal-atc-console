@@ -8,7 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Shanwick is the UK's, New York the FAA's and Santa Maria ICAO's (NAT-O2).
+// Shanwick follows the UK's standard, New York the FAA's and Santa Maria
+// ICAO's.
 func TestAnOceanicLevelIsSaidTheWayItsStateSaysIt(t *testing.T) {
 	assert.Equal(t, "BAW1, climb and maintain flight level three six zero.",
 		levelWords("BAW1", 36000, true, contract.StandardFAA).In(contract.LanguageEnglish))
@@ -21,9 +22,8 @@ func TestAnOceanicLevelIsSaidTheWayItsStateSaysIt(t *testing.T) {
 		contactWords("BAW1", "Shanwick", 88_790_000, contract.StandardUK).In(contract.LanguageEnglish))
 }
 
-// The same rule below the transition, where the level is feet and not a flight
-// level: an oceanic position clears one near the coast, and the ICAO states say
-// "feet" where Shanwick says "altitude".
+// The same rule below the transition, where the level is in feet: the ICAO
+// states say "feet" where Shanwick says "altitude".
 func TestALowLevelIsSaidTheWayItsStateSaysIt(t *testing.T) {
 	assert.Equal(t, "BAW1, climb and maintain one two thousand.",
 		levelWords("BAW1", 12000, true, contract.StandardFAA).In(contract.LanguageEnglish))

@@ -16,11 +16,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// The open tier against the model that will run it: first the gate — does the
-// explanation offer look_it_up for an information question and nothing else —
-// then the loop, with tools that read fixed data the way Center's read the
-// console's. What is asserted is whether a sentence passing the check came
-// back, never the sentence's wording.
+// The open tier against the real model. The gate cases check that the
+// explanation chooses look_it_up for an information question and nothing else.
+// The rest run the loop with tools that return fixed data in the format
+// Center's do, and assert whether a sentence passing the check came back, never
+// its wording.
 
 const OpenCorpusVersion = "open-corpus-4"
 
@@ -170,8 +170,9 @@ func openTools() []answer.Tool {
 	}
 }
 
-// aircraftReads is what a real X-Plane 12 cockpit answers for the paths these
-// questions need. Any other path reads nothing, as a misremembered one does.
+// aircraftReads is what an X-Plane 12 cockpit answers for the paths these
+// questions need. Any other path reads nothing, as a wrong one does in the
+// simulator.
 var aircraftReads = map[string]string{
 	"sim/cockpit2/autopilot/vvi_dial_fpm":           "1500",
 	"sim/flightmodel/weight/m_fuel_total":           "18240",

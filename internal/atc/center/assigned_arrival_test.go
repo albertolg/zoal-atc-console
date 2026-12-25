@@ -55,9 +55,8 @@ func intoChengdu(t *testing.T, runway string) *scenario.Harness {
 	return h
 }
 
-// Into Chengdu, AC21 filed AKDK6K, which serves 02L and 02R only, and Chengdu
-// was landing 20L. A centre assigns the arrival that serves the runway in use,
-// from the same entry point, and says which way it goes.
+// When the filed arrival does not serve the runway in use, the centre assigns
+// the one that does from the same entry point, and says which way it goes.
 func TestAnArrivalThatDoesNotServeTheRunwayInUseIsAmended(t *testing.T) {
 	h := intoChengdu(t, "20L")
 	said := observed(t, h, contract.WorldView{Ownship: contract.AircraftState{
@@ -68,8 +67,8 @@ func TestAnArrivalThatDoesNotServeTheRunwayInUseIsAmended(t *testing.T) {
 	assert.Equal(t, "AKDK2E", centerState(t, h).Arrival)
 }
 
-// The arrival filed is kept where it serves the runway in use, and said as it
-// always was.
+// The filed arrival is kept where it serves the runway in use, with no mention
+// of a change.
 func TestAnArrivalThatServesTheRunwayInUseIsKept(t *testing.T) {
 	h := intoChengdu(t, "02R")
 	said := observed(t, h, contract.WorldView{Ownship: contract.AircraftState{

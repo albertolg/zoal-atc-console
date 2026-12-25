@@ -64,11 +64,8 @@ type DirectoryConfig struct {
 // Directory answers one question: at the airport this aircraft is at, on the
 // channel it keyed up on, which controller is being called.
 //
-// There is no staffing file and nothing to keep in step with the charts. A
-// facility exists where a pilot is, and the positions it works are the ones the
-// simulator's own data publishes for that airport. The console staffs what the
-// pilots it can see need, which is the only definition of a facility that
-// cannot drift from reality.
+// There is no staffing file. The positions a facility works are the ones the
+// simulator's own data publishes for that airport.
 type Directory struct {
 	published Published
 	enroute   Enroute
@@ -150,9 +147,7 @@ func NewDirectory(published Published, cfg DirectoryConfig) (*Directory, error) 
 // itself where it is published in its own right.
 //
 // A field that publishes no Ground has its tower work ground control on the
-// tower's channel. That is one controller at one microphone, and the pilot
-// should hear one voice: Queenstown's Ground and Tower were two people taking
-// turns on 118.1.
+// tower's channel. That is one controller, so the pilot should hear one voice.
 func (d *Directory) Host(ctx context.Context, facility, stationID string) string {
 	stations, err := d.At(ctx, facility)
 	if err != nil {
@@ -212,34 +207,20 @@ func (d *Directory) Resolve(ctx context.Context, facility string, role contract.
 	if err != nil {
 		return contract.StationView{}, false, err
 	}
-	// The position the aircraft is actually listening to, where the field
-	// publishes more than one for this role.
-	//
-	// This is the frequency the pilot has tuned, and it decides who can talk to
-	// them: a controller answers only where the captured radio fact matches its
-	// staffed frequency, which `contract.Input.OnFrequency` is the assertion of.
-	// Answering "the first one published" makes that assertion false for every
-	// pilot on any other position, and a role then decides correctly and
-	// refuses to transmit.
-	//
-	// Toronto is where that was found. CYYZ publishes Ground South on 121.900,
-	// Ground North on 121.650 and Ground Center on 119.100, in that order. An
-	// aircraft holding short on 119.100 had its transcripts routed by the
-	// frequency it keyed up on and was answered normally — and every activation
-	// that resolved its own station got 121.900, so the crossing Tower had
-	// already approved was built, found the aircraft unaddressable, and was
-	// never spoken. It sat at the hold line while 429 outcomes committed
-	// `aircraft_not_addressable_on_ground_frequency`.
+	// Where the field publishes more than one position for this role, the one
+	// the aircraft is tuned to. A controller may address a flight only where
+	// the captured radio fact matches its staffed frequency
+	// (contract.Input.OnFrequency), so answering with the first published would
+	// leave a role unable to transmit to a pilot on any other position.
 	for _, station := range stations {
 		if station.Role == role && tunedTo != 0 && station.FrequencyHz == tunedTo {
 			return station, true, nil
 		}
 	}
-	// Nothing matched, so the first published, which is what this always
-	// answered. A pilot who has retuned to something this field does not
-	// publish, or who has not reported a frequency yet, is still worked by the
-	// position the console staffs — and a role that cannot address them says so
-	// for itself rather than being told a station does not exist.
+	// Nothing matched, so the first published. A pilot tuned to something this
+	// field does not publish, or who has not reported a frequency yet, is still
+	// worked by the position the console staffs, and a role that cannot address
+	// them says so for itself.
 	for _, station := range stations {
 		if station.Role == role {
 			return station, true, nil

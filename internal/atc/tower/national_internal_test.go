@@ -8,7 +8,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// North America says "at"; ICAO and the UK say the units (NAT-T1).
+// North America says "at"; ICAO and the UK say the units.
 func TestTheWindIsSaidTheWayTheStateSaysIt(t *testing.T) {
 	gusting := contract.Wind{DirectionDeg: 270, SpeedKts: 15, GustKts: 25}
 	assert.Equal(t, "wind two seven zero at one five gusting two five", windWords(gusting, contract.StandardFAA).In(contract.LanguageEnglish))
@@ -26,7 +26,7 @@ func TestTheWindIsSaidTheWayTheStateSaysIt(t *testing.T) {
 }
 
 // The option is an FAA clearance; elsewhere a pilot asking for it is cleared
-// for the touch and go (NAT-T2).
+// for the touch and go.
 func TestTheOptionIsOnlyClearedWhereItExists(t *testing.T) {
 	assert.Equal(t, ClearanceOption, arrivalKind("option", contract.StandardFAA))
 	assert.Equal(t, ClearanceOption, arrivalKind("option", contract.StandardUnknown))
@@ -35,7 +35,7 @@ func TestTheOptionIsOnlyClearedWhereItExists(t *testing.T) {
 	assert.Equal(t, ClearanceLanding, arrivalKind("", contract.StandardICAO))
 }
 
-// A handoff names the channel with "decimal" under ICAO (NAT-T4).
+// A handoff names the channel with "decimal" under ICAO.
 func TestAHandoffSaysTheChannelTheStatesWay(t *testing.T) {
 	channel := contract.FrequencyHz(120_800_000)
 	assert.Equal(t, "DLH4, contact Departure one two zero point eight.",

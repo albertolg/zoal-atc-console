@@ -8,9 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Winnipeg ACA4418 was "cleared RNAV runway one eight approach" from
-// EBLUN, and CYWG publishes two: RNAV (GNSS) Y and Z, from different fixes.
-// The letter is part of the procedure's name.
+// A field may publish two approaches of one kind to a runway, such as RNAV Y
+// and Z, so the letter is part of the name.
 func TestAnApproachIsNamedWithItsLetter(t *testing.T) {
 	for ident, want := range map[string]string{
 		"R18-Z": "RNAV Zulu",
@@ -29,12 +28,8 @@ func TestAnApproachIsNamedWithItsLetter(t *testing.T) {
 		"a kind this console cannot say is left to the caller")
 }
 
-// Every published approach this console knows is named, because a clearance
-// that does not say what kind of approach it is leaves the pilot to fly a
-// guess. The one it does not know is left unnamed rather than called
-// something: "ApproachOther" is a published approach whose letter this console
-// cannot read, and an invented kind spoken on a frequency is worse than the
-// stand-by the rule asks for.
+// Every kind of approach this console knows is named, and one it cannot read is
+// left unnamed rather than given an invented kind.
 func TestEveryPublishedApproachIsNamedAndAnUnknownOneIsNot(t *testing.T) {
 	for _, test := range []struct {
 		kind contract.ApproachKind
@@ -43,8 +38,7 @@ func TestEveryPublishedApproachIsNamedAndAnUnknownOneIsNot(t *testing.T) {
 		{contract.ApproachILS, "ILS"},
 		{contract.ApproachLocaliser, "localizer"},
 		// A backcourse is not a localizer: it is flown from the other end of
-		// the same ground facility, and saying "localizer" would send the
-		// pilot to intercept it from the front.
+		// the same ground facility.
 		{contract.ApproachBackcourse, "localizer backcourse"},
 		{contract.ApproachLDA, "LDA"},
 		{contract.ApproachRNAV, "RNAV"},

@@ -39,15 +39,15 @@ const ROLE_LETTER: Record<Role, string> = {
   oceanic: "OCA",
 };
 
-// No street map: a radar shows land, water and borders and nothing else, so the
-// traffic and the airspace are what stand out. Natural Earth's countries
-// (public domain), drawn as shapes, with no tile server behind them.
+// The basemap shows only land, water and borders, so the traffic and the
+// airspace stand out. Natural Earth's countries (public domain) are drawn as
+// shapes, with no tile server.
 const COUNTRIES = unwrapped(feature(
   countries50m as unknown as Topology,
   (countries50m as unknown as Topology).objects.countries as GeometryCollection,
 ) as unknown as FeatureCollection);
 
-// Roads from a region's zoom in: zoomed out they are only noise.
+// Roads are drawn only from this zoom in; further out they are clutter.
 const ROADS_FROM_ZOOM = 6;
 // A canvas takes a colour, not a class, so the road ink is read from the
 // stylesheet's own token.
@@ -55,10 +55,9 @@ const ROAD_COLOR =
   getComputedStyle(document.documentElement).getPropertyValue("--road").trim() || "#5e5a55";
 
 // A ring that crosses the antimeridian is written with its longitudes jumping
-// from +180 to -180, and drawn as written it is a band across the whole
-// world: Russia, Fiji and Antarctica striped the map. Unwrapped, each point
-// continues from the last, past 180 if need be, which is what a map that
-// copies the world sideways draws correctly.
+// from +180 to -180, which would be drawn as a band across the whole world.
+// Unwrapped, each point continues from the last, past 180 if need be, which a
+// map that copies the world sideways draws correctly.
 function unwrapped(collection: FeatureCollection): FeatureCollection {
   const ring = (points: number[][]) => {
     let shift = 0;
@@ -134,9 +133,9 @@ export function RadarMap({positions, aircraft, pinned, selectedPlane, focus, onS
       interactive: false,
       style: () => ({className: "land"}),
     }).addTo(created);
-    // Major highways, the way a network radar shows them: faint lines over
-    // the land from a region's zoom in, fetched once when first needed and
-    // drawn on a canvas because there are nine thousand of them.
+    // Major highways: faint lines over the land from a region's zoom in,
+    // fetched once when first needed and drawn on a canvas because there are
+    // nine thousand of them.
     const roads = L.layerGroup();
     let roadsAsked = false;
     const showRoads = () => {
@@ -248,7 +247,7 @@ export function RadarMap({positions, aircraft, pinned, selectedPlane, focus, onS
     }
 
     // Controllers, one label per place: an airport with Delivery, Ground and
-    // Tower on line is one label with three chips, the way a radar shows it.
+    // Tower on line is one label with three chips.
     const places = new Map<string, PositionView[]>();
     for (const p of positions) {
       if (!p.lat && !p.lon) {
@@ -299,8 +298,8 @@ export function RadarMap({positions, aircraft, pinned, selectedPlane, focus, onS
           iconSize: [22, 22],
           iconAnchor: [11, 11],
         }),
-        // Above the controller labels (1000): a pilot at a staffed field sits
-        // under its label, and could not be clicked through it.
+        // Above the controller labels (1000), so that a pilot at a staffed
+        // field can be clicked.
         zIndexOffset: picked ? 3000 : ours ? 2600 : a.participant ? 2400 : a.simulated ? 2200 : 2000,
       })
         .on("click", () => selectPlane.current(a.id))
@@ -331,8 +330,8 @@ interface Chart {
   airports: {icao: string; name?: string; lat: number; lon: number; major?: boolean}[] | null;
 }
 
-// Airports only: a ring and the identifier, and the name only where a
-// controller is on line, so the field being worked is the one that reads.
+// Airports only: a ring and the identifier, with the name only where a
+// controller is on line.
 function drawAirports(group: L.LayerGroup, chart: Chart, staffed: Set<string>) {
   group.clearLayers();
   for (const a of chart.airports ?? []) {
@@ -357,10 +356,9 @@ function escape(text: string): string {
 
 // unwrapRing draws an airspace outline that crosses the 180th meridian as one
 // shape. Its points are published at their own longitudes, so an edge from
-// 179°E to 179°W runs the long way round the world and Auckland Oceanic, the
-// Melbourne and Brisbane centres came out as bands across the whole map. Each
-// point is moved to within half a world of the one before it, and the ring is
-// shifted by whole turns to sit by the position it belongs to.
+// 179°E to 179°W would run the long way round the world. Each point is moved to
+// within half a world of the one before it, and the ring is shifted by whole
+// turns to sit by the position it belongs to.
 function unwrapRing(ring: [number, number][], nearLon?: number): L.LatLngTuple[] {
   const out: L.LatLngTuple[] = [];
   let previous: number | undefined;

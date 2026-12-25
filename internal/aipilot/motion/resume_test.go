@@ -12,9 +12,8 @@ func flyFor(f *Flight, seconds int) {
 	}
 }
 
-// "Proceed direct MUSIT, resume own navigation": at MUSIT the aircraft flies
-// on along its filed route, not on the heading it arrived on. Out of Toronto
-// three departures held 310 for four hours after their last fix.
+// "Proceed direct MUSIT, resume own navigation": at MUSIT the aircraft flies on
+// along its filed route, not on the heading it arrived on.
 func TestAtTheLastFixOfADirectTheRouteResumes(t *testing.T) {
 	start := At(43.80, -79.80)
 	musit := Destination(start, 320, 8)

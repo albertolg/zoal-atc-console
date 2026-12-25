@@ -2,19 +2,14 @@
 
 // The sector question against the model that will actually answer it.
 //
-// This suite exists because the whole design rests on one claim that cannot be
-// tested with a stub: that a language model reading "Ground South", "Ground
-// North" and "Ground Center" against "on the ground, south of the airport
-// reference point" picks the right one. The deterministic tests next door prove
-// the plumbing, the caching, the gate and every way this fails safely. They
-// prove nothing about whether the answer is ever right.
+// The deterministic tests cover the plumbing, the caching, the confidence gate
+// and every way this fails safely. Only a live model can show that the answer
+// itself is right, so this suite is behind the `model` tag and out of `make
+// gate`, which must run on a machine with no provider.
 //
-// It is behind the `model` tag and out of `make gate` for the reason the other
-// live suites are: the gate stays runnable on a machine with no provider.
-//
-// What is asserted is which published position was chosen. Never a confidence
-// decimal, never the provider's prose. The cases are the real names X-Plane
-// publishes for these fields rather than names invented to be easy.
+// It asserts which published position was chosen, never a confidence value or
+// the provider's prose. The names are the ones X-Plane publishes for these
+// fields.
 package routing_test
 
 import (
@@ -32,8 +27,8 @@ import (
 )
 
 // perSector bounds one call. The sector task is decoded with reasoning off and
-// a 128-token budget, so this is generous rather than tight: a call that takes
-// longer than this is a finding about the transport, not about the prompt.
+// a 128-token budget, so a call that takes longer than this points at the
+// transport rather than the prompt.
 const perSector = 45 * time.Second
 
 func liveModel(t *testing.T) contract.LanguageModel {
@@ -56,8 +51,7 @@ func (l *liveProvider) Invoke(ctx context.Context, request contract.ModelRequest
 	}, nil
 }
 
-// Toronto's three Ground positions, which is the case a live flight produced
-// and the reason any of this exists.
+// Three Ground positions whose names split the field geographically.
 func TestTheModelPlacesAnAircraftAmongTorontosGroundPositions(t *testing.T) {
 	d, err := routing.NewDirectory(pearson(), routing.DirectoryConfig{SectorModel: liveModel(t)})
 	require.NoError(t, err)
@@ -89,8 +83,7 @@ func TestTheModelPlacesAnAircraftAmongTorontosGroundPositions(t *testing.T) {
 
 // Both of Toronto's departure sectors are published as "Departures". Nothing in
 // that says which one works an aircraft, and the model has to say so rather
-// than pick — which is the half of this that keeps a wrong split from being
-// worse than no split.
+// than pick.
 func TestTheModelDeclinesNamesThatCarryNoSplit(t *testing.T) {
 	d, err := routing.NewDirectory(pearson(), routing.DirectoryConfig{SectorModel: liveModel(t)})
 	require.NoError(t, err)

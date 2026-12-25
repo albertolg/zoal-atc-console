@@ -19,11 +19,9 @@ func westbound(at time.Time, latitude, longitude float64, onGround bool) surveil
 	}}
 }
 
-// Every aircraft on the picture used to carry its heading as its track, because
-// the client sends no track, and every role projecting another aircraft along it
-// projected it where its nose pointed rather than where the wind took it
-// (#1116). A radar's track is where the aircraft went between sweeps: one
-// heading west and drifting south is tracking south of west.
+// The client sends a heading and no track, and an aircraft in wind does not go
+// where its nose points. The track is where it went between sweeps: one heading
+// west and drifting south is tracking south of west.
 func TestAnAirborneReportersTrackIsWhereItWent(t *testing.T) {
 	store := worldStore(t)
 	start := time.Now().UTC().Truncate(time.Millisecond)
@@ -48,8 +46,8 @@ func TestAnAirborneReportersTrackIsWhereItWent(t *testing.T) {
 	}
 }
 
-// On the surface the heading is the track, and it is there at once: Tower reads
-// which way an aircraft holding on the runway points before it has moved.
+// On the surface the heading is the track from the first report, so Tower can
+// tell which way an aircraft holding on the runway points before it has moved.
 func TestOnTheGroundTheHeadingIsTheTrack(t *testing.T) {
 	store := worldStore(t)
 	start := time.Now().UTC().Truncate(time.Millisecond)

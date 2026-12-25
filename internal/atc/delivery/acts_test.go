@@ -13,10 +13,8 @@ import (
 	atcruntime "github.com/x-z7a/zoal-atc-console/internal/atc/runtime"
 )
 
-// One transmission is often more than one thing, and the schema used to return
-// exactly one intent. Whichever act the model happened to pick made the others
-// disappear — and the one that disappeared was as likely to be the emergency as
-// the pleasantry.
+// One transmission often carries more than one act, and all of them are heard.
+// Keeping only one could lose an emergency behind a pleasantry.
 
 // saying is a model that returns several acts for one transmission, the way a
 // real one does when a pilot says several things in a breath.
@@ -73,9 +71,8 @@ func (s *turns) Invoke(_ context.Context, request contract.ModelRequest) (contra
 	return contract.ModelResponse{RequestID: request.ID, Task: request.Task, Text: string(body)}, nil
 }
 
-// The case this whole change exists for. A pilot reads back a clearance and
-// says, in the same breath, that there is smoke in the cockpit. "Readback
-// correct" would be the worst thing this controller could say.
+// A pilot may report smoke in the same breath as a readback. The emergency is
+// answered first, never "readback correct".
 func TestAnEmergencyBehindAReadbackIsStillAnsweredFirst(t *testing.T) {
 	model := &turns{}
 	model.next(judgementStub{Intent: "clearance_request", Confidence: 0.95,
@@ -86,9 +83,7 @@ func TestAnEmergencyBehindAReadbackIsStillAnsweredFirst(t *testing.T) {
 	})
 	_, clearance := issuedClearance(t, h, "delivery, test one two three, IFR to CYYZ, flight level two three zero")
 
-	// One turn, heard as both things, with the readback named first — the order
-	// the pilot said them in, and the one a single-intent schema would have
-	// kept.
+	// One turn heard as both, with the readback listed first.
 	model.next(
 		correctReadback(clearance),
 		judgementStub{Intent: "distress", Confidence: 0.94, Slots: map[string]string{"problem": "smoke"}},
@@ -104,8 +99,8 @@ func TestAnEmergencyBehindAReadbackIsStillAnsweredFirst(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Emergency)
 }
 
-// Ordering is by what a controller deals with first, not by what the model
-// listed first. A model that names the emergency last must not bury it.
+// Acts are answered in the controller's order of priority, not the order the
+// model listed them. An emergency named last is still answered first.
 func TestPriorityIsTheControllersAndNotTheModelsOrder(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(
@@ -126,9 +121,8 @@ func TestPriorityIsTheControllersAndNotTheModelsOrder(t *testing.T) {
 			"opening call that asked for nothing comes last")
 }
 
-// A question behind a readback is not an emergency and does not reorder
-// anything. The readback is answered and the question is recorded for the
-// milestone that will answer it.
+// A question behind a readback does not reorder anything. The readback is
+// answered and the question is recorded.
 func TestAQuestionBehindAReadbackDoesNotDisplaceIt(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95,
@@ -151,9 +145,8 @@ func TestAQuestionBehindAReadbackDoesNotDisplaceIt(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.ReadBack)
 }
 
-// Being asked for an IFR clearance and a VFR departure in one breath is not a
-// controller's choice to make. Which rules a flight leaves under is the pilot's
-// to say, and picking one would be saying it for them.
+// IFR and VFR requested in one breath is refused: which rules a flight leaves
+// under is the pilot's choice.
 func TestOneTransmissionAskingForBothRulesIsRefused(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(
@@ -174,8 +167,7 @@ func TestOneTransmissionAskingForBothRulesIsRefused(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance, "nobody was cleared under rules nobody chose")
 }
 
-// An emergency does not become ambiguous because the same breath also asked for
-// something. Somebody in trouble is answered.
+// An emergency is answered even when the rest of the transmission is ambiguous.
 func TestAnEmergencyOutranksAnAmbiguousRequest(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(
@@ -194,9 +186,8 @@ func TestAnEmergencyOutranksAnAmbiguousRequest(t *testing.T) {
 	assert.Equal(t, contract.CategoryEmergencyAssistance, result.Transmission.Category)
 }
 
-// An act below the confidence gate is dropped rather than dragging the whole
-// transmission down with it. A confident mayday behind a mumbled callsign is
-// still a mayday.
+// An act below the confidence gate is dropped without discarding the confident
+// ones beside it.
 func TestAnUncertainActIsDroppedAndTheRestIsStillHeard(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(
@@ -215,8 +206,7 @@ func TestAnUncertainActIsDroppedAndTheRestIsStillHeard(t *testing.T) {
 			"what the gate means, rather than as the intent it was too weak to be")
 }
 
-// Everything below the gate is a transmission this controller did not
-// understand, which it has an answer for.
+// When every act is below the gate, the answer is "say again".
 func TestATransmissionEntirelyBelowTheGateIsSayAgain(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(
@@ -234,9 +224,8 @@ func TestATransmissionEntirelyBelowTheGateIsSayAgain(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// A model that returns more acts than a transmission can plausibly be is not
-// answered by taking the first few: it has misread the turn, and a misread turn
-// is a say again rather than a guess at which acts were real.
+// More acts than one transmission can plausibly hold means the model misread
+// the turn, so the answer is "say again" rather than the first few acts.
 func TestTooManyActsIsRefusedRatherThanTruncated(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(

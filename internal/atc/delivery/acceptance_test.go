@@ -1,25 +1,18 @@
 //go:build model
 
-// Delivery's language against the model that will actually hear it.
+// Delivery's language against the configured model.
 //
-// Everything else in this package hands the controller a prewritten judgement.
-// That proves the policy after an intent has been chosen and nothing about
-// whether the production prompt can choose it, which is the one thing a pilot
-// finds out first. This file runs the real prompt, the real schema, the real
-// parser and the real confidence gate against the configured Ollama, over the
-// corpus in corpus_test.go.
+// The rest of this package hands the controller a prewritten judgement, which
+// proves the policy after an intent has been chosen but not that the production
+// prompt can choose it. This file runs the real prompt, schema, parser and
+// confidence gate against Ollama, over the corpus in corpus_test.go.
 //
-// It is behind a tag and out of `make gate` on purpose. The gate is hermetic
-// and has to stay runnable on a machine with no model; this needs one, takes
-// minutes, and its answer can change when nothing in this repository did — a
-// different model, a different quantisation, a provider upgrade. That makes it
-// a hardening command rather than a build check, and `make test-model` is how
-// it is run.
+// It is behind a build tag and out of `make gate` because it needs a model,
+// takes minutes, and can change its answer when nothing in this repository did.
+// Run it with `make test-model`.
 //
-// What is asserted is the intent the controller committed and what it then did
-// about it. Never the confidence: a decimal that drifts by a hundredth is not a
-// regression, and the words the provider chose to wrap its JSON in are not the
-// golden result either.
+// It asserts the intent the controller committed and what it then did, never
+// the confidence or the exact JSON the provider returned.
 package delivery_test
 
 import (
@@ -37,17 +30,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// Repeats is how many times the corpus is put to the model.
+// Repeats is how many times the corpus is put to the model. The provider is
+// asked for temperature zero and a pinned seed, so a second answer that differs
+// from the first is a failure in itself.
 //
-// More than once because one lucky classification is not acceptance evidence.
-// The provider is asked for temperature zero and a pinned seed, so a second
-// answer that differs from the first is itself the finding: this console would
-// be deciding a pilot's clearance on something that is not reproducible.
-//
-// Varying the seed would be the stronger test and needs a knob in
-// internal/llm, which is outside this package. It is not done here, and
-// docs/delivery.md says so rather than letting this look like more coverage
-// than it is.
+// Varying the seed would be a stronger test, but internal/llm has no setting
+// for it; docs/delivery.md records the gap.
 const Repeats = 2
 
 // heard runs one utterance through a whole Delivery and reports the intent it
@@ -91,28 +79,24 @@ func TestTheConfiguredModelHearsWhatPilotsSay(t *testing.T) {
 					return
 				}
 				for _, wanted := range said.Also {
-					// The acts behind the one that was answered. A transmission
-					// that carried two things and was recorded as one is the
-					// failure the ordered schema exists to prevent.
+					// The acts behind the one that was answered must be
+					// recorded too.
 					assert.Contains(t, also, wanted,
 						"%q also said %s, and the controller did not write it down",
 						said.Name, wanted)
 				}
 				if said.Silent {
-					// Deliberately nothing. A finished exchange is allowed to
-					// finish, and this is the only kind that is.
+					// An acknowledgement ends the exchange and gets no reply.
 					assert.Nil(t, transmission,
 						"%q was answered %q", said.Name, spokenBy(transmission))
 					return
 				}
-				// Everything else must have said something back. A turn a
-				// controller answers with silence is one the pilot repeats.
+				// Any other turn needs a reply, or the pilot repeats it.
 				require.NotNil(t, transmission, "nothing was said back")
 				require.NotEmpty(t, strings.TrimSpace(transmission.Text))
 				if said.Answer != "" {
-					// The cases where the intent proves nothing on its own: a
-					// slot the model never extracted looks exactly like one it
-					// extracted correctly, until the controller has to act.
+					// A slot the model failed to extract does not change the
+					// intent, only what the controller says.
 					assert.Contains(t, transmission.Text, said.Answer,
 						"%q was answered %q", said.Name, transmission.Text)
 				}
@@ -123,10 +107,8 @@ func TestTheConfiguredModelHearsWhatPilotsSay(t *testing.T) {
 	t.Logf("%s, %s each on average, %d misheard", judge.Spent(), judge.Average(), misheard)
 }
 
-// The same words, twice, must reach the same controller decision. The provider
-// is asked for temperature zero and a pinned seed; a console that decides a
-// clearance on something it cannot reproduce has no defensible answer to "why
-// was I cleared there".
+// The same words must reach the same controller decision every time, since the
+// provider is asked for temperature zero and a pinned seed.
 func TestTheModelAnswersTheSameWordsTheSameWay(t *testing.T) {
 	judge, _ := llmtest.OpenJudge(t, 3*time.Minute)
 

@@ -14,9 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// On 15 December ACA4109 sent nothing for over half an hour on a socket that
-// stayed open, its record expired, and it was sent no traffic afterwards: the
-// hello that asked for it is said only once a connection.
+// An aircraft may say nothing for a long time on a socket that stays open. Its
+// record must not expire, because the hello that declared its capabilities is
+// sent only once per connection.
 func TestASilentAircraftKeepsItsFlightRecordWhileItsSocketIsOpen(t *testing.T) {
 	const linger = time.Second
 	shared, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})

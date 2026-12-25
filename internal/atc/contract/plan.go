@@ -12,14 +12,12 @@ import (
 // Plan is what a position intends to do with one flight next, drawn as places:
 // where it will start an arrival down, the downwind it will turn in from, the
 // heading it will put a departure on. It is read from the role's state after a
-// turn, the way a Menu is, and it is the role's own geometry — the dashboard
+// turn, the way a Menu is, and it is the role's own geometry: the dashboard
 // draws it and never works it out again.
 //
-// It decides nothing and goes nowhere near the aircraft. It exists because
-// what a controller would do is otherwise invisible until it does it: a late
-// descent shows up only as a transmission given too late, with nothing to say
-// where the position thought the top of descent was. An empty plan is a
-// position with nothing in mind, which is most of them.
+// It decides nothing and is never sent to the aircraft. It lets an operator see
+// what a position intends before it acts, such as where it puts the top of
+// descent. An empty plan is a position with nothing in mind.
 type Plan struct {
 	Marks []PlanMark `json:"marks,omitempty"`
 	Lines []PlanLine `json:"lines,omitempty"`

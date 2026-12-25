@@ -16,17 +16,16 @@ import (
 // one unfragmented text frame.
 const ReadLimit = 4 << 20
 
-// MaxFrameToAircraft is what the client will accept. Anything larger closes its
-// socket with "websocket frame too large", so the console refuses to send it
-// rather than causing a disconnect it would then be puzzled by.
+// MaxFrameToAircraft is what the client will accept. It closes its socket on
+// anything larger, so the console refuses to send it.
 const MaxFrameToAircraft = 1 << 20
 
-// sendQueue is how many frames may be waiting for a slow aircraft. Past this the
-// socket is wedged rather than busy, and the honest response is to close it: the
-// client redials after a second and re-syncs everything.
+// sendQueue is how many frames may be waiting for a slow aircraft. Past this
+// the socket has stopped draining and is closed; the client redials and
+// re-syncs.
 const sendQueue = 64
 
-// DefaultKeepalive is a quarter of the shortest idle timeout seen between a
+// DefaultKeepalive is a quarter of the shortest idle timeout known between a
 // pilot and the console (126 s).
 const DefaultKeepalive = 30 * time.Second
 
@@ -37,9 +36,9 @@ const pingWait = 5 * time.Second
 // ErrSendQueueFull reports a connection that stopped draining.
 var ErrSendQueueFull = errors.New("gateway: send queue full")
 
-// session is one aircraft socket, entirely local to this console instance. It
-// is the pipe and nothing else; everything shared about the flight lives in
-// Redis, which is what lets a controller run on an instance holding no sockets.
+// session is one aircraft socket, local to this console instance. Everything
+// shared about the flight lives in Redis, so a controller can run on an
+// instance that holds no sockets.
 type session struct {
 	conn *websocket.Conn
 	log  *slog.Logger
@@ -51,12 +50,10 @@ type session struct {
 	// ready gates every outbound write until the first inbound frame has been
 	// read.
 	//
-	// This is not a nicety. The client reads its handshake response in 512-byte
-	// chunks and throws away whatever followed the blank line in the last chunk,
-	// so a frame that shares a TCP segment with the 101 response is silently
-	// eaten and the stream desynchronises. Waiting for the aircraft to speak
-	// first makes that impossible by construction rather than by remembering
-	// not to do it.
+	// The client reads its handshake response in 512-byte chunks and throws
+	// away whatever followed the blank line in the last chunk, so a frame that
+	// shares a TCP segment with the 101 response is lost and the stream
+	// desynchronises.
 	ready     chan struct{}
 	readyOnce sync.Once
 

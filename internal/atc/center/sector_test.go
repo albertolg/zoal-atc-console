@@ -12,9 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Two sectors of one centre are two controllers (navdata sector.go): the
-// west of Montreal Centre's sky is worked on 132.85 and the east on 124.65,
-// each its own position under the one facility.
+// Two sectors of one centre are two controllers (navdata sector.go). West of
+// the line Montreal Centre is worked on 132.85 and east of it on 124.65, each
+// its own position under the one facility.
 const eastSectorChannel contract.FrequencyHz = 124650000
 
 var (
@@ -53,8 +53,7 @@ func inWestSector(t *testing.T) *scenario.Harness {
 }
 
 // Crossing into the next sector of the same centre is a handoff to the
-// controller working it, on its channel. Before sectors, a centre was one
-// position on one frequency from one end of Quebec to the other.
+// controller working it, on its channel.
 func TestTheNextSectorOfTheSameCentreTakesTheAircraft(t *testing.T) {
 	h := inWestSector(t)
 
@@ -72,8 +71,7 @@ func TestTheNextSectorOfTheSameCentreTakesTheAircraft(t *testing.T) {
 		"the handoff names the sector, so the pilot's call reaches it")
 }
 
-// Inside its own sector the aircraft stays: the same facility on another
-// channel is somebody else, but this sector's own sky is this sector's.
+// An aircraft inside its own sector's airspace stays with that sector.
 func TestASectorKeepsTheAircraftInItsOwnSky(t *testing.T) {
 	h := inWestSector(t)
 
@@ -86,9 +84,9 @@ func TestASectorKeepsTheAircraftInItsOwnSky(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// The handoff protocol's one refusal is an aircraft the receiver would hand
-// straight back. Another sector of the offering centre is a third controller,
-// not the offering one.
+// A receiver refuses an aircraft it would hand straight back to the offering
+// position. Another sector of the offering centre is a third controller, so
+// handing the aircraft there is not handing it back.
 func TestAnotherSectorOfTheSameCentreIsNotTheOfferingOne(t *testing.T) {
 	assert.False(t, eastSector.Is(westSector.ID, contract.RoleCenter))
 	assert.True(t, westSector.Is(westSector.ID, contract.RoleCenter))

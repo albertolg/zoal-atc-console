@@ -4,14 +4,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// coordinationCallForGround is a call Ground answers, where Ground is worked on
-// this position's own channel.
-//
-// Into Tuxtla, every position on 118.6, N508SB was told "remain this frequency"
-// after landing and asked to taxi to gate 5 fifty seconds later. An instruction
-// given on a shared channel brings the next call back to the seat that gave it,
-// so the request came here, was taken for a goodbye, and was answered by nobody
-// (T58, #1460). It is one controller: the pilot has asked, and Ground answers.
+// coordinationCallForGround gives Ground a call to answer, where Ground is
+// worked on this position's own channel. An instruction given on a shared
+// channel brings the pilot's next call back to the seat that gave it, so a
+// request meant for Ground can arrive here and has to be passed on.
 const coordinationCallForGround = "tower.call_for_ground"
 
 // groundCall is the transmission Ground answers: the words as Tower heard them,
@@ -29,10 +25,10 @@ func groundHasIt(state State, input contract.Input) bool {
 	return state.HandedTo == string(contract.RoleGround) && handedOnHere(state, input) && input.World.Ownship.OnGround
 }
 
-// forGround reports a call with something in it that this position has no act
-// for, and Ground may. A readback is of this position's own instruction, unless
-// there is a request behind it, and a runway, a frequency change, a radio check
-// and an emergency it answers itself.
+// forGround reports a call that this position has no act for and Ground may
+// have. A readback is of this position's own instruction, unless there is a
+// request behind it. A runway, a frequency change, a radio check and an
+// emergency are answered here.
 func (h *hearing) forGround() bool {
 	if h.Doubted {
 		return true
@@ -58,8 +54,8 @@ func (h *hearing) asksMore() bool {
 }
 
 // callForGround gives Ground the transmission this position just heard. Nothing
-// is said here: the answer is Ground's, in Ground's words, and taking the call
-// without a word is what sends the next one straight to Ground.
+// is said here: Ground answers, and its answer brings the pilot's next call
+// straight to Ground.
 func (r *recorder) callForGround(input contract.Input) {
 	r.Tell(contract.CoordinationEffect{
 		Kind: coordinationCallForGround, From: contract.RoleTower, To: contract.RoleGround,

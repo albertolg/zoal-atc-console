@@ -17,17 +17,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/weather"
 )
 
-// What an operator needs to know about a console is not how many things it has
-// ever done. It is whether work is piling up somewhere, and whether anything
-// has been refused outright.
+// These metrics answer two questions: is work piling up somewhere, and has
+// anything been refused outright.
 //
-// Both of those are already written down. Every hop in this system is a Redis
-// stream with a consumer group on it, so the queue depth, the unacknowledged
-// work and the distance a reader has fallen behind are facts Redis already
-// holds — no counter has to be threaded through a worker to find them out, and
-// none can drift from what actually happened. A console reports the streams it
-// knows about, not the ones it happens to host: a stream nobody on this
-// instance reads is exactly where a fleet's work goes missing.
+// Every hop is a Redis stream with a consumer group, so queue depth,
+// unacknowledged work and reader lag are facts Redis already holds, and no
+// worker needs a counter. A console reports every stream it knows about, not
+// only the ones it hosts, because a stream nobody reads is where work is lost.
 
 // Metrics is every metric family, in the order it is written.
 type Metrics struct {
@@ -65,9 +61,8 @@ func sample(value float64, labels ...string) Sample {
 	return out
 }
 
-// Metrics reads every number when it is asked for. Nothing here is registered
-// at startup or incremented anywhere: it is read from the system rather than
-// from a tally this console keeps about itself.
+// Metrics reads every number when it is asked for. Nothing is registered at
+// startup or incremented.
 func (o *Operator) Metrics(ctx context.Context) Metrics {
 	var out Metrics
 	add := func(family Family) { out.Families = append(out.Families, family) }
@@ -103,9 +98,8 @@ func (o *Operator) Metrics(ctx context.Context) Metrics {
 	const readableHelp = "Whether shared state answered when these numbers were read."
 	stats, err := o.Streams.Stats(ctx, KnownStreams()...)
 	if err != nil {
-		// Shared state is the thing being measured, so failing to reach it is
-		// an answer rather than an error page: what the console could say
-		// about itself is already written above.
+		// Failing to reach shared state is itself a measurement, and the
+		// families above are still worth returning.
 		add(gauge("atc_stream_readable", readableHelp, sample(0)))
 		return out
 	}
@@ -136,9 +130,8 @@ func (o *Operator) Metrics(ctx context.Context) Metrics {
 	add(consumers)
 
 	// Dead letters are reported even when there are none, unlike the queues
-	// above. A stream that is empty because the console is keeping up and a
-	// stream that is empty because nothing is watching it look identical
-	// from a missing metric, and this is the one an operator alerts on.
+	// above. This is the metric an operator alerts on, and a missing one cannot
+	// be told from one that nothing is watching.
 	dead := gauge("atc_dead_letter_entries", "Messages the console refused outright. No retry will move these.")
 	for _, stream := range DeadLetterStreams() {
 		dead.Samples = append(dead.Samples, sample(float64(held[stream]), "stream", stream))
@@ -149,8 +142,8 @@ func (o *Operator) Metrics(ctx context.Context) Metrics {
 
 // KnownStreams is every durable stream this system publishes to, with the
 // per-role ones expanded. Per-flight egress queues are deliberately absent:
-// there is one per connected aircraft, they are the gateway's own plumbing,
-// and a metric per pilot is a cardinality problem rather than an answer.
+// there is one per connected aircraft, which would make the metric's
+// cardinality unbounded.
 func KnownStreams() []string {
 	streams := []string{
 		gateway.PresenceStream, gateway.TelemetryStream, gateway.DeliveryStream,
@@ -169,9 +162,7 @@ func KnownStreams() []string {
 }
 
 // DeadLetterStreams are the streams that only ever hold work the console
-// refused. Anything in one of them is a message no retry will fix, which is
-// why they are worth naming separately from the queues that are supposed to
-// have things in them.
+// refused, which no retry will fix.
 func DeadLetterStreams() []string {
 	streams := []string{
 		turn.DeadLetterStream, routing.DeadLetterStream,

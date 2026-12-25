@@ -5,31 +5,23 @@ import (
 	"strings"
 )
 
-// Beacon codes, and why holding one is a shared decision rather than a private
-// one.
+// Beacon codes are allocated from shared state rather than by each controller.
 //
 // A transponder code is how every radar in range tells one aircraft from
-// another. Two aircraft squawking the same discrete code are one target as far
-// as a data block is concerned, and the controller who has to tell them apart
-// is not the controller who issued either code. So the question "is this code
-// free?" cannot be answered from one flight's private state, which is all a
-// controller has: it is the same shape of question as whether a runway has
-// already been given away, and it gets the same shape of answer.
+// another, and two aircraft on the same discrete code cannot be told apart,
+// perhaps by a controller who issued neither. Whether a code is free cannot be
+// answered from one flight's private state.
 //
-// Deriving the code from the flight was the previous answer and it was honest
-// about its price — every console agrees without coordinating, a restart gives
-// the same aircraft the same code, and two aircraft can collide. In practice it
-// was worse than that. The flight ID is the plugin's installation ID, which
-// names a configuration file and never changes, so one pilot was assigned one
-// code for ever and any two installations either always collided or never did.
+// Nor can a code be derived from the flight: the flight ID is the plugin's
+// installation ID, which never changes, so a derived code would be the same on
+// every flight and two installations could collide permanently.
 
 // ReservedCodes are the transponder codes that mean something on their own. A
 // controller assigning one of these is telling every radar in range that an
 // ordinary flight is a VFR aircraft, an emergency, or a hijacking.
 //
-// It is here rather than in a controller package because the allocator has to
-// step over them too: a code nobody may be assigned is not a code the pool may
-// hand out, and two lists that agree today are two lists that disagree later.
+// It is here rather than in a controller package because the allocator must
+// skip the same codes a controller may not assign.
 var ReservedCodes = map[string]bool{
 	"0000": true, // no code set
 	"1200": true, // VFR conspicuity, North America
@@ -58,16 +50,15 @@ func DiscreteCode(code string) bool {
 
 // BeaconCodes is the transponder-code allocator.
 //
-// Like the runway authority it is deliberately not part of any controller's
-// private state: private state is per flight, and the question this answers is
-// whether somebody else already holds the code.
+// Like the runway authority it is not part of any controller's private state:
+// private state is per flight, and this answers whether another flight already
+// holds the code.
 //
 // The pool is shared across the whole console rather than per airport. A code
-// has to be unique among the aircraft one radar can see, and that is a wider
-// picture than one field — two aircraft on adjacent airports appear on the same
-// departure controller's screen. Per-facility blocks are how the real
-// allocation works, and nothing published here says which block belongs to
-// which facility, so the wider guarantee is the one that can actually be kept.
+// has to be unique among the aircraft one radar can see, and aircraft at
+// adjacent airports appear on the same departure controller's screen. Real
+// allocation uses per-facility blocks, but no data available here says which
+// block belongs to which facility.
 type BeaconCodes interface {
 	// Assign gives this flight a discrete code nobody else holds, and keeps
 	// giving it the same one for as long as it holds it: a reissued clearance,

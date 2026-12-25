@@ -10,49 +10,46 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The ground under a heading, a direct and a level.
+// The ground under a heading, a direct and a level
+// (docs/architecture/terrain.md).
 //
 // While an IFR aircraft flies a heading it was given, or a direct that takes it
 // off its route, the controller keeps it clear of the ground (ICAO Doc 4444
-// 8.6.5.2). Every heading this position gave was checked against traffic and
-// none against the ground (docs/architecture/terrain.md).
+// 8.6.5.2).
 //
-// A departure is the one aircraft that cannot simply be held to a minimum. It
-// starts below all of them, and FAA JO 7110.65 5-6-3 lets a terminal position
-// vector it there where the climb clears the obstacles on the way, or where
-// none is prominent within ten miles and the climb to the minimum is not
-// interrupted. Nothing here knows an obstacle from a hill, so this console
-// reads that rule this way: a turn is refused where the aircraft would be below
+// A departure starts below every minimum. FAA JO 7110.65 5-6-3 lets a terminal
+// position vector it there where the climb clears the obstacles on the way, or
+// where none is prominent within ten miles and the climb to the minimum is not
+// interrupted. The terrain source does not tell an obstacle from a hill, so the
+// rule is applied this way: a turn is refused where the aircraft would be below
 // the minimum of a point on it, and that minimum is higher than the one where
-// it is now. Over flat ground nothing is higher than here and nothing changes.
-// Ground rising ahead is what 5-6-3 is about. The climb is taken at the 200
+// it is now. Over flat ground nothing is refused. The climb is taken at the 200
 // feet a mile every instrument departure is held to (AIM 5-2-9).
 //
-// The level is the other half. A heading that levels off under the ground ahead
-// interrupts the climb 5-6-3 asks for, so it is given with a higher level where
-// this position has one, and otherwise not at all: the aircraft stays on its
-// published procedure and the next position report looks again. Nothing is said
-// about a turn nobody asked for.
+// A heading that levels off under the ground ahead interrupts the climb 5-6-3
+// asks for, so it is given with a higher level where this position has one, and
+// otherwise not at all: the aircraft stays on its published procedure and the
+// next position report looks again. Nothing is said about a turn nobody asked
+// for.
 //
 // On a heading already being flown, a climb is never refused for stopping short
 // of the minimum ahead, because refusing it leaves the aircraft lower. The
-// minimum ahead binds what would take it lower than it has: a descent, and a
-// level under the one it is assigned, for traffic as for anything else.
+// minimum ahead binds only a descent, or a level under the one assigned.
 //
 // The ground is measured from the sea and a flight level is not, so every level
 // is compared with it as aboveSea.
 //
 // The published route and procedure are never checked, because their own
 // altitudes are the minimum. 5-6-1 also keeps an aircraft on an obstacle
-// departure procedure until it is at or above the minimum. Nothing here says
-// which procedures are those, so that rule is not applied.
+// departure procedure until it is at or above the minimum. The data does not
+// say which procedures those are, so that rule is not applied.
 //
-// Without a terrain source, or where it has no answer, this position decides
-// what it decided before there was one.
+// Without a terrain source, or where it has no answer, the ground is not
+// considered.
 
-// directLookNM is how far along a direct the ground is looked at. It is the
-// forty miles of the antenna 5-5-4 gives a terminal position, and the aircraft
-// is the next controller's by the end of it.
+// directLookNM is how far along a direct the ground is looked at: the forty
+// miles of the antenna 5-5-4 gives a terminal position. By the end of it the
+// aircraft is the next controller's.
 const directLookNM = 40.0
 
 // directTurnAllowed bounds the time a direct's own turn can add to it: longer
@@ -92,8 +89,8 @@ func (g *ground) minimum(ctx context.Context, path ...geo.Point) (int, bool) {
 	return lowest.AltitudeFt, true
 }
 
-// way is where an aircraft will be, and for how long that is this position's
-// doing.
+// way is the path an aircraft will fly, and for how long this position is
+// responsible for it.
 type way struct {
 	path    contract.Path
 	horizon time.Duration
@@ -118,9 +115,9 @@ func (m *Module) wayAlong(ctx context.Context, input contract.Input, vector Vect
 }
 
 // directTo is the way to a place on the aircraft's own navigation, until it has
-// covered the distance there or directLookNM of it. The turn is part of that: an
-// aircraft sent back the way it came spends a minute and a half getting no
-// nearer, and measured by distance alone the way ended before the ground did.
+// covered the distance there or directLookNM of it. The turn is included,
+// because an aircraft reversing course flies for a while without getting
+// nearer.
 func directTo(ownship contract.AircraftState, to geo.Point) way {
 	from := ownship.Position()
 	course := from.BearingTo(to)
@@ -168,8 +165,8 @@ func (g *ground) climbsClear(ctx context.Context, ownship contract.AircraftState
 }
 
 // aboveSea is how high above the sea this aircraft will be at a level, which is
-// what the ground is measured in. A level said as a flight level is nearer the
-// ground than it reads on a day of low pressure.
+// what the ground is measured in. In low pressure a flight level is nearer the
+// ground than it reads.
 func (m *Module) aboveSea(ctx context.Context, input contract.Input, levelFt int) int {
 	field, _ := m.field(ctx, input)
 	return int(input.World.Ownship.AboveSeaFt(float64(levelFt), field.FlightLevel(float64(levelFt))))
@@ -220,7 +217,7 @@ func (m *Module) levelOverGround(ctx context.Context, state State, input contrac
 	}
 	needed := m.lowestAlong(ctx, input, vector)
 	if m.aboveSea(ctx, input, levelFt) >= needed || !m.turnClearsAt(ctx, input, vector, needed) {
-		// The level is not what is wrong: the climb does not get there in time.
+		// A higher level would not help: the climb does not get there in time.
 		return 0
 	}
 	going := m.goingTo(ctx, state, input)
@@ -254,9 +251,8 @@ func (m *Module) lowestAlong(ctx context.Context, input contract.Input, vector V
 //
 // That is the minimum ahead, or what the aircraft has already where that is
 // lower, so a climb is never refused. On a heading or a direct of this
-// position's it has the level it is assigned, and stopping it under that is
-// taking it lower. On its own route the published altitudes answer for where a
-// climb stops, and it has only the altitude it is at.
+// position's it has the level it is assigned. On its own route the published
+// altitudes govern where a climb stops, and it has only the altitude it is at.
 func (m *Module) lowestLevel(ctx context.Context, state State, input contract.Input) int {
 	ownship := input.World.Ownship
 	if vector, on := m.steering(ctx, state, input); on {
@@ -293,8 +289,9 @@ func (m *Module) steering(ctx context.Context, state State, input contract.Input
 }
 
 // landingDirectClears reports whether an aircraft in an emergency can be
-// cleared straight to a field. Only ground rising above its climb counts: how
-// high it will get is not known, and it is told where the field is either way.
+// cleared straight to a field. Only ground rising above its climb counts,
+// because the level it will reach is not known. It is told where the field is
+// either way.
 func (m *Module) landingDirectClears(ctx context.Context, state State, input contract.Input, field contract.Airport) bool {
 	ownship := input.World.Ownship
 	along, asked := directTo(ownship, field.Position()), m.ground(ctx, input)
@@ -325,8 +322,7 @@ func (m *Module) heldVector(ctx context.Context, rec *recorder, state State, inp
 	}
 	turn, owed := m.onVectors(ctx, state, input)
 	if !owed || !strings.EqualFold(m.aheadOnRoute(ctx, input, turn.Toward), turn.Toward) {
-		// Past the fix it was for, the aircraft has found its own way onto its
-		// route.
+		// Past the fix it was for, the aircraft is back on its route.
 		return contract.Outcome{}, false, nil
 	}
 	if !m.turnHolds(ctx, state, input, turn) {
@@ -376,9 +372,9 @@ func (m *Module) recordClimbingTurn(ctx context.Context, rec *recorder, input co
 	return words, append([]contract.Element{m.levelElement(ctx, input, climbTo)}, turn.elements()...)
 }
 
-// unableTurnTerrainWords refuses a turn because of the ground. It gives no
-// heading to keep, unlike the refusal for traffic, because that heading would
-// be this position's and nobody has looked along it.
+// unableTurnTerrainWords refuses a turn because of the ground. Unlike the
+// refusal for traffic it gives no heading to keep, because that heading has not
+// been checked against the ground.
 func unableTurnTerrainWords(callsign string) contract.Words {
 	return address(callsign, line("unable_turn_terrain"))
 }

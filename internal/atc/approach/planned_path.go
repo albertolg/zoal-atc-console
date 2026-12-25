@@ -11,14 +11,11 @@ import (
 
 // What separation is planned from: the way each arrival is going to fly.
 //
-// An aircraft on a base does not fly on through the final, and the one coming
-// the other way does not either. Projected straight, two arrivals turning onto
-// one final from its two sides met head on, and into Washington on 13 December
-// that was most of the thirty alerts on one channel (A86). An arrival crossing
-// the final this aircraft is bound for is taken to turn down it where it gets
-// there. Whether two aircraft are in unsafe proximity is still asked of
-// straight lines (unsafe): a controller does not bet that on a turn neither
-// has made.
+// An arrival crossing the final this aircraft is bound for is taken to turn
+// down it on reaching it. Projected straight, two arrivals turning onto one
+// final from its two sides would falsely appear to meet head on. Unsafe
+// proximity is judged from flownAs instead, without assuming the other
+// aircraft makes its turn.
 
 // onto is the way an arrival flies to this final: as it is going until it
 // reaches the course, and down the course from there. An aircraft not turning
@@ -103,16 +100,15 @@ func (p *foreseen) loses(other otherAircraft, horizon time.Duration) (encounter,
 
 // unsafe is 2-1-6's question: whether the two come into unsafe proximity if
 // neither does anything. This aircraft is projected as flownAs has it, down
-// the final it is cleared for and turning onto (A38).
+// the final it is cleared for and turning onto.
 func (m *Module) unsafe(ctx context.Context, state State, input contract.Input, targetFt float64, other otherAircraft) (encounter, bool) {
 	as := m.flownAs(ctx, state, input)
 	return contract.TerminalProximity.With(as, targetFt, other)
 }
 
-// theirsToWork reports a pair this position works once, through the other
-// aircraft: the one farther from the field is the one behind in the sequence,
-// and moving it costs least. Both were worked into Washington, each about the
-// other, and the channel carried every encounter twice (A86). A real alert is
+// theirsToWork reports a pair this position works through the other aircraft,
+// so each encounter is worked once. The one farther from the field is worked:
+// it is behind in the sequence, and moving it costs least. A real alert is
 // said to both.
 func (m *Module) theirsToWork(ctx context.Context, input contract.Input, other otherAircraft) bool {
 	if other.Station == "" || other.Station != input.Station.ID || m.airports == nil {

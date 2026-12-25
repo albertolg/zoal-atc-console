@@ -22,9 +22,7 @@ func (w Words) In(language Language) string {
 	return w(language.Or())
 }
 
-// The mechanics of building Words that every seat with messages repeated:
-// a sentence with its values filled in, a value said in the language asked
-// for, words said one after another, and words kept with the state. None of
+// The mechanics of building Words, shared by every seat with messages. None of
 // it holds a role's vocabulary; the sentences are the role's own, in its
 // messages.
 
@@ -154,9 +152,8 @@ func Kept(english string, others map[Language]string) Words {
 }
 
 // Addressed is words with who they are for in front: "AC21, roger." With no
-// callsign the words are still said, capitalised, because a transmission to
-// one aircraft over a fenced connection is better without a name than not at
-// all.
+// callsign the words are still said, capitalised, because an unaddressed
+// transmission is better than none.
 func Addressed(callsign string, words Words) Words {
 	callsign = strings.TrimSpace(callsign)
 	return func(language Language) string {
@@ -203,9 +200,8 @@ func EveryOther(words Words) map[Language]string {
 
 // Phrase is words kept with a role's state: their English, which every check
 // reads, and the same words in every other language, so an instruction
-// repeated, corrected or reminded is said as it went out in whichever
-// language the pilot hears. Embedded where a record used to hold a Text
-// string, it keeps that field's JSON.
+// repeated, corrected or reminded is said as it went out. Embedded in a record,
+// it keeps the JSON field "text".
 type Phrase struct {
 	Text string              `json:"text"`
 	Said map[Language]string `json:"said,omitempty"`

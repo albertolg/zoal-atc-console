@@ -9,13 +9,11 @@ import (
 // Slots are the values a role's language judgement pulled out of what the
 // pilot said, as the strings the role's own policy reads.
 //
-// A model asked for strings does not always write them. Montreal Centre was
-// handed "altitude_ft": 33000, the strict decoder refused the whole judgement,
-// and a pilot saying "Montreal Centre, AC21, with you" was told "say again"
-// three times. A number or a true/false is still the value the pilot said, so
-// it is kept as its text; anything else — an object, a list — is not a slot
-// and is dropped rather than failing the judgement. Nothing here decides what a
-// value means: every role still checks each slot against its own rules.
+// A model asked for strings may write "altitude_ft": 33000. A number or a
+// true/false is still the value the pilot said, so it is kept as its text. An
+// object or a list is not a slot, and is dropped rather than failing the whole
+// judgement. Nothing here decides what a value means: every role checks each
+// slot against its own rules.
 type Slots map[string]string
 
 // First is the first of several slots the model filled, trimmed, or nothing.
@@ -30,9 +28,9 @@ func (s *Slots) First(names ...string) string {
 	return ""
 }
 
-// CurrentRunway replaces a runway said by a number it no longer has with the
-// one it has now, so everything the role compares it with afterwards is in one
-// set of names.
+// CurrentRunway replaces a runway said by its former number with its current
+// one, so that everything the role compares it with afterwards uses the same
+// names.
 func (s *Slots) CurrentRunway(surface Surface, name string) {
 	if said := s.First(name); said != "" {
 		(*s)[name] = surface.CurrentRunway(said)

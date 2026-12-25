@@ -12,10 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Out of CYUL for Vienna the pilot asked Montreal "do you have our flight
-// plan" and was asked for their request (C34). The strip is the plan this
-// position works from, and it is on the sheet: the limit, the route as filed
-// and the level asked for, each read from the strip rather than the model.
+// The strip is the plan this position works from. The limit, the filed route
+// and the level are each read from it rather than from the model.
 func TestAPilotAskingForTheirFlightPlanIsToldTheClearance(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"flight_plan"}}
 	h, err := scenario.New(center.New(center.Dependencies{

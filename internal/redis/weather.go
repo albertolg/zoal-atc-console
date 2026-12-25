@@ -15,16 +15,14 @@ import (
 
 // defaultObservationTTL is well past the point where an observation is worth
 // reading out, so a station that stops reporting disappears rather than
-// lingering as an hour-old altimeter setting.
+// lingering with an old altimeter setting.
 const defaultObservationTTL = 3 * time.Hour
 
 // WeatherStore keeps the newest observation per station.
 //
-// Reports arrive from every connected aircraft, each carrying the whole world,
-// so the same observation is offered many times and older files arrive after
-// newer ones. The store fences on observation time: a report only replaces what
-// is stored when the weather it describes is newer, which is the same rule
-// surveillance uses for a position.
+// Every connected aircraft reports the whole world's weather, so the same
+// observation is offered many times and older files arrive after newer ones. A
+// report replaces what is stored only when its observation time is later.
 type WeatherStore struct {
 	redis *Client
 	ttl   time.Duration
@@ -42,7 +40,7 @@ func (s *WeatherStore) key(station string) string {
 }
 
 // recordObservation replaces what is stored only when this observation is of
-// later weather, so a late-arriving older file cannot undo a newer one.
+// later weather.
 var recordObservation = redisgo.NewScript(`
 local stored = redis.call('GET', KEYS[1])
 if stored then
@@ -82,8 +80,8 @@ func (s *WeatherStore) Record(ctx context.Context, observation contract.Observat
 	return applied == 1, nil
 }
 
-// Observed answers the controller-facing port. A station nothing has reported
-// for is absent rather than fair weather.
+// Observed implements the controller-facing port. A station nothing has
+// reported for is absent, which must not be read as fair weather.
 func (s *WeatherStore) Observed(ctx context.Context, station string) (contract.Observation, bool, error) {
 	body, err := s.redis.Raw().Get(ctx, s.key(station)).Bytes()
 	if errors.Is(err, redisgo.Nil) {

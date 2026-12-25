@@ -4,12 +4,10 @@ import "math"
 
 // An approach flown from the fix it was cleared at.
 //
-// Cleared for an approach, an aircraft flew to the final from wherever it was.
-// Into Queenstown the approaches to 23 have none: they turn between the
-// mountains to half a mile from the threshold, and the aircraft flew straight
-// through them (#1445). A clearance that names the fix the approach is joined
-// at is flown along what was left of the arrival to that fix, or direct to it,
-// and then along the approach's legs, turns included.
+// A clearance that names the fix the approach is joined at is flown along what
+// is left of the arrival to that fix, or direct to it, and then along the
+// approach's legs, turns included. Some approaches have no straight final to
+// fly to instead: they turn between terrain until close to the threshold.
 //
 // It is an offset final (offset_final.go) whose fixes are the whole path, so
 // the descent is planned by the miles still to fly on it.
@@ -50,7 +48,7 @@ func (p *approachPath) add(to Point, floorFt float64) {
 }
 
 // turn adds a radius-to-fix leg. The arc leaves the last point on the course
-// the path arrived there on, which with its two ends is the whole of it: the
+// the path arrived there on; that course and the arc's two ends define it. The
 // aircraft turns through twice the angle between that course and the straight
 // line to the fix.
 func (p *approachPath) turn(to Point, floorFt float64) {
@@ -87,10 +85,10 @@ func floorOf(leg Leg) float64 {
 	return 0
 }
 
-// ApproachFrom flies the named approach to a runway along its legs, the first of which
-// is the fix it was cleared at: along the arrival the aircraft is flying where
-// that ends at the fix, and otherwise direct to it, not below untilFt before
-// it.
+// ApproachFrom flies the named approach to a runway along its legs, the first
+// of which is the fix it was cleared at: along the arrival the aircraft is
+// flying where that leads to the fix, and otherwise direct to it, not below
+// untilFt before it.
 func (f *Flight) ApproachFrom(runway Runway, name string, legs []Leg, untilFt float64) {
 	if len(legs) == 0 || !legs[0].HasFix {
 		f.Approach(runway)

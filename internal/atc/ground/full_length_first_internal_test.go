@@ -11,13 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// N88CH was taxiing east along San Diego's Bravo to hold short of 27 at Bravo
-// one when the field turned to 09 on 1 December. Ground sent it "runway
-// change, taxi to runway zero niner via Bravo, Bravo one": the same hold, at
-// the far end of 09, because the first routes tried are those ahead of the
-// aircraft and the only holds ahead were that end's. Tower lined it up there
-// and it took off on 09 from the 27 threshold. A route that leaves the way the
-// aircraft points is preferred among full-length entries, never over them.
+// A route that leaves the way the aircraft points is preferred among
+// full-length entries, never over them. An aircraft facing the far end of its
+// departure runway is still sent to the threshold.
 func TestAFullLengthEntryBehindBeatsTheFarEndAhead(t *testing.T) {
 	node := func(id string, kind contract.SurfaceNodeKind, lon float64) contract.SurfaceNode {
 		return contract.SurfaceNode{ID: id, Kind: kind, LatitudeDeg: 0.001, LongitudeDeg: lon, Runway: "09"}
@@ -41,7 +37,7 @@ func TestAFullLengthEntryBehindBeatsTheFarEndAhead(t *testing.T) {
 	assert.Equal(t, "b10", chosen.ID, "the full-length entry, turning round to reach it")
 }
 
-// A field whose only way to the runway is the far end still gets that.
+// Where the far end is the only reachable hold, it is given.
 func TestTheFarEndIsTakenWhereNothingElseReaches(t *testing.T) {
 	node := func(id string, kind contract.SurfaceNodeKind, lon float64) contract.SurfaceNode {
 		return contract.SurfaceNode{ID: id, Kind: kind, LatitudeDeg: 0.001, LongitudeDeg: lon, Runway: "09"}
@@ -59,8 +55,8 @@ func TestTheFarEndIsTakenWhereNothingElseReaches(t *testing.T) {
 	assert.Equal(t, "b1", chosen.ID)
 }
 
-// Holding short of 27 at the far end when the field turns is not a departure
-// from 09 there either.
+// Holding short at the far end of the runway is not being at the departure
+// hold.
 func TestHoldingShortAtTheFarEndIsNotTheDeparture(t *testing.T) {
 	node := func(id string, kind contract.SurfaceNodeKind, lon float64) contract.SurfaceNode {
 		return contract.SurfaceNode{ID: id, Kind: kind, LatitudeDeg: 0.001, LongitudeDeg: lon, Runway: "09"}
@@ -81,9 +77,7 @@ func TestHoldingShortAtTheFarEndIsNotTheDeparture(t *testing.T) {
 	assert.NotEmpty(t, path)
 }
 
-// N88CH's own case on San Diego's diagram as the console builds it: on Bravo
-// 17 m past n247 at 00:07:07, facing east, sent to 09. Main sent it via
-// Bravo, Bravo one to n220, 2,800 m down 09.
+// The same rule on San Diego's real diagram: on Bravo facing east, sent to 09.
 func TestN88CHIsSentToTheThresholdOf09(t *testing.T) {
 	body, err := os.ReadFile("testdata/ksan_surface.json")
 	require.NoError(t, err)

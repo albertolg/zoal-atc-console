@@ -7,9 +7,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Every channel written in kilohertz is read as exactly that channel. Divided
-// by a thousand and multiplied by a million in floating point, 133200 was
-// 133199999 Hz, and the cockpit matched no menu to its 133.200.
+// Every channel written in kilohertz is read as exactly that channel.
+// Truncating the floating-point arithmetic would make 133200 one hertz low,
+// which matches nothing the cockpit is tuned to.
 func TestParseFrequencyIsExactForEveryChannel(t *testing.T) {
 	for khz := 118000; khz <= 137000; khz += 5 {
 		raw := []string{"1055", strconv.Itoa(khz), "CLR"}

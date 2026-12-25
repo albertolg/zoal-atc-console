@@ -25,8 +25,8 @@ func nothingFiled() contract.FlightPlans {
 	})
 }
 
-// A pilot who filed a plan has already said where they are going, in writing.
-// Asking them again is the console admitting it did not look at the strip.
+// A pilot who filed a plan has already said where they are going, and is not
+// asked again.
 func TestAFiledDestinationIsTheClearanceLimit(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("clearance_request", 0.95, map[string]string{"altitude_ft": "23000"}),
@@ -41,8 +41,7 @@ func TestAFiledDestinationIsTheClearanceLimit(t *testing.T) {
 		"the limit came off the strip, and the clearance says which elements did")
 }
 
-// The level they filed is still the level they asked for. They asked in
-// advance, which is what filing is.
+// The filed cruise level counts as the level the pilot asked for.
 func TestAFiledCruiseIsAnAltitudeTheyAskedFor(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("clearance_request", 0.95, map[string]string{"destination_icao": "CYYZ"}),
@@ -56,8 +55,7 @@ func TestAFiledCruiseIsAnAltitudeTheyAskedFor(t *testing.T) {
 	assert.Equal(t, delivery.SourceFiled, clearance.AltitudeFrom)
 }
 
-// What the pilot says now beats what they filed earlier. A plan is an
-// intention; the radio is the intention they have at the moment of asking.
+// What the pilot says now beats what they filed.
 func TestWhatThePilotSaysNowBeatsWhatTheyFiled(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: judging("clearance_request", 0.95, map[string]string{
@@ -75,8 +73,7 @@ func TestWhatThePilotSaysNowBeatsWhatTheyFiled(t *testing.T) {
 	assert.Equal(t, delivery.SourceSpoken, clearance.AltitudeFrom)
 }
 
-// Most pilots in a simulator have filed nothing, and a controller has to work
-// them anyway. The question is asked, exactly as it always was.
+// A pilot who filed nothing is asked for what is missing.
 func TestAPilotWhoFiledNothingIsStillAsked(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("clearance_request", 0.95, map[string]string{"altitude_ft": "23000"}),
@@ -90,8 +87,7 @@ func TestAPilotWhoFiledNothingIsStillAsked(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say destination")
 }
 
-// A console with no flight-plan source behaves the way it always did. The port
-// being absent is a deployment, not a fault.
+// The flight-plan port is optional, and without one the pilot is asked.
 func TestWithNoPlanSourceNothingChanges(t *testing.T) {
 	h := ottawa(t, judging("clearance_request", 0.95, map[string]string{"altitude_ft": "23000"}))
 
@@ -101,8 +97,8 @@ func TestWithNoPlanSourceNothingChanges(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say destination")
 }
 
-// Filed for a field this dataset has never heard of. Asking is better than
-// clearing an aircraft to a place the console cannot put on a map.
+// A plan filed to an airport the dataset does not have is not used as the
+// limit. The pilot is asked instead.
 func TestAPlanFiledToNowhereIsNotAClearanceLimit(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("clearance_request", 0.95, map[string]string{"altitude_ft": "23000"}),
@@ -116,12 +112,9 @@ func TestAPlanFiledToNowhereIsNotAClearanceLimit(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say destination")
 }
 
-// The clearance a pilot never got time to read back.
-//
-// The controller took 12.6 seconds to decide the live turn and the radio took
-// another 11.2 seconds to synthesize and play it. The old 30-second deadline
-// began at decision time, leaving the pilot 6.8 seconds after the clearance
-// ended. Playback confirmation is the first moment the pilot can respond.
+// The readback window opens when playback is confirmed, the first moment the
+// pilot can respond. Deciding and speaking a clearance can take most of the
+// window if it is counted from the decision.
 func TestAReadbackWindowOpensWhenTheClearanceFinishesPlaying(t *testing.T) {
 	h := ottawa(t, judging("clearance_request", 0.95, map[string]string{
 		"destination_icao": "CYYZ", "altitude_ft": "23000",
@@ -159,9 +152,8 @@ func TestAReadbackWindowOpensWhenTheClearanceFinishesPlaying(t *testing.T) {
 		delivered.Timers[0].Deadline, time.Millisecond)
 }
 
-// An input from a console that predates the field keeps the old behaviour
-// rather than getting a zero deadline, which would fire for every flight at
-// once the moment it was published.
+// An input without the decision time falls back to when it happened. A zero
+// deadline would fire for every flight as soon as it was published.
 func TestAnInputWithNoDecisionClockFallsBackToWhenItHappened(t *testing.T) {
 	at := time.Now().UTC()
 	assert.Equal(t, at, (&contract.Input{OccurredAt: at}).Since())

@@ -8,14 +8,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Sydney to Sanya, CCA858 filed no arrival into a field publishing twenty-five
-// of them. Which one is this position's choice, and the tie-breaks are what
-// make the same choice every time it is asked.
+// When an aircraft files no arrival, this position chooses one, and the
+// tie-breaks make it choose the same one every time.
 
-// An arrival is chosen for the runway in use, so one naming that runway beats
-// one serving every runway, the common route beats a transition onto it, and
-// then the name decides — so the choice does not depend on the order the
-// published files happen to list them in.
+// An arrival naming the runway in use is preferred to one serving every runway,
+// then the common route to a transition onto it, and then the name decides. The
+// choice does not depend on the order in the published files.
 func TestTwoWaysInThatCostTheSameAreBrokenDeterministically(t *testing.T) {
 	naming := contract.Procedure{Ident: "DABU1", Runways: []string{"16"}}
 	every := contract.Procedure{Ident: "ABAKI1", AllRunways: true}
@@ -45,8 +43,8 @@ func TestTwoWaysInThatCostTheSameAreBrokenDeterministically(t *testing.T) {
 		"one arrival, two transitions: the transition decides")
 }
 
-// A transition the procedure does not publish as a segment of its own is not a
-// way onto it, however the file happens to name it in the transition column.
+// A transition counts as a way onto the procedure only when the procedure
+// publishes it as a segment, whatever the file's transition column says.
 func TestATransitionIsOnlyAWayOnWhenTheProcedurePublishesIt(t *testing.T) {
 	published := contract.Procedure{Segments: []contract.ProcedureSegment{
 		{Kind: contract.SegmentCommon},
@@ -60,8 +58,8 @@ func TestATransitionIsOnlyAWayOnWhenTheProcedurePublishesIt(t *testing.T) {
 	assert.False(t, beginsWith(contract.Procedure{}, "DABUK"))
 }
 
-// The entry point is the first fix on the path, and an arrival that begins on
-// vectors is one an aircraft is not cleared direct onto.
+// The entry point is the first fix on the path. An arrival that begins on
+// vectors has none to be cleared direct to.
 func TestTheEntryPointIsTheFirstFixAndVectorsAreNotOne(t *testing.T) {
 	assert.Equal(t, "DABUK", firstFix([]contract.ProcedureLeg{
 		{Path: "TF"}, {Fix: "DABUK", Path: "TF"}, {Fix: "TICAT", Path: "TF"},
@@ -75,10 +73,10 @@ func TestTheEntryPointIsTheFirstFixAndVectorsAreNotOne(t *testing.T) {
 	assert.False(t, leadsWithVectors(nil), "nothing to lead with")
 }
 
-// The route to an arrival the aircraft did not file is said the way a
-// controller amends one: direct to the entry point, the arrival, and the
-// runway. A Canadian controller says "recleared", and says the runway rather
-// than a compass point (CAR 602.34; FAA JO 7110.65 4-7-1).
+// An arrival the aircraft did not file is cleared as an amended route: direct
+// to the entry point, the arrival, and the landing direction (FAA JO 7110.65
+// 4-7-1). A Canadian controller says "recleared" and names the runway instead
+// of the direction.
 func TestAnAssignedArrivalIsSaidAsAClearance(t *testing.T) {
 	field := contract.Airport{ICAO: "ZYSN", Country: "CHN"}
 	routed := routedArrival{procedure: contract.Procedure{Ident: "DABU1"}, entry: "DABUK"}

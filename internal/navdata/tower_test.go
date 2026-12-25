@@ -10,7 +10,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// square is a box of side 2*halfDeg degrees centred on a point.
+// towerSquare is a box of side 2*halfDeg degrees centred on a point.
 func towerSquare(latitude, longitude, halfDeg, floorFt, ceilingFt float64) navdata.Volume {
 	return navdata.Volume{FloorFt: floorFt, CeilingFt: ceilingFt, Points: []navdata.Point{
 		{LatitudeDeg: latitude - halfDeg, LongitudeDeg: longitude - halfDeg},

@@ -11,32 +11,27 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Watching that an aircraft taxis the way it was sent (G92, docs/ground.md).
+// Watching that an aircraft taxis the way it was sent (docs/ground.md).
 //
-// Ground gave a route, checked the readback and stopped looking. An aircraft
-// that missed its turn heard nothing until it stopped at a hold line or
-// called, and one that missed it toward a runway other than the one it was
-// told to hold short of heard nothing at all.
+// There are two watches. watchWrongRunway is the guard: an aircraft off its
+// route with a runway ahead is told to hold position at once. watchRoute is the
+// correction: an aircraft on the wrong taxiway, or on the right one the wrong
+// way, is told so and given a route from where it is. Both look only at what
+// the aircraft does.
 //
-// Two watches. watchWrongRunway is the guard: an aircraft off its route with a
-// runway ahead is told to hold position at once. watchRoute is the correction:
-// an aircraft on the wrong taxiway, or on the right one the wrong way, is told
-// so and given a route from where it is. Both look at what the aircraft does
-// and neither asks who is flying it.
-//
-// The distances were measured on 17 December, over every recorded taxi and
-// over 2,400 wrong turns made up on six fields' real diagrams.
+// The distances come from recorded taxis and from wrong turns simulated on real
+// field diagrams.
 const (
 	// joinedMeters is how close to its route an aircraft is when it is on it.
-	// The furthest a pilot who was following theirs reached was 19.3 metres.
+	// Aircraft following their routes stay just inside it.
 	joinedMeters = 20.0
 	// strayedMeters is how far from every leg of its route an aircraft is when
 	// it has left it. Between the two is neither, so one wandering about the
 	// line is not found and lost on every report.
 	strayedMeters = 30.0
 	// strayedForMeters is how far it goes on from where it was first seen off
-	// the route before Ground says so. At 25 metres off and 15 further, three
-	// aircraft still turning onto their routes were called wrong.
+	// the route before Ground says so. Much less, and aircraft still turning
+	// onto their routes are called wrong.
 	strayedForMeters = 25.0
 	// strayedStanding is the same for one that stopped: a pilot who stops on
 	// the wrong taxiway knows something is wrong.
@@ -236,18 +231,18 @@ func noteRoute(rec *recorder, field *diagram, state State, input contract.Input)
 	return watch
 }
 
-// watchWrongRunway stops an aircraft that is off its route and taxiing toward
-// a runway.
+// watchWrongRunway stops an aircraft that is off its route and taxiing toward a
+// runway.
 //
-// watchHoldShort watches the one runway the instruction named, inside sixty
-// metres of its centreline, which is past most hold lines. This is every
-// runway, the one the aircraft was sent to included: reached by a wrong
-// entrance, it is a runway somebody may be rolling down. It waits for nothing,
-// not even a taxiway the chart names. On the wrong turns made up toward a
-// runway it gave eight to twenty seconds before the pavement.
+// watchHoldShort watches only the runway the instruction named, within
+// incursionMeters of its centreline, which is past most hold lines. This
+// watches every runway from guardMeters, including the one the aircraft was
+// sent to, because it may be entering by the wrong entrance. It does not wait
+// for the deviation to be confirmed or for the aircraft to be on a named
+// taxiway.
 //
-// A runway the route itself taxis along is not one to be stopped short of. It
-// is said once, and once more if the aircraft keeps rolling.
+// A runway the route itself taxis along does not count. The alert is said once,
+// and once more if the aircraft keeps rolling.
 func watchWrongRunway(rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
 	ownship := input.World.Ownship
 	if !routeWatchable(state, input) || !rolling(ownship) {
@@ -262,8 +257,8 @@ func watchWrongRunway(rec *recorder, field *diagram, state State, input contract
 		return contract.Outcome{}, false, nil
 	}
 	if watch.TurningRound && meters > incursionMeters {
-		// Turning round takes more room than a taxiway has, and points at
-		// whatever is beside it on the way.
+		// Turning round takes more room than a taxiway has, and points the
+		// aircraft at whatever is beside it on the way.
 		return contract.Outcome{}, false, nil
 	}
 	name := field.flowEnd(runway.Ends[0].Ident, state.Taxi.Flow)
@@ -305,8 +300,8 @@ func (m *Module) watchRoute(ctx context.Context, rec *recorder, field *diagram, 
 	under, on := field.taxiwayUnder(ownship)
 	if stopped {
 		if _, _, toward := field.runwayAhead(ownship, state.Taxi.Path); toward && rolling(ownship) {
-			// Told to hold position, and still rolling at the runway. The way on
-			// is for when they have stopped, or turned away.
+			// Told to hold position, and still rolling at the runway. The new
+			// route waits until they have stopped or turned away.
 			return contract.Outcome{}, false, nil
 		}
 	} else if !on {
@@ -455,9 +450,9 @@ func (d *diagram) follows(path []string, ownship contract.AircraftState) bool {
 	return known && !against
 }
 
-// adoptPath makes the way the aircraft is going its route, without a word. It
-// is told nothing because it has done nothing wrong: the taxiways are the ones
-// it was given. The pavement and the lights follow it.
+// adoptPath makes the way the aircraft is going its route, without telling the
+// pilot, because the taxiways are the ones it was given. The pavement and the
+// lights follow it.
 func (m *Module) adoptPath(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input, path []string) (contract.Outcome, bool, error) {
 	instruction := *state.Taxi
 	reservation, authoritative := m.reserveRoute(ctx, input, path)
@@ -568,8 +563,8 @@ func (d *diagram) runwayAhead(ownship contract.AircraftState, path []string) (co
 		if !measured || meters > nearest || d.pathAlong(path, runway) {
 			continue
 		}
-		// Never past the centreline, beyond which the runway is further off
-		// again and an aircraft about to cross it looks like one leaving it.
+		// Never past the centreline, beyond which the distance grows again and
+		// an aircraft about to cross would look like one leaving.
 		look := math.Min(closingLookMeters, meters)
 		next := ownship
 		next.LatitudeDeg += look / metersPerDegree * math.Cos(heading)
@@ -599,12 +594,11 @@ func (d *diagram) pathAlong(path []string, runway contract.Runway) bool {
 
 // alongTheWords is the way on from here that still follows the instruction as
 // it was said: every taxiway named from this one on, in order, to the same
-// place, meeting the same hold short first. The path is only how this console
-// would have driven it, and up to one made-up wrong turn in seven was a pilot
-// doing exactly what they were told.
+// place, meeting the same hold short first. The planned path is only one way to
+// drive those words, so an aircraft on another is not off its route.
 //
 // Taxiways the field never named are passed over, as the instruction passed
-// over them. A runway is not: nothing here sends anybody along one.
+// over them. Runway pavement is not used.
 func (d *diagram) alongTheWords(instruction TaxiInstruction, under contract.SurfaceEdge) ([]string, bool) {
 	last := len(instruction.Route) - 1
 	if last < 0 {

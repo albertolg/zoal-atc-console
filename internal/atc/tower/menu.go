@@ -34,37 +34,27 @@ func (m *Module) Menu(ctx context.Context, turn contract.Turn) (contract.Menu, e
 	return menu.Expecting(m.expected(ctx, state, turn.Input, menu)), nil
 }
 
-// expected is the one call Tower's state offers on the ground or in the air —
-// the crossing, ready for departure, inbound for landing — and clear of the
-// runway once the aircraft is, by the distance Tower calls a runway its own
-// again (vacatedMeters).
+// expected is the one call Tower's state offers on the ground or in the air:
+// the crossing, ready for departure, or inbound for landing. It is clear of the
+// runway once the aircraft is vacatedMeters from it. The AI pilots press the
+// expected call, so one that has already been made must not be expected again.
 func (m *Module) expected(ctx context.Context, state State, input contract.Input, menu contract.Menu) string {
 	for _, key := range []string{menuGoingRound, menuCross, menuReady, menuInbound} {
 		if key == menuGoingRound && !(state.GoAroundIssued && !state.GoAroundAcknowledged) {
-			// "Going around" is expected only as the answer to this
-			// position's own go-around. Offered to every arrival cleared to
-			// land, for a pilot who decides to, it is not what a normal
-			// flight says next: into Santa Ana on 28 November an AI arrival
-			// pressed it a second after each landing clearance and went
-			// around twice (#1160 made it expected wherever it was offered).
+			// Expected only as the answer to this position's own go-around. It
+			// is offered to every arrival cleared to land, for a pilot who
+			// decides to, but a normal flight does not say it.
 			continue
 		}
 		if key == menuInbound && state.Continuing != nil {
-			// Told to continue, the arrival has made its call and is owed
-			// the clearance (T28, T35): nothing more is expected of it. Into
-			// Toronto on 26 November an AI arrival pressed the expected
-			// "inbound" fourteen times in three minutes and was told to
-			// continue each time (#1083). The button stays for a pilot who
-			// wants to call again.
+			// Told to continue, the arrival has made its call and is owed the
+			// clearance. The button stays for a pilot who wants to call again.
 			continue
 		}
 		if key == menuReady && state.HeldShort != nil {
 			// Held short, the departure has made its call and is owed the
-			// takeoff, which Tower works from here as the runway clears.
-			// Out of Billy Bishop under load an AI departure pressed the
-			// expected "ready" 72 times in 35 minutes and was held again
-			// each time (#1123). The button stays for a pilot who wants to
-			// call again.
+			// takeoff, which Tower issues as the runway clears. The button
+			// stays for a pilot who wants to call again.
 			continue
 		}
 		if menu.Lists(key) {
@@ -110,20 +100,18 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	switch {
 	case onGround && crossing != nil && crossing.Issued == "" && crossing.Runway != "":
 		// Lent by Ground to get across, and not across yet: the call is the
-		// crossing, not the departure. Out of Halifax on 23 November ACA252
-		// was handed here holding short of 14 on its way to 23 and offered
-		// "Ready for departure", with nothing on the bar that said cross.
+		// crossing, not the departure.
 		offer(menuCross, "Cross "+crossing.Runway,
 			station+", "+callsign+", holding short runway "+crossing.Runway+", request crossing",
 			intentCrossingRequest, contract.Slots{"runway": crossing.Runway})
 	case onGround && crossing != nil && crossing.HoldShort == "":
 		// Put across and going back to Ground on the other side: there is
-		// nothing to ask Tower for until it is.
+		// nothing to ask Tower for until then.
 	case onGround && workedThisArrival(state) &&
 		(clearance == nil || clearance.Kind.Arrival()):
-		// A takeoff clearance holds the runway too, and an aircraft holding
-		// short for departure has nothing to be clear of.
-		// Landed on this position's runway: the report that gives it back.
+		// Landed on this position's runway: the report that gives it back. A
+		// takeoff clearance holds the runway too, and an aircraft holding short
+		// for departure has nothing to be clear of.
 		vacated := station + ", " + callsign + ", clear of the runway"
 		offer(menuVacated, "Clear of runway", vacated, intentRunwayVacated, nil)
 	case onGround && clearance == nil && state.HandedTo == "":
@@ -137,19 +125,16 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	case !onGround && clearance != nil && clearance.Kind.Arrival():
 		offer(menuGoingRound, "Going around", station+", "+callsign+", going around", intentGoingAround, nil)
 	case !onGround && state.GoAroundIssued && !state.GoAroundAcknowledged && state.HandedTo == "":
-		// Sent around by this position: "going around" is the answer owed,
-		// and the missed approach follows it. Into San Diego on 27 November
-		// an AI arrival told to go around was offered only "inbound for
-		// landing", pressed it, and was told to continue on the approach it
-		// had just been sent off.
+		// Sent around by this position: "going around" is the answer owed, and
+		// the missed approach follows it.
 		offer(menuGoingRound, "Going around", station+", "+callsign+", going around", intentGoingAround, nil)
 	case !onGround && clearance == nil && state.HandedTo == "":
 		inbound := station + ", " + callsign + ", inbound for landing"
 		ends := []string{runway}
 		if runway == "" {
-			// Nothing says which runway is in use, so the pilot says it: one
-			// button for each end, rather than a call answered "say runway"
-			// that a pilot calling by button cannot answer.
+			// Nothing says which runway is in use, so there is one button for
+			// each end. A call answered "say runway" could not be answered by a
+			// pilot calling by button.
 			ends = runwayEnds(m.field(ctx, input))
 		}
 		switch {
@@ -160,7 +145,6 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 			offer(menuInbound, "Landing "+ends[0], inbound+", runway "+ends[0], intentInboundReport,
 				contract.Slots{"request": "full_stop", "runway": ends[0]})
 		default:
-			// Nothing says which runway is in use: the pilot picks it.
 			var options []choiceOption
 			for _, end := range ends {
 				options = append(options, choiceOption{

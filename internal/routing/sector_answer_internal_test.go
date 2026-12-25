@@ -10,8 +10,7 @@ import (
 )
 
 // A brace in a quoted value is text, not the end of the answer or the start of
-// another. Read as either, the model's choice of position was lost and the
-// first published one answered instead.
+// another.
 func TestABraceInAQuotedValueDoesNotLoseTheSector(t *testing.T) {
 	candidates := []contract.StationView{
 		{ID: "CYYZ_S_GND", FrequencyHz: 121_900_000},

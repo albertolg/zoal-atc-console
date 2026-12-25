@@ -4,23 +4,19 @@ import "context"
 
 // Settings are the switches a console is started with, read by a controller
 // through a port so a test can turn one per role.
-//
-// The open tier of answering is the one place the model's words reach a radio
-// (docs/architecture/lookups.md). Off is the console as it was before that
-// tier existed, byte for byte.
 type Settings interface {
 	Enabled(ctx context.Context, setting string, role Role) (bool, error)
 }
 
-// SettingOpenLookups switches the open tier of answering.
+// SettingOpenLookups switches the open tier of answering, the one place the
+// model's own words reach a radio (docs/architecture/lookups.md).
 const SettingOpenLookups = "answer.open_lookups"
 
-// SettingPilotsHearPilots lets real pilots hear each other's calls, spoken in
-// a pilot's voice, as they already hear AI pilots'
-// (docs/architecture/traffic.md, "The frequency"). Off by default: a real
-// pilot's call is their own words through their own recogniser, and whether
-// the others hear that is the operator's choice. It is one setting for every
-// role.
+// SettingPilotsHearPilots lets real pilots hear each other's calls, spoken in a
+// pilot's voice, as they already hear AI pilots' (docs/architecture/traffic.md,
+// "The frequency"). Off by default: the call is the pilot's own words, and
+// whether others hear them is the operator's choice. It is one setting for
+// every role.
 const SettingPilotsHearPilots = "radio.pilots_hear_pilots"
 
 // SettingsFunc adapts a function to the port.

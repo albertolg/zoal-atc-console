@@ -9,10 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Out of Singapore AC21 was sent 6.7 km by Uniform, Lima, Charlie fourteen and
-// Delta to a hold Tango reached in 4.0, because a route was the fewest segments
-// and a straight taxiway drawn in many short pieces lost to a detour drawn in a
-// few long ones (G68). A route is the shortest distance.
+// A route is the shortest distance, not the fewest segments: a straight taxiway
+// may be drawn in many short pieces and a detour in a few long ones.
 func TestARouteIsTheShortestDistanceNotTheFewestSegments(t *testing.T) {
 	node := func(id string, lat, lon float64) contract.SurfaceNode {
 		return contract.SurfaceNode{ID: id, Kind: contract.SurfaceTaxiway, LatitudeDeg: lat, LongitudeDeg: lon}
@@ -36,8 +34,8 @@ func TestARouteIsTheShortestDistanceNotTheFewestSegments(t *testing.T) {
 	assert.Equal(t, []string{"U"}, names)
 }
 
-// Among the full-length entries to a runway, the nearest to taxi to wins, not
-// the one nearest the threshold.
+// Among the full-length entries to a runway, the one with the shortest taxi
+// wins, not the one nearest the threshold.
 func TestTheNearestFullLengthEntryIsTheOneTaxied(t *testing.T) {
 	node := func(id string, kind contract.SurfaceNodeKind, lat, lon float64) contract.SurfaceNode {
 		return contract.SurfaceNode{ID: id, Kind: kind, LatitudeDeg: lat, LongitudeDeg: lon, Runway: "02C"}

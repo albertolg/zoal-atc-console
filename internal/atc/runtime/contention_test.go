@@ -15,17 +15,11 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// The live failure this file exists for.
-//
-// An aircraft moving puts a world change in front of every role working it
-// every couple of seconds, and a controller declines almost all of them in a
-// microsecond. A pilot's transcript takes three seconds, nearly all of it a
-// language model. When declining cost a state version, the slow turn could
-// never win its compare-and-set: it read version V, thought for three seconds,
-// and by the time it committed the world had moved it twice. The conflict then
-// failed the whole role's worker, which left the input unacknowledged, which
-// brought it back to conflict again — a loop that paid for a model call every
-// lap and never answered the pilot.
+// World changes reach every role working a moving aircraft every couple of
+// seconds, and nearly all are declined at once. A pilot's transcript takes
+// seconds, mostly model time. These tests check that declined turns do not take
+// a state version, which would keep the slow turn from ever winning its
+// compare-and-set, and that a conflict does not stop the role's worker.
 
 func worldChangeInput(id string) contract.Input {
 	return contract.Input{
@@ -196,8 +190,8 @@ func TestWorkerLeavesATurnPendingWhenItCanNeverWinTheCommit(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- worker.Run(ctx) }()
 
-	// It stays unacknowledged rather than dead-lettered: it is a good turn that
-	// kept arriving at a bad moment, and stale reclaim will bring it back.
+	// It stays unacknowledged rather than dead-lettered: the turn is valid, and
+	// stale reclaim will bring it back.
 	require.Eventually(t, func() bool {
 		return pendingControllerInputs(streamClient, contract.RoleGround) == 1
 	}, 2*time.Second, 10*time.Millisecond)

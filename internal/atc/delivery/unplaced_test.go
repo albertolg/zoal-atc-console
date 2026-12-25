@@ -16,25 +16,22 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A transmission this controller heard and cannot place, which is D49.
+// A transmission this controller heard and cannot place.
 //
-// The distinction every test here turns on is between three things that used to
-// share one answer. A provider that failed and a reading the model was unsure
-// of are still "say again", because nothing arrived or what arrived is in
-// doubt. A confident unknown is not: the words were clear and the request is
-// not on this seat's list, so the pilot is stood by and then answered.
+// A provider failure or a reading the model was unsure of is answered "say
+// again". A confident unknown is not: the words were clear and only the request
+// is not on this position's list, so the pilot is told to stand by and then
+// answered.
 
-// answers is a model that judges one way and answers the follow-up another.
-//
-// Two tasks and two replies, because that is what one of these turns costs: the
-// judge says "unknown" and the answering question says which facts were wanted.
-// A scenario that leaves facts empty is one where the model names nothing.
+// answers is a model that judges one way and answers the follow-up another. One
+// of these turns takes two calls: the judge says "unknown", and the answering
+// question says which facts were wanted. With facts empty the model names
+// nothing.
 type answers struct {
 	// explain is the option the explanation after "unable" chooses.
 	explain string
-	// intent and confidence are what the judge returns, and preface is what it
-	// returns before that — a scenario that needs a clearance in force has to
-	// get one issued first.
+	// intent and confidence are what the judge returns. preface is what it
+	// returns before that, for a scenario that needs a clearance issued first.
 	intent     string
 	confidence float64
 	preface    []judgementStub
@@ -45,8 +42,7 @@ type answers struct {
 	unable string
 	// answerConfidence defaults to a value above the gate.
 	answerConfidence float64
-	// failAnswer makes the provider fail the answering call only, which is the
-	// ordinary way this does not work.
+	// failAnswer makes the provider fail the answering call only.
 	failAnswer bool
 	// asked records the prompts by task, so a test can prove what reached the
 	// model.
@@ -142,8 +138,7 @@ func TestAConfidentUnknownIsStoodByRatherThanToldToSayAgain(t *testing.T) {
 		"the deadline is already past: the wait that matters is the model's, on the next activation")
 }
 
-// The second transmission, and the whole point of the first. What is said is
-// this controller's own words for a fact it already held.
+// The answer is this controller's own words for a fact it already held.
 func TestTheAnswerIsSpokenInThisControllersOwnWords(t *testing.T) {
 	model := &answers{intent: "unknown", facts: []string{"assigned_squawk", "altimeter"}}
 	h := clearedOttawa(t, model)
@@ -160,9 +155,8 @@ func TestTheAnswerIsSpokenInThisControllersOwnWords(t *testing.T) {
 	assert.NotContains(t, answered.Text, "say again")
 }
 
-// The model chooses the question; this controller decides the answer. A key
-// that comes back with a value glued to it is answered with the value this
-// controller holds, because the other one is a number the model wrote.
+// The model only chooses which fact is wanted. A value it attaches to the key
+// is ignored in favour of the one this controller holds.
 func TestTheValueSpokenIsThisControllersAndNotTheModels(t *testing.T) {
 	model := &answers{intent: "unknown", facts: []string{"assigned_squawk: 7777"}}
 	h := clearedOttawa(t, model)
@@ -174,9 +168,8 @@ func TestTheValueSpokenIsThisControllersAndNotTheModels(t *testing.T) {
 	assert.Contains(t, answered.Text, "squawk")
 }
 
-// A reading the model was not sure of is a transmission in doubt, and it keeps
-// the answer it always had. Reasoning over a reading nobody trusted is how a
-// confident fiction gets spoken.
+// A reading the model was not sure of is a transmission in doubt, so it is not
+// reasoned over.
 func TestADoubtedReadingIsStillToldToSayAgain(t *testing.T) {
 	model := &answers{intent: "clearance_request", confidence: 0.2}
 	h := ottawa(t, model)
@@ -192,8 +185,8 @@ func TestADoubtedReadingIsStillToldToSayAgain(t *testing.T) {
 		"a doubted reading is not put to the answering question")
 }
 
-// Audio the transcriber could barely read is the other doubt, and it is not
-// this one either. The words genuinely did not arrive.
+// Audio the transcriber could barely read did not arrive, whatever the judge
+// made of it.
 func TestAnUnknownNobodyCouldHearIsStillToldToSayAgain(t *testing.T) {
 	model := &answers{intent: "unknown"}
 	h := ottawa(t, model)
@@ -208,9 +201,8 @@ func TestAnUnknownNobodyCouldHearIsStillToldToSayAgain(t *testing.T) {
 	assert.NotContains(t, model.asked, contract.ModelTaskAnswer)
 }
 
-// The bug this distinction nearly introduced. A mumbled act with a confident
-// mayday behind it is a mayday: the doubt belongs to the act the model put
-// first, and promotion decides which act is being answered.
+// A doubted act with a confident mayday behind it is a mayday. The doubt
+// belongs only to the act the model put first.
 func TestAConfidentEmergencyBehindADoubtedActIsStillAnEmergency(t *testing.T) {
 	speaker := &speaking{}
 	model := contract.LanguageModelFunc(
@@ -241,9 +233,8 @@ func TestAConfidentEmergencyBehindADoubtedActIsStillAnEmergency(t *testing.T) {
 	assert.NotContains(t, said.Text, "say again")
 }
 
-// Understood, and not a fact this position holds. Saying so is a different
-// thing from not understanding them, and the model's own words for it are
-// recorded rather than spoken.
+// A request that is understood but needs a fact this position does not hold is
+// answered plainly. The model's reason is recorded, not spoken.
 func TestARequestThisPositionHoldsNoFactForIsSaidPlainly(t *testing.T) {
 	model := &answers{
 		intent: "unknown",
@@ -261,8 +252,8 @@ func TestARequestThisPositionHoldsNoFactForIsSaidPlainly(t *testing.T) {
 		"the model's prose about what they wanted is recorded, never spoken")
 }
 
-// Every way of not knowing reaches the floor, and the floor asks for the
-// request rather than for the words.
+// Every way of failing to name a fact asks for the request again, not for the
+// words to be repeated.
 func TestNotKnowingAsksForTheRequestRatherThanTheWords(t *testing.T) {
 	for _, one := range []struct {
 		name  string
@@ -296,17 +287,16 @@ func spokenSince(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	require.NoError(t, err)
 	require.Len(t, heard.Outcome.Timers, 1)
 
-	// One more transmission captured than the question was asked at, which is
-	// what a pilot mid-sentence looks like to this controller.
+	// One more transmission captured than when the question was asked, as when
+	// the pilot is still talking.
 	h.Captured(99)
 	first, err := h.Fire(context.Background(), heard.Outcome.Timers[0])
 	require.NoError(t, err)
 	return h, first
 }
 
-// A pilot who has said something since is not answered at once: that newer
-// transmission may be the thing to answer, and it may still be on its way
-// here. So the answer waits, once.
+// An answer waits once when the pilot has transmitted again, because that newer
+// transmission may be the one to answer.
 func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	_, fired := spokenSince(t)
 	assert.Nil(t, fired.Transmission, "not yet: the newer transmission may still arrive")
@@ -314,11 +304,9 @@ func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	require.Len(t, fired.Timers, 1, "and it will look again")
 }
 
-// If that newer transmission never reaches this position — it went to another
-// controller, or nowhere — the pilot is still owed the answer they were stood
-// by for. A replay of a real flight left a pilot stood by at FL330 with
-// nothing, because this used to go silent on the assumption that the newer
-// turn was "already on its way here". It was on a frequency nobody here staffed.
+// If the newer transmission never reaches this position, because it went to
+// another controller or to an unstaffed frequency, the pilot is still owed the
+// answer.
 func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 	h, deferred := spokenSince(t)
 	answered := scenario.AnswerNow(t, h, deferred)
@@ -339,8 +327,8 @@ func TestAnAnswerIsNotTransmittedToAnAircraftThatHasRetuned(t *testing.T) {
 	assert.Contains(t, fired.Outcome.NoActionReason, "not_addressable")
 }
 
-// A position with nothing to be asked about does not stand anybody by. Two
-// transmissions to say what one says is worse than one.
+// A position with no facts to report answers at once instead of standing the
+// pilot by.
 func TestAPositionWithNoFactsAnswersOnTheSpot(t *testing.T) {
 	model := &answers{intent: "unknown"}
 	h := working(t, "CYND", "CYND_DEL", delivery.Dependencies{Model: model})
@@ -355,8 +343,7 @@ func TestAPositionWithNoFactsAnswersOnTheSpot(t *testing.T) {
 }
 
 // The timer is cleared only after its input is published, so a console that
-// died between the two fires it again. Answering twice is worse than not
-// answering, so the second one says nothing.
+// dies between the two fires it again. The second firing says nothing.
 func TestAnAnswerIsNotGivenTwice(t *testing.T) {
 	model := &answers{intent: "unknown", facts: []string{"assigned_squawk"}}
 	h := clearedOttawa(t, model)
@@ -372,9 +359,9 @@ func TestAnAnswerIsNotGivenTwice(t *testing.T) {
 	assert.Equal(t, "delivery_no_question_outstanding", again.Outcome.NoActionReason)
 }
 
-// One question at a time. A second unplaceable transmission replaces the first
-// rather than queueing behind it, so the pilot is answered about what they said
-// last.
+// One question at a time: a second unplaceable transmission replaces the first
+// rather than queueing behind it, so the pilot is answered about what they
+// asked last.
 func TestASecondQuestionReplacesTheFirst(t *testing.T) {
 	model := &answers{intent: "unknown", facts: []string{"assigned_squawk"}}
 	h := clearedOttawa(t, model)
@@ -388,8 +375,8 @@ func TestASecondQuestionReplacesTheFirst(t *testing.T) {
 		"the same timer, so scheduling it replaces rather than adds")
 }
 
-// The sheet reaches the answering question, and it carries what this position
-// actually holds rather than a list of everything it could hold.
+// The answering question is offered only the facts this position actually
+// holds, not everything it could hold.
 func TestTheSheetOffersOnlyFactsThisPositionHas(t *testing.T) {
 	model := &answers{intent: "unknown", facts: []string{"altimeter"}}
 	h := clearedOttawa(t, model)
@@ -406,11 +393,9 @@ func TestTheSheetOffersOnlyFactsThisPositionHas(t *testing.T) {
 	assert.NotContains(t, sheet, "runway_in_use", "the runway is not this position's to say")
 }
 
-// Out of LaGuardia on 24 October the answering call ran five minutes on
-// "Transitions." while three clearance requests queued behind it, and then the
-// stale question was answered "say your request". The answer is worked out and
-// held back one activation, so a transmission that arrived meanwhile is heard
-// first and retires the question; the held answer is then never said.
+// The answering call can take a long time. Its answer is held back one
+// activation, so a transmission that arrived meanwhile is heard first and
+// retires the question, and the held answer is never said.
 func TestANewerTransmissionQueuedDuringTheAnswerRetiresIt(t *testing.T) {
 	model := &answers{intent: "unknown", facts: []string{"assigned_squawk"}}
 	h := clearedOttawa(t, model)
@@ -434,10 +419,8 @@ func TestANewerTransmissionQueuedDuringTheAnswerRetiresIt(t *testing.T) {
 	assert.Equal(t, "delivery_no_question_outstanding", late.Outcome.NoActionReason)
 }
 
-// Out of LaGuardia on 24 October the transcriber heard "Transitions." and
-// nothing else. That is not a call: it names nobody and asks nothing, and
-// standing the pilot by put it to the reasoning question for five minutes. A
-// fragment is a transmission in doubt.
+// A fragment such as "Transitions." names nobody and asks nothing. It is a
+// transmission in doubt, so it is not put to the answering question.
 func TestAFragmentIsSaidAgainRatherThanStoodBy(t *testing.T) {
 	model := &answers{intent: "off_procedure", facts: []string{"assigned_squawk"}}
 	h := ottawa(t, model)
@@ -452,8 +435,8 @@ func TestAFragmentIsSaidAgainRatherThanStoodBy(t *testing.T) {
 	assert.NotContains(t, model.asked, contract.ModelTaskAnswer)
 }
 
-// "Unable" alone leaves a pilot where they were. Asked which next step fits,
-// the model picks a key and this position says its own sentence for it.
+// "Unable" comes with a next step. The model picks a key for the step that
+// fits, and this position says its own sentence for it.
 func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	model := &answers{intent: "off_procedure", unable: "something this position has no fact for",
 		explain: "ground_handles_it"}
@@ -471,7 +454,7 @@ func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 		"a pilot already cleared is not told to ask for a clearance")
 }
 
-// A key this position never offered is the sentence it always said.
+// A key this position never offered gets the plain "unable" sentence.
 func TestUnableWithAnInventedNextStepIsSaidPlainly(t *testing.T) {
 	model := &answers{intent: "off_procedure", unable: "something this position has no fact for",
 		explain: "cleared_for_takeoff"}

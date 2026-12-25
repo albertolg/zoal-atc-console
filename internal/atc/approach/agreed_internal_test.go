@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Auckland AC21 asked for the RNAV to 05R and was vectored for it; a call
-// carrying only the runway was then cleared for the ILS (A42). The approach
-// already agreed for that runway stands.
+// The approach already agreed for a runway stands when a later call names only
+// the runway.
 func TestTheApproachAlreadyAgreedForTheRunwayStands(t *testing.T) {
 	published := []contract.Procedure{
 		{Kind: contract.ProcedureApproach, Ident: "I05R", Approach: contract.ApproachILS, Runways: []string{"05R"}},

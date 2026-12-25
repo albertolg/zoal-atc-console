@@ -8,17 +8,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/event"
 )
 
-// One pilot's turn is not one message. Keying up produces an audio turn, which
-// produces a transcript, which is assigned to a role, which is judged, decided,
-// committed, transmitted and acknowledged — eight streams and, in a split
-// deployment, as many processes. Each hop already records the message that
-// caused it; what an operator following a complaint needs is the whole chain
-// under one identifier.
-//
-// That identifier is the turn the pilot spoke. It is stamped where the audio
-// turn is published and copied by every hop below it, so "what happened to the
-// call at 14:32" is a question with an answer rather than a grep across six
-// logs on four machines.
+// One pilot's turn crosses many streams, and possibly as many processes: it is
+// transcribed, routed, judged, committed, transmitted and acknowledged. The
+// turn's ID is stamped on the first event as its correlation ID and copied by
+// every hop below it, so one identifier finds the whole chain.
 
 // Hop is one journalled event in a turn, as an operator reads it: what
 // happened, where, when, and what it happened because of.
@@ -38,8 +31,7 @@ type Hop struct {
 // Trace is one turn, every hop it crossed, oldest first.
 type Trace struct {
 	ID string `json:"id"`
-	// Hops is [], not null, for a turn the journal no longer holds: an empty
-	// answer rather than a partial chain presented as a whole one.
+	// Hops is [], not null, for a turn the journal no longer holds.
 	Hops []Hop `json:"hops"`
 	// Elapsed is how long the turn took from its first hop to its last,
 	// which is the usual question.
@@ -49,9 +41,8 @@ type Trace struct {
 // Trace reconstructs one turn from the diagnostic journal, scanning up to scan
 // entries of it (zero for the journal's own default).
 //
-// It reads the journal rather than the authoritative streams, and reads it
-// without a consumer group, because following a turn must never take work away
-// from a worker that is trying to finish it.
+// It reads the journal, without a consumer group, because following a turn must
+// never take work away from a worker.
 func (o *Operator) Trace(ctx context.Context, correlation string, scan int64) (Trace, error) {
 	records, err := o.Streams.TraceFlow(ctx, correlation, scan)
 	if err != nil {
@@ -66,8 +57,7 @@ func (o *Operator) Trace(ctx context.Context, correlation string, scan int64) (T
 		out.Hops = append(out.Hops, Hop{
 			Stream: record.Stream, EntryID: record.EntryID, EventID: record.Event.ID,
 			Type: record.Event.Type, OccurredAt: record.Event.OccurredAt,
-			// Elapsed rather than absolute, because the question about a turn
-			// is almost always where the seconds went.
+			// Relative to the first hop, to show where the time went.
 			SinceStart:  record.Event.OccurredAt.Sub(start).Round(time.Millisecond).String(),
 			CausationID: record.Event.CausationID, FlightID: record.Event.FlightID,
 			StationID: record.Event.StationID, Payload: record.Event.Payload,

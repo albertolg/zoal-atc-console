@@ -74,7 +74,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	handed := state.HandedTo != ""
 	switch {
 	case down:
-		// Nothing about an approach is for an aircraft that has landed (A93).
+		// Nothing about an approach is for an aircraft that has landed.
 		if m.offersTaxi(ctx, state, input) {
 			offer(menuTaxi, "Request taxi",
 				station+", "+callsign+", request taxi", intentOffProcedure, nil)
@@ -89,11 +89,10 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 		}
 		offer(menuCheckIn, "Check in", sentence, intentCheckIn, slots)
 	case state.MissedPending && !ownship.OnGround:
-		// Handed back by the tower after going around, and already
-		// identified: the call is the missed approach, and it is what this
-		// position is waiting for to sequence the aircraft again. Without
-		// it an AI arrival handed here had nothing expected of it and flew
-		// the runway heading in silence.
+		// Handed back by the tower after going around, and already identified:
+		// the call is the missed approach, which this position is waiting for
+		// to sequence the aircraft again. An AI arrival makes only the calls
+		// expected of it, so this has to be offered.
 		sentence := station + ", " + callsign + ", missed approach"
 		if altitude > 0 {
 			sentence += ", " + levelWords(altitude)
@@ -157,12 +156,9 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 		}
 		// The field is what this position asked the pilot to report where it
 		// holds no instrument approach for the runway, or the weather is
-		// visual: the visual is the approach then, and a pilot reports the
-		// field when they have it.
-		// Only near it, though: a pilot reports the field when they could
-		// see it, and nobody calls one in sight from forty-nine miles.
-		// Or once this position has pointed the field out by clock and
-		// distance and asked for it: that is the call it is waiting for.
+		// visual. It is expected only near the field, where a pilot could see
+		// it, or once this position has pointed the field out by clock and
+		// distance and asked for it.
 		if len(runways) > 0 && !state.FieldInSight {
 			field, issue := m.field(ctx, input)
 			pointedOut := state.Vectoring != nil && state.Vectoring.Visual && state.Vectoring.PointedOut
@@ -177,7 +173,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 			}
 		}
 		if state.Vectoring != nil && state.Vectoring.LeaderID != "" {
-			// The arrival ahead was called as the traffic to follow (A63).
+			// The arrival ahead was called as the traffic to follow.
 			offer(menuLeaderSight, "Traffic in sight",
 				station+", "+callsign+", traffic in sight", intentTrafficInSight, nil)
 		}
@@ -210,7 +206,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 }
 
 // directChoice is the fix an arrival could ask to go direct to now. Only for
-// one with an arrival to fly: any other is given it without asking (#1444).
+// one with an arrival to fly: any other is given it without asking.
 func (m *Module) directChoice(ctx context.Context, state State, input contract.Input) (directJoin, contract.Procedure, string, bool) {
 	if !state.Identified || state.Approach != nil || state.FieldInSight || state.MissedPending {
 		return directJoin{}, contract.Procedure{}, "", false

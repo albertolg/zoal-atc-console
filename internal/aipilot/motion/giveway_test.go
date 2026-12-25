@@ -11,9 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// gatesLane is UAL682 at San Diego: north 150 m up the gates' lane to Bravo,
-// then west along Bravo, with QXE2088 coming west along Bravo from 180 m east
-// of the join at taxi speed.
+// gatesLane is an aircraft taxiing north 150 m up the gates' lane to taxiway
+// Bravo, then west along Bravo, with another coming west along Bravo from 180 m
+// east of the join at taxi speed.
 func gatesLane(giveWay bool) (f *Flight, join Point, other State) {
 	start := At(32.7330, -117.1970)
 	join = Destination(start, 0, 150/MetresPerNM)
@@ -52,7 +52,7 @@ func TestAnAircraftToldToGiveWayWaitsForTheTrafficToPass(t *testing.T) {
 	assert.Greater(t, nearest, GiveWayStopM-10, "never nearer than its stop short of the join")
 }
 
-// Without the instruction it is what happened at San Diego.
+// Without the instruction it pulls out in front of the other.
 func TestWithoutGivingWayItPullsOutInFront(t *testing.T) {
 	f, join, other := gatesLane(false)
 	nearest, _ := closest(f, join, other)

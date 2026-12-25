@@ -12,9 +12,8 @@ import (
 )
 
 // A level said with a heading, and one said again to an aircraft that stopped
-// above it, are said as every other level is: a flight level over the transition
-// altitude, and "descend to" where the state says it (A95). Into Zurich FL116 was
-// "descend and maintain one one thousand six hundred".
+// above it, are said as every other level is: a flight level over the
+// transition altitude, and "descend to" where the state says it.
 func TestALevelOnVectorsIsSaidAsTheFieldSaysLevels(t *testing.T) {
 	zurich := cyow
 	zurich.Country, zurich.TransitionAltitudeFt = "CHE Switzerland", 2500
@@ -41,7 +40,8 @@ func TestALevelOnVectorsIsSaidAsTheFieldSaysLevels(t *testing.T) {
 	assert.Contains(t, said.Text, "check altitude, descend to flight level zero three zero")
 }
 
-// And with the extension of an aircraft climbed on a missed approach (A37).
+// The level given with an extension, to an aircraft climbed on a missed
+// approach, is said the same way.
 func TestALevelWithAnExtensionIsSaidAsTheFieldSaysLevels(t *testing.T) {
 	ils := ils08R
 	ils.Segments = []contract.ProcedureSegment{{

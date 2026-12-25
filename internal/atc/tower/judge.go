@@ -26,8 +26,7 @@ const (
 	// Distress and urgency are separate because FAA JO 7110.65 10-1-1
 	// distinguishes Mayday from Pan-Pan, and only distress receives the
 	// priority of 2-1-4. The words themselves are not required: fire or smoke
-	// is distress when the pilot omits "Mayday". Tower had neither (#1312), so
-	// a mayday on short final was heard as whatever else the call said.
+	// is distress when the pilot omits "Mayday".
 	intentDistress intent = "distress"
 	intentUrgency  intent = "urgency"
 
@@ -40,14 +39,13 @@ const (
 	intentCrossingRequest  intent = "crossing_request"
 	intentReadback         intent = "readback"
 	// intentFrequencyChange is the pilot asking to go to the next frequency,
-	// which after landing is Ground (T24).
+	// which after landing is Ground.
 	intentFrequencyChange intent = "frequency_change_request"
 	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
+	// no procedural act for: a remark, an observation, a question about
 	// something other than what they hold, or information they are
-	// volunteering. It is D49's act, and it exists because `unknown` catches
-	// almost none of this: measured at Delivery and again at Ground, these
-	// same transmissions came back as opening calls and got "go ahead".
+	// volunteering. Without it the model files these as opening calls, which
+	// are answered "go ahead", rather than as unknown.
 	intentOffProcedure intent = "off_procedure"
 	intentUnknown      intent = "unknown"
 )
@@ -57,16 +55,15 @@ func (i intent) accepted() bool {
 }
 
 // priority is the order Tower works the acts in one transmission. It is a
-// controller rule, not a language judgement, so the model never gets to bury
-// a go-around behind the readback or the pleasantry it happened to list first.
+// controller rule, not a language judgement, so the order the model lists the
+// acts in does not matter.
 func (i intent) priority() int {
 	switch i {
 	case intentDistress:
 		return 95
 	case intentGoingAround:
-		// An aircraft already climbing away from the runway: everything Tower
-		// does next depends on it, and it is the one act here that is
-		// happening rather than being asked for.
+		// The aircraft is already climbing away from the runway, and everything
+		// Tower does next depends on it.
 		return 90
 	case intentUrgency:
 		return 80
@@ -86,8 +83,8 @@ func (i intent) priority() int {
 		return 20
 	case intentOffProcedure:
 		// Above contact and below every act that asks or answers. A pilot who
-		// opens with who and where and then says something else has said
-		// something else, and "go ahead" is not an answer to it.
+		// opens with who and where and then says something else is not answered
+		// by "go ahead".
 		return 12
 	case intentContact:
 		return 10
@@ -113,13 +110,10 @@ type hearing struct {
 
 func (h *hearing) primary() judgement { return h.Primary(intentUnknown) }
 
-// gatherDesires gives an emergency what the rest of the call asked for.
-//
-// Over Pueblo DAL1561 said "Mayday, Mayday, Mayday, requesting direct KPUB,
-// engine fire both engines". Center's judge filed the mayday as one act and the
-// airport as another, only the first was read, and the pilot was asked their
-// intentions (C101). Where a mayday is on final is part of the mayday.
-// A value read back is not one asked for, so a readback's are left where they are.
+// gatherDesires gives an emergency what the rest of the call asked for. The
+// model may file a mayday as one act and the runway or position as another, and
+// only the first is acted on. A value read back is not one asked for, so a
+// readback's slots are left where they are.
 func (h *hearing) gatherDesires() {
 	if h.Act.Intent == intentDistress || h.Act.Intent == intentUrgency {
 		h.Gather([]string{"runway", "position", "distance_nm", "request"}, intentInboundReport)
@@ -136,8 +130,8 @@ type judgeContext struct {
 }
 
 func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, input contract.Input) (hearing, error) {
-	// "Say again" for words the pilot never heard asks for them, and is
-	// decided again (requestedAgain).
+	// "Say again" for words the pilot never heard asks for them, and the
+	// request behind them is decided again (requestedAgain).
 	if again, unheard := requestedAgain(state, input); unheard {
 		return hearing{Act: again}, nil
 	}
@@ -157,11 +151,9 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 	if err != nil {
 		return hearing{}, fmt.Errorf("tower: encode judge context: %w", err)
 	}
-	// The transmission again, on its own line and last, in the "Pilot:" form
-	// the examples are written in. Inside the facts alone it was read as a
-	// briefing: into Vancouver, "Standby AC21" came back "the actual pilot
-	// transmission is missing from your prompt" and was answered "say again".
-	// Departure found the same on three of four turns of a departure.
+	// The transmission is repeated on its own line and last, in the "Pilot:"
+	// form the examples use. With it only inside the facts, the model can treat
+	// the prompt as a briefing and report the transmission missing.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("tower: encode transcript: %w", err)
@@ -272,10 +264,10 @@ func parseJudgement(text string) (hearing, error) {
 	return h, nil
 }
 
-// actRules is how this seat reads a judgement. A broken tail behind a good
-// first act is a thing this model server produces (Ground's G61): the first
-// act is kept when it reads cleanly on its own, but never when what was broken
-// might have been the go-around or an emergency.
+// actRules is how this seat reads a judgement. The model server can produce a
+// broken tail behind a good first act. The first act is kept when it reads
+// cleanly on its own, but never when what was broken might have been a
+// go-around or an emergency.
 var actRules = contract.ActRules[intent]{
 	Accepted: intent.accepted, Priority: intent.priority, Unknown: intentUnknown,
 	MinimumConfidence: minimumConfidence, MaxActs: maxActs,
@@ -283,14 +275,9 @@ var actRules = contract.ActRules[intent]{
 }
 
 // judgeWorld is the world the judge is shown: where the aircraft is, without
-// the traffic around it.
-//
-// Deciding what a pilot meant needs neither. The traffic list was ten thousand
-// characters of every other aircraft the picture held, re-sent with every
-// call — two thirds of this prompt at CYYZ — and a model that reads a prompt
-// at a couple of hundred tokens a second spent half a minute on it before
-// answering. The policy that acts on traffic reads it from the input, not
-// from anything the model wrote.
+// the traffic around it. Traffic does not help decide what a pilot meant, and
+// at a busy field it is most of the prompt and slows the model badly. The
+// policy that acts on traffic reads it from the input.
 func judgeWorld(world contract.WorldView) contract.WorldView {
 	world.Tracks = nil
 	return world

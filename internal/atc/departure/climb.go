@@ -9,10 +9,7 @@ import (
 // climb is a pilot asking for an altitude.
 //
 // A controller may not climb an aircraft into airspace it does not own, so the
-// published boundary decides this and not the number: the same question is
-// asked of the airspace at the altitude requested as at the altitude flown, and
-// a different answer means the climb belongs to somebody this console has no
-// way to coordinate with yet.
+// published boundary at the requested altitude decides this and not the number.
 func (m *Module) climb(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	requested, given := requestedAltitude(judged.Slot("altitude_ft"))
@@ -23,7 +20,7 @@ func (m *Module) climb(ctx context.Context, rec *recorder, state State, input co
 		rec.Add(eventAltitudeRequested, altitudeRequested{AltitudeFt: requested})
 	}
 	if standing := state.Climb; standing != nil && standing.AltitudeFt == requested {
-		// They already have it and are asking again.
+		// Already assigned: the same climb is said again.
 		return rec.instruct(input, contract.CategoryInstruction, standing.Words(),
 			[]contract.Element{m.levelElement(ctx, input, standing.AltitudeFt)}, readbacks.Arm(standing.ID, input.Since()))
 	}
@@ -59,28 +56,16 @@ func (m *Module) climb(ctx context.Context, rec *recorder, state State, input co
 		[]contract.Element{m.levelElement(ctx, input, requested)}, readbacks.Arm(climb.ID, input.Since()))
 }
 
-// climbTowardOthers answers a request for a level in somebody else's
-// airspace with as much of it as this position owns (P51).
+// climbTowardOthers answers a request for a level in somebody else's airspace
+// with as much of it as this position owns.
 //
-// Out of Atlanta, DAL1500 was on "climb via SID" — no level on the strip for
-// this position to confirm, so check-in gave none — and asked for flight
-// level three five zero at seven thousand feet. It was told "unable higher,
-// expect higher from Atlanta Center": no level, and a centre with no
-// frequency. Thirty-seven seconds later, at 9,278 feet and still inside
-// Atlanta's terminal area, the pilot left the frequency for one nobody
-// works and flew to FL324 talking to no one. The handoff that would have
-// given the centre's frequency waits for the boundary, and the aircraft was
-// gone before it got there.
+// It climbs the aircraft to the top of this position's airspace and says who
+// gives the rest, as check-in does with a strip's cruise. topOfClimb then hands
+// the aircraft on, with the next frequency, once it gets there.
 //
-// A terminal controller asked for the flight levels climbs the aircraft to
-// the top of its own airspace and says who gives the rest, which is what
-// check-in already does with a strip's cruise. The same ceiling walk finds
-// the level, the same separation check bounds it, and topOfClimb hands the
-// aircraft on with the centre's frequency once it gets there.
-//
-// It refuses outright only where there is nothing to give: no level of its
-// own above the aircraft, or a level already held at or above that ceiling,
-// which is not this position's to take away (P47).
+// It refuses outright only where there is nothing to give: no level of its own
+// above the aircraft, or a level already held at or above that ceiling, which
+// this position does not take away.
 func (m *Module) climbTowardOthers(ctx context.Context, rec *recorder, state State, input contract.Input, requested int, next string) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	refuse := func() (contract.Outcome, error) {
@@ -93,14 +78,15 @@ func (m *Module) climbTowardOthers(ctx context.Context, rec *recorder, state Sta
 	if ceiling <= 0 || assignedAltitude(state) >= ceiling {
 		return refuse()
 	}
-	// Higher than it has, so the ground ahead does not refuse it (terrain.go).
+	// A climb above what it already has, so terrain does not limit it
+	// (terrain.go).
 	level, exact := m.clearLevel(ctx, input, ceiling, 0)
 	if !exact {
 		if level <= 0 || assignedAltitude(state) >= level {
 			return refuse()
 		}
-		// Part way, with the rest of this position's own airspace owed, as
-		// at check-in. The centre's part is still the centre's.
+		// Part way, with the rest of this position's own airspace owed, as at
+		// check-in.
 		rec.Add(eventLevelOwed, levelOwed{AltitudeFt: ceiling})
 	} else {
 		level = ceiling
@@ -110,10 +96,9 @@ func (m *Module) climbTowardOthers(ctx context.Context, rec *recorder, state Sta
 }
 
 // initialLevelHeld reports a strip whose level is the initial one Delivery
-// cleared, below a cruise it carries separately: a level the facility
-// coordinated, which the aircraft holds now. A strip whose one level is the
-// whole flight — FL340 out of Ottawa, with no cruise beside it — is the
-// cruise, and this position gives as much of it as it owns.
+// cleared, below a cruise it carries separately: a coordinated level the
+// aircraft holds now. A strip whose only level is the cruise is not such a
+// hold, and this position gives as much of it as it owns.
 func (m *Module) initialLevelHeld(ctx context.Context, input contract.Input, levelFt int) bool {
 	strip, onTheBoard := m.cleared(ctx, input)
 	return onTheBoard && strip.CruiseAltitudeFt > levelFt
@@ -121,22 +106,16 @@ func (m *Module) initialLevelHeld(ctx context.Context, input contract.Input, lev
 
 // climbOn climbs an aircraft that is reaching the level this position gave it,
 // with further to go and more of this position's own sky above it, to the top
-// of that sky (P56).
+// of that sky.
 //
-// Out of Punta Cana on 25 November, ACA252 was cleared to one one thousand
-// with FL380 filed, checked in, and was told "climb to one one thousand feet".
-// Punta Cana's terminal area goes to 15,500. Nothing else was said for six and
-// a half minutes. topOfClimb hands on only at the top of this airspace, and
-// leavingAhead only toward a centre, so the aircraft sat at eleven thousand
-// until it flew out of the side into Santo Domingo's terminal area, and was
-// handed to Las Americas Approach rather than to the centre. A terminal
-// controller climbs a departure bound for the flight levels as high as its own
-// airspace goes, and the top of the climb hands it on from there.
+// topOfClimb hands on only at the top of this airspace, so without this an
+// aircraft cleared to an intermediate level would stay there until it left the
+// airspace sideways.
 //
 // Only a level this position or the clearance actually assigned counts, never
 // the one the pilot reported. It waits for that level to be read back, for any
 // open safety alert and any level traffic is still owed, and gives what the
-// same separation check allows, owing the rest, as climbTowardOthers does.
+// separation check allows, owing the rest, as climbTowardOthers does.
 func (m *Module) climbOn(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	assigned := state.ClearedAltitudeFt
 	if climb := state.Climb; climb != nil {
@@ -163,8 +142,7 @@ func (m *Module) climbOn(ctx context.Context, rec *recorder, state State, input 
 	level, exact := m.clearLevel(ctx, input, ceiling, 0)
 	if !exact {
 		if level <= assigned {
-			// Traffic above: the climb waits for it, and the next report asks
-			// again.
+			// Traffic above: the climb waits, and the next report asks again.
 			return contract.Outcome{}, false, nil
 		}
 		rec.Add(eventLevelOwed, levelOwed{AltitudeFt: ceiling})
@@ -181,11 +159,9 @@ func (m *Module) climbOn(ctx context.Context, rec *recorder, state State, input 
 // back to the clearance it is departing under, and then to what the pilot said
 // on check-in.
 //
-// The order is how sure each one is. A climb this controller issued is its own
-// decision. The strip is the record the position that cleared the aircraft
-// wrote down. What the pilot reported is hearsay about that record — usually
-// right, and the only one of the three that has been through a radio and a
-// transcriber — so it answers only when nothing better does.
+// The order is by reliability: this controller's own decision, then the strip
+// written by the position that cleared the aircraft, then the pilot's report,
+// which has been through a radio and a transcriber.
 func assignedAltitude(state State) int {
 	switch {
 	case state.Climb != nil:

@@ -13,11 +13,8 @@ var (
 	readingBack  = judgementStub{Intent: "readback", Confidence: 0.95}
 )
 
-// A pilot reading back again what they already read back is asking whether
-// it was heard. Out of Ottawa on 20 November AC42's readback of the check-in's
-// heading was accepted in silence; they read the whole of it back, were told
-// "say again", read it back again, and were told "say again" again. The
-// repeat is checked against what was last said, and answered.
+// A pilot reading back again what they already read back is asking whether it
+// was heard. The repeat is checked against what was last said, and answered.
 func TestARepeatedReadbackIsAnsweredReadbackCorrect(t *testing.T) {
 	h := identified(t, climbToEight, readingBack, readingBack, readingBack)
 	_, err := h.Pilot(context.Background(), "request eight thousand")

@@ -16,9 +16,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A flight ID comes from the plugin installation, so the same simulator
-// reconnecting tomorrow is the same aggregate to the runtime. These are the
-// three ways Delivery notices on its own that it is not the same flight.
+// A flight ID comes from the plugin installation, so the runtime sees a later
+// flight by the same simulator as the same aggregate. These are the ways
+// Delivery notices that the flight has changed.
 
 // filing is a flight-plan source a test can change under the controller, the
 // way a pilot loading a new SimBrief plan changes it under a live one.
@@ -70,9 +70,8 @@ func requestingCYYZ() judgementStub {
 		Slots: map[string]string{"destination_icao": "CYYZ", "altitude_ft": "23000"}}
 }
 
-// The pilot saying so is the only one of the four that is not an inference. The
-// other three are this controller working out from evidence that the flight
-// changed; this is being told.
+// The pilot can end the session outright. The other ways are inferred from
+// evidence.
 func TestThePilotCanEndTheSessionThemselves(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ()}}
 	h, _ := clearedAtOttawa(t, model, nothingFiled())
@@ -84,8 +83,7 @@ func TestThePilotCanEndTheSessionThemselves(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// It needs no clearance in force and no time to have passed. A pilot who has
-// finished flying is not addressing Delivery, they are closing the aeroplane.
+// Ending the session needs no clearance in force and no time to have passed.
 func TestThePilotEndingTheSessionNeedsNoOtherEvidence(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{Intent: "radio_check", Confidence: 0.95}}}
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -101,7 +99,7 @@ func TestThePilotEndingTheSessionNeedsNoOtherEvidence(t *testing.T) {
 	assert.False(t, deliveryState(t, h).ContactEstablished)
 }
 
-// An aircraft merely moving is still an aircraft merely moving.
+// A position report alone ends nothing.
 func TestAnOrdinaryPositionReportEndsNothing(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ()}}
 	h, first := clearedAtOttawa(t, model, nothingFiled())
@@ -115,8 +113,8 @@ func TestAnOrdinaryPositionReportEndsNothing(t *testing.T) {
 	assert.Equal(t, first.ID, state.Clearance.ID)
 }
 
-// A different aircraft is answering to this installation. Whatever was
-// outstanding belonged to the last one.
+// A new callsign means a different aircraft, and whatever was outstanding
+// belonged to the last one.
 func TestANewCallsignEndsTheSession(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ(), requestingCYYZ()}}
 	h, first := clearedAtOttawa(t, model, nothingFiled())
@@ -134,7 +132,7 @@ func TestANewCallsignEndsTheSession(t *testing.T) {
 	assert.Equal(t, "OTHER99", state.Callsign)
 }
 
-// A pilot who files a plan has said in writing where they are going next.
+// Filing a new plan starts a new flight.
 func TestANewFiledPlanEndsTheSession(t *testing.T) {
 	plans := &filing{}
 	plans.file(contract.FlightPlan{Callsign: "TEST123", Origin: "CYOW", Destination: "CYYZ", CruiseAltitudeFt: 23000})
@@ -148,8 +146,7 @@ func TestANewFiledPlanEndsTheSession(t *testing.T) {
 	assert.Equal(t, "flight_plan_changed", retiredFor(t, result))
 }
 
-// A plan refetched unchanged is the same plan. A SimBrief refresh that changed
-// nothing must not throw away a clearance the pilot has already copied.
+// A plan fetched again unchanged is the same plan, and keeps the clearance.
 func TestAnUnchangedPlanKeepsTheSession(t *testing.T) {
 	plan := contract.FlightPlan{Callsign: "TEST123", Origin: "CYOW", Destination: "CYYZ",
 		CruiseAltitudeFt: 23000, Route: "DCT PLYMH V300 KEDAK"}
@@ -169,9 +166,8 @@ func TestAnUnchangedPlanKeepsTheSession(t *testing.T) {
 	assert.Equal(t, first.ID, state.Clearance.ID, "the same clearance should still be in force")
 }
 
-// A plan that has gone missing is a fetch that failed, not a pilot who changed
-// their mind. Losing a live clearance because a web service was slow would be
-// worse than carrying the fingerprint until it comes back.
+// A missing plan is a failed fetch, not a pilot who changed their mind, so the
+// clearance is kept until the plan comes back.
 func TestAPlanThatGoesMissingKeepsTheSession(t *testing.T) {
 	plans := &filing{}
 	plans.file(contract.FlightPlan{Callsign: "TEST123", Origin: "CYOW", Destination: "CYYZ", CruiseAltitudeFt: 23000})
@@ -189,8 +185,7 @@ func TestAPlanThatGoesMissingKeepsTheSession(t *testing.T) {
 	assert.Equal(t, first.ID, state.Clearance.ID)
 }
 
-// Nobody has said anything for long enough that whatever was outstanding is not
-// outstanding any more.
+// A session with no transmissions for long enough ends.
 func TestASessionNobodySpokeOnGoesQuiet(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ(), requestingCYYZ()}}
 	h, first := clearedAtOttawa(t, model, nothingFiled())
@@ -205,8 +200,8 @@ func TestASessionNobodySpokeOnGoesQuiet(t *testing.T) {
 	assert.NotEqual(t, first.ID, state.Clearance.ID)
 }
 
-// A pause inside one departure is not a new flight. A pilot who copies a
-// clearance and sits for an hour still holds it.
+// A pause within one departure is not a new flight. A pilot who waits an hour
+// after copying a clearance still holds it.
 func TestAPauseInsideOneDepartureIsNotANewFlight(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ(), requestingCYYZ()}}
 	h, first := clearedAtOttawa(t, model, nothingFiled())
@@ -222,9 +217,8 @@ func TestAPauseInsideOneDepartureIsNotANewFlight(t *testing.T) {
 		"the clearance the pilot copied an hour ago is still theirs")
 }
 
-// A timer from a retired session names the same aggregate as the flight that
-// replaced it. It must not remind anybody about a clearance from another
-// journey.
+// A timer from an ended session names the same aggregate as the flight that
+// replaced it, and must not remind that flight.
 func TestAStaleTimerCannotRemindAgainstANewSession(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ()}}
 	h, _ := clearedAtOttawa(t, model, nothingFiled())
@@ -237,8 +231,8 @@ func TestAStaleTimerCannotRemindAgainstANewSession(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// A controller that has decided nothing has nothing to be wrong about, and must
-// not fill the journal with retirements of flights it never worked.
+// A controller that has decided nothing for a flight has no session to end, and
+// records none.
 func TestAControllerThatDecidedNothingRetiresNothing(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("radio_check", 0.95, nil),
@@ -251,9 +245,8 @@ func TestAControllerThatDecidedNothingRetiresNothing(t *testing.T) {
 	assert.Empty(t, retiredFor(t, result))
 }
 
-// Retiring is not the same as answering. The transmission the pilot gets is the
-// one their words deserved, decided against a controller that has forgotten the
-// last flight rather than one that is still arguing with it.
+// The turn that ends a session is still answered, as the first turn of the new
+// one.
 func TestTheTurnThatRetiresASessionIsStillAnswered(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ(), requestingCYYZ()}}
 	h, _ := clearedAtOttawa(t, model, nothingFiled())
@@ -266,10 +259,9 @@ func TestTheTurnThatRetiresASessionIsStillAnswered(t *testing.T) {
 	assert.Equal(t, contract.CategoryClearance, result.Transmission.Category)
 }
 
-// AC21 was cleared at Toronto for Los Angeles and not heard on this frequency
-// again: four hours later, at FL400 over Nevada, Delivery retired the session
-// and took the strip down, and Los Angeles Center had no arrival to clear it
-// on. Silence while the aircraft is flying its clearance is not a new flight.
+// Silence while the aircraft is airborne on its clearance is not a new flight.
+// Ending the session would take down the strip that later positions, the
+// arrival ones included, still need.
 func TestALongFlightIsNotRetiredForBeingQuietInTheAir(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZ()}}
 	h, first := clearedAtOttawa(t, model, nothingFiled())
@@ -286,7 +278,7 @@ func TestALongFlightIsNotRetiredForBeingQuietInTheAir(t *testing.T) {
 	require.NotNil(t, state.Clearance, "still cleared, four hours into the flight")
 	assert.Equal(t, first.ID, state.Clearance.ID)
 
-	// On the ground again the silence counts, as it did before.
+	// On the ground again, the silence counts.
 	h.World(contract.WorldView{ObservedAt: harnessStart.Add(5 * time.Hour), Ownship: contract.AircraftState{
 		LatitudeDeg: 43.68, LongitudeDeg: -79.63, AltitudeFtMSL: 569, OnGround: true,
 	}})

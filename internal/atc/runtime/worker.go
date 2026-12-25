@@ -14,14 +14,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 )
 
-// Releaser gives back entries a stopping console will not finish.
-//
-// A console scaled down or rolled over stops in the middle of decisions, and
-// what it held stayed claimed in its name until ClaimIdle had passed: every
-// rollout made the pilots it was deciding for wait thirty seconds for their
-// answers. Released, they are another console's on its next read. A turn the
-// stopping console had already committed is found committed and its outcome
-// published again, with the same IDs, not decided twice.
+// Releaser gives back entries a stopping console will not finish, so that
+// another console takes them on its next read instead of after ClaimIdle. A
+// turn the stopping console had already committed is found committed, and its
+// outcome is published again with the same IDs rather than decided twice.
 type Releaser interface {
 	Release(ctx context.Context, stream, group, consumer string, idle time.Duration, entryIDs ...string) error
 }
@@ -36,9 +32,8 @@ type WorkerConfig struct {
 	event.Pace
 	// CommitAttempts is how many times one input is decided before the worker
 	// gives up on it for now. A losing compare-and-set means another instance
-	// committed a turn for this flight while this one was thinking; the state
-	// this turn was decided against no longer exists, so the answer is to
-	// decide it again on the state that does.
+	// changed this flight's state meanwhile, so the input is decided again on
+	// the new state.
 	CommitAttempts int
 	// MaxInFlight is how many inputs one console holds claimed and not yet
 	// finished, across every flight it is deciding at once.
@@ -154,9 +149,8 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 }
 
-// release hands what this console stopped holding without finishing back to
-// the group. Best effort: an entry not released is reclaimed after ClaimIdle,
-// as it always was.
+// release hands what this console stopped holding without finishing back to the
+// group. Best effort: an entry not released is reclaimed after ClaimIdle.
 func (w *Worker) release(entryIDs []string) {
 	releaser, ok := w.stream.(Releaser)
 	if !ok || len(entryIDs) == 0 {
@@ -204,34 +198,31 @@ func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 	}
 
 	if flight.Simulated(input.Flight.ID) {
-		// Read off the flight and not off the stream, so every model call
-		// this decision makes waits behind a real pilot's.
+		// Read off the flight and not the stream, so every model call this
+		// decision makes waits behind a real pilot's.
 		ctx = contract.ForSimulated(ctx)
 	}
 
-	// When the decision is being taken, which is not when the pilot spoke.
-	// Every deadline a controller sets is measured from this: transcription,
-	// waiting behind an earlier turn and the model's own latency all sit
-	// between the two, and a readback window opened at the pilot's clock can
-	// already have expired before the clearance is even transmitted.
+	// When the decision is being taken, which is later than when the pilot
+	// spoke. Deadlines are measured from it: transcription, queueing and the
+	// model's latency come in between, and a readback window opened at the
+	// pilot's clock could expire before the clearance is transmitted.
 	//
-	// Set here rather than at publication because this is the moment policy
-	// runs. A reclaimed input republishes its committed outcome without
-	// re-running policy, so this is stamped once per decision rather than once
-	// per delivery.
+	// It is stamped here because this is where policy runs. A reclaimed input
+	// that was already committed republishes its outcome without running policy
+	// again.
 	if input.ReceivedAt.IsZero() {
 		input.ReceivedAt = w.now()
 	}
 
 	if input.Kind == contract.InputMenuWanted {
 		// Nothing was said and nothing is decided: the cockpit tuned this
-		// position and wants the calls it can make by button.
+		// position and wants its menu.
 		if err := w.publishMenu(ctx, envelope, input); err != nil {
 			return err
 		}
-		// And the lights it cleared, for a cockpit that tuned back or
-		// reconnected mid-taxi: sent whether or not they changed, because
-		// this cockpit may have none.
+		// Also the guidance, sent whether or not it changed, because a cockpit
+		// that tuned back or reconnected mid-taxi may have nothing lit.
 		if err := w.publishGuidance(ctx, envelope, input, true); err != nil {
 			slog.Default().Warn("controller guidance not published", "role", input.Station.Role,
 				"flight_id", input.Flight.ID, "error", err)
@@ -241,9 +232,9 @@ func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 
 	if w.host.Positional(input.Station.Role) && input.Station.ID == "" &&
 		input.WorldEvent != nil && input.WorldEvent.Kind == contract.WorldSessionEnded {
-		// The pilot pressed "new flight", addressed to the role and not to
-		// any position: every position holding a record of the flight hears
-		// it, and so does the role-wide record from before the switch.
+		// "New flight" is addressed to the role and not to a position. Every
+		// position holding a record of the flight hears it, and so does any
+		// role-wide record.
 		return w.everyPosition(ctx, delivery, envelope, input)
 	}
 
@@ -256,11 +247,10 @@ func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 		return err
 	}
 	if !decided {
-		// Beaten to the commit every time. The input is deliberately left
-		// unacknowledged rather than dead-lettered: it is a perfectly good turn
-		// that kept arriving at a moment somebody else had already changed, and
-		// stale reclaim will bring it back when the flight is quieter. It shows
-		// as pending work in /metrics, which is exactly what it is.
+		// Beaten to the commit every time. The input is valid, so it is left
+		// unacknowledged rather than dead-lettered, and stale reclaim brings it
+		// back when the flight is quieter. Until then it shows as pending work
+		// in /metrics.
 		return nil
 	}
 	payload := OutcomeEvent{
@@ -307,7 +297,7 @@ func (w *Worker) everyPosition(ctx context.Context, delivery event.Delivery, env
 		at.Station.ID = position
 		result, decided, err := w.decide(ctx, at)
 		if errors.Is(err, ErrOutcomeRefused) {
-			// One position's refusal is not the others': they still forget
+			// One position's refusal does not stop the others from forgetting
 			// the flight. This one keeps the state it had.
 			w.refusal(at, err)
 			continue
@@ -343,14 +333,11 @@ func (w *Worker) everyPosition(ctx context.Context, delivery event.Delivery, env
 	return w.stream.Ack(ctx, w.input, w.group, delivery.EntryID)
 }
 
-// decide runs one input until it commits, or until the worker has tried often
-// enough to conclude that this flight is busy and this turn can wait.
+// decide runs one input until it commits, or until CommitAttempts is reached.
 //
-// A conflict is not a failure. It is two consoles working one aircraft, which
-// is the deployment this console is built for, and answering it by tearing down
-// the whole role's worker is how one contended turn became an unkillable loop:
-// the input was never acknowledged, so it came back, so it conflicted again,
-// and every lap of it paid for another language-model call.
+// A conflict is not a failure: it is two consoles working one aircraft. Failing
+// the worker on one would leave the input unacknowledged, to come back and
+// conflict again, with another language-model call each time.
 func (w *Worker) decide(ctx context.Context, input contract.Input) (Result, bool, error) {
 	for attempt := 0; attempt < w.config.CommitAttempts; attempt++ {
 		result, err := w.host.Execute(ctx, input)
@@ -367,8 +354,8 @@ func (w *Worker) decide(ctx context.Context, input contract.Input) (Result, bool
 	return Result{}, false, nil
 }
 
-// refusal logs a decision the runtime would not commit. It is an error in the
-// role, and the pilot it was for hears nothing, so it is said loudly.
+// refusal logs a decision the runtime would not commit. It is an error because
+// the role has a defect and the pilot hears nothing.
 func (w *Worker) refusal(input contract.Input, err error) {
 	slog.Default().Error("controller outcome refused, input dead-lettered", "role", input.Station.Role,
 		"station_id", input.Station.ID, "flight_id", input.Flight.ID, "event_id", input.EventID, "error", err)

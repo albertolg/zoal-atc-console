@@ -9,8 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
-// Five arrivals to National's runway 19 were put in the air inside one second
-// on 13 December. Nearest first, each needs five miles to go from the last.
+// Arrivals started together: nearest first, each needs five miles to go from
+// the last.
 func TestArrivalsToOneRunwayAreStartedFiveMilesApart(t *testing.T) {
 	var flying []arrival
 	for _, next := range []arrival{

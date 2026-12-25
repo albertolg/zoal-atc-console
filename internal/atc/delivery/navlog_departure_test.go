@@ -11,7 +11,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// Incheon's fixes where the file puts them.
+// incheonFixes holds Incheon's fixes at their published positions.
 var incheonFixes = map[string]contract.Fix{
 	"D154J": {Ident: "D154J", LatitudeDeg: 37.358161, LongitudeDeg: 126.550239},
 	"SEL11": {Ident: "SEL11", LatitudeDeg: 37.338764, LongitudeDeg: 126.718339},
@@ -24,8 +24,9 @@ var incheonFixes = map[string]contract.Fix{
 	"NOPIK": {Ident: "NOPIK", LatitudeDeg: 37.403333, LongitudeDeg: 125.651389},
 }
 
-// Incheon's 15L departures, cut down to the legs that decide this: SEL1S
-// east to the Seoul VORTAC, BINI3C south and then west to BINIL.
+// incheon15L is two of Incheon's 15L departures, cut down to the legs that
+// decide this: SEL1S east to the Seoul VORTAC, BINI3C south and then west to
+// BINIL.
 func incheon15L() []contract.Procedure {
 	sid := func(ident string, transitions []string, legs ...contract.ProcedureLeg) contract.Procedure {
 		return contract.Procedure{
@@ -77,11 +78,10 @@ func clearedOutOfIncheon(t *testing.T, plan contract.FlightPlan) delivery.Cleara
 	return clearance
 }
 
-// Out of Incheon in the south flow for Chengdu, filed "DCT NOPIK Y697 AGAVO",
-// the clearance was SEL1S — east to the Seoul VORTAC — because nothing in the
-// route string named a 15L departure and SEL1S measured shortest to NOPIK.
-// BINI3C ends at BINIL, the next point on Y697 after NOPIK, which the
-// planner's navlog lists (D61).
+// When the route string names no departure, the one ending on a point of the
+// planner's navlog is assigned. BINI3C ends at BINIL, which the navlog lists on
+// Y697 after NOPIK. Distance alone would choose SEL1S, which goes the other
+// way.
 func TestTheDepartureEndingOnTheNavlogRouteIsAssigned(t *testing.T) {
 	route := "DCT NOPIK Y697 AGAVO A591 IKEKA"
 

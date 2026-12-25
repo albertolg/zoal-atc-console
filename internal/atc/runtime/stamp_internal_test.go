@@ -12,11 +12,10 @@ func armed(input contract.Input, snapshot Snapshot) uint64 {
 	return outcome.Timers[0].ArmedAtTurn
 }
 
-// Into Miami a readback reminder was re-armed in the second the pilot's
-// readback was captured, stamped with a count that already included it, and
-// fired again while that readback was still being checked. A turn the role has
-// not finished is still the pilot answering, so the stamp is what the role has
-// worked through.
+// A turn the role has not finished is still the pilot answering, so a timer is
+// stamped with what the role has worked through, not with what has been
+// captured. Otherwise a reminder could fire while the readback is being
+// checked.
 func TestATimerIsStampedWithTheTurnsTheRoleHasWorkedThrough(t *testing.T) {
 	reminder := contract.Input{Kind: contract.InputTimerFired, Flight: contract.FlightView{TurnsCaptured: 17}}
 	if got := armed(reminder, Snapshot{WorkedThrough: 16}); got != 16 {

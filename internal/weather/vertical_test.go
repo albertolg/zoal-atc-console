@@ -17,8 +17,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// The whole leg the client was already feeding and the console was dropping:
-// a real-weather file arrives over a connection, is published, projected, and
+// A real-weather file arrives over a connection, is published, projected, and
 // read back as the observation a controller would use.
 func TestAReportFromAnAircraftBecomesTheAirportsWeather(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)

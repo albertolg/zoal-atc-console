@@ -11,12 +11,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// Out of Thunder Bay for Winnipeg on 14 November, filed "DCT GABOV DCT GOVIT
-// NORAK6" west, ACA4418 was cleared on the LESIS4, whose first fix is 29 miles
-// south-east of the field, and vectored toward it. CYQT also publishes CYQT1
-// off the same runway: no fixes at all, a radar-vector departure that goes
-// whichever way the aircraft is vectored. Where every departure that publishes
-// a path leads away from the route, that is the one assigned.
+// Where every departure that publishes a path leads away from the route, the
+// radar-vector departure is assigned. The route is west; LESIS4's first fix is
+// 29 miles south-east of the field, and CYQT1, off the same runway, publishes
+// no fixes at all.
 func TestAVectorDepartureIsAssignedWhenEveryPublishedPathGoesTheWrongWay(t *testing.T) {
 	thunderBay := contract.Airport{
 		ICAO: "CYQT", Name: "Thunder Bay", Country: "CAN Canada",

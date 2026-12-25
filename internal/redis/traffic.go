@@ -12,8 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/traffic"
 )
 
-// TrafficStore is traffic.Store over Redis: the newest state of every
-// aircraft drawn: connected pilots, and the AI aircraft ahead of the clock.
+// TrafficStore is traffic.Store over Redis: the newest state of every aircraft
+// drawn, which is connected pilots and AI aircraft, the latter reported ahead
+// of the clock.
 type TrafficStore struct {
 	redis *Client
 }
@@ -26,7 +27,7 @@ type storedParticipant struct {
 	ObservedAtMs int64 `json:"observed_at_ms"`
 }
 
-// putParticipant is a Lua script that stores a participant only if it's newer than what's already there.
+// putParticipant stores a participant unless a newer state is already held.
 var putParticipant = redisgo.NewScript(`
 local stored = redis.call('HGET', KEYS[1], ARGV[1])
 if stored then
@@ -75,7 +76,7 @@ func (s *TrafficStore) Participants(ctx context.Context, now time.Time, maxAge t
 		}
 		p := stored.Participant
 		if now.Sub(p.ObservedAt) > 10*maxAge {
-			// Remove stale entries (best effort)
+			// Remove an entry far past maxAge, best effort.
 			s.redis.Raw().HDel(ctx, s.redis.Key("traffic", "participants"), flightID)
 			continue
 		}
@@ -84,7 +85,6 @@ func (s *TrafficStore) Participants(ctx context.Context, now time.Time, maxAge t
 		}
 	}
 
-	// Sort by FlightID
 	sort.Slice(participants, func(i, j int) bool {
 		return participants[i].FlightID < participants[j].FlightID
 	})

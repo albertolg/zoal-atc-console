@@ -4,14 +4,11 @@ import "math"
 
 // An approach whose final does not run down the runway.
 //
-// Cleared for any instrument approach, an aircraft flew the runway's extended
-// centreline. At most fields the two are one line. At Washington National the
-// LDA and the RNAVs to 19 come down the river forty degrees off it, and the
-// arrivals cleared for them flew over the city instead, beside the line the
-// controller had vectored them to and spaced them on (Approach A86). So an
-// offset final is flown by way of the approach's own fixes: along each leg to
-// the next, down a path that meets the runway by the distance still to fly,
-// and onto the centreline after the last.
+// At most fields an instrument approach's final is the runway's extended
+// centreline, but some, such as an LDA, come in well off it. An offset final is
+// flown by way of the approach's own fixes: along each leg to the next, down a
+// path that meets the runway by the distance still to fly, and onto the
+// centreline after the last.
 
 const (
 	// offsetFinalDeg is how far off the runway a final segment has to be to be

@@ -1,12 +1,12 @@
 // Package motion is how an aircraft the console flies itself moves: its
 // dynamics, the procedure legs it flies, the taxi route it follows and the
-// approach it lands on (docs/architecture/traffic.md, "Time" and T5).
+// approach it lands on (docs/architecture/traffic.md, "Time").
 //
-// It decides nothing about ATC. What an aircraft is told comes in as
-// autopilot targets and steerer; motion turns them into where the aircraft
-// is a moment later. Everything here is pure: no clock, no I/O, no randomness,
-// so the same inputs fly the same path, which is what lets the console compute
-// an aircraft's next seconds ahead and never take them back.
+// It decides nothing about ATC. What an aircraft is told comes in as autopilot
+// targets and a steerer; motion turns them into where the aircraft is a moment
+// later. Everything here is pure: no clock, no I/O, no randomness. The same
+// inputs fly the same path, so the console can compute an aircraft's next
+// seconds ahead and never take them back.
 package motion
 
 import "github.com/x-z7a/zoal-atc-console/internal/geo"

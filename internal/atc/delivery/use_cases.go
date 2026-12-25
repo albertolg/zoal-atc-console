@@ -1,43 +1,29 @@
 package delivery
 
-// UseCase is Delivery's local implementation inventory. The shared runtime
-// never switches on these IDs; they exist so a gap in controller behavior is
-// visible rather than discovered by a pilot.
+// UseCase is one entry in Delivery's inventory of what it implements. The
+// shared runtime never switches on these IDs; they make gaps in controller
+// behavior visible.
 type UseCase struct {
 	ID          string
 	Description string
 	Implemented bool
-	// Findings names the entries in docs/delivery.md this use case answers, as
-	// their identifiers: "D5", "D20". The document is where the evidence, the
-	// procedure it cites and the argument live; this is the code's index into
-	// it, and a test refuses either side naming something the other does not
-	// have.
-	//
-	// It exists because the two drifted. This list carried none of the audit's
-	// findings, called the altimeter implemented when an hour-old observation is
-	// dropped in silence, and still said Tower and Departure did not exist
-	// months after all seven controllers landed. A gap nobody can see is the one
-	// thing this file was written to prevent.
+	// Findings names the entries in docs/delivery.md this use case answers, by
+	// identifier. The document holds the evidence and the procedure cited, and a
+	// test refuses either side naming something the other does not have.
 	Findings []string
 	// Milestone is the entry in the document's milestone list that closes this,
-	// or "deferred" for a use case the document has explicitly put out of scope.
-	// Every unimplemented case names one: work that is not scheduled and not
-	// deferred is work nobody has decided about.
+	// or "deferred" for a use case explicitly out of scope. Every unimplemented
+	// case names one.
 	Milestone string
-	// Spoken marks a use case whose language the real model has to get right.
-	// Those are the ones a prewritten judgement cannot prove: a stub returning
-	// the right intent or the right slot says nothing about whether the
-	// production prompt and the configured model can choose it from what
-	// somebody actually said. Each needs at least one utterance in the
-	// acceptance corpus, and a test says so.
+	// Spoken marks a use case that depends on the real model understanding what
+	// the pilot said, which a stubbed judgement cannot prove. A test requires
+	// each to have at least one utterance in the acceptance corpus.
 	//
-	// Not every behavior a pilot triggers belongs here. A gate on the
-	// transcriber's own confidence, or the words chosen from it, is
-	// deterministic policy the model plays no part in — proving those against a
-	// real model would only be proving the classification again.
+	// Behavior decided only by deterministic policy, such as a gate on the
+	// transcriber's confidence, is not marked.
 	Spoken bool
-	// Note records where a behavior deliberately stops, for the cases where
-	// "implemented" alone would overstate what a pilot actually gets.
+	// Note records where a behavior deliberately stops, when "implemented" alone
+	// would overstate it.
 	Note string
 }
 
@@ -46,7 +32,7 @@ type UseCase struct {
 const deferred = "deferred"
 
 var useCases = []UseCase{
-	// Talking to somebody at all.
+	// Radio checks and first contact.
 	{Spoken: true, ID: "DEL-RADIO-001", Description: "radio check answered on the staffed Delivery frequency", Implemented: true},
 	{
 		ID: "DEL-RADIO-002", Description: "a readability report that reflects the actual capture",

@@ -11,10 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/departure"
 )
 
-// P52: radio communications are transferred before an aircraft enters the
-// receiving controller's airspace (FAA JO 7110.65 2-1-17a, 5-4-5a). Departure
-// used to wait until the aircraft was outside, and an aircraft that is
-// outside is already the centre's on every observation that follows.
+// Radio communications are transferred before an aircraft enters the receiving
+// controller's airspace (FAA JO 7110.65 2-1-17a, 5-4-5a).
 
 // Twenty-two miles out on a terminal area twenty-five miles wide, at 210 knots:
 // a minute from the edge, and handed on now.
@@ -42,9 +40,9 @@ func TestAnAircraftWellInsideIsNotHandedOnEarly(t *testing.T) {
 	assert.Empty(t, departureState(t, h).HandedTo)
 }
 
-// Ahead in height too. Cleared to sixteen thousand by Delivery, which this
-// position does not take away (P47), and passing eleven thousand five hundred
-// toward it: a minute from now it is above the terminal area's 12,500 feet.
+// Ahead in height too. Cleared to sixteen thousand by Delivery and passing
+// eleven thousand five hundred toward it, the aircraft is above the terminal
+// area's 12,500 feet a minute from now.
 func TestAnAircraftAboutToClimbOutOfTheTopIsHandedOnBeforeIt(t *testing.T) {
 	board := cleared("4776", 16000)
 	board.strip.CruiseAltitudeFt = 38000

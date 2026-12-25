@@ -28,16 +28,13 @@ type ProjectorConfig struct {
 
 // Projector keeps the panel's tiles current.
 //
-// The panel is a projection of console state and it is fed by push, never by
-// polling: a tile with nothing pushed at it shows a dash for the whole flight,
-// however much the console knows. Every number here is one the console already
-// has — the aircraft's own position report, its callsign, and how many aircraft
-// the facility is working — turned into what the page renders and sent to the
-// socket holding that flight.
+// The panel is fed by push and never polls, so a tile that nothing is pushed to
+// shows a dash for the whole flight. The projector sends what the console
+// already knows (the aircraft's position report, its callsign, and how many
+// aircraft the facility is working) to the socket holding that flight.
 //
-// It reads the same telemetry stream surveillance does, through a consumer
-// group of its own, so a panel falling behind never costs a controller its
-// world picture.
+// It reads the telemetry stream through a consumer group of its own, so a panel
+// falling behind does not delay surveillance.
 type Projector struct {
 	flights *flight.Flights
 	stream  event.Stream
@@ -94,8 +91,8 @@ const (
 )
 
 // bay is the facility count, cached. Counting every flight for every position
-// report of every aircraft would be a Redis scan per aircraft per half second,
-// to answer a question whose answer changes when somebody connects.
+// report would cost a Redis scan per aircraft per half second for a number that
+// changes only when somebody connects or leaves.
 type bay struct {
 	count int
 	at    time.Time
@@ -112,9 +109,8 @@ func (p *Projector) processAll(ctx context.Context, deliveries []event.Delivery)
 
 // Process turns one position report into what the panel shows.
 //
-// Always acknowledged. This is a view: a report that could not be rendered is
-// one dropped frame of a picture that is refreshed twice a second, and holding
-// the queue for it would cost the aircraft behind it their own tiles.
+// Always acknowledged: a report that could not be rendered is replaced by the
+// next one, and holding the queue for it would delay other aircraft's tiles.
 func (p *Projector) Process(ctx context.Context, delivery event.Delivery) error {
 	report, ok := event.Read[gateway.TelemetryReport](delivery.Event, event.TypePluginTelemetry)
 	if ok && report.FlightID != "" && report.State != nil && p.due(report.FlightID) {
@@ -130,8 +126,7 @@ func (p *Projector) show(ctx context.Context, report gateway.TelemetryReport) {
 		p.send(ctx, report.FlightID, FlightEvent, map[string]any{
 			"hasSession": true,
 			// The callsign the facility will use, which is the filed one when a
-			// plan named it. A pilot who sees the wrong name here finds out
-			// before a controller uses it on the radio.
+			// plan named it, so the pilot can notice a wrong one early.
 			"callsign": record.Callsign,
 		})
 	}
@@ -179,11 +174,9 @@ func (p *Projector) aircraft(ctx context.Context) int {
 
 // tilesFor is the aircraft's own report, in the names the page renders.
 //
-// Nothing here is computed or judged: it is the simulator's numbers, relabelled.
-// The one field that is not a number is the traffic feed's own word for itself,
-// carried through rather than collapsed — "unavailable" and "known_empty" mean
-// different things, and a panel that showed a count for both would say there is
-// nobody there when it simply cannot see.
+// The values are the simulator's own. The traffic feed's status is carried
+// through because "unavailable" and "known_empty" differ: a count shown for
+// both would report an empty sky when the feed is missing.
 func tilesFor(report gateway.TelemetryReport) map[string]any {
 	state := report.State
 	surveillance := state.TrafficStatus

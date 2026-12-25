@@ -11,13 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// TWR-CROSS-002. A crossing the pilot never heard.
-//
-// The pavement is held for something that is not going to happen, and until it
-// comes back it is two minutes of a runway nothing else can be cleared onto,
-// for an aeroplane that has not moved. This used to be Ground's to notice and
-// tell Tower about, across a coordination that could be dropped; the crossing
-// is this position's own transmission now, so the undoing is its own too.
+// A crossing the pilot never heard is withdrawn, and the runway held for it
+// goes back.
 
 // clearedAcross is Tower holding the pavement for a crossing it has issued.
 func clearedAcross(t *testing.T) (*scenario.Harness, *authority, string) {
@@ -57,9 +52,8 @@ func TestADeliveredCrossingKeepsThePavement(t *testing.T) {
 	assert.True(t, held, "the aircraft is crossing on it")
 }
 
-// Nothing is said. The pilot did not hear the crossing, so they are holding
-// short exactly as they were, and telling them about a clearance they never
-// received would be answering a question nobody asked.
+// Nothing is said. The pilot did not hear the crossing, so they are still
+// holding short.
 func TestAWithdrawnCrossingSaysNothingToThePilot(t *testing.T) {
 	h, _, id := clearedAcross(t)
 
@@ -70,9 +64,8 @@ func TestAWithdrawnCrossingSaysNothingToThePilot(t *testing.T) {
 	assert.Nil(t, result.Transmission)
 }
 
-// The aircraft is still here to cross. What must not survive is this position
-// believing it has already said the words, or the pilot would never be cleared
-// across at all.
+// The aircraft is still here to cross. This position must not believe it has
+// already said the words, or the pilot would never be cleared across.
 func TestAWithdrawnCrossingCanBeIssuedAgain(t *testing.T) {
 	h, runways, id := clearedAcross(t)
 	_, err := h.Delivery(context.Background(), contract.DeliveryResult{

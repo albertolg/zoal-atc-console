@@ -89,9 +89,8 @@ func sessionEnds(t *testing.T, streams *redisstore.Streams) []flight.SessionEnde
 }
 
 // An AI aircraft that leaves is never coming back as the same flight, so its
-// session ends for every position. A disconnect alone is a real pilot's
-// redial, which every position rightly sits through; ACA1033's taxi route out
-// of Toronto was held fifteen minutes after its console stopped (#1079).
+// session ends for every position. A disconnect alone looks like a real pilot's
+// redial, which every position waits through.
 func TestAnAircraftThatLeavesEndsItsSession(t *testing.T) {
 	told := &ended{reasons: map[string][]string{}}
 	a, _ := consoles(t, nil, told)
@@ -114,11 +113,11 @@ func TestAFlightWhoseConsoleDiedIsEndedOnce(t *testing.T) {
 	dead := flight.Record{ID: "ai:tt:5385:20261126", ConnectedAt: now.Add(-10 * time.Minute), ObservedAt: now.Add(-time.Minute)}
 	list := records{
 		dead,
-		// Just disconnected and still reporting a moment ago: not yet.
+		// Disconnected, but still reporting a moment ago: not yet.
 		{ID: "ai:tt:1:20261126", ConnectedAt: now.Add(-10 * time.Minute), ObservedAt: now},
 		// Somebody flies it.
 		{ID: "ai:tt:2:20261126", Connected: true, ConnectedAt: now.Add(-10 * time.Minute), ObservedAt: now.Add(-time.Minute)},
-		// A real pilot is never ended by anybody but themselves.
+		// A real pilot's session is never ended by the sweep.
 		{ID: "EGLL-1", ConnectedAt: now.Add(-10 * time.Minute), ObservedAt: now.Add(-time.Minute)},
 	}
 	told := &ended{reasons: map[string][]string{}}

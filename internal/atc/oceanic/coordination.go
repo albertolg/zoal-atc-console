@@ -7,12 +7,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handleCoordination is a centre handing an aircraft over at the coast.
-//
-// It is recorded and not answered. An aircraft is this position's because it is
-// in this area, and a message saying one is coming does not put it there. The
-// one thing taken from it is an emergency: a mayday made to the centre is still
-// one over the ocean, and the pilot is not asked to declare it again.
+// handleCoordination records a centre's handoff at the coast without answering
+// it. An aircraft becomes this position's by being in this area, not by a
+// message saying it is coming. An emergency in the message is kept, so the
+// pilot does not have to declare it again.
 func (*Module) handleCoordination(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	rec.Add(eventCoordinationSeen, coordinationSeen{Kind: input.Coordination.Kind})
@@ -28,10 +26,8 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 	return rec.Silent("oceanic_coordination_recorded")
 }
 
-// handleDelivery is Oceanic learning what became of something it said.
-//
-// It matters more here than anywhere else: with no radar, a level the pilot
-// never heard is a level nobody would notice them not flying.
+// handleDelivery records what became of something Oceanic said. With no radar,
+// nothing else would show that a pilot never heard an assigned level.
 func (*Module) handleDelivery(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
@@ -47,9 +43,9 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	return rec.Silent("oceanic_level_not_delivered", readbacks.Cancel(result.TransmissionID))
 }
 
-// playedAwaitingReadback restarts the readback window where what has just
-// played is still waiting to be read back: the window opens when the pilot has
-// heard the words (contract.ReadbackClock.Played).
+// playedAwaitingReadback restarts the readback window for a transmission that
+// still has to be read back. The window opens when the pilot has heard the
+// words (contract.ReadbackClock.Played).
 func playedAwaitingReadback(state State, result contract.DeliveryResult, at time.Time) []contract.TimerChange {
 	return readbacks.Played(result, at, state.Assigned.awaited())
 }

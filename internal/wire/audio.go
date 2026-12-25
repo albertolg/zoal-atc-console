@@ -1,8 +1,7 @@
 package wire
 
-// Audio constants the client hardcodes into every audio_start. They are here so
-// the console can assert them rather than assume them: a client that starts
-// sending something else should be noticed, not silently transcoded.
+// Audio constants the client hardcodes into every audio_start, kept here so the
+// console can check them and notice a client that sends something else.
 const (
 	AudioSampleRateHz = 16000
 	AudioChannels     = 1
@@ -28,12 +27,12 @@ type AudioStart struct {
 
 func (*AudioStart) FrameType() string { return TypeAudioStart }
 
-// AudioChunk carries signed 16-bit little-endian PCM in standard base64 — the
-// +/ alphabet with = padding, not the URL-safe one.
+// AudioChunk carries signed 16-bit little-endian PCM in standard base64: the +/
+// alphabet with = padding, not the URL-safe one.
 //
-// One chunk per turn today, which for a 30 second transmission is a single
-// frame of roughly 1.3MB. The protocol allows many, so accumulate by Sequence
-// until AudioEnd rather than assuming one.
+// The client sends one chunk per turn, which for a 30 second transmission is a
+// single frame of roughly 1.3MB. The protocol allows many, so accumulate by
+// Sequence until AudioEnd.
 type AudioChunk struct {
 	Type        string `json:"type"`
 	SessionID   string `json:"session_id"`
@@ -68,8 +67,8 @@ func (*AudioCancel) FrameType() string { return TypeAudioCancel }
 // place of its audio by a client that declared CapabilityLocalSTT. It closes a
 // turn an audio_start opened, as audio_end would have.
 //
-// It is evidence, not interpretation: the words, how sure the recogniser was
-// and what it ran, exactly as a console-side transcriber would report them.
+// It carries the words, how sure the recogniser was and what model it ran, and
+// interprets nothing.
 type Transcript struct {
 	Type       string           `json:"type"`
 	SessionID  string           `json:"session_id"`

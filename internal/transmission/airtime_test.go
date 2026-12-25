@@ -157,15 +157,14 @@ func TestOneStationSaysEverythingItOwesInDutyOrder(t *testing.T) {
 		"ordinary work in the order the pilots called")
 }
 
-// The promise this whole arbiter exists for: an alert decided after two
-// ordinary instructions were already waiting is still said first.
+// An alert decided after two ordinary instructions were already waiting is
+// still said first.
 func TestASafetyAlertIsNotSaidBehindOrdinaryInstructions(t *testing.T) {
 	f := newFrequency(t)
 
-	// Another console has the microphone, so everything decided here goes into
-	// the queue and stays there. This is the busy frequency the ordering rule
-	// is about; with nobody competing, each transmission would simply go as it
-	// was decided and prove nothing.
+	// Another console has the microphone, so everything decided here stays in
+	// the queue. With nobody competing, each transmission would go as it was
+	// decided and the order would prove nothing.
 	held, err := f.airtime.Claim(t.Context(), airtimeStation, "console-b", time.Minute)
 	require.NoError(t, err)
 	require.True(t, held)
@@ -189,15 +188,14 @@ func TestASafetyAlertIsNotSaidBehindOrdinaryInstructions(t *testing.T) {
 	}, f.spoken(), "the alert first, then ordinary work in the order the pilots called")
 }
 
-// A worker with no arbiter is every console before this one: it says things as
-// it decides them. Refusing to would make the arbiter mandatory by stealth.
+// A worker with no arbiter says things as it decides them.
 func TestAWorkerWithNoArbiterStillSpeaks(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	streams, airtime, worker := consoleNamed(t, "console-a", now, false)
 	f := &frequency{t: t, worker: worker, streams: streams, airtime: airtime, now: now}
 
-	// Somebody else holds the station, and it makes no difference: a worker
-	// with no arbiter is not taking part in one.
+	// Somebody else holds the station, which makes no difference to a worker
+	// with no arbiter.
 	held, err := airtime.Claim(t.Context(), airtimeStation, "console-b", time.Minute)
 	require.NoError(t, err)
 	require.True(t, held)
@@ -227,9 +225,7 @@ func TestAnOutcomeRedeliveredWhileWaitingIsSaidOnce(t *testing.T) {
 
 // One console runs a goroutine per role, and the airtime lease lets its holder
 // take it again, so every goroutine of the console holding a station holds it.
-// Three of them read the same front entry and a pilot heard "climb and maintain
-// flight level three eight zero" three times. Within one console a station is
-// drained by one goroutine at a time.
+// Within one console a station must be drained by one goroutine at a time.
 func TestOneConsoleSaysAQueuedTransmissionOnce(t *testing.T) {
 	f := newFrequency(t)
 	stream := atcruntime.ControllerOutcomeStream(contract.RoleGround)
@@ -277,9 +273,8 @@ func (f *frequency) aired() []string {
 	return said
 }
 
-// A transmission waiting in line for its frequency has not been said. At
-// Denver Ground the record followed the decisions, and a pilot's HUD showed
-// words the radio would not say for three minutes.
+// A transmission waiting in line for its frequency has not been said, so the
+// record must not show it yet.
 func TestATransmissionIsAiredWhenItIsSentNotWhenItIsDecided(t *testing.T) {
 	f := newFrequency(t)
 
@@ -297,10 +292,8 @@ func TestATransmissionIsAiredWhenItIsSentNotWhenItIsDecided(t *testing.T) {
 		"each is aired as it goes, in the order it went")
 }
 
-// A transmission put in line by a console that stopped before saying it is
-// said by another console that never queued anything on that station. The
-// line is acknowledged work, and only the console that queued it used to know
-// to look: on a quiet frequency nobody ever did.
+// A transmission put in line by a console that stopped before saying it is said
+// by another console that never queued anything on that station.
 func TestATransmissionLeftInLineByAStoppedConsoleIsStillSaid(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	shared := sharedRedis(t)

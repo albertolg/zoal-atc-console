@@ -9,19 +9,19 @@ import (
 )
 
 // Guidance is the way a position has cleared an aircraft across the surface,
-// as places a cockpit can light: "follow the greens", with a red stop bar
-// where the aircraft is to hold short (#1041).
+// as places a cockpit can light: "follow the greens", with a red stop bar where
+// the aircraft is to hold short.
 //
 // It is a projection of the role's state after a turn, the way a Menu and a
 // Plan are, and it decides nothing. It repeats an instruction the pilot has
-// already read back, as data, so the lights never say more than the words
-// did: the route ends at the hold short, and the stop bar stays lit until the
-// position's next projection takes it away. An empty guidance is a position
-// with nothing cleared, and takes down whatever it lit before.
+// already read back, so the lights never say more than the words did: the route
+// ends at the hold short, and the stop bar stays lit until the position's next
+// projection takes it away. An empty guidance is a position with nothing
+// cleared, and takes down whatever it lit before.
 //
 // Only a role that clears aircraft along the surface offers one. The cockpit
-// decides how much of it to light and where the aircraft is along it; it
-// never decides whether the aircraft may go.
+// decides how much of it to light and where the aircraft is along it; it never
+// decides whether the aircraft may go.
 type Guidance struct {
 	// ID is the instruction this lights, so a cockpit can tell a new route
 	// from the same one projected again.

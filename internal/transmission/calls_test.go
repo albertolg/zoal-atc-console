@@ -92,8 +92,7 @@ func TestPilotsHearTheCallsOnTheirChannel(t *testing.T) {
 
 // An AI pilot speaks English with its operator's accent, not the field's: an
 // Air France crew into Toronto is French, and a Jazz crew into Montreal is
-// Canadian, which is American. A callsign naming no operator takes the
-// field's (#1059).
+// Canadian, which is American. A callsign naming no operator takes the field's.
 func TestAPilotSpeaksWithItsOperatorsAccent(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	client := sharedRedis(t)

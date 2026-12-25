@@ -13,16 +13,12 @@ import (
 //
 // "Provide a minimum of 1,000 feet vertical separation between aircraft on
 // opposite base legs unless another form of approved separation is established
-// during turn-on to final approach" (FAA JO 7110.65 5-9-1). This position
-// brought every arrival down to the altitude its approach is joined at as soon
-// as it had it, so two on opposite downwinds were at one altitude for the turn
-// that points them at each other. Into Washington on 13 December that was
-// answered with an alert to each (A86).
+// during turn-on to final approach" (FAA JO 7110.65 5-9-1).
 //
 // The one behind in the sequence is kept a thousand feet above, with "expect
-// lower", until the one ahead is on the final. Where both are down already, it
-// is the base that waits: the downwind is carried on until the one ahead has
-// turned in.
+// lower", until the one ahead is on the final. Where both are down already,
+// the base waits: the downwind is carried on until the one ahead has turned
+// in.
 
 const (
 	// oppositeBaseNM is how close behind the arrival ahead, in flying miles,
@@ -55,9 +51,10 @@ func (m *Module) oppositeAhead(ctx context.Context, input contract.Input, f fina
 	return leader, true
 }
 
-// stepped is how low an arrival may be brought for the one turning in ahead of
-// it from the other side: a thousand feet above where its approach is joined,
-// and the altitude itself with nobody there, or where it is below that already.
+// stepped is how low an arrival may be brought: a thousand feet above where
+// its approach is joined while another turns in ahead of it from the other
+// side, and the joining altitude itself otherwise or where it is already below
+// the step.
 func (m *Module) stepped(ctx context.Context, state State, input contract.Input, f final, joinFt int) int {
 	above := joinFt + oppositeBaseFt
 	if assigned, known := assignedLevel(state); (known && assigned < above) || input.World.Ownship.AltitudeFtMSL < float64(above) {
@@ -94,8 +91,8 @@ func (m *Module) expectedFinal(ctx context.Context, state State, input contract.
 }
 
 // baseWaits reports a base that would turn this arrival toward another at its
-// own altitude, coming in ahead of it from the other side, or in too
-// close to one on the final or turning onto it.
+// own altitude coming in ahead of it from the other side, or in too close to
+// one on the final or turning onto it.
 func (m *Module) baseWaits(ctx context.Context, state State, input contract.Input, f final) bool {
 	ownship := input.World.Ownship
 	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
@@ -111,14 +108,10 @@ func (m *Module) baseWaits(ctx context.Context, state State, input contract.Inpu
 	return opposite && math.Abs(leader.AltitudeFtMSL-ownship.AltitudeFtMSL) < oppositeBaseFt
 }
 
-// An arrival that has missed its turn is turned again.
-//
-// The base is given once and a downwind is corrected three times, so nothing
-// was left for an arrival those did not bring onto final. Into Washington
-// RPA4342 and ASH4040 flew through the final and on past the field, and for
-// seventeen minutes heard nothing but traffic (A86). A controller who sees an
-// arrival going nowhere takes it round: a new downwind, or a base from where it
-// is.
+// An arrival that has missed its turn is turned again. The base is given once
+// and a downwind is corrected a limited number of times, so an arrival those
+// do not bring onto final needs new vectors: a new downwind, or a base from
+// where it is.
 
 const (
 	// leadsWithin is how far ahead vectors are looked along, and leadsSample
@@ -177,8 +170,8 @@ func (m *Module) turnAgain(ctx context.Context, rec *recorder, state State, inpu
 		heading, base = f.baseHeading(ownship), true
 	}
 	if assigned.HeadingDeg == f.assignedHeading(heading) {
-		// The heading it has is the right one, and it is not flying it:
-		// offVectors's to say.
+		// It already has the right heading and is not flying it, which
+		// offVectors handles.
 		return contract.Outcome{}, false, nil
 	}
 	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})

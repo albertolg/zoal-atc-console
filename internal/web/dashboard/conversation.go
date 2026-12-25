@@ -58,9 +58,8 @@ func said(lines map[string][]conversation.Entry, at *positionAt, records map[str
 	return out
 }
 
-// ours is an ATC line said by this position: by station where the line
-// records one, and otherwise by role and channel, for lines written before it
-// did.
+// ours is an ATC line said by this position: by station where the line records
+// one, and otherwise by role and channel.
 func ours(entry conversation.Entry, position PositionView) bool {
 	if entry.Station != "" {
 		return strings.EqualFold(entry.Station, position.ID)

@@ -30,9 +30,8 @@ func subject() surveillance.Subject {
 	}
 }
 
-// The pilot's own transmission is never the cost of a missing picture: the
-// aircraft itself still reaches the controller, and only a picture that could
-// not be read is an error for the caller to log.
+// A missing picture still leaves the aircraft itself in the view, and only a
+// picture that could not be read is an error for the caller to log.
 func TestTheAircraftReachesTheControllerWithNoPicture(t *testing.T) {
 	for name, testcase := range map[string]struct {
 		source  surveillance.PictureSource

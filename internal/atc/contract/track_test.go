@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The zero value of every evidence field is the one that refuses to act. A
-// track published by an older console decodes into exactly this, and a
-// controller reading it must reach the cautious answer without being told to.
+// The zero value of every evidence field is the cautious one, because a track
+// written without these fields decodes to it.
 func TestATrackWithNoEvidenceClaimsNothing(t *testing.T) {
 	var track contract.Track
 	now := time.Now()
@@ -34,8 +33,8 @@ func TestAgeAndFreshnessReadTheTracksOwnObservationTime(t *testing.T) {
 	assert.Equal(t, 90*time.Second, track.Age(now))
 	assert.True(t, track.Fresh(now, 2*time.Minute))
 	assert.False(t, track.Fresh(now, time.Minute))
-	// Clocks in a distributed console disagree. A return stamped in the future
-	// is not evidence of anything, and must not read as a negative age.
+	// Clocks on different consoles disagree, and a time in the future must not
+	// give a negative age.
 	assert.Zero(t, (&contract.Track{ObservedAt: now.Add(time.Minute)}).Age(now))
 }
 
@@ -44,8 +43,7 @@ func TestOnlyReportedAndCorrelatedIdentitiesAreIdentified(t *testing.T) {
 		contract.IdentificationNone:       false,
 		contract.IdentificationReported:   true,
 		contract.IdentificationCorrelated: true,
-		// Worse than none: the identity it carries belongs to at most one of
-		// the aircraft that matched.
+		// The identity it carries may belong to the other candidate.
 		contract.IdentificationAmbiguous: false,
 	} {
 		assert.Equal(t, identified, (&contract.Track{Identification: identification}).Identified(),

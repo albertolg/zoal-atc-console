@@ -34,9 +34,8 @@ func mooseJaw(wind contract.Wind) contract.Observation {
 	return contract.Observation{Station: "CYMJ", Wind: wind}
 }
 
-// In a calm the field's calm wind runway is used (FAA JO 7110.65 3-5-1), and
-// a field that authors none has its longest: the alphabetically first end was
-// Moose Jaw's 03, a kilometre with no instrument approach.
+// In a calm the field's calm wind runway is used (FAA JO 7110.65 3-5-1), and a
+// field that authors none has its longest, not the first by name.
 func TestACalmWindUsesTheLongestRunway(t *testing.T) {
 	choice, found := runwayinuse.Select(mooseJaw(contract.Wind{Calm: true}), true, nil, mooseJawRunways(), nil)
 	require.True(t, found)
@@ -61,18 +60,15 @@ func TestALightWindKeepsTheLongestRunway(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "11L", choice.Ident)
 
-	// At five knots and above it is the runway most into the wind, as before.
+	// At five knots and above it is the runway most into the wind.
 	choice, found = runwayinuse.Select(mooseJaw(contract.Wind{DirectionDeg: 30, SpeedKts: 12}), true, nil, mooseJawRunways(), nil)
 	require.True(t, found)
 	assert.Equal(t, "03", choice.Ident)
 	assert.Equal(t, "most into wind", choice.Reason)
 }
 
-// San Diego authors no flow. A four-knot wind backing from 200 to 160 turned
-// its runway in use from 27 to 09, Ground sent the next departure to 09 while
-// arrivals were still landing on 27, and it took off toward an A321 on final.
-// The end its precision approach serves is its calm wind runway, whichever
-// way the light wind blows: at San Diego that is the ILS to 09, beside a
+// San Diego authors no flow. The end its precision approach serves is its calm
+// wind runway, whichever way the light wind blows: here the ILS to 09, beside a
 // localizer and two RNAV approaches to 27.
 func TestALightWindDoesNotTurnTheFieldRound(t *testing.T) {
 	lindbergh := []contract.Runway{{Ends: []contract.RunwayEnd{
@@ -94,8 +90,8 @@ func TestALightWindDoesNotTurnTheFieldRound(t *testing.T) {
 	}
 }
 
-// Still nothing where nothing is reported: a calm wind runway is chosen in a
-// calm, not in a silence.
+// A calm wind runway is chosen in a reported calm, not where nothing is
+// reported.
 func TestNoReportAtMooseJawStillChoosesNothing(t *testing.T) {
 	_, found := runwayinuse.Select(contract.Observation{}, false, nil, mooseJawRunways(), nil)
 	assert.False(t, found)

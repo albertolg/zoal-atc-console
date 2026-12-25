@@ -8,8 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ACA122 at CYYZ on 14 November read back a route with a taxiway left out and
-// heard "readback correct": the model called it correct. Ground does not.
+// Ground checks for a missing taxiway itself, even when the model calls the
+// readback correct.
 func TestARouteReadBackWithATaxiwayMissingIsCorrected(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},

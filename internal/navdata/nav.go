@@ -69,8 +69,7 @@ type Hold struct {
 	InboundCourse float64 `json:"inbound_course"`
 	LegMinutes    float64 `json:"leg_minutes,omitempty"`
 	LegNM         float64 `json:"leg_nm,omitempty"`
-	// Turn is L or R. A hold turned the wrong way is a hold in somebody else's
-	// airspace.
+	// Turn is L or R.
 	Turn     string  `json:"turn,omitempty"`
 	MinAltFt float64 `json:"min_alt_ft,omitempty"`
 	MaxAltFt float64 `json:"max_alt_ft,omitempty"`
@@ -79,9 +78,8 @@ type Hold struct {
 
 // MinimumSafeAltitude is the published MSA around one point, in sectors.
 //
-// The point is named and not placed: Kind says what kind of thing Ident is, so
-// it can be found — the airport itself (1), a navaid (2 and 3), or a runway
-// threshold (10).
+// The centre is named, not placed. Kind says what Ident is, so it can be found:
+// the airport itself (1), a navaid (2 and 3), or a runway threshold (10).
 type MinimumSafeAltitude struct {
 	Kind    int    `json:"kind,omitempty"`
 	Ident   string `json:"ident"`
@@ -214,10 +212,7 @@ func ParseHolds(text string) []Hold {
 // bearings are magnetic, and lists sectors as bearing, altitude in hundreds of
 // feet and radius in miles until a zero row.
 //
-// Altitude comes before radius. It was read the other way round, and Ottawa's
-// one sector — "180 029 25", 2,900 feet out to 25 miles — read as 2,500 feet
-// out to 29; Bou Saada's 8,600 feet read as 2,500. Every radius in the file is
-// 25 or 30 and nothing about the altitudes is, which is how the order shows.
+// Altitude comes before radius: "180 029 25" is 2,900 feet out to 25 miles.
 func ParseMSA(text string) []MinimumSafeAltitude {
 	var out []MinimumSafeAltitude
 	records(text, func(f []string) {

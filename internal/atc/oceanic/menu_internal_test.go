@@ -8,9 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The next fix is what a pilot reads off their plan and says to this position,
-// so it is the first filed point ahead of them: within ninety degrees of the
-// heading they are flying, and far enough ahead to be worth reporting.
+// The next fix is the first filed point ahead of the aircraft, within ninety
+// degrees of its heading and far enough ahead to be worth reporting.
 func TestTheNextFixIsTheFirstFiledPointAhead(t *testing.T) {
 	east := contract.AircraftState{LatitudeDeg: 51, LongitudeDeg: -45, HeadingDeg: 90}
 	fixes := []contract.Fix{
@@ -29,8 +28,8 @@ func TestTheNextFixIsTheFirstFiledPointAhead(t *testing.T) {
 	assert.Equal(t, "", nextFix(nil, east))
 }
 
-// A level as a pilot writes it in a call, and the same level as the menu draws
-// it. Below the transition it is feet, which is rare out here but not never.
+// A level as a pilot writes it in a call, and as the menu draws it. Below the
+// transition level it is in feet.
 func TestALevelIsWrittenTheWayAPilotSaysItAndTheWayAMenuDrawsIt(t *testing.T) {
 	for _, one := range []struct {
 		feet   int

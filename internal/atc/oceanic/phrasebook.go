@@ -7,11 +7,9 @@ import (
 )
 
 // The sentences Oceanic says that carry no instruction, and the other ways it
-// says them. A long flight hears "roger", "stand by" and "contact" dozens of
-// times, and a frequency where every one of them is the same four words
-// sounds like a recording. Only those vary: every value a pilot acts on is
-// said in the state's own words by phraseology.go, and the book can neither
-// add a number nor drop one (contract.Phrasebook).
+// says them, so that "roger" and "stand by" vary over a long flight. Every
+// value a pilot acts on is said in the state's own words by phraseology.go, and
+// the book can neither add a number nor drop one (contract.Phrasebook).
 
 //go:embed phrasebook.txt
 var phrasebookText string

@@ -21,8 +21,8 @@ func oaklandLike() Volume {
 	}}
 }
 
-// Read as plain longitudes, the edge back across the date line spans the
-// planet the other way, and Ottawa was inside Oakland Oceanic.
+// Read as plain longitudes, the edge back across the date line spans the planet
+// the other way, and the volume contains Ottawa.
 func TestABoundaryAcrossTheDateLineDoesNotContainTheOtherSideOfThePlanet(t *testing.T) {
 	ocean := oaklandLike()
 
@@ -42,14 +42,14 @@ func TestABoundaryAcrossTheDateLineContainsBothSidesOfIt(t *testing.T) {
 }
 
 // The smallest-volume rule compares footprints, and a box spanning every
-// longitude made the ocean look 340 degrees wide instead of 50.
+// longitude would make a 50-degree ocean look 340 degrees wide.
 func TestABoundaryAcrossTheDateLineIsMeasuredTheShortWayRound(t *testing.T) {
 	ocean := Facility{Airspace: []Volume{oaklandLike()}}
 
 	assert.InDelta(t, 20*50, ocean.footprint(), 0.01)
 }
 
-// Every boundary that does not cross the line is tested exactly as before.
+// A boundary that does not cross the line is tested in its own longitudes.
 func TestABoundaryClearOfTheDateLineIsUnchanged(t *testing.T) {
 	ottawa := Volume{FloorFt: 5000, CeilingFt: 12500, Points: []Point{
 		{LatitudeDeg: 45.0, LongitudeDeg: -76.3},

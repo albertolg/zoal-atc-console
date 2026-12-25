@@ -13,19 +13,18 @@ import (
 )
 
 // TrafficLedgerStore is traffic.Ledger over Redis: what each cockpit has been
-// sent, kept once for every console publishing traffic, so that a pilot's
-// reports landing on several consoles in turn get each sample once (#1334).
+// sent, shared by every console publishing traffic, so a pilot whose reports
+// land on several consoles in turn gets each sample once.
 //
-// One hash per cockpit: "at" the moment its last frame was claimed, "seq"
-// the frame sequence, and "t:<target>" the version of each target it holds.
-// The relay claim is a key of its own per reporting pilot.
+// One hash per cockpit: "at" the moment its last frame was claimed, "seq" the
+// frame sequence, and "t:<target>" the version of each target it holds. The
+// relay claim is a key of its own per reporting pilot.
 type TrafficLedgerStore struct {
 	redis *Client
 }
 
-// trafficLedgerTTL is how long a cockpit's record outlives its last frame:
-// long enough for a reconnecting client, short enough that a gone one costs
-// nothing.
+// trafficLedgerTTL is how long a cockpit's record outlives its last frame,
+// which is long enough for the client to reconnect.
 const trafficLedgerTTL = 10 * time.Minute
 
 func NewTrafficLedgerStore(client *Client) *TrafficLedgerStore {

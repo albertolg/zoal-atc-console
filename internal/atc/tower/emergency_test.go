@@ -11,9 +11,8 @@ import (
 )
 
 // A mayday on final naming its runway is cleared to land on it at once, with
-// the mayday acknowledged (#1312, FAA JO 7110.65 10-2-1a, 2-1-4). The runway
-// is taken through the authority like any arrival's, so the hold is there
-// before the words are said.
+// the mayday acknowledged (FAA JO 7110.65 10-2-1a, 2-1-4). The runway is taken
+// through the authority like any arrival's.
 func TestAMaydayOnFinalIsClearedToLand(t *testing.T) {
 	h, runways := ottawa(t, &speaking{turns: []judgementStub{{
 		Intent: "distress", Confidence: 0.97,

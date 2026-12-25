@@ -66,14 +66,12 @@ func spoken(t *testing.T, id, text string, at time.Time) event.Delivery {
 	})
 	require.NoError(t, err)
 	// Routing uses the pilot turn as the correlation ID, and the controller
-	// outcome preserves it. Keep the direct worker fixture faithful to that
-	// chain so the two independent streams can be ordered as one exchange.
+	// outcome preserves it, so the two streams can be ordered as one exchange.
 	envelope.CorrelationID = id
 	return event.Delivery{EntryID: "2-0", Event: envelope}
 }
 
-// A radio has no scrollback. This is the record that gives it one, and it holds
-// both sides in the order they happened.
+// The record holds both sides in the order they happened.
 func TestTheRecordHoldsBothSidesInOrder(t *testing.T) {
 	record, streams := newRecord(t)
 	w := worker(t, record, streams)
@@ -124,8 +122,7 @@ func TestTheRecordOrdersAControllerOutcomeThatArrivedFirst(t *testing.T) {
 	w := worker(t, record, streams)
 	at := time.Now().UTC()
 
-	// These live on independent streams. Scheduling is allowed to deliver the
-	// answer first even though the two events describe one causal turn.
+	// These live on independent streams, so the answer can be delivered first.
 	require.NoError(t, w.Process(t.Context(),
 		transmission.AiredStream,
 		spoken(t, "turn-1", "you are readable", at)))
@@ -145,8 +142,7 @@ func TestTheRecordOrdersAControllerOutcomeThatArrivedFirst(t *testing.T) {
 		"the limit applies after causal ordering, not worker arrival")
 }
 
-// Every stream in this console delivers at least once, and a pilot reading
-// their taxi route twice has no way to tell a duplicate from a repetition.
+// Every stream in this console delivers at least once.
 func TestAReplayedTurnIsNotASecondLine(t *testing.T) {
 	record, streams := newRecord(t)
 	w := worker(t, record, streams)
@@ -160,8 +156,7 @@ func TestAReplayedTurnIsNotASecondLine(t *testing.T) {
 	assert.Len(t, entries, 1, "the same turn, delivered three times, is one thing said once")
 }
 
-// A controller that decided to say nothing is the common case, and there is
-// nothing to write down about it.
+// A controller that decided to say nothing is the common case.
 func TestSilenceIsNotALine(t *testing.T) {
 	record, streams := newRecord(t)
 	w := worker(t, record, streams)
@@ -200,8 +195,7 @@ func TestATurnWithNoWordsInItIsNotALine(t *testing.T) {
 	assert.Empty(t, entries)
 }
 
-// One flight's record is one flight's. A pilot is entitled to what was said to
-// them, and another aircraft's clearance is a different feature.
+// A pilot's record does not hold what was said to another flight.
 func TestOneFlightsRecordIsItsOwn(t *testing.T) {
 	record, _ := newRecord(t)
 	at := time.Now().UTC()
@@ -261,9 +255,8 @@ func sessionEnded(t *testing.T, at time.Time) event.Delivery {
 	return event.Delivery{EntryID: "3-0", Event: envelope}
 }
 
-// "New flight" starts the chat again. A console knows a flight by its plugin
-// installation, so the next journey arrives under the same flight ID, and the
-// chat window opened on the last flight's clearance.
+// "New flight" starts the chat again. The next journey arrives under the same
+// flight ID, because a flight is known by its plugin installation.
 func TestANewFlightStartsTheRecordAgain(t *testing.T) {
 	record, streams := newRecord(t)
 	w := worker(t, record, streams)

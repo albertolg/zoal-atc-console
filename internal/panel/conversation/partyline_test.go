@@ -61,8 +61,7 @@ func spokenOn(t *testing.T, text string, channel contract.FrequencyHz, at time.T
 }
 
 // A real frequency is a party line: the pilot calling Ground and Ground's
-// answer are heard by every other aircraft tuned to it, and nobody else. With
-// two pilots at CYYZ neither ever saw the other's exchanges.
+// answer are heard by every other aircraft tuned to it, and nobody else.
 func TestWhatIsSaidOnAFrequencyIsHeardByEveryoneTunedToIt(t *testing.T) {
 	record, streams := newRecord(t)
 	now := time.Now().UTC()

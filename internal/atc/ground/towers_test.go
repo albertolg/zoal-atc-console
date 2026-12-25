@@ -12,13 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// An aircraft is offered to the Tower position the pilot is then sent to.
-//
-// At KLAX on 8 December FFT3303 landed 25L with Tower North and taxied in
-// across 25R. The offer named no position, so it went to Tower North, which
-// had worked the aircraft last, and agreed the crossing; the pilot was sent to
-// Tower South, which knew of none and told an arrival it was holding short for
-// departure. It sat at the line for two hours (G90).
+// An aircraft is offered to the Tower position the pilot will be sent to.
+// Otherwise the crossing is agreed with one position and the pilot contacts
+// another that knows nothing of it.
 func TestACrossingIsOfferedToTheTowerThePilotIsSentTo(t *testing.T) {
 	const southChannel contract.FrequencyHz = 120950000
 	north := contract.StationView{ID: "FAA_COMPLEX_TWR", Facility: "FAA-COMPLEX", Role: contract.RoleTower, FrequencyHz: towerChannel}
@@ -49,8 +45,8 @@ func TestACrossingIsOfferedToTheTowerThePilotIsSentTo(t *testing.T) {
 	require.Len(t, offered.Coordination, 1)
 	assert.Equal(t, south.ID, offered.Coordination[0].StationID, "the position the pilot will be told to contact")
 
-	// The field answers with another position between the offer and the
-	// answer to it. The one that agreed is still the one that has them.
+	// The field's answer changes between the offer and its acceptance. The
+	// position that agreed is still the one the pilot is sent to.
 	working = north
 	sent, err := h.Coordination(context.Background(), *towerSays("tower.handoff_accepted", "14"))
 	require.NoError(t, err)

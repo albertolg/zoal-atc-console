@@ -23,10 +23,9 @@ func descendingViaAsking(t *testing.T, next ...judgementStub) *scenario.Harness 
 	return h
 }
 
-// Into Miami on the CSTAL three, "request radar vectors for arrival to avoid
-// weather in front". An aircraft deviating has left the path the arrival's
-// altitudes are published along, so the deviation cancels the descend-via and
-// comes with an altitude to maintain (FAA JO 7110.65 2-6-4, 4-5-7; AIM 5-4-1).
+// A deviating aircraft has left the path the arrival's altitudes are published
+// along, so the deviation cancels the descend-via clearance and comes with an
+// altitude to maintain (FAA JO 7110.65 2-6-4, 4-5-7; AIM 5-4-1).
 func TestADeviationOffTheArrivalCancelsDescendViaWithAnAltitude(t *testing.T) {
 	h := descendingViaAsking(t, judgementStub{Intent: "weather_deviation", Confidence: 0.92})
 
@@ -42,19 +41,17 @@ func TestADeviationOffTheArrivalCancelsDescendViaWithAnAltitude(t *testing.T) {
 	require.NotNil(t, state.Assigned)
 	assert.Equal(t, 10000, state.Assigned.AltitudeFt, "it keeps coming down")
 
-	// The arrival is not handed back on its own while the aircraft is off it:
-	// the pilot knows when the weather is behind them.
+	// The arrival is not given back unprompted while the aircraft is off it:
+	// only the pilot knows when the weather is behind them.
 	later := observed(t, h, eastOfBooth(40, 440))
 	if later != nil {
 		assert.NotContains(t, later.Text, "descend via")
 	}
 }
 
-// The live case (C89): ACA252, descending via the POKE2B through flight level
-// three seven two, asked to deviate and was told "descend to flight level
-// three seven zero", which it had gone through before it heard it. An arrival
-// taken off its descend-via keeps coming down, and is not asked to verify a
-// level for doing so.
+// An arrival taken off its descend-via clearance keeps descending. It is not
+// given a level it may pass before hearing it, and is not asked to verify a
+// level for continuing down.
 func TestADeviationOffTheArrivalKeepsTheAircraftDescending(t *testing.T) {
 	h := descendingViaAsking(t, judgementStub{Intent: "weather_deviation", Confidence: 0.92})
 	passing := eastOfBooth(60, 440)
@@ -76,9 +73,9 @@ func TestADeviationOffTheArrivalKeepsTheAircraftDescending(t *testing.T) {
 	}
 }
 
-// "Clear of weather, request direct" to a fix on the arrival rejoins it, with
+// "Clear of weather, request direct" to a fix on the arrival rejoins it with
 // its altitudes: "proceed direct LEMON, descend via the MUDDE THREE arrival"
-// (4-5-7). Vancouver is Canadian, so the rejoin is said "rejoin STAR".
+// (FAA JO 7110.65 4-5-7). Vancouver is Canadian, so it is said "rejoin STAR".
 func TestClearOfWeatherADirectToTheArrivalRejoinsItWithDescendVia(t *testing.T) {
 	h := descendingViaAsking(t,
 		judgementStub{Intent: "weather_deviation", Confidence: 0.92},
@@ -99,10 +96,8 @@ func TestClearOfWeatherADirectToTheArrivalRejoinsItWithDescendVia(t *testing.T) 
 	assert.Nil(t, state.Assigned, "the arrival's altitudes replace the deviation's")
 }
 
-// Into Punta Cana ACA252, off the POKE2B around weather, asked "request
-// heading 160, back to arrival" and was stood by and then asked "say your
-// request", twice (C90). Asking to rejoin with no fix named is put back on at
-// the next fix on the arrival ahead, with its altitudes.
+// A pilot asking to rejoin with no fix named is put back on at the next fix
+// ahead on the arrival, with its altitudes.
 func TestBackToTheArrivalWithNoFixRejoinsAtTheNextFixAhead(t *testing.T) {
 	h := descendingViaAsking(t,
 		judgementStub{Intent: "weather_deviation", Confidence: 0.92},
@@ -123,10 +118,7 @@ func TestBackToTheArrivalWithNoFixRejoinsAtTheNextFixAhead(t *testing.T) {
 	assert.False(t, state.ViaCancelled)
 }
 
-// Replaying the Miami arrival, "request radar vectors to avoid weather" was
-// refused for a B738 at ten o'clock, twenty-four miles, flight level two six
-// seven — eight thousand feet below an aircraft descending through the band.
-// A deviation is minutes long: traffic far off, or well above or below, is not
+// A deviation lasts minutes, so traffic far off, or well above or below, is not
 // a reason to refuse one.
 func TestFarTrafficDoesNotStopADeviation(t *testing.T) {
 	h := descendingViaAsking(t, judgementStub{Intent: "weather_deviation", Confidence: 0.92})

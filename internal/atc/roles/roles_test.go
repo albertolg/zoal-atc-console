@@ -66,9 +66,8 @@ func ports(holder reflect.Value) map[reflect.Type]uintptr {
 	return held
 }
 
-// A controller treats an absent port as a console without that fact and works
-// on with less, so a port left out of the wiring fails nowhere: the role just
-// quietly knows less than it was written to.
+// A controller treats an absent port as a console without that fact, so a port
+// left out of the wiring causes no failure anywhere else.
 func TestEveryPortARoleDeclaresIsTheOneTheConsoleOffers(t *testing.T) {
 	t.Parallel()
 	deps := everyPort()

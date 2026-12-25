@@ -13,17 +13,13 @@ import (
 // The name a position is called by on the radio: "Ottawa Clearance", "Kennedy
 // Ground", "NorCal Approach", "Toronto Ground South".
 //
-// apt.dat's frequency labels are not that. They are whatever a scenery author
-// typed, and they follow no convention: Ottawa's are DLV, GND, TWR and ARR,
-// Kennedy's CLNC DEL and KENNEDY TWR, Heathrow's "Heathrow Ground 1". A pilot
-// pressing the button to call Ottawa's delivery said "DLV, Air Canada forty
-// ninety-six", because the label was spoken as it was written. Across the
-// 16,197 controller rows in the installation's apt.dat the labels use DLV,
-// CLD, CLR, CLNC, RDR, CNTR and more, so a table of abbreviations to expand
-// was always one short.
+// apt.dat's frequency labels are not that name. They are whatever a scenery
+// author typed and follow no convention: the same service is DLV, CLD, CLR,
+// CLNC or CLNC DEL at different fields, so expanding a table of abbreviations
+// is not enough.
 //
-// So the name is built from what each source knows rather than read from the
-// label, the way X-Plane's own ATC says it:
+// The name is built from what each source knows, the way X-Plane's own ATC says
+// it:
 //
 //   - the place: the call name Navigraph (Jeppesen) publishes for the channel,
 //     which is the name the unit answers to and not always the city's: KJFK's
@@ -211,10 +207,10 @@ func readLabel(label string, airport *Airport) (place, service string, qualifier
 		case ignoredWords[word]:
 			continue
 		case seenService && centreWords[word]:
-			// "Ground Center" is Toronto's centre ground position, not a
-			// ground position combined with a centre. Spelled out, and
-			// dropped where it says the service again: "Melbourne Center
-			// CNTR" is Melbourne Center.
+			// "Ground Center" is a centre ground position, not a ground
+			// position combined with a centre, so the word is a qualifier,
+			// spelled out. It is dropped where it says the service again, as in
+			// "Melbourne Center CNTR".
 			if spelled := spokenService[word]; !strings.EqualFold(spelled, service) {
 				qualifiers = append(qualifiers, spelled)
 			}
@@ -255,8 +251,8 @@ func serviceName(service Service, country string) string {
 			return "Delivery"
 		default:
 			// The FAA's and NAV CANADA's position is Clearance Delivery, and a
-			// pilot calls it "Clearance". A field naming no country keeps the
-			// word it was always flown with.
+			// pilot calls it "Clearance". It is also the default for a field
+			// naming no country.
 			return "Clearance"
 		}
 	case ServiceGround:

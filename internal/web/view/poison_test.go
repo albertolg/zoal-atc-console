@@ -18,9 +18,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/web/view"
 )
 
-// A route keeps its shape and loses everything it is worth crawling for: the
-// waypoints are elsewhere and renamed, the route string names fixes nothing
-// publishes, the flight is still the flight it was asked for.
+// A route keeps its shape and its flight ID: the waypoints are moved and
+// renamed, and the route string names fixes nothing publishes.
 func TestAPoisonedRouteKeepsItsShape(t *testing.T) {
 	served := `{"flight_id":"ai:tt:5806:20261128","callsign":"POE2616","origin":"KBOS","destination":"CYYZ",` +
 		`"route":"BOMET8 TALEB DCT KANIK","fixes":[{"ident":"TALEB","latitude_deg":45.1,"longitude_deg":-75.2,"altitude_ft":11000}],` +
@@ -101,9 +100,8 @@ func poisoned(t *testing.T, key string, value any) any {
 	return got[key]
 }
 
-// Every number worth crawling for is another number of the same kind: a
-// heading no compass has, or an altitude below the sea, would say the answer
-// had been altered.
+// Every number becomes another plausible one of the same kind: an impossible
+// heading or altitude would show that the answer had been altered.
 func TestAPoisonedNumberIsWrongAndStillPlausible(t *testing.T) {
 	for _, c := range []struct {
 		key      string
@@ -153,8 +151,8 @@ func TestAPoisonedRunwayKeepsItsShape(t *testing.T) {
 	}
 }
 
-// What a client joins, counts and reads by is left as it was: an answer that
-// no longer held together would say it had been altered.
+// What a client joins, counts and reads by is left as it was, or the answer
+// would visibly not hold together.
 func TestPoisonLeavesAloneWhatHoldsAnAnswerTogether(t *testing.T) {
 	served := `{"callsign":"ACA451","connected":true,"count":3,"facility":"CZYZ","filed":null,"origin":"",` +
 		`"revision":104729,"text":"cleared to land"}` + "\n"
@@ -162,7 +160,7 @@ func TestPoisonLeavesAloneWhatHoldsAnAnswerTogether(t *testing.T) {
 	assert.Equal(t, "not json", string(view.Poison([]byte("not json"))))
 }
 
-// A refusal is a line of text, and reads as one to a crawler too.
+// A refusal is a line of text, and is sent unaltered.
 func TestAnAnswerThatIsNotJSONIsHeldAndSentUnaltered(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(recorder)
@@ -216,8 +214,7 @@ func TestMetricsAreWrittenInTheTextFormat(t *testing.T) {
 		"# HELP atc_none Nothing yet.\n# TYPE atc_none gauge\n", text)
 }
 
-// The board writes these its own short way, and they are worth as much to a
-// crawler as the ones spelled out.
+// The board abbreviates some field names, and those must be poisoned too.
 func TestTheBoardsShortNamesArePoisonedToo(t *testing.T) {
 	for _, code := range []string{"4271", "1200", "0000", "7777"} {
 		got := poisoned(t, "squawk", code)

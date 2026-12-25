@@ -10,8 +10,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Chicago Cleveland cleared the arrival and said "contact Chicago Center"
-// two seconds later (C55). The arrival is read back before the aircraft goes.
+// A handoff waits until an arrival just cleared has been read back.
 func TestAnArrivalJustClearedHoldsTheHandoff(t *testing.T) {
 	h := arriving(t, filedTo("DCT TUKIR Q806 ILUSI TICAT1"), near(100, 34000))
 	cleared, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -27,9 +26,7 @@ func TestAnArrivalJustClearedHoldsTheHandoff(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// A reminder of an instruction is the business of the position working the
-// aircraft. Chicago reminded the pilot of Cleveland's crossing before it had
-// identified them.
+// Only the position working the aircraft reminds it of an instruction.
 func TestAReminderFromAPositionThatHasNotIdentifiedTheAircraftIsNotSaid(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "37000"}})
 	_, err := h.Pilot(context.Background(), "request flight level three seven zero")
@@ -44,9 +41,9 @@ func TestAReminderFromAPositionThatHasNotIdentifiedTheAircraftIsNotSaid(t *testi
 	assert.Equal(t, "center_reminder_not_this_positions", result.NoActionReason)
 }
 
-// A first call to a centre naming no level is the check-in. Into Chicago
-// "descend via WYNDE three arrival" was answered "say requested altitude",
-// and the crossing Cleveland had given and never heard back is what stands.
+// A first call to a centre naming no level is the check-in, even when judged an
+// altitude request. A level the previous centre gave and never heard back still
+// stands, and is restated.
 func TestAFirstCallWithNoLevelIsTheCheckInAndTheUnconfirmedLevelIsRestated(t *testing.T) {
 	h := identified(t,
 		judgementStub{Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "37000"}},

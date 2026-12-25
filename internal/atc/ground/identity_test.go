@@ -101,10 +101,7 @@ func TestGroundDoesNotTreatAnOmittedCallsignAsAMismatch(t *testing.T) {
 	assert.Equal(t, contract.CategoryInstruction, result.Transmission.Category)
 }
 
-// Into Toronto "Air Canada two-one" came through as "Air Canada 2 run", the
-// model kept "Air Canada 2" as the callsign, and Ground answered the only Air
-// Canada on the frequency with "verify callsign" (G59). "Run" right after a
-// digit of the callsign is the transcriber's "one".
+// "Run" right after a digit of the callsign is the transcriber's "one".
 func TestAOneHeardAsRunAfterADigitIsStillTheCallsign(t *testing.T) {
 	h := taxiingAs(t, "AC21", "AC 2")
 
@@ -116,8 +113,7 @@ func TestAOneHeardAsRunAfterADigitIsStillTheCallsign(t *testing.T) {
 	assert.False(t, refused)
 }
 
-// Not a licence to drop digits: a claim that is not the start of the callsign,
-// or a run that is not after one of its digits, is still somebody else.
+// "Run" is not a "one" when the claim is not the start of the callsign.
 func TestRunIsNotAOneAnywhereElse(t *testing.T) {
 	h := taxiingAs(t, "AC21", "AC 3")
 	result, err := h.Pilot(context.Background(), "Ground, AC 3 run, request taxi to runway zero seven")

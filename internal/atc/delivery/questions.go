@@ -8,10 +8,9 @@ import (
 )
 
 // Questions a pilot can ask Delivery by pressing a button
-// (docs/architecture/pilot-menu.md): facts on this position's own answer
-// sheet, each asked in the pilot's words. A press is answered at once from the
-// same lookup the answer desk uses, with no model and no stand-by, because the
-// pilot named the fact. Only a fact the sheet holds now is offered.
+// (docs/architecture/pilot-menu.md). Each names a fact on this position's
+// answer sheet, so it is answered at once with no model and no stand-by. Only a
+// fact the sheet holds now is offered.
 var askable = []answer.Askable{
 	{Fact: factSquawk, Label: "Squawk?", Ask: "confirm squawk"},
 	{Fact: factClearedAltitude, Label: "Altitude?", Ask: "confirm cleared altitude"},
@@ -28,8 +27,8 @@ func (m *Module) questionItems(ctx context.Context, state State, input contract.
 	return answer.Questions(m.sheet(ctx, state, input, filed), askable, said, station, callsign)
 }
 
-// pressedQuestion is the answer to a question asked by button, said now
-// (answer.Desk.Pressed): a readback still owed is still owed afterwards.
+// pressedQuestion is the answer to a question asked by button
+// (answer.Desk.Pressed). It leaves a readback still owed in place.
 func (m *Module) pressedQuestion(ctx context.Context, state State, input contract.Input, filed contract.FlightPlan) (contract.Words, bool) {
 	return questions.Pressed(ctx, m.exchanges, input,
 		func() []answer.Fact { return m.sheet(ctx, state, input, filed) },

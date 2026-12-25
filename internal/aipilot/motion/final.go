@@ -2,9 +2,9 @@ package motion
 
 import "math"
 
-// The final approach, named so a test and a reader agree.
+// Final approach geometry and rates.
 const (
-	// GlideDeg is the glide path.
+	// GlideDeg is the glide path angle.
 	GlideDeg = 3.0
 	// ThresholdCrossingFt is the height over the threshold the path passes.
 	ThresholdCrossingFt = 50.0
@@ -18,11 +18,9 @@ const (
 	// the cone.
 	JoinNM = 8.0
 	// LocalizerPerNM is how hard the final corrects back onto the centreline:
-	// degrees of cut per mile off it. An en-route leg's InterceptPerNM settles
-	// over minutes, which on a final is a landing beside the runway: into
-	// Toronto ACA112 was cleared with a mile and a half to make up, was still
-	// 100 metres right of 05 over the threshold, and touched down 76 metres
-	// off a 61-metre runway. This settles in about ten seconds.
+	// degrees of cut per mile off it. It settles in about ten seconds; an
+	// en-route leg's InterceptPerNM settles over minutes, too slow to be on the
+	// runway by the threshold.
 	LocalizerPerNM = 150.0
 	// TouchdownFPM is the rate a flare arrives on the runway at. The path is
 	// flown to the pavement and Step captures it the way it captures a level,
@@ -31,13 +29,13 @@ const (
 	// FlareAccelFPMPerSec is how gently the flare takes the sink off: from a
 	// three-degree path's 740 fpm at 140 knots it begins about forty feet up
 	// and lasts five to six seconds, the nose coming up about two and a half
-	// degrees. At the fleet's VerticalAccelFPMPerSec it began eighteen feet
-	// up and was over in two seconds, between two traffic samples, and into
-	// San Diego SWA3995 landed with nothing on the screen flaring.
+	// degrees. VerticalAccelFPMPerSec would finish it in about two seconds, too
+	// quick to be drawn between traffic samples.
 	FlareAccelFPMPerSec = 110.0
-	// pathConvergeFt is how far off the glide path the descent rate is
-	// doubled, above it, or brought to nothing, below it: about a quarter of a
-	// minute to close on the path at approach speed.
+	// pathConvergeFt is how hard the descent closes on the glide path: the
+	// descent rate rises or falls by the path's own rate for each
+	// pathConvergeFt above or below it, limited to between a quarter and one
+	// and a half times that rate.
 	pathConvergeFt = 100.0
 )
 
@@ -63,10 +61,9 @@ func NewFinal(f Final) *FinalApproach {
 	return &FinalApproach{now: FinalSnapshot{Final: f, Start: start}}
 }
 
-// Steer flies the localizer: exactly as a TF leg from start to Threshold
-// (track = BearingDeg(start, Threshold) - clamp(CrossTrackNM(start, Threshold,
-// position) * InterceptPerNM, -MaxInterceptDeg, +MaxInterceptDeg), wrapped).
-// Done once the aircraft is on the ground.
+// Steer flies the localizer (Centreline with LocalizerPerNM), after the join
+// and any offset legs that come before it. Done once the aircraft is on the
+// ground.
 func (a *FinalApproach) Steer(s State) Steer {
 	if a.joiningAt(s.Position) {
 		if DistanceNM(s.Position, a.now.Join) > FixPassedNM {
@@ -101,13 +98,12 @@ func (a *FinalApproach) PathAltitudeFt(position Point) float64 {
 	return a.now.Final.ElevationFt + ThresholdCrossingFt + a.toGoNM(position)*FeetPerNM*math.Tan(GlideDeg*math.Pi/180)
 }
 
-// Glide is the vertical targets on the path at groundspeed gs: AltitudeFt the
-// field elevation (the path ends on the runway), HasAltitude, and
-// VerticalSpeedFPM the descent the path needs, gs * FeetPerNM / 60 *
-// tan(GlideDeg), arriving at TouchdownFPM (the flare). Above the path by more than 200 ft the rate is 1.5 times
-// that, to catch it; below it by more than 100 ft it is 0 (hold the altitude
-// until the path comes down to meet the aircraft) with AltitudeFt the
-// aircraft's own altitude.
+// Glide is the vertical targets on the path. AltitudeFt is the field elevation,
+// since the path ends on the runway, and VerticalSpeedFPM the descent the path
+// needs at the groundspeed, arriving at TouchdownFPM (the flare). Near the path
+// the rate is adjusted to close on it (pathConvergeFt); more than 200 ft above,
+// it is 1.5 times the path's; more than 100 ft below, the aircraft holds its
+// altitude until the path comes down to it.
 //
 // Never below an altitude published at a fix still ahead.
 func (a *FinalApproach) Glide(s State) Targets {
@@ -132,10 +128,9 @@ func (a *FinalApproach) descent(s State) Targets {
 		vs = 0
 		// AltitudeFt remains as is
 	} else {
-		// On the path, its own rate; off it, steeper or shallower until it
-		// is met. Given the path's rate anywhere in the band, an aircraft a
-		// hundred feet under it flew down parallel to it: into Burbank
-		// SWA2304 touched down 160 metres before runway 08 began.
+		// On the path, its own rate; off it, steeper or shallower until it is
+		// met. The path's rate alone would fly an aircraft below the path
+		// parallel to it and touch down short of the runway.
 		vs = rate * clamp(1+above/pathConvergeFt, 0.25, 1.5)
 		s.AltitudeFt = a.now.Final.ElevationFt
 	}
@@ -148,11 +143,10 @@ func (a *FinalApproach) descent(s State) Targets {
 }
 
 // joiningAt is whether the aircraft is still flying to the join point. The
-// first position asked about decides: ahead of the threshold within
-// JoinConeDeg of the final course it turns straight onto the final, and
-// anywhere else it flies direct to JoinNM out on the final first. An aircraft
-// cleared from the far side of the field otherwise tracks the runway course
-// away from it, forever.
+// first position asked about decides: ahead of the threshold within JoinConeDeg
+// of the final course it turns straight onto the final, and anywhere else it
+// flies direct to the join point first. From the far side of the field it would
+// otherwise track the runway course away from the runway.
 func (a *FinalApproach) joiningAt(position Point) bool {
 	if !a.now.Decided {
 		a.now.Decided = true

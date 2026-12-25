@@ -13,14 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Speed in the sequence, and the speeds an arrival publishes (A55).
-//
-// Into Ottawa on 19 November ACA252 came off DEANS4 at 345 knots through 9,900
-// feet, flew its downwind at 250 and heard one speed in twenty-six minutes,
-// the one seven zero with the clearance. A speed was given only behind an
-// arrival already established on the same final, which is not where a
-// sequence is built, and the vector off DEANS4 cancelled its published 250 and
-// 210 without a word.
+// These tests cover speed in the sequence, and the speeds an arrival publishes.
+// A sequence is built before anybody is on the final, so an arrival is slowed
+// behind one still on its downwind or base too.
 
 // downwindArrival is an arrival flown down 08R's downwind that ends without
 // joining the approach, as DEANS4's runway 14 branch ends "from PETLU, expect
@@ -130,8 +125,7 @@ func TestAJetFarBehindInTheSequenceIsGivenNoSpeed(t *testing.T) {
 }
 
 // An arrival on its base for the same runway, not on any final yet, is ahead in
-// the sequence. Before A55 nobody was anybody's leader until established on the
-// final course.
+// the sequence.
 func TestAJetBehindAnArrivalOnItsBaseIsSlowed(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(),
 		withArrival(flying(relativeTo(15, 4, 279, 3000), "A319", 250), "base", 12, -5, 9, 3000),
@@ -219,8 +213,6 @@ func TestTheVectorOffAnArrivalWithNobodyAheadSaysNoSpeed(t *testing.T) {
 		"the vector cancels the arrival's levels too, so the level it keeps is said")
 }
 
-// What each state's order says, where they differ (A55).
-
 // ICAO slows a turbojet below FL 150 to no less than its minimum clean speed,
 // about 220 knots, rather than the FAA's 210 below 10,000 feet, and its phrase
 // carries the unit (Doc 4444 4.6.3.5, 12.4.1.6).
@@ -295,7 +287,7 @@ func TestUnderICAOTheDescentOnASTARSaysWhatOfItStands(t *testing.T) {
 }
 
 // A propeller aircraft behind an arrival on its base is slowed at its own
-// floor, two hundred outside twenty flying miles (FAA JO 7110.65 5-7-3) (A55).
+// floor, two hundred outside twenty flying miles (FAA JO 7110.65 5-7-3).
 func TestATurbopropBehindAnArrivalIsSlowedAtItsOwnFloor(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(),
 		withArrival(flying(relativeTo(15, 4, 279, 3000), "DH8D", 240), "base", 12, -5, 9, 3000),
@@ -353,8 +345,8 @@ func (l *oneLevel) Assigned(_ context.Context, flightID string) (contract.LevelA
 }
 
 // The radar cannot tell a departure turning crosswind from an arrival on a
-// base. The level somebody assigned it can: an aircraft cleared to climb is
-// not landing ahead of anybody (A55).
+// base. The level somebody assigned it can: an aircraft cleared to climb is not
+// landing ahead of anybody.
 func TestAClimbingDepartureIsNobodysLeader(t *testing.T) {
 	world := func() contract.WorldView {
 		view := withArrival(flying(relativeTo(15, 4, 279, 3000), "A319", 250), "base", 12, -5, 9, 3000)

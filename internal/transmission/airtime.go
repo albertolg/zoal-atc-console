@@ -15,18 +15,15 @@ import (
 // DefaultAirtime is how long one console holds a station's microphone before
 // the claim lapses.
 //
-// It is a lease rather than a flag for the reason every other shared thing here
-// is: a console killed holding a station would otherwise silence that frequency
-// permanently. Short, because the only thing it protects is the gap between
-// deciding to say something and having said it.
+// It is a lease rather than a flag because a console killed holding a station
+// would otherwise silence that frequency permanently. It is short because it
+// protects only the gap between deciding to say something and having said it.
 const DefaultAirtime = 15 * time.Second
 
 // Duty is where a transmission goes in the queue for its station.
 //
-// Priority is by duty rather than by arrival. A safety alert for one aircraft
-// that has queued behind an ordinary taxi instruction for another is a console
-// that got the order of its own responsibilities wrong, and the frequency is
-// the one place that ordering is visible.
+// Priority is by duty rather than by arrival, so a safety alert for one
+// aircraft never waits behind an ordinary instruction for another.
 type Duty int
 
 const (
@@ -36,18 +33,14 @@ const (
 	// DutyRoutine is everything else to a real pilot, in the order the pilots
 	// called.
 	DutyRoutine Duty = 1
-	// DutySimulated is a routine transmission to an aircraft the console
-	// flies. Into Chicago on 28 November Approach's "make left three-sixty"
-	// for ACA252 waited 56 seconds behind the AI traffic on the channel, and
-	// was flown from where the aircraft was by then, through the final
-	// (#1211). Nobody in an AI cockpit is waiting to hear anything; the person
-	// on the frequency is.
+	// DutySimulated is a routine transmission to an aircraft the console flies.
+	// It ranks behind the real pilots because a late instruction is flown from
+	// where the aircraft has got to by then, and nobody in an AI cockpit is
+	// waiting to hear anything.
 	DutySimulated Duty = 2
 	// DutySimulatedAdvisory is traffic and the like called to an aircraft the
-	// console flies: after everything an aircraft has to act on. Into
-	// Washington on 13 December thirty traffic calls and thirty alerts were
-	// said on one channel in twenty-five minutes, and the turns onto final
-	// waited behind them for up to six (Approach A86).
+	// console flies: after everything an aircraft has to act on, so advisories
+	// cannot hold up instructions on a busy channel.
 	DutySimulatedAdvisory Duty = 3
 )
 
@@ -85,13 +78,13 @@ type Waiting struct {
 	Station string `json:"station"`
 	Duty    Duty   `json:"duty"`
 	// QueuedAt orders one duty against itself. It is the moment the thing that
-	// prompted this transmission happened — for a reply, when the pilot keyed
-	// up — rather than when it reached this worker, so a turn held up behind a
+	// prompted this transmission happened (for a reply, when the pilot keyed
+	// up) rather than when it reached this worker, so a turn held up behind a
 	// slow model call does not lose its place to one that came after it.
 	QueuedAt time.Time      `json:"queued_at"`
 	Decided  event.Envelope `json:"decided"`
-	// Timing travels with the transmission while it waits, so the wait is
-	// one of the hops its acknowledgement reports rather than a gap in them.
+	// Timing travels with the transmission while it waits, so its
+	// acknowledgement can report the wait as one of the hops.
 	Timing Timing `json:"timing,omitzero"`
 }
 
@@ -111,14 +104,12 @@ func (w *Waiting) Validate() error {
 // Airtime is one station's frequency: who is speaking on it, and what is
 // waiting to be said.
 //
-// It exists because two individually correct replies are still two people
-// talking at once. Every cross-flight decision a controller makes already has
-// its own fenced authority — the runway, the beacon pool, surface conflict
-// zones — and what is left once those are answered is the channel itself.
+// Each controller's cross-flight decisions have their own fenced authority: the
+// runway, the beacon pool, surface conflict zones. This one is for the channel
+// itself, so that two individually correct replies are not said at once.
 //
-// It is not simulated airtime. Nothing here models how long a transmission
-// takes to say: it orders them and lets one finish before the next begins,
-// which is what this console can honestly claim.
+// It orders transmissions and lets one be sent before the next. It does not
+// model how long one takes to say; frequency.Occupancy does.
 type Airtime interface {
 	// Wait puts one transmission in line. It is idempotent by ID, so an outcome
 	// redelivered by the stream does not queue the same words twice.
@@ -148,8 +139,8 @@ func waitingFor(decided event.Envelope, outcome atcruntime.OutcomeEvent, at time
 	transmission := *outcome.Outcome.Transmission
 	duty := DutyFor(transmission.Category, outcome.FlightID)
 	if duty == DutySimulated && transmission.Category == contract.CategoryAdvisory && !transmission.StaleAt.IsZero() {
-		// Said of the picture rather than in answer to a call: an AI pilot
-		// waiting on "stand by" is still waiting on it.
+		// Said of the picture rather than in answer to a call. An answer, even
+		// "stand by", is something the AI pilot is waiting on.
 		duty = DutySimulatedAdvisory
 	}
 	if owed := transmission.OwedSince; !owed.IsZero() && owed.Before(at) {

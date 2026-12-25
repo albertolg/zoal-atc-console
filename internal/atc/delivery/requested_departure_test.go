@@ -13,13 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A pilot asking for a departure procedure (D66).
-//
-// San Francisco, 16 November 2026: ACL1 filed SFO5, was cleared on the SAHEY
-// four because SFO5 is not published off the runway in use, asked for SFO5,
-// and was told "unable, contact Ground". These are that flight's facts at a
-// fixture field: SFO5 a radar-vector departure off 01 and 28, SAHEY4 and
-// SSTIK5 climb-via departures off 10 and 01 respectively.
+// A pilot asking for a departure procedure. The fixture field publishes San
+// Francisco's SFO5, a radar-vector departure off 01 and 28, and the climb-via
+// departures SAHEY4 off 10 and SSTIK5 off 01.
 
 func sfo5() contract.Procedure {
 	return contract.Procedure{
@@ -52,7 +48,7 @@ func wesla5() contract.Procedure {
 	}
 }
 
-// tahoe is the plan ACL1 filed, at the fixture field.
+// tahoe is a plan filed from the fixture field on the given route.
 func tahoe(route string) contract.FlightPlan {
 	return contract.FlightPlan{
 		Origin: "CYYZ", Destination: "CYUL", CruiseAltitudeFt: 17000, Route: route,
@@ -122,8 +118,7 @@ func TestAnFAAClearanceSaysThenAsFiledAfterTheDeparture(t *testing.T) {
 		"that reads as though SAHEY4 were what was filed")
 }
 
-// The live flight. Off 10L the SFO5 cannot be flown, and the answer is
-// "unable" with the reason, not "contact Ground".
+// SFO5 is not published off 10L, so the answer is "unable" with the reason.
 func TestADepartureNotPublishedOffTheRunwayInUseIsRefusedWithTheReason(t *testing.T) {
 	h := departingOn(t, "10L", []contract.Procedure{sfo5(), sahey4()},
 		tahoe("SFO5 OAK V6 SWR DCT"),
@@ -184,9 +179,9 @@ func TestTheChosenDepartureSurvivesALaterAmendment(t *testing.T) {
 	assert.Equal(t, "SFO5", deliveryState(t, h).Clearance.Departure)
 }
 
-// The name the model wrote is resolved against what is published, and only
-// the published identifier is said. One the field does not publish is "that
-// departure", because the only spelling of it is the model's.
+// The name the model wrote is resolved against what is published, and only a
+// published identifier is said. One the field does not publish is "that
+// departure".
 func TestADepartureThisFieldDoesNotPublishIsRefusedWithoutRepeatingTheName(t *testing.T) {
 	h := departingOn(t, "01L", []contract.Procedure{sfo5(), sstik5()},
 		tahoe("SSTIK5 OAK V6 SWR DCT"),

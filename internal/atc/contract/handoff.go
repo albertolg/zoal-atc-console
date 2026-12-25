@@ -8,19 +8,14 @@ import (
 
 // The handoff protocol between radar positions (docs/architecture/handoffs.md).
 //
-// A handoff used to be one-sided: the position handing an aircraft on told the
-// pilot "contact X" in the same breath as it told X, and X then decided for
-// itself, by its own rules, whether the aircraft was its own. Where the two
-// rules disagreed the aircraft came straight back, and the pilot was bounced
-// between them: Montreal and Toronto, Toronto Center and Billy Bishop Approach,
-// Seoul Departure and Osan, Incheon and Shanghai.
+// A radar position offers an aircraft before it moves the pilot. The receiving
+// position answers, and only an accepted offer, or one nobody answered in time,
+// is followed by "contact X". A refused one leaves the aircraft where it is.
+// Without the offer, two positions whose rules disagree about whose aircraft it
+// is would bounce the pilot between them.
 //
-// So a radar position now offers an aircraft before it moves the pilot. The
-// receiving position answers, and only an accepted offer — or one nobody
-// answered in time — is followed by "contact X". A refused one leaves the
-// aircraft where it is. The kinds and their envelope are shared because every
-// radar role has to speak them to every other; what each role offers, and
-// when it refuses, stays its own.
+// The kinds and their envelope are shared because every radar role has to speak
+// them to every other. What each role offers, and when it refuses, is its own.
 const (
 	// CoordinationHandoffOffer asks the receiving position whether it takes
 	// the aircraft. Nothing is said to the pilot.
@@ -196,9 +191,9 @@ func (r Role) Radar() bool {
 //
 // It decides nothing and speaks to nobody. When to offer, whether an aircraft
 // offered here would only be handed back, what a refusal leaves the pilot
-// hearing and what the transfer says are each role's own; what an offer's
-// record holds, which answer is stale and what silence means are the protocol,
-// and are written once.
+// hearing and what the transfer says are each role's own. What an offer's
+// record holds, which answer is stale and what silence means belong to the
+// protocol.
 type HandoffDesk struct {
 	Role Role
 	// Offered and Answered are the role's event kinds, and AnswerDue the kind
@@ -280,8 +275,8 @@ func (d *HandoffDesk) Reply(rec *Recorder, input Input, wouldHandBack bool) {
 }
 
 // Is reports whether a resolved position is the one named by ID or by
-// role and facility. A centre's sectors are the exception: two of them at one
-// facility are two people, and only the ID says which.
+// role and facility. A centre's sectors are the exception: two at one facility
+// are different positions, and only the ID says which.
 func (s *StationView) Is(id string, role Role) bool {
 	if s.ID == id {
 		return true

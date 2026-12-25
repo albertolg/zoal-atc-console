@@ -11,10 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A centre controller asked about another field does not say "unable": they
-// read it off another display (docs/architecture/lookups.md). These are the
-// displays Center has, and every one of them answers nothing where the value
-// is not there rather than a guess.
+// Center reads facts about other fields off its displays
+// (docs/architecture/lookups.md). A display with no value gives no answer
+// rather than a guess.
 
 // displays is Center with every display a lookup reads, east of Ottawa at
 // FL230.
@@ -84,9 +83,8 @@ func lookedUp(m *Module, input contract.Input, key string, args ...string) strin
 	return said(m.lookedUp(context.Background(), input, answer.Call{Key: key, Args: args}))
 }
 
-// The weather of another field is on another display, and an observation older
-// than one missed report is somebody else's weather: the pilot is sent to the
-// ATIS instead of being read a stale altimeter setting.
+// An observation older than one missed report is stale. The pilot is sent to
+// the ATIS instead of being read an old altimeter setting.
 func TestAnotherFieldsWeatherIsReadUntilItGoesStale(t *testing.T) {
 	input := overOttawa()
 	observed := ottawaObservation()
@@ -103,7 +101,7 @@ func TestAnotherFieldsWeatherIsReadUntilItGoesStale(t *testing.T) {
 }
 
 // An ATIS with an information letter is read whole: the letter, the runway in
-// use and the channel. One with no letter is only a channel.
+// use and the channel. One with no letter gives only the channel.
 func TestAnATISIsReadWithItsLetterAndItsRunway(t *testing.T) {
 	input := overOttawa()
 	m := displays(nil, &contract.Broadcast{Facility: "CYOW", Letter: "C", RunwayInUse: "14L", FrequencyHz: 121_150_000})
@@ -114,7 +112,7 @@ func TestAnATISIsReadWithItsLetterAndItsRunway(t *testing.T) {
 	assert.Equal(t, "Ottawa information Alfa, the ATIS is on one two one point one five",
 		lookedUp(displays(nil, noRunway), input, lookupATIS, "CYOW"))
 
-	// A broadcast with no letter is a channel and nothing else.
+	// A broadcast with no letter gives only the channel.
 	channel := &contract.Broadcast{Facility: "CYOW", FrequencyHz: 121_150_000}
 	assert.Equal(t, "Ottawa ATIS is on one two one point one five",
 		lookedUp(displays(nil, channel), input, lookupATIS, "CYOW"))
@@ -124,9 +122,8 @@ func TestAnATISIsReadWithItsLetterAndItsRunway(t *testing.T) {
 		"a broadcast on no channel is not one")
 }
 
-// A position publishes a frequency only where it has one: Ottawa's ground
-// shares the tower's in this directory, and a service the field publishes none
-// of is not answered with the tower's.
+// A frequency is read only for a service the field publishes one for. A missing
+// one is never answered with the tower's.
 func TestAPublishedFrequencyIsReadOnlyWhereOneIsPublished(t *testing.T) {
 	input := overOttawa()
 	m := displays(nil, nil)
@@ -139,13 +136,12 @@ func TestAPublishedFrequencyIsReadOnlyWhereOneIsPublished(t *testing.T) {
 	assert.Empty(t, lookedUp(displays(nil, nil), input, lookupFrequency, "CYYZ", "tower"), "no station directory")
 }
 
-// How far the aircraft is from a place, and roughly how long at its present
-// speed. A fix is a place too, and a point the aircraft is over says so rather
-// than "zero miles".
+// A distance is given with a direction and a rough time at the present speed. A
+// fix is a place too, and an aircraft over the point is told so rather than
+// "zero miles".
 func TestHowFarAPlaceIsIsSaidWithItsDirection(t *testing.T) {
-	// The aircraft is at 45.6N 75.0W at four hundred and eighty knots: thirty
-	// three miles northeast of Ottawa and a hundred and twenty-six miles west
-	// of EPH, four and sixteen minutes from them at that speed.
+	// The aircraft is at 45.6N 75.0W at 480 knots: 33 miles northeast of Ottawa
+	// and 126 miles west of EPH, about four and sixteen minutes away.
 	input := overOttawa()
 	m := displays(nil, nil)
 
@@ -171,8 +167,8 @@ func TestHowFarAPlaceIsIsSaidWithItsDirection(t *testing.T) {
 	assert.Empty(t, lookedUp(m, input, lookupDistance, "NOWHERE"), "neither a field nor a fix")
 }
 
-// A field's published elevation, in the city's name rather than the
-// identifier, and nothing for a field the dataset does not know.
+// A field's published elevation is read with the city's name, not the
+// identifier, and nothing is said for a field the dataset does not know.
 func TestAFieldElevationIsReadAsPublished(t *testing.T) {
 	input := overOttawa()
 	m := displays(nil, nil)
@@ -181,8 +177,8 @@ func TestAFieldElevationIsReadAsPublished(t *testing.T) {
 	assert.Empty(t, lookedUp(m, input, "not_a_lookup"))
 }
 
-// A place is an airport the dataset knows or a fix near the aircraft; anything
-// else is not a place, and is not offered as one.
+// A place is an airport the dataset knows or a fix near the aircraft, and
+// nothing else is offered as one.
 func TestAPlaceIsAnAirportOrAFixAndNothingElse(t *testing.T) {
 	input := overOttawa()
 	m := displays(nil, nil)
@@ -206,14 +202,13 @@ func TestAPlaceIsAnAirportOrAFixAndNothingElse(t *testing.T) {
 	assert.False(t, found, "no fix port")
 }
 
-// Eight points of the compass, and north is north from every side.
+// Bearings are rounded to eight compass points, wrapping around north.
 func TestABearingIsOneOfEightDirections(t *testing.T) {
 	for bearing, want := range map[float64]string{
 		0: "north", 360: "north", -1: "north", 45: "northeast", 90: "east",
 		135: "southeast", 180: "south", 225: "southwest", 270: "west", 315: "northwest",
-		// Each point takes the quarter it straddles: twenty-two degrees either
-		// side of north is still north, and three hundred and thirty-eight is
-		// past northwest and back round to north.
+		// Each point covers the 45 degrees centred on it, so 22 and 338 are
+		// both north.
 		22: "north", 23: "northeast", 67: "northeast", 68: "east",
 		112: "east", 113: "southeast", 337: "northwest", 338: "north",
 	} {

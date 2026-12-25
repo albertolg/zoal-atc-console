@@ -34,10 +34,10 @@ type WorkerConfig struct {
 
 // Worker turns the reports aircraft send into the canonical picture.
 //
-// Every connected aircraft sends the whole world every ten minutes, so most of
-// what arrives here is a repeat of what is already stored. That is not waste to
-// suppress: it is what makes the picture survive one pilot disconnecting, and
-// the store settles it by observation time rather than by arrival.
+// Every connected aircraft sends the whole file every ten minutes, so most of
+// what arrives repeats what is already stored. The repeats keep the picture
+// alive when one pilot disconnects, and the store settles them by observation
+// time rather than by arrival.
 type Worker struct {
 	store  Store
 	stream event.Stream

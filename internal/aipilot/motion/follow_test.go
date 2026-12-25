@@ -15,8 +15,7 @@ func taxiingEast() (*Flight, Point) {
 	return f, start
 }
 
-// At San Diego an A321 told to continue taxi rolled up the B763 waiting at the
-// hold short and stopped inside it. A taxi stops behind the aircraft ahead.
+// A taxi stops behind the aircraft ahead in its lane.
 func TestATaxiStopsBehindTheAircraftAhead(t *testing.T) {
 	f, start := taxiingEast()
 	waiting := State{Position: metres(start, 90, 300), HeadingDeg: 90, OnGround: true}
@@ -36,9 +35,8 @@ func TestATaxiStopsBehindTheAircraftAhead(t *testing.T) {
 	assert.Greater(t, f.State.GroundspeedKts, 5.0, "it moves on when the way is clear")
 }
 
-// One facing this aircraft is head on, and two that each stopped for the
-// other would stand there forever; one on the next taxiway over is not in
-// the way at all.
+// One facing this aircraft is head on, and two that each stopped for the other
+// would never move; one on the next taxiway over is not in the way at all.
 func TestATaxiIsNotHeldByTrafficNotAheadInItsLane(t *testing.T) {
 	for name, other := range map[string]func(Point) State{
 		"head on": func(p Point) State { return State{Position: metres(p, 90, 300), HeadingDeg: 270, OnGround: true} },
@@ -59,10 +57,9 @@ func TestATaxiIsNotHeldByTrafficNotAheadInItsLane(t *testing.T) {
 	}
 }
 
-// At Los Angeles UAL1768 came round the curve onto E17 toward SWA2527 at the
-// 06R hold line. Off the nose the Southwest was beside the lane until the turn
-// was done, and the United stopped with its nose under its tail. Along the
-// route, it is ahead the whole way round.
+// Coming round a curve, the aircraft waiting past it is beside the lane off the
+// nose until the turn is done. Along the route, it is ahead the whole way
+// round.
 func TestATaxiRoundACornerStopsBehindTheAircraftAhead(t *testing.T) {
 	start := At(33.94, -118.41)
 	corner := metres(start, 90, 300)
@@ -100,12 +97,9 @@ func TestTwoTaxisConvergingOnAJunctionDoNotBothWait(t *testing.T) {
 	assert.Greater(t, moved, 200.0, "one of them went")
 }
 
-// Into Toronto on 2 December ROU1701 and FJO67M pushed back at once onto the
-// junction of Delta Victor and Delta and were both sent to 24R. ROU1701 saw
-// the E550 47 metres along its route; FJO67M saw the B38M 32 metres off its
-// nose. Each asked whether the other was waiting for it by looking only off
-// the other's nose, where neither was, and both waited for ever. The two
-// questions are the same question, asked the same way of each.
+// Two taxis converging on a junction, one 47 metres along the other's route and
+// the other 32 metres off the first's nose. Which is ahead is judged the same
+// way for both, so exactly one waits.
 func TestTwoTaxisEachOnTheOthersRouteDoNotBothWait(t *testing.T) {
 	rou := &Flight{State: State{Position: At(43.67937103386913, -79.60939927981252), HeadingDeg: 223.742490722701, OnGround: true},
 		Perf: a320, Phase: PhaseStopped}
@@ -126,10 +120,8 @@ func TestTwoTaxisEachOnTheOthersRouteDoNotBothWait(t *testing.T) {
 	assert.Greater(t, moved, 100.0, "one of them went")
 }
 
-// At Minneapolis on 10 December FFT2166 came down the parallel taxiway and
-// turned for the 30L hold line, where DAL506, a real pilot, was stopped at the
-// corner. Shown only the console's own aircraft, it stopped inside the Delta.
-// These are its route and the Delta's position from the live flight.
+// A taxi turning for a hold line stops behind a real pilot's aircraft stopped
+// at the corner. The positions are recorded ones from Minneapolis.
 func TestATaxiStopsBehindARealPilotAtTheHoldLine(t *testing.T) {
 	route := []Point{At(44.877363, -93.207088), At(44.877162, -93.206619), At(44.875091, -93.201852), At(44.874816, -93.202088)}
 	holdLine := route[3]
@@ -158,8 +150,8 @@ func TestATaxiStopsBehindARealPilotAtTheHoldLine(t *testing.T) {
 }
 
 // A person taxiing head on may not stop, and one converging on a junction may
-// not give way: an aircraft the console flies stops for them either way. Two
-// of the console's own would each go on (above); a pilot is no such pair.
+// not give way: an aircraft the console flies stops for them either way, where
+// it would go on for another of the console's own.
 func TestATaxiWaitsForARealPilotWhoMayNotWaitForIt(t *testing.T) {
 	t.Run("head on", func(t *testing.T) {
 		f, start := taxiingEast()
@@ -170,9 +162,9 @@ func TestATaxiWaitsForARealPilotWhoMayNotWaitForIt(t *testing.T) {
 		assert.Less(t, DistanceNM(f.State.Position, start)*MetresPerNM, 250.0, "stopped short of them")
 	})
 	t.Run("nearer the junction", func(t *testing.T) {
-		// Toronto's junction above, the B38M flown by a person. Even with
-		// its route known, which says the B38M is the one to wait, the AI
-		// aircraft does not count on a person waiting.
+		// The converging pair above, with the B38M flown by a person. Its known
+		// route says the B38M is the one to wait, but the AI aircraft does not
+		// count on a person waiting.
 		rou := &Flight{State: State{Position: At(43.67937103386913, -79.60939927981252), HeadingDeg: 223.742490722701, OnGround: true},
 			Perf: a320, Phase: PhaseStopped}
 		rou.Taxi([]Point{At(43.679154, -79.609406), At(43.67877, -79.608907), At(43.67809937719282, -79.60802798611142),

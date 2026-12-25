@@ -108,9 +108,9 @@ func (i *Instruction) awaited() string {
 
 // State is private to Center. No other controller may import or decode it.
 type State struct {
-	// OnVector is an aircraft this position has on a heading rather than on
-	// its route: handed over on one, or reporting one when it checked in. It
-	// is this position's to put back on the route (C54).
+	// OnVector is an aircraft this position has on a heading rather than on its
+	// route: handed over on one, or reporting one when it checked in. This
+	// position has to put it back on the route.
 	OnVector *OnVector `json:"onVector,omitempty"`
 	// Emergency is the emergency this aircraft is in, once declared.
 	Emergency *Emergency `json:"emergency,omitempty"`
@@ -120,10 +120,9 @@ type State struct {
 	// flight nor the airspace says when a journey ended. A new clearance does.
 	Clearance     string `json:"clearance,omitempty"`
 	SchemaVersion uint16 `json:"schemaVersion"`
-	// Asking is the transmission this controller heard, could not place,
-	// and stood the pilot by about. The words are kept because the
-	// activation that answers them is not the one that heard them:
-	// answering reasons, and that takes tens of seconds.
+	// Asking is the transmission this controller heard, could not place, and
+	// told the pilot to stand by about. The words are kept because a later
+	// activation answers them.
 	Asking     *answer.Question `json:"asking,omitempty"`
 	PilotTurns uint64           `json:"pilotTurns"`
 	LastIntent string           `json:"lastIntent,omitempty"`
@@ -133,8 +132,8 @@ type State struct {
 
 	Identified bool `json:"identified,omitempty"`
 	// IdentifiedBy is the position that said "radar contact". Every centre a
-	// flight crosses shares this state, so Identified alone cannot tell
-	// Montreal's first check-in from the pilot calling Montreal a third time.
+	// flight crosses shares this state, so Identified alone does not say which
+	// of them did.
 	IdentifiedBy string `json:"identifiedBy,omitempty"`
 	// ReportedAltitudeFt is the level the pilot said they were at or going to,
 	// or the one Departure said they were. It is not an assignment this
@@ -145,9 +144,9 @@ type State struct {
 	ReportedFromFt int `json:"reportedFromFt,omitempty"`
 
 	Assigned *Assignment `json:"assigned,omitempty"`
-	// WantedFt is a level the aircraft asked for, or filed, that traffic kept it
-	// from being given. It is owed: this position climbs the aircraft to it
-	// once the traffic is clear, without the pilot having to ask again.
+	// WantedFt is a level the aircraft asked for, or filed, that traffic kept
+	// it from being given. It is owed: this position gives it once the traffic
+	// is clear, without the pilot having to ask again.
 	WantedFt int `json:"wantedFt,omitempty"`
 	// WantedOverGround is WantedFt held by high ground rather than by traffic:
 	// the rest of a descent, given once the aircraft is past it.
@@ -178,15 +177,10 @@ type State struct {
 	LastIssued string `json:"lastIssued,omitempty"`
 
 	HandedTo string `json:"handedTo,omitempty"`
-	// HandedFrom is the station that did the handing, and it is the half that
-	// makes HandedTo mean anything.
-	//
-	// Controller state is private to a role and a flight, not to a position, so
-	// every centre a flight crosses shares one of these. Montreal handing an
-	// aircraft to Toronto wrote "handedTo: center" into the state Toronto then
-	// works from, and Toronto read it as "I have already handed this aircraft
-	// on" and would never hand it to anybody again. A live flight sat thirty
-	// miles off Toronto with the arrival cleared and nothing left to happen.
+	// HandedFrom is the station that did the handing. Controller state is
+	// private to a role and a flight, not to a position, so every centre a
+	// flight crosses shares it. HandedTo alone would read to the receiving
+	// centre as its own handoff, and it would never hand the aircraft on.
 	HandedFrom string `json:"handedFrom,omitempty"`
 	// Handoff is the contact instruction HandedFrom gave.
 	Handoff string `json:"handoff,omitempty"`
@@ -194,15 +188,15 @@ type State struct {
 	HandoffHz contract.FrequencyHz `json:"handoffHz,omitempty"`
 	// HandoffSaid is Handoff in every other language.
 	HandoffSaid map[contract.Language]string `json:"handoffSaid,omitempty"`
-	// HandedFrequencyHz is the channel the handoff named, HandedAt when it
-	// was last said and HandoffRepeats how often it has been said again to a
-	// pilot who did not change (C65).
+	// HandedFrequencyHz is the channel the handoff named, HandedAt when it was
+	// last said and HandoffRepeats how often it has been said again to a pilot
+	// who did not change.
 	HandedFrequencyHz contract.FrequencyHz `json:"handedFrequencyHz,omitempty"`
 	HandedAt          time.Time            `json:"handedAt"`
 	HandoffRepeats    int                  `json:"handoffRepeats,omitempty"`
 	// HandoffReceivedAt is when another centre's handoff of this aircraft
 	// arrived here, and NoContactCalls and NoContactAt how often and when this
-	// position has since told that centre the pilot never called (C92).
+	// position has since told that centre the pilot never called.
 	HandoffReceivedAt time.Time `json:"handoffReceivedAt,omitzero"`
 	NoContactCalls    int       `json:"noContactCalls,omitempty"`
 	NoContactAt       time.Time `json:"noContactAt,omitzero"`
@@ -226,17 +220,14 @@ type State struct {
 	// DescendViaLanding is the runway transition the descend-via clearance
 	// named, so a repeat of it says the same thing.
 	DescendViaLanding string `json:"descendViaLanding,omitempty"`
-	// ArrivalRunway is the destination's landing runway the arrival was
-	// cleared for. When the field turns round to another, the arrival is
-	// amended to one serving it (#1237). Empty for an arrival cleared before
-	// it was recorded, which is left as it is.
+	// ArrivalRunway is the destination's landing runway the arrival was cleared
+	// for. When the field changes to another, the arrival is amended to one
+	// serving it. Empty for an arrival recorded without one, which is left as
+	// it is.
 	ArrivalRunway string `json:"arrivalRunway,omitempty"`
 	// ViaSuspended is a descend-via clearance an assigned altitude interrupted.
 	// The altitude cancels the arrival's published ones until "descend via" is
-	// said again (FAA JO 7110.65 4-5-7, AIM 5-4-1): into Miami a safety alert
-	// gave flight level three three zero in the middle of the CSTAL three, and
-	// with the traffic long gone the pilot asked for the arrival back and was
-	// told "negative, descend and maintain flight level three three zero".
+	// said again (FAA JO 7110.65 4-5-7, AIM 5-4-1).
 	ViaSuspended bool `json:"viaSuspended,omitempty"`
 	// EstablishedFt is the level the aircraft was last seen at, within the
 	// Mode C tolerance, and QueriedFt the level it was asked to verify after
@@ -273,19 +264,16 @@ func (s *State) Called(trackID string) bool {
 // handedOnBy reports whether this position is the one that already handed the
 // aircraft on.
 //
-// By station and not by role. Every centre a flight crosses shares one state, so
-// "somebody handed this aircraft on" is never the question — the question is
-// whether *this* position did, and for the centre that has just taken it the
-// answer is no.
+// It goes by station and not by role: every centre a flight crosses shares one
+// state, so HandedTo may record another centre's handoff.
 func (s *State) handedOnBy(stationID string) bool {
 	if s.HandedTo == "" {
 		return false
 	}
 	if s.HandedFrom == "" {
-		// Written by an older console, which recorded no station. Falling back
-		// to the old behaviour is the safe direction: it stops a position
-		// handing an aircraft on twice, and the worst it costs is the handoff
-		// this fix exists for.
+		// Written by an older console, which recorded no station. Taking it as
+		// this position's keeps an aircraft from being handed on twice, at the
+		// cost of a handoff that may still be owed.
 		return true
 	}
 	return s.HandedFrom == stationID
@@ -395,13 +383,12 @@ type handoffReceived struct {
 	DescendViaFt      int    `json:"descendViaFt,omitempty"`
 	DescendViaLanding string `json:"descendViaLanding,omitempty"`
 	Direct            string `json:"direct,omitempty"`
-	// At is when the handoff arrived, which a pilot who never calls is
-	// measured from (C92).
+	// At is when the handoff arrived, which noContactAfter is measured from.
 	At time.Time `json:"at,omitzero"`
 }
 
-// noContactCalled is this position telling the centre that sent it an
-// aircraft that the pilot has not called (C92).
+// noContactCalled is this position telling the centre that sent it an aircraft
+// that the pilot has not called.
 type noContactCalled struct {
 	At time.Time `json:"at"`
 }
@@ -425,8 +412,8 @@ type arrivalCleared struct {
 	BottomFt   int  `json:"bottomFt,omitempty"`
 	// Landing is the runway transition said with it: "landing west".
 	Landing string `json:"landing,omitempty"`
-	// Runway is the destination's landing runway for this aircraft when it
-	// was cleared, which a runway change is measured against (#1237).
+	// Runway is the destination's landing runway for this aircraft when it was
+	// cleared, which a runway change is measured against.
 	Runway string `json:"runway,omitempty"`
 	// Resumes is a descend-via said again after an assigned altitude
 	// suspended it: the arrival's altitudes replace that one.
@@ -514,8 +501,8 @@ type coordinationSeen struct {
 }
 type deliveryRecorded = contract.DeliveryRecorded
 
-// flightSessionEnded carries nothing: which session ended is the input's own
-// business, and everything about it is forgotten.
+// flightSessionEnded carries nothing: everything about the session is
+// forgotten.
 type flightSessionEnded struct{}
 
 func (s *State) apply(event contract.DomainEvent) error {
@@ -539,10 +526,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleCenter, event); err != nil {
 			return err
 		}
-		// A new session in the same airframe is a different journey. All of
-		// it goes rather than chosen fields, because the failures this fixes
-		// were fields nobody thought to choose (Ground's G39 was the same
-		// shape).
+		// A new session in the same airframe is a different journey, so the
+		// whole state is reset rather than chosen fields.
 		*s = State{SchemaVersion: s.SchemaVersion}
 
 	case eventPilotTurnObserved:
@@ -560,9 +545,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if payload.Station != s.IdentifiedBy {
-			// A new controller. The advisories the last centre gave are not
-			// this one's, and counting them against it left every centre after
-			// the third call on a trip saying nothing about traffic at all.
+			// A new controller. The traffic calls the last centre made do not
+			// count against this one's limit.
 			s.TrafficCalled, s.CalledTracks = 0, nil
 		}
 		s.Identified = true
@@ -608,10 +592,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if !payload.Planned {
 			s.UrgentTracks = append(s.UrgentTracks, payload.TrackID)
 		}
-		// An alert names the traffic, so the traffic has been called. When
-		// the encounter ends the alert is forgotten and this is not: out of
-		// Cincinnati the CRJ2 an alert was about was called as fresh traffic
-		// five seconds after the encounter closed (C51).
+		// An alert names the traffic, so the traffic has been called. When the
+		// encounter ends the alert is forgotten and this is not, or the same
+		// aircraft would be called as new traffic.
 		if !s.Called(payload.TrackID) {
 			s.CalledTracks = append(s.CalledTracks, payload.TrackID)
 		}

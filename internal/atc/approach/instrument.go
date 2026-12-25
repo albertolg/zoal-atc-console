@@ -8,13 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// instrument is a pilot asking for a published approach.
-//
-// What makes this issuable where a descent is not is that nothing here is a
-// judgement: the field publishes the procedure or it does not, and the console
-// is reading it out of the same data the pilot's charts came from. What it will
-// not do is name an approach the field has never published, which is how a
-// pilot ends up looking for a plate that does not exist.
+// instrument is a pilot asking for a published approach. Only an approach the
+// field publishes is ever named; the procedures come from the same data as the
+// pilot's charts.
 func (m *Module) instrument(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	requested := judged.Slot("runway")
@@ -25,10 +21,8 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 		return rec.speak(input, contract.CategoryAdvisory, standByWords(callsign))
 	}
 	// "Vectors for the visual" names no published procedure, because a visual
-	// approach is not one: it was matched against the field's procedures,
-	// found none, and would have been refused. It is vectors to the visual
-	// (7-4-2), given in visual conditions and refused with the weather when
-	// the field is not in them (A52).
+	// approach is not one. It is vectors to the visual (7-4-2), given in visual
+	// conditions and refused with the weather when the field is not in them.
 	visualAsked := wanted == "visual"
 	letter, ident := letterSaid(judged.Slot("letter")), judged.Slot("ident")
 	if judged.Slot("not_authorised") == "yes" {
@@ -46,9 +40,9 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 	}
 	if requested == "" && wanted == "" && letter == "" && !visualAsked && state.Approach == nil && state.Vectoring == nil {
 		// Nothing named: "which approach are we expecting?", or "request the
-		// approach". 4-7-10 gives this position the answer — the type of
-		// approach to expect — and the runway in use is the field's, so the
-		// pilot is told rather than asked "say landing runway" (A52).
+		// approach". This position gives the type of approach to expect
+		// (4-7-10) and the field gives the runway in use, so the pilot is told
+		// rather than asked "say landing runway".
 		if expected, runway, expecting := m.expectedFor(ctx, state, input, state.Runway); expecting {
 			if state.Requested == nil && m.visualExpected(ctx, input, field) {
 				return rec.speak(input, contract.CategoryAdvisory, expectVisualWords(callsign, runway))
@@ -87,9 +81,7 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 	established := judged.Slot("established") == "yes"
 	if established && wanted == contract.ApproachLocaliser {
 		if _, published := pick(published, wanted); !published {
-			// "Established localizer" is the ILS's localizer, which is how
-			// pilots report it. Into Miami it was answered "unable
-			// localizer" (A53).
+			// "Established localizer" is how pilots report the ILS's localizer.
 			wanted = contract.ApproachILS
 		}
 	}
@@ -97,15 +89,12 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 	agreed, standing := agreedApproach(state, published, runway)
 	if wanted == "" && !named && standing {
 		// No kind named, and an approach to this runway already agreed: that
-		// one. Into Auckland AC21 asked for the RNAV to 05R and was vectored
-		// for it; reading back a heading, the call carried the runway, and
-		// with no kind named the ILS was chosen as for a fresh request and
-		// cleared (A42).
+		// one, not the default for a fresh request. A readback may carry the
+		// runway without the kind.
 		chosen, found = agreed, true
 	}
 	if !found {
-		// They asked for something this runway does not have. Saying what it
-		// does have is more use than saying no.
+		// Not published for this runway, so the pilot is told what is.
 		rec.Add(eventApproachRefused, approachRefused{
 			Runway: runway, Reason: "kind_not_published_" + string(wanted),
 		})
@@ -120,10 +109,8 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 	if standing := state.Approach; standing != nil && standing.Ident == chosen.Ident {
 		if standing.ReadBack || established {
 			// Cleared, read back, and now saying the runway again: a report,
-			// not a request. Into Chicago "on localizer for runway 27R" was
-			// answered with the whole clearance again, intercept heading and
-			// all — a heading given four minutes earlier six miles south of
-			// the course, to an aircraft established on it (A31).
+			// not a request. Repeating the clearance would repeat a heading the
+			// aircraft has finished with.
 			return m.establishedReport(ctx, rec, state, input)
 		}
 		return rec.instruct(input, contract.CategoryClearance, standing.Words(), standing.elements(),
@@ -131,8 +118,8 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 	}
 
 	if state.sinceTerrainAlert(input.Since()) && state.Approach == nil && state.Emergency == nil {
-		// Every approach goes down, and this one was just told to climb or
-		// to look at its altitude (A92).
+		// Every approach goes down, and this aircraft was just told to climb or
+		// to look at its altitude.
 		return rec.speak(input, contract.CategoryAdvisory, contract.Prefaced(expectApproachWords(callsign, chosen, runway), preface))
 	}
 	if curvedFinal(chosen) {
@@ -164,16 +151,16 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 			preface = refused
 		}
 		// Asked for vectors without naming an instrument approach, at a field
-		// whose arrivals expect the visual: vectors for the visual (7-4-2).
-		// The final is still drawn off the instrument approach, which is what
-		// a pilot who never sees the field is cleared for instead, but saying
-		// "vectors ILS" to a pilot just told "expect visual" changed their
-		// approach without a word (A52).
+		// whose arrivals expect the visual: vectors for the visual (7-4-2). The
+		// final is still drawn off the instrument approach, which a pilot who
+		// never sees the field is cleared for instead. Saying "vectors ILS" to
+		// a pilot told "expect visual" would change their approach without
+		// saying so.
 		visual := visualAsked
 		if wanted == "" && !visualAsked {
 			if standing {
-				// Already vectoring: what the pilot was told then, rather
-				// than what this runway's procedures happen to be (A53).
+				// Already vectoring: what the pilot was told then, rather than
+				// what this runway's procedures happen to be.
 				visual = state.Approach == nil && state.Vectoring != nil &&
 					state.Vectoring.Ident == agreed.Ident && state.Vectoring.Visual
 			} else {
@@ -186,7 +173,7 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 		}
 		// The ground allows no heading from here yet, and no fix is in reach:
 		// what they asked for is what to expect, and it is looked at again with
-		// every report (A91).
+		// every report.
 		words := expectApproachWords(callsign, chosen, runway)
 		if visual {
 			words = joined(" ", expectVisualWords(callsign, runway), reportFieldWords("", fieldName(field)))
@@ -207,15 +194,11 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 // pick is the approach the pilot asked for. One who asked for a runway without
 // saying which approach gets the ILS where the runway has one, because that is
 // what a controller runs an arrival onto; the order the data lists procedures
-// in is nobody's choice.
+// in means nothing.
 //
 // An approach with radius-to-fix legs is an RNP AR approach, flown only by
-// crews and aircraft authorised for it and never one a controller vectors an
-// arrival onto unasked. Ottawa publishes two RNAV approaches to 25 in the
-// order Y, Z: the Y joins on curved legs at a final approach fix three miles
-// out at 1,400 feet, the Z on a straight final from TEFLY at 3,000. The Y was
-// chosen because it was listed first, and AC21 was given its 1,400 feet
-// twenty-five miles out. The one asked for by kind is still the one given.
+// crews and aircraft authorised for it, and is not chosen for a pilot while the
+// runway has another. The one asked for by kind is still the one given.
 func pick(published []contract.Procedure, wanted contract.ApproachKind) (contract.Procedure, bool) {
 	var candidates []contract.Procedure
 	for _, procedure := range published {
@@ -239,9 +222,9 @@ func pick(published []contract.Procedure, wanted contract.ApproachKind) (contrac
 		}
 	}
 	// All of them need it: one with a straight final, which can be vectored to,
-	// and where there is none of those either, the Zulu. The letter says nothing
-	// about what an approach needs (AIM 5-4-5); the Zulu is what airlines mostly
-	// ask for, and the first in the list was the Yankee.
+	// and where there is none of those either, the Zulu. The letter says
+	// nothing about what an approach needs (AIM 5-4-5), but the Zulu is what
+	// airlines mostly ask for.
 	for _, procedure := range candidates {
 		if !curvedFinal(procedure) {
 			return procedure, true

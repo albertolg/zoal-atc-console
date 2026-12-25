@@ -9,9 +9,8 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// A turn's number is where it goes in what the pilot said. A turn delivered
-// again, to either console, keeps the one it has: a second number would leave
-// a gap behind it that nothing ever fills.
+// A turn delivered again, to either console, keeps its number. A second number
+// would leave a gap in the order that nothing ever fills.
 func TestATurnSeenAgainKeepsItsNumber(t *testing.T) {
 	first, second := redisClients(t)
 	a, b := redisstore.NewTurnOrderStore(first), redisstore.NewTurnOrderStore(second)

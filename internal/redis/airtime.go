@@ -14,11 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 )
 
-// claimAirtime takes a station's microphone, and lets its holder keep it.
-//
-// The holder retaking its own claim is what makes a drain that spans several
-// transmissions safe: it refreshes rather than competing with itself, so a
-// station with a long queue does not lose the frequency halfway down it.
+// claimAirtime takes a station's microphone, or refreshes the claim of the
+// console that already holds it, so a drain spanning several transmissions does
+// not lose the frequency partway.
 var claimAirtime = redisgo.NewScript(`
 local held = redis.call('GET', KEYS[1])
 if held and held ~= ARGV[1] then
@@ -28,9 +26,8 @@ redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
 return 1
 `)
 
-// releaseAirtime is the same compare-and-set in reverse: a console that has
-// already lost the station must not put down a microphone somebody else picked
-// up.
+// releaseAirtime deletes the claim only while this console still holds it, so a
+// console that has lost the station cannot release another's.
 var releaseAirtime = redisgo.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
@@ -41,9 +38,8 @@ return redis.call('DEL', KEYS[1])
 // nextAirtime reads the front of a station's queue, but only for the console
 // that holds the station.
 //
-// The check and the read are one operation on purpose. A console whose lease
-// lapsed between the two would otherwise transmit on a frequency somebody else
-// is already speaking on, which is the exact thing this is here to prevent.
+// The check and the read are one script because a lease that lapsed between
+// them would let two consoles transmit on one frequency.
 var nextAirtime = redisgo.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return {0, ''}
@@ -60,8 +56,8 @@ end
 return {1, body}
 `)
 
-// spokenAirtime takes one transmission out of the line and remembers that it
-// went out, for the holder only.
+// spokenAirtime removes one transmission from the queue and records that it was
+// said, for the holder only.
 var spokenAirtime = redisgo.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
@@ -73,21 +69,16 @@ redis.call('PEXPIRE', KEYS[4], ARGV[3])
 return 1
 `)
 
-// waitAirtime puts one transmission in line, once, and never again once it has
-// been said.
+// waitAirtime queues one transmission, once, and never again after it has been
+// said.
 //
-// ZADD with GT would move an entry later; NX leaves an existing one where it
-// is. That is deliberate: an outcome redelivered by the stream is the same
-// words, and re-scoring it would send it to the back of a queue it was already
-// waiting in.
+// ZADD NX leaves an existing entry where it is, so an outcome redelivered by
+// the stream keeps its place in the queue.
 //
-// The already-said check is the other half of the same idea, and it is the half
-// that was missing. Two consoles working one station both produce an outcome
-// for one world change, and they do not arrive together: the first was said and
-// taken out of the queue two hundred milliseconds before the second was
-// offered, so nothing was left to recognise it by and a pilot heard "contact
-// Tower" twice. What has been said is now remembered for as long as an unsaid
-// transmission would have been kept.
+// The said set covers the other case: two consoles working one station can each
+// produce the same outcome, and the second may arrive after the first has been
+// transmitted and dequeued. It is kept for as long as an unsaid transmission
+// would be.
 var waitAirtime = redisgo.NewScript(`
 if redis.call('SISMEMBER', KEYS[3], ARGV[1]) == 1 then
   return 0
@@ -101,22 +92,22 @@ return 1
 
 // AirtimeStore is the Redis implementation of one station's frequency.
 //
-// A station is a queue and a lease rather than a lock alone, because ordering
-// is half of what it is for: a safety alert that arrives while an ordinary
-// instruction is going out has to go next, not last. The queue is scored by
-// duty first and by when the turn behind it happened second, so within one
-// duty the frequency answers pilots in the order they called.
+// A station is a queue as well as a lease because order matters: a safety alert
+// that arrives while an ordinary instruction is going out has to go next. The
+// queue is scored by duty first and by the time of the turn behind it second,
+// so within one duty pilots are answered in the order they called.
 type AirtimeStore struct {
 	redis *Client
 	// retain is how long an unspoken transmission stays in line before the
-	// queue itself lapses. It bounds a station nobody is hosting any more;
-	// nothing depends on it firing.
+	// queue itself lapses. It only bounds what a station nobody hosts leaves
+	// behind.
 	retain time.Duration
 }
 
 // DefaultAirtimeRetention is how long a queued transmission outlives the
-// console that queued it. Long enough that a restart says what it owed, short
-// enough that a decommissioned position does not hoard words nobody wants.
+// console that queued it: long enough that a restarted console still says what
+// it owed, short enough that an abandoned station does not keep stale
+// transmissions.
 const DefaultAirtimeRetention = 10 * time.Minute
 
 func NewAirtimeStore(client *Client, retain time.Duration) *AirtimeStore {
@@ -142,19 +133,19 @@ func (s *AirtimeStore) bodyKey(station string) string {
 	return s.redis.Key("airtime-body", stationTag(station))
 }
 
-// saidKey is what this station has already transmitted. It is kept for the same
-// window an unsaid transmission would have been, because that is how long a
-// redelivery of it can plausibly still arrive.
+// saidKey is the set of transmissions this station has already made. It is kept
+// as long as an unsaid transmission would be, which is how long a redelivery
+// can plausibly still arrive.
 func (s *AirtimeStore) saidKey(station string) string {
 	return s.redis.Key("airtime-said", stationTag(station))
 }
 
-// score orders the queue: duty first, then when the turn behind it happened.
+// score orders the queue by duty first, then by when the turn behind it
+// happened.
 //
-// Both fit exactly in a float64. A duty is a small integer and the time is
-// milliseconds since the epoch, so the largest score this produces is about
-// 1.2e13 against the 9e15 above which a float64 stops counting whole numbers
-// one at a time.
+// Both fit exactly in a float64: a duty is a small integer and the time is
+// milliseconds since the epoch, so scores stay on the order of 1e13, far below
+// the 9e15 above which a float64 cannot represent every integer.
 func score(duty transmission.Duty, at time.Time) float64 {
 	return float64(duty)*1e13 + float64(at.UnixMilli())
 }
@@ -177,10 +168,9 @@ func (s *AirtimeStore) Wait(ctx context.Context, waiting transmission.Waiting) e
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis airtime: queue %s for %s: %w", waiting.ID, waiting.Station, err)
 	}
-	// Written after the line rather than inside the script, because the
-	// index is facility-wide and the script is one station's slot. A
-	// transmission in line and not in the index is what every console had
-	// before the index: drained by the console that queued it.
+	// Written outside the script because the index is facility-wide and the
+	// script is confined to one station's slot. If this write is lost, the
+	// transmission is still queued and the console that queued it can drain it.
 	if err := s.redis.Raw().ZAdd(ctx, s.indexKey(), redisgo.Z{
 		Score: float64(time.Now().UnixMilli()), Member: waiting.Station,
 	}).Err(); err != nil {
@@ -189,12 +179,12 @@ func (s *AirtimeStore) Wait(ctx context.Context, waiting transmission.Waiting) e
 	return nil
 }
 
-// indexKey is every station something has been put in line for, scored by
-// when it last was.
+// indexKey is every station something has been queued for, scored by when it
+// last was.
 func (s *AirtimeStore) indexKey() string { return s.redis.Key("airtime-stations") }
 
-// Lined is every station with a transmission waiting, whoever put it there.
-// A station is forgotten once nothing has been queued for it for as long as a
+// Lined is every station with a transmission waiting, whoever queued it. A
+// station is forgotten once nothing has been queued for it for as long as a
 // queue is kept.
 func (s *AirtimeStore) Lined(ctx context.Context) ([]string, error) {
 	cutoff := strconv.FormatInt(time.Now().Add(-s.retain).UnixMilli(), 10)
@@ -253,8 +243,8 @@ func (s *AirtimeStore) Next(ctx context.Context, station, consumer string) (tran
 		return transmission.Waiting{}, false, fmt.Errorf("redis airtime: read %s returned %d values", station, len(result))
 	}
 	if holds, _ := result[0].(int64); holds != 1 {
-		// The lease lapsed or was taken. Saying nothing is right: somebody else
-		// is working this frequency.
+		// The lease lapsed or was taken, so another console may be working this
+		// frequency. Say nothing.
 		return transmission.Waiting{}, false, nil
 	}
 	body := fmt.Sprint(result[1])

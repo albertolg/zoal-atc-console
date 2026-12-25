@@ -18,15 +18,14 @@ func (d *Directory) enrouteAt(ctx context.Context, channel contract.FrequencyHz,
 		return contract.StationView{}, false, err
 	}
 	// A channel a field under this airspace publishes as its own position is
-	// that position's. Montreal Centre lists 118.9, CYUL publishes it as
-	// MONTREAL ARR, and a pilot calling Montreal Arrival on it was answered by
-	// the centre — which has no approach to clear them for.
+	// that position's, even where the centre lists it too.
 	for _, station := range published {
 		if station.FrequencyHz != channel || station.ClaimedBy == "" {
 			continue
 		}
 		if centresOnly {
-			// Somebody else's field, a minute away, is not who was called.
+			// Another field's channel at a projected point is not who was
+			// called.
 			return contract.StationView{}, false, nil
 		}
 		if claimant, found, err := d.Addressee(ctx, station.ClaimedBy, channel); err != nil || found {
@@ -76,14 +75,9 @@ var boundaryLead = []time.Duration{time.Minute, 2 * time.Minute}
 // minutes of, when that centre works the channel it called.
 //
 // A transfer of communications is completed before the aircraft enters the
-// receiving controller's airspace (FAA JO 7110.65 5-4-5), and every handoff
-// here is issued that way. So the pilot's check-in comes from the last centre's
-// sky. Matched only against the sky the aircraft was in, it reached nobody:
-// Edmonton handed AC21 to Vancouver Centre on 120.675 a minute short of the
-// line, "Vancouver Centre, AC21 with you" was keyed up at 115.12 west with the
-// boundary at 115.15, and the call was dropped as a channel nobody staffs. The
-// two before it were answered only because the pilot happened to call after
-// crossing. Behind is asked too, for the readback to the centre just left.
+// receiving controller's airspace (FAA JO 7110.65 5-4-5), so the pilot's
+// check-in comes from the last centre's sky. Behind is asked too, for the
+// readback to the centre just left.
 func (d *Directory) centreNearby(ctx context.Context, channel contract.FrequencyHz, ownship contract.AircraftState) (contract.StationView, bool, error) {
 	if ownship.GroundspeedKts <= 0 {
 		return contract.StationView{}, false, nil
@@ -125,21 +119,13 @@ func (d *Directory) Controller(ctx context.Context, latitude, longitude, altitud
 	if err != nil || !found || len(facility.Frequencies) == 0 {
 		return contract.StationView{}, false, err
 	}
-	// The facility's own channel rather than the first line of its list.
-	//
-	// A centre is published as a flat list of channels with no names and no
-	// sector geometry, and Toronto's is twenty-eight long. The first of them is
-	// 119.700, which Hamilton — thirty-three miles away and inside CZYZ —
-	// publishes as "Toronto Terminal APP". An aircraft was handed to "Toronto
-	// Center one one niner point seven" and the pilot asked whose frequency
-	// that was.
-	//
-	// `Channel` skips the ones a field inside this facility's airspace
-	// publishes as somebody else's position, and falls back to the first
-	// published where the names say nothing either way. Where the centre's
-	// fields publish their own centre frequency, the sky near them is that
-	// sector's (navdata sector.go), and the position at the point is the one
-	// working it.
+	// The facility's own channel rather than the first of its list. A centre is
+	// published as a flat list of channels, some of which a field inside its
+	// airspace publishes as its own position. PositionAt skips those and falls
+	// back to the first published where every channel is claimed. Where the
+	// centre's fields publish their own centre frequency, the sky near them is
+	// that sector's (navdata sector.go), and the position at the point is the
+	// one working it.
 	return positionAt(facility, latitude, longitude, altitudeFt), true, nil
 }
 

@@ -89,8 +89,7 @@ func assertTuxtlaRenumbered(t *testing.T, airport *navdata.Airport) {
 	assert.NoError(t, airport.Surface.Validate())
 }
 
-// N508SB was vectored for, and cleared for takeoff on, a runway three two that
-// every chart of Tuxtla calls three three.
+// The runway takes the number every chart of the field gives it.
 func TestARunwayTheCycleRenumberedTakesTheCyclesNumber(t *testing.T) {
 	airport := parsedTuxtla(t)
 	// The export lists the ends either way round.

@@ -20,9 +20,9 @@ func abeam(f final, outboundNM, leftNM, altitudeFt float64) contract.AircraftSta
 	}
 }
 
-// A44: abeam the field low, the downwind turns in at the least gate; at
-// 10,000 feet it is flown out until the height to lose fits a normal descent
-// (FAA JO 7110.65 4-8-1), so the base is not too high to turn in from.
+// Abeam the field low, the downwind turns in at the least gate; at 10,000 feet
+// it is flown out until the height to lose fits a normal descent (FAA JO
+// 7110.65 4-8-1), so the base is not too high to turn in from.
 func TestTheDownwindIsAsLongAsTheHeightNeeds(t *testing.T) {
 	f := runwayFinal(99)
 	f.interceptFt = 3000

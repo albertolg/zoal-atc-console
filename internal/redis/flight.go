@@ -16,9 +16,9 @@ import (
 )
 
 // flightLinger is how long a flight stays readable after its last report, or
-// after its socket closes if that is later (Keep). Long
-// enough to survive a reconnect and to still be there when somebody goes
-// looking for why it dropped, short enough that the keyspace is bounded.
+// after its socket closes if that is later (Keep): long enough to survive a
+// reconnect and to investigate a dropped flight, short enough to bound the
+// keyspace.
 const flightLinger = 30 * time.Minute
 
 // observeFlight refuses an observation older than the one already stored.
@@ -79,11 +79,9 @@ const (
 // captureTurn advances the count of turns taken in from an aircraft, and never
 // lowers it.
 //
-// The audio stream delivers at least once and a reclaimed entry can arrive
-// after a newer one, so a lower ordinal is an old turn arriving late rather
-// than the aircraft un-saying something. Fencing here rather than in the
-// projector keeps it right across instances: two consoles reading the same
-// stream must not be able to walk the count backwards between them.
+// The stream delivers at least once and a reclaimed entry can arrive after a
+// newer one, so a lower ordinal is an old turn arriving late. The fence is in
+// Redis because two consoles read the same stream.
 var captureTurn = redisgo.NewScript(`
 local keyedAt = tonumber(ARGV[4])
 if keyedAt > 0 and keyedAt > tonumber(redis.call('HGET', KEYS[1], 'keyedAt') or '0') then
@@ -117,14 +115,12 @@ func NewFlightStore(client *Client, linger time.Duration) *FlightStore {
 func (s *FlightStore) key(flightID string) string { return s.redis.Key("flight", flightID) }
 func (s *FlightStore) indexKey() string           { return s.redis.Key("flights") }
 
-// Presence reaches the projection through a consumer group, so with two
-// consoles a pilot reconnecting to the other console can have its new
-// connection projected before the old socket's disconnection — which, when a
-// reconnect supersedes a silent socket, is also later on the clock than the
-// new connection. So each presence write is fenced on the connection's
-// ownership epoch, which grows with every connection a flight is given: a
-// write about an older connection than the record's is refused. Epoch zero is
-// a write from before epochs were carried, and is applied as it always was.
+// presenceFence refuses a presence write about an older connection than the
+// record's. Presence arrives through a consumer group, so a new connection can
+// be projected before the old socket's disconnection, and that disconnection
+// can also carry the later time. The ownership epoch, which grows with every
+// connection a flight is given, orders them. Epoch zero is a write that carries
+// no epoch, and is always applied.
 const presenceFence = `
 local stored = tonumber(redis.call('HGET', KEYS[1], 'epoch') or '0')
 local epoch = tonumber(ARGV[1])
@@ -156,9 +152,9 @@ redis.call('HSET', KEYS[1], 'capabilities', ARGV[2], 'language', ARGV[3])
 return 1
 `)
 
-// closeFlight records a connection closing, unless a newer one has opened.
-// It is the connection's last word, so it raises the fence too: the open of
-// the same connection, read after it, is refused.
+// closeFlight records a connection closing, unless a newer one has opened. It
+// raises the fence too, so the same connection's open is refused if it is read
+// afterwards.
 var closeFlight = redisgo.NewScript(presenceFence + `
 redis.call('HSET', KEYS[1], 'disconnectedAt', ARGV[2])
 if epoch > 0 then
@@ -231,17 +227,12 @@ func (s *FlightStore) Observe(ctx context.Context, o flight.Observation) error {
 		o.Ownship.LatitudeDeg, o.Ownship.LongitudeDeg, o.Ownship.AltitudeFtMSL,
 		o.Ownship.GroundspeedKts, o.Ownship.HeadingDeg, boolField(o.Ownship.OnGround),
 		o.Ownship.SquawkCode, s.linger.Milliseconds(),
-		// Everything a controller is told about its own aircraft comes back
-		// out of this record, so a field not written here is a field no
-		// controller has. Indicated airspeed and the pressure altitude were
-		// projected and then dropped: no speed was ever assigned because no
-		// controller could see how fast anybody was going, and a flight level
-		// was still compared with the geometric altitude after the plugin
-		// started sending the pressure one.
+		// Controllers read their own aircraft back from this record, so a field
+		// not written here is one no controller has.
 		o.Ownship.IndicatedAirspeedKts, o.Ownship.PressureAltitudeFt,
 		boolField(o.Ownship.PressureAltitudeKnown),
-		// What the instruments are set to, as one field: it travels whole and
-		// is read whole, and an empty one is a cockpit nobody reported.
+		// What the instruments are set to is one field because it is always
+		// read whole. Empty means the cockpit was not reported.
 		cockpitField(o.Ownship.Cockpit),
 		trackSweep.Milliseconds(), trackGap.Milliseconds(), trackLeastNM,
 		o.Ownship.VerticalSpeedFpm,
@@ -249,8 +240,8 @@ func (s *FlightStore) Observe(ctx context.Context, o flight.Observation) error {
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis flight: observe %s: %w", o.FlightID, err)
 	}
-	// Kept out of the script so the index and the record stay in different
-	// slots without a hash tag; a lost index entry costs a listing, not a fact.
+	// Kept out of the script so the index and the record can stay in different
+	// slots. A lost index entry only costs a listing.
 	_ = s.redis.Raw().ZAdd(ctx, s.indexKey(),
 		redisgo.Z{Score: float64(o.ObservedAt.UnixMilli()), Member: o.FlightID}).Err()
 	return nil
@@ -335,15 +326,15 @@ func recordFrom(flightID string, fields map[string]string) flight.Record {
 			AltitudeFtMSL:  number("altFt"),
 			GroundspeedKts: number("gsKts"),
 			HeadingDeg:     number("headingDeg"),
-			// Derived here, from the reports, the way a radar derives it:
-			// the client sends a heading and no track.
+			// The client sends a heading and no track, so the track is derived
+			// from successive reports.
 			GroundTrackDeg:   number("groundTrackDeg"),
 			GroundTrackKnown: fields["groundTrackDeg"] != "",
 			VerticalSpeedFpm: number("vsFpm"),
 			OnGround:         fields["onGround"] == "1",
 			SquawkCode:       int(number("squawk")),
-			// The type is the flight's, said once on the record; the ownship
-			// carries it too because that is where a controller reads it.
+			// The type is stored once on the record and copied to the ownship,
+			// where controllers read it.
 			AircraftType:          fields["aircraftType"],
 			IndicatedAirspeedKts:  number("iasKts"),
 			PressureAltitudeFt:    number("pressureAltFt"),

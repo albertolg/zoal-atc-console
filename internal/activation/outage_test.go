@@ -162,8 +162,8 @@ func TestAnOutcomeThatCouldNotBeCarriedIsKeptUntilItIs(t *testing.T) {
 	}
 }
 
-// A due deadline is let go only once the controller has been asked about it. A
-// console that cannot say so leaves it standing, and it fires when it can.
+// A due deadline is cleared only once the controller has been asked about it.
+// If that fails it stands, and fires when it can.
 func TestADeadlineNobodyCouldBeToldAboutStillStands(t *testing.T) {
 	for _, lost := range []string{"flights", "streams"} {
 		t.Run(lost, func(t *testing.T) {
@@ -185,8 +185,8 @@ func TestADeadlineNobodyCouldBeToldAboutStillStands(t *testing.T) {
 }
 
 // Who was working a flight is forgotten only once every role has been told its
-// session ended, and the end is kept until then: nothing says it again, and a
-// role never told holds the old flight's clearance against the next one.
+// session ended, and the event is kept until then. Nothing repeats it, and a
+// role never told would hold the old flight's clearance against the next one.
 func TestASessionEndNobodyHeardForgetsNothing(t *testing.T) {
 	worker, outage, out, _, noted := unsure(t, "streams")
 	require.NoError(t, noted.Note(t.Context(), "flight-a", contract.RoleGround, "CYOW", "CYOW_GND"))
@@ -202,8 +202,8 @@ func TestASessionEndNobodyHeardForgetsNothing(t *testing.T) {
 	assert.Equal(t, []string{"1-0"}, out.acked)
 }
 
-// A runway change is told once a field: one that could not be is kept, because
-// nothing says it again.
+// A runway change that could not be carried is kept, because nothing repeats
+// it.
 func TestARunwayChangeThatCouldNotBeCarriedIsKeptUntilItIs(t *testing.T) {
 	for _, lost := range []string{"flights", "streams"} {
 		t.Run(lost, func(t *testing.T) {
@@ -221,9 +221,9 @@ func TestARunwayChangeThatCouldNotBeCarriedIsKeptUntilItIs(t *testing.T) {
 	}
 }
 
-// A clock that cannot read its deadlines ends the worker with the reason, which
-// is what has it started again; carrying on would be a console on which no
-// reminder ever fires and nothing says so.
+// A clock that cannot read its deadlines ends the worker with the reason, so it
+// is started again. Carrying on would leave a console on which no reminder ever
+// fires, silently.
 func TestAClockThatCannotReadItsDeadlinesStopsTheWorker(t *testing.T) {
 	worker, _, _, _, _ := unsure(t, "clock")
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
@@ -232,8 +232,8 @@ func TestAClockThatCannotReadItsDeadlinesStopsTheWorker(t *testing.T) {
 }
 
 // Something that can never be carried is acknowledged and carried nowhere, on
-// every stream this package reads: retried, it would hold up what is behind it
-// for good.
+// every stream this package reads. Retried, it would hold up everything behind
+// it.
 func TestWhatCanNeverBeCarriedIsLetPast(t *testing.T) {
 	broken := func(kind event.Type) event.Envelope {
 		return event.Envelope{ID: "broken", Type: kind, SchemaVersion: event.SchemaVersionV1,
@@ -284,8 +284,8 @@ func TestWhatCanNeverBeCarriedIsLetPast(t *testing.T) {
 	}
 }
 
-// One unusable thing a controller asked for costs that thing alone: the
-// deadline beside it is set and the request beside it is carried.
+// One unusable request in an outcome does not stop the others: the deadline
+// beside it is set and the coordination beside it is carried.
 func TestOneUnusableRequestDoesNotCostTheOthers(t *testing.T) {
 	worker, out, held, _ := console(t)
 
@@ -309,8 +309,8 @@ func TestOneUnusableRequestDoesNotCostTheOthers(t *testing.T) {
 	assert.Equal(t, []string{"1-0"}, out.acked)
 }
 
-// A report nobody could be told about is not one they were told about: it is
-// delivered again, and the controller hears where the aircraft is.
+// A report that could not be carried is not marked as carried: it is delivered
+// again, and the controller hears where the aircraft is.
 func TestAPositionThatCouldNotBeCarriedIsCarriedWhenItReturns(t *testing.T) {
 	for _, of := range []string{"flights", "streams"} {
 		t.Run(of, func(t *testing.T) {

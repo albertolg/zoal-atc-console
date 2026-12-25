@@ -5,9 +5,8 @@ type TurnObserved struct {
 	Intent         string `json:"intent"`
 	JudgementIssue string `json:"judgementIssue,omitempty"`
 	// Also is everything else this transmission turned out to be. Only one act
-	// is answered per turn; the rest are recorded rather than dropped, because
-	// a controller that hears two things and writes down one has no way to
-	// answer the second later.
+	// is answered per turn; the rest are recorded so they can still be answered
+	// later.
 	Also []string `json:"also,omitempty"`
 }
 

@@ -58,11 +58,11 @@ func newHeardFrequency(t *testing.T) (*frequency, *redisstore.HearingStore) {
 }
 
 // A transmission to an AI aircraft is owed by every real pilot on the channel
-// whose cockpit says when it has played something overheard (#1135): the AI
-// aircraft is told which hearing to wait on, each such pilot is asked to
-// answer it, and the answer, back through the delivery stream, settles it. A
-// real pilot whose cockpit cannot answer still hears it and is owed nothing,
-// and another AI aircraft owes nothing either.
+// whose cockpit says when it has played something overheard: the AI aircraft is
+// told which hearing to wait on, each such pilot is asked to answer it, and the
+// answer, back through the delivery stream, settles it. A real pilot whose
+// cockpit cannot answer still hears it and owes nothing, and another AI
+// aircraft owes nothing either.
 func TestAnAITransmissionWaitsForTheRealPilotsOnTheChannel(t *testing.T) {
 	ctx := t.Context()
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -121,8 +121,8 @@ func TestAnAITransmissionWaitsForTheRealPilotsOnTheChannel(t *testing.T) {
 }
 
 // An AI pilot's call is said to the real pilots on its channel by its own
-// cockpit before it is made (#1135), so the relay does not say it a second
-// time when the call reaches the transcript stream.
+// cockpit before it is made, so the relay does not say it a second time when
+// the call reaches the transcript stream.
 func TestAnAICallIsAnnouncedOnceAndWaitedOn(t *testing.T) {
 	ctx := t.Context()
 	now := time.Now().UTC().Truncate(time.Millisecond)
@@ -157,9 +157,9 @@ func TestAnAICallIsAnnouncedOnceAndWaitedOn(t *testing.T) {
 	assert.Empty(t, heardBy(t, streams, "real-old"))
 }
 
-// A controller waits for its own frequency (#1138): a routine transmission
-// stays in line while the pilot the last one was for is still hearing it, and
-// goes once that pilot's cockpit has played it. A safety alert does not wait.
+// A routine transmission stays in line while the pilot the last one was for is
+// still hearing it, and goes once that pilot's cockpit has played it. A safety
+// alert does not wait.
 func TestAControllerWaitsForTheFrequencyToBeHeardOut(t *testing.T) {
 	ctx := t.Context()
 	f, hearings := newHeardFrequency(t)
@@ -182,8 +182,8 @@ func TestAControllerWaitsForTheFrequencyToBeHeardOut(t *testing.T) {
 		"heard out: the next in line goes, and the one after waits for it")
 }
 
-// The pilot a transmission was for gives the frequency back with the
-// speak_ack every cockpit sends for its own, whatever its version (#1138).
+// The pilot a transmission was for gives the frequency back with the speak_ack
+// every cockpit sends for its own, whatever its version.
 func TestTheAddresseesAckGivesTheFrequencyBack(t *testing.T) {
 	ctx := t.Context()
 	f, hearings := newHeardFrequency(t)
@@ -196,7 +196,7 @@ func TestTheAddresseesAckGivesTheFrequencyBack(t *testing.T) {
 }
 
 // An instruction the aircraft has heard and owes back leaves the channel to it
-// for the readback window (#1143); one that asks for no readback does not.
+// for the readback window; one that asks for no readback does not.
 func TestAHeardInstructionLeavesTheChannelToItsReadback(t *testing.T) {
 	for _, readback := range []bool{true, false} {
 		ctx := t.Context()

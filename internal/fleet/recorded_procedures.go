@@ -10,27 +10,20 @@ import (
 )
 
 // A timetable flight's departure and arrival were recorded against the runway
-// the field was using that day, and today it may be using the other end. A
-// SID flown off 24 is the wrong way out when 06 is in use, and the aircraft
-// flies the fixes it filed. So each end of the recorded route is kept only
-// where the runway it was recorded on is the runway the field gives this
-// aircraft now. The flight files the runways it was recorded on, and every
-// controller asks for the runway with them, so where the field is using the
-// recorded runway at all, that is the runway this aircraft is given:
+// the field was using that day, and today it may be using another. A SID flown
+// off the wrong end leads the wrong way out, so each end of the recorded route
+// is kept only where the runway it was recorded on is the one the field gives
+// this aircraft now:
 //
-//  1. The runway in use matches the recorded one: the recorded SID or STAR,
-//     with its runway, is filed and flown as it was.
-//  2. It does not: the flight files neither the procedure nor the runway, as
-//     if it had filed none, and the controllers choose one for the runway in
-//     use, the way they do for any flight that filed none (Delivery off the
-//     runway toward the first fix of the route, Center from the arrival
-//     serving the landing runway).
+//   1. The runways match: the recorded SID or STAR is filed with its runway.
+//   2. They do not: the flight files neither the procedure nor the runway, and
+//      the controllers choose one for the runway in use as they do for any
+//      flight that filed none (Delivery the departure, Center the arrival).
 //
-// A field that has no runway in use to give says nothing about the recording
-// either way, and the recording stands: without a runway Delivery and Center
-// choose nothing, so dropping it would leave the aircraft with no procedure at
-// all. The approach is not recorded; Approach always gives the one for the
-// runway it lands the aircraft on.
+// A field with no runway in use to give keeps the recording: without a runway
+// the controllers choose no procedure either, and dropping it would leave the
+// aircraft with none. The approach is not recorded; Approach always assigns
+// it.
 
 // endInUse is the runway a field gives an aircraft now, at one end of its
 // flight. Known is false where the field has no runway to give.
@@ -81,12 +74,11 @@ func runwayName(runway string) string {
 	return name
 }
 
-// runwayFor is the runway a field gives this aircraft now for one operation,
-// the same question every controller asks about it: with the plan it would
-// file as recorded (contract.RunwayQuery.Filed), so the runway compared is the
-// one they will give it. A field using the recorded runway gives it, whichever
-// other runways the flow also uses for the operation: Toronto departing 05 and
-// 06L keeps a departure recorded off 06L on 06L.
+// runwayFor is the runway a field gives this aircraft now for one operation.
+// It asks the question every controller asks, with the recorded plan filed
+// (contract.RunwayQuery.Filed), so the runway compared is the one they will
+// give it. A field using the recorded runway gives that one, whichever others
+// it also uses for the operation.
 func (s *spawner) runwayFor(ctx context.Context, airport string, operation contract.RunwayOperation,
 	f timetable.Flight, flightID string, at geo.Point) endInUse {
 	if s.field == nil || strings.TrimSpace(airport) == "" {

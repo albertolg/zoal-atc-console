@@ -15,15 +15,13 @@ type TrailPoint struct {
 	OnGround       bool      `json:"on_ground,omitempty"`
 }
 
-// Trails is where each flight has been: the record the flight record is not,
-// because that one holds only the latest report. Nothing decides anything
-// from it. It exists so an operator can lay what an aircraft actually flew
-// beside what it was told to fly, which is how a bad vector or a late descent
-// is seen at all.
+// Trails is where each flight has been; the flight record holds only the
+// latest report. No decision reads it. It lets an operator lay what an
+// aircraft flew beside what it was told to fly.
 //
-// Implementations thin it — a telemetry frame every half second is far more
-// than a line on a map needs — and bound it, and must ignore a point older
-// than the last one kept, because reports can be redelivered late.
+// Implementations thin the reports to what a line on a map needs and bound
+// them, and must ignore a point older than the last one kept, because reports
+// can be redelivered late.
 type Trails interface {
 	Extend(ctx context.Context, flightID string, point TrailPoint) error
 	// Forget drops the trail when the pilot says the journey is over, so the

@@ -21,8 +21,8 @@ const (
 	readbackWindow                      = 30 * time.Second
 )
 
-// Gander owns the western half of the ocean here and Shanwick the eastern,
-// which is the boundary every decision below is made against.
+// areas gives Gander the western half of the ocean and Shanwick the eastern,
+// with the boundary at 30°W.
 func areas() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, _, longitude, _ float64) (contract.StationView, bool, error) {
 		if longitude > -30 {
@@ -104,8 +104,7 @@ func TestRadioCheckRunsEntireOceanicSlice(t *testing.T) {
 	assert.Equal(t, "TEST123, readability five.", result.Transmission.Text)
 }
 
-// The ordinary transmission out here, and the whole of what a procedural
-// controller knows between one report and the next.
+// A position report is acknowledged, and the next one is asked for.
 func TestAPositionReportIsAcknowledgedAndTheNextOneAskedFor(t *testing.T) {
 	h := working(t, judging("position_report", 0.95, map[string]string{
 		"altitude_ft": "35000", "next_fix": "five two north four zero west",
@@ -125,8 +124,8 @@ func TestAPositionReportIsAcknowledgedAndTheNextOneAskedFor(t *testing.T) {
 	assert.Equal(t, "five two north four zero west", state.NextFix)
 }
 
-// The one check a real oceanic controller cannot make: the simulator says where
-// the aircraft actually is.
+// The simulator says where the aircraft actually is, so a reported level can be
+// checked against it.
 func TestALevelThatDoesNotMatchTheAircraftIsQueried(t *testing.T) {
 	h := working(t, judging("position_report", 0.95, map[string]string{"altitude_ft": "35000"}))
 	h.World(overWater(-45, 33000))
@@ -235,8 +234,8 @@ func TestOverdueReadbackIsAskedAboutTwiceAndThenLeftAlone(t *testing.T) {
 	assert.Equal(t, "oceanic_readback_unacknowledged", result.NoActionReason)
 }
 
-// With no radar, a level the pilot never heard is a level nobody would notice
-// them not flying.
+// With no radar, nothing else would show that the pilot never heard an assigned
+// level.
 func TestALevelTheAircraftNeverHeardIsWithdrawn(t *testing.T) {
 	h := working(t, judging("level_request", 0.94, map[string]string{"altitude_ft": "37000"}))
 	_, err := h.Pilot(context.Background(), "request flight level three seven zero")
@@ -251,8 +250,8 @@ func TestALevelTheAircraftNeverHeardIsWithdrawn(t *testing.T) {
 	assert.Nil(t, oceanicState(t, h).Assigned)
 }
 
-// crossesFrom flies an aircraft from a longitude still this area's into the
-// next, and is what it is told there.
+// crossesFrom flies an aircraft from a longitude still in this area into the
+// next, and returns what happens there.
 func crossesFrom(t *testing.T, h *scenario.Harness, longitude float64) atcruntime.Result {
 	t.Helper()
 	stillHere, err := h.World(overWater(longitude, 35000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -277,8 +276,8 @@ func TestCrossingIntoTheNextAreaHandsTheAircraftOn(t *testing.T) {
 	assert.Equal(t, string(contract.RoleOceanic), oceanicState(t, h).HandedTo)
 }
 
-// An aircraft crossing a coast has usually changed frequency before anybody
-// says so, and the record still has to move.
+// An aircraft may have changed frequency before it is told to, and the handoff
+// is still recorded.
 func TestTheHandoffIsRecordedEvenWhenNobodyIsListening(t *testing.T) {
 	h := working(t, judging("unknown", 0.9, nil))
 	h.Tune(shanwick)

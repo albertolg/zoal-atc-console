@@ -10,23 +10,18 @@ import (
 
 // An aircraft in an emergency.
 //
-// Into Chicago a mayday to Approach was told "stand by" and then "no
-// information", and Center had no act for one either: every role but Delivery
-// and Ground stood a pilot in distress by while it reasoned about what they
-// meant. FAA JO 7110.65 10-2-1 starts assistance "as soon as enough information
-// has been obtained upon which to act", and the minimum is who, the nature of
-// the emergency and the pilot's desires; the aircraft is known, so the rest is
+// FAA JO 7110.65 10-2-1 starts assistance "as soon as enough information has
+// been obtained upon which to act", and the minimum is who, the nature of the
+// emergency and the pilot's desires. The aircraft is known, so the rest is
 // asked for. An aircraft in distress has priority (2-1-4), and nothing it says
-// afterwards is stood by. An emergency code is an emergency whether or not
-// anything was said (10-2-5e).
+// afterwards is answered "stand by". An emergency code is an emergency whether
+// or not anything was said (10-2-5e).
 //
-// Where an aircraft in an emergency wants to land, it goes to the controller
-// who can land it: the field's Approach, or its Tower where it publishes no
-// Approach, told by the handoff that the aircraft is in an emergency so it is
-// worked with priority from its first call. That is a frequency change in an
-// emergency, which 10-2-2 asks to be made only for a valid reason; a position
-// that cannot vector an aircraft onto an approach handing it to the one that
-// can is that reason.
+// The aircraft goes to the controller who can land it: the field's Approach, or
+// its Tower where it publishes no Approach. The handoff says it is in an
+// emergency, so it is worked with priority from its first call. 10-2-2 asks for
+// a frequency change in an emergency only for a valid reason; here it is that
+// this position cannot vector an aircraft onto an approach.
 
 // Emergency is an aircraft in distress or urgency.
 type Emergency = contract.Emergency
@@ -57,9 +52,8 @@ func (m *Module) landingNamed(ctx context.Context, state State, input contract.I
 // for what is missing.
 func (m *Module) askWhereTo(ctx context.Context, rec *recorder, declared Emergency, input contract.Input) (contract.Outcome, error) {
 	if declared.Distress && declared.Offered == "" {
-		// Nobody has said where. A pilot with no engines should not have to
-		// find the field as well as fly to it, so the nearest that can take the
-		// aircraft is offered; choosing is still theirs (#1387).
+		// Nobody has said where, so the nearest field that can take the
+		// aircraft is offered. Choosing is still the pilot's.
 		landingFields := m.landingFields()
 		if field, found := landingFields.Nearest(ctx, input.World.Ownship); found {
 			declared.Offered = field.ICAO
@@ -93,8 +87,8 @@ func emergencyRoger(emergency Emergency, ask string) contract.Words {
 	return line("roger_pan" + ask)
 }
 
-// emergencyIntentions answers anything an aircraft in an emergency says that
-// is not an act: what is wanted from them is what they intend.
+// emergencyIntentions answers anything an aircraft in an emergency says that is
+// not an act, by asking its intentions.
 func emergencyIntentions(rec *recorder, input contract.Input) (contract.Outcome, error) {
 	return rec.speak(input, contract.CategoryEmergencyAssistance,
 		address(input.Flight.Callsign, line("roger_intentions")))
@@ -114,11 +108,10 @@ func emergencySquawk(rec *recorder, state State, input contract.Input) (contract
 // landing sends an aircraft in an emergency to the field it wants to land at:
 // the airport it named, or, where it named none, the one it filed for.
 //
-// It is cleared there and told where it is, because that is what a pilot with
-// no engines needs and it does not wait on anybody. DAL1561 was six miles up
-// and a glide from Pueblo, and heard three questions and no direction. The
-// field's controller is named once the aircraft is close enough to be heard on
-// their frequency; until then it stays here and toApproach hands it on.
+// It is cleared there and told where the field is at once, without waiting for
+// another position. The field's controller is named once the aircraft is close
+// enough to be heard on their frequency; until then it stays here and
+// toApproach hands it on.
 func (m *Module) landing(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if state.Emergency == nil {
@@ -177,10 +170,10 @@ func (m *Module) landing(ctx context.Context, rec *recorder, state State, input 
 	sent := handoffOf(state, input, m.assignedAltitude(ctx, state, input))
 	sent.Runway, sent.SameChannel, sent.EmergencyAirport = judged.Slot("runway"), sameChannel, airport
 	rec.coordinate(coordinationHandoff, to.Role, to.ID, sent)
-	// Still emergency assistance, which owes no readback, but "contact" carries
-	// the element a cockpit tunes from, as every other handoff's does: an
-	// aircraft the console flies tunes from it and from nothing else (#1436).
-	// None on a shared channel, where there is nothing to tune.
+	// Emergency assistance owes no readback, but "contact" still carries the
+	// element a cockpit tunes from: an aircraft the console flies tunes from
+	// nothing else. There is none on a shared channel, where there is nothing
+	// to tune.
 	return rec.instruct(input, contract.CategoryEmergencyAssistance, words,
 		contract.ContactElements(to.ID, to.FrequencyHz, input.Station.FrequencyHz))
 }
@@ -222,7 +215,7 @@ func (*Module) whereIs(input contract.Input, field contract.Airport) contract.Wo
 }
 
 // diverting reports an aircraft in an emergency going to land at a field this
-// position knows. Nothing is planned for its filed arrival any more.
+// position knows. Nothing is planned for its filed arrival.
 func diverting(state State) bool { return state.Emergency != nil && state.Emergency.Airport != "" }
 
 // landingFields finds fields for an aircraft in an emergency.
@@ -258,10 +251,8 @@ func (m *Module) saidAirport(ctx context.Context, state State, input contract.In
 // name that fits both ends of the flight, or nothing, is an airport named and
 // not found: the pilot is asked for it.
 //
-// What it must never be is the destination for want of a better answer.
-// Climbing out of Toronto for La Guardia, ACA252 declared a mayday and asked
-// for vectors back to "Toronto International Airport"; the name was not an
-// identifier, and the centre handed it to New York Approach.
+// It never falls back to the destination: a pilot asking to return would be
+// sent the wrong way.
 func (m *Module) namedAirport(ctx context.Context, input contract.Input, said string) (string, bool) {
 	if !contract.NamesAirport(said) && !strings.Contains(strings.ToLower(said), "departure") {
 		return "", false

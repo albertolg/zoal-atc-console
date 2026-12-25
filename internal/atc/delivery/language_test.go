@@ -10,10 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A pilot who chose French hears the clearance in French, and nothing else
-// about it changes: the same code, level and channel, and the transmission's
-// Text — what the readback check and every other check read — is the English
-// it always was.
+// A pilot who chose French hears the clearance in French. The code, level and
+// channel are the same, and the transmission's Text, which the readback check
+// reads, stays in English.
 func TestAPilotWhoChoseFrenchHearsTheClearanceInFrench(t *testing.T) {
 	h := ottawa(t, judging("clearance_request", 0.95, map[string]string{
 		"destination_icao": "CYYZ", "altitude_ft": "23000",

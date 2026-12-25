@@ -4,9 +4,8 @@ import "testing"
 
 const deans = "Air Canada twenty-one, descend via the DEANS four arrival, expect runway two five."
 
-// Into Ottawa the pilot spelled the arrival in phonetics and whisper ran
-// "Sierra four" together as "SYRIA4". A name the controller said and the pilot
-// spelled is given to the model as the name.
+// A name the controller said and the pilot spelled in phonetics is given to the
+// model as the name, even with the last letter run into the number.
 func TestASpelledNameIsGivenAsTheName(t *testing.T) {
 	for heard, want := range map[string]string{
 		"Descent via the Delta Echo Alpha November, SYRIA4 arrival. Expect runway 25, Air Canada 21.": "Descent via the DEANS4 arrival. Expect runway 25, Air Canada 21.",
@@ -29,8 +28,8 @@ func TestATaxiRouteInPhoneticsIsNotANameUnlessTheControllerSaidOne(t *testing.T)
 }
 
 // The model's "incorrect" about a name is compared again: the same name bent by
-// the recogniser is the name, one further off is asked again, and another name
-// or another number is still wrong.
+// the recogniser is accepted, one further off is asked again, and another name
+// or number is still wrong.
 func TestNamesAreComparedTheWayTheyAreHeard(t *testing.T) {
 	for _, c := range []struct {
 		expected, heard string
@@ -55,7 +54,7 @@ func TestNamesAreComparedTheWayTheyAreHeard(t *testing.T) {
 	}
 }
 
-// The verdicts the check actually returned on those readbacks.
+// Whole model replies about bent names, read again by the same rule.
 func TestTheOttawaVerdictsAreReadAgain(t *testing.T) {
 	for reply, want := range map[string]Result{
 		`{"verdict":"incorrect","confidence":0.95,"element":"arrival","expected":"DEANS","heard":"DENDS"}`:                      Correct,

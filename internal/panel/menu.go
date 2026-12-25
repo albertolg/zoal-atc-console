@@ -59,11 +59,10 @@ type pilotCallArgs struct {
 // pilotCall is a pilot speaking with a button.
 //
 // It enters where a typed turn enters, with an ordinal and the selected radio,
-// so routing, the frequency gate and the order a controller hears turns
-// in are what they always were. What it adds is the key: the role that offered
-// the item recognises it and needs no model to know what was meant. The
-// sentence is what every other aircraft on the frequency reads, and what a
-// role that no longer offers the key judges, as it would judge it typed.
+// so routing, the frequency gate and turn order apply unchanged. The key lets
+// the role that offered the item recognise it without a model. The sentence is
+// what other aircraft on the frequency read, and what a role that does not
+// offer the key judges, as if it had been typed.
 func (w *Worker) pilotCall(ctx context.Context, request gateway.PanelRequest) (json.RawMessage, error) {
 	var args pilotCallArgs
 	if err := decode(request.Payload, &args); err != nil {
@@ -122,8 +121,7 @@ func (w *Worker) pilotCall(ctx context.Context, request gateway.PanelRequest) (j
 
 // pilotMenu asks the position on the pilot's channel what it would take by
 // button. The answer is not this response: it arrives as a pushed pilot_menu
-// event when that position has read its state, which is how a menu also
-// arrives after every turn.
+// event once that position has read its state.
 func (w *Worker) pilotMenu(ctx context.Context, request gateway.PanelRequest) (json.RawMessage, error) {
 	var args pilotRadioArgs
 	if err := decode(request.Payload, &args); err != nil {

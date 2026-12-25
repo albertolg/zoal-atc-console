@@ -99,8 +99,8 @@ func (f *failing) Fatalf(format string, args ...any) {
 	runtime.Goexit()
 }
 
-// Somebody asked for this suite by name, so a model that is not there is a
-// failure to be told about and never a quiet pass.
+// This suite runs only when asked for by name, so a missing model is a failure
+// and never a quiet pass.
 func TestAModelThatIsNotThereFailsTheSuiteThatAskedForIt(t *testing.T) {
 	pointAt(t, llm.ProviderOllama, ollama(t, "other", "{}"), "required")
 	suite := &failing{}

@@ -33,9 +33,9 @@ func facing(place, from, to [2]float64, speedKts, meters float64) contract.World
 	}
 }
 
-// along is the aircraft at taxiway node a2, taxiing toward the hold for 14 at
-// fifteen knots, with another aircraft on the ground some metres along its
-// heading — ahead when positive, behind when negative.
+// along is the aircraft at taxiway node a2, pointing toward the hold for 14, at
+// fifteen knots when moving, with another aircraft on the ground some metres
+// along its heading: ahead when positive, behind when negative.
 func along(t *testing.T, meters float64, moving bool) contract.WorldView {
 	t.Helper()
 	speed := 0.0
@@ -45,8 +45,8 @@ func along(t *testing.T, meters float64, moving bool) contract.WorldView {
 	return facing(places["a2"], places["a2"], places["hold14"], speed, meters)
 }
 
-// taxiing is an aircraft on its way to runway 25, whose calls after that are
-// read as these.
+// taxiing is an aircraft on its way to runway 25, whose later calls get these
+// judgements.
 func taxiing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	h := complexGround(t, taxiingToTwoFive(next...))
@@ -57,9 +57,8 @@ func taxiing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// In the convoy replay AC24 taxied a quarter faster than AC23 and ran up to
-// four metres behind it, and nothing was said. Close behind and closing, it is
-// stopped; with room again it is told to go on.
+// An aircraft close behind traffic and closing is stopped, and told to go on
+// once there is room.
 func TestATaxiingAircraftIsStoppedBehindTrafficAndSentOnWithRoom(t *testing.T) {
 	h := heldForSpacing(t)
 
@@ -76,8 +75,8 @@ func TestATaxiingAircraftIsStoppedBehindTrafficAndSentOnWithRoom(t *testing.T) {
 	assert.Empty(t, groundState(t, h).SpacingHeld)
 }
 
-// Traffic behind is the other aircraft's problem, and an aircraft already
-// standing still is not about to run into anything.
+// Traffic behind is the other aircraft's to avoid, and an aircraft standing
+// still is not closing on anything.
 func TestSpacingIsAboutWhatIsAheadOfAMovingAircraft(t *testing.T) {
 	h := taxiing(t)
 	behind, err := h.World(along(t, -60, true)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -100,16 +99,13 @@ func ahead(from, at string, meters float64) contract.WorldView {
 	return facing(places[at], places[from], places[at], 0, meters)
 }
 
-// Handed to Tower, the aircraft is Tower's. In the convoy rerun AC24 was told
-// "hold position, A339 ahead", reached the runway still held, was told
-// "contact Tower one two zero point one" — and five seconds later, with the
-// A330 gone, Ground said "AC24, continue taxi." to an aircraft it had given
-// away, about a taxi that was over.
+// Once Tower has accepted the aircraft its taxi is over, so Ground does not end
+// a spacing hold with "continue taxi".
 func TestGroundSaysNothingAboutSpacingOnceTowerHasTheAircraft(t *testing.T) {
 	h := heldForSpacing(t)
 
-	// At the runway, the A330 a hundred metres in front and past the hold
-	// line, off the route: sent on, and offered to Tower.
+	// At the runway, with the A339 a hundred metres in front, past the hold
+	// line and off the route: sent on, and offered to Tower.
 	for range 2 {
 		_, err := h.World(ahead("a4", "hold25", 100)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 		require.NoError(t, err)
@@ -119,7 +115,7 @@ func TestGroundSaysNothingAboutSpacingOnceTowerHasTheAircraft(t *testing.T) {
 	require.NotNil(t, sent.Transmission)
 	require.Contains(t, sent.Transmission.Text, "contact Tower")
 
-	// The A330 has gone.
+	// The A339 has gone.
 	gone := ahead("a4", "hold25", 100)
 	gone.Tracks = nil
 	after, err := h.World(gone).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -127,8 +123,8 @@ func TestGroundSaysNothingAboutSpacingOnceTowerHasTheAircraft(t *testing.T) {
 	assert.Nil(t, after.Transmission, "Tower's aircraft now")
 }
 
-// heldForSpacing is a taxiing aircraft stopped behind traffic, whose calls
-// after that are read as these.
+// heldForSpacing is a taxiing aircraft stopped behind traffic, whose later
+// calls get these judgements.
 func heldForSpacing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	h := taxiing(t, next...)
@@ -140,10 +136,7 @@ func heldForSpacing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// Out of Hanoi AC21 was stopped behind a B752, read the hold back as "hold
-// position, Air Canada 21", and was stood by and then asked for its request:
-// the readback reached the console as "Hope position Air Canada 21." and was
-// judged off procedure (G67). Read back, the hold needs no answer.
+// A spacing hold read back needs no answer, even when the words are damaged.
 func TestASpacingHoldReadBackIsAnsweredWithSilence(t *testing.T) {
 	h := heldForSpacing(t, judgementStub{Intent: "readback", Confidence: 0.9})
 
@@ -153,8 +146,8 @@ func TestASpacingHoldReadBackIsAnsweredWithSilence(t *testing.T) {
 	assert.Equal(t, "ground_spacing_hold_read_back", result.NoActionReason)
 }
 
-// A spacing hold read back is owed no more either: offered again, a pilot
-// flying by button reads it back on every menu.
+// Once a spacing hold is read back it is no longer owed, so its readback button
+// leaves the menu.
 func TestASpacingHoldReadBackLeavesTheMenu(t *testing.T) {
 	h := heldForSpacing(t, judgementStub{Intent: "readback", Confidence: 0.9})
 
@@ -166,9 +159,8 @@ func TestASpacingHoldReadBackLeavesTheMenu(t *testing.T) {
 	assert.False(t, owed, "a hold read back is not offered to read back again")
 }
 
-// Into San Diego DAL894 was stopped for a B38M that had parked and gone 24
-// seconds before, and was never sent on. A target that has stopped reporting
-// is not traffic ahead, so the hold ends when it goes stale.
+// A target that has stopped reporting is not traffic ahead, so the hold ends
+// when it goes stale.
 func TestAHoldForTrafficThatHasGoneEnds(t *testing.T) {
 	h := heldForSpacing(t)
 
@@ -180,8 +172,8 @@ func TestAHoldForTrafficThatHasGoneEnds(t *testing.T) {
 	assert.Equal(t, "TEST123, continue taxi.", going.Transmission.Text)
 }
 
-// An aircraft standing beside the lane, at a gate or off the route, is not
-// in the way of one taxiing past it (G84).
+// An aircraft standing beside the lane, at a gate or off the route, is not in
+// the way of one taxiing past it.
 func TestTrafficBesideTheRouteDoesNotStopATaxi(t *testing.T) {
 	h := taxiing(t)
 	world := along(t, 80, true)

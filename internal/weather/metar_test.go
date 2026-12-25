@@ -242,8 +242,8 @@ func TestAReportsDayIsTheLastDayThatHadIt(t *testing.T) {
 	}
 }
 
-// A trend is what the field expects, written in the groups that say what it
-// has. Read as one report, a clear morning at Heathrow became a gale.
+// A trend is what the field expects, written in the same groups as the
+// observation, and none of it may be read as the weather now.
 func TestAForecastIsNotTheWeatherNow(t *testing.T) {
 	for _, trend := range []string{
 		"TEMPO 28020G35KT 2000 SHRA BKN008", "BECMG 28020KT 3000 BR OVC004", "NOSIG 28020KT",

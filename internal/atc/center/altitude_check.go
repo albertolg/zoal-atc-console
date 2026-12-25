@@ -9,33 +9,24 @@ import (
 
 // Altitude deviations.
 //
-// Replaying the CYUL–KMIA flight, Center believed AC21 was at flight level
-// three eight zero while its Mode C showed it descending through the twenties.
-// It alerted with "climb and maintain flight level two five zero" to an
-// aircraft coming down away from the traffic, and later gave back "climb and
-// maintain flight level three eight zero" at nineteen thousand feet: every
-// decision built on a level the aircraft was not flying, and nobody asked.
-//
 // A Mode C readout within 300 feet of the level is the aircraft at it (FAA JO
-// 7110.65 5-2-15). One that reached its level and is now 300 feet or
-// more off it has deviated, and a controller asks before building anything on
-// either number: "verify assigned altitude flight level three eight zero,
-// showing flight level two four five". Until the pilot answers, separation is
-// worked from where the aircraft is, and no level is given back. The answer is
+// 7110.65 5-2-15). One that reached its level and is now 300 feet or more off
+// it has deviated, and a controller asks before building anything on either
+// number: "verify assigned altitude flight level three eight zero, showing
+// flight level two four five". Until the pilot answers, separation is worked
+// from where the aircraft is, and no level is given back. The answer is
 // reconciled with a clearance from where the aircraft is, or, where the pilot
 // says the assigned level and the readout disagrees at a flight level, an
 // altimeter check (5-2-15: 29.92 at and above FL180).
 //
 // The 300 feet is the FAA's, and it is used in Canada too until NAV CANADA's
-// own figure is confirmed. Climbing or descending toward a level is never a
-// deviation: one is only counted after the aircraft has been seen at the level,
-// which an aircraft passing through it also is — an overshoot is caught by
-// the same rule. But only once the pilot has heard the level: a level the
-// aircraft goes through while the instruction is still being spoken is not
-// one it overshot. Into Punta Cana ACA252 was "seen at" flight level three
-// seven zero one second after it was assigned, descending at 2,400 feet a
-// minute, and asked to verify it ten seconds later — five seconds before the
-// instruction had played in the cockpit (C89).
+// own figure is confirmed.
+//
+// Climbing or descending toward a level is never a deviation. One is counted
+// only after the aircraft has been seen at the level, which includes passing
+// through it, so an overshoot is caught by the same rule. The pilot must also
+// have heard the level: an aircraft that goes through it while the instruction
+// is still being spoken has not overshot it.
 
 // readout is the aircraft's Mode C as compared with a level: its pressure
 // altitude at a flight level, its altitude above sea level below them
@@ -63,7 +54,7 @@ func (m *Module) noteLevelReached(ctx context.Context, rec *recorder, state Stat
 	if assigned := state.Assigned; !state.DescendVia && assigned != nil && assigned.AltitudeFt == believed &&
 		!assigned.Heard && !assigned.ReadBack {
 		// Not yet heard: an aircraft passing through a level it has not been
-		// told to stop at is not at it (C89).
+		// told to stop at is not at it.
 		return
 	}
 	if math.Abs(readout(input.World.Ownship, believed)-float64(believed)) < levelToleranceFt {
@@ -111,10 +102,9 @@ const (
 // which level, when the aircraft said nothing to the verify and has gone on
 // down.
 //
-// DAL1561 lost its engines at flight level four zero zero, was asked to verify
-// it at three niner seven, and heard nothing else in twelve minutes and thirty
-// thousand feet (#1386). It is a question: this position does not know it is an
-// emergency, and a pilot who has called since the verify is already talking.
+// It is a question because this position does not know whether it is an
+// emergency. A pilot who has called since the verify is already talking and is
+// not asked again.
 func (m *Module) fallingUnanswered(rec *recorder, state State, input contract.Input, believed int) (contract.Outcome, bool, error) {
 	here := readout(input.World.Ownship, believed)
 	if state.Emergency != nil || state.DescentQueriedFt == believed ||
@@ -149,12 +139,10 @@ func (m *Module) reconcileAltitude(ctx context.Context, rec *recorder, state Sta
 		return outcome, true, err
 	}
 	if math.Abs(float64(reported-believed)) < levelToleranceFt {
-		// The altimeter has been checked and the pilot still says the level
-		// they were given. That is their answer, and it is also a readback of
-		// the level: the reply goes where a readback goes. Reissuing the same
-		// level here is what looped out of Cleveland — every "climb and
-		// maintain flight level three eight zero, Air Canada 21" answered with
-		// "climb and maintain flight level three eight zero", and a reminder.
+		// The altimeter has been checked and the pilot still reports the
+		// assigned level. That is also a readback of the level, so the reply
+		// goes where a readback goes. Reissuing the level here would loop:
+		// every readback of it would be answered with the same instruction.
 		return contract.Outcome{}, false, nil
 	}
 	level, found := m.levelFromHere(ctx, state, input)
@@ -217,11 +205,10 @@ func verifyAltitudeWords(callsign string, assignedFt, observedFt int) contract.W
 		"level", spokenAltitude(assignedFt), "showing", spokenAltitude(observedFt)))
 }
 
-// verifyAltimeterWords is 5-2-15's question for an aircraft at or above FL180
-// whose readout is invalid: "VERIFY USING TWO NINER NINER TWO AS YOUR
-// ALTIMETER SETTING", then "VERIFY FLIGHT LEVEL". It used to say "verify
-// altimeter two niner niner two", which is no phraseology and sounds like a
-// setting being given rather than one being checked.
+// verifyAltimeterWords is the question 5-2-15 gives for an aircraft at or above
+// FL180 whose readout is invalid: "VERIFY USING TWO NINER NINER TWO AS YOUR
+// ALTIMETER SETTING". It is worded so that it cannot be taken for a new
+// setting.
 func verifyAltimeterWords(callsign string, standard contract.Standard) contract.Words {
 	// Above the transition level outside North America the setting is the
 	// standard 1013 hectopascals, not 29.92 inches, and ICAO's question is

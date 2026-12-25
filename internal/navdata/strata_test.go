@@ -37,9 +37,7 @@ func minneapolisFields() map[string]*navdata.Airport {
 }
 
 // The block above FL180 is over the same fields as the one below it, and what
-// they publish is evidence about its channels too. Asked at the surface it was
-// over none of them, and told every aircraft at cruise across eight states to
-// call 118.05, where the simulator played Roscommon's ASOS.
+// they publish is evidence about its channels too.
 func TestACentresUpperBlockIsOverTheFieldsBeneathIt(t *testing.T) {
 	facilities := []navdata.Facility{minneapolis(0, 17999), minneapolis(18000, 60000)}
 	navdata.ClaimChannels(facilities, minneapolisFields())

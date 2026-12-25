@@ -21,53 +21,47 @@ const (
 
 	flowMaxLength int64 = 20_000
 	flowStream          = "event-flow"
-	// flowBodyLimit is the largest envelope the journal copies whole. The
-	// journal is a diagnostic: a larger one is journalled by its identity and
-	// size, because the simulator's whole weather file is 481 KB and a copy of
-	// every one of them in a second stream is memory spent on nothing.
+	// flowBodyLimit is the largest envelope the journal copies whole. A larger
+	// one, such as the simulator's weather file, is journalled by its identity
+	// and size: the journal is a diagnostic and not worth the memory of a
+	// second copy.
 	flowBodyLimit = 64 << 10
 )
 
 // StreamCap is how many entries a stream keeps.
 //
-// Streams were all capped at 100,000 entries, which bounds a count and not
-// memory: at 481 KB a weather file is two hundred times a telemetry frame, and
-// on 17 November Redis reached its 4 GB ceiling with 1.3 GB of weather and
-// 1.9 GB of controller inputs, refusing every write the live console made. So
-// each stream's cap is set by what one of its entries weighs, measured from
-// that Redis (TestStreamCapsFitTheMemoryBudget holds the sum), and keeps far
-// more than any consumer ever lags by: eight hours of weather at one file
-// every ten minutes, and some twelve minutes of a busy field's controller
-// inputs for /v1/trace and replay.
+// Entry sizes differ by orders of magnitude, so each stream's cap is set by
+// what one of its entries weighs; a single cap for all would bound the count
+// but not the memory. A weather file is about 480 KB. A controller input is 12
+// to 17 KB at a busy field, because a world change carries the traffic picture
+// around the aircraft.
 //
-// Under a busy field's traffic a controller input weighs 12 to 17 KB, not the
-// 6 KB measured on 17 November, because a world change carries the traffic
-// picture around the aircraft: at Toronto on 27 November, with forty-odd
-// aircraft, Delivery's and Ground's inputs reached the old 10,000 cap in forty
-// minutes at 130 to 170 MB each, and filled a 1 GB Redis (#1124).
+// Each cap still keeps far more than any consumer lags by: eight hours of
+// weather at one file every ten minutes, and enough minutes of controller
+// inputs for /v1/trace and replay. TestStreamCapsFitTheMemoryBudget checks the
+// total.
 func StreamCap(stream string) int64 {
 	switch {
 	case stream == "plugin-weather":
 		return 50
 	case strings.HasPrefix(stream, "controller-input-"):
 		if strings.HasSuffix(stream, "-pilot") {
-			// Real pilots' own: a few flights rather than a fleet.
+			// Inputs for real pilots only: a few flights rather than a fleet.
 			return 2_000
 		}
 		return 3_000
 	case strings.HasPrefix(stream, aiEgressPrefix):
-		// An aircraft the console flies reads its egress through the
-		// gateway's group and acknowledges each frame at once; nothing reads
-		// it again. Sixty of them at twenty thousand frames each was 6 to 8
-		// MB a flight. A real pilot's egress keeps the default, because it
-		// has to outlast a dropped socket.
+		// An aircraft the console flies reads its egress through the gateway's
+		// group and acknowledges each frame at once, and nothing reads it
+		// again. A real pilot's egress keeps the default, because it has to
+		// outlast a dropped socket.
 		return 500
 	case stream == "controller-menu" || stream == "menu-requested":
-		// A menu is a projection the next turn replaces; a few thousand is
-		// every flight's last several.
+		// A menu is replaced by the next turn's, so this holds every flight's
+		// last several.
 		return 2_000
 	case stream == "controller-guidance":
-		// Guidance is replaced by the next turn's too, and only Ground
+		// Guidance is also replaced by the next turn's, and only Ground
 		// publishes it.
 		return 2_000
 	case stream == flowStream:
@@ -98,10 +92,9 @@ func (s *Streams) EnsureGroup(ctx context.Context, stream, group string) error {
 	if err != nil && !strings.Contains(err.Error(), "BUSYGROUP") {
 		return fmt.Errorf("redis streams: create group %s on %s: %w", group, stream, err)
 	}
-	// A stream somebody is subscribing to is a stream in use, so any expiry left
-	// by ExpireStream is lifted. XADD does not clear a TTL on its own, and a
-	// per-flight queue that quietly expired under a live consumer group would
-	// take the group and its pending entries with it.
+	// Lift any expiry left by ExpireStream, since XADD does not clear a TTL. A
+	// per-flight queue that expired under a live consumer group would take the
+	// group and its pending entries with it.
 	if err := s.redis.Raw().Persist(ctx, s.key(stream)).Err(); err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis streams: persist %s: %w", stream, err)
 	}
@@ -123,9 +116,9 @@ func (s *Streams) Publish(ctx context.Context, stream string, envelope event.Env
 	if err != nil {
 		return "", fmt.Errorf("redis streams: publish %s to %s: %w", envelope.ID, stream, err)
 	}
-	// The diagnostic journal is deliberately best-effort. Losing dashboard
-	// telemetry must never turn a successfully published authority event into a
-	// retry and duplicate the logical work.
+	// The diagnostic journal is best-effort. Failing here would make the caller
+	// retry an authority event that has already been published, duplicating the
+	// work.
 	journalled := body
 	if len(body) > flowBodyLimit {
 		journalled = journalStub(envelope, len(body))
@@ -161,12 +154,9 @@ func (s *Streams) RecentFlow(ctx context.Context, count int64) ([]event.FlowReco
 // TraceFlow returns every journalled envelope carrying one correlation ID,
 // oldest first.
 //
-// It scans backwards from the newest entry rather than reading an index,
-// because there is no index: the journal is one capped stream and a turn's hops
-// are minutes apart at worst. Scanning is bounded by scan rather than by the
-// stream, so an operator asking about a turn that has already aged out gets an
-// empty answer quickly instead of a walk through everything the console has
-// ever published.
+// The journal has no index, so it scans backwards from the newest entry, over
+// at most scan entries. A turn's hops are close together, and the bound keeps a
+// query for a turn that has aged out from walking the whole journal.
 func (s *Streams) TraceFlow(ctx context.Context, correlation string, scan int64) ([]event.FlowRecord, error) {
 	correlation = strings.TrimSpace(correlation)
 	if correlation == "" {
@@ -181,9 +171,8 @@ func (s *Streams) TraceFlow(ctx context.Context, correlation string, scan int64)
 	}
 	var matched []event.FlowRecord
 	for _, record := range records {
-		// The turn's own first event carries the correlation as its ID, so both
-		// are matched: a trace that omitted the message everything else points
-		// at would be missing its own beginning.
+		// The turn's first event carries the correlation as its own ID, so both
+		// are matched.
 		if record.Event.CorrelationID == correlation || record.Event.ID == correlation {
 			matched = append(matched, record)
 		}
@@ -299,9 +288,9 @@ func (s *Streams) Take(ctx context.Context, stream, group, consumer string, minI
 }
 
 // Release gives entries this consumer will not finish back to the group, so
-// another consumer's stale reclaim takes them at once rather than after idle
-// more of waiting. XCLAIM to the same consumer with IDLE sets how long the
-// entry has been idle; nothing else about it changes.
+// another consumer's stale reclaim takes them at once. XCLAIM to the same
+// consumer with IDLE sets how long the entry has been idle; nothing else about
+// it changes.
 func (s *Streams) Release(ctx context.Context, stream, group, consumer string, idle time.Duration, entryIDs ...string) error {
 	if len(entryIDs) == 0 {
 		return nil
@@ -317,9 +306,9 @@ func (s *Streams) Release(ctx context.Context, stream, group, consumer string, i
 	return nil
 }
 
-// ExpireStream ages out a logical stream nobody will read again. It is how a
-// per-flight queue stops outliving the flight; a stream still being written to
-// simply has the expiry pushed out again by the next publish.
+// ExpireStream ages out a logical stream nobody will read again, so a
+// per-flight queue does not outlive its flight. EnsureGroup lifts the expiry if
+// somebody subscribes again.
 func (s *Streams) ExpireStream(ctx context.Context, stream string, ttl time.Duration) error {
 	if ttl <= 0 {
 		return nil
@@ -351,11 +340,10 @@ func decodeStreams(streams []redisgo.XStream) []event.Delivery {
 // decodeMessages is each entry with the envelope it carries, or with an empty
 // one where it carries none that can be read.
 //
-// An unreadable entry is still delivered, under its entry ID. It is of no type
-// any worker takes, so the worker reading the stream sets it aside as it does
-// every other message it cannot use. Failing the read instead failed the
-// entries beside it as well, and since stale work is claimed before new work is
-// read, one bad entry stopped its whole group until somebody deleted it.
+// An unreadable entry is still delivered, under its entry ID, so the worker
+// sets it aside like any other message it cannot use. Failing the read would
+// also fail the entries beside it, and because stale work is claimed before new
+// work is read, one bad entry would stop its whole group.
 func decodeMessages(messages []redisgo.XMessage) []event.Delivery {
 	deliveries := make([]event.Delivery, 0, len(messages))
 	for _, message := range messages {
@@ -387,13 +375,11 @@ func decodeFlow(messages []redisgo.XMessage) ([]event.FlowRecord, error) {
 }
 
 // StreamStat is what one durable stream looks like from outside: how much is in
-// it, and how far behind whoever is reading it has fallen.
+// it, and how far behind its readers are.
 //
-// This is the shape of the operational question. A console that is working and
-// a console that is quietly not both look the same from the outside, and the
-// difference between them is here: entries arriving with nobody taking them,
-// or a group whose pending list keeps growing because something claims work and
-// never acknowledges it.
+// It exposes a console that is up but not working: entries arriving with nobody
+// taking them, or a group whose pending list keeps growing because work is
+// claimed and never acknowledged.
 type StreamStat struct {
 	Stream  string      `json:"stream"`
 	Entries int64       `json:"entries"`
@@ -411,9 +397,8 @@ type GroupStat struct {
 	Consumers int64 `json:"consumers"`
 }
 
-// Stats reads the named streams. A stream that does not exist yet is not an
-// error and not reported: nothing has ever been published to it, which is a
-// true and unremarkable thing for a console that hosts a subset of components.
+// Stats reads the named streams. A stream that does not exist yet is left out
+// rather than reported as an error: nothing has been published to it.
 func (s *Streams) Stats(ctx context.Context, names ...string) ([]StreamStat, error) {
 	stats := make([]StreamStat, 0, len(names))
 	for _, name := range names {
@@ -444,12 +429,8 @@ func (s *Streams) Stats(ctx context.Context, names ...string) ([]StreamStat, err
 }
 
 // Tail is the newest entries of a stream, newest last, read without joining a
-// consumer group.
-//
-// It exists for the streams nothing consumes: a dead letter is a message the
-// console refused, and refusing it is the end of its journey. Something still
-// has to be able to look at one, or the only evidence a facility ever had of
-// work it dropped is a number going up.
+// consumer group. It lets an operator inspect streams nothing consumes, such as
+// dead letters.
 func (s *Streams) Tail(ctx context.Context, stream string, count int64) ([]event.Delivery, error) {
 	if count <= 0 {
 		count = 20

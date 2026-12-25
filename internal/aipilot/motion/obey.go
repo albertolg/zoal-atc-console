@@ -64,10 +64,9 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 		case contract.ElementHoldPosition:
 			f.now.Paused = true
 		case contract.ElementContinueTaxi:
-			// The taxi already given, hold shorts and all: it lifts the hold
-			// position and never a hold short. Releasing here sent aircraft
-			// held behind traffic across the runway they were told to hold
-			// short of.
+			// The taxi already given, hold shorts and all: it lifts a hold
+			// position and never a hold short, which would send the aircraft
+			// across the runway it was told to hold short of.
 			f.now.Paused = false
 		case contract.ElementCrossRunway:
 			f.now.Paused = false
@@ -149,11 +148,10 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 				}
 			}
 		case contract.ElementClearedLand:
-			// A landing clearance is a runway to land on. An aircraft caught
-			// aloft close in is cleared to land with no approach clearance
-			// before it, and with no final it flew on toward the field at its
-			// level and circled it: into Toronto POE604 did for fifteen
-			// minutes, and Tower sent two arrivals around for it (#1188).
+			// A landing clearance names a runway to land on. An aircraft first
+			// taken over close in is cleared to land with no approach clearance
+			// before it, so it is given its final here; without one it would
+			// fly on at its level.
 			if f.Phase == PhaseAirborne {
 				if runway, ok := places.Runway(airport, strings.TrimSpace(e.Runway)); ok {
 					f.Approach(runway)
@@ -169,10 +167,10 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 	}
 }
 
-// arrival is a STAR's legs for the runway the clearance named, or its legs
-// for no runway where none was named or it publishes none for that one. A
-// STAR that publishes its altitudes only on its runway transitions, as
-// BOXUM7 into Toronto does, has no legs at all without the runway.
+// arrival is a STAR's legs for the runway the clearance named, or its legs for
+// no runway where none was named or it publishes none for that one. Some STARs
+// publish altitudes only on their runway transitions, and have no legs at all
+// without the runway.
 func arrival(places Places, airport string, e contract.Element) ([]Leg, bool) {
 	if runway := strings.TrimSpace(e.Runway); runway != "" {
 		if legs, ok := places.Procedure(airport, e.Procedure, runway); ok {

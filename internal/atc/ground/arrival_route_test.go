@@ -13,9 +13,7 @@ import (
 )
 
 // besideTheRoute is a hold line for runway 25 on another taxiway, a hundred
-// metres from A2 and as far from the route to 25. CYOW has one like it: AC21,
-// on Echo short of 07 and on its way to 32, stopped 118 metres from a hold line
-// for 32 that its route never went near.
+// metres from A2 and as far from the route to 25.
 var besideTheRoute = [2]float64{39.004700, -103.995100}
 
 func complexGroundWithAnotherWayOn(t *testing.T, model contract.LanguageModel) *scenario.Harness {
@@ -41,10 +39,9 @@ func complexGroundWithAnotherWayOn(t *testing.T, model contract.LanguageModel) *
 	return h
 }
 
-// Stopped on its route, short of the runway in the way, near a hold line for
-// its departure runway on some other taxiway. It has not arrived anywhere, and
-// handing it to Tower as a departure left the live aircraft with nobody able to
-// cross it.
+// Stopped on its route short of a runway in the way, near a hold line for its
+// departure runway on another taxiway, the aircraft has not arrived. Handing it
+// to Tower as a departure would leave nobody able to cross it.
 func TestAHoldLineOffTheRouteIsNotWhereTheAircraftArrived(t *testing.T) {
 	h := complexGroundWithAnotherWayOn(t, taxiingToTwoFive())
 
@@ -53,15 +50,15 @@ func TestAHoldLineOffTheRouteIsNotWhereTheAircraftArrived(t *testing.T) {
 	assert.Empty(t, stopped.Coordination, "not handed to Tower from the middle of its route")
 	assert.Empty(t, groundState(t, h).OfferedToTower)
 
-	// And it still arrives at the line it was taxiing to.
+	// It still arrives at the line it was taxiing to.
 	arrived, err := h.World(at("hold14")).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.Len(t, arrived.Coordination, 1)
 	assert.Equal(t, "crossing", handoffPurpose(t, arrived.Coordination[0]))
 }
 
-// A pilot who took another way to the runway is at a hold line for it, whichever
-// one, and is still handed over.
+// A pilot who took another way to the runway is handed over at whichever of its
+// hold lines they stopped at.
 func TestAnAircraftThatWentAnotherWayIsHandedOverWhereItStopped(t *testing.T) {
 	h := complexGroundWithAnotherWayOn(t, taxiingToTwoFive())
 
@@ -75,8 +72,8 @@ func TestAnAircraftThatWentAnotherWayIsHandedOverWhereItStopped(t *testing.T) {
 	assert.Equal(t, "25", groundState(t, h).OfferedToTower)
 }
 
-// An aircraft Ground told to hold position for traffic stopped because it was
-// told to, wherever it is.
+// An aircraft told to hold position for traffic stopped because it was told to,
+// so stopping is not arrival wherever it is.
 func TestAnAircraftHeldForTrafficHasNotArrived(t *testing.T) {
 	h := complexGroundWithAnotherWayOn(t, taxiingToTwoFive())
 
@@ -86,9 +83,8 @@ func TestAnAircraftHeldForTrafficHasNotArrived(t *testing.T) {
 	require.Contains(t, held.Transmission.Text, "hold position")
 	require.NotEmpty(t, groundState(t, h).SpacingHeld)
 
-	// Stopped off the route, with the traffic it was held for still just ahead:
-	// the same picture moved, so Ground is still holding it rather than about
-	// to send it on.
+	// The same picture moved off the route: the traffic it was held for is
+	// still just ahead, so Ground keeps holding it.
 	there := along(t, 80, false)
 	dLat, dLon := besideTheRoute[0]-there.Ownship.LatitudeDeg, besideTheRoute[1]-there.Ownship.LongitudeDeg
 	there.Ownship.LatitudeDeg += dLat

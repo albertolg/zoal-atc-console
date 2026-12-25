@@ -10,40 +10,30 @@ import (
 
 // Diverging departures.
 //
-// Out of CYUL AC21 was cleared off 24L 1.2 minutes behind PD2466, a DH8D, with
-// the three miles between them that successive departures on a common course
-// need (FAA JO 7110.65 5-8-3, 5-5-4). Neither had a procedure to fly, so both
-// flew the runway heading, and the faster aircraft closed on the turboprop:
-// Departure's first look found it a mile behind at the same altitude. Three
-// miles at the moment of takeoff is not three miles a minute later behind a
-// slower aircraft, which is why 5-8-3 separates successive departures by
-// course rather than by distance alone: one mile when the courses diverge by
-// fifteen degrees or more immediately after takeoff, assigned as an initial
-// heading with the takeoff clearance (5-8-2). NAV CANADA's radar departure
-// rule asks the same thing differently — identified within a mile of the
-// runway end with radar separation from that point (ATC MANOPS 541.2) — and a
-// diverging course is how a tower gives it.
+// The distance between two departures at takeoff does not hold behind a slower
+// aircraft on the same course. FAA JO 7110.65 5-8-3 therefore separates
+// successive departures by course: one mile when the courses diverge by fifteen
+// degrees or more immediately after takeoff, rather than three on a common
+// course (5-5-4). The diverging course is an initial heading assigned with the
+// takeoff clearance (5-8-2). NAV CANADA's radar departure rule needs the same
+// result: identified within a mile of the runway end with radar separation from
+// that point (ATC MANOPS 541.2).
 //
-// A heading is given only to an aircraft with no procedure to fly. A published
-// departure is the course the pilot was cleared to fly, and a tower turning an
-// aircraft off it would be amending a clearance this position did not issue;
-// that aircraft waits for the interval instead.
+// A heading is given only to an aircraft with no procedure to fly. Turning an
+// aircraft off a published departure would amend a clearance this position did
+// not issue, so that aircraft waits for the interval instead.
 //
-// Which heading is the field's own answer where the field publishes one. A
-// tower's initial headings come from its letter of agreement with the radar
-// facility, which no file carries, but the departure procedures published for
-// the same runway are written from the same agreement: their opening headings
-// and courses are the directions departures off that runway are allowed to
-// fan out in. Montreal's 24L procedures open on 242, and on the courses toward
-// the fixes they fan to. So the heading is the published one that diverges
-// from the leader and lies nearest the way the aircraft is going, said exactly
-// as published. Only a runway with no departure procedure at all falls back to
-// a heading twenty degrees toward the first fix on the cleared route.
+// The heading comes from the departure procedures published for the same
+// runway. A tower's own initial headings are in a letter of agreement no
+// published file carries, but the procedures' opening headings and courses show
+// the directions departures fan out in. The one chosen diverges from the leader
+// and lies nearest the way the aircraft is going, said as published. Only a
+// runway with no departure procedure falls back to a heading twenty degrees or
+// more toward the first fix on the cleared route.
 //
-// Every heading is magnetic, because that is what a compass flies. The runway
-// and the traffic are measured in true degrees, and a field whose magnetic
-// variation is not known gets no heading: a true course said as a heading is
-// a turn ten or more degrees wrong at Montreal's latitude.
+// Every heading said is magnetic. The runway and the traffic are measured in
+// true degrees, so a field whose magnetic variation is not known gets no
+// heading.
 
 const (
 	// divergingTurnDeg is how far off the runway heading the fallback heading
@@ -107,7 +97,8 @@ func (m *Module) divergingHeading(ctx context.Context, input contract.Input, on 
 	}
 	side := math.Mod(route-runway+540, 360) - 180
 	if math.Abs(side) < departureDivergingDeg/3 {
-		// Straight ahead: no side is the right one, and the interval decides.
+		// Nearly straight ahead: neither side is right, and the interval
+		// decides.
 		return initialHeading{}, false
 	}
 	turn := math.Copysign(1, side)

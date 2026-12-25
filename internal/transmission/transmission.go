@@ -1,8 +1,8 @@
 // Package transmission puts an authorized controller transmission on the right
 // aircraft's radio.
 //
-// It is the last gate before a pilot hears anything, and it holds exactly two
-// opinions, both about addressability rather than content:
+// It is the last gate before a pilot hears anything, and it checks two things,
+// both about addressability rather than content:
 //
 //   - The aircraft must still be listening on the station's frequency. A
 //     controller decided to speak using the radio captured when the pilot keyed
@@ -47,16 +47,16 @@ type Record struct {
 	Station        contract.StationView
 	QueuedAt       time.Time `json:"queued_at"`
 	// TurnID is the pilot's transmission this one answers, when there was one.
-	// It is kept here because the aircraft acknowledges by generation and knows
-	// nothing else, so this ledger is the only place that can tie the pilot's
-	// acknowledgement back to the turn that started the exchange.
+	// The aircraft acknowledges by generation and knows nothing else, so this
+	// ledger is the only place that can tie the acknowledgement back to the
+	// turn that started the exchange.
 	TurnID string `json:"turn_id,omitempty"`
 	// Timing is when the transmission passed each hop before QueuedAt, kept
 	// so the acknowledgement can say where the reply's seconds went.
 	Timing Timing `json:"timing,omitzero"`
-	// Readback is that the transmission asked for a readback on the air:
-	// once the aircraft has heard it, the channel is left to it for a
-	// moment (frequency.ReadbackHolder, #1143).
+	// Readback is that the transmission asked for a readback on the air: once
+	// the aircraft has heard it, the channel is left to it for a moment
+	// (frequency.ReadbackHolder).
 	Readback bool `json:"readback,omitempty"`
 }
 

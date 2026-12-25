@@ -103,8 +103,8 @@ func TestAHandoffNamingNoChannelRecordsNone(t *testing.T) {
 	assert.Zero(t, channel)
 }
 
-// A deadline is the position's that set it, and fires there: Ground North's
-// readback reminder is North's, even when the flight is now with South.
+// A deadline fires at the position that set it: Ground North's readback
+// reminder is North's, even when the flight is now with South.
 func TestATimerFiresAtThePositionThatSetIt(t *testing.T) {
 	worker, out, held, _ := console(t)
 	require.NoError(t, held.Schedule(context.Background(), activation.Timer{
@@ -124,9 +124,7 @@ func TestATimerFiresAtThePositionThatSetIt(t *testing.T) {
 
 // An arrival descending into a terminal area under a centre is still the
 // centre's until the centre hands it on: the terminal's volume is the smallest
-// over it, and the centre's own still covers it. Into Chengdu, Kunming Center
-// heard nothing of AC21 once it was below the terminal ceiling, so it never
-// handed it to Approach.
+// over it, and the centre's own still covers it.
 func TestACentreKeepsAnArrivalDescendingIntoTheTerminalArea(t *testing.T) {
 	approach := contract.StationView{ID: "CYOW_APP", Facility: "CYOW", Role: contract.RoleApproach, FrequencyHz: 135150000}
 	centre := contract.StationView{ID: "CZUL_CTR", Facility: "CZUL", Name: "MONTREAL", Role: contract.RoleCenter, FrequencyHz: centreChannel}
@@ -158,9 +156,8 @@ func (r *reaching) Reaches(_ context.Context, stationID string, channel contract
 }
 
 // A centre's radar input carries the channel the pilot is working it on, not
-// the one its airspace happens to name. Over Guangxi, AC21 was on Guangzhou's
-// 118.975 while every input named Guangzhou on 118.95. All were refused as
-// not addressable, and the handoff to Hanoi never came.
+// the one its airspace names; on the other channel the centre could not address
+// the pilot.
 func TestACentreIsReachedOnTheChannelThePilotIsOn(t *testing.T) {
 	named := contract.StationView{ID: "ZGZU_CTR", Facility: "ZGZU", Name: "GUANGZHOU", Role: contract.RoleCenter, FrequencyHz: 118950000}
 	second := named
@@ -178,10 +175,8 @@ func TestACentreIsReachedOnTheChannelThePilotIsOn(t *testing.T) {
 
 // A centre hands an aircraft to the next one before the boundary, so the sky
 // over the aircraft is still the handing centre's. The handoff reaches the
-// position it named, on the channel it named, and not the position whose sky
-// the aircraft is still in. West of Ottawa at FL160, Montreal handed ACA122 to
-// Toronto Center on 124.025; the handoff was delivered to Montreal itself, and
-// Toronto, never told, answered the check-in with "contact Montreal Center".
+// position and channel it named, not the position whose sky the aircraft is
+// still in.
 func TestACentreHandoffReachesTheNextCentreBeforeTheBoundary(t *testing.T) {
 	montreal := contract.StationView{ID: "CZUL_CTR", Facility: "CZUL", Name: "MONTREAL", Role: contract.RoleCenter, FrequencyHz: 118475000}
 	toronto := contract.StationView{ID: "CZYZ_CTR", Facility: "CZYZ", Name: "TORONTO", Role: contract.RoleCenter, FrequencyHz: 124025000}

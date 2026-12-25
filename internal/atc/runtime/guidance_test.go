@@ -15,11 +15,9 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// Ground's guidance went out after every turn, and a taxiing aircraft's
-// position report is a turn every two seconds: each replica sent the cockpit
-// the same route about once a second. Guidance goes out when it changes, and
-// whenever the cockpit tunes the position or reconnects, because that cockpit
-// may have nothing lit.
+// Guidance goes out when it changes, not after every turn, and whenever the
+// cockpit tunes the position or reconnects, because that cockpit may have
+// nothing lit.
 func TestGuidanceIsPublishedWhenItChangesOrIsAskedFor(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	registry, err := atcruntime.NewRegistry(ground.New(ground.Dependencies{Model: &contract.AbsentModel{}}))

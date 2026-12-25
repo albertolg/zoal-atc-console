@@ -27,19 +27,17 @@ const (
 	intentTrafficInSight  intent = "traffic_in_sight"
 	intentReadback        intent = "readback"
 	intentFrequencyChange intent = "frequency_change_request"
-	// intentDirectRequest is the pilot asking to fly straight to a fix (C33).
+	// intentDirectRequest is the pilot asking to fly straight to a fix.
 	intentDirectRequest intent = "direct_request"
-	// intentSayAgain is the pilot asking this controller to repeat what it
-	// just said. It is not a transmission in doubt on this side — the pilot's
-	// words arrived — so it is not "say again" back; it is the last
-	// transmission, said again.
+	// intentSayAgain is the pilot asking this controller to repeat what it just
+	// said. The pilot's words arrived, so it is answered with the last
+	// transmission, not with "say again".
 	intentSayAgain intent = "say_again"
 	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
+	// no procedural act for: a remark, an observation, a question about
 	// something other than what they hold, or information they are
-	// volunteering. It is D49's act, and it exists because `unknown` catches
-	// almost none of this: measured at Delivery and again at Ground, these
-	// same transmissions came back as opening calls and got "go ahead".
+	// volunteering. Without it the model files most of these as opening calls
+	// rather than as unknown.
 	intentOffProcedure intent = "off_procedure"
 	intentUnknown      intent = "unknown"
 	// intentDistress and intentUrgency are mayday and pan-pan, said or meant.
@@ -49,14 +47,14 @@ const (
 	// where they are going: back at the field they left, or a diversion.
 	intentLandingRequest intent = "landing_request"
 	// intentWeatherDeviation is the pilot asking to leave their route around
-	// weather, by deviation or by vectors (C41).
+	// weather, by deviation or by vectors.
 	intentWeatherDeviation intent = "weather_deviation"
-	// intentStandingBy is the pilot telling this controller to wait — "stand
-	// by", "wait one". They will call back; a reply is talking over them.
+	// intentStandingBy is the pilot telling this controller to wait: "stand
+	// by", "wait one". They will call back, so nothing is said.
 	intentStandingBy intent = "standing_by"
 	// intentOnCourse is the pilot reporting they are back on course or now
-	// proceeding direct to a fix: what a "when able proceed direct" or "advise
-	// when able to proceed on course" was waiting to hear (C71).
+	// proceeding direct to a fix, as asked by "when able proceed direct" or
+	// "advise when able to proceed on course".
 	intentOnCourse intent = "on_course"
 )
 
@@ -64,9 +62,9 @@ func (i intent) accepted() bool {
 	return i.priority() > 0
 }
 
-// priority is the order Center works the acts in one transmission. It is
-// a controller rule, not a language judgement, so the model never gets to bury
-// a mayday behind the readback or the request it happened to list first.
+// priority is the order Center works the acts in one transmission. It is a
+// controller rule and not left to the model, so a mayday is never behind the
+// readback or request the model listed first.
 func (i intent) priority() int {
 	switch i {
 	case intentDistress:
@@ -80,10 +78,8 @@ func (i intent) priority() int {
 	case intentWeatherDeviation:
 		return 60
 	case intentAltitudeRequest:
-		// Above the check-in. "Flight level two three zero, request flight level
-		// three five zero" was climbed on main; ranked under the check-in it was
-		// told only "radar contact" and had to ask again (#1317 is answering both
-		// at once).
+		// Above the check-in: a request made in the check-in call has to be
+		// answered, not met with "radar contact" alone.
 		return 56
 	case intentCheckIn:
 		// Identification comes before a direct or anything below it.
@@ -128,11 +124,9 @@ func (h *hearing) primary() judgement { return h.Primary(intentUnknown) }
 
 // gatherDesires gives an emergency what the rest of the call asked for.
 //
-// Over Pueblo DAL1561 said "Mayday, Mayday, Mayday, requesting direct KPUB,
-// engine fire both engines". Center's judge filed the mayday as one act and the
-// airport as another, only the first was read, and the pilot was asked their
-// intentions (C101). What it wants is part of the mayday (FAA JO 7110.65 10-2-1).
-// A value read back is not one asked for, so a readback's are left where they are.
+// The model may file the airport or fix as an act of its own, but what the
+// pilot wants is part of the mayday (FAA JO 7110.65 10-2-1). A value read back
+// is not one asked for, so a readback's are left where they are.
 func (h *hearing) gatherDesires() {
 	if h.Act.Intent == intentDistress || h.Act.Intent == intentUrgency {
 		h.Gather([]string{"airport", "runway", "fix"}, intentLandingRequest, intentDirectRequest)
@@ -165,10 +159,8 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 		return hearing{}, fmt.Errorf("center: encode judge context: %w", err)
 	}
 	// The transmission again, on its own line and last, in the "Pilot:" form
-	// the examples are written in. Inside the facts alone it was read as a
-	// briefing: into Vancouver, "Standby AC21" came back "the actual pilot
-	// transmission is missing from your prompt" and was answered "say again".
-	// Departure found the same on three of four turns of a departure.
+	// the examples are written in. Given only inside the facts, the model can
+	// treat it as background and answer that the transmission is missing.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("center: encode transcript: %w", err)
@@ -310,12 +302,10 @@ Pilot: ` + string(spoken)
 // offArrivalNote is what the judge is told, beside the words, about an aircraft
 // a deviation took off its arrival while it owes no readback.
 //
-// Into Punta Cana "request heading 160, continue descending via standard
-// arrival procedure" was transcribed "Press heading 160 …", and with its
-// "request" gone it reads exactly like a readback (C90, #1391). The state says
-// nothing is waiting for one, but a rule about that among the intents did not
-// move the model. It is said only where Center can act on it, so every other
-// transmission is judged by the prompt without it.
+// A transcriber can garble the "request" at the start of a call, and without it
+// a request to rejoin the arrival reads like a readback. The note is added only
+// where Center can act on it, so every other transmission is judged by the
+// prompt without it.
 func offArrivalNote(state State) string {
 	if _, owed := owedReadback(state); owed || !state.ViaCancelled {
 		return ""
@@ -350,10 +340,9 @@ func readActs(object string) (hearing, error) {
 	return h, nil
 }
 
-// actRules is how this seat reads a judgement. A broken tail behind a good
-// first act is a thing this model server produces (Ground's G61): the first
-// act is kept when it reads cleanly on its own, but never when what was broken
-// might have been an emergency.
+// actRules is how this seat reads a judgement. The model can produce a broken
+// tail behind a good first act: the first act is kept when it reads cleanly on
+// its own, but never when what was broken might have been an emergency.
 var actRules = contract.ActRules[intent]{
 	Accepted: intent.accepted, Priority: intent.priority, Unknown: intentUnknown,
 	MinimumConfidence: minimumConfidence, MaxActs: maxActs,

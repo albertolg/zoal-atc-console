@@ -27,10 +27,8 @@ func (f *frequency) decideTransmission(id string, at time.Time, transmission con
 	require.NoError(f.t, f.worker.Process(f.t.Context(), atcruntime.ControllerOutcomeStream(contract.RoleGround), event.Delivery{Event: envelope}))
 }
 
-// Into Washington on 13 December a turn onto a base waited six and a half
-// minutes for the channel and was said then (Approach A86). Words out of date
-// when their turn comes are not said, what waits behind them is, and the role
-// is told, so it can decide again.
+// Words out of date when their turn comes are not said, what waits behind them
+// is, and the role is told, so it can decide again.
 func TestWordsOutOfDateAreNotSaidAndTheRoleIsTold(t *testing.T) {
 	f := newFrequency(t)
 	f.decideTransmission("vector", f.now.Add(-2*time.Minute), contract.Transmission{

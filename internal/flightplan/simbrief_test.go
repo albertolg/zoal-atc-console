@@ -15,8 +15,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/flightplan"
 )
 
-// One SimBrief answer, cut down to the fields a controller says out loud, with
-// the synthetic navlog rows SimBrief really does put in the middle of a route.
+// ofp is one SimBrief answer, cut down to the fields a controller says out
+// loud, with the synthetic navlog rows SimBrief puts in the middle of a route.
 const ofp = `{
   "fetch": {"status": "Success"},
   "origin": {"icao_code": "cyow", "plan_rwy": "25"},
@@ -66,9 +66,8 @@ func TestTheFiledPlanIsReadDownToWhatAControllerSays(t *testing.T) {
 }
 
 // SimBrief writes top-of-climb and step-climb rows into the navlog as
-// latitude/longitude points. They are arithmetic on a fuel burn rather than
-// places, and clearing an aircraft direct to one would send it somewhere that
-// is in nobody's database, including the pilot's own FMS.
+// latitude/longitude points. They are in no navigation database, so they are
+// not fixes.
 func TestArithmeticIsNotAFix(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK, ofp)
 
@@ -83,8 +82,8 @@ func TestArithmeticIsNotAFix(t *testing.T) {
 		"TOC is not a fix, and null island is not a place anybody filed")
 }
 
-// A pilot who has not filed today is the ordinary case. SimBrief answers 200
-// and says so in its own field, which must not read as a broken console.
+// SimBrief answers 200 for a pilot who has not filed, and says so in its own
+// status field. The error carries that status.
 func TestNoPlanFiledIsAnAnswerRatherThanAFailure(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK, `{"fetch":{"status":"Error: No flight plan"}}`)
 
@@ -100,8 +99,8 @@ func TestFetchingNeedsSomebodyToFetchFor(t *testing.T) {
 	assert.Contains(t, err.Error(), "pilot ID")
 }
 
-// A plan with nowhere to go is not a plan a clearance limit can be read out of,
-// which is the only reason this console wants one at all.
+// A clearance limit is read out of the destination, so a plan without one is
+// invalid.
 func TestAPlanWithNoDestinationClearsNobody(t *testing.T) {
 	plan := flightplan.Plan{FlightID: "f1", FiledAt: time.Now()}
 	require.Error(t, plan.Validate())
@@ -116,9 +115,7 @@ func TestTheFirstFixSkipsWhatIsNotAPlace(t *testing.T) {
 	assert.Equal(t, "", (&flightplan.Plan{Route: strings.TrimSpace("  ")}).FirstFix())
 }
 
-// The callsign is the single most important field in this file for a facility
-// with more than one pilot in it: a transmission that names nobody is heard by
-// everybody, and answered by whoever guesses it was for them.
+// The callsign is the plan's own, in upper case.
 func TestTheFiledCallsignIsWhatTheStripSays(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK,
 		`{"fetch":{"status":"Success"},"destination":{"icao_code":"cyyz"},"atc":{"callsign":"aca123"}}`)
@@ -128,8 +125,7 @@ func TestTheFiledCallsignIsWhatTheStripSays(t *testing.T) {
 	assert.Equal(t, "ACA123", plan.Callsign, "read out on the radio, so upper cased")
 }
 
-// A dispatcher who left the callsign blank still filed an airline and a flight
-// number, which is how a callsign is built when nobody wrote one down.
+// With the callsign left blank, the airline and the flight number are joined.
 func TestACallsignIsBuiltFromTheAirlineAndTheNumber(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK,
 		`{"fetch":{"status":"Success"},"destination":{"icao_code":"cyyz"},`+
@@ -140,8 +136,7 @@ func TestACallsignIsBuiltFromTheAirlineAndTheNumber(t *testing.T) {
 	assert.Equal(t, "ACA123", plan.Callsign)
 }
 
-// And neither is guessed at. A plan with no callsign in it leaves the console
-// with whatever the simulator says the aircraft is called.
+// With neither, no callsign is guessed, and the console keeps the simulator's.
 func TestNoFiledCallsignIsNotInvented(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK,
 		`{"fetch":{"status":"Success"},"destination":{"icao_code":"cyyz"},"general":{"icao_airline":"ACA"}}`)
@@ -151,16 +146,10 @@ func TestNoFiledCallsignIsNotInvented(t *testing.T) {
 	assert.Empty(t, plan.Callsign)
 }
 
-// The bug that lost a real pilot their whole flight plan.
-//
 // SimBrief's JSON is converted from its XML, and an element with no content
-// converts to an empty object rather than an empty string. A private flight has
-// no airline, so it comes back as "icao_airline":{} — and because a decode
-// failure fails the whole document, one empty element cost the pilot every
-// other field in it:
-//
-//	no flight plan: simbrief: decode: json: cannot unmarshal object into
-//	Go struct field .general.icao_airline of type string
+// becomes an empty object rather than an empty string, such as
+// "icao_airline":{} for a flight with no airline. It must not fail the
+// decoding of the whole document.
 func TestAnEmptyElementDoesNotLoseTheWholePlan(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK, `{
 	  "fetch": {"status": "Success"},
@@ -184,8 +173,7 @@ func TestAnEmptyElementDoesNotLoseTheWholePlan(t *testing.T) {
 	require.Len(t, plan.Fixes, 1)
 }
 
-// Every other shape that conversion produces, in one place. A null, an array
-// and a number all mean something other than "fail the document".
+// The other shapes that conversion produces: a null, an array and a number.
 func TestSimBriefsOtherEmptyShapesAreReadForWhatTheyMean(t *testing.T) {
 	client, _ := fetcher(t, http.StatusOK, `{
 	  "fetch": {"status": "Success"},

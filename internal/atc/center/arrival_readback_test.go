@@ -41,10 +41,8 @@ func (c *checksWhatWasSaid) Invoke(_ context.Context, request contract.ModelRequ
 	return scenario.Reply(request, "checks", body)
 }
 
-// "Cleared via the HABBS seven arrival" read back was checked against flight
-// level three three zero — a climb given and read back half an hour before —
-// and answered "negative, climb and maintain flight level three three zero",
-// twice. The arrival is an instruction of its own.
+// An arrival clearance is an instruction of its own, so its readback is checked
+// against the arrival and not against an earlier level.
 func TestTheArrivalReadbackIsCheckedAgainstTheArrival(t *testing.T) {
 	model := &checksWhatWasSaid{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},

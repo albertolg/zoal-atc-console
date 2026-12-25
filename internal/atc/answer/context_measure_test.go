@@ -32,11 +32,11 @@ var variants = []variant{
 
 // TestMeasureAnswerContext is a measurement, not a gate: it asks every case
 // under every variant and reports what each got right and what it cost. It
-// fails nothing, because "none" is expected to miss the cases written for the
-// others; the table is the result.
+// asserts no score, because "none" is expected to miss the cases written for
+// the others.
 //
 // ZOAL_ATC_MEASURE_CONTEXT=1 runs it, ZOAL_ATC_MEASURE_REPEATS asks each case
-// more than once (this provider does not reproduce itself at temperature zero),
+// more than once (the provider does not reproduce itself at temperature zero),
 // and ZOAL_ATC_MEASURE_VARIANTS=none,full narrows it.
 func TestMeasureAnswerContext(t *testing.T) {
 	if os.Getenv("ZOAL_ATC_MEASURE_CONTEXT") == "" {

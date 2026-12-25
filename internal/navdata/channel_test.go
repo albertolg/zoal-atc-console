@@ -11,16 +11,10 @@ import (
 )
 
 // A centre is published as one block, one boundary and a flat list of channels
-// with no names on them. Toronto's is twenty-eight long, and the first line is
-// 119.700 — which Hamilton, thirty-three miles away and well inside CZYZ,
-// publishes as "Toronto Terminal APP".
-//
-// A live aircraft was handed to "Toronto Center one one niner point seven" and
-// the pilot asked whose frequency that was. It is the terminal's.
-//
-// The names are the evidence and they are in the other file. These cover the
-// join in both directions: a name that denies the channel to the centre, and a
-// name that confirms it.
+// with no names on them. The names are in apt.dat: Toronto Centre's first
+// channel, 119.700, is published at Hamilton, inside CZYZ, as "Toronto Terminal
+// APP". These tests cover the join in both directions: a name that denies the
+// channel to the centre, and a name that confirms it.
 
 // czyz is Toronto's shape: a box over southern Ontario and the first three
 // channels the file actually lists.
@@ -63,10 +57,9 @@ func TestAChannelAFieldInsidePublishesAsTerminalIsNotTheCentres(t *testing.T) {
 		"the first channel the file lists that nobody else has claimed")
 }
 
-// The other direction. Sudbury publishes 135.500 as "CTR Toronto" and North Bay
-// publishes 127.250 as "PALToronto Ctr": those are the centre confirming
-// itself, and a rule that counted collisions rather than reading names would
-// have thrown both away.
+// Sudbury publishes 135.500 as "CTR Toronto" and North Bay publishes 127.250 as
+// "PALToronto Ctr". Those confirm the centre's own channels, so the names have
+// to be read rather than the collisions counted.
 func TestAChannelAFieldPublishesAsTheCentreIsStillTheCentres(t *testing.T) {
 	facilities := []navdata.Facility{czyz(135500000, 127250000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{
@@ -80,8 +73,8 @@ func TestAChannelAFieldPublishesAsTheCentreIsStillTheCentres(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(135500000), facilities[0].Channel())
 }
 
-// Toronto's own arrival position is on 132.800 and is published by CYYZ as
-// "Arrivals". It is a mile from the centre of CZYZ and it is not the centre.
+// Toronto's own arrival position is on 132.800, published by CYYZ as
+// "Arrivals". It is near the middle of CZYZ and it is not the centre.
 func TestTheFieldsOwnArrivalPositionIsNotTheCentres(t *testing.T) {
 	facilities := []navdata.Facility{czyz(132800000, 124020000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{
@@ -92,10 +85,8 @@ func TestTheFieldsOwnArrivalPositionIsNotTheCentres(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(124020000), facilities[0].Channel())
 }
 
-// A field outside the boundary says nothing. VHF is reused all over the world:
-// twelve of Toronto Centre's twenty-eight channels are published by some
-// aerodrome somewhere, in Finland and Alaska and the UK, and none of that is
-// evidence about Ontario.
+// A field outside the boundary says nothing, because VHF channels are reused
+// all over the world.
 func TestAFieldOutsideTheAirspaceClaimsNothing(t *testing.T) {
 	facilities := []navdata.Facility{czyz(119700000, 124020000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{
@@ -109,8 +100,8 @@ func TestAFieldOutsideTheAirspaceClaimsNothing(t *testing.T) {
 		"unchanged, because nothing inside this airspace said otherwise")
 }
 
-// Every channel claimed is the case where there is nothing better to say, and
-// the first published is what this always answered.
+// With every channel claimed there is no better answer than the first
+// published.
 func TestEveryChannelClaimedFallsBackToTheFirstPublished(t *testing.T) {
 	facilities := []navdata.Facility{czyz(119700000, 132800000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{
@@ -123,9 +114,9 @@ func TestEveryChannelClaimedFallsBackToTheFirstPublished(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(119700000), facilities[0].Channel())
 }
 
-// One channel is not a choice, so nothing is asked about it and nothing is
-// taken away. A tower published on one frequency that a field inside a centre
-// also uses must not lose the only channel it has.
+// One channel is not a choice, so nothing is taken away. A facility published
+// on one frequency that a field inside it also uses must not lose the only
+// channel it has.
 func TestASinglePublishedChannelIsNeverClaimed(t *testing.T) {
 	facilities := []navdata.Facility{czyz(119700000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{"CYHM": hamilton()})
@@ -146,7 +137,7 @@ func TestAFacilityWithNoAirspaceClaimsNothing(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(119700000), facilities[0].Channel())
 }
 
-// A field at null island has no position, whatever its records say.
+// A field at 0, 0 has no position, whatever its records say.
 func TestAFieldWithNoPositionClaimsNothing(t *testing.T) {
 	facilities := []navdata.Facility{czyz(119700000, 124020000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{
@@ -157,11 +148,10 @@ func TestAFieldWithNoPositionClaimsNothing(t *testing.T) {
 	assert.Empty(t, facilities[0].ClaimedElsewhere)
 }
 
-// An uncontrolled service says nothing about who works the sky. An ATIS or a
-// CTAF sharing a centre's channel is a data collision, not a position, so a
-// call there is still the centre's. But the simulator plays a field's
-// recorded broadcast on its channel, so the centre does not send a pilot to
-// one while it has another.
+// An ATIS or a CTAF sharing a centre's channel is a data collision, not a
+// position, so a call there is still the centre's. The simulator plays a
+// field's recorded broadcast on its channel, so the centre does not send a
+// pilot to one while it has another.
 func TestAnUncontrolledServiceClaimsNothing(t *testing.T) {
 	facilities := []navdata.Facility{czyz(128300000, 124020000)}
 	navdata.ClaimChannels(facilities, map[string]*navdata.Airport{

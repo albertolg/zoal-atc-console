@@ -23,21 +23,17 @@ type Choice struct {
 // Select decides which runway an airport is using.
 //
 // The airport's own authored flows come first, because they encode what the
-// facility actually does: which runway is preferred in which wind, and the
-// local reasons that have nothing to do with the wind at all. Only when no flow
-// matches does this fall back to arithmetic on the wind, which is what a
-// controller does when the book does not cover the day.
+// facility actually does, including preferences that have nothing to do with
+// the wind. Only when no flow matches does this fall back to arithmetic on the
+// wind.
 //
-// A calm or variable wind has no direction to choose from, and is the day the
-// field's preferred configuration exists for: the first flow it publishes that
-// admits the wind's speed. Montreal reporting VRB02KT chose nothing at all
-// before this, so Delivery cleared without a departure procedure and Departure
-// had nothing to turn the aircraft onto. Where no flow applies, the same wind
-// takes a stable choice rather than none.
+// A calm or variable wind has no direction to choose from, so it takes the
+// field's preferred configuration: the first flow it publishes that admits the
+// wind's speed. Where no flow applies, the same wind takes a stable choice
+// rather than none, because departure procedures depend on a runway.
 //
-// It returns nothing rather than a guess when there is no observation and no
-// flow applies. A runway nobody chose is better than a runway chosen from no
-// information, because the pilot will read it back and act on it.
+// It returns nothing when there is no observation: the pilot would read back
+// and act on a runway chosen from no information.
 //
 // preferred ranks the ends of the longest runway when the wind is too light to
 // choose: it maps a runway end, as contract.NormalizeRunway writes it, to how
@@ -73,14 +69,11 @@ func Select(observation contract.Observation, found bool, flows []navdata.Flow, 
 	}
 
 	if found && (wind.Calm || wind.Variable || (wind.Known() && wind.SpeedKts < calmWindKts)) {
-		// Below five knots the wind does not choose the runway: the facility's
-		// calm wind runway is used (FAA JO 7110.65 3-5-1), and a field that
-		// authors no flow has not named one. The longest runway is: every
-		// aircraft that can land at the field can land on it, and it is the
-		// one its instrument approaches are built for. Before this the choice
-		// was the alphabetically first end, which at Moose Jaw is 03, a
-		// kilometre of pavement with no instrument approach, beside two
-		// runways of 2.2 and 2.6 km with ILS approaches at each end.
+		// Below five knots the facility's calm wind runway is used (FAA JO
+		// 7110.65 3-5-1), and a field that authors no flow has not named one.
+		// The longest runway stands in for it: every aircraft that can land at
+		// the field can land on it, and it is usually the one with instrument
+		// approaches.
 		end := calmWindEnd(ends, preferred)
 		reason := "calm wind, longest runway"
 		if !wind.Calm && !wind.Variable {
@@ -120,13 +113,9 @@ const calmWindKts = 5
 
 // calmWindEnd is the field's calm wind runway: the end of its longest runway
 // its approaches recommend most, and the first by name where they do not
-// choose. What little wind there is has no say. It used to: the end more into
-// it was taken, and at San Diego, which authors no flow, a four-knot wind
-// backing from 200 to 160 turned the runway in use from 27 to 09. Ground sent
-// the next departure to 09 while arrivals were still landing on 27, and it
-// took off toward an A321 on final three miles out. Below five knots a tailwind
-// is no reason to change runways (FAA JO 7110.65 3-5-1), so nothing here
-// changes with it.
+// choose. The wind has no say, because below five knots a tailwind is no reason
+// to change runways (FAA JO 7110.65 3-5-1), and following a light, shifting
+// wind would turn the field against its own traffic.
 func calmWindEnd(ends []runwayEnd, preferred map[string]int) runwayEnd {
 	longest := 0.0
 	for _, end := range ends {
@@ -167,9 +156,9 @@ func ApproachPreference(procedures []contract.Procedure) map[string]int {
 	return out
 }
 
-// sameLengthM is how close two runways' lengths are to count as one length:
-// the published thresholds are surveyed points, and two parallels drawn a few
-// metres apart are the same runway to a pilot.
+// sameLengthM is how close two runways' lengths are to count as one length: the
+// published thresholds are surveyed points, so two equal parallels can differ
+// by a few metres.
 const sameLengthM = 30
 
 type runwayEnd struct {

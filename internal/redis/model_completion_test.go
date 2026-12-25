@@ -47,8 +47,8 @@ func TestModelCompletionIsCanonicalAcrossConsoleInstances(t *testing.T) {
 	assert.True(t, canonical.CompletedAt.Equal(loaded.CompletedAt))
 }
 
-// An answer that is not one is never made canonical: every other console would
-// read it back in place of asking the model.
+// An empty answer is never shared: every other console would read it back
+// instead of asking the model.
 func TestAnEmptyCompletionIsNotShared(t *testing.T) {
 	store := redisstore.NewModelCompletionStore(isolatedClient(t), 0)
 	empty := judgedCompletion()

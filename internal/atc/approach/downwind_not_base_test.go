@@ -10,19 +10,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Chicago on 28 November ACA252 was vectored for 27R from the north-east,
-// "turn left heading one six five", toward the far end of a downwind 22 miles
-// out. Two and a half minutes later it was eight miles beside final at 14,000
-// feet, still flying that heading, outbound and closing the downwind line at
-// 110 degrees to the final course. Within 120 degrees of the course counted as
-// converging on final, so it was taken for an aircraft on its base, positioned
-// to turn in and too high, and told "make left three-sixty". The frequency was
-// busy and the three-sixty aired a minute later, nearly on the centreline; the
-// orbit at 310 knots carried it through final (A71).
-//
 // An aircraft that has not been given its base and is still flying away from
 // the field, short of where its downwind turns in, is on its way to the
-// downwind, whatever angle it closes the downwind line at.
+// downwind, whatever angle it closes the downwind line at. Its angle to the
+// final course alone would make it look like an aircraft on its base, too high
+// to turn in.
 func TestAnArrivalHeadingForItsDownwindIsNotTakenForOneOnItsBase(t *testing.T) {
 	// On the way in from beyond the downwind, closing it at 115 degrees to the
 	// final course.

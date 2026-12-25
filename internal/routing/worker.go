@@ -28,9 +28,9 @@ type Flights interface {
 	Get(ctx context.Context, flightID string) (flight.Record, bool, error)
 }
 
-// Handoffs says which role a flight was last handed to. It is optional:
-// without it a channel two roles share is answered by the earlier link in the
-// control chain, as it always was.
+// Handoffs says which role a flight was last handed to. It is optional: without
+// it a channel two roles share is answered by the earlier link in the control
+// chain.
 type Handoffs interface {
 	HandedTo(ctx context.Context, flightID string) (contract.Role, bool, error)
 	// HandedContact reads the position and channel the pilot was last given.
@@ -51,17 +51,17 @@ type WorkerConfig struct {
 	// Handoffs lets a channel two roles share be answered by the role the
 	// pilot was sent to. Optional.
 	Handoffs Handoffs
-	// Menus lets a press of a call two seats on one channel both offered
-	// reach the seat being called (SameCall). Optional: without it a press
-	// reaches the seat whose button it was, as it always has.
+	// Menus lets a press of a call two seats on one channel both offered reach
+	// the seat being called (SameCall). Optional: without it a press reaches
+	// the seat whose button it was.
 	Menus OfferedMenus
 }
 
 // Worker assigns each completed transcript to exactly one controller.
 //
-// It performs no interpretation. What the pilot meant is the controller's to
-// decide; all that happens here is choosing which controller was being spoken
-// to, and putting the words in front of them in the order they were said.
+// It performs no interpretation. It chooses which controller was being spoken
+// to and puts the words in front of them in the order they were said; what the
+// pilot meant is the controller's to decide.
 type Worker struct {
 	directory *Directory
 	sequencer Sequencer
@@ -118,19 +118,16 @@ func (w *Worker) Run(ctx context.Context) error {
 
 // refusals releases the ordinals of turns that will never be transcribed.
 //
-// A gap in the run is ordinary while a turn is still being worked on, and worth
-// waiting through: transcription finishes out of order. A gap left by a turn
-// that was refused outright is not — nothing will ever fill it — and waiting
-// the full tolerance for it makes the pilot serve a timeout for a failure the
-// console already knew about. Observed in the sim as a typed transmission
-// answered thirty-five seconds after it was sent.
+// A gap left by a turn still being transcribed is worth waiting through,
+// because transcription finishes out of order. Nothing will ever fill the gap
+// left by a refused turn, so waiting the full tolerance for it would only delay
+// the pilot's next call.
 //
-// Read rather than consumed with authority: this is the same dead-letter
-// stream an operator reads, and releasing a gap must not remove the evidence.
-// The entries are acknowledged by this group alone.
+// This is the same dead-letter stream an operator reads. The entries are
+// acknowledged for this group alone, so the evidence stays.
 func (w *Worker) refusals(ctx context.Context) error {
-	// A short block, never zero: zero is *wait forever* to Redis, and this runs
-	// on the same loop that assigns transcripts.
+	// A short block, never zero: zero means wait forever to Redis, and this
+	// runs on the same loop that assigns transcripts.
 	deliveries, err := w.stream.ReadNew(ctx, turn.DeadLetterStream, ConsumerGroup,
 		w.config.Consumer, w.config.BatchSize, time.Millisecond)
 	if err != nil {
@@ -192,9 +189,9 @@ func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 		return w.reject(ctx, delivery, err)
 	}
 
-	// Silence is a real outcome and not a transcript. Sequencing it anyway keeps
-	// the ordinal run contiguous, so the next turn is not left waiting behind a
-	// gap that will never be filled.
+	// Silence is not a transcript, but it is sequenced anyway to keep the
+	// ordinal run contiguous, so the next turn does not wait behind a gap that
+	// will never be filled.
 	payload := envelope.Payload
 	now := w.config.Now()
 	released, err := w.sequencer.Offer(ctx, completed.FlightID, completed.Ordinal, payload, now.Add(w.config.GapTolerance), now)
@@ -241,9 +238,9 @@ func (w *Worker) assign(ctx context.Context, released Released) error {
 		return nil
 	}
 
-	// The frequency captured when the pilot keyed up, never whatever is current
-	// now. Transcription takes time, and a pilot who has since changed radios
-	// still said what they said to the controller they were on.
+	// The frequency captured when the pilot keyed up, never the current one. A
+	// pilot who has changed radios since was still speaking to the controller
+	// they were on.
 	channel := completed.Radio.FrequencyHz
 	record, _, err := w.flights.Get(ctx, completed.FlightID)
 	if err != nil {
@@ -254,9 +251,8 @@ func (w *Worker) assign(ctx context.Context, released Released) error {
 		return err
 	}
 	if !ok {
-		// Not an error and not a dead letter. Nobody is working that frequency,
-		// which happens constantly: pilots talk on UNICOM, to other pilots, and
-		// on channels this facility does not staff.
+		// Neither an error nor a dead letter: pilots talk on UNICOM, to other
+		// pilots, and on channels this facility does not staff.
 		w.log.Debug("nobody is staffing the channel the pilot called",
 			"flight_id", completed.FlightID, "airport", record.AirportID,
 			"frequency_hz", channel, "turn_id", completed.TurnID)
@@ -294,9 +290,9 @@ func (w *Worker) assign(ctx context.Context, released Released) error {
 			"flight_id", completed.FlightID, "turn_id", completed.TurnID, "error", err)
 		return nil
 	}
-	// Routing has the turn rather than the envelope it arrived in — the
-	// transcript was held back until the pilot's earlier turns were released —
-	// but the turn is the correlation, so the chain is unbroken either way.
+	// The transcript was held back until the pilot's earlier turns were
+	// released, so its envelope is gone. The turn is the correlation, so the
+	// chain is unbroken.
 	envelope.CorrelationID = completed.TurnID
 	envelope.CausationID = completed.TurnID + ":stt-completed"
 	if _, err := w.stream.Publish(ctx, atcruntime.InputStreamFor(station.Role, envelope.FlightID), envelope); err != nil {
@@ -316,8 +312,8 @@ func (w *Worker) picture(ctx context.Context, record flight.Record) contract.Wor
 		ObservedAt: record.ObservedAt, Ownship: record.Ownship,
 	})
 	if err != nil {
-		// A missing world picture costs the controller awareness of traffic. It
-		// must not cost the pilot their transmission.
+		// A missing world picture costs the controller awareness of traffic,
+		// never the pilot their transmission.
 		w.log.Warn("no world picture for this transcript",
 			"flight_id", record.ID, "facility", record.AirportID, "error", err)
 	}

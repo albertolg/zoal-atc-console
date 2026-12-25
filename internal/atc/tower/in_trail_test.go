@@ -36,8 +36,8 @@ func continuing(t *testing.T, world contract.WorldView) *scenario.Harness {
 	return h
 }
 
-// Into Los Angeles on 8 December DAL996 flew the final 0.4 miles behind
-// SKW5390 and was sent around over the threshold (T55).
+// An arrival 0.4 miles behind another is told to continue until three miles, in
+// case the spacing opens, and is then sent around.
 func TestAnArrivalTooCloseBehindAnotherGoesAroundAtThreeMiles(t *testing.T) {
 	h := continuing(t, finalTo25(5, 0.4))
 
@@ -62,9 +62,8 @@ func TestAnArrivalWithRoomBehindAnotherContinues(t *testing.T) {
 	assert.False(t, towerState(t, h).GoAroundIssued)
 }
 
-// At Long Beach the taxi to 30 goes round the end of 26L, so the aircraft
-// cleared across it was never on it, and Tower held it and the runway for two
-// hours (T56, #1402).
+// A taxi that goes round the end of the runway is never seen on it. The
+// crossing still ends once the aircraft has gone, and the runway comes back.
 func TestACrossingNeverSeenOnTheRunwayEndsOnceTheAircraftHasGone(t *testing.T) {
 	h, runways := ottawa(t, judging("contact", 0.95, nil))
 	// 280 metres past the threshold of 25, on the way round it.

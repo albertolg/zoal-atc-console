@@ -93,8 +93,8 @@ func TestAJudgementOutsideTheSeatsTermsIsRefused(t *testing.T) {
 	}
 }
 
-// Acts behind the first are kept in the order the seat would work through
-// them, and an unsure one is dropped rather than dragging the turn down.
+// Acts behind the first are kept in the order the seat would work through them,
+// and an unsure one is dropped without affecting the rest.
 func TestTheActsBehindAreRankedAndTheUnsureDropped(t *testing.T) {
 	heard, err := contract.ReadActs(`{"intent":"distress","confidence":0.9,"slots":{},"also":[`+
 		`{"intent":"readback","confidence":0.9},{"intent":"request","confidence":0.9}]}`, seat())

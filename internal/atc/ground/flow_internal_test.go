@@ -29,8 +29,8 @@ func torontoLike() *diagram {
 	})
 }
 
-// G64: taxiing for 15L across the other parallel, the pilot was told to hold
-// short of "33L", the end the diagram's hold line happened to be nearest.
+// A crossed parallel is named by the end that matches the departure flow, not
+// by whichever end the hold line is nearest.
 func TestACrossedParallelIsNamedByTheEndTheFlowUses(t *testing.T) {
 	field := torontoLike()
 	assert.Equal(t, "15R", field.flowEnd("33L", "15L"))

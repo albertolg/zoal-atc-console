@@ -9,13 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handleCoordination is another controller talking to Tower.
-//
-// One thing arrives here that matters: Ground asking to put an aircraft across
-// a runway. Ground owns no pavement, so this is the only path from a hold short
-// to a crossing, and the answer is Tower's alone. Nothing about it reaches the
-// pilot from here — Ground does the talking, on the frequency the pilot is
-// actually listening to.
+// handleCoordination is another controller talking to Tower. Nothing here is a
+// pilot's transmission, but a handoff on a shared channel can be answered to
+// the pilot directly.
 func (m *Module) handleCoordination(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	event := *input.Coordination
@@ -36,9 +32,8 @@ func (m *Module) handleCoordination(ctx context.Context, state State, input cont
 }
 
 // groundHandoff is Ground saying an aircraft is on its way to this frequency.
-// It authorizes nothing and it is not a clearance to anywhere: what it carries
-// is the runway the aircraft is holding short of, so the pilot's first call
-// here does not have to say it again.
+// It authorizes nothing. It carries the runway the aircraft is holding short
+// of, so the pilot's first call does not have to say it again.
 func (m *Module) groundHandoff(ctx context.Context, rec *recorder, state State, input contract.Input, event contract.CoordinationEvent) (contract.Outcome, error) {
 	runway, ok := coordinatedRunway(event)
 	if !ok || event.From != contract.RoleGround {
@@ -50,37 +45,22 @@ func (m *Module) groundHandoff(ctx context.Context, rec *recorder, state State, 
 	}
 	on, resolved := runwayFor(surface, State{}, runway, "")
 	if !resolved {
-		// Tower cannot find the runway Ground is sending this aircraft to, so
-		// it is not in a position to take it. Saying so is the point: Ground is
-		// waiting to hear, and silence would leave an aeroplane at a hold short
-		// for a controller that never agreed to work it.
+		// Tower cannot find the runway, so it cannot take the aircraft. Ground
+		// is waiting for an answer, and silence would leave the aircraft at a
+		// hold line with no controller.
 		return m.answerHandoff(rec, input, coordinationHandoffRefused, runway,
 			"tower_handoff_refused")
 	}
 	// Taking the aircraft is working it again (FAA JO 7110.65 2-1-14: the
 	// receiving controller has it once it accepts). A hand-back still on record
-	// from the crossing that brought it here — "contact Ground" on the far
-	// side of 14 — would otherwise have this position believe the aircraft is
-	// somebody else's while the pilot sits at its runway, and offer them no
-	// way to say they are ready.
+	// from an earlier crossing would otherwise leave the pilot at the runway
+	// with no way to say they are ready.
 	takeBack(rec, state, contract.RoleGround)
-	// Why the aircraft is coming, which decides everything this position does
-	// with it afterwards. A departure stays; a crossing is put over the
-	// pavement and given back.
-	//
-	// It is read before anything is recorded, and that ordering is the fix.
-	// ExpectedRunway is the runway this position will launch the aircraft from,
-	// and a crossing handoff does not name one: its runway is a runway in the
-	// way of somewhere else. Recording it anyway meant an aeroplane that
-	// crossed 15L on its way to 05 left this position expecting to depart it
-	// from 15L — so the pilot who then called for departure was worked on the
-	// runway they had just been crossed over, and Departure took its own
-	// departure runway from the handoff that followed and chose the wrong
-	// runway transition of the SID. One field, three positions wrong.
-	//
-	// Nothing needs it during a crossing. `saidRunway` prefers
-	// `Crossing.Runway`, which is the end Ground asked about and is expecting
-	// back.
+	// Why the aircraft is coming decides what is recorded. A departure stays; a
+	// crossing is put over the pavement and given back. A crossing's runway
+	// must not become ExpectedRunway, which is the runway the aircraft departs
+	// from and is passed on to Departure. saidRunway reads Crossing.Runway
+	// while a crossing is in progress.
 	purpose, destination := coordinatedPurpose(event)
 	intersection := coordinatedIntersection(event)
 	switch {
@@ -92,12 +72,10 @@ func (m *Module) groundHandoff(ctx context.Context, rec *recorder, state State, 
 	case !samePavement(state.ExpectedRunway, on.spoken) || intersection != state.ExpectedIntersection:
 		rec.Add(eventExpectedRunway, expectedRunway{Runway: on.spoken, Intersection: intersection})
 	}
-	// On this position's own channel the two are one controller (G69, T40).
-	// The pilot has been talking to it all along, so their next call is not a
-	// first contact; and a pilot at the hold line asking for the runway is
-	// answered now, as that controller would, rather than asked to say it
-	// again. The answer is the one their own call would get: the same runway,
-	// traffic and authority checks, from the same functions.
+	// On this position's own channel the two positions are one controller. The
+	// pilot's next call is not a first contact, and a pilot at the hold line
+	// asking for the runway is answered now, through the same functions and
+	// checks as their own call here.
 	shared, ready := coordinatedShared(event)
 	if shared && !state.ContactEstablished {
 		rec.Add(eventContactEstablished, contactEstablished{Callsign: input.Flight.Callsign})
@@ -120,16 +98,15 @@ func (m *Module) groundHandoff(ctx context.Context, rec *recorder, state State, 
 			Intent: intentDepartureRequest, Confidence: 1, Slots: contract.Slots{"runway": on.spoken},
 		})
 	}
-	// Accepted, and said out loud. FAA JO 7110.65 2-1-14 transfers
-	// communications after the receiving controller has the aircraft, not
-	// before, and until this answer existed Ground told the pilot to change
-	// frequency and found out afterwards whether anybody was there.
+	// FAA JO 7110.65 2-1-14 transfers communications only after the receiving
+	// controller has the aircraft, so Ground waits for this answer before it
+	// tells the pilot to change frequency.
 	return m.answerHandoff(rec, input, coordinationHandoffAccepted, on.spoken,
 		"tower_expects_this_aircraft")
 }
 
-// coordinatedShared is Ground on this position's own channel, and the pilot
-// asking for the runway now.
+// coordinatedShared reports whether Ground is on this position's own channel,
+// and whether the pilot is asking for the runway now.
 func coordinatedShared(event contract.CoordinationEvent) (bool, bool) {
 	var payload runwayCoordination
 	if err := json.Unmarshal(event.Payload, &payload); err != nil {
@@ -139,13 +116,8 @@ func coordinatedShared(event contract.CoordinationEvent) (bool, bool) {
 }
 
 // approachHandoff is Approach sending an arrival on, cleared for an approach to
-// a runway. That runway is the one the arrival is landing on, and the pilot's
-// first call here — "with you on final" — does not have to say it.
-//
-// Into Cincinnati Approach cleared AC21 for the ILS 18L and handed it over; the
-// handoff named 18L and nothing here read it, so "Cincinnati Tower, Air Canada
-// 21, with you on final" was cleared to land on runway two seven, the field's
-// runway in use, and the pilot had to say 18L to get the right clearance (T27).
+// a runway. That is the runway the arrival lands on, whatever the field's
+// runway in use is, and the pilot's first call here does not have to name it.
 func (m *Module) approachHandoff(ctx context.Context, rec *recorder, state State, input contract.Input, event contract.CoordinationEvent) (contract.Outcome, error) {
 	runway, ok := coordinatedRunway(event)
 	if !ok || event.From != contract.RoleApproach {
@@ -178,10 +150,8 @@ func takeBack(rec *recorder, state State, from contract.Role) {
 	}
 }
 
-// answerHandoff tells Ground whether this position has the aircraft.
-//
-// It carries the runway back, because Ground asked about one and an answer that
-// did not say which would be an answer to whichever handoff arrived last.
+// answerHandoff tells Ground whether this position has the aircraft. It carries
+// the runway back so Ground can match the answer to the handoff it made.
 func (m *Module) answerHandoff(rec *recorder, input contract.Input, kind, runway, reason string) (contract.Outcome, error) {
 	rec.coordinate(kind, contract.RoleGround, runwayCoordination{
 		Runway: runway, Callsign: input.Flight.Callsign,
@@ -189,13 +159,9 @@ func (m *Module) answerHandoff(rec *recorder, input contract.Input, kind, runway
 	return rec.Silent(reason)
 }
 
-// coordinatedPurpose is why Ground handed the aircraft over, and where its
-// taxi was going when it did.
-//
-// An unreadable or absent purpose is a departure. That is what every handoff
-// meant before a crossing could be one, and reading silence as a crossing would
-// have this position put an aeroplane over a runway and hand it back to a
-// controller expecting to have transferred it.
+// coordinatedPurpose is why Ground handed the aircraft over, and where its taxi
+// was going when it did. An unreadable or absent purpose is a departure: a
+// crossing assumed by mistake would put an aircraft over a runway unasked.
 func coordinatedPurpose(event contract.CoordinationEvent) (string, string) {
 	var payload runwayCoordination
 	if err := json.Unmarshal(event.Payload, &payload); err != nil {
@@ -228,12 +194,9 @@ func coordinatedRunway(event contract.CoordinationEvent) (string, bool) {
 	return payload.Runway, true
 }
 
-// handleDelivery is Tower learning what became of something it said.
-//
-// A clearance the aircraft never received was never issued, and the runway goes
-// back with it. That is the whole reason the authority is a separate fact from
-// the clearance: a pilot who did not hear "cleared for takeoff" is not on the
-// runway, and holding it for them would stop everybody else.
+// handleDelivery is Tower learning what became of something it said. A
+// clearance the aircraft never received was never issued, so its runway is
+// released: holding it for a pilot who did not hear would stop everybody else.
 func (m *Module) handleDelivery(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
@@ -241,11 +204,8 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
 	restart := playedAwaitingReadback(state, result, input.Since())
-	// A crossing is this position's own transmission now, so an undelivered one
-	// is this position's to undo. The pilot never heard "cross", so they are
-	// still at the line and the pavement is held for something that is not
-	// going to happen — two minutes of a runway nobody else can be given, for
-	// an aeroplane that has not moved.
+	// A crossing the pilot never heard is withdrawn and its runway released,
+	// because the aircraft is still at the hold line.
 	if state.Crossing != nil && state.Crossing.Issued == result.TransmissionID {
 		if result.Delivered {
 			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})

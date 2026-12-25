@@ -8,22 +8,19 @@ import (
 )
 
 // followRunwayChange amends an arrival this position cleared when the
-// destination turns round to a runway it does not serve (#1237).
+// destination changes to a runway it does not serve.
 //
-// A cleared arrival is kept, deliberately: re-choosing it from the runway in
-// use at every report renamed it under the pilot (C62), and a change of
-// runway is an amendment the controller says. This is that amendment. The
-// arrival from the same entry point that serves the new runway is said with
-// the reason, "runway change, cleared via the AKDK two echo arrival, landing
-// south", and wants its readback; a descend-via stays one. Where the cleared
-// arrival serves the new runway too there is nothing to fly differently and
-// nothing is said, unless the descent was cleared with a runway transition
-// that is now another. Where nothing from that entry serves it, the arrival
-// is left as it is, and Approach takes the aircraft from its end.
+// A cleared arrival is otherwise kept (assignedArrival). The arrival from the
+// same entry point that serves the new runway is said with the reason, "runway
+// change, cleared via the AKDK two echo arrival, landing south", and wants its
+// readback; a descend-via stays one. Where the cleared arrival serves the new
+// runway too, nothing is said unless the descent was cleared with a runway
+// transition that is now another. Where nothing from that entry serves it, the
+// arrival is left as it is, and Approach takes the aircraft from its end.
 //
-// Only once the last arrival clearance is read back, and never once the
-// aircraft is handed on. An arrival cleared before the runway was recorded
-// has nothing to measure against and is left alone.
+// It is done only once the last arrival clearance is read back, and never once
+// the aircraft is handed on. An arrival with no recorded runway has nothing to
+// compare against and is left alone.
 func (m *Module) followRunwayChange(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Arrival == "" || state.ArrivalRunway == "" || state.handedOnBy(input.Station.ID) {
 		return contract.Outcome{}, false, nil

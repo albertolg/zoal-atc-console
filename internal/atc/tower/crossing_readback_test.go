@@ -12,16 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// T4. A crossing is read back like any clearance, and a readback is not a new
-// request. Flown at CYYZ, twice:
-//
-//	TOWER  AC21, cross runway one five right.
-//	PILOT  Cross Runway 15R AC21.
-//	TOWER  AC21, stand by.
-//	TOWER  AC21, unable, Tower has no information on that.
-//
-// The only readback this position knew was a takeoff or landing clearance, so
-// the pilot's readback of the crossing went to the answer pass.
+// A crossing is read back like any clearance, and its readback is not a new
+// request.
 
 func crossingIssued(t *testing.T, model *speaking) *scenario.Harness {
 	t.Helper()
@@ -47,8 +39,8 @@ func TestACrossingReadBackIsAcceptedInSilence(t *testing.T) {
 	assert.True(t, towerState(t, h).Crossing.ReadBack)
 }
 
-// The judge called both CYYZ readbacks off_procedure. Until the crossing has
-// been read back, that reading is checked against it before anything else.
+// The model can judge a crossing's readback off_procedure. Until the crossing
+// has been read back, that reading is checked against it before anything else.
 func TestACrossingReadBackTheJudgeCalledOffProcedureIsStillAReadback(t *testing.T) {
 	h := crossingIssued(t, &speaking{turns: []judgementStub{
 		{Intent: "contact", Confidence: 0.95},
@@ -91,10 +83,8 @@ func TestAskingToCrossAgainIsAnsweredWithTheCrossing(t *testing.T) {
 	assert.NotContains(t, said.Transmission.Text, "stand by")
 }
 
-// T5. At a field with parallels the pavement key "15/33" names two runways, and
-// the crossing is watched on the one that was cleared. At CYYZ the aircraft
-// crossed 15R four metres from its centreline while Tower measured 15L, never
-// saw it start, and never gave it back to Ground.
+// At a field with parallels the pavement key "15/33" names two runways, and the
+// crossing is watched on the one that was cleared.
 func TestACrossingOfOneParallelIsWatchedOnThatParallel(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{Intent: "crossing_request", Confidence: 0.95}}}
 	h := working(t, "CYYZ", "CYYZ_TWR", tower.Dependencies{
@@ -118,10 +108,8 @@ func TestACrossingOfOneParallelIsWatchedOnThatParallel(t *testing.T) {
 	assert.True(t, towerState(t, h).Crossing.Started)
 }
 
-// T6. Across 33R and ready for 33L is a departure, not the crossing again.
-// Flown at CYYZ: Tower kept the finished crossing, and because 33L and 33R
-// share the pavement key "15/33", every "ready for departure 33L" was answered
-// "cross runway three three right".
+// Across 33R and ready for 33L is a departure, not the crossing again, although
+// the two share the pavement key "15/33".
 func TestReadyForTheOtherParallelAfterCrossingIsADeparture(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "crossing_request", Confidence: 0.95},

@@ -36,7 +36,7 @@ func (l *letters) Letter(_ context.Context, _, fingerprint string) (string, erro
 	return next, nil
 }
 
-// ottawa is the real CYOW report from the flight, and the real runway.
+// ottawa is a real CYOW report.
 func ottawa() contract.Observation {
 	return contract.Observation{
 		Station: "CYOW", ObservedAt: noon,
@@ -80,10 +80,8 @@ func TestTheBroadcastCarriesTheFieldsOwnConditionsAndALetter(t *testing.T) {
 	assert.True(t, broadcast.Current())
 }
 
-// The letter means "nothing has changed since you last heard me". A new report
-// with the same conditions in it is not a change, and every METAR is a new
-// report — so a letter that moved with the file would move every time and mean
-// nothing at all.
+// A new report with the same conditions in it is not a change, so it keeps the
+// letter.
 func TestANewReportOfTheSameConditionsKeepsTheLetter(t *testing.T) {
 	held := &letters{}
 	first, _, err := serving(t, ottawa(), true, held).Current(context.Background(), "CYOW")
@@ -99,8 +97,8 @@ func TestANewReportOfTheSameConditionsKeepsTheLetter(t *testing.T) {
 	assert.Equal(t, first.Letter, again.Letter, "a new observation time is not a new ATIS")
 }
 
-// Jitter inside a category is not a change either. A ceiling wandering between
-// 2,900 and 3,000 feet is one sky, and a wind swinging four degrees is one wind.
+// Jitter inside a category is not a change either, such as a ceiling or a wind
+// direction that moves without crossing a boundary.
 func TestJitterInsideACategoryKeepsTheLetter(t *testing.T) {
 	held := &letters{}
 	first, _, err := serving(t, ottawa(), true, held).Current(context.Background(), "CYOW")
@@ -158,9 +156,9 @@ func TestAFieldThatPublishesNoATISIsAbsent(t *testing.T) {
 	assert.False(t, found)
 }
 
-// A field that broadcasts one this console cannot see behind is a broadcast
-// with no letter, and never no broadcast. The controller may not say the field
-// has no ATIS, and may not verify a letter either.
+// A field whose broadcast this console cannot read is a broadcast with no
+// letter, and never no broadcast. The controller may not say the field has no
+// ATIS, and may not verify a letter either.
 func TestAnUnreadableBroadcastIsStillABroadcast(t *testing.T) {
 	stale := ottawa()
 	stale.ObservedAt = noon.Add(-4 * time.Hour)

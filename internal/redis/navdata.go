@@ -13,21 +13,20 @@ import (
 )
 
 const (
-	// defaultBuildLease is long enough to parse a world's worth of airports and
+	// defaultBuildLease is long enough to parse a whole world of airports and
 	// short enough that a console killed mid-build does not block the next one
 	// for long.
 	defaultBuildLease = 10 * time.Minute
 	// defaultDatasetTTL keeps a dataset well past the point where anything is
-	// still reading it, so the previous one is there to roll back to.
+	// still reading it, so the previous one can be rolled back to.
 	defaultDatasetTTL = 30 * 24 * time.Hour
 )
 
 // NavdataStore keeps built datasets where every console can read them.
 //
-// Chunks and manifests are addressed by dataset ID and never rewritten, so the
-// only mutable key here is the active pointer. That is what makes activation
-// atomic: a console either sees the old dataset or the new one, never a
-// half-built mixture of both.
+// Chunks and manifests are addressed by dataset ID and never rewritten; only
+// the active pointer changes. Activation is therefore atomic: a console sees
+// either the old dataset or the new one, never a mixture.
 type NavdataStore struct {
 	redis *Client
 	lease time.Duration
@@ -120,7 +119,7 @@ func (s *NavdataStore) Manifest(ctx context.Context, datasetID string) (navdata.
 }
 
 // swapActive returns the dataset it replaced, so the caller can keep it for a
-// rollback window rather than discovering it is gone.
+// rollback window.
 var swapActive = redisgo.NewScript(`
 local previous = redis.call('GET', KEYS[1])
 redis.call('SET', KEYS[1], ARGV[1])
@@ -132,13 +131,11 @@ return ''
 // expires.
 //
 // Every chunk is written with the dataset TTL, so a build that is never
-// activated, or one that has been replaced, cleans itself up. The active one
-// must not: on 17 November the live dataset had 27.8 of its 30 days left and
-// nothing would ever refresh them, so a console running a month past its last
-// build would have lost its airports mid-flight while the active pointer still
-// named them. So the dataset activated is kept with no expiry, and the one it
-// replaced is given the TTL again, which is its rollback window. Activating
-// the dataset already active is how a console starting up keeps it.
+// activated cleans itself up. The active dataset is kept with no expiry,
+// because nothing else would refresh it on a console that outlives its last
+// build. The one it replaced is given the TTL again, which is its rollback
+// window. A console starting up activates the dataset already active to keep
+// it.
 func (s *NavdataStore) Activate(ctx context.Context, datasetID string) (string, error) {
 	previous, err := swapActive.Run(ctx, s.redis.Raw(), []string{s.activeKey()}, datasetID).Text()
 	if err != nil && !errors.Is(err, redisgo.Nil) {

@@ -8,19 +8,16 @@ import (
 
 // Calling is the position a pilot keying up on this channel is calling.
 //
-// It is one question, and it is asked here for everything that needs it:
-// routing a transcript, and naming the station whisper is told the pilot is
-// talking to. The answer is custody before geography. A pilot is talking to
-// whoever they were told to contact, or to whoever has been working them, on
-// that frequency (FAA JO 7110.65 5-4-5); only a call nobody can account for is
-// placed by where the aircraft is.
+// Everything that needs to know who is being called asks here: routing a
+// transcript, and naming the station the transcription prompt is given. Custody
+// comes before geography. A pilot is talking to whoever they were told to
+// contact, or to whoever has been working them, on that frequency (FAA JO
+// 7110.65 5-4-5); only a call nobody can account for is placed by where the
+// aircraft is.
 //
-// The simulator's nearest airport used to be asked first, and the answer has
-// been wrong every way it can be. Climbing out it is a satellite under the
-// terminal area. Enroute it is a field underneath that lists the centre's
-// channel. Inbound it is a small field short of the destination: into Incheon
-// it was RK52, Gimpo publishes Incheon's Seoul Approach channel too and was
-// nearer, and Gimpo's approach answered the check-in Incheon was handed.
+// The simulator's nearest airport is not a safe first answer: it may be a
+// satellite under the terminal area, a field that lists the centre's channel,
+// or a neighbour that publishes the same approach channel as the destination.
 //
 // In order:
 //  1. the position the last handoff named, on the assigned channel for an
@@ -40,9 +37,9 @@ func (d *Directory) Calling(ctx context.Context, handoffs Handoffs, flightID, ai
 		}
 		if found {
 			// The position they have been working may share this channel with
-			// the role they were just sent to: Tower at a field that publishes
-			// no Ground works ground control on its own channel, and a landed
-			// pilot it told "remain this frequency" is now talking to Ground.
+			// the role they were just sent to. Where Tower also works ground
+			// control, a landed pilot told to remain on the frequency is now
+			// talking to Ground.
 			return d.sharedBy(ctx, handoffs, flightID, station), true, nil
 		}
 	}
@@ -65,13 +62,10 @@ type AwaitingReplies interface {
 
 // sharedBy is the role on a channel two roles share that this call is for.
 //
-// A readback is for whoever said the instruction. At Queenstown, which
-// publishes no Ground, Ground gave a taxi on the tower's 118.1 and offered the
-// aircraft to Tower a second later because the stand is near the hold. The
-// pilot's taxi readback reached Tower, which had said nothing and answered
-// "say again". So a role still waiting for a readback on this channel takes
-// the call before the role the aircraft was last handed to; a pilot read back
-// what they heard, whoever has the strip since.
+// A readback is for whoever said the instruction. On a combined channel the
+// aircraft may already have been handed to the other role when the pilot reads
+// back, so a role still waiting for a readback on this channel takes the call
+// before the role of the last handoff.
 func (d *Directory) sharedBy(ctx context.Context, handoffs Handoffs, flightID string, station contract.StationView) contract.StationView {
 	if replies, ok := handoffs.(AwaitingReplies); ok {
 		if role, on, awaiting, err := replies.AwaitingReply(ctx, flightID); err == nil && awaiting && on == station.FrequencyHz {

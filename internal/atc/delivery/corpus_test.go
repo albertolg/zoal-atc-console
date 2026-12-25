@@ -10,22 +10,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// What pilots actually say, and what this controller has to make of it.
+// What pilots say, and what this controller has to make of it.
 //
-// The rest of the suite proves the policy after an intent has been chosen: it
-// hands Delivery a prewritten judgement and checks what it does with one. That
-// is worth having and it is not acceptance evidence, because a stub returning
-// `clearance_detail` says nothing about whether the production prompt and the
-// configured model can choose `clearance_detail` from "charlie yankee uniform
-// lima". A whole intent can look implemented while the real model calls every
-// instance of it unknown.
+// The rest of the suite hands Delivery a prewritten judgement, which cannot
+// show that the production prompt and model reach that judgement from real
+// words. The corpus does, in the run behind the `model` tag.
 //
-// So the corpus lives here, in the ordinary build, and the run against a real
-// model lives behind the `model` tag next to it. Keeping the two apart is what
-// lets this file be a gate: the utterances are checked against the use cases on
-// every `make gate`, so a use case that grows a spoken path and no words to
-// prove it with fails immediately rather than at whatever point somebody next
-// remembers to run the model.
+// The corpus itself is in the ordinary build so that `make gate` can check it
+// against the use cases: a use case with a spoken path and no words to prove it
+// fails at once.
 
 // CorpusVersion changes when the utterances do, so a recorded acceptance run
 // says which corpus it passed. Bump it when adding, removing or rewording a
@@ -34,69 +27,48 @@ const CorpusVersion = "delivery-corpus-16"
 
 // utterance is one thing a pilot says and what must become of it.
 //
-// Want is the intent the production judge has to reach. Effect is what the
-// controller must then do about it, asserted through the transmission or the
-// committed state rather than through anything the model returned: a confidence
-// decimal that drifts by a hundredth is not a regression, and a clearance to
-// the wrong airport is.
+// Want is the intent the production judge has to reach. What the controller
+// then does is asserted through the transmission or the committed state, never
+// through the model's confidence, which may drift without being a regression.
 type utterance struct {
 	Name string
-	// Says is the transmission, worded the way somebody would word it. Several
-	// entries are damaged the way this console's own transcriber damaged them.
+	// Says is the transmission as a pilot would word it. Several entries carry
+	// the damage this console's transcriber does.
 	Says string
 	// Want is the intent recorded in Delivery's private state.
 	Want string
 	// UseCases are the use cases these words exercise.
 	UseCases []string
 	// Opening is a transmission that has to come first for this one to mean
-	// anything — the clearance a readback is a readback of.
-	// Opening must not name a callsign the console does not hold: the identity
-	// fence would refuse it, and the turn under test would be answered against
-	// a clearance that was never issued.
+	// anything, such as the request for the clearance being read back. It must
+	// not name a callsign the console does not hold: the identity check would
+	// refuse it and no clearance would be issued.
 	Opening string
-	// Also is what else this transmission said, when it said more than one
-	// thing. Named in the order a controller deals with them, which is not
-	// necessarily the order the pilot spoke them.
+	// Also is what else this transmission said, in the order a controller deals
+	// with it, which is not necessarily the order spoken.
 	Also []string
-	// Silent marks a transmission a controller answers with nothing. Saying
-	// something back to "roger" starts another exchange, and on a shared
-	// frequency that is a transmission somebody else was waiting to make.
+	// Silent marks a transmission a controller answers with nothing. Replying
+	// to "roger" would start another exchange on a shared frequency.
 	Silent bool
-	// Answer is a phrase the controller's reply must contain.
-	//
-	// It exists for the cases where the intent alone proves nothing. A
-	// transmission naming a callsign the console does not hold is classified
-	// the same whether or not the model extracted the name — the difference
-	// shows up only in what the controller then says, and a slot that is never
-	// extracted is a fence that never fires.
+	// Answer is a phrase the controller's reply must contain. It covers cases
+	// the intent alone cannot: a slot the model never extracted, such as a
+	// callsign the console does not hold, shows only in what the controller
+	// says.
 	Answer string
 }
 
-// The corpus. Ordinary wording, abbreviated wording, and the wording this
-// console's own whisper produced on 2026-08-31.
+// corpus holds ordinary wording, abbreviated wording, and wording as the
+// transcriber damages it.
 var corpus = []utterance{
 	{
 		Name: "a plain radio check", Says: "Toronto delivery, radio check, Air Canada twenty one",
 		Want: "radio_check", UseCases: []string{"DEL-RADIO-001"},
 	},
-	// Valid aviation, on no intent list, and what D49 is about. What these
-	// prove here is the classification: the judge has to call them unknown
-	// rather than force them into a request or a question, and the controller
-	// has to stand the pilot by instead of telling them to say again. Whether
-	// the right fact is then chosen is the shared answering question's own
-	// corpus in internal/atc/answer, because that is where the prompt is.
-	// Valid aviation, on no procedural list, and what D49 is about. What these
-	// prove is the classification and the first of the two transmissions: the
-	// judge places them and the controller stands the pilot by instead of
-	// telling them to say again. Which fact is then reported is the shared
-	// answering question's own corpus in internal/atc/answer, because that is
-	// where that prompt lives.
-	//
-	// All three were measured as the reason `off_procedure` exists. Under the
-	// v9 prompt the first two came back `contact` and got "go ahead", and a
-	// weather question came back `other_role` and got sent to Ground — each a
-	// fair reading of the descriptions as they were, and each a worse answer
-	// than the "say again" this finding started from.
+	// Valid aviation that is on no procedural list. These prove the
+	// classification and the first of two transmissions: the judge calls them
+	// off_procedure rather than forcing them into a request, and the controller
+	// stands the pilot by. Which fact is then reported is covered by the corpus
+	// in internal/atc/answer, where that prompt lives.
 	{
 		Name: "an apology that is not a request",
 		Says: "delivery, november one two three, sorry about that, we had the wrong headset plugged in",
@@ -178,16 +150,15 @@ var corpus = []utterance{
 		Want: "vfr_request", UseCases: []string{"DEL-VFR-001"},
 	},
 	{
-		// Local and departing are the same three sentences from here and
-		// different flights to everybody after, so the difference has to
-		// survive the model.
+		// Local and departing flights sound alike here but are handled
+		// differently afterwards, so the judge has to keep the difference.
 		Name: "a VFR flight staying in the circuit",
 		Says: "delivery, Cessna one two three four five, request squawk, " +
 			"staying in the circuit",
 		Want: "vfr_request", UseCases: []string{"DEL-VFR-002"},
 	},
 	{
-		// The one VFR request that must never quietly become a squawk code.
+		// Special VFR must never quietly become a squawk code.
 		Name: "a pilot asking for special VFR",
 		Says: "delivery, request special VFR",
 		Want: "vfr_request", UseCases: []string{"DEL-VFR-003"},
@@ -209,24 +180,14 @@ var corpus = []utterance{
 		Want: "readback", UseCases: []string{"DEL-READBACK-001"},
 	},
 	{
-		// Both of these are what CYOW Delivery was actually told on
-		// 2026-09-02. Over eight runs of four shapes of these words,
-		// delivery-judge-v7 returned `readback` four times and `unknown` four
-		// times — a complete, correct readback answered "say again" half the
-		// time. v8 returned `readback` twelve times out of twelve.
+		// A complete readback with the transcriber's damage left in, which must
+		// be classified as one. It carries no Answer because the reply depends
+		// on the squawk slot, and the provider does not extract that
+		// reproducibly from these words even at temperature zero with a pinned
+		// seed. docs/delivery.md has the measurements.
 		//
-		// They are here for the intent and deliberately carry no Answer. What
-		// broke the flight was the squawk slot coming back empty on a turn
-		// that was correctly classified, and the answer that depends on that
-		// slot is not reproducible on this provider: the same words at
-		// temperature 0 with a pinned seed produced "readback correct", "read
-		// back squawk" and "negative, cleared to ..." on three consecutive
-		// runs. Asserting one of them here would be asserting a coin toss.
-		// docs/delivery.md records that as D45, with the measurement.
-		//
-		// The readbacks above name Toronto because that is what the opening
-		// asks for. They named Montreal until v8 started extracting the limit
-		// and corrected four of them against their own clearance; D43 has it.
+		// The limit read back has to match the one the opening asks for, or the
+		// controller corrects it.
 		Name: "the readback as the transcriber wrote it, with the callsign run on",
 		Opening: "delivery, IFR to charlie yankee yankee zulu, " +
 			"requesting flight level two niner zero",
@@ -235,9 +196,7 @@ var corpus = []utterance{
 		Want: "readback", UseCases: []string{"DEL-READBACK-001"},
 	},
 	{
-		// The same pilot's second attempt, a sentence per element, with the
-		// transcriber's own "Attemeter" left in. A readback this complete
-		// being called `unknown` is the failure that is worth a case.
+		// A sentence per element, with the transcriber's "Attemeter" left in.
 		Name: "a readback the transcriber broke into one sentence per element",
 		Opening: "delivery, IFR to charlie yankee yankee zulu, " +
 			"requesting flight level two niner zero",
@@ -247,16 +206,14 @@ var corpus = []utterance{
 	},
 	{
 		// A climb-via readback names no altitude, because none was assigned.
-		// The words are unlike every other readback in the corpus and the model
-		// has to place them anyway.
 		Name:    "a climb-via clearance read back",
 		Opening: "delivery, IFR to charlie yankee yankee zulu, flight level two niner zero",
 		Says:    "cleared to Toronto Pearson as filed, climb via SID, squawk zero two six zero",
 		Want:    "readback", UseCases: []string{"DEL-SID-001"},
 	},
 	{
-		// San Francisco, 16 November 2026, typed exactly this way. It came back
-		// other_role and the pilot was sent to Ground (D66).
+		// Naming another departure is a request to Delivery, not to another
+		// role.
 		Name:    "a different departure asked for while holding a clearance",
 		Opening: "delivery, IFR to charlie yankee yankee zulu, flight level two niner zero",
 		Says:    "request SFO5 departure",
@@ -284,9 +241,8 @@ var corpus = []utterance{
 		Want: "squawk_report", UseCases: []string{"DEL-READBACK-001"},
 	},
 	{
-		// The half a readback the model extracts nothing from. It is still a
-		// readback and it is answered by asking for the rest, not by refusing
-		// what the pilot got right.
+		// An incomplete readback is still a readback, and is answered by asking
+		// for the rest.
 		Name:    "a readback with the code left out",
 		Opening: "delivery, IFR to charlie yankee yankee zulu, flight level two niner zero",
 		Says:    "cleared to Toronto Pearson as filed, flight level two niner zero",
@@ -391,14 +347,10 @@ var corpus = []utterance{
 		UseCases: []string{"DEL-UNABLE-001"},
 	},
 	{
-		// Moved from unknown when off_procedure was added, and correctly: you
-		// can tell exactly what this pilot said. The cost is that a pleasantry
-		// now buys a stand-by and then "no information on that", which is two
-		// transmissions for something a controller would answer with none.
-		// It is accepted rather than fixed, because the fix is routing
-		// pleasantries to acknowledgement and silence, and the way that goes
-		// wrong is a real question answered with nothing — which is worse than
-		// a wasted transmission. A live frequency is what should settle it.
+		// The words are clear, so this is off_procedure rather than unknown. A
+		// pleasantry therefore costs a stand-by and a "no information on that".
+		// Treating it as an acknowledgement would save both, at the risk of
+		// answering a real question with silence.
 		Name: "somebody talking about lunch", Says: "morning, lovely day for it",
 		Want: "off_procedure", UseCases: []string{"DEL-LANG-009"},
 	},
@@ -418,9 +370,8 @@ func namedUseCases(t *testing.T) map[string]delivery.UseCase {
 	return byID
 }
 
-// The third leg of the traceability D19 asked for. The use cases already name
-// the findings each use case answers and the milestone that closes it; this
-// says which words prove the ones a pilot starts by talking.
+// Every use case a pilot starts by talking must have words in the corpus that
+// prove it.
 func TestEverySpokenUseCaseHasWordsToProveItWith(t *testing.T) {
 	covered := map[string]bool{}
 	for _, said := range corpus {
@@ -460,8 +411,7 @@ func TestTheCorpusOnlyNamesUseCasesThatExist(t *testing.T) {
 }
 
 // Every intent the judge can return is either exercised by the corpus or is one
-// no pilot can produce on purpose. Left unchecked, an intent added to the prompt
-// and never spoken to the real model is exactly the gap D19 is about.
+// no pilot can produce on purpose.
 func TestTheCorpusExercisesEveryIntentTheJudgeCanReturn(t *testing.T) {
 	said := map[string]bool{}
 	for _, entry := range corpus {

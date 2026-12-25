@@ -10,12 +10,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into San Diego UAL2177 was cleared to descend via the COMIX2 with an E75L
-// five miles away below it, and thirteen seconds later it was a safety alert
-// (#1266). The published descent is a level this position gives like any
-// other: where it is not separated, the aircraft is stepped down as far as it
-// is, and the arrival comes when the descent is clear (FAA JO 7110.65 4-5-7,
-// 5-5-4).
+// A descend-via clearance needs separation all the way down, like any other
+// level this position gives. Where the descent is not clear, the aircraft is
+// stepped down as far as it is, and the arrival comes once it is clear (FAA JO
+// 7110.65 4-5-7, 5-5-4).
 func TestDescendViaIsNotIssuedIntoTraffic(t *testing.T) {
 	due := eastOfBooth(66, 440)
 	// Four miles ahead on the same track at FL300, where the descent goes.
@@ -43,9 +41,8 @@ func TestDescendViaIsNotIssuedIntoTraffic(t *testing.T) {
 	assert.True(t, centerState(t, h).DescendVia)
 }
 
-// The resolution for UAL2177 at FL350 was "descend and maintain flight level
-// three five zero": the aircraft's own level, said as a descent (#1266). An
-// aircraft already at the level it is to keep is told to maintain it.
+// An aircraft already at the level an alert gives it is told to maintain it,
+// not to climb or descend to it.
 func TestAnAlertKeepingTheAircraftWhereItIsSaysMaintain(t *testing.T) {
 	book := newLevelBook()
 	h := separating(t, book, requesting("30000"), judgementStub{Intent: "readback", Confidence: 0.95})
@@ -68,11 +65,9 @@ func TestAnAlertKeepingTheAircraftWhereItIsSaysMaintain(t *testing.T) {
 	assert.Equal(t, 36000, centerState(t, h).Assigned.AltitudeFt)
 }
 
-// An E75L climbing through FL331 with nobody's level recorded for it was taken
-// as level there, so the alert kept UAL2177 at FL350; at FL340 the encounter
-// was over, and just above it the alert climbed UAL2177 to FL370 (#1266). An
-// aircraft changing level is read by where it is going, so the encounter is
-// seen once and resolved one way.
+// An aircraft changing level is judged by where it is going, even with no level
+// recorded for it. Taking it as level wherever it is seen would open a new
+// encounter, with a different resolution, at each level it passes.
 func TestAClimbingAircraftIsSeparatedFromWhereItIsGoing(t *testing.T) {
 	book := newLevelBook()
 	h := separating(t, book, judgementStub{Intent: "readback", Confidence: 0.95})
@@ -101,8 +96,7 @@ func TestAClimbingAircraftIsSeparatedFromWhereItIsGoing(t *testing.T) {
 	}
 }
 
-// A level recorded for the traffic that lies the way it is moving stands; a
-// level aircraft is where it is.
+// Level traffic is judged at the level it is at.
 func TestALevelAircraftIsNotTakenAsClimbing(t *testing.T) {
 	book := newLevelBook()
 	h := separating(t, book, judgementStub{Intent: "readback", Confidence: 0.95})
@@ -120,9 +114,9 @@ func TestALevelAircraftIsNotTakenAsClimbing(t *testing.T) {
 	assert.Equal(t, before, centerState(t, h).Assigned, "nothing to separate it from")
 }
 
-// A reminder is for the level it was set for. The clock of a level since
-// replaced reminded the pilot of the level standing now, on top of that
-// level's own clock (#1266).
+// A reminder is for the level it was set for. The timer of a level since
+// replaced must not remind the pilot of the current one, which has its own
+// timer.
 func TestTheClockOfAReplacedLevelRemindsNobody(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "35000"},

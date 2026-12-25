@@ -62,15 +62,13 @@ type Cockpit struct {
 
 // ReadoutFt is the altitude a controller compares with an assigned one.
 //
-// At a flight level that is the Mode C readout as it is, because a flight
-// level is a pressure altitude and every aircraft flying one is set to 29.92.
-// Below them a controller's display corrects the readout with the local
-// altimeter setting, which makes it the aircraft's altitude above sea level.
-// Comparing the geometric altitude with a flight level is the mistake this is
-// for: at FL380 on a cold day with high pressure an aircraft on standard was
-// 37,692 feet above the sea, Center saw it 308 feet low, and asked it to
-// verify its altimeter and climb to the level it was at, over and over. An
-// aircraft that sends no pressure altitude is read the old way.
+// At a flight level that is the Mode C readout as it is, because a flight level
+// is a pressure altitude. Below them a controller's display corrects the
+// readout with the local altimeter setting, which makes it the altitude above
+// sea level. The two can differ by hundreds of feet, so comparing the geometric
+// altitude with a flight level would report an aircraft at its level as off it.
+// An aircraft that sends no pressure altitude is read by its altitude above sea
+// level throughout.
 func (s *AircraftState) ReadoutFt(atFlightLevel bool) float64 {
 	if atFlightLevel && s.PressureAltitudeKnown {
 		return s.PressureAltitudeFt

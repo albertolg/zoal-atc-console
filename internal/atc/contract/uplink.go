@@ -10,19 +10,15 @@ import (
 
 // Uplink elements: what a transmission instructed, as data.
 //
-// A controller's sentence is for a pilot to hear. A machine that has to act on
-// it — the console's own AI pilots, the explorer, a datalink one day — cannot
-// read our English back reliably: seven roles of phraseology under four
-// national standards, and every rewording would break it silently. So a
-// transmission also carries its content as a list of elements, in the shape of
-// CPDLC uplink message elements (ICAO Doc 4444, Annex 5): each is one
-// instruction with its values, and a sentence is a list of them.
+// A controller's sentence is for a pilot to hear, and its wording varies by
+// role and national standard, so a machine that has to act on it, such as the
+// console's own AI pilots, cannot reliably parse it. A transmission therefore
+// also carries its content as a list of elements in the shape of CPDLC uplink
+// message elements (ICAO Doc 4444, Annex 5), each one instruction with its
+// values.
 //
-// They pass the test this package holds itself to. They hold no role's
-// vocabulary: an altitude, a heading and a runway are things any position may
-// instruct. They authorize nothing, because they describe a transmission the
-// role has already decided. And what happens after them is still the role's.
-// Real pilots never see them: nothing here goes on the wire to a socket.
+// Elements describe a transmission the role has already decided and authorize
+// nothing. They never go on the wire to a pilot's socket.
 //
 // Only what a pilot must do is an element. Wind, the altimeter and where the
 // traffic is are information, carried in the words alone; traffic_information

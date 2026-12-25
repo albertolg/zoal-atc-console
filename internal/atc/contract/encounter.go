@@ -59,10 +59,9 @@ func (s *Separation) AtLevel(ctx context.Context, input Input, levelFt int, hori
 // EncounterOverAt is the altitude an encounter is measured against to be over.
 //
 // The encounter is over when the level the aircraft is owed is clear of the
-// traffic, not when the resolution is: measured against the resolution, every
-// alert ended the moment it was given, and into Miami a replay climbed AC21 to
-// FL360 for an A320 and five seconds later sent it back down through it. Where
-// nothing is owed it is where the aircraft is going.
+// traffic. Measured against the resolution instead, an alert would end the
+// moment it was given, and the aircraft would be sent back through the traffic.
+// Where nothing is owed it is where the aircraft is going.
 func EncounterOverAt(targetFt float64, owedFt int) float64 {
 	if owedFt > 0 {
 		return float64(owedFt)

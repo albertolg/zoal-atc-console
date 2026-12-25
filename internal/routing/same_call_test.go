@@ -9,9 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/routing"
 )
 
-// Out of Seville Approach and Departure both offered "Check in" on 128.5, and
-// the cockpit drew one button for the two (#1256). The press is the seat being
-// called's, under that seat's own key.
+// Approach and Departure both offer "Check in" on one channel, and the cockpit
+// draws one button for the two. The press is the seat being called's, under
+// that seat's own key.
 func TestACallBothSeatsOfferedIsTheCallingSeats(t *testing.T) {
 	approach := contract.Menu{Items: []contract.MenuItem{
 		{Key: "check_in", Label: "Check in", Sentence: "Seville Approach, MML101, 200 feet"},

@@ -10,19 +10,17 @@ import (
 	redisgo "github.com/redis/go-redis/v9"
 )
 
-// dropIdleConsumer forgets one consumer of a group if it holds nothing and
-// has not tried to read for minIdle, checked and deleted in one step.
+// dropIdleConsumer forgets one consumer of a group if it holds nothing and has
+// not tried to read for minIdle.
 //
 // The check and the delete are one script because deleting a consumer drops
-// whatever it has pending from the group's pending list, where nothing would
-// ever reclaim it: a consumer that read new work between a separate check and
-// the delete would take that work with it. With nothing pending there is
-// nothing to lose, and a consumer that was only quiet is recreated by its
-// next read.
+// whatever it has pending, where nothing would ever reclaim it. A consumer that
+// read new work between a separate check and the delete would lose that work. A
+// quiet consumer deleted with nothing pending is recreated by its next read.
 //
-// idle is the time since the consumer last tried to read (Redis 7.2 and
-// later count a blocking read that returned nothing), so a live console
-// reading a quiet stream is never idle for long.
+// idle is the time since the consumer last tried to read (Redis 7.2 and later
+// count a blocking read that returned nothing), so a live console reading a
+// quiet stream is never idle for long.
 var dropIdleConsumer = redisgo.NewScript(`
 local ok, consumers = pcall(redis.call, 'XINFO', 'CONSUMERS', KEYS[1], ARGV[1])
 if not ok then return 0 end
@@ -41,12 +39,11 @@ return 0
 `)
 
 // PruneConsumers forgets every consumer, of every group of every stream, that
-// holds no pending entry and has not tried to read for idle.
+// holds no pending entry and has not tried to read for idle. It reports how
+// many were forgotten.
 //
-// A console's consumer names are its instance, hostname and process, so
-// every restart and every replica added consumers to some fifty groups and
-// none was ever removed: the groups listed every console that had ever run.
-// It reports how many were forgotten.
+// Consumer names include the console's hostname and process, so every restart
+// and replica adds new ones to every group and nothing else removes them.
 func (s *Streams) PruneConsumers(ctx context.Context, idle time.Duration) (int, error) {
 	pattern := s.redis.Key("stream", "*")
 	var cursor uint64

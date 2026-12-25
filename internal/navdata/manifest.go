@@ -14,10 +14,8 @@ import (
 
 // ParserVersion changes whenever this package reads a source file differently.
 //
-// It is part of the dataset identity on purpose. A fixed parser produces a
-// different dataset from the same bytes, and a console that reused the old one
-// because the files had not changed would be running a bug it had already
-// fixed.
+// It is part of the dataset identity, so a fixed parser produces a new dataset
+// from the same bytes instead of the console reusing one the old parser built.
 const ParserVersion = "navdata-parser-v36"
 
 // SchemaVersion changes whenever a stored chunk's shape changes. A reader that
@@ -63,10 +61,10 @@ type ChunkRef struct {
 
 // Fingerprints hashes every source file.
 //
-// The whole content is hashed rather than size and modification time, because
-// the question the dataset ID answers is "is this the same data", and a file
-// restored from a backup or synced from another machine answers that wrongly by
-// timestamp. Hashing 600 MB takes about a second and happens once per build.
+// The whole content is hashed rather than size and modification time, because a
+// file restored from a backup or synced from another machine can hold the same
+// data under a different timestamp. Hashing 600 MB takes about a second and
+// happens once per build.
 func Fingerprints(sources []Source) ([]Fingerprint, error) {
 	out := make([]Fingerprint, len(sources))
 	workers := min(runtime.NumCPU(), 8)
@@ -120,12 +118,11 @@ func hashFile(path string) (string, error) {
 }
 
 // DatasetID is the identity of a dataset: the same sources, cycle, parser and
-// schema always produce the same one, and any change to any of them produces a
+// schema always produce the same one, and a change to any of them produces a
 // different one.
 //
-// Sources are hashed in a sorted order rather than the order they were found,
-// so two consoles that walked one installation's directories differently still
-// agree on what they are looking at.
+// Sources are hashed in sorted order, so two consoles that walked one
+// installation's directories differently still agree.
 func DatasetID(cycle Cycle, sources []Fingerprint) string {
 	ordered := append([]Fingerprint(nil), sources...)
 	sort.Slice(ordered, func(i, j int) bool {
@@ -171,7 +168,7 @@ func (m *Manifest) Validate() error {
 	}
 	if want := DatasetID(m.Cycle, m.Sources); want != m.DatasetID {
 		// The manifest describes a different build from the one it claims to
-		// be. Nothing downstream can be trusted after that.
+		// be, so nothing in it can be trusted.
 		return fmt.Errorf("navdata: manifest dataset id does not match its own sources")
 	}
 	return nil

@@ -10,9 +10,8 @@ const tilesFolder = "Earth nav data"
 
 // SceneryUnder is the global scenery of an X-Plane installation: the whole
 // world's, and the demonstration areas beside it. Hawaii, Portland and Juneau
-// are only in the second, 35 tiles the first does not have. In many
-// installations the first is a link to another disk, because it is sixty
-// gigabytes.
+// are only in the second. In many installations the first is a link to another
+// disk, because it is sixty gigabytes.
 func SceneryUnder(installation string) []string {
 	if installation == "" {
 		return nil

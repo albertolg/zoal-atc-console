@@ -18,9 +18,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
-// Toronto's Ramp H as the field publishes it: H16, H15 and H14 for a heavy,
-// each with an A and a B for two narrow-bodies on the same spot. Taken in
-// file order they parked BOX464, a 777, and three jets through one another.
+// rampH is a ramp with overlapping stands, as Toronto publishes it: H16, H15
+// and H14 for a heavy, each with an A and a B for two narrow-bodies on the
+// same spot.
 var rampH = []navdata.Stand{
 	{Name: "Ramp H16", LatitudeDeg: 43.683495, LongitudeDeg: -79.600137, Width: "E"},
 	{Name: "Ramp H15", LatitudeDeg: 43.682891, LongitudeDeg: -79.59946, Width: "E"},
@@ -35,10 +35,8 @@ var rampH = []navdata.Stand{
 
 func need(letter string, spanM float64) standNeed { return standNeed{letter: letter, spanM: spanM} }
 
-// The destination's traffic used to start only thirty miles out, so a pilot
-// arrived to an empty field (#1187). From the top of descent, three miles for
-// every thousand feet to lose and ten to slow down, the destination is part of
-// the bubble.
+// From the top of descent, three miles for every thousand feet to lose and ten
+// to slow down, the destination is part of the bubble.
 func TestTheDestinationJoinsTheBubbleAtTheTopOfDescent(t *testing.T) {
 	toronto := motion.At(43.6772, -79.6306)
 	const elevation = 569.0
@@ -60,7 +58,7 @@ func TestDeparturesAreNotParkedThroughOneAnother(t *testing.T) {
 	taken := map[string]bool{}
 	var parked []navdata.Stand
 	var spans []float64
-	// BOX464's 777, ROU1958's 737 MAX and two CRJs, as at Toronto (#1068).
+	// A 777, a 737 MAX and two CRJs.
 	for _, n := range []standNeed{need("E", 64.8), need("C", 35.9), need("C", 23.2), need("C", 23.2)} {
 		stand := freeStand(rampH, taken, nil, n, "seed")
 		if stand == nil {
@@ -124,8 +122,8 @@ func TestDeparturesAreSpreadAcrossTheTerminal(t *testing.T) {
 	assert.Less(t, first, 6, "not the first six gates in order")
 }
 
-// An aircraft already standing there — an arrival Ground parked, a real
-// pilot at a gate — keeps its stand.
+// An aircraft already standing there, such as an arrival Ground parked or a
+// real pilot at a gate, keeps its stand.
 func TestADepartureIsNotPutWhereAnAircraftStands(t *testing.T) {
 	stands := []navdata.Stand{{Name: "Gate 1", LatitudeDeg: 43.68, LongitudeDeg: -79.61, Kind: "gate", Width: "C"}}
 	there := []parkedAircraft{{at: motion.At(43.68, -79.61), spanM: 35.9}}
@@ -133,7 +131,7 @@ func TestADepartureIsNotPutWhereAnAircraftStands(t *testing.T) {
 }
 
 // One day's flying of a timetable flight has one name on every console and
-// after every restart: the date it takes off, whenever it is spawned (#1079).
+// after every restart: the date it takes off, whenever it is spawned.
 func TestATimetableFlightIsNamedForTheDayItTakesOff(t *testing.T) {
 	f := timetable.Flight{ID: 5385, Takeoff: 10 * time.Minute} // 00:10 UTC
 	before := time.Date(2026, 11, 26, 23, 55, 0, 0, time.UTC)
@@ -204,10 +202,9 @@ func TestTheTimetableCanBeFlownAtAChosenHour(t *testing.T) {
 	assert.Equal(t, 22*time.Hour, early, "across midnight, the shift is forward")
 }
 
-// A flight caught aloft flies the level its crew had set when it was
-// recorded, which is the nearest thing on record to its clearance, and its
-// filed cruise where nothing was heard. It used to hold the level it was
-// caught at for good.
+// A flight caught aloft flies the level its crew had set when it was recorded,
+// which is the nearest thing on record to its clearance, and its filed cruise
+// where nothing was heard.
 func TestAFlightCaughtAloftFliesTheLevelItWasCleared(t *testing.T) {
 	selected := 7000
 	f := timetable.Flight{CruiseFt: 24000}
@@ -263,10 +260,8 @@ func (a *standAuthority) Release(_ context.Context, facility, stand, flightID st
 	return nil
 }
 
-// Into Toronto on 2 December Ground sent ACA763 to Gate A3, and eleven minutes
-// later the fleet boarded JZA780 at Gate A3 because nothing stood on it yet;
-// they met nose to nose in the lane (#1325). A stand Ground holds for an
-// arrival is passed over, and the one a departure is boarded at is held for
+// Ground holds a stand for an arrival before anything stands on it. A
+// departure passes that stand over, and the one it is boarded at is held for
 // it.
 func TestADepartureIsNotBoardedAtAStandHeldForAnArrival(t *testing.T) {
 	stands := []navdata.Stand{

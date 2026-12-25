@@ -57,11 +57,9 @@ func said(t *testing.T, id string, at time.Time, text string) event.Envelope {
 // recordUntilDrained runs the workers until the recording group has read and
 // acknowledged everything on every stream it records, and stops them.
 //
-// It waits for that rather than for a fixed time. Redis checks a blocking
-// read's timeout ten times a second, so the few milliseconds each of the
-// thirteen streams is given come back as up to a hundred, and one entry per
-// stream per pass put the real pilot's tick, third in the telemetry stream,
-// past a two-second run as often as not.
+// It waits for that rather than for a fixed time: Redis checks a blocking
+// read's timeout ten times a second, so a pass over all the streams takes far
+// longer than the few milliseconds each is given.
 func recordUntilDrained(t *testing.T, streams *redisstore.Streams, workers ...*recording.Worker) {
 	t.Helper()
 	run, cancel := context.WithCancel(t.Context())
@@ -133,10 +131,9 @@ func TestAFlightIsRecordedOneSessionPerNewFlight(t *testing.T) {
 	publish(gateway.TelemetryStream, tick(t, "t3", ended.Add(time.Minute)))
 	publish(turn.CompletedStream, said(t, "s2", ended.Add(2*time.Minute), "ready to taxi"))
 
-	// Two consoles, one consumer group, one after the other: the second
-	// finds the group where the first left it. Side by side, the session is
-	// named for whichever of its events was read first, which two consumers
-	// do not agree on.
+	// Two consoles, one consumer group, one after the other: the second finds
+	// the group where the first left it. Run side by side, whichever event is
+	// read first names the session, so the directory name would vary.
 	for _, consumer := range []string{"console-a", "console-b"} {
 		worker, err := recording.NewWorker(sessions, &plans{}, streams,
 			recording.WorkerConfig{Dir: dir, Consumer: consumer, BatchSize: 1, ReadBlock: 60 * time.Millisecond}, nil)
@@ -169,10 +166,8 @@ func TestAFlightIsRecordedOneSessionPerNewFlight(t *testing.T) {
 	assert.Len(t, second.Telemetry, 1)
 }
 
-// An aircraft the console flies is the timetable flown again, and is not
-// recorded (#1064): six AI departures spawned in one second at Toronto were
-// written into one directory named "ai:tt:", and each began a session that
-// pushed a real pilot's recordings out of the five kept.
+// An aircraft the console flies follows the timetable, and recording it would
+// push real pilots' recordings out of the ones kept.
 func TestAnAircraftTheConsoleFliesIsNotRecorded(t *testing.T) {
 	ctx := t.Context()
 	client, err := redisstore.Open(ctx, redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})

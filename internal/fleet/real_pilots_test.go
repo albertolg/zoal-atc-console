@@ -31,9 +31,9 @@ func (h holding) Holder(_ context.Context, flightID string) (string, uint64, boo
 	return "console", 1, h[flightID]
 }
 
-// A rollout closes the pilot's socket and the client redials seconds later. At
-// KLAX on 8 December the only pilot was away for six seconds, a tick inside
-// them counted nobody, and all 27 aircraft around them were let go (#1399).
+// A rollout closes the pilot's socket and the client redials seconds later. A
+// tick in between still counts the pilot, so the aircraft around them are not
+// let go.
 func TestAPilotReconnectingKeepsTheirTraffic(t *testing.T) {
 	now := time.Date(2026, 12, 8, 14, 21, 35, 0, time.UTC)
 	lax := contract.AircraftState{LatitudeDeg: 33.9425, LongitudeDeg: -118.4081, OnGround: true}
@@ -70,10 +70,8 @@ func TestAPilotReconnectingKeepsTheirTraffic(t *testing.T) {
 	}
 }
 
-// At Minneapolis on 10 December FFT2166 taxied into DAL506, a real pilot
-// stopped at the 30L hold line: the fleet's taxis were shown only the
-// aircraft the fleet flies. A real pilot on the ground is shown to them, and
-// one stops behind the pilot.
+// A real pilot on the ground is shown to the fleet's taxis, and one stops
+// behind the pilot, here at a hold line.
 func TestTheFleetsTaxisStopBehindARealPilot(t *testing.T) {
 	route := []motion.Point{motion.At(44.877363, -93.207088), motion.At(44.877162, -93.206619),
 		motion.At(44.875091, -93.201852), motion.At(44.874816, -93.202088)}

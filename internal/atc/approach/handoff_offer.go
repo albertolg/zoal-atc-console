@@ -11,10 +11,9 @@ import (
 // An aircraft passing through is offered to the next radar position before the
 // pilot is told to contact it. An offer made to this position is refused only
 // for an aircraft passing through that this position would hand straight back
-// to the one offering it: Toronto Center offered ACA122, climbing out of
-// Pearson for Thunder Bay, to Billy Bishop Approach, which sent it back to
-// Toronto Center seconds later, six times. An arrival for this field is always
-// taken; the handoff to Tower stays its own.
+// to the one offering it, which would otherwise send it back and forth. An
+// arrival for this field is always taken. The handoff to Tower is not offered
+// first.
 
 const (
 	eventHandoffOffered  = "approach.handoff_offered"

@@ -9,22 +9,16 @@ import (
 
 // vectorsStartNM is how close to the field an arrival flying a published
 // arrival is turned toward final without having asked: inside the terminal
-// area, where the downwind for a twelve-mile final begins. Until then the
-// arrival is its route.
+// area, where the downwind for a twelve-mile final begins. Until then it flies
+// the arrival.
 const vectorsStartNM = 25
 
 // routeStartNM is how far out an arrival flying no published arrival is given
 // its way to final: as soon as it is identified, anywhere the centre hands
-// arrivals over.
-//
-// Into Sanya, CCA858 filed no arrival and was handed over fifty miles out
-// pointed at the middle of the airport. Identified, descended and told to
-// expect the ILS, it heard nothing about where to go for another twenty-five
-// miles, still flying at the field — the wrong way for a downwind to 08 or
-// 26, and too close to put one in by the time vectors came (A49). With no
-// route to fly, the radar controller is the route from the moment it has the
-// aircraft (FAA JO 7110.65 5-6-1, 5-9-1, 4-8-1): a heading, or direct to a
-// fix on the approach. An arrival on a STAR keeps flying it, as before.
+// arrivals over. With no route of its own it would fly at the field until too
+// close for a downwind, so the radar controller gives it a heading, or direct
+// to a fix on the approach, from the start (FAA JO 7110.65 5-6-1, 5-9-1,
+// 4-8-1).
 const routeStartNM = 60
 
 // startVectors runs an identified arrival onto the approach it was told to
@@ -59,25 +53,22 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 		return contract.Outcome{}, false, nil
 	}
 	if state.Runway == "" {
-		// Nobody asked for one: the field's, which follows the field.
+		// Nobody asked for one, so it follows the field's runway in use.
 		rec.Add(eventFieldRunway, runwayChosen{Runway: runway})
 	}
 	visual := state.Requested == nil && m.visualExpected(ctx, input, field)
 	if !state.BrokenOff && onFinal(input, final) {
 		return m.clearOnFinal(rec, input, final, procedure, runway, visual)
 	}
-	// Unasked, onto what the identification said to expect: the visual where
-	// the field's arrivals expect it (A52).
+	// Nobody asked, so use what the identification said to expect: the visual
+	// where the field's arrivals expect it.
 	return m.vectorToFinal(ctx, rec, state, input, final, procedure, runway, nil, visual)
 }
 
 // onFinal is an arrival that needs no vector to the final it is expecting,
-// because it is on it or turning onto it, with nobody too close ahead. Into
-// Chicago ACA252 checked in five miles east of O'Hare on 27R's centreline and
-// was turned onto heading 075, away from the runway. That heading held the
-// frequency until the pilot went to Tower without the visual clearance, and
-// nobody handed the aircraft over (A69). With somebody too close ahead, the
-// spacing is the vectors' to make.
+// because it is on it or turning onto it with nobody too close ahead. A vector
+// would turn it away from the runway. With somebody too close ahead it is
+// vectored for spacing.
 func onFinal(input contract.Input, f final) bool {
 	_, _, crowded := f.gapAhead(input)
 	return !crowded && f.joining(input.World.Ownship)
@@ -120,19 +111,13 @@ func (m *Module) flyingArrival(ctx context.Context, state State, input contract.
 // controller does: onto the final course, at the altitude it is joined at, and
 // cleared on the turn that joins it.
 //
-// Into Vancouver, "request vectors for the ILS runway 08R" ten miles northeast
-// of the field — on the wrong side of it for a final that lies to the west —
-// was answered "cleared ILS runway zero eight right approach" and, in the same
-// second, "contact Tower". No heading, no altitude, and an aircraft left to
-// find a final behind it on its own.
-//
 // An aircraft positioned to join final is turned onto it and cleared in one
 // transmission (FAA JO 7110.65 5-9-4): "turn left heading zero five three,
 // maintain three thousand until established on the localizer, cleared ILS
 // runway zero eight right approach". One that is not is first vectored to a
-// point on a downwind twelve miles out — "fly heading two six three, descend
-// and maintain three thousand, vectors ILS runway zero eight right approach" —
-// and the radar turns it in when it gets there.
+// point on a downwind, "fly heading two six three, descend and maintain three
+// thousand, vectors ILS runway zero eight right approach", and turned in when
+// it gets there.
 //
 // Nothing is said where the ground allows no heading and no fix is in reach
 // (terrain.go): an arrival nobody asked about keeps what it has, and one that
@@ -145,8 +130,8 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		outcome, err := m.clearFromArrival(ctx, rec, input, f, join, runway, preface)
 		return outcome, true, err
 	}
-	// published is the way on without a vector. One told to expect the visual
-	// has the field to report instead.
+	// published is the way on without a vector. An arrival told to expect the
+	// visual has the field to report instead.
 	published := func() (contract.Outcome, bool, error) {
 		if visual {
 			return contract.Outcome{}, false, nil
@@ -163,11 +148,8 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	if instrument && f.positioned(ownship) && !f.tooHigh(ownship) && !crowded {
 		onto := f.joinsInTime(ownship) || !f.betterLater(ownship)
 		if state.Emergency != nil && f.joinNM(ownship) >= f.latestJoinNM(ownship) {
-			// In an emergency, placed to join outside the fix: turned in now
-			// rather than taken round for a join two miles further out. Into
-			// Miami ACA255, mayday, fourteen miles out on a base a mile and a
-			// half beside the localizer, was told "turn right heading two niner
-			// zero", away from the runway it had asked for (A53).
+			// In an emergency, an aircraft placed to join outside the fix is
+			// turned in now rather than taken round for a join further out.
 			onto = true
 		}
 		if _, interceptOverClear := m.interceptOver(ctx, input, f); onto && interceptOverClear {
@@ -176,9 +158,9 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		}
 	}
 	if instrument && !visual && !crowded && !m.flyingArrival(ctx, state, input, f.field) {
-		// On no arrival: onto the approach as published, direct to a fix on it
-		// (A47). One with an arrival to fly is vectored (#1444), and so is one
-		// told to expect the visual.
+		// On no arrival: direct to a fix on the approach as published. One
+		// with an arrival to fly is vectored, and so is one told to expect the
+		// visual.
 		if join, joins := m.directToFix(ctx, input, f, procedure, runway, ""); joins {
 			outcome, err := m.clearDirect(ctx, rec, input, f, join, procedure, runway, preface)
 			return outcome, true, err
@@ -192,14 +174,13 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		// Placed to join the visual: toward the runway, where the field is.
 		heading = f.interceptHeading(ownship)
 	case f.positioned(ownship):
-		// Placed to join and too high to, or with somebody too close ahead
-		// on the final: out the other way first (A18).
+		// Placed to join and too high to, or with somebody too close ahead on
+		// the final: out the other way first.
 		heading = f.extendHeading(ownship)
 	case f.pastDownwind(ownship):
-		// Already further out than the downwind turns in: the downwind is
-		// behind it, and flying to it is flying in toward the field. A base
-		// from here, or out on its own side first where a base from here
-		// is too high (A60).
+		// Already further out than the downwind turns in, so flying to the
+		// downwind would be flying in toward the field. Give a base from here,
+		// or go out on its own side first where a base from here is too high.
 		if f.extendFirst(ownship) {
 			heading, extended = f.extendHeading(ownship), true
 		} else {
@@ -208,8 +189,8 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	}
 	ground := m.overVector(ctx, state, input, f, heading)
 	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); !ground.asIs() && !extended && outbound < lastBaseNM {
-		// The way in is into the ground: out on its own side of final first,
-		// where that is clear (A91).
+		// The ground is in the way in: go out on its own side of final first,
+		// where that is clear.
 		out := f.extendHeading(ownship)
 		if away := m.overVector(ctx, state, input, f, out); away.asIs() {
 			heading, ground, onBase, extended = out, away, false, true
@@ -225,20 +206,20 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	descending := lowest > 0 && ownship.AltitudeFtMSL > float64(lowest+300)
 	altitude, verb := 0, verbDescend
 	if assigned, known := assignedLevel(state); known && (assigned <= lowest || f.measured && assigned-lowest <= leastStepFt) {
-		// Already given its descent, with the identification (A43): the
-		// vector does not say it again.
+		// Already given its descent, with the identification, so the vector
+		// does not say it again.
 		descending, altitude = false, assigned
 	}
 	if descending {
 		// As far down as is separated along the heading it is about to fly,
-		// not the one it is flying now (A46).
+		// not the one it is flying now.
 		altitude = m.separatedDescent(ctx, rec, state, input, f, heading, join, needFt)
 		descending = altitude > 0
 	}
 	said := m.raisedFurther(ctx, input, heading, ground.levelFt, needFt)
 	if altitude == 0 && lowest > join {
-		// Nobody here knows what the centre brought it down to, and the ground
-		// is above where this would leave it to go.
+		// The level it was last cleared to is unknown, and the ground is above
+		// the altitude the approach is joined at, so the minimum is said.
 		said = lowest
 	}
 	raised := altitude < said
@@ -262,7 +243,7 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	}
 	speed := m.speedOffArrival(ctx, state, input, f)
 	if turn := m.speedForTheTurn(ctx, input, f); turn > 0 && (speed.kts == 0 || turn < speed.kts) {
-		// The downwind or base is the turn's: the speed it needs goes with it.
+		// The speed the turn needs goes with the downwind or base.
 		speed = speedCall{kts: turn}
 	}
 	if state.SpeedKts > 0 && speed.kts >= state.SpeedKts {
@@ -306,36 +287,20 @@ func (m *Module) vectoredApproach(ctx context.Context, input contract.Input, vec
 	if procedure.Ident == "" && !(vectoring.Visual && vectoring.Ident == "") {
 		return final{}, contract.Procedure{}, false
 	}
-	// Vectors for the visual to a runway with no instrument approach are
-	// flown to the runway's own centreline. Into St-Hubert on 1 December
-	// POE2535 was given "turn right heading zero eight zero, vector for visual
-	// approach runway two four left", which publishes none, and with no final
-	// drawn nothing after it was ever said (#1292).
+	// Vectors for the visual to a runway with no instrument approach are flown
+	// to the runway's own centreline.
 	final, drawn := m.finalFor(ctx, input, vectoring.Runway, procedure)
 	return final, procedure, drawn
 }
 
 // The downwind and the base.
 //
-// Into Miami the downwind was one heading, "turn right heading two five three",
-// aimed at the point twelve miles out and four beside final from where the
-// aircraft was when it was said. The aircraft rolled onto it a minute and a
-// half later and further on, tracked south of that point, and ended up a mile
-// off the centreline instead of four with nobody correcting it (A15). And an
-// aircraft at the end of a downwind still flying away was never given a base;
-// the only turn this position had was the intercept, and that assumes an
-// aircraft pointed at final (A14).
-//
-// Into Montreal on 22 November ACA4096 flew the downwind 4.8 miles beside the
-// 24R final instead of 4, and was turned 075, 080, 085 in twenty seconds and
-// then given the base (A57). The downwind had been kept on the bearing to the
-// turn-in point, and a bearing to a point swings faster the closer it is:
-// eight tenths of a mile wide is fifteen degrees at three miles and
-// twenty-eight at one and a half. Each heading was judged against the one the
-// aircraft was still turning from, so every readback earned another. A
-// controller keeps a downwind on its line, not on a point, and says nothing
-// about a few tenths of a mile in the last miles before the base, which is
-// flown square to final from wherever the downwind ends.
+// A downwind is kept on its line beside final, not on the bearing to the
+// turn-in point: that bearing swings faster the closer the point is, so
+// correcting to it gives a string of small turns. A heading is judged against
+// the one assigned, not the one the aircraft is still turning from, and
+// nothing is said about a small miss in the last miles before the base, which
+// is flown square to final from wherever the downwind ends.
 
 const (
 	// maxDownwindCorrections bounds how often one downwind is corrected.
@@ -357,7 +322,8 @@ const (
 	downwindSettledNM = 5.0
 )
 
-// downwindTolerance is the miss let go this far from the turn-in point.
+// downwindTolerance is the miss left uncorrected this far from the turn-in
+// point.
 func downwindTolerance(toGoNM float64) float64 {
 	return math.Max(downwindMissLeastNM, math.Min(downwindMissNM, downwindMissRatio*toGoNM))
 }
@@ -377,7 +343,7 @@ func (m *Module) towardGate(ctx context.Context, rec *recorder, state State, inp
 	heading := f.downwindHeading(ownship)
 	miss, flying := f.downwindMiss(ownship, flown, gateOut)
 	// Still turning to the heading it was given, which was aimed from where
-	// the turn ends: no reason to change it half way round (A57).
+	// the turn ends, so there is no reason to change it half way round.
 	turning := math.Abs(angleBetween(flown, ownship.HeadingDeg)) > aimAgainDeg
 	if flying && (turning || miss <= downwindTolerance(gateOut-outbound)) {
 		return contract.Outcome{}, false, nil
@@ -387,9 +353,7 @@ func (m *Module) towardGate(ctx context.Context, rec *recorder, state State, inp
 		return contract.Outcome{}, false, nil
 	}
 	if state.Assigned != nil && state.Assigned.HeadingDeg == f.assignedHeading(heading) {
-		// The heading it was given, and it is still turning to it. Into Miami
-		// "turn right heading two four five" was read back, and fourteen
-		// seconds later, with the aircraft halfway round, said again (A53).
+		// This is the heading it already has, and it is still turning to it.
 		return contract.Outcome{}, false, nil
 	}
 	if m.waitsForGround(ctx, state, input, f, heading) {
@@ -402,11 +366,8 @@ func (m *Module) towardGate(ctx context.Context, rec *recorder, state State, inp
 // the centreline, once. The intercept follows when it is pointed at final.
 //
 // An arrival vectored for the visual that has not reported the field by the
-// base is told with the turn to expect the instrument approach instead, a
-// minute or two before it is cleared for it rather than in the same breath
-// (FAA JO 7110.65 4-7-10). Into Minneapolis "vector for visual approach
-// runway one seven" was followed, with nothing between, by "cleared
-// localizer runway one seven approach" (A61).
+// base is told with the turn to expect the instrument approach instead, so it
+// hears of the change well before the clearance (FAA JO 7110.65 4-7-10).
 func (m *Module) base(ctx context.Context, rec *recorder, state State, input contract.Input, f final, vectoring Vectoring, procedure contract.Procedure) (contract.Outcome, bool, error) {
 	if vectoring.Base || m.baseWaits(ctx, state, input, f) {
 		return contract.Outcome{}, false, nil
@@ -414,7 +375,7 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 	ownship := input.World.Ownship
 	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); !f.roomForBase(ownship) && outbound < lastBaseNM {
 		// Too close beside final to turn in from: widened first, out on its
-		// own side, and the base comes once the turn has the room (A65).
+		// own side, and the base comes once the turn has the room.
 		widen := f.extendHeading(ownship)
 		if state.Assigned != nil && state.Assigned.HeadingDeg == f.assignedHeading(widen) ||
 			m.waitsForGround(ctx, state, input, f, widen) {
@@ -426,7 +387,7 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); outbound < lastBaseNM-2 &&
 		m.baseWaitsForGround(ctx, state, input, f, heading) {
 		// The base is toward ground the aircraft is not above: the downwind is
-		// carried on while it is clear, as far as one is for traffic (A91).
+		// carried on while it is clear, as far as one is for traffic.
 		return contract.Outcome{}, false, nil
 	}
 	if vectoring.Visual && !state.FieldInSight && !vectoring.InstrumentExpected && procedure.Ident != "" {
@@ -434,12 +395,10 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 			expectInsteadWords(procedure, vectoring.Runway))
 	}
 	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); outbound > lastBaseNM {
-		// A downwind that ended beyond the last base, out at the end of an
-		// extension, is turned back toward it: square to final from there,
-		// the aircraft crosses the centreline beyond the window it is joined
-		// in. Into Toronto on 1 December ROU2003 was turned "left heading
-		// three two five" at the end of its extension and flew it, never
-		// turned in, into Manitoba (#1292).
+		// A downwind that ended beyond the last base, at the end of an
+		// extension, is turned back toward it. A base square to final from
+		// there would cross the centreline beyond the window it can be joined
+		// in.
 		heading = f.windowHeading(ownship)
 	}
 	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Base: true})
@@ -465,10 +424,10 @@ func (m *Module) towardWindow(ctx context.Context, rec *recorder, state State, i
 	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{})
 }
 
-// assignHeading gives a heading on vectors, keeping the altitude assigned where
-// the ground along it allows that, and records what it does to the vectors.
-// Where the ground allows no such heading the aircraft goes onto the approach
-// as published, or nothing is said (A91).
+// assignHeading gives a heading on vectors, keeping the altitude assigned
+// where the ground along it allows that, and records what it does to the
+// vectors. Where the ground allows no such heading the aircraft goes onto the
+// approach as published, or nothing is said.
 //
 // A preface is said ahead of the heading and is no part of what is read back.
 func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, input contract.Input, f final, trueHeading float64,
@@ -503,13 +462,9 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 			assignWords(verb, raised, m.airportFor(ctx, input))))
 		descending = verb == verbDescend
 	} else if lowest > 0 && aboveJoin(state, input, lowest) && f.worthStepping(state, join, lowest) {
-		// Held above where the approach is joined, every base is too high
-		// and earns an extension, and every extension comes back to a base.
-		// Into Chengdu, re-sequenced after a go-around at the missed
-		// approach's 5,910 feet, AC21 was turned 005, 115, 005 and never
-		// told to descend (A37). The descent goes with the heading, and an
-		// extension is where the height is lost — as far down as is
-		// separated along that heading (A46).
+		// Held above where the approach is joined, every base is too high and
+		// earns an extension, and every extension comes back to a base. So the
+		// descent goes with the heading, as far down as is separated along it.
 		if level := m.separatedDescent(ctx, rec, state, input, f, trueHeading, join, needFt); level > 0 &&
 			float64(level) < input.World.Ownship.AltitudeFtMSL-100 {
 			assignment.AltitudeFt = level
@@ -519,8 +474,8 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 		}
 	}
 	if state.Vectoring != nil {
-		// Every heading on vectors asks again where the arrival ahead is,
-		// which used to be asked only with the first one (A20, A55).
+		// The sequence may have changed, so every heading on vectors checks
+		// the arrival ahead again.
 		speed := m.sequenceSpeed(ctx, input, f)
 		if turn := m.speedForTheTurn(ctx, input, f); turn > 0 && (speed == 0 || turn < speed) {
 			// Slowed for the turn onto final with the heading that takes it

@@ -13,11 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// An aircraft that transcribes in the cockpit keys up, says which radio it
-// keyed, and sends the words rather than the recording. The words enter where
-// every transcript enters: one stt.completed, the turn's per-flight ordinal,
-// and the radio the aircraft read when the button went down — certain, because
-// the aircraft read it rather than the console guessing from telemetry.
+// An aircraft that transcribes in the cockpit names the radio it keyed and
+// sends the words. They become one stt.completed with the turn's per-flight
+// ordinal and a radio marked certain, because the aircraft read it.
 func TestAnAircraftTranscriptEntersWhereEveryTranscriptEnters(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{TelemetryInterval: time.Nanosecond})

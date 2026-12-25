@@ -10,13 +10,11 @@ import (
 // sayHandoffAgain tells a pilot this position already handed on where to go,
 // decided again from where the aircraft is now and how high.
 //
-// A handoff is said for the sky the aircraft was in when it was given. Off
-// Vancouver, Center sent ACA252 to Boundary Bay Departure at 5,000 feet and,
-// called again at 16,000, said it a second time: a terminal controller for an
-// aircraft climbing to FL360. Where the position that works the aircraft now is
-// on another channel, the old handoff is withdrawn and the aircraft handed to
-// that one. Otherwise the handoff already given is said again, and repeated
-// records it as one of C65's repeats.
+// A handoff is said for the sky the aircraft was in when it was given, and may
+// no longer fit. Where the position that works the aircraft now is on another
+// channel, the old handoff is withdrawn and the aircraft handed to that one.
+// Otherwise the handoff already given is said again, and repeated counts it
+// against handoffRepeats.
 func (m *Module) sayHandoffAgain(ctx context.Context, rec *recorder, state State, input contract.Input, repeated bool) (contract.Outcome, error) {
 	if outcome, handed, err := m.handOnFromHere(ctx, rec, state, input); handed || err != nil {
 		return outcome, err
@@ -65,13 +63,10 @@ func (m *Module) worksElsewhere(ctx context.Context, state State, input contract
 // it is or along its track for the next few minutes, at the level it is at or
 // the one it is going to.
 //
-// Off Vancouver, Center handed ACA252 to Boundary Bay Departure at 5,000 feet.
-// Thirty-five minutes later, at FL344 three hundred miles north-west, the
-// pilot called Center and was told "contact Boundary Bay Departure" again: a
-// handoff a controller who handed an aircraft on keeps repeating (C65), long
-// after the sky it was given for was behind the aircraft. An arrival handed to
-// its approach just short of the boundary keeps its handoff, because that sky
-// is ahead of it.
+// A controller keeps repeating a handoff the pilot has not taken, so one that
+// no longer applies has to be recognised. An arrival handed to its approach
+// just short of the boundary keeps its handoff, because that sky is ahead of
+// it.
 func (m *Module) handoffOverHere(ctx context.Context, state State, input contract.Input) bool {
 	if state.HandoffHz == 0 || enroute(contract.Role(state.HandedTo)) || diverting(state) {
 		return false

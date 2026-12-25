@@ -48,8 +48,8 @@ func centreBeyond() contract.Airspace {
 	})
 }
 
-// A34: a departure out of a neighbour, handed here on its way somewhere else,
-// was told to expect an approach to this field.
+// An aircraft cleared to another field is told nothing about an approach to
+// this one.
 func TestAnAircraftClearedElsewhereIsNotSequenced(t *testing.T) {
 	h := working(t, approach.Dependencies{
 		Model: judging("check_in", 0.95, nil), Airports: airports(), Stations: stations(),
@@ -134,9 +134,9 @@ func distanceFromField(latitude, longitude float64) float64 {
 	return math.Hypot(north, east)
 }
 
-// The replay of 1 November: Osan Approach identified AC21 passing through and
-// twenty seconds later sent it to Seoul Approach, whose volume overlapping
-// Osan's had become the smaller of the two. Osan's own sky still contained it.
+// Where a neighbour's volume overlaps this one's, an aircraft passing through
+// stays here while this position's own sky still contains it, even if the
+// neighbour's is the smaller of the two.
 func TestAnOverlappingNeighbourIsNotWhereAnAircraftPassingThroughIsGoing(t *testing.T) {
 	seoul := contract.StationView{
 		ID: "RKSS_APP", Facility: "RKSS", Name: "SEOUL",

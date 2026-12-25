@@ -36,9 +36,9 @@ func Config() llm.BackendConfig {
 // Open is that provider, ready to be asked, with every call bounded by
 // perCall, and what to call it in the log.
 //
-// A provider that is not there fails the test rather than skipping it. These
-// suites are behind a build tag and somebody asked for one, so a missing model
-// is the answer to their question and not a reason to report success quietly.
+// A provider that is not there fails the test rather than skipping it: these
+// suites are behind a build tag and run only when asked for, so a skip would
+// report success for nothing.
 func Open(t testing.TB, perCall time.Duration) (provider llm.Backend, name string) {
 	t.Helper()
 	cfg := Config()

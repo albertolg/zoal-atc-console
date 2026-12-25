@@ -15,8 +15,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A pilot cancelling IFR was answered as an unintelligible transmission, and
-// the console went on believing it had cleared them.
+// Cancelling IFR, declining part of a clearance, and amending one.
 
 func requestingCYYZAt230() judgementStub {
 	return judgementStub{Intent: "clearance_request", Confidence: 0.95,
@@ -50,8 +49,8 @@ func cancelRecorded(t *testing.T, result atcruntime.Result) (bool, bool) {
 	return false, false
 }
 
-// 7110.65BB 4-2-10 b is the whole of what a controller says, and 2-1-4's note
-// is why: cancelling is solely the pilot's prerogative.
+// FAA 7110.65BB 4-2-10 b gives the whole reply. By the note to 2-1-4,
+// cancelling is solely the pilot's prerogative.
 func TestCancellingIFRIsReceivedRatherThanArguedWith(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230()}}
 	h, _ := holding(t, model)
@@ -68,7 +67,7 @@ func TestCancellingIFRIsReceivedRatherThanArguedWith(t *testing.T) {
 	assert.True(t, held)
 }
 
-// Everything the console believed because of the clearance goes with it.
+// Everything held because of the clearance goes with it.
 func TestCancellingLeavesNothingStanding(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230()}}
 	h, _ := holding(t, model)
@@ -83,7 +82,7 @@ func TestCancellingLeavesNothingStanding(t *testing.T) {
 	assert.False(t, state.SquawkConfirmed)
 }
 
-// The readback timer chased a pilot for a clearance they had handed back.
+// Cancelling also stops the readback reminders.
 func TestAfterCancellingNobodyIsChasedForAReadback(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230()}}
 	h, _ := holding(t, model)
@@ -98,7 +97,7 @@ func TestAfterCancellingNobodyIsChasedForAReadback(t *testing.T) {
 	assert.Nil(t, result.Transmission, "a clearance nobody holds was asked about again")
 }
 
-// The transponder check measured a pilot against a code they had abandoned.
+// Cancelling also stops the check of the transponder against the assigned code.
 func TestAfterCancellingTheTransponderIsNotCheckedAgainstTheOldCode(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230()}}
 	h, clearance := holding(t, model)
@@ -114,8 +113,8 @@ func TestAfterCancellingTheTransponderIsNotCheckedAgainstTheOldCode(t *testing.T
 		"the code from clearance %s was still being measured against", clearance.ID)
 }
 
-// Cancelling nothing is answered plainly. The words arrived perfectly well, and
-// a pilot who hears "say again" repeats them.
+// Cancelling with no clearance held is answered plainly. "Say again" would only
+// make the pilot repeat it.
 func TestCancellingWithNothingToCancelSaysSo(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("cancel", 0.96, nil),
@@ -133,9 +132,8 @@ func TestCancellingWithNothingToCancelSaysSo(t *testing.T) {
 	assert.False(t, held)
 }
 
-// "Unable" is not a readback and not a new request. The clearance stands: this
-// controller does not withdraw one because somebody said they cannot take part
-// of it, and it does not invent a different one either.
+// "Unable" is neither a readback nor a new request. The clearance stands,
+// neither withdrawn nor replaced.
 func TestUnableAsksWhatTheyCanAcceptAndChangesNothing(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230()}}
 	h, clearance := holding(t, model)
@@ -153,7 +151,7 @@ func TestUnableAsksWhatTheyCanAcceptAndChangesNothing(t *testing.T) {
 	assert.Equal(t, clearance.ID, state.Clearance.ID)
 }
 
-// Said without saying which part. Asking which is the whole of the answer.
+// Without a named element, the controller asks which part.
 func TestUnableWithoutAnElementAsksWhichPart(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230()}}
 	h, _ := holding(t, model)
@@ -165,9 +163,8 @@ func TestUnableWithoutAnElementAsksWhichPart(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say what you are unable")
 }
 
-// A clearance that replaces one the aircraft already holds is an amendment, and
-// a pilot who has written the first one down needs to know before the words
-// start (4-2-5).
+// A clearance that replaces one the aircraft holds is announced as an amendment
+// (4-2-5).
 func TestAClearanceThatReplacesOneIsSaidAsAnAmendment(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		requestingCYYZAt230(),
@@ -184,8 +181,8 @@ func TestAClearanceThatReplacesOneIsSaidAsAnAmendment(t *testing.T) {
 		"an amendment keeps the code the aircraft was already given")
 }
 
-// Asking again for what they already hold is not an amendment. It is the same
-// clearance, said again.
+// Asking again for the clearance already held repeats it and is not an
+// amendment.
 func TestAskingAgainIsNotAnAmendment(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestingCYYZAt230(), requestingCYYZAt230()}}
 	h, first := holding(t, model)
@@ -197,9 +194,8 @@ func TestAskingAgainIsNotAnAmendment(t *testing.T) {
 	assert.Equal(t, first.Text, result.Transmission.Text)
 }
 
-// DAL114 held Los Angeles, asked again for "IFR to Los Angeles", and the model
-// wrote Las Vegas: the clearance was amended to an airport nobody named. A
-// pilot naming the destination they hold is asking for what they hold.
+// A pilot naming the destination they already hold is asking for that
+// clearance, even when the model extracts a different airport.
 func TestNamingTheHeldDestinationIsNotAnAmendmentWhateverTheModelWrote(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		requestingCYYZAt230(),
@@ -216,7 +212,7 @@ func TestNamingTheHeldDestinationIsNotAnAmendmentWhateverTheModelWrote(t *testin
 	assert.Equal(t, first.ID, deliveryState(t, h).Clearance.ID)
 }
 
-// The same words with the other airport in them are a real request for it.
+// Naming a different airport is a real request for it.
 func TestNamingAnotherAirportStillAmends(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		requestingCYYZAt230(),

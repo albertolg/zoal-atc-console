@@ -16,12 +16,10 @@ import (
 )
 
 // Two consoles each hold two of one aircraft's position reports, alternately:
-// the first holds 1 and 3, the second 2 and 4. Each decides its run as the
-// newest and lets the older one go. If it lets it go only once its turn has
-// come, the first waits for 2, which the second has not let go, and the
-// second waits for 1, which the first has not: neither moves until the order
-// wait gives up. On 2 December Ground at Minneapolis fell an hour behind that
-// way, and a pilot's menu on its channel never came.
+// the first holds 1 and 3, the second 2 and 4. Each decides its newest and lets
+// the older one go. If it let go only once its turn had come, the first would
+// wait for 2 and the second for 1, and neither would move until the order wait
+// gave up.
 func TestTwoConsolesHoldingOneFlightsReportsAlternatelyDoNotWaitOnEachOther(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	role := &recording{}

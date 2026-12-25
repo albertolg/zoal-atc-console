@@ -10,11 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Only one departure waits on the runway at a time (#1229). At KLAX two at one
-// hold line were each told "line up and wait" within a second, by decisions
-// for two flights that could not see each other. With the place lined up in
-// taken by another flight, the second holds short; once it is given back the
-// held departure is lined up without having to call again.
+// Only one departure waits on the runway at a time. With the spot taken by
+// another flight, the second holds short; once it is given back the held
+// departure is lined up without having to call again.
 func TestASecondDepartureIsNotLinedUpWhereTheFirstIsWaiting(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	runways.givenTo("SWA2527", contract.LineUpSpot("25"), "line_up")

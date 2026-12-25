@@ -14,21 +14,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A transmission this controller heard and cannot place, which is D49.
-//
-// Three things used to share one answer and only one of them is this. A
-// provider that failed and a reading the model was unsure of are still "say
-// again", because nothing arrived or what arrived is in doubt. A transmission
-// that is clear and has no procedural act is not: the pilot is stood by and
-// then answered from what this position holds.
+// These cover a transmission that is clear but has no procedural act. The pilot
+// is stood by and then answered from what this position holds. A provider
+// failure or a reading the model was unsure of is different, and gets "say
+// again".
 
-// unplacedModel judges one way and answers the follow-up another, because one
-// of these turns costs two model calls with two different tasks.
+// unplacedModel gives one judgement and a separate answer to the follow-up,
+// because such a turn costs two model calls with two different tasks.
 type unplacedModel struct {
 	// explain is the option the explanation after "unable" chooses.
 	explain string
-	// lookup is the open tier's conversation, one turn per round; an empty
-	// turn is written by onLookup from what the conversation holds by then.
+	// lookup is the open tier's conversation, one turn per round. An empty turn
+	// is written by onLookup from what the conversation holds by then.
 	lookup     []contract.ModelResponse
 	onLookup   func(contract.ModelRequest) contract.ModelResponse
 	intent     string
@@ -124,7 +121,7 @@ func TestTheAnswerIsAnAdvisoryInThisControllersWords(t *testing.T) {
 	scenario.AssertFactReported(t, answered)
 }
 
-// The three doubts keep the answer they had.
+// A doubted or unreadable turn is answered with "say again".
 func TestADoubtedOrUnreadableTurnStillSaysAgain(t *testing.T) {
 	t.Run("the model was unsure of what it read", func(t *testing.T) {
 		model := &unplacedModel{intent: "altitude_request", confidence: 0.2}
@@ -171,8 +168,8 @@ func TestEveryWayOfNotKnowingAsksForTheRequest(t *testing.T) {
 	}
 }
 
-// spokenSince is a pilot stood by who has transmitted again since, and what
-// this position does when the answer first falls due.
+// spokenSince is a pilot who was stood by and has transmitted again since, with
+// what this position does when the answer first falls due.
 func spokenSince(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	t.Helper()
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"observed_altitude_ft"}}
@@ -185,9 +182,8 @@ func spokenSince(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	return h, first
 }
 
-// A pilot who has said something since is not answered at once: that newer
-// transmission may be the thing to answer, and it may still be on its way
-// here. So the answer waits, once.
+// A newer transmission may be the thing to answer and may still be on its way
+// here, so the answer waits for it, once.
 func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	_, fired := spokenSince(t)
 	assert.Nil(t, fired.Transmission, "not yet: the newer transmission may still arrive")
@@ -195,11 +191,9 @@ func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	require.Len(t, fired.Timers, 1, "and it will look again")
 }
 
-// If that newer transmission never reaches this position — it went to another
-// controller, or nowhere — the pilot is still owed the answer they were stood
-// by for. A replay of a real flight left a pilot stood by at FL330 with
-// nothing, because this used to go silent on the assumption that the newer
-// turn was "already on its way here". It was on a frequency nobody here staffed.
+// If the newer transmission never reaches this position, because it went to
+// another controller or to nobody, the pilot is still owed the answer they were
+// stood by for.
 func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 	h, deferred := spokenSince(t)
 	answered := scenario.AnswerNow(t, h, deferred)
@@ -207,8 +201,7 @@ func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 }
 
 // The timer is cleared only after its input is published, so a console that
-// died between the two fires it again. Answering twice is worse than not
-// answering at all.
+// dies in between fires it again. The repeat must not answer twice.
 func TestTheAnswerIsNotGivenTwice(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"observed_altitude_ft"}}
 	h, result := smoothRide(t, model)
@@ -221,9 +214,9 @@ func TestTheAnswerIsNotGivenTwice(t *testing.T) {
 	assert.Equal(t, "center_no_question_outstanding", again.NoActionReason)
 }
 
-// This position offers what it holds and nothing else. The enumeration rather
-// than the whole prompt: the shared question's own examples name other
-// positions' keys on purpose.
+// This position offers only the facts it holds. The check is on the list of
+// facts and not the whole prompt, because the shared question's examples
+// deliberately name other positions' keys.
 func TestTheSheetIsThisPositionsOwnFacts(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"observed_altitude_ft"}}
 	h, result := smoothRide(t, model)
@@ -238,7 +231,7 @@ func TestTheSheetIsThisPositionsOwnFacts(t *testing.T) {
 }
 
 // smoothRide is a centre judging with model, and a pilot's remark it cannot
-// place: "smooth ride up here today".
+// place.
 func smoothRide(t *testing.T, model contract.LanguageModel) (*scenario.Harness, atcruntime.Result) {
 	t.Helper()
 	h := standByCenter(t, model)
@@ -254,8 +247,8 @@ func standByCenter(t *testing.T, model contract.LanguageModel) *scenario.Harness
 	return working(t, model)
 }
 
-// "Unable" alone leaves a pilot where they were. Asked which next step fits,
-// the model picks a key and this position says its own sentence for it.
+// "Unable" is followed by a next step: the model picks a key, and this position
+// says its own sentence for it.
 func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "something this position has no fact for",
 		explain: "request_direct"}
@@ -271,7 +264,7 @@ func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	assert.Contains(t, model.asked[contract.ModelTaskExplain], `"key":"nobody_has_it"`)
 }
 
-// A key this position never offered is the sentence it always said.
+// A key this position never offered is ignored, and the plain "unable" is said.
 func TestUnableWithAnInventedNextStepIsSaidPlainly(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "something this position has no fact for",
 		explain: "cleared_for_takeoff"}

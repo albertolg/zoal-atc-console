@@ -16,9 +16,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// The production prompt with Center's lookups, against the model that will
-// hear it. What is asserted is what was chosen — the fact or the lookup with
-// its arguments — never the confidence or the prose.
+// The production prompt with Center's lookups, against the real model. It
+// asserts the fact or lookup chosen, with its arguments, never the confidence
+// or the prose.
 
 const LookupCorpusVersion = "lookup-corpus-3"
 

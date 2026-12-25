@@ -62,13 +62,12 @@ const (
 type HeldShort struct {
 	Runway   string `json:"runway"`
 	Pavement string `json:"pavement"`
-	// ReadBack is the pilot having said the hold short back, so it is no
-	// longer owed (#1123).
+	// ReadBack is the pilot having said the hold short back.
 	ReadBack bool `json:"readBack,omitempty"`
 }
 
 // Continuing is an arrival this position told to continue because the runway
-// was not available, and owes a landing clearance (T28).
+// was not available, and owes a landing clearance.
 type Continuing struct {
 	Runway   string        `json:"runway"`
 	Pavement string        `json:"pavement"`
@@ -118,12 +117,11 @@ const (
 )
 
 // Clearance is what Tower told one aircraft it may do, and how sure it is that
-// the aircraft actually received it.
+// the aircraft received it.
 //
-// Heard and ReadBack are separate on purpose. Heard is the aircraft's own
-// delivery report. ReadBack is the pilot repeating the clearance correctly. A
-// console that conflates the two comes to believe it cleared aircraft that were
-// never told anything, onto runways it then keeps holding for them.
+// Heard is the aircraft's own delivery report; ReadBack is the pilot repeating
+// the clearance correctly. They are separate because a clearance that never
+// played must be withdrawn and its runway released.
 type Clearance struct {
 	ID   string        `json:"id"`
 	Kind ClearanceKind `json:"kind"`
@@ -131,8 +129,8 @@ type Clearance struct {
 	// is what the authority is held on.
 	Runway   string `json:"runway"`
 	Pavement string `json:"pavement"`
-	// Text is exactly what went out, so a correction or a repeat is the same
-	// clearance rather than a second one built from state that has moved.
+	// Phrase is exactly what went out, so a correction or a repeat is the same
+	// clearance rather than a new one built from state that has moved.
 	contract.Phrase
 	// Initial is the heading a takeoff clearance assigned, where it assigned
 	// one, so the departure's course is a fact rather than words to re-read.
@@ -164,15 +162,14 @@ type State struct {
 	// the whole journey, so the tower it left and the tower it lands at share
 	// this record unless it says which field it belongs to.
 	Facility string `json:"facility,omitempty"`
-	// Unheard is the runway clearance this position took back because it
-	// never played in the cockpit: it was withdrawn, and the runway given
-	// back. The pilot's "say again" is a request for it, and it is decided
-	// again rather than recited (T-2).
+	// Unheard is the runway clearance this position took back because it never
+	// played in the cockpit. The pilot's "say again" is a request for it, and
+	// it is decided again rather than recited, because the runway has been
+	// given back.
 	Unheard *Unheard `json:"unheard,omitempty"`
-	// Asking is the transmission this controller heard, could not place,
-	// and stood the pilot by about. The words are kept because the
-	// activation that answers them is not the one that heard them:
-	// answering reasons, and that takes tens of seconds.
+	// Asking is the transmission this controller heard, could not place, and
+	// stood the pilot by about. The words are kept because a later activation
+	// answers them.
 	Asking             *answer.Question `json:"asking,omitempty"`
 	ContactEstablished bool             `json:"contactEstablished"`
 	// Release is the departure release this position asked the radar seat
@@ -186,21 +183,20 @@ type State struct {
 
 	Clearance *Clearance `json:"clearance,omitempty"`
 
-	// HoldsPavement is the runway this flight has been given, and Purpose is
-	// what it was given for. It outlives a clearance: a crossing is authority
-	// with no transmission of Tower's own, and a withdrawn clearance gives the
-	// pavement back without either.
+	// HoldsPavement is the runway this flight has been given, and HoldPurpose
+	// is what it was given for. It is kept apart from the clearance because a
+	// crossing holds a runway too, and a landing clearance can stand after the
+	// runway has gone back.
 	HoldsPavement string `json:"holdsPavement,omitempty"`
 	HoldPurpose   string `json:"holdPurpose,omitempty"`
 
-	// Crossing is the runway this aircraft was lent to Tower to get across,
-	// and it is the whole difference between an aeroplane this position keeps
-	// and one it gives back.
+	// Crossing is the runway this aircraft was lent to Tower to get across.
+	// With one, the aircraft goes back to Ground afterwards.
 	Crossing *Crossing `json:"crossing,omitempty"`
 
-	// ExpectedRunway is where Ground said this aircraft was going when it
-	// handed them over, so a pilot who checks in without naming a runway is not
-	// asked about the one they are already holding short of.
+	// ExpectedRunway is the runway the aircraft departs from or lands on, as
+	// handed over by Ground or Approach or named by the pilot, so a pilot who
+	// checks in without naming one is not asked.
 	ExpectedRunway string `json:"expectedRunway,omitempty"`
 	// ExpectedIntersection is the intersection departure the pilot asked
 	// Ground for on ExpectedRunway. Empty is a full-length departure, and then
@@ -214,20 +210,19 @@ type State struct {
 	// Emergency is the emergency this aircraft is in, once declared.
 	Emergency *Emergency `json:"emergency,omitempty"`
 	// GaveWay is the instruction that took this aircraft off a runway an
-	// aircraft in distress needed, kept so its readback is checked rather
-	// than answered "say again" for want of a clearance (#1321).
+	// aircraft in distress needed. It is kept so its readback can be checked.
 	GaveWay *GaveWay `json:"gaveWay,omitempty"`
 	// GoAroundAcknowledged is the pilot having said "going around" after this
 	// position sent them around. Until then that is the call expected of
 	// them, not another inbound report.
 	GoAroundAcknowledged bool `json:"goAroundAcknowledged,omitempty"`
-	// WentAroundFrom is the runway this position sent the aircraft around
-	// from. A pilot who lands anyway is still on it, and still this
-	// position's to send to Ground once clear (T37).
+	// WentAroundFrom is the runway this position sent the aircraft around from.
+	// A pilot who lands anyway is still on it, and still this position's to
+	// send to Ground once clear.
 	WentAroundFrom string `json:"wentAroundFrom,omitempty"`
-	// OnThePavement is an arrival seen on the ground on its runway. Until
-	// it has been, being on the ground away from the runway is landing
-	// short of it, not having turned off it.
+	// OnThePavement is an arrival seen on the ground on its runway. Until then,
+	// being on the ground away from the runway means it has landed short of it,
+	// not turned off it.
 	OnThePavement bool   `json:"onThePavement,omitempty"`
 	HandedTo      string `json:"handedTo,omitempty"`
 	// HeldShort is a departure this position told to hold short and owes a
@@ -317,8 +312,8 @@ type expectedRunway struct {
 type goAroundIssued struct {
 	Runway string `json:"runway"`
 	Reason string `json:"reason"`
-	// Traffic is what was on the pavement, when the picture named it. A
-	// go-around an operator cannot explain afterwards is one nobody trusts.
+	// Traffic is what was on the pavement, when the picture named it, so an
+	// operator can explain the go-around afterwards.
 	Traffic string `json:"traffic,omitempty"`
 }
 
@@ -338,8 +333,7 @@ type handedOff struct {
 }
 
 // handoffTaken is this position taking back an aircraft it had handed on:
-// Ground sending it here again after a crossing, or Approach after a landing
-// it was given back for.
+// Ground sending it here again after a crossing, or Approach after a go-around.
 type handoffTaken struct {
 	From contract.Role `json:"from"`
 }
@@ -352,8 +346,7 @@ type coordinationSeen struct {
 }
 type deliveryRecorded = contract.DeliveryRecorded
 
-// flightSessionEnded carries nothing: which session ended is the input's own
-// business, and everything about it is forgotten.
+// flightSessionEnded carries nothing: which session ended is on the input.
 type flightSessionEnded struct{}
 
 func (s *State) apply(event contract.DomainEvent) error {
@@ -380,10 +373,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleTower, event); err != nil {
 			return err
 		}
-		// A new session in the same airframe is a different journey. All of
-		// it goes rather than chosen fields, because the failures this fixes
-		// were fields nobody thought to choose (Ground's G39 was the same
-		// shape).
+		// A new session is a different journey, so all of the state goes.
+		// Clearing chosen fields would miss any added later.
 		*s = State{SchemaVersion: s.SchemaVersion}
 
 	case eventContactEstablished:
@@ -449,7 +440,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.GoAroundAcknowledged = false
 		s.HandedTo, s.HandedToHz = "", 0
 		// A clearance onto a runway is what the aircraft is doing now, and its
-		// readback is checked against it, not against a crossing (T17).
+		// readback must not be checked against a finished crossing.
 		s.Crossing = nil
 
 	case eventTransmissionConfirmed:
@@ -477,7 +468,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID {
-			// The pilot never heard it, so nobody was cleared onto anything.
+			// Kept so a "say again" can be decided again, except where the
+			// pilot reported going around.
 			if payload.Reason != "pilot_went_around" {
 				s.Unheard = &Unheard{Kind: s.Clearance.Kind, Runway: s.Clearance.Runway}
 			}
@@ -517,9 +509,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.HoldPurpose = ""
 		}
 		if payload.Reason == reasonCrossingComplete {
-			// Across and off the pavement: the crossing is over. Kept, it
-			// answered the aircraft's next request — for the runway it was
-			// taxiing to — with the crossing it had already finished (T6).
+			// Across and off the pavement: the crossing is over. Kept, it would
+			// answer the aircraft's next request with the finished crossing.
 			s.Crossing = nil
 		}
 
@@ -551,12 +542,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.Phrase = payload.Phrase
 			s.Crossing.HoldShort = payload.HoldShort
 		}
-		// Clearing an aircraft across a runway is working it. A hand-back
-		// still recorded from before — Ground's aircraft sent here once
-		// already, or the last flight's arrival — would otherwise make the
-		// crossing's end give the runway back and say nothing: out of
-		// Ottawa, "cross runway three two" was never followed by "contact
-		// Ground".
+		// Clearing an aircraft across a runway is working it. A hand-back still
+		// recorded from before would otherwise stop the aircraft being sent to
+		// Ground when the crossing ends.
 		s.HandedTo, s.HandedToHz = "", 0
 
 	case eventCrossingHeld:
@@ -580,8 +568,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		// The clearance is gone and the expectation is not: the aircraft is
-		// still here to cross, and asking again is what a pilot at a hold line
-		// does. What must not survive is the issued transmission, or this
+		// still here to cross. The issued transmission must go, or this
 		// position would believe it had already said the words.
 		if s.Crossing != nil {
 			s.Unheard = &Unheard{Runway: s.Crossing.Runway, Crossing: true}
@@ -626,9 +613,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		// As if this position had sent it around and been told "going
-		// around": the approach is over, nothing is owed, and a pilot who
-		// lands after all is still on this position's runway (T37).
+		// As if this position had sent it around and been told "going around":
+		// the approach is over, nothing is owed, and a pilot who lands after
+		// all is still on this position's runway.
 		s.WentAroundFrom = payload.Runway
 		s.GoAroundIssued, s.GoAroundAcknowledged = true, true
 		s.Continuing = nil
@@ -659,16 +646,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.OnThePavement = true
 
 	case eventGoAroundAcknowledged:
-		// The pilot has said they are going around: the call Tower's
-		// go-around asked for has been made.
+		// The pilot has made the call Tower's go-around asked for.
 		s.GoAroundAcknowledged = true
 
 	case eventHandoffTaken:
 		if _, err := contract.DecodeEvent[handoffTaken](contract.RoleTower, event); err != nil {
 			return err
 		}
-		// The aircraft is this position's again, so the hand-off it made
-		// earlier is history rather than where the pilot is.
+		// The aircraft is this position's again, so the earlier hand-off is
+		// over.
 		s.HandedTo, s.HandedToHz = "", 0
 
 	case eventHandedOff:
@@ -683,11 +669,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.Handoff, s.HandoffSaid = payload.Words, payload.Said
 		s.HandedToHz = payload.FrequencyHz
 		s.Clearance = nil
-		// Handed on, the aircraft is not being crossed any more. At CYYZ the
-		// pilot reported across 33R and was sent back to Ground, and the
-		// crossing stayed on record unread back: the takeoff clearance off 33L
-		// afterwards was read back and answered "negative, cross runway three
-		// three right" (T17).
+		// Handed on, the aircraft is not being crossed any more. A crossing
+		// left on record unread back would have later readbacks checked against
+		// it.
 		s.Crossing = nil
 
 	case eventFieldUnavailable:
@@ -721,12 +705,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 	return nil
 }
 
-// Crossing is an aircraft Ground lent this position to put over a runway.
-//
-// It is not a clearance and it is not authority: the pavement is taken from
-// contract.Runways like any other, and the clearance is a transmission of this
-// position's own. What this records is that the aeroplane is here to cross
-// rather than to depart, and therefore that somebody is expecting it back.
+// Crossing is an aircraft Ground lent this position to put over a runway. It is
+// neither a clearance nor authority: the pavement is taken from
+// contract.Runways like any other, and the clearance is a transmission of its
+// own. It records that the aircraft is here to cross rather than to depart, and
+// that Ground expects it back.
 type Crossing struct {
 	// Intersection is the intersection departure the pilot asked Ground for
 	// at Destination, carried so a crossing that ends at the departure runway
@@ -737,11 +720,8 @@ type Crossing struct {
 	// names the runway the aircraft is still heading for.
 	Destination string `json:"destination,omitempty"`
 	// Lender is the Ground position that handed the aircraft over to be
-	// crossed, and the one it goes back to. Ground's sectors are drawn over
-	// the aerodrome, so the far side of a runway can be another sector's:
-	// at Toronto WJA647 crossed 23 from Ground South, was sent to Ground
-	// North, which had no taxi for it, and sat at the 15L hold line with
-	// nobody to hand it to Tower while every departure queued behind it.
+	// crossed, and the one it goes back to. The far side of a runway can be
+	// another Ground sector's, and that sector has no taxi for the aircraft.
 	Lender string `json:"lender,omitempty"`
 	// HoldShort is the runway the clearance said to hold short of beyond this
 	// one: the departure runway, close enough on the other side that the
@@ -751,32 +731,24 @@ type Crossing struct {
 	// have actually gone out.
 	Issued string `json:"issued,omitempty"`
 	// IssuedMeters is how far from the runway the aircraft was when it was
-	// cleared across. Zero on a crossing from before it was kept.
+	// cleared across. Zero means it was not recorded.
 	IssuedMeters float64 `json:"issuedMeters,omitempty"`
 	// IssuedSide is the side of the runway it was cleared from, so that being
-	// across is being on the other one. Zero on a crossing from before it was
-	// kept.
+	// across is being on the other one. Zero means it is not known.
 	IssuedSide int `json:"issuedSide,omitempty"`
 	contract.Phrase
-	// Held records that the crossing was asked for and refused for traffic.
-	// The aircraft is holding short on this frequency and is owed the
-	// crossing: Tower gives it when the runway is free, without being asked
-	// again (FAA JO 7110.65 3-7-2).
+	// Held records that the crossing was asked for and refused. The aircraft is
+	// holding short on this frequency, and Tower gives the crossing when the
+	// runway is free without being asked again (FAA JO 7110.65 3-7-2).
 	Held bool `json:"held,omitempty"`
-	// Started records that the aircraft has been seen on the pavement.
-	//
-	// It exists because "is it clear of the runway" cannot be answered by
-	// distance alone. An aircraft correctly holding short of CYYZ 15L is 132
-	// metres from the centreline — inside the margin that means "on it" — so a
-	// crossing that has not begun looks exactly like one in progress, and the
-	// release that ends it can never fire. The aeroplane has to be seen to get
-	// on before getting off means anything.
+	// Started records that the aircraft has been seen on the pavement. Distance
+	// alone cannot tell an aircraft holding short from one that has finished
+	// crossing.
 	Started bool `json:"started,omitempty"`
 	// Heard is the cockpit saying the crossing played.
 	Heard bool `json:"heard,omitempty"`
-	// ReadBack is the pilot having said the crossing back. A crossing is a
-	// clearance onto a runway and is read back like one; until it has been,
-	// what the pilot says next is checked against it first.
+	// ReadBack is the pilot having said the crossing back. Until then, what the
+	// pilot says next is checked against it first.
 	ReadBack bool `json:"readBack,omitempty"`
 }
 
@@ -806,7 +778,7 @@ type crossingStarted struct {
 }
 
 // crossingWithdrawn is a crossing this position cleared and the aircraft never
-// heard. The pavement goes back and the aeroplane is still at the line.
+// heard. The aircraft is still at the hold line.
 type crossingWithdrawn struct {
 	Runway string `json:"runway"`
 	Reason string `json:"reason,omitempty"`

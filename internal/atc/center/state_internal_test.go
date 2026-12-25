@@ -7,11 +7,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The private state a centre keeps, and the two ways it can be wrong: written
-// by a console on another schema, and read back as somebody else's.
+// A centre's private state can be wrong in two ways: written by a console on
+// another schema, or read as another position's.
 
-// A state survives the round trip whole, because a repeat of an input reads the
-// one written before it rather than deciding again.
+// State survives the round trip whole, because a repeated input reads the state
+// written before it rather than deciding again.
 func TestAPrivateStateSurvivesTheRoundTrip(t *testing.T) {
 	assigned := Assignment{ID: "cx-1", AltitudeFt: 38000, Heard: true, ReadBack: true}
 	state := initialState()
@@ -27,8 +27,8 @@ func TestAPrivateStateSurvivesTheRoundTrip(t *testing.T) {
 	assert.Equal(t, state, got)
 }
 
-// A state on another schema is refused rather than read as this one. Center
-// decided nothing that shipped on schema 1, so there is nothing to migrate.
+// State on another schema is refused rather than read as this one. No migration
+// is needed: Center decided nothing that shipped on schema 1.
 func TestAStateOnAnotherSchemaIsRefused(t *testing.T) {
 	_, err := decodeState(encodeState(State{SchemaVersion: stateSchema + 1}))
 	require.Error(t, err)
@@ -39,9 +39,8 @@ func TestAStateOnAnotherSchemaIsRefused(t *testing.T) {
 	assert.Contains(t, err.Error(), "decode private state")
 }
 
-// Every centre a flight crosses shares one state, so "somebody handed this
-// aircraft on" is never the question: the question is whether *this* position
-// did, and for the centre that has just taken it the answer is no (C55).
+// Every centre a flight crosses shares one state, so a recorded handoff counts
+// only for the position that made it.
 func TestAHandoffIsThisPositionsOrNobodyElse(t *testing.T) {
 	handed := State{HandedTo: "CZUL_APP", HandedFrom: "CZUL_CTR"}
 	assert.True(t, handed.handedOnBy("CZUL_CTR"), "the position that said it")
@@ -51,8 +50,9 @@ func TestAHandoffIsThisPositionsOrNobodyElse(t *testing.T) {
 	nothing := initialState()
 	assert.False(t, nothing.handedOnBy("CZUL_CTR"), "nothing handed on yet")
 
-	// Written by an older console, which recorded no station. Falling back to
-	// the old behaviour stops a position handing an aircraft on twice.
+	// State with no recorded station was written by an older console. Treating
+	// the handoff as this position's own stops the aircraft being handed on
+	// twice.
 	older := State{HandedTo: "CZUL_APP"}
 	assert.True(t, older.handedOnBy("CZUL_APP"))
 	assert.True(t, older.handedOnBy("KZLA_CTR"))

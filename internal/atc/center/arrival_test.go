@@ -14,9 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// hamilton is CYHM as the dataset publishes it: five arrivals, one of which is
-// the one on this flight's route, and an approach control that is Toronto
-// Terminal working the field from elsewhere.
+// hamilton is a field with several published arrivals, one of which is on this
+// flight's route, and an approach control worked by Toronto Terminal from
+// elsewhere.
 var hamilton = contract.Airport{
 	ICAO: "CYHM", Name: "John C Munro Hamilton Intl",
 	LatitudeDeg: 43.1736, LongitudeDeg: -79.9350,
@@ -61,11 +61,10 @@ func filedTo(route string) *board {
 	}}
 }
 
-// torontoAirspace is the column over Hamilton as the dataset actually draws it,
-// and the whole reason this file exists: the tower's zone to four thousand, and
-// then Toronto Centre all the way to the top. There is no terminal area over the
-// field at all, so a handoff decided by the boundary would send an IFR arrival
-// from the centre straight to the tower.
+// torontoAirspace is the column over Hamilton as the dataset draws it: the
+// tower's zone to four thousand feet, then Toronto Centre to the top. There is
+// no terminal area over the field, so a handoff decided by the boundary alone
+// would send an IFR arrival from the centre straight to the tower.
 func torontoAirspace() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, _, _, altitudeFt float64) (contract.StationView, bool, error) {
 		if altitudeFt <= 4000 {
@@ -132,9 +131,8 @@ func near(miles, altitudeFt float64) contract.WorldView {
 	}}
 }
 
-// The pilot filed TICAT1 into Hamilton and the field publishes it, so the
-// centre clears them for it. The route and the altitudes are printed on the
-// chart they already have; the clearance is the procedure and nothing else.
+// The clearance is the procedure name and nothing else: its route and altitudes
+// are printed on the chart the pilot already has.
 func TestTheFiledArrivalIsCleared(t *testing.T) {
 	h := arriving(t, filedTo("DCT TUKIR Q806 ILUSI TICAT1"), near(100, 34000))
 
@@ -147,7 +145,7 @@ func TestTheFiledArrivalIsCleared(t *testing.T) {
 	assert.Equal(t, "TICAT1", centerState(t, h).Arrival)
 }
 
-// Once. A clearance said twice is a pilot wondering what changed.
+// A clearance repeated without cause makes the pilot wonder what changed.
 func TestTheArrivalIsClearedOnlyOnce(t *testing.T) {
 	h := arriving(t, filedTo("DCT TUKIR Q806 ILUSI TICAT1"), near(100, 34000))
 	_, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -161,8 +159,8 @@ func TestTheArrivalIsClearedOnlyOnce(t *testing.T) {
 	}
 }
 
-// Nothing is invented. A route that names no published arrival gets none, and
-// neither does an aircraft still hundreds of miles out.
+// A route that names no published arrival gets none, and neither does an
+// aircraft still hundreds of miles out.
 func TestNoArrivalIsInvented(t *testing.T) {
 	for name, at := range map[string]struct {
 		strips contract.Strips
@@ -186,8 +184,7 @@ func TestNoArrivalIsInvented(t *testing.T) {
 }
 
 // An aircraft on the ground is not flying an arrival, however close its
-// destination (C73). Parked at Centre Bush with a plan into Queenstown, every
-// "New Flight" was answered "cleared via the UBDA6B arrival".
+// destination is.
 func TestNoArrivalForAnAircraftOnTheGround(t *testing.T) {
 	parked := near(50, 600)
 	parked.Ownship.OnGround = true
@@ -210,13 +207,10 @@ func TestNoArrivalForAnAircraftOnTheGround(t *testing.T) {
 	assert.Empty(t, centerState(t, h).Arrival)
 }
 
-// An arrival goes to the approach control its destination publishes, and not to
-// whoever owns the volume it is flying through.
-//
-// Over Hamilton nobody owns that volume between the tower's zone and the top of
-// the sky — the airspace file has no terminal area there — so a handoff decided
-// by the boundary would send an IFR arrival from the centre straight to the
-// tower and skip the controller that sequences it.
+// An arrival goes to the approach control its destination publishes, not to
+// whoever owns the volume it is flying through. Where the airspace file draws
+// no terminal area, the boundary alone would skip the controller that sequences
+// it.
 func TestAnArrivalIsHandedToItsDestinationsApproach(t *testing.T) {
 	h := arriving(t, filedTo("DCT TUKIR Q806 ILUSI TICAT1"), near(100, 34000))
 	// The arrival first.
@@ -236,7 +230,7 @@ func TestAnArrivalIsHandedToItsDestinationsApproach(t *testing.T) {
 }
 
 // A field with no approach control published is not handed to the tower from
-// forty miles out: that is still the centre's sky.
+// forty miles out, because that is still the centre's airspace.
 func TestAFieldWithNoApproachControlIsLeftToTheBoundary(t *testing.T) {
 	bare := contract.StationsFunc(func(_ context.Context, airportID string) ([]contract.StationView, error) {
 		return []contract.StationView{
@@ -268,10 +262,8 @@ func TestAFieldWithNoApproachControlIsLeftToTheBoundary(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// Close in, a field with no approach control gets its arrival from the centre,
-// which is the approach controller there. Into Thunder Bay on 14 November
-// ACA122 was level at 5,500 above CYQT's zone, asked Winnipeg for the tower
-// twice, was told "remain this frequency", and changed itself on final.
+// For a field with no approach control the centre is the approach controller,
+// and hands the arrival to the tower close in.
 func TestAnArrivalToAFieldWithNoApproachIsHandedToTheTowerOnFinal(t *testing.T) {
 	bare := contract.StationsFunc(func(_ context.Context, airportID string) ([]contract.StationView, error) {
 		return []contract.StationView{
@@ -291,9 +283,8 @@ func TestAnArrivalToAFieldWithNoApproachIsHandedToTheTowerOnFinal(t *testing.T) 
 	assert.Equal(t, "tower", centerState(t, h).HandedTo)
 }
 
-// Hamilton publishes two approach positions and both are 119.700, because they
-// are two sectors of one facility reached on one channel. There is one thing to
-// say, so it gets said.
+// Two approach positions on one frequency are two sectors of one facility,
+// reached on one channel, so there is no ambiguity about what to say.
 func TestTwoPositionsOnOneChannelAreOneChannel(t *testing.T) {
 	twoSectors := contract.StationsFunc(func(_ context.Context, _ string) ([]contract.StationView, error) {
 		return []contract.StationView{
@@ -308,13 +299,10 @@ func TestTwoPositionsOnOneChannelAreOneChannel(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "one one niner point seven")
 }
 
-// Two channels for one role, and nothing to say which sector works the aircraft:
-// the first published is named.
-//
-// It used to get nothing, on the argument that naming the wrong one is worse
-// than naming none. There is no wrong one: every frequency a field publishes
-// for a role reaches that role. An arrival sent to "approach" with no number
-// has to find one on a chart.
+// With two channels for one role and nothing to say which sector works the
+// aircraft, the first published is named. Every frequency a field publishes for
+// a role reaches that role, so either is right, and an arrival sent to
+// "approach" with no number would have to find one on a chart.
 func TestTwoApproachChannelsGetTheFirstPublished(t *testing.T) {
 	twoChannels := contract.StationsFunc(func(_ context.Context, _ string) ([]contract.StationView, error) {
 		return []contract.StationView{
@@ -340,24 +328,19 @@ func arrivingWith(t *testing.T, strips contract.Strips, world contract.WorldView
 }
 
 // Controller state is private to a role and a flight, not to a position, so
-// every centre a flight crosses shares one of them.
-//
-// Montreal handing an aircraft to Toronto wrote "handedTo: center" into the
-// state Toronto then works from, and Toronto read it as "I have already handed
-// this aircraft on" and would never hand it to anybody again. A live flight sat
-// thirty-three miles off Toronto with the arrival cleared, the approach control
-// published, and nothing left that could happen to it.
+// every centre a flight crosses shares it. A handoff recorded by one centre
+// must not stop the next one from handing the aircraft on.
 func TestTheCentreTakingAFlightOnIsNotBoundByTheLastOnesHandoff(t *testing.T) {
-	// Montreal works the flight first, and the sky it is in belongs to Toronto,
-	// so the first thing that happens is the handoff between them.
+	// Montreal works the flight first while it is in Toronto's airspace, so the
+	// first thing that happens is the handoff between them.
 	h, err := scenario.New(center.New(center.Dependencies{
 		Model:    judging("check_in", 0.95, map[string]string{}),
 		Airspace: torontoAirspace(), Strips: filedTo("DCT TUKIR Q806 ILUSI TICAT1"),
 		Airports: fields(), Stations: published(),
 	}))
 	require.NoError(t, err)
-	// Montreal on a channel of its own: two centres a pilot is handed between
-	// are two frequencies, and one channel would make them one position.
+	// Montreal has a channel of its own: two centres on one channel would be
+	// treated as one position.
 	h.Station(contract.StationView{
 		ID: "CZUL_CTR", Facility: "CZUL", Name: "MONTREAL", FrequencyHz: 132450000,
 	})
@@ -369,8 +352,8 @@ func TestTheCentreTakingAFlightOnIsNotBoundByTheLastOnesHandoff(t *testing.T) {
 	require.Equal(t, "center", centerState(t, h).HandedTo,
 		"the state now says this flight has been handed on")
 
-	// Toronto picks it up, identifies it, and the arrival and the approach
-	// handoff are both still ahead of it.
+	// Toronto identifies the aircraft, and the arrival and the approach handoff
+	// are both still to come.
 	h.Station(contract.StationView{
 		ID: "CZYZ_CTR", Facility: "CZYZ", Name: "TORONTO", FrequencyHz: centreChannel,
 	})
@@ -391,7 +374,7 @@ func TestTheCentreTakingAFlightOnIsNotBoundByTheLastOnesHandoff(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Toronto Terminal")
 }
 
-// And a position still does not hand the same aircraft on twice.
+// One position still does not hand the same aircraft on twice.
 func TestAPositionDoesNotHandTheSameAircraftOnTwice(t *testing.T) {
 	h := arriving(t, filedTo("DCT ILUSI TICAT1"), near(40, 16000))
 	first := handedToApproach(t, h)
@@ -405,9 +388,8 @@ func TestAPositionDoesNotHandTheSameAircraftOnTwice(t *testing.T) {
 	}
 }
 
-// Handed on and still here a minute later, the pilot is told again — and only
-// twice more, because a pilot who has not changed after three is not
-// listening here (C65).
+// A pilot still here a minute after the handoff is told again, and at most
+// twice more.
 func TestAHandoffThePilotDidNotTakeIsSaidAgain(t *testing.T) {
 	h := arriving(t, filedTo("DCT ILUSI TICAT1"), near(40, 16000))
 	first := handedToApproach(t, h)
@@ -428,10 +410,8 @@ func TestAHandoffThePilotDidNotTakeIsSaidAgain(t *testing.T) {
 	}
 }
 
-// An arrival is stepped down through whatever level it needs; the
-// direction-of-flight table is for aircraft cruising past each other (7110.65
-// 4-5-3). Flown into Montreal, "request flight level two two zero" was refused
-// as a wrong-direction altitude sixty miles from the field.
+// An arrival is stepped down through whatever level it needs. The
+// direction-of-flight table is for aircraft in cruise (FAA JO 7110.65 4-5-3).
 func TestAnArrivalIsDescendedToAnEvenLevelEastbound(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -454,13 +434,13 @@ func TestAnArrivalIsDescendedToAnEvenLevelEastbound(t *testing.T) {
 	_, err = h.Pilot(context.Background(), "Toronto centre, test one two three with you")
 	require.NoError(t, err)
 
-	// Cruising, three hundred miles out: still the table.
+	// Cruising three hundred miles out, the table applies.
 	far, err := h.Pilot(context.Background(), "request flight level two two zero")
 	require.NoError(t, err)
 	require.NotNil(t, far.Transmission)
 	assert.Contains(t, far.Transmission.Text, "wrong direction")
 
-	// Sixty miles out and coming down: the arrival's level.
+	// Sixty miles out and descending, it does not.
 	h.World(eastbound(60, 27000))
 	near, err := h.Pilot(context.Background(), "request flight level two two zero")
 	require.NoError(t, err)
@@ -468,9 +448,7 @@ func TestAnArrivalIsDescendedToAnEvenLevelEastbound(t *testing.T) {
 	assert.Contains(t, near.Transmission.Text, "descend and maintain flight level two two zero")
 }
 
-// Center plans the descent rather than waiting to be asked. From FL340 to ten
-// thousand feet on a three-to-one profile plus margin is 82 miles: not at 120,
-// yes at 70, and once.
+// Center plans the descent rather than waiting to be asked, and starts it once.
 func TestCenterStartsAnArrivalDownOnAProfile(t *testing.T) {
 	h := arriving(t, filedTo("TICAT1"), near(145, 34000))
 	cleared, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -482,9 +460,9 @@ func TestCenterStartsAnArrivalDownOnAProfile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, early.Transmission, "a hundred and forty-five miles out is before the profile")
 
-	// Down at ten thousand by the fifty-mile handoff: twenty-four thousand feet
-	// at three miles to the thousand is seventy-two miles, plus the miles flown
-	// while it is said, from fifty out. Into Chicago it came at ninety (C52).
+	// Down to ten thousand by the fifty-mile handoff is twenty-four thousand
+	// feet, or seventy-two miles at three miles to the thousand, plus the miles
+	// flown while the instruction is said.
 	h.World(near(120, 34000))
 	down, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
@@ -501,9 +479,8 @@ func TestCenterStartsAnArrivalDownOnAProfile(t *testing.T) {
 	}
 }
 
-// "Which arrival are we expecting today?" two hundred miles out is a pilot
-// asking what to brief, and the strip already says. At Toronto Centre the
-// question was answered "Center has no information on that".
+// The arrival to expect is already on the strip, so the pilot is told it well
+// before it is cleared.
 func TestTheFiledArrivalIsWhatThePilotIsToldToExpect(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"expected_arrival"},
 		preface: []judgementStub{{Intent: "check_in", Confidence: 0.95}}}
@@ -516,9 +493,9 @@ func TestTheFiledArrivalIsWhatThePilotIsToldToExpect(t *testing.T) {
 	assert.Empty(t, centerState(t, h).Arrival, "telling them what to expect clears nothing")
 }
 
-// "Which runway are we expecting today?" is not Center's to answer: approach
-// assigns it and the field's ATIS broadcasts it (7110.65 4-7-10). Into
-// Vancouver it was answered "say your request". It is recognised and referred.
+// The landing runway is not Center's to answer: approach assigns it and the
+// field's ATIS broadcasts it (FAA JO 7110.65 4-7-10). The question is
+// recognised and referred.
 func TestARunwayQuestionIsReferredToApproachAndTheATIS(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"landing_runway"},
 		preface: []judgementStub{{Intent: "check_in", Confidence: 0.95}}}
@@ -531,11 +508,9 @@ func TestARunwayQuestionIsReferredToApproachAndTheATIS(t *testing.T) {
 	assert.NotContains(t, answered.Text, "runway two", "Center names no runway")
 }
 
-// Out of Indianapolis "One 9.7, good day" — 119.7 said back the way whisper
-// heard it — was judged off-procedure after the handoff to Cincinnati Approach,
-// stood by, and handed to the reasoning answer, which held the model for five
-// minutes while the pilot called Approach four times and heard "say again"
-// (C48). Handed on, a goodbye is not a call.
+// A pilot already handed on who says the frequency back or signs off is not
+// making a call, however the model labels it, and must not reach the slower
+// open-question answer.
 func TestTheGoodbyeAfterTheHandoffIsNotACall(t *testing.T) {
 	calls := 0
 	checkIn := judging("check_in", 0.95, map[string]string{})
@@ -570,10 +545,7 @@ func TestTheGoodbyeAfterTheHandoffIsNotACall(t *testing.T) {
 	assert.Equal(t, "center_handed_on", goodbye.NoActionReason)
 }
 
-// With no strip, the plan the pilot filed is where the aircraft is going. Into
-// Toronto the shared store was lost mid-flight and the strip with it, and
-// "request descend via the NUBER6 arrival" was answered "say requested
-// altitude" with the filed plan, KCVG to CYYZ, already fetched again (C50).
+// With no strip, the plan the pilot filed says where the aircraft is going.
 func TestWithNoStripTheFiledPlanIsTheArrival(t *testing.T) {
 	plans := contract.FlightPlansFunc(func(context.Context, string) (contract.FlightPlan, bool, error) {
 		return contract.FlightPlan{Destination: "CYHM", Route: "DCT TUKIR Q806 ILUSI TICAT1"}, true, nil
@@ -594,9 +566,8 @@ func TestWithNoStripTheFiledPlanIsTheArrival(t *testing.T) {
 	assert.Equal(t, "TEST123, cleared via the TICAT one arrival.", result.Transmission.Text)
 }
 
-// A plan with a destination and no route is still an arrival. The console's
-// own flights file what the timetable records, which has no routes, and
-// Center left them at cruise all the way to the field (#1049).
+// A plan with a destination and no route is still an arrival. The console's own
+// flights file from the timetable, which has no routes.
 func TestAnArrivalThatFiledNoRouteIsStillDescended(t *testing.T) {
 	plans := contract.FlightPlansFunc(func(context.Context, string) (contract.FlightPlan, bool, error) {
 		return contract.FlightPlan{Destination: "cyhm"}, true, nil

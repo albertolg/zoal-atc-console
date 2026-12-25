@@ -10,9 +10,8 @@ import (
 
 // MindSnapshot is one pilot's memory as data, so the console that flies the
 // aircraft on has the same pilot: what it was told and has not yet done, the
-// menus it has seen, and what it last pressed (#1079). Without it a resumed
-// pilot would read nothing back that it heard before the handover, and its
-// aircraft would never fly the instruction.
+// menus it has seen, and what it last pressed. Without it a resumed pilot would
+// neither read back nor fly an instruction heard before the handover.
 type MindSnapshot struct {
 	Mind    Mind               `json:"mind"`
 	Heard   time.Time          `json:"heard,omitzero"`
@@ -23,9 +22,9 @@ type MindSnapshot struct {
 	Action  Action             `json:"action"`
 	Waiting time.Time          `json:"waiting,omitzero"`
 	Asked   time.Time          `json:"asked,omitzero"`
-	// Seats is every seat's menu on every channel. Menus and ShownAt are
-	// the one per channel the pilot decided on, which is all a snapshot
-	// before seats held.
+	// Seats is every seat's menu on every channel. Menus and ShownAt are the
+	// one per channel the pilot decided on, read only from a snapshot that has
+	// no Seats.
 	Seats   map[contract.FrequencyHz]map[string]SeatMenu `json:"seats,omitempty"`
 	Menus   map[contract.FrequencyHz]panel.PilotMenu     `json:"menus,omitempty"`
 	ShownAt map[contract.FrequencyHz]time.Time           `json:"shown_at,omitempty"`

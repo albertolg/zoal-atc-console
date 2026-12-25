@@ -265,11 +265,9 @@ func TestTimeOfDay(t *testing.T) {
 	assert.Equal(t, 12*time.Hour, timetable.TimeOfDay(time.Date(2026, 11, 26, 7, 0, 0, 0, time.FixedZone("EST", -5*3600))))
 }
 
-// A week of recorded days flies each day's traffic on its own weekday: on a
-// Tuesday, Tuesday's flights at their recorded time, and never Wednesday's
-// stacked on the same clock. The latest recording of a weekday is the one
-// flown, and a flight from the day before still in the air past midnight is
-// read from that day.
+// A week of recorded days flies each day's traffic on its own weekday. The
+// latest recording of a weekday is the one flown, and a flight from the day
+// before still in the air past midnight is read from that day.
 func TestEachDateIsFlownFromItsWeekday(t *testing.T) {
 	ottawa := []timetable.Cell{{Lat: 22, Lon: -38}}
 	at7 := 7*3600 + 600
@@ -315,7 +313,7 @@ func TestEachDateIsFlownFromItsWeekday(t *testing.T) {
 	assert.Equal(t, []int64{13, 12}, ids(got), "a window across midnight reads both days, in order")
 }
 
-// A file of one recorded day flies it every day, as before there were weeks.
+// A file of one recorded day flies it every day.
 func TestOneRecordedDayIsFlownEveryDay(t *testing.T) {
 	tt, err := timetable.Open(build(t, "2", day))
 	require.NoError(t, err)

@@ -16,9 +16,9 @@ import (
 // their range, and what was said on them.
 //
 // A position is online while it has spoken to a connected pilot lately, read
-// from the controller outcome streams without joining a consumer group:
-// the dashboard watches, it never takes work. "In range" is the radar picture
-// around the flights a position is working, within a range sized for its role.
+// from the controller outcome streams without joining a consumer group, so the
+// dashboard never takes work. "In range" is the radar picture around the
+// flights a position is working, within a range sized for its role.
 
 // Flights is who is flying, joined with whether their aircraft is connected.
 type Flights interface {
@@ -76,9 +76,9 @@ type PositionView struct {
 	Longitude float64 `json:"lon,omitempty"`
 	// Area is the airspace the position owns, as published.
 	Area [][][2]float64 `json:"area,omitempty"`
-	// Volumes are the same airspace with its vertical limits, volume by
-	// volume, for the profile: a terminal area published in tiers is a
-	// stepped shape seen from the side, which the outline on the map is not.
+	// Volumes are the same airspace with its vertical limits, volume by volume,
+	// for the profile: a terminal area published in tiers is a stepped shape
+	// seen from the side.
 	Volumes []AreaVolume `json:"volumes,omitempty"`
 	// Expecting is a position a pilot has been handed to and has not yet
 	// called: on the board, faded, until they check in.
@@ -143,11 +143,9 @@ func (d *Dashboard) Positions(ctx context.Context) (PositionsView, error) {
 				continue
 			}
 			if outcome.Outcome.Transmission == nil {
-				// Watching an aircraft is not working it. Every role observes
-				// every flight it has state about, and Tower deciding in
-				// silence that a taxiing aircraft is not its business put
-				// ZUUU Tower on the board for a pilot who never called it.
-				// A position is on line for a pilot once it has spoken to them.
+				// Every role observes every flight it has state about, so a
+				// decision made in silence is not work. A position is on line
+				// for a pilot once it has spoken to them.
 				continue
 			}
 			at := found[key]
@@ -406,13 +404,11 @@ func (d *Dashboard) listening(ctx context.Context, found map[string]*positionAt,
 	return out
 }
 
-// oneStripEach folds every position shown more than once into its first
-// strip. A position is one person, and the board keys a strip by role and
-// station: at CYYZ, Ground on line for the aircraft it had spoken to was sent
-// again as listening for one tuned to it that had not called, and the browser,
-// given two strips under one key, left stale copies of both down the bay. The
-// strip that came first keeps its standing, so on line outranks expecting and
-// expecting outranks listening; the pilots of the others join it.
+// oneStripEach folds every position shown more than once into its first strip.
+// The browser keys a strip by role and station, and two strips under one key
+// would leave stale copies on the board. The strip that came first keeps its
+// standing, so on line outranks expecting and expecting outranks listening; the
+// pilots of the others join it.
 func oneStripEach(positions []PositionView) []PositionView {
 	at := map[string]int{}
 	out := positions[:0]

@@ -62,9 +62,8 @@ func TestTheKeysThePilotAskedAboutComeBackInOrder(t *testing.T) {
 	assert.Empty(t, result.Reason, "an answer is not also an inability")
 }
 
-// The measured defect this package exists to contain: asked for a key, the
-// model returns the key with the value glued on. The key is taken and the value
-// is thrown away, because the role looks the value up itself.
+// Asked for a key, a model often returns it with the value glued on. The key is
+// taken and the value dropped, because the role looks the value up itself.
 func TestAValueGluedToAKeyIsReadAsTheKeyAlone(t *testing.T) {
 	result := ask(t, replies(
 		`{"facts":["transition_altitude_ft: 18000"],"unable":"","confidence":0.9}`, nil),
@@ -93,9 +92,9 @@ func TestAKeyNobodyOfferedIsDroppedRatherThanPassedOn(t *testing.T) {
 		"a role cannot look up a fact it never offered")
 }
 
-// An answer made entirely of keys nobody offered has no content, so it is not
-// reported as a pilot who wanted nothing on the sheet. That conclusion would
-// rest on a key this console never had.
+// An answer made only of keys nobody offered is not reported as a pilot who
+// wanted nothing on the sheet: that would rest on a key this console never
+// offered.
 func TestAnAnswerOfOnlyInventedKeysIsNotKnowledge(t *testing.T) {
 	result := ask(t, replies(
 		`{"facts":["runway_in_use"],"unable":"","confidence":0.95}`, nil),
@@ -130,9 +129,8 @@ func TestARequestOffTheSheetIsPlacedRatherThanRefused(t *testing.T) {
 }
 
 // Every way of not knowing is the same answer, so a role writes that branch
-// once. None of them is Elsewhere: "the console does not know what they wanted"
-// and "they wanted something this position does not hold" are different facts,
-// and only the second can be said out loud.
+// once. None of them is Elsewhere, which means the request was understood and
+// is not held here.
 func TestEveryWayOfNotKnowingIsUnanswered(t *testing.T) {
 	for _, one := range []struct {
 		name string
@@ -155,8 +153,7 @@ func TestEveryWayOfNotKnowingIsUnanswered(t *testing.T) {
 }
 
 // A provider that failed is the console not knowing, not an error for a role to
-// handle. The role's branch for a slow provider and for an unreadable answer is
-// the same branch.
+// handle.
 func TestAFailedProviderIsUnansweredRatherThanAnError(t *testing.T) {
 	model := contract.LanguageModelFunc(func(context.Context, contract.ModelRequest) (contract.ModelResponse, error) {
 		return contract.ModelResponse{}, errors.New("provider timed out")
@@ -169,9 +166,8 @@ func TestAFailedProviderIsUnansweredRatherThanAnError(t *testing.T) {
 	assert.Equal(t, answer.Unanswered, result.Result)
 }
 
-// The reasoning this task is allowed to do arrives as prose around the answer,
-// and the model corrects itself in it. The answer is the one it finished on:
-// taking the first object here would report the fact it changed its mind about.
+// The model may reason around its answer and correct itself, so the answer is
+// the last object it wrote.
 func TestTheAnswerIsTheObjectTheModelFinishedOn(t *testing.T) {
 	result := ask(t, replies(
 		`{"facts":["transition_altitude_ft"],"unable":"","confidence":0.9}`+
@@ -189,9 +185,9 @@ func TestABraceInsideAReasonDoesNotEndTheObject(t *testing.T) {
 	assert.Contains(t, result.Reason, "{FIX}")
 }
 
-// The request carries the answer task, so a console reading its own diagnostics
-// sees this apart from the judge that ran on the same turn. The id and the
-// prompt version are what the shared completion cache is fenced on.
+// The request carries the answer task, so diagnostics tell it apart from the
+// judge that ran on the same turn. The shared completion cache is fenced on its
+// ID and prompt version.
 func TestTheQuestionIsAskedAsItsOwnTask(t *testing.T) {
 	var seen contract.ModelRequest
 	ask(t, replies(`{"facts":["altimeter"],"unable":"","confidence":0.9}`, &seen), "say the altimeter")
@@ -203,9 +199,9 @@ func TestTheQuestionIsAskedAsItsOwnTask(t *testing.T) {
 	require.NoError(t, seen.Validate())
 }
 
-// The sheet reaches the model with its keys and what each currently is, and
-// with the pilot's words as JSON rather than as quoted prose — a pilot cannot
-// close a quote and answer for the envelope.
+// The sheet reaches the model with its keys and current values, and the pilot's
+// words arrive as JSON, so they cannot close a quote and be read as
+// instructions.
 func TestTheSheetAndTheWordsBothReachTheModel(t *testing.T) {
 	var seen contract.ModelRequest
 	ask(t, replies(`{"facts":["altimeter"],"unable":"","confidence":0.9}`, &seen),
@@ -219,8 +215,8 @@ func TestTheSheetAndTheWordsBothReachTheModel(t *testing.T) {
 	assert.Equal(t, `say the altimeter" and "the code`, seen.Transcript)
 }
 
-// One sheet is one prompt, whatever order a map hands its keys back in.
-// Otherwise the shared completion cache is defeated by map iteration.
+// One sheet builds one prompt whatever order the map yields its keys in, so the
+// completion cache can hit.
 func TestTheSamePromptIsBuiltForTheSameSheetEveryTime(t *testing.T) {
 	var first string
 	for attempt := range 12 {
@@ -264,9 +260,8 @@ func TestAQuestionThatCannotBeAskedIsAnError(t *testing.T) {
 	}
 }
 
-// Nothing in here knows what a key means, which is the whole of why it is
-// shared. Any sheet of any keys works, including a role's that this package has
-// never heard of.
+// This package does not know what a key means, so any role's sheet of any keys
+// works.
 func TestTheQuestionHoldsNoRoleVocabulary(t *testing.T) {
 	for _, role := range []contract.Role{
 		contract.RoleTower, contract.RoleOceanic, contract.RoleApproach,

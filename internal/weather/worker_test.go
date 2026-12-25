@@ -112,8 +112,8 @@ func TestAReportThatCanNeverBeReadIsSetAside(t *testing.T) {
 	}
 }
 
-// An unacknowledged report is read again. One acknowledged while Redis was away
-// is weather nobody has.
+// An unacknowledged report is read again, so one that could not be stored must
+// not be acknowledged.
 func TestAReportIsNotLetGoWhileItCannotBeKept(t *testing.T) {
 	good := weatherEnvelope(t, gateway.WeatherReport{ReportedAt: issued, Text: "CYOW 271800Z 20014KT"})
 

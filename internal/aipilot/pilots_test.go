@@ -50,7 +50,7 @@ func TestAPilotTunesTheFrequencyItWasHandedTo(t *testing.T) {
 }
 
 // A menu published again and again, as after every position report, does not
-// hold the pilot's hand off the radio.
+// delay the retune.
 func TestARepeatedMenuDoesNotPutOffTheTune(t *testing.T) {
 	_, own, streams := openConsole(t)
 	pilots, cockpit := flyingOnDelivery(t, own, streams)
@@ -67,9 +67,8 @@ func TestARepeatedMenuDoesNotPutOffTheTune(t *testing.T) {
 	require.Equal(t, contract.FrequencyHz(121900000), cockpit.Tuned(aircraft.FlightID))
 }
 
-// Every position on the field publishes menus; the pilot presses the one on
-// its radio, whichever arrived last. Delivery's, after every position report,
-// buried Ground's taxi request at Ottawa.
+// Every position on the field publishes menus; the pilot presses the one on its
+// radio, whichever arrived last.
 func TestThePilotPressesTheMenuOfTheChannelItIsOn(t *testing.T) {
 	ctx := t.Context()
 	_, own, streams := openConsole(t)
@@ -187,9 +186,8 @@ func TestAPilotWaitsForAQuietChannel(t *testing.T) {
 	require.Greater(t, until.Sub(at), time.Second, "on the air for as long as the call takes")
 }
 
-// A call that cannot get a word in is let go for a while and tried again,
-// as a pilot on a congested frequency does. Under sixty aircraft at Toronto a
-// pilot that waited for the menu to change instead never called again.
+// A call that cannot get a word in is let go for a while and tried again, as a
+// pilot on a congested frequency does, without waiting for the menu to change.
 func TestAPilotOnABusyChannelTriesAgainLater(t *testing.T) {
 	ctx := t.Context()
 	giveUp := aipilot.GiveUpAfter

@@ -12,10 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// "Say again" means the words did not arrive. A pilot who hears it repeats
-// themselves, louder and slower, and hears it again. It used to be the answer
-// to every transmission this controller understood perfectly well and could not
-// act on — including the question the live transcript ends with.
+// "Say again" means the words did not arrive. A transmission that was
+// understood but cannot be acted on gets its own answer, so the pilot does not
+// repeat it.
 
 // clearedFor issues a clearance and hands back the harness holding it, so a
 // question has something to be about.
@@ -43,8 +42,7 @@ func requestForCYYZ() judgementStub {
 		Slots: map[string]string{"destination_icao": "CYYZ", "altitude_ft": "23000"}}
 }
 
-// The question the pilot in the live transcript actually asked, and the answer
-// they should have had. CYOW publishes one departure position, so there is one.
+// CYOW publishes one departure position, so there is one frequency to give.
 func TestAQuestionAboutTheDepartureFrequencyIsAnswered(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestForCYYZ()}}
 	h, _ := clearedFor(t, model)
@@ -58,16 +56,14 @@ func TestAQuestionAboutTheDepartureFrequencyIsAnswered(t *testing.T) {
 	assert.False(t, result.Transmission.RequiresReadback, "answering a question decides nothing")
 }
 
-// At a field publishing several departure positions the clearance carries no
-// frequency, and neither does the answer. Saying so is the honest reply; making
-// one up to have something to say is not.
+// Where the clearance carries no departure frequency, the answer says there is
+// none rather than inventing one.
 func TestAQuestionAboutAFrequencyTheConsoleDoesNotHaveIsAnsweredHonestly(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "clearance_request", Confidence: 0.95,
 		Slots: map[string]string{"destination_icao": "CYOW", "altitude_ft": "8000"},
 	}}}
-	// CYYZ publishes three Ground positions and no Departure at all in the
-	// fixture, which is the shape of a field nothing can choose for.
+	// In the fixture CYYZ publishes three Ground positions and no Departure.
 	h := working(t, "CYYZ", "CYYZ_DEL", delivery.Dependencies{
 		Model: model, Airports: airports(), Stations: stations(), Plans: nothingFiled(),
 	})
@@ -104,9 +100,8 @@ func TestAQuestionAboutTheCodeIsAnswered(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "squawk "+spokenDigits(clearance.Squawk))
 }
 
-// Asked for the whole thing again, they get the whole thing again — in the
-// words it went out in, rather than a second clearance built from state that
-// has moved.
+// A request for the whole clearance repeats the words it went out in, rather
+// than building a second one from state that may have moved.
 func TestAQuestionWithNoElementRepeatsTheWholeClearance(t *testing.T) {
 	model := &speaking{turns: []judgementStub{requestForCYYZ()}}
 	h, clearance := clearedFor(t, model)
@@ -118,9 +113,7 @@ func TestAQuestionWithNoElementRepeatsTheWholeClearance(t *testing.T) {
 	assert.Equal(t, clearance.Text, result.Transmission.Text)
 }
 
-// A question about a clearance nobody has been given is not a controller
-// failing to understand. It is a pilot asking about something that has not
-// happened, and saying so is the answer.
+// A question asked before any clearance was issued is told so, not "say again".
 func TestAQuestionWithNoClearanceSaysThereIsNone(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("question", 0.93, map[string]string{"element": "squawk"}),
@@ -134,8 +127,7 @@ func TestAQuestionWithNoClearanceSaysThereIsNone(t *testing.T) {
 	assert.NotEqual(t, contract.CategorySayAgain, result.Transmission.Category)
 }
 
-// A controller who answers "roger" has started another exchange. On a shared
-// frequency that is a transmission somebody else was waiting to make.
+// Answering "roger" would start another exchange and hold the shared frequency.
 func TestAnAcknowledgementIsAnsweredWithNothing(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("acknowledgement", 0.95, nil),
@@ -148,8 +140,8 @@ func TestAnAcknowledgementIsAnsweredWithNothing(t *testing.T) {
 	assert.NotEmpty(t, result.NoActionReason, "not transmitting is still a decision")
 }
 
-// Taxi is understandable and it is Ground's. Naming them is the answer; "say
-// again" invites the pilot to repeat a request that was understood.
+// Taxi belongs to Ground, so the answer names Ground. "Say again" would invite
+// the pilot to repeat a request that was understood.
 func TestARequestForAnotherRoleNamesWhoCanGrantIt(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("other_role", 0.93, nil),
@@ -163,10 +155,9 @@ func TestARequestForAnotherRoleNamesWhoCanGrantIt(t *testing.T) {
 	assert.False(t, result.Transmission.RequiresReadback, "naming Ground approves nothing")
 }
 
-// A field working three Ground positions is named a number too, for the same
-// reason the handoff is: this console answers on all three, so the pilot cannot
-// reach a wrong one, and the only pilot who has to go looking is the one given
-// none. Nothing published here says which sector works them, so it is the first.
+// A field with three Ground positions still gets a number. This console answers
+// on all of them and nothing published says which sector applies, so it names
+// the first.
 func TestARedirectAtAFieldWithSeveralGroundsIsStillNamedANumber(t *testing.T) {
 	h := working(t, "CYYZ", "CYYZ_DEL", delivery.Dependencies{
 		Model:    judging("other_role", 0.93, nil),
@@ -179,8 +170,8 @@ func TestARedirectAtAFieldWithSeveralGroundsIsStillNamedANumber(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "unable, contact Ground one two one point six five.")
 }
 
-// A field with nobody to send them to says so rather than naming a position it
-// does not have.
+// A field with no Ground says so rather than naming a position it does not
+// have.
 func TestARedirectAtAFieldWithNoGroundSaysDeliveryOnly(t *testing.T) {
 	h := working(t, "CYND", "CYND_DEL", delivery.Dependencies{
 		Model:    judging("other_role", 0.93, nil),
@@ -193,8 +184,7 @@ func TestARedirectAtAFieldWithNoGroundSaysDeliveryOnly(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "Delivery only")
 }
 
-// A question is information, so it comes after anything that changes what the
-// aircraft holds and before anything that changes nothing.
+// A question is answered after anything that changes what the aircraft holds.
 func TestAQuestionBehindARequestDoesNotDisplaceIt(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: saying(

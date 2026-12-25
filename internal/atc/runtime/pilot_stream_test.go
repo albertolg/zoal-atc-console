@@ -21,10 +21,8 @@ func TestAFlightsInputsGoToTheStreamOfWhoeverFliesIt(t *testing.T) {
 	assert.Equal(t, "controller-input-tower", atcruntime.InputStreamFor(contract.RoleTower, "ai:tt:56544:20261206"))
 }
 
-// On 6 December AI aircraft waiting on a provider that was timing out held all
-// 64 inputs Tower may claim, and a real pilot's "ready for departure" at
-// Bristol was decided 588 seconds after it was pressed, from far down the same
-// stream. Here the fleet's claim is full and hundreds more are unread.
+// A real pilot's input is decided promptly while AI aircraft fill the fleet's
+// claim and hundreds more of their inputs are unread.
 func TestARealPilotIsDecidedWhileTheFleetsClaimIsFull(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	var stuck atomic.Int64

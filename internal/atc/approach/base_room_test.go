@@ -32,14 +32,14 @@ type flownArrival struct {
 
 // flyLikeAnAirliner flies the aircraft on what this position tells it the way
 // an airliner does: nothing for the seconds it takes to hear and answer an
-// instruction, then a turn at twenty-five degrees of bank at its groundspeed,
-// a descent at 1,500 feet a minute, and a speed it is given flown at, slowing a
+// instruction, then a turn at twenty-five degrees of bank at its groundspeed, a
+// descent at 1,500 feet a minute, and a speed it is given flown at, slowing a
 // knot a second. Positions reach the controller every eight seconds, as the
 // console sees them. After the approach clearance it flies the intercept
-// heading until it meets final and then tracks the localizer, so what happens
-// on the join is measured too. A wind blowing across final toward its left
-// side sets the aircraft over the ground by driftLeftKts, which a controller
-// working from the heading cannot see.
+// heading until it meets final and then tracks the localizer, so the overshoot
+// covers the join too. A wind blowing across final toward its left side sets
+// the aircraft over the ground by driftLeftKts, which a controller working from
+// the heading cannot see.
 func flyLikeAnAirliner(t *testing.T, h *scenario.Harness, world contract.WorldView, minutes int, driftLeftKts float64, radar bool) flownArrival {
 	t.Helper()
 	const step = 2.0
@@ -90,8 +90,8 @@ func flyLikeAnAirliner(t *testing.T, h *scenario.Harness, world contract.WorldVi
 		drift := driftLeftKts * step / 3600
 		own.LatitudeDeg += drift * math.Sin(trueCourse08R*math.Pi/180) / 60
 		own.LongitudeDeg -= drift * math.Cos(trueCourse08R*math.Pi/180) / (60 * math.Cos(own.LatitudeDeg*math.Pi/180))
-		// What the radar sees: the track over the ground, the heading with
-		// the drift in it (#1112).
+		// What the radar sees: the track over the ground, the heading with the
+		// drift in it.
 		if radar {
 			east := miles*math.Sin(own.HeadingDeg*math.Pi/180) - drift*math.Cos(trueCourse08R*math.Pi/180)
 			north := miles*math.Cos(own.HeadingDeg*math.Pi/180) + drift*math.Sin(trueCourse08R*math.Pi/180)
@@ -153,14 +153,10 @@ func flyLikeAnAirliner(t *testing.T, h *scenario.Harness, world contract.WorldVi
 	return result
 }
 
-// Into Toronto on 26 November ACA252 was vectored for the ILS 05 from
-// forty-six miles northeast, beyond the far end of the runway, down a right
-// downwind. Corrected twice, it still ran about two miles beside final rather
-// than four, and in its last five miles nothing corrects a downwind (A57). The
-// base was given there and the intercept forty-two seconds later, and the
-// turns carried the aircraft a mile through the localizer (A65, #1052). Flown
-// here with a wind setting the downwind in toward final, the same base went
-// 1.2 to 1.6 miles through; widened first, it stays inside a mile.
+// A wind that sets the downwind in toward final leaves too little room for the
+// base and intercept turns, which then carry the aircraft through the
+// localizer. The downwind is widened first, so any overshoot stays inside a
+// mile.
 func TestADownwindSetInTowardFinalIsNotTurnedThroughIt(t *testing.T) {
 	for _, start := range []struct {
 		name  string
@@ -198,9 +194,9 @@ func TestADownwindSetInTowardFinalIsNotTurnedThroughIt(t *testing.T) {
 // an aircraft as on it.
 const establishedNM = 1.0
 
-// At the point the base is given, two miles beside final at 250 knots: the turn
-// onto the intercept alone moves an airliner three and a half miles across, so
-// the downwind is widened on its own side rather than turned in (A65).
+// At 250 knots the turn onto the intercept alone moves an airliner three and a
+// half miles across, so a downwind two miles beside final is widened on its own
+// side rather than turned in.
 func TestADownwindTwoMilesBesideFinalIsWidenedBeforeTheBase(t *testing.T) {
 	h := vectorsReadBack(t, relativeTo(-10, -4, trueCourse08R+180, 8000), 1)
 
@@ -213,7 +209,8 @@ func TestADownwindTwoMilesBesideFinalIsWidenedBeforeTheBase(t *testing.T) {
 	assert.False(t, approachState(t, h).Vectoring.Base)
 }
 
-// And at four miles, at 210 knots, there is the room: the base.
+// Four miles beside final at 210 knots there is room to turn, so the base is
+// given.
 func TestADownwindFourMilesBesideFinalIsGivenItsBase(t *testing.T) {
 	h := vectorsReadBack(t, relativeTo(-10, -4, trueCourse08R+180, 8000), 1)
 

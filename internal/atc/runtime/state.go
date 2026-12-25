@@ -18,8 +18,7 @@ type StateRef struct {
 	Role     contract.Role
 	// Station is the position whose memory this is, for a role that keeps
 	// memory per position (docs/architecture/positions.md). Empty is the
-	// role-wide record every role kept before, and still keeps until it is
-	// switched over.
+	// role-wide record.
 	Station string
 }
 
@@ -71,16 +70,14 @@ type CommitRequest struct {
 	// WorkedThrough is the pilot's turn this input was, where it was one. It
 	// only ever moves the stored mark forward.
 	WorkedThrough uint64
-	// Unchanged marks a turn that decided nothing — no events, and a reducer
+	// Unchanged marks a turn that decided nothing: no events, and a reducer
 	// that returned the state it was handed. Such a turn is recorded but does
 	// not consume a version.
 	//
-	// It matters because a controller is asked far more often than it decides.
-	// An aircraft moving puts a world change in front of every role working it
-	// every couple of seconds, and almost all of those are declined in a
-	// microsecond. If each one took a version, no turn slower than the world
-	// could ever commit — which is every turn that calls a language model, and
-	// so every turn a pilot is waiting on.
+	// Every role working an aircraft gets a world change every couple of
+	// seconds and declines nearly all of them at once. If each took a version,
+	// a turn slower than that, which is every turn that calls a language model,
+	// could never commit.
 	Unchanged bool
 }
 
@@ -92,9 +89,10 @@ type StateStore interface {
 	Commit(context.Context, CommitRequest) (CommitResult, error)
 }
 
-// PositionIndex is which positions of a role hold a record of a flight, so an
-// input addressed to no position — the pilot pressing "new flight" — reaches
-// every one of them. A store keeping per-position records implements it.
+// PositionIndex is which positions of a role hold a record of a flight, so that
+// an input addressed to no position, such as the pilot pressing "new flight",
+// reaches every one of them. A store keeping per-position records implements
+// it.
 type PositionIndex interface {
 	Positions(ctx context.Context, flightID string, role contract.Role) ([]string, error)
 }

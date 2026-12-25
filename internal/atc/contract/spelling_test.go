@@ -15,7 +15,7 @@ func TestSpelledLetter(t *testing.T) {
 		{"BRAVO", "B", true},
 		{"bravo", "B", true},
 		{"Bravo", "B", true},
-		// Both spellings are said, by pilots and by transcribers.
+		// Transcripts contain both spellings.
 		{"ALFA", "A", true},
 		{"ALPHA", "A", true},
 		{"JULIET", "J", true},
@@ -25,7 +25,7 @@ func TestSpelledLetter(t *testing.T) {
 		{"XRAY", "X", true},
 		{"X-RAY", "X", true},
 		// A word that is not in the alphabet is not a letter, however close it
-		// looks. A seat that will take a bent word measures it itself.
+		// looks.
 		{"SYRIA", "", false},
 		{"BRA", "", false},
 		{"BRAVOS", "", false},
@@ -38,10 +38,8 @@ func TestSpelledLetter(t *testing.T) {
 	}
 }
 
-// The alphabet is published and every seat reads it from here, so the table is
-// worth pinning. A seat that typed its own copy again would drift from this
-// one: that is how Runtime came to have no WHISKY and no X-RAY, and a callsign
-// said "Whiskey" read as the word rather than the letter.
+// The alphabet is published and every seat reads it from here, so its contents
+// are pinned.
 func TestSpellingAlphabetIsThePublishedOne(t *testing.T) {
 	seen := map[string]bool{}
 	for word, letter := range contract.SpellingAlphabet() {
@@ -58,8 +56,7 @@ func TestSpellingAlphabetIsThePublishedOne(t *testing.T) {
 	}
 }
 
-// The table is one fact shared by every seat, so what a seat is handed is a
-// copy and changing it changes nothing for the others.
+// The table is shared by every seat, so each is handed a copy.
 func TestSpellingAlphabetIsACopy(t *testing.T) {
 	handed := contract.SpellingAlphabet()
 	handed["ZULU"] = "N"

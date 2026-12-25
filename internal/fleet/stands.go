@@ -17,15 +17,11 @@ import (
 // standFor is the stand a departure is boarded at: free on the ground, and
 // held for it in the shared stand authority before it is boarded there.
 //
-// Ground holds a stand for an arrival from the moment it names it until the
-// aircraft is parked, and the arrival is not on the stand until it gets
-// there. Into Toronto on 2 December Ground sent ACA763 to Gate A3 at 12:21,
-// the fleet boarded JZA780 at Gate A3 at 12:32 because nothing stood on it,
-// and the two met nose to nose in the lane (#1325, G87). A stand somebody
-// holds is passed over, and counts as taken for the wingtips of its
-// neighbours, because an aircraft is about to park there. An authority that
-// cannot be reached is not a gate somebody else has: the departure is boarded,
-// as Ground sends an arrival.
+// Ground holds a stand for an arrival from the moment it names it, before
+// anything is standing there. A stand somebody else holds is passed over, and
+// counts as taken for the wingtips of its neighbours. Where the authority
+// cannot be reached the departure is boarded anyway, as Ground sends an
+// arrival.
 func (s *spawner) standFor(ctx context.Context, stands []navdata.Stand, taken map[string]bool, parked []parkedAircraft,
 	need standNeed, f timetable.Flight, flightID string, until time.Time) *navdata.Stand {
 	if s.standHolds == nil {
@@ -69,11 +65,10 @@ func (s *spawner) releaseStand(ctx context.Context, airport, stand, flightID str
 // the next tick: each refused one is held for somebody else.
 const standTries = 8
 
-// standHeldAfterOffBlock is how long past its off-block time a departure
-// keeps its stand in the authority: a clearance or a pushback held for
-// traffic leaves it there a while yet. Past that, surveillance sees it on
-// the stand for as long as it stands, and Ground sends nobody to an
-// occupied stand.
+// standHeldAfterOffBlock is how long past its off-block time a departure keeps
+// its stand in the authority, for a clearance or pushback held up by traffic.
+// After that Ground still avoids the stand while surveillance sees an aircraft
+// on it.
 const standHeldAfterOffBlock = 15 * time.Minute
 
 // standHeldUntil is how long a departure boarded now, taking off in until,
@@ -106,10 +101,10 @@ func (s *spawner) standNeed(ctx context.Context, icaoType string) standNeed {
 	return need
 }
 
-// parked is every aircraft on the ground at a field, as wide as it is: the
-// ones this console flies, and the real pilots there. A stand is free only of
-// all of them, not only of the stands this spawner gave out, because an
-// arrival Ground parked and a real pilot at a gate are on stands too.
+// parked is every aircraft on the ground at a field and its span: the ones
+// this console flies, other consoles' and the real pilots there. The stands
+// this spawner gave out are not enough, because arrivals and real pilots are
+// on stands too.
 func (s *spawner) parked(ctx context.Context, airport *navdata.Airport) []parkedAircraft {
 	field := motion.At(airport.LatitudeDeg, airport.LongitudeDeg)
 	near := func(at motion.Point) bool { return motion.DistanceNM(field, at) <= fieldReachNM }
@@ -124,9 +119,8 @@ func (s *spawner) parked(ctx context.Context, airport *navdata.Airport) []parked
 	if records, err := s.flights.List(ctx); err == nil {
 		for _, record := range records {
 			o := record.Ownship
-			// Another console's aircraft stand here too; this console's own
-			// are counted above, where they are now rather than two seconds
-			// ago.
+			// This console's own aircraft are counted above, at a newer
+			// position than their records hold.
 			if !record.Connected || !o.OnGround || (flight.Simulated(record.ID) && s.fleet.has(record.ID)) {
 				continue
 			}

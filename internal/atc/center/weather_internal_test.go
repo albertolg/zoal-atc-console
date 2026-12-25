@@ -9,8 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// said is a piece of phraseology the way an English-speaking pilot hears it,
-// and nothing where it says nothing.
+// said is a piece of phraseology as an English-speaking pilot hears it, or
+// empty where it says nothing.
 func said(words contract.Words) string {
 	if words == nil {
 		return ""
@@ -18,26 +18,24 @@ func said(words contract.Words) string {
 	return words.In(contract.LanguageEnglish)
 }
 
-// Visibility is said in the unit the field's own report used: statute miles
-// under the FAA and metres or kilometres under ICAO. A centre reading out
-// "fifteen miles" at a field that reports "9999" has said a number nobody
-// published there.
+// Visibility is said in the unit of the field's own report: statute miles under
+// the FAA, metres or kilometres under ICAO.
 func TestVisibilityIsSaidInTheUnitsTheFieldReports(t *testing.T) {
 	for meters, want := range map[int]string{
-		// Ten kilometres or more is the "9999" group, whatever the report
-		// filled in for it.
+		// Ten kilometres or more is the "9999" group, whatever number the
+		// report carries.
 		10000: "one zero kilometres or more",
 		20000: "one zero kilometres or more",
 		24140: "one zero kilometres or more",
-		// Kilometres between five and ten, metres rounded down to the
-		// hundred below it.
+		// Between five and ten it is said in kilometres, and below five in
+		// metres rounded to the nearest hundred.
 		8000: "eight kilometres",
 		5000: "five kilometres",
 		4999: "five zero zero zero metres",
 		1000: "one zero zero zero metres",
 		800:  "eight zero zero metres",
-		// A hundred metres is the least a report says, even where the report
-		// said nothing at all (weatherWords does not ask with zero).
+		// A hundred metres is the least that is said, even for zero
+		// (weatherWords does not ask with zero).
 		50: "one zero zero metres",
 		10: "one zero zero metres",
 		0:  "one zero zero metres",
@@ -45,8 +43,8 @@ func TestVisibilityIsSaidInTheUnitsTheFieldReports(t *testing.T) {
 		assert.Equal(t, want, said(visibilityWords(meters, contract.StandardICAO)), "%d metres, ICAO", meters)
 	}
 	for meters, want := range map[int]string{
-		// One thousand six hundred ten metres is a mile; a metre short of it
-		// is less than one mile.
+		// A statute mile is 1609.344 metres, so 1610 is a mile and 1609 is less
+		// than one.
 		24140: "one five miles",
 		1610:  "one miles",
 		1609:  "less than one mile",
@@ -57,9 +55,9 @@ func TestVisibilityIsSaidInTheUnitsTheFieldReports(t *testing.T) {
 	}
 }
 
-// The wind is said the way the field's own region says it: "two five zero at
-// one zero" over North America, "two five zero degrees one zero knots" under
-// ICAO. A gust is only a gust when it is above the sustained speed.
+// The wind is said by the standard of the field's region: "two five zero at one
+// zero" in North America, "two five zero degrees one zero knots" under ICAO. A
+// gust is said only when it is above the sustained speed.
 func TestTheWindIsSaidUnderTheStandardOfTheField(t *testing.T) {
 	calm := contract.Wind{Calm: true}
 	assert.Equal(t, "wind calm", said(windWords(calm, contract.StandardFAA)))
@@ -87,9 +85,8 @@ func TestTheWindIsSaidUnderTheStandardOfTheField(t *testing.T) {
 		"a direction is always three digits")
 }
 
-// A cloud base is said in thousands and hundreds, and a base under a thousand
-// is "one hundred" rather than a bare digit, because that is how the height is
-// read off the display.
+// A cloud base is said in thousands and hundreds, and never as less than one
+// hundred.
 func TestACloudBaseIsSaidInThousandsAndHundreds(t *testing.T) {
 	for feet, want := range map[int]string{
 		0:    "one hundred",
@@ -104,8 +101,7 @@ func TestACloudBaseIsSaidInThousandsAndHundreds(t *testing.T) {
 	}
 }
 
-// A subzero temperature is "minus", never a pause the pilot reads as the
-// digit itself: five below is not "five".
+// A temperature below zero is said with "minus".
 func TestATemperatureBelowZeroIsSaidAsMinus(t *testing.T) {
 	assert.Equal(t, "minus one", said(signedWords(-1)))
 	assert.Equal(t, "minus one two", said(signedWords(-12)))
@@ -113,7 +109,7 @@ func TestATemperatureBelowZeroIsSaidAsMinus(t *testing.T) {
 	assert.Equal(t, "zero", said(signedWords(0)))
 }
 
-// The sky is said lowest first and stops at the ceiling, and an obscured sky
+// The sky is said lowest layer first and stops at the ceiling. An obscured sky
 // replaces the layers rather than adding to them.
 func TestTheSkyIsSaidUpToTheFirstCeiling(t *testing.T) {
 	assert.Equal(t, []string{"vertical visibility two hundred"},
@@ -143,33 +139,32 @@ func spokenLayers(words []contract.Words) []string {
 	return out
 }
 
-// The altimeter is said in the convention the field published in. A field
-// reporting Q1013 gives a QNH; one reporting A2992 gives an altimeter setting;
-// reading the converted number instead has a pilot setting a pressure nobody
-// published there.
+// The altimeter is said in the unit the field published: a QNH for Q1013, an
+// altimeter setting for A2992. A converted value is never read out, because
+// nobody published it.
 func TestTheAltimeterIsSaidInWhatTheFieldPublished(t *testing.T) {
-	// Both values are converted and carried, and the unit says which one the
-	// station published. The other is never read out.
+	// Both values are carried, and the unit says which one the station
+	// published.
 	assert.Equal(t, "QNH one zero one three",
 		said(pressureWords(contract.Observation{AltimeterHPa: 1013, AltimeterInHg: 29.92, AltimeterUnit: contract.PressureHPa})))
 	assert.Equal(t, "altimeter two niner niner two",
 		said(pressureWords(contract.Observation{AltimeterHPa: 1013, AltimeterInHg: 29.92, AltimeterUnit: contract.PressureInHg})))
 
-	// A unit with nothing published in it says nothing rather than falling
-	// back to the other number, which is the one the station did not report.
+	// A unit with no value says nothing rather than falling back to the other
+	// number, which the station did not report.
 	assert.Empty(t, said(pressureWords(contract.Observation{AltimeterInHg: 29.92, AltimeterUnit: contract.PressureHPa})),
 		"a hectopascal report with no QNH does not fall back to the inches")
 	assert.Empty(t, said(pressureWords(contract.Observation{AltimeterHPa: 1013})),
 		"an unlabelled report with no inches says nothing")
 	assert.Empty(t, said(pressureWords(contract.Observation{})), "a report with no setting says nothing")
 
-	// The setting is four digits, so a hundredth of an inch is a zero.
+	// The setting is always four digits, so 29.9 ends in a zero.
 	assert.Equal(t, "altimeter two niner niner zero",
 		said(pressureWords(contract.Observation{AltimeterInHg: 29.9, AltimeterUnit: contract.PressureInHg})))
 }
 
-// The whole report, and the sheet the model reads: neither says anything where
-// there is nothing to say, and CAVOK replaces the visibility and the sky.
+// An observation with nothing in it says nothing, and CAVOK replaces the
+// visibility and the sky.
 func TestTheObservationIsSaidWholeAndIsNilWhenThereIsNothing(t *testing.T) {
 	assert.Nil(t, weatherWords("CYOW", contract.Observation{}, contract.StandardFAA),
 		"a bare field says nothing rather than a report")

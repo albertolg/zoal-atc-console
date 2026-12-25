@@ -11,17 +11,12 @@ import (
 
 // The published dataset, as the facts a controller is given.
 //
-// These live here rather than in the composition root because more than one
-// console is assembled: cmd/console runs one for pilots, and
-// internal/flightreplay builds one to fly a captured journey through. They
-// convert and never decide: what a field is comes out of the file, and where a
-// fix is, likewise.
+// These adapters convert and never decide: what a field is, and where a fix is,
+// comes out of the file.
 
-// ControllerFixes turns a name on a route into a place, from the simulator's own
-// waypoint and navaid files.
-//
-// Nearest to the aircraft asking, because an identifier does not name one point:
-// the reference position is what makes the question answerable at all.
+// ControllerFixes turns a name on a route into a place, from the simulator's
+// own waypoint and navaid files. An identifier can name several points, so the
+// one nearest the aircraft asking is returned.
 func ControllerFixes(dataset *Dataset) contract.Fixes {
 	if dataset == nil {
 		return nil
@@ -51,8 +46,8 @@ func ControllerAirports(dataset *Dataset) contract.Airports {
 		// The field's own runways say where magnetic north is here, which is
 		// what a controller needs to turn a course into a heading.
 		variation, known := contract.MagneticVariation(airport.Surface.Runways)
-		// The published model, where it is installed, rather than the painted
-		// numbers it agrees with to about five degrees.
+		// The published model, where it is installed, is preferred: the painted
+		// numbers agree with it only to about five degrees.
 		if modelled, found, err := dataset.Variation(ctx, airport.LatitudeDeg, airport.LongitudeDeg); err != nil {
 			return contract.Airport{}, false, err
 		} else if found {
@@ -90,7 +85,7 @@ func ControllerDeclination(dataset *Dataset) contract.Declination {
 // ControllerNearby is the dataset's fields around a point, nearest first.
 //
 // X-Plane marks a closed field, a heliport and a seaplane base in front of its
-// name, and none of them is somewhere to send an aeroplane.
+// name, and those are left out as nowhere to send an aeroplane.
 func ControllerNearby(dataset *Dataset) contract.NearbyAirports {
 	if dataset == nil {
 		return nil

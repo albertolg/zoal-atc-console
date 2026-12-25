@@ -41,9 +41,8 @@ func vectoredAndReadBack(t *testing.T) (*speaking, func(string) contract.Outcome
 	return model, say, *assigned
 }
 
-// A pilot reading back again what they already read back is asking whether
-// it was heard; "say again" asks for it a third time, and Departure went
-// round that loop out of Ottawa (Departure P54).
+// A pilot reading back again what they already read back is asking whether it
+// was heard. Answering "say again" would only ask for it a third time.
 func TestApproachAnswersARepeatedReadbackReadbackCorrect(t *testing.T) {
 	_, say, _ := vectoredAndReadBack(t)
 	again := say("heading as assigned, test one two three")

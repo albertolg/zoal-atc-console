@@ -20,9 +20,8 @@ const (
 	readbackWindow                       = 20 * time.Second
 )
 
-// montreal owns the sky above twelve thousand feet within a degree of the
-// aircraft; below that the terminal controller does. That is the shape every
-// enroute decision here is made against.
+// airspace gives Montreal the sky above twelve thousand feet east of 80°W, with
+// the terminal controller below it and Toronto to the west.
 func airspace() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, latitude, longitude, altitudeFt float64) (contract.StationView, bool, error) {
 		if longitude < -80 {
@@ -75,8 +74,8 @@ func (s *speaking) Invoke(_ context.Context, request contract.ModelRequest) (con
 	return scenario.ReplyInTurn(request, s.turns, &s.spoke, s.readback)
 }
 
-// flown is the time between two positions a test puts an aircraft at: long
-// enough to have read back what it was told (C55).
+// flown is the time between two positions a test puts an aircraft at, long
+// enough for the pilot to have read back what they were told.
 const flown = 2 * time.Minute
 
 func working(t *testing.T, model contract.LanguageModel) *scenario.Harness {
@@ -132,9 +131,8 @@ func TestCheckInInsideThisAirspaceIsIdentified(t *testing.T) {
 	assert.Equal(t, 23000, state.ReportedAltitudeFt)
 }
 
-// An aircraft on the ground is not identified (C91). Parked at Yampa Valley,
-// UAL762 asked Denver Center for "IFR clearance to KDEN", the judge read a
-// check-in, and the centre told an aircraft on the ramp "radar contact".
+// An aircraft on the ground is not identified, even when its call is judged a
+// check-in.
 func TestAnAircraftOnTheGroundIsNotIdentified(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"airport": "KDEN"}))
 	parked := flying(-74, 6600, 62)
@@ -149,7 +147,7 @@ func TestAnAircraftOnTheGroundIsNotIdentified(t *testing.T) {
 }
 
 // An aircraft calling a centre whose airspace it is not in is told who owns the
-// sky it is actually in, rather than being told it has been identified here.
+// airspace it is in, rather than being identified here.
 func TestAnAircraftInSomebodyElsesAirspaceIsSentToThem(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"altitude_ft": "23000"}))
 	h.World(flying(-85, 23000, 270))
@@ -178,9 +176,8 @@ func TestALevelInsideThisAirspaceIsAssigned(t *testing.T) {
 }
 
 // FAA JO 7110.65 4-5-2: odd thousands eastbound, even westbound. An eastbound
-// aircraft asking for an even level is asking to fly against everybody coming
-// the other way, and is given the right level nearest it instead, still a
-// climb (4-3-2e, C87).
+// aircraft asking for an even level is given the nearest right level that is
+// still a climb (4-3-2e).
 func TestAWrongDirectionLevelIsGivenTheNearestRightOne(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "34000"},
@@ -196,8 +193,8 @@ func TestAWrongDirectionLevelIsGivenTheNearestRightOne(t *testing.T) {
 	assert.Equal(t, 33000, centerState(t, h).Assigned.AltitudeFt)
 }
 
-// Where the level short of the request is where the aircraft already is, the
-// right level is the one beyond it.
+// Where the right level short of the request is where the aircraft already is,
+// it is given the one beyond.
 func TestAWrongDirectionLevelOneAboveIsGivenTheLevelBeyond(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "36000"},
@@ -248,9 +245,10 @@ func TestNearDueNorthTheDirectionRuleIsNotApplied(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "climb and maintain flight level three four zero")
 }
 
-// A level in somebody else's sky is given as far as this position's own goes,
-// with whose the rest is (4-3-2e, C87): Ottawa Terminal owns twelve thousand
-// and below, so Center gives thirteen, the right level eastbound.
+// A request for a level in another controller's airspace is given as far as
+// this position's own goes, naming who has the rest (FAA JO 7110.65 4-3-2e).
+// Ottawa Terminal owns twelve thousand and below, so Center gives thirteen, the
+// right level eastbound.
 func TestALevelInSomebodyElsesAirspaceIsGivenAsFarAsThisOneGoes(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "9000"},
@@ -265,8 +263,8 @@ func TestALevelInSomebodyElsesAirspaceIsGivenAsFarAsThisOneGoes(t *testing.T) {
 	assert.Equal(t, 13000, centerState(t, h).Assigned.AltitudeFt)
 }
 
-// With no level of this position's own between the aircraft and the request,
-// the refusal is still the answer, and still names whose it is.
+// With no level of this position's own between the aircraft and the request, it
+// is refused, naming whose airspace it is.
 func TestALevelInSomebodyElsesAirspaceWithNothingBetweenIsRefusedWithTheirName(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "9000"},
@@ -280,9 +278,9 @@ func TestALevelInSomebodyElsesAirspaceWithNothingBetweenIsRefusedWithTheirName(t
 	assert.Nil(t, centerState(t, h).Assigned)
 }
 
-// A centre whose sky stops below the level asked for climbs the aircraft to
-// its own top and says who gives the rest — Departure's P51 finding, in
-// Center: "unable, expect it from" was a refusal with nothing to fly.
+// A centre whose airspace stops below the level asked for climbs the aircraft
+// to its own top and says who gives the rest. A bare refusal would leave the
+// pilot nothing to fly.
 func TestAClimbIntoACentreAboveIsGivenToThisOnesTop(t *testing.T) {
 	stacked := contract.AirspaceFunc(func(ctx context.Context, latitude, longitude, altitudeFt float64) (contract.StationView, bool, error) {
 		if altitudeFt > 29000 {
@@ -403,7 +401,7 @@ func TestLeavingTheAirspaceHandsTheAircraftOn(t *testing.T) {
 	assert.Equal(t, string(contract.RoleCenter), centerState(t, h).HandedTo)
 }
 
-// Descending into the terminal area is the same fact from the other direction.
+// Descending into the terminal area is leaving this airspace too.
 func TestDescendingIntoTheTerminalAreaHandsTheAircraftToApproach(t *testing.T) {
 	h := identified(t)
 
@@ -464,9 +462,8 @@ func TestCenterStateSurvivesAnEmptyTurnRoundTrip(t *testing.T) {
 	assert.Error(t, err, "Center must refuse to reduce another controller's event")
 }
 
-// Montreal Centre, flown 2026-09-25: the model wrote a slot as a number, the
-// judgement was refused whole, and "Montreal Centre, AC21, with you" was told
-// "say again" three times. A number is still what the pilot said.
+// A model may write a slot as a JSON number instead of a string. The judgement
+// still holds what the pilot said, so it is not refused.
 func TestACheckInWhoseLevelTheModelWroteAsANumberIsHeard(t *testing.T) {
 	model := contract.LanguageModelFunc(func(_ context.Context, request contract.ModelRequest) (contract.ModelResponse, error) {
 		return contract.ModelResponse{RequestID: request.ID, Task: request.Task,

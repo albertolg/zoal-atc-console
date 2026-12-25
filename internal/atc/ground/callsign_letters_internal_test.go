@@ -8,8 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A callsign the console says is one it must be able to hear back. The radio
-// form spells A as "Alfa", as ICAO does, and this table knew only "alpha".
+// Any callsign the console says must be one it can hear back, including the
+// ICAO spelling "Alfa".
 func TestEveryLetterOfACallsignAsSaidIsReadBackAsItself(t *testing.T) {
 	lufthansa := contract.TelephonyFunc(func(designator string) (string, bool) {
 		return "LUFTHANSA", designator == "DLH"

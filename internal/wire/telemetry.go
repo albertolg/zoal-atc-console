@@ -1,10 +1,9 @@
 package wire
 
 // TrafficStatus distinguishes an absent surveillance feed from an empty sky.
-// The client is the only thing that can tell them apart, so it says which, and
-// the console must never collapse the two: "unavailable" means the TCAS
-// datarefs did not resolve, "known_empty" means they did and there is nobody
-// there.
+// Only the client can tell them apart, and the console must never merge the
+// two: "unavailable" means the TCAS datarefs did not resolve, "known_empty"
+// means they did and no aircraft is there.
 const (
 	TrafficUnavailable = "unavailable"
 	TrafficKnownEmpty  = "known_empty"
@@ -83,8 +82,8 @@ type TelemetrySnapshot struct {
 
 	TrafficStatus    string `json:"traffic_status"`
 	TrafficTruncated bool   `json:"traffic_truncated"`
-	// The census: what the sim had, against what this frame carries. Without it
-	// a bound doing its job looks the same as a feed that has stopped working.
+	// The census: what the sim had, against what this frame carries, so that
+	// targets dropped by a bound can be told from a failed feed.
 	TrafficReported        int             `json:"traffic_reported"`
 	TrafficSeen            int             `json:"traffic_seen"`
 	TrafficDroppedRange    int             `json:"traffic_dropped_range"`
@@ -103,9 +102,9 @@ type TelemetrySnapshot struct {
 	NowSecs float64 `json:"now_secs"`
 }
 
-// TrafficTarget is one aircraft in the surveillance picture. Nothing derived —
-// range, bearing, closure, wake category — is on the wire; that is the
-// console's work.
+// TrafficTarget is one aircraft in the surveillance picture. Nothing derived is
+// on the wire: range, bearing, closure and wake category are the console's
+// work.
 type TrafficTarget struct {
 	// ID is the Mode S address as a decimal integer, and is 0 when the sim
 	// publishes none. It is not a stable key.

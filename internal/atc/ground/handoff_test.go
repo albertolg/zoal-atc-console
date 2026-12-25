@@ -12,9 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// G23. A transfer of communications belongs after the receiving controller has
-// the aircraft (FAA JO 7110.65 2-1-14). Ground used to tell the pilot to change
-// frequency and find out afterwards whether anybody had agreed to work them.
+// A transfer of communications comes after the receiving controller has
+// accepted the aircraft (FAA JO 7110.65 2-1-14).
 
 // atTheHoldShort taxis an aircraft to its departure runway and reports it
 // there, which is what offers it to Tower.
@@ -80,9 +79,8 @@ func TestTowerTakingTheAircraftIsWhatSendsThePilot(t *testing.T) {
 	assert.True(t, groundState(t, h).HandedToTower)
 }
 
-// A facility hosting no Tower at all would otherwise park every departure at
-// the hold short with nothing said. The wait is short and running out of it
-// sends the aircraft.
+// Tower may not answer, for example where the facility hosts none. The wait is
+// short, and when it runs out the aircraft is sent.
 func TestNobodyAnsweringStillSendsTheAircraft(t *testing.T) {
 	h := atTheHoldShort(t)
 
@@ -93,10 +91,8 @@ func TestNobodyAnsweringStillSendsTheAircraft(t *testing.T) {
 	assert.True(t, groundState(t, h).HandedToTower)
 }
 
-// Tower refusing is the case the old behaviour could not express at all: the
-// aircraft had already been sent. It stays at the hold short, which is where
-// Ground put it and the only place it is safe, and the pilot is told nothing
-// because they were never told they were going anywhere.
+// If Tower refuses, the aircraft stays at the hold short. The pilot is told
+// nothing, because they were never told they were going anywhere.
 func TestTowerRefusingLeavesTheAircraftWhereItIs(t *testing.T) {
 	h := atTheHoldShort(t)
 
@@ -109,8 +105,7 @@ func TestTowerRefusingLeavesTheAircraftWhereItIs(t *testing.T) {
 	assert.Empty(t, state.OfferedToTower, "the offer is over, and was not taken")
 }
 
-// An answer about a runway this aircraft was never offered for is an answer to
-// somebody else's handoff.
+// An acceptance must name the runway the aircraft was offered for.
 func TestAnAnswerAboutAnotherRunwayMovesNobody(t *testing.T) {
 	h := atTheHoldShort(t)
 
@@ -120,9 +115,8 @@ func TestAnAnswerAboutAnotherRunwayMovesNobody(t *testing.T) {
 	assert.False(t, groundState(t, h).HandedToTower)
 }
 
-// Accepted twice is sent once. The coordination carrier delivers at least once,
-// and a pilot told to contact Tower twice is a controller repeating itself over
-// a frequency somebody else is using.
+// Coordination is delivered at least once, so a repeated acceptance must not
+// send the pilot to Tower twice.
 func TestAcceptingTwiceSendsTheAircraftOnce(t *testing.T) {
 	h := atTheHoldShort(t)
 
@@ -135,7 +129,7 @@ func TestAcceptingTwiceSendsTheAircraftOnce(t *testing.T) {
 	assert.Nil(t, again.Transmission)
 }
 
-// The timer cannot send an aircraft that has already gone.
+// The timer does not send an aircraft that has already gone.
 func TestTheWaitRunningOutAfterTowerTookItChangesNothing(t *testing.T) {
 	h := atTheHoldShort(t)
 
@@ -147,8 +141,7 @@ func TestTheWaitRunningOutAfterTowerTookItChangesNothing(t *testing.T) {
 	assert.Nil(t, late.Transmission)
 }
 
-// A pilot who has retuned before anybody answered is not on this frequency to
-// be sent anywhere.
+// A pilot who has already left this frequency cannot be sent anywhere on it.
 func TestAnAircraftOffTheFrequencyIsNotSentByTheTimer(t *testing.T) {
 	h := atTheHoldShort(t)
 	h.Tune(contract.FrequencyHz(120000000))
@@ -159,14 +152,9 @@ func TestAnAircraftOffTheFrequencyIsNotSentByTheTimer(t *testing.T) {
 	assert.False(t, groundState(t, h).HandedToTower)
 }
 
-// The second journey in one airframe, which is the live failure.
-//
-// A handoff completed at the end of one flight leaves HandedToTower set. The
-// pilot then shut down, started again, taxied out and reported holding short —
-// and every acceptance Tower sent was answered "the aircraft has already
-// gone", because as far as Ground's own state was concerned it had. The pilot
-// reported holding short twice, Tower agreed both times, and nobody ever said
-// "contact Tower". They eventually called Tower themselves.
+// A handoff completed at the end of one flight must not carry over to the next
+// flight session in the same airframe, or its handoff would be dropped as
+// already done.
 func TestASecondFlightInTheSameAirframeIsStillHandedOff(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 14"}},

@@ -8,10 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Most pilots in a simulator have not filed anything, and a controller has to
-// work them anyway. So "the plan says nothing" has to be answerable without a
-// plan to look at, and has to be the whole of the question: a plan with one
-// field filled is a plan, however little it says.
+// Most pilots in a simulator file nothing, so an empty plan has to be
+// recognised, and a plan with any one field filled is not empty.
 func TestAPlanThatSaysNothingIsTheOnlyPlanThatSaysNothing(t *testing.T) {
 	var nothing contract.FlightPlan
 	assert.True(t, nothing.IsZero())
@@ -31,9 +29,7 @@ func TestAPlanThatSaysNothingIsTheOnlyPlanThatSaysNothing(t *testing.T) {
 		{"the runways the plan was made for", contract.FlightPlan{DepartureRunway: "06L"}, false},
 		{"a fix on the route", contract.FlightPlan{Fixes: []contract.Fix{{Ident: "HOCKE"}}}, false},
 		{
-			// A cruise altitude of zero is not a plan: it is a field nobody
-			// filled, and treating it as one would send an aircraft to sea
-			// level.
+			// A cruise altitude of zero is a field nobody filled.
 			name:  "a cruise altitude of zero",
 			plan:  contract.FlightPlan{CruiseAltitudeFt: 0},
 			isOne: true,

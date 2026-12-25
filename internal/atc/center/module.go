@@ -9,8 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// stateSchema is 2 rather than 1 because a Center that decided nothing shipped
-// first, and its private state was also version 1.
+// stateSchema is 2 because an earlier Center state with a different shape was
+// stored as version 1.
 const stateSchema uint16 = 2
 
 // Center's own operating limits.
@@ -42,7 +42,8 @@ const (
 
 const timerReadbackOverdue = "center.readback_overdue"
 
-// Dependencies are the ports Center holds.
+// Dependencies are the ports Center holds. Every port described as optional may
+// be nil.
 type Dependencies struct {
 	// VariedPhrasing says the sentences that carry no instruction one of
 	// the ways phrasebook.txt allows, chosen by the transmission. Off, every
@@ -58,9 +59,8 @@ type Dependencies struct {
 	// centre works from the filed flight plan whether or not this console
 	// still holds the clearance Delivery issued. Optional.
 	Plans contract.FlightPlans
-	// Airspace is the published boundary. An enroute controller is its
-	// airspace: it decides what this position may assign and when an aircraft
-	// stops being its own.
+	// Airspace is the published boundary: it decides what this position may
+	// assign and when an aircraft stops being its own.
 	Airspace contract.Airspace
 	// Jurisdictions is every position whose airspace contains a point. Where two
 	// enroute areas overlap in the published files, the aircraft stays with
@@ -71,25 +71,22 @@ type Dependencies struct {
 	// of the centre's. Optional: without it the smallest volume decides.
 	Jurisdictions contract.Jurisdictions
 	// Strips is the public departure record. An enroute controller taking a
-	// departure needs the level it is working toward: the clearance assigned
-	// something the terminal facility owned and told the pilot to expect the
-	// rest from somebody, and this is the somebody.
+	// departure reads the level it was told to expect from it.
 	Strips contract.Strips
 	// Airports is where the destination's published procedures are read from:
 	// which arrival this aircraft filed, and whether the field publishes it.
 	Airports contract.Airports
 	// Stations is the position directory. An arrival is handed to the terminal
-	// facility that serves its destination, and that is a published fact about
-	// the facility rather than about a volume of sky.
+	// facility published for its destination, not to the owner of a volume of
+	// sky.
 	Stations contract.Stations
 
-	// Sectors is which of this field's positions for a role works an aircraft
-	// where it is, at a field that publishes several. It is optional: without
-	// it this position names the channel it always named.
+	// Sectors is which of a field's positions for a role works an aircraft
+	// where it is, at a field that publishes several. Optional: without it the
+	// first position published for the role is used.
 	Sectors contract.Sectors
-	// Fixes is where the fixes on an arrival are. It is optional: without it
-	// a descent cannot be planned to a published restriction, and the arrival
-	// is cleared and descended the way it was before there was one.
+	// Fixes is where the fixes on an arrival are. Optional: without it a
+	// descent cannot be planned to a published restriction.
 	Fixes contract.Fixes
 	// Declination is the magnetic variation where the aircraft is, which
 	// makes the course the direction-of-flight rule is decided on a magnetic
@@ -101,8 +98,7 @@ type Dependencies struct {
 	// which restrictions it has to meet. Optional: without it every runway
 	// transition is considered and the most demanding one plans the descent.
 	Field contract.Configuration
-	// Telephony is each operator's published radio name, FAA JO 7340.2's, so a
-	// callsign is said the way it is said rather than the way it is written.
+	// Telephony is each operator's published radio name (FAA JO 7340.2).
 	// Without it a callsign is spoken as written.
 	Telephony contract.Telephony
 	// Levels is every aircraft's assigned level, shared between positions, so
@@ -111,12 +107,12 @@ type Dependencies struct {
 	// it this position separates only from where aircraft are.
 	Levels contract.Levels
 	// Terrain is the lowest altitude over the ground along a path, for an
-	// aircraft on a heading or a direct this position gave. Optional: without it
-	// levels and directs are given as they were before there was one.
+	// aircraft on a heading or a direct this position gave. Optional: without
+	// it levels and directs are given without a terrain check.
 	Terrain contract.Terrain
-	// Weather is each field's reported observation. A pilot two hundred miles
-	// out asks the centre for their destination's weather, and a centre reads
-	// it to them. Optional: without it the question is referred to the ATIS.
+	// Weather is each field's reported observation, read to a pilot who asks
+	// for their destination's weather. Optional: without it the question is
+	// referred to the ATIS.
 	Weather contract.Weather
 	// Information is the terminal information each field publishes, which is
 	// where a pilot is sent for the destination's weather when this position
@@ -125,11 +121,10 @@ type Dependencies struct {
 	// Settings say whether the open tier of answering runs for Center.
 	// Optional: without it the tier is off.
 	Settings contract.Settings
-	// Surfaces, Terminal, Wake and Sizes are read only by the open tier, so
-	// that what the console holds about runways, terminal areas and aircraft
-	// types is something a pilot's question can reach. Optional.
-	// Surfaces, Wake and Sizes also say whether a field can take an aircraft in
-	// an emergency.
+	// Surfaces and Terminal, with Wake and Sizes, let the open tier answer
+	// questions about runways, terminal areas and aircraft types. Surfaces,
+	// Wake and Sizes also say whether a field can take an aircraft in an
+	// emergency. Optional.
 	Surfaces contract.Surfaces
 	Terminal contract.TerminalAreas
 	Wake     contract.WakeCategories
@@ -201,9 +196,8 @@ func (*Module) Definition() contract.Definition {
 
 func (*Module) InitialState() json.RawMessage { return encodeState(initialState()) }
 
-// Handle decides, and then says the callsign the way it is said on the radio.
-// Handle decides, records the levels it assigned where every other position
-// can see them, and says the callsign the way it is said on the radio.
+// Handle decides, records the levels it assigned where every other position can
+// see them, and says the callsign the way it is said on the radio.
 func (m *Module) Handle(ctx context.Context, turn contract.Turn) (contract.Outcome, error) {
 	outcome, err := m.handle(ctx, turn)
 	if err != nil {
@@ -229,18 +223,13 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 // event that started it again where what it remembered was about another
 // journey.
 //
-// A record about another journey is not this one's. Flown CYYZ to CYUL and then
-// CYUL to LOWW without "new flight", Montreal Center still held the first leg
-// (its arrival, its handoff to Approach, its identification) and answered the
-// second leg's check-in "roger". A new clearance from Delivery is a new
-// journey, and it starts from nothing. Delivery clears an aircraft only on the
-// ground, so this never fires in the air.
+// The record can outlive a journey when the pilot flies another leg without
+// pressing "new flight". A new clearance from Delivery is a new journey, and it
+// starts from nothing. Delivery clears an aircraft only on the ground, so this
+// never happens in the air.
 //
-// A record that has worked the aircraft and names no clearance is about a
-// journey from before clearances were recorded here, so it is not this one's
-// either. Out of CYUL for KMIA, Center's record of the HABBS7 arrival into CYUL
-// took the new clearance as its own and answered "request direct FAWNS" with
-// "contact Montreal Arrival".
+// A record that has worked the aircraft and names no clearance predates
+// clearances being recorded here, so it belongs to another journey too.
 func (m *Module) currentRecord(ctx context.Context, turn contract.Turn) (State, []contract.DomainEvent, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -256,13 +245,9 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 		return m.handlePilot(ctx, state, turn.StateVersion, turn.Input)
 	case contract.InputWorldChanged:
 		if ended := turn.Input.WorldEvent; ended != nil && ended.Kind == contract.WorldSessionEnded {
-			// The pilot pressed "new flight". A console knows a flight by its
-			// plugin installation, so the next journey arrives under the same
-			// flight ID, and everything this position remembers is about the
-			// last one. Out of Ottawa, Departure answered a check-in with
-			// "contact Toronto Center one two four point zero two five": the
-			// handoff it had given the same aircraft leaving Toronto an hour
-			// before.
+			// The pilot pressed "new flight". A flight ID comes from the plugin
+			// installation, so the next journey arrives under the same one, and
+			// everything this position remembers is about the last journey.
 			rec := &recorder{}
 			rec.Add(eventFlightSessionEnded, flightSessionEnded{})
 			return rec.Silent("center_flight_session_ended")
@@ -316,9 +301,9 @@ func (r *recorder) coordinate(kind string, to contract.Role, station string, pay
 	r.Tell(contract.CoordinationEffect{Kind: kind, From: contract.RoleCenter, To: to, StationID: station}, payload)
 }
 
-// The words are said twice: in English, which is the transmission's Text and
-// what every check reads, and in the pilot's language where Center speaks it,
-// which is what they hear.
+// speak transmits words. They are said twice: in English, which is the
+// transmission's Text and what every check reads, and in the pilot's language
+// where Center speaks it, which is what they hear.
 func (r *recorder) speak(input contract.Input, category contract.TransmissionCategory, words contract.Words, timers ...contract.TimerChange) (contract.Outcome, error) {
 	return r.instruct(input, category, words, nil, timers...)
 }

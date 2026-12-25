@@ -14,7 +14,7 @@ import (
 )
 
 // custodyLinger bounds how long the record outlives the flight it is about, so
-// a console that dies leaves nothing another has to clean up by hand.
+// a console that dies leaves nothing to clean up by hand.
 const custodyLinger = 2 * time.Hour
 
 // awaitingLinger bounds how long an unanswered instruction claims the pilot's
@@ -26,8 +26,8 @@ const awaitingLinger = 2 * time.Minute
 // routing.Handoffs): which controllers have worked it and from which position,
 // where the last handoff sent it, and which of them is waiting for a readback.
 //
-// It is in Redis because the console that watched a controller work an
-// aircraft is not necessarily the one that sees the aircraft move.
+// It is in Redis because the console that watched a controller work an aircraft
+// is not necessarily the one that sees the aircraft move.
 type CustodyStore struct {
 	redis *Client
 }
@@ -40,17 +40,14 @@ func (s *CustodyStore) interestKey(flightID string) string {
 
 // facilityKey is where each interested role was last working this flight from.
 //
-// A second key rather than a field on the first, because the first is a set and
-// has been one in every running console. Repurposing it would make a rolling
-// deploy answer WRONGTYPE for every flight already in the air, and the record
-// of who is interested is the one thing that must not go missing while an
-// aircraft is being worked.
+// It is a separate key because the interest key is a set. Changing that key's
+// type would make commands from the other build fail with WRONGTYPE during a
+// rolling deploy.
 func (s *CustodyStore) facilityKey(flightID string) string {
 	return s.redis.Key("controller-facility", flightID)
 }
 
-// stationKey is the position each interested role last worked this flight
-// from: who has the aircraft, rather than which airport it is near.
+// stationKey is the position each interested role last worked this flight from.
 func (s *CustodyStore) stationKey(flightID string) string {
 	return s.redis.Key("controller-station", flightID)
 }
@@ -87,9 +84,8 @@ func (s *CustodyStore) Note(ctx context.Context, flightID string, role contract.
 	pipe.SAdd(ctx, s.interestKey(flightID), string(role))
 	pipe.PExpire(ctx, s.interestKey(flightID), custodyLinger)
 	if facility = strings.TrimSpace(facility); facility != "" {
-		// Only when there is one. A role that acted with no station behind it
-		// has not moved, and overwriting the last known field with nothing
-		// would lose the aircraft the moment anything odd happened.
+		// A role that acted with no station behind it has not moved, so the
+		// last known facility is kept.
 		pipe.HSet(ctx, s.facilityKey(flightID), string(role), facility)
 		pipe.PExpire(ctx, s.facilityKey(flightID), custodyLinger)
 	}

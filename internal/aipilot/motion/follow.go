@@ -42,30 +42,19 @@ const (
 	followSameWayDeg = 90.0
 )
 
-// closingOn is another aircraft on the ground close ahead in this one's lane
-// and facing the same way: the one it is following. At San Diego an A321 told
-// to continue taxi rolled up the B763 waiting at the hold short and stopped
-// inside it.
+// closingOn is whether another aircraft on the ground is close ahead in this
+// one's lane and facing the same way: the one it is following.
 //
-// The lane is the route still to taxi as well as the line off the nose. At Los
-// Angeles UAL1768 came round the curve onto E17 toward SWA2527 waiting at the
-// 06R hold line: off the nose it was beside the lane until the turn was done,
-// by which time UAL1768 was inside it, and it stopped with its nose under the
-// Southwest's tail.
+// The lane is the route still to taxi as well as the line off the nose. In a
+// curve, an aircraft waiting past the bend is beside the line off the nose
+// until the turn is done, which is too late to stop.
 //
-// A real pilot is waited for the whole way. At Minneapolis on 10 December
-// FFT2166 came down the parallel taxiway to the 30L hold line with DAL506
-// stopped at it, saw nothing because it was shown only the console's own
-// aircraft, and stopped inside the Delta. Head on or nearer the junction,
-// the person may not stop, and an AI aircraft that went on because they
-// should have is the one that hit them.
+// An aircraft a person flies is waited for whichever way it faces and whichever
+// is nearer the junction, because the person may not stop.
 //
-// Two aircraft facing the same way cannot each be ahead of the other, so no
-// two taxis wait on each other. Which of two is ahead is asked the same way of
-// both, off the nose and along the route still to taxi: into Toronto ROU1701
-// found FJO67M along its route and asked whether FJO67M was waiting for it off
-// FJO67M's nose alone, where it was not, while FJO67M found ROU1701 off its
-// nose, and the two stood at the junction for ever.
+// Two aircraft this console flies must never wait on each other, so which of
+// the two is ahead is judged the same way for both, off the nose and along the
+// route still to taxi.
 func (f *Flight) closingOn() bool {
 	var path []Point
 	if f.taxi != nil {
@@ -86,9 +75,9 @@ func (f *Flight) closingOn() bool {
 		if neighbour.Piloted {
 			return true
 		}
-		// Each ahead of the other, as two converging on a junction are: the
-		// one nearer it goes, and the other waits. Both waiting would be
-		// forever.
+		// Each is ahead of the other, as when two converge on a junction: the
+		// nearer one goes and the other waits. If both waited, neither would
+		// ever move.
 		if back, sees := aheadM(other, neighbour.Ahead, f.State.Position); sees &&
 			(back > ahead || back == ahead && f.State.Position.LatitudeDeg < other.Position.LatitudeDeg) {
 			continue

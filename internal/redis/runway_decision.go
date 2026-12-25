@@ -14,18 +14,19 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/runwayinuse"
 )
 
-// runwayDecisionTTL outlives any observation (three hours) with room to spare, so
-// a field keeps its runway through a gap in reports, and a field nobody has
-// asked about for half a day starts again from its weather.
+// runwayDecisionTTL comfortably outlives any observation (three hours), so a
+// field keeps its runway through a gap in reports, and one nobody has asked
+// about for half a day starts again from its weather.
 const runwayDecisionTTL = 12 * time.Hour
 
-// RunwayDecisionStore keeps each field's decided configuration (runwayinuse.Decisions).
+// RunwayDecisionStore keeps each field's decided configuration
+// (runwayinuse.Decisions).
 //
-// It is fenced on a revision rather than on the observation's time, because
-// one decision is not always newer than another by its observation: a decision
-// for a runway the field no longer has is replaced by one from an older
-// report. Two consoles weighing the same observation from the same decision
-// write the same thing, and the second is refused and reads the first.
+// It is fenced on a revision rather than on the observation's time, because a
+// newer decision can rest on an older observation: a decision for a runway the
+// field does not have is replaced by one from an older report. When two
+// consoles decide from the same revision, the second is refused and reads the
+// first.
 type RunwayDecisionStore struct {
 	redis *Client
 }
@@ -69,7 +70,7 @@ func (s *RunwayDecisionStore) Decided(ctx context.Context, icao string) (runwayi
 	}
 	var decision runwayinuse.Decision
 	if err := json.Unmarshal([]byte(body), &decision); err != nil {
-		// A record nothing can read is no decision: the next one replaces it.
+		// An unreadable record is no decision: the next one replaces it.
 		return runwayinuse.Decision{}, revision, false, nil
 	}
 	return decision, revision, true, nil

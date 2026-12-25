@@ -9,32 +9,24 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The transmission this controller heard perfectly and cannot place.
+// A transmission this controller heard clearly and cannot place.
 //
-// Oceanic's share of D49, which is recorded in docs/delivery.md where the
-// evidence and the measurement live. A pilot who is understood and whose
-// request is on no procedural list used to get "say again", which says the
-// words did not arrive — so they repeat themselves and hear it again. Most of
-// what a real frequency carries between the procedural exchanges is this.
+// The pilot is told to stand by, and is then given a fact this position holds.
+// "Say again" is kept for a provider that failed, a reading below the
+// confidence gate and audio the transcriber could barely read, where the words
+// themselves are in doubt.
 //
-// The three doubts keep the answer they had. A provider that failed, a reading
-// below the confidence gate and audio the transcriber could barely read are
-// still "say again": nothing arrived, or what arrived is in doubt, and
-// reasoning over a reading nobody trusted produces a confident fiction.
+// Oceanic can report the level it assigned and what the pilot last reported. It
+// has no radar, so it has no observed position and no traffic to give.
 //
-// What Oceanic can report is the level it assigned and what the pilot last
-// reported to it. There is no radar here, so there is no observed position
-// and no traffic to report — a sheet that does not carry something is this
-// position's answer to whether it can be said.
-//
-// What the model chooses is which question was asked. The values are looked up
-// here afterwards, by key, so nothing it wrote reaches a radio.
+// The model only chooses which facts were asked for. The values are looked up
+// here by key, so nothing the model wrote reaches the radio. docs/delivery.md
+// has the evidence behind this design.
 
-// timerAnswerDue is this controller going to find an answer it could not give
-// inside the turn that asked for it. Its deadline is already past when it is
-// set: the answering call reasons and takes tens of seconds where a judge takes
-// under three, and one activation produces at most one transmission, so the
-// wait is spent here rather than with a pilot listening to silence.
+// timerAnswerDue fires when it is time to work out the answer to a question the
+// pilot was stood by for. Its deadline has already passed when it is set: an
+// activation produces at most one transmission, and the slow answering call
+// should run after the pilot has heard "stand by".
 const timerAnswerDue = "oceanic.answer_due"
 
 // answerTimerID is fixed, so a second unplaceable transmission replaces the
@@ -42,7 +34,7 @@ const timerAnswerDue = "oceanic.answer_due"
 const answerTimerID = "oceanic:answer"
 
 // questions is this position's stand-by bookkeeping, under its own event and
-// timer names. What is offered, and what a pilot hears, stay below.
+// timer names.
 var questions = answer.Desk{
 	Role:     contract.RoleOceanic,
 	Unplaced: eventTurnUnplaced, Prepared: eventQuestionPrepared,
@@ -57,8 +49,8 @@ var sentences = answer.Sentences{
 	SayAgain: sayAgainWords, StandBy: standByWords, SayRequest: sayYourRequestWords, Replied: replied,
 }
 
-// The facts this position can report, as keys. Constants because the key is
-// what comes back from the shared question and what the value is looked up by.
+// The facts this position can report, as keys. The shared question returns a
+// key, and the value is looked up by it.
 const (
 	factAssignedLevel   = "assigned_level_ft"
 	factReportedLevel   = "reported_level_ft"
@@ -66,11 +58,9 @@ const (
 	factReportsReceived = "position_reports_received"
 )
 
-// sheet is everything this position can report, right now, for this flight.
-//
-// Only facts it actually has. A key offered with nothing behind it invites a
-// question that cannot be answered, so an element that was never issued and a
-// source this console cannot read are left off rather than offered empty.
+// sheet is everything this position can report now for this flight. A fact it
+// does not hold is left off, because a key with no value invites a question
+// that cannot be answered.
 func (m *Module) sheet(state State) []answer.Fact {
 	var facts []answer.Fact
 	offer := func(key, detail string) {
@@ -97,8 +87,8 @@ func (m *Module) sheet(state State) []answer.Fact {
 // by, and this controller goes to find out what they wanted.
 func (m *Module) unplaced(rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.Emergency != nil {
-		// Nobody in an emergency is stood by while this position reasons about
-		// what they meant.
+		// An aircraft in an emergency is asked its intentions, never told to
+		// stand by.
 		return emergencyIntentions(rec, input)
 	}
 	category, words, timers := questions.Place(&rec.Recorder, input, sentences, func() int { return len(m.sheet(state)) })
@@ -131,9 +121,8 @@ func (m *Module) answering(ctx context.Context, rec *recorder, state State, stat
 func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) answer.Reply {
 	found := m.find(ctx, state, stateVersion, input, asked)
 	if found.Elsewhere {
-		// Understood, and not a fact this position holds. The reason is the
-		// model's prose about what they wanted: recorded, never spoken, and
-		// the context for choosing what to tell the pilot to do instead.
+		// The reason is the model's own prose. It is recorded and used to
+		// choose the next step, but never spoken.
 		return m.heldElsewhere(ctx, state, stateVersion, input, asked, found.Situation, found.Reason)
 	}
 	return questions.Report(sentences, input, found, m.reportFacts(state, input, found.Keys))
@@ -148,8 +137,7 @@ func (m *Module) find(ctx context.Context, state State, stateVersion uint64, inp
 	return questions.Find(ctx, m.model, m.sheet(state), nil, situation, input, asked, stateVersion)
 }
 
-// reportFacts is what this controller says about the facts that were asked
-// for. Named apart from report, which is this package's position report.
+// reportFacts is what this controller says about the facts that were asked for.
 // Every value is looked up again rather than taken from the answer.
 func (m *Module) reportFacts(state State, input contract.Input, keys []string) contract.Words {
 	var parts []contract.Words
@@ -176,8 +164,8 @@ func (m *Module) phrase(state State, input contract.Input, key string) contract.
 		if state.ReportedAltitudeFt <= 0 {
 			return nil
 		}
-		// What the pilot told this position, read back to them. Without radar
-		// it is the only altitude here that is not an assignment.
+		// Without radar, this is the only altitude here that is not an
+		// assignment.
 		return line("fact_reported", "level", spokenLevel(state.ReportedAltitudeFt))
 	case factNextFix:
 		if strings.TrimSpace(state.NextFix) == "" {
@@ -190,8 +178,8 @@ func (m *Module) phrase(state State, input contract.Input, key string) contract.
 		}
 		return line("fact_reports", "count", strconv.FormatUint(state.Reports, 10))
 	default:
-		// A key this controller offered and cannot say is a bug in the sheet
-		// rather than in the answer, and saying nothing keeps it off the radio.
+		// An unknown key is a bug in the sheet. Saying nothing keeps it off the
+		// radio.
 		return nil
 	}
 }

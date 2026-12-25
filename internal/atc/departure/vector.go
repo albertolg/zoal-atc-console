@@ -8,39 +8,26 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A radar vector is a heading this controller assigns, and the whole question
-// is what it may assign one for.
+// A radar vector is a heading this controller assigns.
 //
-// DEP-VECTOR-001 refused every vector, and the reason it gave is still true for
-// most of them: "a vector is only safe if the controller knows where it is
-// sending the aircraft and what is in the way", and this console holds no route
-// for an airborne aircraft and predicts no conflict between any two. A vector
-// issued to sequence an arrival, to miss traffic, or to keep an aircraft inside
-// a procedure's protected area is a vector this console cannot justify, and it
-// still issues none of those.
-//
-// What it can justify is the one it can compute from facts it holds: the
-// aircraft is going to an airport, the airport is at a known place, and a
-// heading toward it is a heading on course. That is a real instruction — FAA
-// JO 7110.65 5-6-2's "fly heading" — and its safety argument is that it sends
-// the aircraft where it was already going rather than somewhere this controller
-// has reasoned about. It carries no separation claim, and nothing in it implies
-// the sky ahead is clear.
-//
-// So: a heading on course, given when a pilot asks for one, and taken back when
-// they ask for that. Never a heading for traffic, and never a heading for
-// sequence.
+// A vector is only safe if the controller knows where it is sending the
+// aircraft and what is in the way. The vectors here are a heading on course,
+// toward a point on the aircraft's own route or its destination (FAA JO 7110.65
+// 5-6-2), given when a pilot asks or a radar-vectored departure owes one. Each
+// is checked against traffic (turnHolds) and the ground (terrain.go) before it
+// is given. Vectors for spacing and for a safety alert are built in spacing.go
+// and separation.go. No vector is given to sequence arrivals.
 
 // Vector is a heading this position has assigned.
 type Vector struct {
 	ID string `json:"id"`
 	// HeadingDeg is magnetic, as it is said and as it is flown.
 	HeadingDeg int `json:"headingDeg"`
-	// Toward is what the heading was computed for, in the controller's own
-	// words, so a log says why an aircraft was turned.
+	// Toward is the fix or airport the heading was computed for, which also
+	// says in a log why the aircraft was turned.
 	Toward string `json:"toward,omitempty"`
 	contract.Phrase
-	// Issued is when it went out, and is what decides which of two outstanding
+	// Issued is when it went out, and decides which of the outstanding
 	// instructions a pilot is reading back.
 	Issued time.Time `json:"issued"`
 
@@ -86,18 +73,10 @@ func (v *Vector) within(id string, whole contract.Words) Vector {
 	return out
 }
 
-// headingOnCourse is the heading that takes this aircraft to the airport it is
-// going to.
-//
-// It is the great-circle initial course, converted to magnetic with the field's
-// own variation, because a heading is flown against the aeroplane's compass and
-// a controller that said a true course would be turning it several degrees
-// wrong at this latitude.
-// The variation is the departure field's own, read off its runway numbers. It
-// used to be the destination's, which was right when the only thing this
-// position could turn an aircraft toward was the destination and is wrong now:
-// a heading is flown on the aeroplane's compass where the aeroplane is, and
-// where it is, is here. A fix carries no variation of its own at all.
+// headingOnCourse is the heading that takes this aircraft to a point: the
+// great-circle initial course, converted to magnetic. The variation is the
+// departure field's, because a heading is flown on the compass where the
+// aircraft is.
 func headingOnCourse(from contract.AircraftState, to contract.Fix, field contract.Airport) (int, bool) {
 	fromPosition := from.Position()
 	position := to.Position()
@@ -106,28 +85,16 @@ func headingOnCourse(from contract.AircraftState, to contract.Fix, field contrac
 		return 0, false
 	}
 	if !field.MagneticVariationKnown {
-		// A true course said as a heading is a turn several degrees wrong, and
-		// at this latitude more than ten. Saying nothing is the smaller error.
+		// A true course said as a heading could be more than ten degrees wrong,
+		// so none is given.
 		return 0, false
 	}
 	course := fromPosition.BearingTo(to.Position())
 	return assignableHeading(contract.SpokenHeadingDegrees(course - field.MagneticVariationDeg)), true
 }
 
-// assignableHeading is a heading rounded the way a controller assigns one.
-//
-// Vectors are given and flown in five-degree steps: "fly heading two five
-// zero", never "two four niner". The great-circle course is exact to a fraction
-// of a degree and saying it that way is the console reading out its own
-// arithmetic rather than controlling an aeroplane — a crew given 249 winds 249
-// into the heading bug and flies a heading no controller would have issued, and
-// a pilot reading it back as the 250 they expected to hear has their readback
-// called wrong over one degree.
-//
-// The degree it costs is nothing. A heading is flown to within a couple of
-// degrees by hand and this vector's whole justification is that it points at
-// the airport the aircraft is already going to, which is not a claim that needs
-// four significant figures.
+// assignableHeading is a heading rounded to the five-degree steps controllers
+// assign: "fly heading two five zero", never "two four niner".
 func assignableHeading(degrees int) int {
 	rounded := ((degrees + 2) / 5 * 5) % 360
 	if rounded <= 0 {
@@ -137,27 +104,15 @@ func assignableHeading(degrees int) int {
 	return rounded
 }
 
-// onCourse is the point this position turns an aircraft toward, and what to
-// call it on the radio.
+// onCourse is the point this position turns an aircraft toward: the first fix
+// on the cleared route, where the route names one this console can find, and
+// the destination airport otherwise.
 //
-// The first fix on the cleared route, where the route names one this console
-// can find, and the destination airport otherwise.
+// The first fix comes first because the route starts there, and on a long
+// flight the destination may lie in quite another direction.
 //
-// The order is what a vector is for. A departure off a radar-vectored SID is
-// being turned onto its route, and its route starts at a fix a few dozen miles
-// away — TUKIR, out of "DCT TUKIR Q806 ILUSI TICAT1". The destination is a
-// different thing that happens to lie in roughly the same direction on a short
-// flight and does not on a long one, and the aircraft this was found on was
-// given a heading toward Hamilton when what it wanted was a heading toward
-// TUKIR. Both are "on course" in the loose sense. Only one of them is the
-// instruction.
-//
-// The destination remains the answer when the route is empty, when it names
-// nothing recognisable, or when the fix cannot be resolved, because a heading
-// toward where the aircraft is going is still better than no vector at all.
-// onRoute reports whether the point came off the aircraft's cleared route,
-// which is what separates a turn this position may make unasked from one it may
-// only make when a pilot asks for it.
+// onRoute reports whether the point came off the cleared route. Only then may
+// this position turn the aircraft without being asked.
 func (m *Module) onCourse(ctx context.Context, input contract.Input) (point contract.Fix, onRoute bool, known bool) {
 	strip, onTheBoard := m.cleared(ctx, input)
 	if onTheBoard && m.fixes != nil {
@@ -182,12 +137,8 @@ func (m *Module) onCourse(ctx context.Context, input contract.Input) (point cont
 	}, false, true
 }
 
-// destination is where the aircraft is going, as the clearance says rather than
-// as the pilot does.
-//
-// The strip is the fact: the position that cleared this flight wrote the limit
-// down, and a controller turning an aircraft toward somewhere it heard on the
-// radio would be flying it on hearsay.
+// destination is where the aircraft is going, read from the strip rather than
+// from what the pilot said.
 func (m *Module) destination(ctx context.Context, input contract.Input) (contract.Airport, bool) {
 	strip, onTheBoard := m.cleared(ctx, input)
 	if !onTheBoard || strip.DestinationICAO == "" || m.airports == nil {
@@ -200,16 +151,12 @@ func (m *Module) destination(ctx context.Context, input contract.Input) (contrac
 	return airport, true
 }
 
-// vector is a pilot asking to be turned on course.
-//
-// It is answered from the clearance and the map, and it is refused rather than
-// guessed at when either is missing: a heading invented for an aircraft whose
-// destination this console cannot find is a turn into nowhere in particular.
+// vector is a pilot asking to be turned on course. It is answered from the
+// clearance and the map, and refused when neither gives a point to turn toward.
 func (m *Module) vector(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if !state.Identified {
-		// A vector is radar control, and this position has not said it has the
-		// aircraft on radar.
+		// A vector is radar control, which needs the aircraft identified first.
 		return rec.speak(input, contract.CategoryAdvisory, sayPositionWords(callsign, m.standard(ctx, input)))
 	}
 	assigned, rejoining := m.towardTheProcedure(ctx, state, input)
@@ -232,15 +179,10 @@ func (m *Module) vector(ctx context.Context, rec *recorder, state State, input c
 
 // towardTheProcedure answers a pilot asking for vectors or direct while on a
 // departure's own vector: toward the fix where the procedure is rejoined, or
-// the first after it on the route not yet passed — never past the procedure to
-// the route beyond it. Clear of the field it is the direct the vector would
-// have ended in; closer in, a heading toward that fix.
-//
-// Off CYYZ 33R on the AVSEP seven, ACA122 was given "fly heading three four
-// zero, vectors to TETAD", never turned, and asked for direct AVSEP. It was
-// told "fly heading three two zero, vectors to MUSIT" — the first fix after the
-// procedure, a hundred and forty miles on — and then "proceed direct MUSIT,
-// resume own navigation", with TETAD and AVSEP cut out.
+// the first after it on the route not yet passed. Aiming at the route's first
+// fix instead would cut out the rest of the procedure. Clear of the field it is
+// the direct the vector would have ended in; closer in, a heading toward that
+// fix.
 func (m *Module) towardTheProcedure(ctx context.Context, state State, input contract.Input) (Vector, bool) {
 	current := state.Vector
 	if current == nil || current.Direct || current.Procedure == "" || current.Toward == "" ||
@@ -271,14 +213,12 @@ func (m *Module) towardTheProcedure(ctx context.Context, state State, input cont
 }
 
 // turnOnCourse builds the vector without speaking it, so that identification
-// can carry one in the same breath as the climb.
+// can carry one in the same transmission as the climb.
 //
 // mustBeOnRoute is what an unasked turn requires. A pilot who asks to be turned
-// on course is answered with a heading toward where they are going even when
-// the route names nothing this console can find — they asked, and the
-// destination is a real answer. Turning an aircraft that asked for nothing
-// toward an airport several hundred miles away is this console deciding to fly
-// somebody, which is the thing DEP-VECTOR-001 refuses to do.
+// on course may be given a heading toward the destination when the route names
+// no fix this console can find; an aircraft that did not ask is not turned
+// toward one.
 func (m *Module) turnOnCourse(ctx context.Context, input contract.Input, mustBeOnRoute bool) (Vector, bool) {
 	toward, onRoute, known := m.onCourse(ctx, input)
 	if !known || (mustBeOnRoute && !onRoute) {
@@ -300,20 +240,16 @@ func (m *Module) turnOnCourse(ctx context.Context, input contract.Input, mustBeO
 	return assigned, true
 }
 
-// resumeNavigation gives the aircraft back its own navigation.
-//
-// A vector is this controller flying the aeroplane, and it lasts until somebody
-// says it does not. FAA JO 7110.65 5-6-2 wants the pilot told what to do next,
-// which here is the only thing this console can say: fly your own route again.
+// resumeNavigation ends a vector and gives the aircraft back its own
+// navigation. FAA JO 7110.65 5-6-2 wants the pilot told what to do next.
 func (m *Module) resumeNavigation(rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if state.Vector == nil {
 		if state.VectorHeld {
-			// The turn it was owed is not wanted any more.
+			// The turn it was owed is not wanted.
 			rec.Add(eventVectorEnded, vectorEnded{})
 		}
-		// Nothing to resume from. Saying "resume own navigation" to an aircraft
-		// that was never turned tells it something changed when nothing did.
+		// Never turned, so there is nothing to resume.
 		return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
 	}
 	rec.Add(eventVectorEnded, vectorEnded{ID: state.Vector.ID})
@@ -333,42 +269,25 @@ func endsVectorClock(state State) []contract.TimerChange {
 
 // onVectors is the turn a radar-vectored SID is waiting for.
 //
-// A departure procedure published with a radar-vectored segment and no
-// transitions is the file saying, in the only way it can, that the aeroplane
-// flies the initial climb and then this position tells it where to go. CYOW4 is
-// exactly that: six runways, a seven-hundred-and-eighty-foot initial climb, and
-// nothing after it. A pilot who flies it and hears only "radar contact" has
-// been left on a runway heading with a route they cannot join.
+// A departure procedure published with a radar-vectored segment leaves the
+// aircraft on its initial heading until this position turns it, so the vector
+// is issued without being asked for. A strip that names no procedure at all
+// gets the same turn, because the aircraft is on runway heading and its route
+// starts somewhere else.
 //
-// So the vector is issued rather than waited for, and only here. It is not this
-// controller deciding to turn somebody: the procedure says a turn is owed, the
-// clearance says where to, and both were published before the aeroplane left
-// the ground. Everything DEP-VECTOR-001 still refuses — a vector for traffic,
-// for sequence, to hold an aircraft inside a procedure — needs a judgement this
-// console does not make, and none of them is this.
-//
-// A strip that names no procedure at all is the same turn for the same reason:
-// the aircraft is on a runway heading and its route starts somewhere else.
-//
-// Silent when the strip names a procedure that is flown as published, or one
-// this field does not publish, when the route yields no fix, or when this
-// position has already turned the aircraft. A vector nobody can justify is not issued for the sake of saying
-// something.
+// There is none when the strip names a procedure that is flown as published, or
+// one this field does not publish, when the route yields no fix, or when this
+// position has already turned the aircraft.
 func (m *Module) onVectors(ctx context.Context, state State, input contract.Input) (Vector, bool) {
 	if state.Vector != nil {
 		return Vector{}, false
 	}
 	procedure, strip, found := m.clearedSID(ctx, input)
 	if !found {
-		// No departure procedure at all. An IFR departure cleared "as filed"
-		// from a field whose route starts at a fix is flying runway heading
-		// with nothing to join, which is the departure a radar position turns
-		// toward its first point. Out of Montreal on 25 October, cleared with
-		// no SID because no runway was in use, AC21 heard "radar contact,
-		// climb and maintain one two thousand" and kept flying 048 with FAWNS
-		// behind it to the southwest. A strip that names a procedure this
-		// field does not publish is not this case: that is a clearance
-		// nobody here can read, and it is not turned on a guess.
+		// No departure procedure at all: the aircraft is flying runway heading
+		// with nothing to join, and is turned toward its first fix. A strip
+		// that names a procedure this field does not publish is different. That
+		// clearance cannot be read here, so no turn is guessed from it.
 		if cleared, onTheBoard := m.cleared(ctx, input); onTheBoard &&
 			strings.TrimSpace(cleared.DepartureProcedure) == "" {
 			return m.turnOnCourse(ctx, input, true)
@@ -379,26 +298,21 @@ func (m *Module) onVectors(ctx context.Context, state State, input contract.Inpu
 		return Vector{}, false
 	}
 	if len(procedure.Segments) == 0 {
-		// A procedure published as its name alone: the turn is toward the
-		// first point on the route, which is all there is to aim at.
+		// A procedure published as its name alone: the turn is toward the first
+		// point on the route.
 		return m.turnOnCourse(ctx, input, true)
 	}
 	return m.procedureVector(ctx, state, input, procedure, strip)
 }
 
-// procedureVector is the turn a procedure's own vector leg publishes.
+// procedureVector is the turn a procedure's own vector leg publishes: its
+// heading, and the first fix after it, where the aircraft rejoins. Aiming at
+// the route beyond would cut out the fixes in between.
 //
-// P13: off CYYZ 33L on DEDKI5 with the MIGLO transition, this position said
-// "fly heading zero eight zero, vectors to MIGLO" — its own course to the far
-// end of the route, cutting out VIVET, DUVAK, PUTON, DEDKI and SANIN. The
-// procedure publishes both halves of the instruction: its VM leg is heading
-// 345, and the first fix after it is VIVET, where the aircraft rejoins.
-//
-// Read off the aircraft's own runway, because every runway transition has a
-// different vector leg and a different rejoin. An aircraft whose runway this
-// position was never told gets no unasked turn at all rather than one read off
-// somebody else's runway; it can still ask for one. A runway whose transition
-// publishes no vector leg is flown on its own and is not turned.
+// It is read off the aircraft's own runway, because every runway transition has
+// a different vector leg and rejoin. An aircraft whose runway is not known gets
+// no unasked turn, and can still ask for one. A runway whose transition
+// publishes no vector leg is flown as published.
 func (m *Module) procedureVector(ctx context.Context, state State, input contract.Input,
 	procedure contract.Procedure, strip contract.Strip) (Vector, bool) {
 
@@ -407,13 +321,10 @@ func (m *Module) procedureVector(ctx context.Context, state State, input contrac
 		return Vector{}, false
 	}
 	if rejoin == "" {
-		// Vectors and nothing after them, like CYOW4: the procedure ends
-		// where ATC takes over, and the route's first fix is where it goes.
-		// The heading is toward that fix. The vector leg's own heading is the
-		// runway's — CYOW4 off 07 publishes 071 — and pairing it with a fix
-		// that is somewhere else sent an aircraft out of Ottawa on "heading
-		// zero seven one, vectors to TUKIR" with TUKIR behind it to the
-		// southwest.
+		// Vectors and nothing after them: the procedure ends where ATC takes
+		// over, and the route's first fix is where it goes. The heading is
+		// computed toward that fix; the vector leg's own heading is the
+		// runway's and may point away from it.
 		return m.turnOnCourse(ctx, input, true)
 	}
 	if heading == 0 {
@@ -430,8 +341,6 @@ func (m *Module) procedureVector(ctx context.Context, state State, input contrac
 		heading = computed
 	}
 	// Published or worked out, a heading is assigned in five-degree steps.
-	// Off CYYZ 05 AVSEP7 publishes heading 047 to KEDSI, and the pilot heard
-	// "fly heading zero four seven" (P41).
 	heading = assignableHeading(heading)
 	assigned := Vector{
 		ID: input.TransmissionID(), HeadingDeg: heading, Toward: rejoin, Issued: input.Since(),
@@ -442,12 +351,7 @@ func (m *Module) procedureVector(ctx context.Context, state State, input contrac
 }
 
 // clearedSID is the departure procedure on the strip, as this field publishes
-// it.
-//
-// Both halves are read rather than assumed. The strip says which procedure the
-// aircraft was cleared for, and the field's own published procedures say what
-// that procedure is; a departure cleared on a SID this field does not publish
-// is not one to invent a turn for.
+// it. None is returned for one this field does not publish.
 func (m *Module) clearedSID(ctx context.Context, input contract.Input) (contract.Procedure, contract.Strip, bool) {
 	strip, onTheBoard := m.cleared(ctx, input)
 	if !onTheBoard || strings.TrimSpace(strip.DepartureProcedure) == "" {
@@ -485,24 +389,18 @@ func (m *Module) fix(ctx context.Context, input contract.Input, ident string) (c
 	return fix, true
 }
 
-// A vector ends once the aircraft is clear of the field: far enough out and
-// high enough that its own navigation to the fix it was turned toward is no
-// longer this position's to steer.
+// A vector ends once the aircraft is this many miles from the field and feet
+// above it, far enough out and high enough to navigate to its fix on its own.
 const (
 	directAfterNM      = 5
 	directAboveFieldFt = 3000
 )
 
-// endVector ends a vector with the instruction that says what comes next.
-//
-// A vector is this position flying the aeroplane, and it lasts until it is
-// ended (FAA JO 7110.65 5-6-2): the pilot is told where to go from here. Out of
-// Ottawa on CYOW4 the aircraft was given "fly heading three two zero, vectors
-// to SELES" and then nothing — a vectors-only departure whose vector never
-// ended. Once it is clear of the field the controller says "proceed direct
-// SELES, resume own navigation", and the filed route is the pilot's again. A
-// vector to the fix where a published departure continues ends with the
-// procedure resumed: "proceed direct VIVET, resume the DEDKI five departure".
+// endVector ends a vector with the instruction that says what comes next (FAA
+// JO 7110.65 5-6-2). Once the aircraft is clear of the field it is told
+// "proceed direct SELES, resume own navigation". A vector to the fix where a
+// published departure continues ends with the procedure resumed: "proceed
+// direct VIVET, resume the DEDKI five departure".
 func (m *Module) endVector(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	vector := state.Vector
 	if vector == nil || vector.Direct || !vector.ReadBack {
@@ -531,8 +429,8 @@ func (m *Module) endVector(ctx context.Context, rec *recorder, state State, inpu
 	return outcome, true, err
 }
 
-// clearOfField reports an aircraft far enough out and high enough that its own
-// navigation is no longer this position's to steer.
+// clearOfField reports an aircraft far enough out and high enough to navigate
+// on its own.
 func (m *Module) clearOfField(ctx context.Context, input contract.Input) bool {
 	field, issue := m.field(ctx, input)
 	ownship := input.World.Ownship

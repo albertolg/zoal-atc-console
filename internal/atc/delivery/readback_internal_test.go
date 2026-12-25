@@ -6,14 +6,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// What a clearance has to come back with, where that is a facility rule rather
-// than a reading of the words.
-//
-// This is the half of the readback decision the shared check cannot make. It
-// compares two texts and decides whether the pilot repeated the instruction;
-// what a pilot is *allowed to leave out* is the order the field works to, and
-// only Delivery knows which order that is. So it is tested here, directly,
-// rather than through a scenario that would be asserting a stub's verdict.
+// What a clearance has to come back with. The shared check decides whether the
+// pilot repeated the instruction; what may be left out depends on the order the
+// field works to, which only Delivery knows. It is tested directly here because
+// a scenario would only assert a stub's verdict.
 func TestWhatMustComeBackFollowsTheOrderAndTheClearance(t *testing.T) {
 	faa := Profile{AltitudeMustBeReadBack: true}
 	canada := Profile{AltitudeMustBeReadBack: false}
@@ -75,11 +71,9 @@ func TestWhatMustComeBackFollowsTheOrderAndTheClearance(t *testing.T) {
 	}
 }
 
-// The model's word for what went wrong, resolved to one Delivery can answer.
-//
-// It matters because an element Delivery cannot place is not a licence to guess
-// which part of the clearance the pilot got wrong: the readback is refused and
-// the pilot is asked, rather than corrected against something invented.
+// The model's word for the wrong element is resolved to one Delivery knows.
+// When it cannot be, the readback is refused and the pilot is asked, rather
+// than corrected on a guess.
 func TestTheModelsElementIsResolvedOrRefused(t *testing.T) {
 	for name, want := range map[string]element{
 		"squawk": elementSquawk, "squawk_code": elementSquawk, "transponder": elementSquawk,

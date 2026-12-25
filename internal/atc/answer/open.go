@@ -15,35 +15,31 @@ import (
 
 // The open tier (docs/architecture/lookups.md, tier 2).
 //
-// The catalogue answers what somebody listed. A pilot asks more than that, so
-// when the catalogue found nothing and the explanation said the question is
-// one this seat could find out, the model is given open, read-only tools and
-// looks around the way a controller with a spare minute would: it calls them,
-// reads what comes back, and writes one sentence.
+// When the catalogue found nothing and the explanation said the question is one
+// this seat could find out, the model is given open, read-only tools. It calls
+// them, reads what comes back, and writes one sentence.
 //
-// That sentence is the one place in this console where the model's words reach
-// a radio, and only through a deterministic check (Grounded): every number in
-// it came back from a tool in this conversation, it carries no instruction or
-// clearance word, it names no aircraft, and it is short. A sentence that fails
-// is not repaired. The pilot hears the "unable" they would have heard anyway,
-// and the question is recorded as one the catalogue should learn.
+// That sentence is the only place where the model's own words reach a radio,
+// and only through a deterministic check (Grounded): every number in it came
+// back from a tool in this conversation, it carries no instruction or clearance
+// word, it names no aircraft, and it is short. A sentence that fails is not
+// repaired. The role says its "unable" instead, and the question is recorded as
+// one the catalogue may need.
 //
-// What this package owns is the loop and the check. Which tools a seat offers,
-// what each reads, and whether to ask at all are the role's.
+// This package owns the loop and the check. Which tools a seat offers, what
+// each reads, and whether to ask at all are the role's.
 
 const (
 	// OpenPromptVersion changes whenever the open tier's prompt does.
 	OpenPromptVersion = "open-v2"
-	// openDeadline bounds the whole loop, every round of it: what the pilot
-	// waits through is the total.
+	// openDeadline bounds the model time of the whole loop, across every round.
 	openDeadline = 90 * time.Second
 	// openRounds bounds the conversation. The last round is offered no tools,
-	// which is what forces an answer.
+	// which forces an answer.
 	openRounds = 3
 	// openConfidence is the gate on the sentence.
 	openConfidence = 0.65
-	// openWords bounds the sentence. The voice takes time to say one, and a
-	// long one is the model talking rather than answering.
+	// openWords bounds the sentence, to keep the transmission short.
 	openWords = 25
 )
 
@@ -53,8 +49,8 @@ type Tool struct {
 	Detail string
 	Params []Param
 	// Run reads the value. It returns what the model is shown, or false where
-	// there is nothing to read — an airport with no observation — which the
-	// model is told plainly.
+	// there is nothing to read, such as an airport with no observation, which
+	// the model is told plainly.
 	Run func(args map[string]string) (string, bool)
 	// Async is a tool whose answer comes on a later activation: another
 	// position, the aircraft. Calling one stops the loop and returns its
@@ -203,7 +199,6 @@ func carry(ctx context.Context, request OpenRequest, state OpenState) OpenAnswer
 		state.Round++
 		offered := tools
 		if state.Round == openRounds {
-			// The last round is offered no tools, so it has to answer.
 			offered = nil
 			state.Messages = append(state.Messages, contract.ModelMessage{Role: "user",
 				Content: "No more lookups. Reply now with the JSON object."})
@@ -230,7 +225,7 @@ func carry(ctx context.Context, request OpenRequest, state OpenState) OpenAnswer
 						Content: "(already looked up) " + previous})
 					continue
 				}
-				// Answered on a later activation; its result goes in when it comes.
+				// Answered on a later activation; Resume adds the result.
 				state.Pending = &PendingCall{ID: fmt.Sprintf("%s:call:%d", state.ID, state.Round), Tool: call.Name, Args: args}
 			case tool.Async:
 				state.Messages = append(state.Messages, contract.ModelMessage{Role: "tool", ToolName: call.Name,
@@ -350,10 +345,11 @@ func conclude(text string, grounds []Ground, callsign []string) OpenAnswer {
 }
 
 // authority are the words a controller instructs or clears with. A sentence
-// carrying one is refused, because the open tier informs and never instructs:
-// "expect" too, which is a promise. They are verbs: "speed" and "heading" are
-// what a reading is about ("selected vertical speed is 1500 feet per minute"),
-// and an instruction about either needs a verb on this list to be one.
+// carrying one is refused, because the open tier informs and never instructs;
+// "expect" is included because it is a promise. "Speed" and "heading" are not
+// listed because a reading may be about them ("selected vertical speed is 1500
+// feet per minute"), and an instruction about either needs a verb that is on
+// this list.
 var authority = []string{
 	"climb", "descend", "turn", "fly", "cleared", "clearance", "contact", "squawk",
 	"maintain", "proceed", "hold", "line up", "taxi", "expect", "cross", "report",
@@ -364,8 +360,8 @@ var authority = []string{
 var (
 	numbers = regexp.MustCompile(`\d+(?:[.,]\d+)*`)
 	// spokenValue is a value read out in words: two digit words in a row ("two
-	// niner eight eight"), or a word only radiotelephony uses for a digit.
-	// Counting words alone — "two aircraft, one to the north" — are not one.
+	// niner eight eight"), or a word only radiotelephony uses for a digit. A
+	// counting word alone, as in "two aircraft, one to the north", is not one.
 	spokenValue = regexp.MustCompile(`(?i)\b(zero|one|two|three|tree|four|five|fife|six|seven|eight|nine|niner)\s+(zero|one|two|three|tree|four|five|fife|six|seven|eight|nine|niner)\b|\b(niner|tree|fife)\b`)
 )
 
@@ -396,11 +392,11 @@ func Grounded(sentence string, grounds []Ground, callsign []string) string {
 	if spokenValue.MatchString(sentence) {
 		return "numbers_in_words"
 	}
-	// A number is grounded when it is one a tool returned, whole: the same
-	// token, or the same value (118.7 for 118.700, 81 for 081). Tools return
-	// decoded text for this reason — a coded report's 24012G20KT holds a wind
-	// speed no whole-number check can see, and one loose enough to find it
-	// would find almost anything.
+	// A number is grounded when a tool returned it whole: the same token, or
+	// the same value (118.7 for 118.700, 81 for 081). Tools return decoded text
+	// for this reason: in a coded report such as 24012G20KT the wind speed is
+	// not a separate number, and a check loose enough to find it would accept
+	// almost anything.
 	returned := map[string]bool{}
 	for _, ground := range grounds {
 		if !ground.Found {

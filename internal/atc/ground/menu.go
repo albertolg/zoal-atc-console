@@ -36,14 +36,13 @@ func (m *Module) Menu(ctx context.Context, turn contract.Turn) (contract.Menu, e
 	return menu.Expecting(m.expected(ctx, state, turn.Input)), nil
 }
 
-// expected is the call a pilot makes to Ground with no taxi yet: out from a
-// stand, in from anywhere else on the field. Where the aircraft is decides
-// it, because that is what decides it for a pilot: one at the gate wants to
-// go, one just off a runway wants a gate.
+// expected is the call a pilot makes to Ground next, decided by where the
+// aircraft is: out from a stand, in from anywhere else on the field. It is ""
+// where the pilot has nothing to ask for.
 func (m *Module) expected(ctx context.Context, state State, input contract.Input) string {
 	if state.Taxi != nil && state.Taxi.Unspoken {
-		// Across a runway and given back, with the rest of the taxi held
-		// until the pilot calls: the check-in is the call (#1092).
+		// Across a runway and given back, with the rest of the taxi held until
+		// the pilot calls, so the call is the check-in.
 		return menuCrossed
 	}
 	if state.Taxi != nil || !input.World.Ownship.OnGround {
@@ -78,12 +77,9 @@ func (m *Module) expected(ctx context.Context, state State, input contract.Input
 		return menuTaxiOut
 	}
 	if !state.Emergency && m.departingHere(ctx, input) {
-		// Away from a stand and still going somewhere else: a departure
-		// handed back across the field, not an arrival. Out of Toronto
-		// WJA647, filed to Calgary, crossed 23 on its way to 15L, was given
-		// to a Ground that had no taxi for it, and this offered it the gate
-		// first. It asked for Gate A3, nose to nose with the departures
-		// queued behind it, and neither could move.
+		// Away from a stand and still going somewhere else: a departure handed
+		// back across the field, not an arrival. Offering it a gate would send
+		// it against the departures behind it.
 		return menuTaxiOut
 	}
 	return menuTaxiIn
@@ -119,10 +115,10 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	}
 	taxi := state.Taxi
 	if taxi != nil && taxi.Unspoken {
-		// Tower gave the aircraft back while the pilot was on its frequency,
-		// so the continuation is held for their first call here. Nothing else
-		// on this menu applies until it is said: the readback is of words not
-		// yet played, and the next hold line has not been given (#1092).
+		// Tower gave the aircraft back while the pilot was on its frequency, so
+		// the continuation is held for their first call here. The hold-short
+		// report waits until it is said, because the next hold line has not
+		// been given.
 		label, sentence := "Check in", station+", "+callsign
 		if taxi.Crossed != "" {
 			label = "Crossed runway " + taxi.Crossed
@@ -132,10 +128,9 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 		acts[menuCrossed] = judgement{Intent: intentContact, Confidence: 1, Slots: contract.Slots{}}
 	}
 	if taxi != nil && !taxi.Unspoken && !taxi.Inbound && !state.HandedToTower && state.OfferedToTower == "" {
-		// Not once the report has been made: the aircraft is Tower's, or
-		// about to be.
-		// At the end of the route, or at the runway it crosses: the report
-		// that has Ground give the aircraft on, or clear it across.
+		// At the end of the route, or at the runway it crosses: the report that
+		// has Ground hand the aircraft to Tower. Not offered once that has been
+		// done.
 		runway := taxi.HoldShort
 		if runway == "" && taxi.DestinationRunway {
 			runway = taxi.Destination
@@ -205,10 +200,8 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	}
 	offer(menuRadioCheck, "Radio check", station+", "+callsign+", radio check", intentRadioCheck, nil)
 	// The channel Ground has told the pilot to contact: Tower's, whether the
-	// aircraft was given to it to depart or lent to it to cross. A crossing
-	// is "contact Tower" as much as a departure is, and a cockpit flying by
-	// button that was not offered the channel had no way to reach the one
-	// position that could cross it.
+	// aircraft was given to it to depart or lent to it to cross. A cockpit
+	// flying by button can only reach a channel it is offered.
 	if state.HandedToTower || state.AwayAtTower != "" {
 		menu.NextFrequencyHz = m.offeredTower(ctx, state, input)
 	}
@@ -225,8 +218,8 @@ func owedReadback(state State, callsign string) (string, bool) {
 // owedPhrase is the instruction owed back, in every language it was said in.
 func owedPhrase(state State, callsign string) (contract.Phrase, bool) {
 	switch {
-	// A hold read back is owed no more, and nothing else is while it stands:
-	// what is outstanding is the hold, not the taxi read back before it.
+	// A hold is the last thing said, so while it stands it is owed back, and
+	// once read back nothing else is.
 	case state.SpacingHeld != "":
 		return contract.PhraseOf(address(callsign, line("hold_position"))), !state.HoldReadBack
 	case state.Taxi == nil && state.heldForTraffic():

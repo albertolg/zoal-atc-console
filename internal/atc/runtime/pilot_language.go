@@ -11,16 +11,13 @@ import (
 
 // A pilot's calls by button in the language they chose (pilot_language.txt).
 //
-// A button's sentence is the English that reaches the controller, and the
-// cockpit says it in the pilot's voice. A pilot answered in Spanish who
-// presses "request taxi" hears themselves say "solicito rodaje": MenuItem.Said
-// carries that, and the English Sentence is still what is sent, so the role
-// that offered the button recognises it by its key exactly as before.
+// A button's Sentence is the English that is sent to the controller.
+// MenuItem.Said is what the cockpit speaks in the pilot's voice, such as
+// "solicito rodaje" for "request taxi".
 //
-// The table is per clause and the clauses are the roles' own, written once
-// here because every seat's buttons end the same few ways. A sentence with a
-// clause that is not in the table gets no translation at all, so a pilot
-// never hears half a call in one language and half in another.
+// The table is per clause, and is shared because every seat's buttons end in
+// the same few ways. A sentence with a clause that is not in the table gets no
+// translation at all, so a pilot never hears a call half in each language.
 
 //go:embed pilot_language.txt
 var pilotLanguageText string
@@ -61,9 +58,9 @@ func mustPilotClauses(text string) []pilotClause {
 	return clauses
 }
 
-// pilotSaid is a button's sentence in a language, or nothing where a clause
-// of it has no translation. The station and the callsign — the first two
-// parts — are kept as they are.
+// pilotSaid is a button's sentence in a language, or nothing where a clause of
+// it has no translation. The first two parts, the station and the callsign, are
+// kept as they are.
 func pilotSaid(language contract.Language, sentence string) string {
 	if language.English() {
 		return ""
@@ -117,8 +114,8 @@ var (
 	pilotFeet        = regexp.MustCompile(`^(\d+) feet$`)
 )
 
-// pilotLevelIn is a level as a button writes it — "flight level 230", "5000
-// feet" — said in a language.
+// pilotLevelIn is a level as a button writes it ("flight level 230" or "5000
+// feet") said in a language.
 func pilotLevelIn(language contract.Language, value string) (string, bool) {
 	if match := pilotFlightLevel.FindStringSubmatch(value); match != nil {
 		switch language {
@@ -159,9 +156,9 @@ var runwaySides = map[contract.Language]map[string]string{
 
 // runwaysSaid is a button's sentence with the side of each runway in it as a
 // word: "runway 15L" is "runway 15 left". The roles write the published
-// identifier, and the cockpit's voice read the bare letter out (Toronto, 13
-// December: "ready to taxi, runway 06L"). Only a runway is touched, because a
-// callsign, a stand or a procedure may end the same way.
+// identifier, and the cockpit's voice would read the bare letter out. Only a
+// runway is touched, because a callsign, a stand or a procedure may end the
+// same way.
 func runwaysSaid(language contract.Language, sentence string) string {
 	sides, found := runwaySides[language.Or()]
 	if !found {

@@ -8,21 +8,15 @@ import (
 )
 
 // aheadOnRoute is the fix a vector ends toward: the one it was turned for, or
-// the first after it on the route that the aircraft has not yet passed.
-//
-// A vector lasts minutes and the aircraft keeps flying. Out of Haneda AC21 was
-// turned for traffic on its way to BEKLA and, still on the heading, flew past
-// it three miles abeam. Had the vector ended then, it would have ended "proceed
-// direct BEKLA" with BEKLA behind the aircraft, when the next point on Y18 was
-// OLBER, twenty-five miles ahead (P43). A direct clearance sends the aircraft
-// on along its route, never back to a point it has already flown over.
+// the first after it on the route that the aircraft has not yet passed. The
+// aircraft may fly past the original fix while on the heading, and a direct
+// clearance must never send it back.
 //
 // The points come from the filed plan, which lists every fix the route passes
-// through. The route string does not: "BEKLA Y18 PIGAP" says nothing of
-// OLBER. A point is passed once the aircraft is beyond it along the leg to the
-// next one. The last point is never passed, because there is nothing after it
-// to be sent to instead. Without a plan, or one that does not list the fix, the
-// answer is the fix the vector was turned for, as it always was.
+// through; the route string omits those along an airway. A point is passed once
+// the aircraft is beyond it along the leg to the next one. The last point is
+// never passed, because nothing follows it. Without a plan, or with one that
+// does not list the fix, the answer is the fix the vector was turned for.
 func (m *Module) aheadOnRoute(ctx context.Context, input contract.Input, toward string) string {
 	points := m.routePoints(ctx, input)
 	start := -1

@@ -1,7 +1,7 @@
 //go:build xplane
 
-// The rename join against the simulator's own files: apt.dat and the
-// Navigraph export the console builds from (#1302).
+// The rename join against the simulator's own files: apt.dat and the Navigraph
+// export the console builds from.
 package navdata_test
 
 import (

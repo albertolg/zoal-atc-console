@@ -16,12 +16,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Into Kennedy BSC16 was told to expect the visual, asked twice to report the
-// field, and never did. The only way to a visual was the pilot finding the
-// runway, in a sequence where the arrival ahead is in front of the pilot long
-// before the runway is (A63). A controller calls that arrival as the traffic
-// to follow, and the pilot reporting it in sight is cleared to follow it
-// (FAA JO 7110.65 7-4-3 b), told to watch the wake behind a heavy (2-1-20).
+// A controller calls the arrival ahead as the traffic to follow, and the pilot
+// reporting it in sight is cleared to follow it (FAA JO 7110.65 7-4-3 b), told
+// to watch the wake behind a heavy (2-1-20). In a sequence the pilot can often
+// see that arrival long before the runway.
 
 // atAUSFieldWithWake is atAUSField with the published wake categories.
 func atAUSFieldWithWake(t *testing.T, model contract.LanguageModel, world contract.WorldView) *scenario.Harness {
@@ -211,9 +209,8 @@ func clearedForTheILSIn(t *testing.T, weather contract.Weather, turns ...judgeme
 	return h
 }
 
-// Into Kennedy a field in sight after the ILS clearance would have been
-// answered with the whole ILS clearance again, to be read back again. On the
-// localizer the clearance stands and the report is acknowledged.
+// On the localizer the ILS clearance stands, and a report of the field in sight
+// is only acknowledged.
 func TestTheFieldInSightOnTheLocalizerIsAcknowledged(t *testing.T) {
 	h := clearedForTheILS(t, judgementStub{Intent: "field_in_sight", Confidence: 0.95})
 	h.World(relativeTo(8, 0, trueCourse08R, 3000))
@@ -236,10 +233,10 @@ func TestTheFieldInSightBeforeTheLocalizerIsClearedForTheVisual(t *testing.T) {
 	assert.Equal(t, "visual", state.Approach.Kind)
 }
 
-// On vectors thirty miles out the field is noted and the visual waits until
-// the aircraft is inside twenty, where it would otherwise navigate itself
+// On vectors thirty miles out the field is noted and the visual waits until the
+// aircraft is inside twenty, because cleared sooner it would navigate itself
 // through the rest of the sequence. Inside twenty and still on the downwind,
-// the vectors carry on: the visual goes with the turn onto final (A82).
+// the vectors carry on: the visual goes with the turn onto final.
 func TestAFieldReportedFarOutIsClearedOnceTheAircraftIsCloser(t *testing.T) {
 	far := relativeTo(30, 10, trueCourse08R, 9000)
 	h := atAUSField(t, &speaking{turns: []judgementStub{
@@ -266,10 +263,9 @@ func TestAFieldReportedFarOutIsClearedOnceTheAircraftIsCloser(t *testing.T) {
 	assert.True(t, state.FieldInSight)
 }
 
-// Into Kennedy the field was pointed out at 19:39, and the ILS was first
-// mentioned at 19:53 in the same breath as the clearance for it. A pilot who
-// has not reported the field three minutes after being shown it is told the
-// approach to expect on its own, base or no base.
+// A pilot who has not reported the field three minutes after being shown it is
+// told the approach to expect on its own, base or no base, so that it does not
+// first come with the clearance.
 func TestThreeMinutesWithoutTheFieldIsTheInstrumentApproachToExpect(t *testing.T) {
 	start := relativeTo(4, 8, trueCourse08R+180, 3000)
 	start.Ownship.GroundspeedKts = 110
@@ -292,8 +288,7 @@ func TestThreeMinutesWithoutTheFieldIsTheInstrumentApproachToExpect(t *testing.T
 	assert.NotContains(t, said[expected], "cleared", "said before the clearance, not with it: %q", said)
 }
 
-// Never into bad weather (A63). Cleared for the ILS, a field in sight with
-// the field below VFR keeps the ILS.
+// Cleared for the ILS, a field in sight with the field below VFR keeps the ILS.
 func TestTheILSIsNotTradedForAVisualBelowVFR(t *testing.T) {
 	weather, letDown := deteriorating()
 	h := clearedForTheILSIn(t, weather, judgementStub{Intent: "field_in_sight", Confidence: 0.95})
@@ -371,9 +366,9 @@ func TestNoTrafficToFollowIsCalledBelowVFR(t *testing.T) {
 	}
 }
 
-// Pointed out the field and then the field went below VFR: the instrument
+// Where the field goes below VFR after it was pointed out, the instrument
 // approach to expect is said on the next sweep, not after the point-out has
-// waited out its three minutes (A64).
+// waited out its three minutes.
 func TestAFieldThatGoesDownAfterThePointOutIsTheILSToExpectAtOnce(t *testing.T) {
 	weather, letDown := deteriorating()
 	start := relativeTo(14, 9, trueCourse08R+180, 4000)

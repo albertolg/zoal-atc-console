@@ -30,11 +30,9 @@ func (*realOttawa) Variation(context.Context, float64, float64) (float64, bool, 
 	return -13, true, nil
 }
 
-// POE2267 landed on Ottawa's 25 on 29 November and turned off onto Echo,
-// which leaves the runway at 127. The exit ran on square off the runway, at
-// 146, and stopped the aircraft 35 metres off Echo's centreline: too far to
-// join the taxi route Ground then gave it, so it turned round on the spot to
-// reach the start. The exit goes on along Echo.
+// Echo leaves Ottawa's 25 at an angle. The exit goes on along Echo rather than
+// square off the runway, so the aircraft stops on the centreline where it can
+// join its taxi route.
 func TestAnExitGoesOnAlongTheTaxiway(t *testing.T) {
 	body, err := os.ReadFile("testdata/cyow_surface.json")
 	require.NoError(t, err)
@@ -85,11 +83,10 @@ func (*realMontreal) Variation(context.Context, float64, float64) (float64, bool
 	return -14, true, nil
 }
 
-// ACA418 landed on Montreal's 24R on 29 November and slowed to exit speed
-// just past where B2 leaves the runway. B2's hold is 150 metres further down
-// than that, so the hold was still ahead: the exit rolled on to abeam it and
-// crossed the grass between the runway and B2 to reach it. An exit is where
-// its taxiway leaves the runway, and the route drives the taxiway.
+// B2's hold on Montreal's 24R is 150 metres further down the runway than where
+// B2 leaves it. Just past the turn-off the hold is still ahead, but the exit is
+// behind. An exit is where its taxiway leaves the runway, and the route drives
+// the taxiway.
 func TestAnExitLeavesTheRunwayWhereItsTaxiwayDoes(t *testing.T) {
 	body, err := os.ReadFile("testdata/cyul_surface.json")
 	require.NoError(t, err)
@@ -112,7 +109,7 @@ func TestAnExitLeavesTheRunwayWhereItsTaxiwayDoes(t *testing.T) {
 	course := motion.BearingDeg(end24R, end06L)
 	places := NewPlaces(&realMontreal{surface})
 
-	// Where ACA418 slowed, past B2's junction (n247).
+	// Just past B2's junction with the runway (n247).
 	slowed := motion.At(45.47185, -73.75086)
 	route := places.Exit("CYUL", "24R", slowed, course)
 	require.NotEmpty(t, route)

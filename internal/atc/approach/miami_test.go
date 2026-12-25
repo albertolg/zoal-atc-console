@@ -13,18 +13,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Miami on 18 November ACA255 was told to expect the visual, had to ask
-// for vectors, was switched to "vectors ILS" without a word, declared mayday,
-// was turned away from the runway it asked for, and was told "roger, say
-// intentions" to everything it said after that (A53). These are those turns at
-// the fixture field.
+// These tests cover vectors for an approach the pilot has already been given,
+// and an emergency worked through to the handoff to Tower.
 
 func readbackOf(runway string) judgementStub {
 	return judgementStub{Intent: "readback", Confidence: 0.95, Slots: map[string]string{"runway": runway}}
 }
 
 // Vectored for the visual, and asking for vectors again with no kind named:
-// still the visual. Into Miami it became "vectors ILS runway zero niner".
+// still the visual.
 func TestVectorsForTheVisualStayTheVisualWhenAskedAgain(t *testing.T) {
 	h := atAUSField(t, &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -151,9 +148,7 @@ func TestAFrequencyChangeRequestIsTheHandoffAndCarriesTheEmergency(t *testing.T)
 	assert.Nil(t, bye.Transmission)
 }
 
-// Read back, and still turning to it: the heading is not said again. Into
-// Miami "turn right heading two four five" was repeated fourteen seconds after
-// the readback, with the aircraft halfway round.
+// A heading read back that the aircraft is still turning to is not said again.
 func TestAHeadingTheAircraftIsTurningToIsNotSaidAgain(t *testing.T) {
 	model := requestingTheILS()
 	model.turns = append(model.turns, judgementStub{Intent: "readback", Confidence: 0.95})

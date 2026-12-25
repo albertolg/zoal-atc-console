@@ -33,7 +33,7 @@ type sky struct {
 }
 
 // Lead is how far ahead of the clock each aircraft is flown
-// (docs/architecture/traffic.md, D7). A pilot never acts sooner than this
+// (docs/architecture/traffic.md, "Time"). A pilot never acts sooner than this
 // after hearing an instruction (aipilot.ReactionMin), so the seconds already
 // computed are never taken back.
 const Lead = 2 * time.Second
@@ -171,7 +171,7 @@ func (f *sky) position(flightID string) aipilot.Position {
 		if !found {
 			return wire.TelemetrySnapshot{}
 		}
-		// What ATC sees is the present, never a computed future.
+		// ATC sees the present, never a computed future.
 		s, ok := flown.trajectory.At(time.Now())
 		if !ok {
 			s = flown.flight.State
@@ -247,17 +247,16 @@ func (f *sky) run(ctx context.Context) error {
 	}
 }
 
-// keepDistance gives every flight the others on the ground around it, as
-// they were last stepped, so a taxi stops behind the aircraft ahead rather
-// than inside it. A parked aircraft of the fleet's is left out: one standing
-// on another's stand would hold it short of the gate forever.
+// keepDistance gives every flight the others on the ground around it, as they
+// were last stepped, so a taxi stops behind the aircraft ahead. A parked
+// aircraft of the fleet's is left out: one standing on another's stand would
+// hold it short of the gate forever.
 //
-// A real pilot is in it wherever they are, parked or not. Ground sends nobody
-// to a stand somebody is on, and if it ever did, an AI aircraft stopped short
-// of the gate can be sorted out on the radio, where one parked inside a pilot
-// cannot. A pilot is where they last reported, a second or two behind the
-// fleet's own aircraft, which are flown Lead ahead: at taxi speed that is
-// well inside the distance a taxi stops behind.
+// A real pilot is included wherever they are, parked or not: an AI aircraft
+// stopped short of an occupied gate can be sorted out on the radio, and one
+// parked inside a pilot cannot. A pilot's position is a second or two behind
+// the fleet's own, which at taxi speed is well inside the distance a taxi
+// stops behind.
 func (f *sky) keepDistance() {
 	ground := make(map[string]motion.Neighbour, len(f.flights))
 	for id, flown := range f.flights {
@@ -319,10 +318,9 @@ func (f *sky) state(flightID string) (flownState, bool) {
 }
 
 // resume flies a flight on from where another console left it. Its clock is
-// the moment its state was for: the next step catches it up to the present
-// and Lead ahead, computing the seconds nobody flew it as it would have
-// flown them, so it is where it would have been and nothing drawn is taken
-// back.
+// the moment its state was for, so the next step computes the seconds nobody
+// flew it and brings it to where it would have been. Nothing already drawn is
+// taken back.
 func (f *sky) resume(flightID string, s flownState) error {
 	flight, err := motion.Restore(s.Flight, f.places)
 	if err != nil {

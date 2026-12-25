@@ -148,8 +148,8 @@ func TestAParticipantThatStopsReportingGoesStaleThenLeaves(t *testing.T) {
 }
 
 // Everything the plugin reports about how an aircraft is moving has to survive
-// Redis and the coast window, because a conflict on a taxiway turns on which way
-// somebody is going rather than only on where.
+// Redis and the coast window, because a taxiway conflict depends on which way
+// an aircraft is going as well as where it is.
 func TestMotionAndWeightOnWheelsReachTheStoredPicture(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, surveillance.WorkerConfig{})
@@ -178,10 +178,8 @@ func TestMotionAndWeightOnWheelsReachTheStoredPicture(t *testing.T) {
 	assert.True(t, stopped.OnGround)
 }
 
-// A climb rate reaches the picture, each aircraft's own, because it is what tells
-// a departure on the extended centreline from an arrival on a downwind: into
-// Montreal an A319 climbing out at 2,000 feet a minute was taken for the
-// arrival ahead (A58).
+// Each aircraft's own climb rate reaches the picture, because it is what tells
+// a departure on the extended centreline from an arrival on a downwind.
 func TestClimbRatesReachTheStoredPicture(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, surveillance.WorkerConfig{})
@@ -204,9 +202,8 @@ func TestClimbRatesReachTheStoredPicture(t *testing.T) {
 	assert.Equal(t, 2000.0, departure.VerticalSpeedFpm)
 }
 
-// A participant that has gone quiet is still there and is still that aircraft.
-// What it stops being is current, and the track's own observation time is how
-// a controller finds that out.
+// A participant that has gone quiet keeps its identity, and the track's own
+// observation time shows how old it is.
 func TestAStaleParticipantKeepsItsIdentityAndShowsItsAge(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, surveillance.WorkerConfig{
@@ -247,9 +244,7 @@ func TestAnOutOfOrderReportCannotReplaceNewerOwnship(t *testing.T) {
 	assert.InDelta(t, 2500, track.AltitudeFtMSL, 1e-9)
 }
 
-// A target keeps one identity as the pilots who can see it change. Without
-// that, a controller watching a track sees it vanish and a new one appear in
-// the same square of sky.
+// Every new picture of an area has a later revision than the one before it.
 func TestARevisionMovesWithEveryPicture(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, surveillance.WorkerConfig{})
@@ -262,9 +257,8 @@ func TestARevisionMovesWithEveryPicture(t *testing.T) {
 		"a slow writer's picture has to be recognisable as the older one")
 }
 
-// The picture is filed by area. A pilot at cruise has no nearest airport and
-// used to be in no picture at all; an arrival over a small field was in that
-// field's and nobody else's (A32).
+// The picture is filed by area, so a pilot at cruise with no nearest airport is
+// still in one.
 func TestAReportIsFiledByWhereTheAircraftIsNotItsNearestAirport(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, surveillance.WorkerConfig{})

@@ -13,13 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The clearance this aircraft is departing under.
-//
-// This controller identified by one story — a target near a field it has
-// tracked since the gate — and asked anybody further out where they were, when
-// the answer was on the board. And it took the level the pilot reported on
-// check-in as what they were climbing to, which is hearsay about a clearance
-// that is itself a fact.
+// The clearance this aircraft is departing under: its code identifies the
+// aircraft, and its level is preferred to the one the pilot reports.
 
 // posted is a public record with one strip on it.
 type posted struct {
@@ -76,8 +71,7 @@ func TestAnAircraftFarOutIsIdentifiedByTheCodeItWasAssigned(t *testing.T) {
 	assert.True(t, state.IdentifiedByCode)
 }
 
-// Without the board it is the same aircraft in the same place and this
-// controller has nothing to identify it with, which is what it did before.
+// Without the strip there is nothing to identify the same aircraft with.
 func TestTheSameAircraftFarOutWithNoBoardIsAskedItsPosition(t *testing.T) {
 	h, said := checkingIn(t, nil, squawking(out(45, 60, 9000), 1541))
 
@@ -85,8 +79,7 @@ func TestTheSameAircraftFarOutWithNoBoardIsAskedItsPosition(t *testing.T) {
 	assert.False(t, departureState(t, h).Identified)
 }
 
-// Squawking something other than the assignment identifies nobody. The code is
-// the whole of the evidence and a different code is different evidence.
+// Squawking something other than the assignment identifies nobody.
 func TestAnAircraftSquawkingAnotherCodeIsNotIdentifiedByIt(t *testing.T) {
 	h, said := checkingIn(t, cleared("1541", 23000), squawking(out(45, 60, 9000), 4677))
 
@@ -94,16 +87,15 @@ func TestAnAircraftSquawkingAnotherCodeIsNotIdentifiedByIt(t *testing.T) {
 	assert.False(t, departureState(t, h).Identified)
 }
 
-// A transponder the simulator did not report is zero, which is not a code and
-// never matches an assignment.
+// Zero means the simulator reported no code, and never matches an assignment.
 func TestAnAircraftReportingNoCodeIsNotIdentifiedByIt(t *testing.T) {
 	_, said := checkingIn(t, cleared("1541", 23000), out(45, 60, 9000))
 
 	assert.Contains(t, said, "say position")
 }
 
-// A clearance out of another field is a real clearance and somebody else's
-// departure. Neither its code nor its level is about the aircraft here.
+// A clearance out of another field is somebody else's departure. Neither its
+// code nor its level is about the aircraft here.
 func TestAClearanceFromAnotherFieldIsNotRead(t *testing.T) {
 	elsewhere := cleared("1541", 23000)
 	elsewhere.strip.Facility = "CYUL"
@@ -114,8 +106,8 @@ func TestAClearanceFromAnotherFieldIsNotRead(t *testing.T) {
 	assert.Zero(t, departureState(t, h).ClearedAltitudeFt)
 }
 
-// The aircraft near the field is identified the way it always was, and the
-// clearance is written down alongside it.
+// An aircraft near the field is identified as a departure, and the cleared
+// level is recorded with it.
 func TestTheClearedLevelIsRecordedOnIdentification(t *testing.T) {
 	h, said := checkingIn(t, cleared("1541", 23000), squawking(out(5, 45, 3000), 1541))
 
@@ -139,13 +131,9 @@ func TestAPublishedSIDClimbDoesNotTurnRequestedCruiseIntoAClearance(t *testing.T
 }
 
 // The clearance beats the pilot's report when this controller tells the next
-// one what the aircraft is doing. One is the record the position that cleared
-// it wrote down; the other has been through a radio and a transcriber.
-//
-// The aircraft checks in already above the terminal area, which is the case
-// where this position has no climb of its own to assign and the strip is
-// therefore the best thing it knows. A check-in from inside the airspace gets
-// a climb, and a climb outranks both — which is the test below this one.
+// one what the aircraft is doing. The aircraft checks in already above the
+// terminal area, so this position has no climb of its own to assign, which
+// would outrank both.
 func TestTheHandoffCarriesTheClearedLevelRatherThanTheReportedOne(t *testing.T) {
 	h, _ := checkingIn(t, cleared("1541", 23000), squawking(out(40, 45, 14000), 1541))
 	require.Nil(t, departureState(t, h).Climb, "nothing here was this position's to give")

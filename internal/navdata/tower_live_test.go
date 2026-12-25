@@ -1,6 +1,6 @@
 //go:build xplane
 
-// The tower split against the simulator's own files (#1203).
+// The tower split against the simulator's own files.
 package navdata_test
 
 import (
@@ -58,9 +58,8 @@ func area(facility navdata.Facility) float64 {
 	return total
 }
 
-// AMX949 at FL232 inside the polygon atc.dat filed under Mexico City Tower,
-// which is MEXICO TMA. It is the terminal position's, and the tower keeps the
-// control zone.
+// The polygon atc.dat files under Mexico City Tower at FL232 is MEXICO TMA. It
+// is the terminal position's, and the tower keeps the control zone.
 func TestMexicoCityTMAIsApproachNotTower(t *testing.T) {
 	facilities, airports := liveTowerSplit(t)
 

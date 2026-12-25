@@ -11,10 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Miami Center decided "climb and maintain flight level three seven zero"
-// at 13:41:36, the model and the voice took until 13:41:52 to put it in the
-// cockpit, and "verify readback" went out at 13:41:57 — four seconds after the
-// pilot heard it. The readback window opens when the transmission has played.
+// The readback window opens when the transmission has played in the cockpit,
+// not when the level is decided. The time in between can use up most of the
+// window.
 func TestTheReadbackClockStartsWhenTheClimbHasPlayed(t *testing.T) {
 	h := separating(t, newLevelBook(), requesting("36000"))
 	h.World(westbound(35000))

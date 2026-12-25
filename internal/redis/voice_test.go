@@ -25,9 +25,8 @@ func voiceStore(t *testing.T) *redisstore.VoiceStore {
 
 var american = transmission.VoicesFor(transmission.AccentAmerican)
 
-// Ground and Tower are two people: every position at a field sounds different
-// while there are voices left to give, and every one of them from the field's
-// own accent.
+// Every position at a field sounds different while there are voices left to
+// give, and all of them speak in the field's own accent.
 func TestEveryPositionAtAFieldHasItsOwnVoice(t *testing.T) {
 	store := voiceStore(t)
 	stations := []string{"KLGA_DEL", "KLGA_GND", "KLGA_TWR", "KLGA_DEP", "KLGA_APP", "KLGA_GND_2", "KLGA_TWR_2"}
@@ -41,8 +40,7 @@ func TestEveryPositionAtAFieldHasItsOwnVoice(t *testing.T) {
 	}
 }
 
-// A station keeps its voice: the pilot who heard Tower once hears the same
-// person clear them to land.
+// A station keeps its voice from one call to the next.
 func TestAStationKeepsItsVoice(t *testing.T) {
 	store := voiceStore(t)
 	first, err := store.Voice(t.Context(), "CYOW", "CYOW_TWR", american)
@@ -56,11 +54,9 @@ func TestAStationKeepsItsVoice(t *testing.T) {
 	assert.Equal(t, first, again)
 }
 
-// Flown at Montreal: Delivery, Ground and Tower were given voices 9, 10 and 8
-// — three British speakers at a Canadian field — before the pool knew about
-// accents. A voice held from outside the pool is given up for one inside it,
-// so the field changes accent without anybody clearing Redis, and the three
-// stay three different people.
+// A voice held from outside the pool is replaced by one inside it, so a field
+// can change accent without clearing Redis, and its positions still have
+// different voices.
 func TestAVoiceFromTheWrongAccentIsReassigned(t *testing.T) {
 	store := voiceStore(t)
 	british := transmission.VoicesFor(transmission.AccentBritish)
@@ -98,7 +94,7 @@ func TestConsolesAgreeOnAStationsVoice(t *testing.T) {
 	}
 }
 
-// Past the last voice they are shared as evenly as they can be.
+// Once the voices run out they are shared as evenly as possible.
 func TestVoicesAreSharedEvenlyOnceTheyRunOut(t *testing.T) {
 	store := voiceStore(t)
 	pool := []int{1, 2, 3}
@@ -111,8 +107,8 @@ func TestVoicesAreSharedEvenlyOnceTheyRunOut(t *testing.T) {
 	assert.Equal(t, map[int]int{1: 2, 2: 2, 3: 2}, used)
 }
 
-// A centre has no airport, so its voice is not chosen around the voices of
-// every other position that has none: each keeps to itself, and keeps its own.
+// A centre has no airport, so its voice is chosen independently of every other
+// position that has none.
 func TestAStationWithNoFieldIsItsOwnFacility(t *testing.T) {
 	client := isolatedClient(t)
 	store := redisstore.NewVoiceStore(client)

@@ -8,7 +8,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The channel in a handoff is said the way the field's state says it (NAT-G3).
+// The channel in a handoff is spoken the way the field's state speaks it.
 func TestGroundSaysTheTowerChannelTheStatesWay(t *testing.T) {
 	tower := contract.FrequencyHz(118_700_000)
 	assert.Equal(t, "BAW1, contact Tower one one eight point seven.",

@@ -12,12 +12,10 @@ import (
 	atcruntime "github.com/x-z7a/zoal-atc-console/internal/atc/runtime"
 )
 
-// Into Minneapolis on 2 December ACA252, vectored for the visual and on the
-// downwind heading, reported the field in sight and was cleared for the visual
-// at once. The clearance ended the vectors, the aircraft was on no final for
-// Tower to be handed it on, and nothing more was said by Approach or Tower
-// (A82). The report is acknowledged, the vectors carry on, the visual is
-// cleared with the turn onto final, and the aircraft goes to Tower on it.
+// A field reported in sight on the downwind is acknowledged and the vectors
+// carry on. The visual is cleared with the turn onto final, and the aircraft
+// goes to Tower on it. Cleared at once, the vectors would end with the aircraft
+// on no final to be handed over from.
 func TestAFieldReportedOnTheDownwindIsClearedWithTheTurnOntoFinal(t *testing.T) {
 	world := relativeTo(-10, 6, trueCourse08R, 5000)
 	world.Ownship.GroundspeedKts = 210

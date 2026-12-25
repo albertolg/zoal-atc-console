@@ -10,14 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// G35, from the cockpit. The reminder used to answer a pilot who had already
-// answered.
-//
-// The window is generous and the pilot was well inside it. What they were not
-// inside was the console's own transcribe-and-judge time: they read a taxi
-// instruction back twelve seconds into a twenty-six second window, and their
-// answer committed fourteen seconds later because the model was still reading
-// it. The reminder fired in the gap, at somebody who had finished speaking.
+// A readback takes time to transcribe and judge after the pilot stops speaking.
+// The reminder must stand down while a captured turn is still being read, even
+// if the readback window has passed.
 func TestTheReminderStandsDownWhileThePilotsAnswerIsStillBeingRead(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95,
 		map[string]string{"destination": "runway 07"}))
@@ -31,8 +26,7 @@ func TestTheReminderStandsDownWhileThePilotsAnswerIsStillBeingRead(t *testing.T)
 	assert.Equal(t, uint64(1), armed.ArmedAtTurn,
 		"the runtime records what the aircraft had said when the clock started")
 
-	// The pilot keys up and reads it back. The audio is captured and stored;
-	// the words do not exist yet.
+	// The pilot reads it back: the audio is captured but not yet transcribed.
 	h.Captured(2)
 
 	quiet, err := h.Fire(context.Background(), armed)
@@ -46,16 +40,14 @@ func TestTheReminderStandsDownWhileThePilotsAnswerIsStillBeingRead(t *testing.T)
 	assert.Equal(t, uint64(1), quiet.Timers[0].ArmedAtTurn,
 		"and it still measures from what Ground has worked: the turn in flight is the answer until it lands")
 
-	// Nothing was given up: the instruction still stands and still wants a
-	// readback.
+	// The instruction still stands and still wants a readback.
 	state := groundState(t, h)
 	require.NotNil(t, state.Taxi)
 	assert.False(t, state.Taxi.ReadBack)
 	assert.Zero(t, state.Taxi.Reminders, "a stand-down is not a reminder")
 }
 
-// And the reminder still exists. A pilot who says nothing at all is reminded on
-// the same clock as before, because nothing was captured to wait for.
+// With no captured turn to wait for, the reminder comes on its normal clock.
 func TestAPilotWhoSaidNothingIsStillReminded(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95,
 		map[string]string{"destination": "runway 07"}))
@@ -76,9 +68,9 @@ func TestAPilotWhoSaidNothingIsStillReminded(t *testing.T) {
 	assert.Equal(t, contract.CategoryInstruction, result.Transmission.Category)
 }
 
-// A turn that arrived and turned out not to be the readback does not buy the
-// pilot silence forever. Once the console has worked through it, the next
-// deadline is armed at that turn and the reminder comes.
+// A turn that turns out not to be the readback only delays the reminder. Once
+// it has been worked, the next deadline is armed from that turn and the
+// reminder comes.
 func TestTheReminderReturnsOnceTheTurnInFlightHasLanded(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 07"}},
@@ -100,12 +92,12 @@ func TestTheReminderReturnsOnceTheTurnInFlightHasLanded(t *testing.T) {
 	require.Nil(t, quiet.Transmission)
 	require.Len(t, quiet.Timers, 1)
 
-	// The turn lands, and it was something else: a radio check.
+	// The turn lands as a radio check, not a readback.
 	_, err = h.Pilot(context.Background(), "ground, radio check")
 	require.NoError(t, err)
 
-	// Ground has worked through it now, so it no longer counts as the pilot
-	// answering, and the reminder is due.
+	// Ground has worked the turn, so it no longer counts as an answer in
+	// flight.
 	spoken, err := h.Fire(context.Background(), quiet.Timers[0])
 	require.NoError(t, err)
 	require.NotNil(t, spoken.Transmission)

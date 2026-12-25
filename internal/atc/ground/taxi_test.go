@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The whole-Ground scenarios. Each one runs the production module through the
-// production runner, on the synthetic FAA-COMPLEX acceptance diagram.
+// The whole-Ground scenarios run the production module through the production
+// runner, on the synthetic FAA-COMPLEX diagram.
 
 func TestOutboundTaxiRoutesOverTheDiagram(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
@@ -272,8 +272,8 @@ func TestTaxiReadbackCorrectsMissingOrWrongSuppliedElements(t *testing.T) {
 			want:    "negative. taxi to runway two five",
 		},
 		{
-			// The identity rule is Ground's own and is asked before the shared
-			// check, so this one never reaches a verdict.
+			// Ground checks the callsign before the shared readback check, so
+			// this case never reaches a verdict.
 			name: "missing callsign",
 			slots: map[string]string{
 				"destination": "runway 25", "route": "charlie alpha bravo", "hold_short": "14",
@@ -364,10 +364,8 @@ func TestSupersededTaxiReadbackTimerCannotRemindForTheNewInstruction(t *testing.
 	assert.Zero(t, state.Taxi.Reminders)
 }
 
-// A route that starts on a segment the field never named is the live-flight
-// bug in G32: phraseology dropped the blank leg when it spoke the instruction,
-// the stored route kept it, and a pilot reading back exactly the two taxiways
-// they were given was answered "negative" every time, indefinitely.
+// A route may start on a segment the field never named. The spoken instruction
+// leaves that leg out, so the readback must be complete without it.
 func TestRouteOffAnUnnamedRampLinkIsWhatThePilotCanReadBack(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -397,11 +395,9 @@ func TestRouteOffAnUnnamedRampLinkIsWhatThePilotCanReadBack(t *testing.T) {
 	assert.True(t, groundState(t, h).Taxi.ReadBack)
 }
 
-// A pilot already across the runway they were told to hold short of is not
-// corrected back to the hold line. Replaying AC21, the aircraft crossed 15R
-// while still changing to Ground and said so; Ground answered "negative" and
-// the hold short again, which is an instruction the aeroplane cannot follow.
-// The rest of the route is what they get.
+// A pilot already across the runway they were told to hold short of cannot
+// comply with the hold short, so it is not repeated. They are given the rest of
+// the route.
 func TestAReadbackFromBeyondTheHoldResumesTheTaxi(t *testing.T) {
 	model := &speaking{readback: leftOut("hold_short", "14"), turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -413,8 +409,7 @@ func TestAReadbackFromBeyondTheHoldResumesTheTaxi(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "14", groundState(t, h).Taxi.HoldShort)
 
-	// Halfway down a long leg, hundreds of metres from any node, which is
-	// where the aircraft at CYYZ was.
+	// Halfway down a long leg, hundreds of metres from any node.
 	h.World(contract.WorldView{Ownship: contract.AircraftState{
 		LatitudeDeg:  (places["a3"][0] + places["a4"][0]) / 2,
 		LongitudeDeg: (places["a3"][1] + places["a4"][1]) / 2,
@@ -433,7 +428,7 @@ func TestAReadbackFromBeyondTheHoldResumesTheTaxi(t *testing.T) {
 	assert.Equal(t, "25", state.Taxi.Destination)
 }
 
-// Still short of the runway, the same readback is corrected as before.
+// Still short of the runway, the same readback is corrected.
 func TestAReadbackShortOfTheHoldIsStillCorrected(t *testing.T) {
 	model := &speaking{readback: leftOut("hold_short", "14"), turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -452,10 +447,9 @@ func TestAReadbackShortOfTheHoldIsStillCorrected(t *testing.T) {
 	assert.Equal(t, "TEST123, read back hold short instructions.", result.Transmission.Text)
 }
 
-// A turn the pilot made before an instruction existed is not a readback of it.
-// At CYYZ two consoles worked two turns at once, and "crossed runway 15L on
-// Romeo" was judged after — and against — the taxi its successor produced, then
-// told "negative". The turn after the instruction is still checked.
+// A turn the pilot made before an instruction was issued is not a readback of
+// it, even when it is judged afterwards. The turn after the instruction is
+// checked.
 func TestATurnSpokenBeforeTheInstructionIsNotItsReadback(t *testing.T) {
 	model := &speaking{readback: leftOut("hold_short", "14"), turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -481,11 +475,9 @@ func TestATurnSpokenBeforeTheInstructionIsNotItsReadback(t *testing.T) {
 	assert.Contains(t, after.Transmission.Text, "read back hold short instructions")
 }
 
-// Coming off the runway, its own hold line is behind the aircraft. Taxiing in
-// from 06L at CYUL the pilot was told to hold short of 24R — the runway they
-// had just landed on. The field here gains a runway exit near the 25 end,
-// joined to the 25 hold line, so the route in passes 25's hold line (behind)
-// and then 14's (ahead).
+// Just off a runway, its own hold line is behind the aircraft and is not a hold
+// short. This field gains a runway exit joined to the 25 hold line, so the
+// route in passes 25's hold line (behind) and then 14's (ahead).
 func TestTaxiingInIsNotHeldShortOfTheRunwayJustVacated(t *testing.T) {
 	field := faaComplex()
 	exit := contract.SurfaceNode{ID: "FAA_COMPLEX_EXIT25", Kind: contract.SurfaceTaxiway, Name: "B",
@@ -515,9 +507,8 @@ func TestTaxiingInIsNotHeldShortOfTheRunwayJustVacated(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "hold short of runway one four", "the runway ahead")
 }
 
-// A readback already confirmed is not checked again. At CYUL "continue taxi to
-// gate 12" after "readback correct" was found short of the route and answered
-// "negative" with the whole taxi.
+// A readback already confirmed is not checked again when the pilot repeats part
+// of the taxi.
 func TestSayingTheTaxiAgainAfterReadbackCorrectIsNotRechecked(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -539,9 +530,8 @@ func TestSayingTheTaxiAgainAfterReadbackCorrectIsNotRechecked(t *testing.T) {
 	assert.Equal(t, "ground_already_read_back", again.NoActionReason)
 }
 
-// Out of Tokyo a readback cut off at "…Charlie one, H" had lost the hold short
-// and the callsign, and was answered "verify callsign" twice (G63). The hold
-// short is the one that keeps the aircraft off a runway, and it is asked for.
+// When a readback lacks both the hold short and the callsign, the hold short is
+// asked for first, because it keeps the aircraft off a runway.
 func TestAReadbackMissingTheHoldShortAndTheCallsignAsksForTheHoldShort(t *testing.T) {
 	model := &speaking{readback: leftOut("hold_short", "14"), turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -559,8 +549,8 @@ func TestAReadbackMissingTheHoldShortAndTheCallsignAsksForTheHoldShort(t *testin
 	assert.NotContains(t, result.Transmission.Text, "verify callsign")
 }
 
-// A readback with every word right and no callsign is still asked who it is
-// from: a correct readback from another aeroplane is not this one complying.
+// A correct readback with no callsign may be from another aircraft, so the
+// pilot is asked to verify it.
 func TestACorrectReadbackWithoutACallsignIsStillVerified(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},

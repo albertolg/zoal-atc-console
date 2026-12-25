@@ -56,8 +56,8 @@ type MenuItem struct {
 	// other aircraft hears it, and the role answers it the same way.
 	Datalink bool `json:"datalink,omitempty"`
 	// Options make the item a choice rather than a call: pressing it shows
-	// them, and the pilot presses the one they want — the level, the runway,
-	// the procedure. Each option is a whole item, with its own key and the
+	// them, and the pilot presses the one they want, such as a level, a runway
+	// or a procedure. Each option is a whole item, with its own key and the
 	// sentence it says, so a press of one is a call like any other. An item
 	// with options says nothing itself. One level deep, at most MaxOptions,
 	// ranked by the role with the likeliest first.
@@ -179,15 +179,13 @@ func (item *MenuItem) validate(seen map[string]bool, top bool) error {
 }
 
 // WithoutReadback is the menu without its readback item, for a role whose
-// instruction has not yet played in the cockpit. Nobody reads back what they
-// have not heard, and a cockpit that is offered the button reads it back:
-// out of Ottawa its auto-readback pressed "proceed direct TUKIR" 67 ms after
-// Center decided it and 21 seconds before the pilot heard it, queued behind
-// two transmissions still playing.
+// instruction has not yet played in the cockpit. A transmission may wait behind
+// others still playing, and a cockpit with auto-readback presses the button as
+// soon as it is offered, which would read back words the pilot has not heard.
 //
-// It changes what is offered and nothing else. A press of the key is still
-// the readback, because the cockpit reports an instruction played and reads
-// it back within milliseconds, and the two take different paths here.
+// It changes only what is offered. A press of the key is still the readback,
+// because the report that an instruction has played and the press that reads it
+// back arrive within milliseconds and by different paths.
 func (m *Menu) WithoutReadback() Menu {
 	out := *m
 	items := make([]MenuItem, 0, len(out.Items))

@@ -8,15 +8,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A call another seat heard on this position's own channel and gives to Ground
-// to answer. Where a field publishes one channel for several positions they are
-// one controller, and the pilot has already asked.
-//
-// Delivery was the first. At TBPB, Adams Ground on 121.9, AA1123 asked to taxi
-// three times and was answered by the Delivery half each time, "unable, request
-// taxi on this frequency". Tower and Approach have the same call to pass after a
-// landing: into Tuxtla "request taxi to gate 5" reached the seat that had landed
-// the aircraft, and was answered by nobody (G91, #1460).
+// callsForGround are the calls another seat heard on this position's own
+// channel and gives to Ground to answer, by kind and the role that may send it.
+// Where a field publishes one channel for several positions they are one
+// controller, and the pilot has already asked.
 var callsForGround = map[string]contract.Role{
 	"delivery.call_for_ground": contract.RoleDelivery,
 	"tower.call_for_ground":    contract.RoleTower,
@@ -57,14 +52,11 @@ func callForGround(input contract.Input) (contract.Input, bool) {
 	return pilot, true
 }
 
-// passedCall judges and answers the call as Ground would have on its own,
-// because on this channel it was said to Ground as much as to the seat that
-// heard it.
+// passedCall judges and answers the call as if Ground had heard it itself.
 //
-// Which turn it was is kept. The runtime counts the turns that reach a role as
-// turns, and this one reached it as coordination, so the reminder for the taxi
-// it is answered with would take the pilot to be still talking, every time it
-// came due.
+// It records which turn the call was. The runtime does not count a call that
+// arrives as coordination as a pilot turn, so without the record the readback
+// reminder would take the pilot to be still talking.
 func (m *Module) passedCall(ctx context.Context, state State, stateVersion uint64, call contract.Input) (contract.Outcome, error) {
 	turn := call.Transcript.Ordinal
 	state.PassedTurn = turn

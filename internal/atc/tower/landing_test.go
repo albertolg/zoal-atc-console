@@ -11,11 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Miami "runway zero niner, cleared to land" was read back as "CLNC,
-// runway 09, Air Canada 21", the model judged it an opening call, and Tower
-// answered by saying the whole clearance again — three times, then a reminder
-// (T23). An arrival saying the runway back while its landing clearance waits
-// for a readback is reading it back.
+// An arrival saying the runway back while its landing clearance waits for a
+// readback is reading it back, even when the model judges it an opening call.
 func TestALandingClearanceReadBackAsACallIsTheReadback(t *testing.T) {
 	h, _, clearance := clearedToLand(t, judgementStub{
 		Intent: "contact", Confidence: 0.85, Slots: map[string]string{"runway": "25"},
@@ -52,10 +49,8 @@ func besideTheRunway(meters float64) contract.WorldView {
 	return world
 }
 
-// Into Miami AC21 turned off 09 and stopped 73 metres from the centreline —
-// off the pavement, short of the 150 that counts as properly clear — and Tower
-// said nothing for a minute and a half (T24). Stopped beside the runway is
-// waiting to be told where to go.
+// An arrival stopped off the pavement but short of vacatedMeters is waiting to
+// be told where to go, and is sent to Ground.
 func TestAnArrivalStoppedOffThePavementGoesToGround(t *testing.T) {
 	h, runways, _ := clearedToLand(t)
 	_, err := h.World(at("onrunway", true)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -74,16 +69,13 @@ func TestAnArrivalStoppedOffThePavementGoesToGround(t *testing.T) {
 	_, held := runways.held("CYOW", "07/25")
 	assert.False(t, held)
 
-	// The handoff names the position the pilot was told to call. Into Sydney
-	// it named none, and went to the Ground that had worked the aircraft out
-	// of Queenstown four hours before.
+	// The handoff names the position the pilot was told to call.
 	require.Len(t, result.Coordination, 1)
 	assert.Equal(t, contract.RoleGround, result.Coordination[0].To)
 	assert.Equal(t, "CYOW_GND", result.Coordination[0].StationID)
 }
 
-// Asking for Ground after landing is answered with Ground. Into Miami
-// "requests frequency change to Miami Ground" was stood by.
+// Asking for Ground after landing is answered with Ground.
 func TestAskingForGroundAfterLandingGetsGround(t *testing.T) {
 	h, _, _ := clearedToLand(t, judgementStub{Intent: "frequency_change_request", Confidence: 0.93})
 
@@ -94,8 +86,6 @@ func TestAskingForGroundAfterLandingGetsGround(t *testing.T) {
 }
 
 // Already sent to Ground and asking for it: the handoff again, not "stand by".
-// Out of Cincinnati "request frequency change to ground" came a few seconds
-// after "contact Ground one two one point seven" and was stood by (T27).
 func TestAFrequencyChangeRequestAfterTheHandoffIsTheHandoffAgain(t *testing.T) {
 	h, _, _ := clearedToLand(t, judgementStub{Intent: "frequency_change_request", Confidence: 0.93})
 	handed, err := h.World(besideTheRunway(200)).WorldChanged(context.Background(), contract.WorldPositionReport, "")

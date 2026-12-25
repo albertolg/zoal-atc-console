@@ -12,12 +12,16 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
 )
 
-// HearingStore is frequency.Hearings over Redis: one set per thing said,
-// key("frequency", "hearing", <id>), of the listeners still to hear it, which
-// expires when the wait for it would have ended anyway; and per channel,
-// key("frequency", "hearing-on", <hz>), a sorted set of the ids said there,
-// scored by when each lapses, so a channel can be asked whether anything on it
-// is still owed. key("frequency", "hearing-at", <id>) is where it was said.
+// HearingStore is frequency.Hearings over Redis. It keeps three kinds of key:
+//
+// key("frequency", "hearing", <id>) is the set of listeners still to hear one
+// thing said. It expires when the wait for it would have ended.
+//
+// key("frequency", "hearing-on", <hz>) is a sorted set of the ids said on a
+// channel, scored by when each lapses, so a channel can be asked whether
+// anything on it is still owed.
+//
+// key("frequency", "hearing-at", <id>) is where it was said.
 type HearingStore struct {
 	redis *Client
 }

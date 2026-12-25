@@ -14,12 +14,10 @@ import (
 // Realm is what a browser shows when it asks an operator for the credential.
 const Realm = `Basic realm="zoal-atc console", charset="UTF-8"`
 
-// Credential is the whole of the operator surface's authorization: every
-// route behind it or none. A browser presents the token as the password of a
-// basic credential, which is the only form a page, its assets and its event
-// stream can all carry without the board growing a login of its own; a
-// script sends it as a bearer token. The username is not checked: there is
-// one credential and it is the token.
+// Credential is the whole of the operator surface's authorization. A browser
+// presents the token as the password of a basic credential, the only form a
+// page, its assets and its event stream can all carry without a login page. A
+// script sends it as a bearer token. The username is not checked.
 //
 // An empty token leaves everything behind it open, which the composition root
 // warns about when it serves a network.
@@ -29,9 +27,7 @@ func Credential(token string) gin.HandlerFunc {
 			c.Next()
 			return
 		}
-		// The realm is what makes a browser ask, which is the only way an
-		// operator can present a credential to a page they typed the address
-		// of.
+		// The realm is what makes a browser ask for the credential.
 		c.Header("WWW-Authenticate", Realm)
 		view.Text(c, http.StatusUnauthorized, "unauthorized")
 		c.Abort()
@@ -49,11 +45,10 @@ func Presented(r *http.Request, token string) bool {
 }
 
 // Aircraft is the aircraft leg's credential: the bearer token the shipped
-// client already sends on the upgrade, and nothing else, because the client
-// has no other way to send one. A refused client is not a stopped one: it
-// redials every second, forever, because its only recovery is a pilot editing
-// the local configuration file. The refusal is kept small: the client reads
-// at most 8KiB of handshake response before giving up on the connection.
+// client sends on the upgrade, which is the only form it can send. A refused
+// client redials every second until the pilot edits its configuration file. The
+// refusal is kept small, because the client reads at most 8KiB of handshake
+// response before giving up on the connection.
 func Aircraft(token string, log *slog.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		bearer, ok := strings.CutPrefix(c.GetHeader("Authorization"), "Bearer ")

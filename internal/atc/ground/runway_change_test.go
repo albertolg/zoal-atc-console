@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// turningField is a field whose runway in use changes when the test says so,
-// as a new METAR changes it.
+// turningField is a field whose runway in use the test can change, as a new
+// METAR would.
 type turningField struct {
 	mu     sync.Mutex
 	runway string
@@ -42,10 +42,8 @@ func turningGround(t *testing.T, field *turningField, slots map[string]string) *
 	return h
 }
 
-// A departure taxiing to the runway in use when the field turns round is sent
-// to the new one from where it is, with the reason, and owes the readback
-// (#1225). Before, Ground let it reach the old runway and handed it to Tower
-// there.
+// When the runway in use changes, a departure taxiing to the old one is sent to
+// the new one from where it is, with the reason, and owes the readback.
 func TestATaxiToTheRunwayInUseFollowsARunwayChange(t *testing.T) {
 	field := &turningField{runway: "25"}
 	h := turningGround(t, field, nil)
@@ -77,8 +75,8 @@ func TestATaxiToTheRunwayInUseFollowsARunwayChange(t *testing.T) {
 	assert.Nil(t, again.Transmission, "the aircraft already has the new runway")
 }
 
-// A runway the pilot asked for that was not the one in use is the pilot's,
-// and a change of the field's runway does not move it.
+// A pilot who asked for a runway other than the one in use keeps it when the
+// runway in use changes.
 func TestARunwayThePilotAskedForStaysThroughARunwayChange(t *testing.T) {
 	field := &turningField{runway: "25"}
 	h := turningGround(t, field, map[string]string{"destination": "runway 07"})

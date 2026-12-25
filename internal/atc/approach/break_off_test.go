@@ -27,8 +27,8 @@ func onTheILS(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// Into Los Angeles on 8 December the climb was given with the approach
-// clearance still standing, and neither aircraft climbed (A85).
+// A climb given to resolve a conflict on the approach cancels the approach
+// clearance with it.
 func TestAClimbAwayFromTrafficCancelsTheApproach(t *testing.T) {
 	ctx := context.Background()
 	h := onTheILS(t)

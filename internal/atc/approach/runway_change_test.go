@@ -52,8 +52,7 @@ func turningField(t *testing.T, model contract.LanguageModel, world contract.Wor
 }
 
 // An arrival told to expect the runway in use is told again when the field
-// turns round, before it is cleared for anything (#1230). Before, Approach
-// went on running it onto the old final.
+// turns round, before it is cleared for anything.
 func TestAnArrivalFollowsTheFieldWhenItTurnsRound(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},

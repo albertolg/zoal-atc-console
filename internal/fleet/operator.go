@@ -73,10 +73,9 @@ type Left struct {
 	Queued   bool
 }
 
-// fleetRequest is an operator's request carried to whichever console flies
-// the fleet. An HTTP call lands on any console behind the load balancer, and
-// only the fleet's holder may board an aircraft or take one away; on any
-// other it was refused, or for a removal answered 204 having done nothing.
+// fleetRequest is an operator's request carried to whichever console flies the
+// fleet. An HTTP call lands on any console behind the load balancer, and only
+// the fleet's holder may board an aircraft or take one away.
 type fleetRequest struct {
 	Kind     string        `json:"kind"`
 	FlightID string        `json:"flight_id"`
@@ -154,10 +153,9 @@ func serveAircraft(root context.Context, cockpit *aipilot.Cockpit, pilots *aipil
 	return &Operator{cockpit: cockpit, roster: aboard, board: board, leave: leave, log: log}
 }
 
-// Operator is the AI fleet as the operator reaches it (internal/web controller.Fleet):
-// only the console flying the fleet may board an aircraft or take one away,
-// so any other puts the request in line for that one. An HTTP call lands on
-// any console behind the load balancer.
+// Operator is the AI fleet as the operator reaches it (internal/web
+// controller.Fleet). Only the console flying the fleet may board an aircraft
+// or take one away, so any other puts the request in line for that one.
 type Operator struct {
 	cockpit *aipilot.Cockpit
 	roster  *roster

@@ -14,13 +14,11 @@ import (
 // What a pilot told "unable" should be told to do instead, and the situation
 // that decides it.
 //
-// The deterministic tests next door prove what this package does with a key;
-// these are the evidence that the prompt can choose one. Several pairs share
-// the words and differ only in the situation, because that is what the
-// situation is for: "can we go now" at the gate is a taxi request and at the
-// hold line is Tower's. The run against a real model is behind the `model` tag
-// in explain_acceptance_test.go; this file is in the ordinary build so the
-// cases are checked for shape on every gate.
+// Several pairs share the words and differ only in the situation: "can we go
+// now" is a taxi request at the gate and Tower's at the hold line. The run
+// against a real model is behind the `model` tag in explain_acceptance_test.go;
+// this file is in the ordinary build so the cases are checked for shape on
+// every gate.
 
 // ExplainCorpusVersion changes when the cases do.
 const ExplainCorpusVersion = "explain-corpus-2"

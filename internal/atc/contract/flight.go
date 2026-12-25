@@ -11,18 +11,12 @@ type FlightView struct {
 	// the aircraft, counted where the audio is captured rather than where it is
 	// understood.
 	//
-	// It exists because those are minutes apart and a controller was answering
-	// the wrong one. Transcription and a language model take seconds on a long
-	// transmission, and a deadline that starts when a controller speaks and is
-	// tested when the console finishes thinking spends the console's own
-	// latency out of the pilot's allowance. A pilot who read a taxi
-	// instruction back twelve seconds into a twenty-six second window was
-	// reminded to read it back at fourteen, because their answer was still
-	// being transcribed.
+	// Transcription and the language model take seconds, so a deadline that
+	// waits for a pilot's answer can come due while that answer is still being
+	// processed. Comparing this with the turn a role last worked says whether
+	// one is on its way (Input.PilotIsAnswering).
 	//
-	// A count rather than a timestamp, and compared rather than measured: the
-	// question is whether the aircraft has transmitted since the turn this
-	// role last worked, and a clock cannot answer it. "The pilot spoke after I
+	// It is a count rather than a timestamp because "the pilot spoke after I
 	// told them" stays true forever once they have answered.
 	TurnsCaptured uint64 `json:"turns_captured,omitempty"`
 	// Language is the language the pilot chose to be spoken to in, from the

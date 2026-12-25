@@ -10,23 +10,16 @@ import (
 )
 
 // Runway separation is a question about the moment the arrival crosses the
-// threshold.
+// threshold, not about what is on the runway now.
 //
 // FAA JO 7110.65 3-10-3 separates an arrival from another aircraft on the same
 // runway "by ensuring that the arriving aircraft does not cross the landing
 // threshold until" the other has landed and is clear of the runway, or has
-// departed and crossed the runway end — or, airborne, is far enough down it
+// departed and crossed the runway end, or is airborne and far enough down it
 // (6,000 feet where either aircraft is Category III, which every airliner is).
 // 3-10-6 lets the landing clearance be issued in anticipation, "if you observe
-// the positions of the aircraft and determine that prescribed runway
-// separation will exist when the aircraft crosses the landing threshold".
-//
-// This position used to ask a different question: is anything above the
-// pavement while the arrival is inside two miles. Into Springfield on 14
-// November AAL4393 was sent around at two miles because OZT282 was "on the
-// runway" — 1,254 metres down it, 250 feet up and climbing at 65 knots, a slow
-// departure that was past the far end before the arrival was one mile out. The
-// height was never looked at, and the question was asked fifty seconds early.
+// the positions of the aircraft and determine that prescribed runway separation
+// will exist when the aircraft crosses the landing threshold".
 
 const (
 	// departureSeparationMeters is 3-10-3 b's 6,000 feet: how far down the
@@ -48,7 +41,7 @@ const (
 // landingTraffic is what keeps an arrival from landing: an aircraft on the
 // runway that will not be separated from it at the threshold. An airborne
 // departure that will be 6,000 feet down the runway, or past its end, by then
-// is no longer in the way.
+// does not count.
 func (m *Module) landingTraffic(ctx context.Context, on pavement, input contract.Input) (contract.Track, bool) {
 	elevation, known := m.fieldElevation(ctx, input)
 	threshold, far, ends := thresholdAndEnd(on)

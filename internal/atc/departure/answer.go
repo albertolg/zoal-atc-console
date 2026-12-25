@@ -9,31 +9,24 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The transmission this controller heard perfectly and cannot place.
+// Answers to a transmission that was understood but matches no procedural act.
 //
-// Departure's share of D49, which is recorded in docs/delivery.md where the
-// evidence and the measurement live. A pilot who is understood and whose
-// request is on no procedural list used to get "say again", which says the
-// words did not arrive — so they repeat themselves and hear it again. Most of
-// what a real frequency carries between the procedural exchanges is this.
+// The pilot is told to stand by, and the question is answered on a later
+// activation (docs/delivery.md). "Say again" is kept for a provider that
+// failed, a reading below the confidence gate and audio the transcriber could
+// barely read, because there the words themselves are in doubt.
 //
-// The three doubts keep the answer they had. A provider that failed, a reading
-// below the confidence gate and audio the transcriber could barely read are
-// still "say again": nothing arrived, or what arrived is in doubt, and
-// reasoning over a reading nobody trusted produces a confident fiction.
+// Departure can report what it has assigned and what it can see. It has no
+// station directory, so it names no other position's frequency. Nothing here is
+// an instruction.
 //
-// What Departure can report is what it has assigned and what it can see.
-// It has no station directory, so it names no other position's frequency;
-// the handoff says that when it happens. Nothing here is an instruction.
-//
-// What the model chooses is which question was asked. The values are looked up
-// here afterwards, by key, so nothing it wrote reaches a radio.
+// The model chooses only which question was asked. The values are looked up
+// here by key, so nothing it wrote reaches a radio.
 
-// timerAnswerDue is this controller going to find an answer it could not give
+// timerAnswerDue wakes this controller to work out an answer it could not give
 // inside the turn that asked for it. Its deadline is already past when it is
-// set: the answering call reasons and takes tens of seconds where a judge takes
-// under three, and one activation produces at most one transmission, so the
-// wait is spent here rather than with a pilot listening to silence.
+// set: the answering call takes far longer than a judgement, and one activation
+// produces at most one transmission, so the pilot hears "stand by" first.
 const timerAnswerDue = "departure.answer_due"
 
 // answerTimerID is fixed, so a second unplaceable transmission replaces the
@@ -66,11 +59,9 @@ const (
 	factObservedAltitude = "observed_altitude_ft"
 )
 
-// sheet is everything this position can report, right now, for this flight.
-//
-// Only facts it actually has. A key offered with nothing behind it invites a
-// question that cannot be answered, so an element that was never issued and a
-// source this console cannot read are left off rather than offered empty.
+// sheet is everything this position can report, right now, for this flight. A
+// fact with no value is left off, because a key offered with nothing behind it
+// invites a question that cannot be answered.
 func (m *Module) sheet(ctx context.Context, state State, input contract.Input) []answer.Fact {
 	var facts []answer.Fact
 	offer := func(key, detail string) {
@@ -96,12 +87,11 @@ func (m *Module) sheet(ctx context.Context, state State, input contract.Input) [
 	return facts
 }
 
-// unplaced is the first of the two transmissions: the pilot is told to stand
-// by, and this controller goes to find out what they wanted.
+// unplaced is the first of the two transmissions: the pilot is told to stand by
+// while this controller works out what they wanted.
 func (m *Module) unplaced(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.Emergency != nil {
-		// Nobody in an emergency is stood by while this position reasons about
-		// what they meant.
+		// An aircraft in an emergency is never told to stand by.
 		return emergencyIntentions(rec, input)
 	}
 	category, words, timers := questions.Place(&rec.Recorder, input, sentences, func() int { return len(m.sheet(ctx, state, input)) })
@@ -144,9 +134,8 @@ func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion ui
 
 // find is which of the facts here the stood-by question was about.
 func (m *Module) find(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) answer.Finding {
-	// What else is known about the flight, gathered once: the answer reads
-	// the exchanges before this one, and the explanation after "unable"
-	// reads those with the aircraft and its plan.
+	// Gathered once: the answer reads the earlier exchanges, and the
+	// explanation after "unable" reads those with the aircraft and its plan.
 	situation := answer.Situate(ctx, input, asked, m.plans, m.exchanges)
 	return questions.Find(ctx, m.model, m.sheet(ctx, state, input), nil, situation, input, asked, stateVersion)
 }
@@ -200,20 +189,19 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		if altitude <= 0 {
 			return nil
 		}
-		// What the console sees, said as an observation. It is never the level
-		// the aircraft is cleared to and never an instruction to be at it.
+		// An observation, never the level the aircraft is cleared to nor an
+		// instruction to be at it.
 		return line("fact_show_you_at", "level", spokenAltitude(altitude, false))
 	default:
-		// A key this controller offered and cannot say is a bug in the sheet
-		// rather than in the answer, and saying nothing keeps it off the radio.
+		// A key offered but not handled here is a bug in the sheet. Saying
+		// nothing keeps it off the radio.
 		return nil
 	}
 }
 
 // clearedNow is the altitude the aircraft is cleared to now: the climb this
-// position gave, once it was read back, and otherwise the level on the strip
-// it was handed over with. The strip's level alone answered "confirm cleared
-// altitude" with the departure clearance's altitude after a climb above it.
+// position gave, once it was read back, and otherwise the level on the strip it
+// was handed over with.
 func clearedNow(state State) int {
 	if climb := state.Climb; climb != nil && climb.ReadBack && climb.AltitudeFt > 0 {
 		return climb.AltitudeFt

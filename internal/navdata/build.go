@@ -37,7 +37,7 @@ type AirportSummary struct {
 	Label        string      `json:"label"`
 	Frequencies  []Frequency `json:"frequencies,omitempty"`
 	// HasSurface says whether an airport chunk carries a taxi graph. Most of
-	// the world's 38,000 airports are a strip of grass with no taxiways at all.
+	// the world's 38,000 airports are grass strips without one.
 	HasSurface bool `json:"has_surface"`
 }
 
@@ -46,9 +46,9 @@ const (
 	navigationKey = "navigation"
 )
 
-// Navigation is everything that is not an airport: the sky between them, and
-// the controllers who own it. It is one chunk rather than many because it is
-// loaded whole by anything that needs any of it.
+// Navigation is everything that is not an airport: fixes, airways and the
+// controllers who own the sky. It is one chunk because its readers load it
+// whole.
 type Navigation struct {
 	Facilities []Facility            `json:"facilities,omitempty"`
 	Fixes      []Fix                 `json:"fixes,omitempty"`
@@ -62,18 +62,17 @@ type Navigation struct {
 	// one: 360 columns of longitude from 0°E, each 181 latitudes from 90°S.
 	Declination []float32 `json:"declination,omitempty"`
 
-	// fixesNamed and navaidsNamed are Fixes and Navaids by upper-case ident,
-	// in file order, built once when the chunk is loaded. Fix is asked
-	// thousands of times a second by the positions working a busy sky, and a
-	// pass over the world's quarter of a million fixes for each was 85% of a
-	// console's CPU around New York.
+	// fixesNamed and navaidsNamed are Fixes and Navaids by upper-case ident, in
+	// file order, built once when the chunk is loaded. Fix is asked thousands
+	// of times a second when the sky is busy, too often to scan the world's
+	// quarter of a million fixes each time.
 	fixesNamed   map[string][]int
 	navaidsNamed map[string][]int
 }
 
 // indexIdents fills the ident indexes Fix reads. Only the navaids a route is
-// filed through are indexed: a localiser or a glideslope carries a runway's
-// ident and is not a point anybody flies to.
+// filed through are indexed: a localiser or a glideslope carries its own ident
+// and is not a point anybody flies to.
 func (nav *Navigation) indexIdents() {
 	nav.fixesNamed = make(map[string][]int, len(nav.Fixes))
 	for i, fix := range nav.Fixes {
@@ -113,9 +112,8 @@ func NewBuilder(store Store, owner string, log *slog.Logger) (*Builder, error) {
 // Result says what a build did.
 type Result struct {
 	Manifest Manifest
-	// Built is false when the dataset already existed, which is the common
-	// case: an installation that has not changed produces the same dataset ID
-	// and there is nothing to do.
+	// Built is false when the dataset already existed, the common case: an
+	// installation that has not changed produces the same dataset ID.
 	Built bool
 	// Activated is false when another console had already made this the active
 	// dataset.
@@ -124,9 +122,9 @@ type Result struct {
 
 // Ensure makes the dataset for an installation available and active.
 //
-// The identity is computed first and everything else is conditional on it. Two
-// consoles pointed at one installation agree on the dataset ID before either
-// parses anything, so the second finds the work done rather than repeating it.
+// The identity is computed before anything is parsed, so of two consoles
+// pointed at one installation the second finds the work done rather than
+// repeating it.
 func (b *Builder) Ensure(ctx context.Context, root string) (Result, error) {
 	layout, err := Survey(root)
 	if err != nil {
@@ -150,8 +148,8 @@ func (b *Builder) Ensure(ctx context.Context, root string) (Result, error) {
 			return Result{Manifest: manifest, Activated: activated}, err
 		}
 		// A stored manifest that fails its own validation is from a build that
-		// did not finish, or from a console that disagrees about the schema.
-		// Rebuilding is the only way out.
+		// did not finish, or from a console with another schema, so it is
+		// rebuilt.
 		b.log.Warn("stored dataset failed validation, rebuilding", "dataset_id", datasetID)
 	}
 
@@ -160,7 +158,7 @@ func (b *Builder) Ensure(ctx context.Context, root string) (Result, error) {
 		return Result{}, err
 	}
 	if !held {
-		// Somebody else is building this exact dataset. Their work is ours.
+		// Another console is building this exact dataset, so wait for it.
 		return b.await(ctx, datasetID)
 	}
 	defer func() { _ = b.store.Release(ctx, datasetID, b.owner) }()
@@ -245,9 +243,9 @@ func (b *Builder) parseAirports(layout *Layout) (map[string]*Airport, error) {
 	return airports, nil
 }
 
-// renameAirports gives a field the cycle renamed the cycle's identifier,
-// before anything from the cycle is attached to it, so its frequencies,
-// procedures, localizers and the TRACON that works it all find it (#1302).
+// renameAirports gives a field the cycle renamed the cycle's identifier. It
+// runs before anything from the cycle is attached, so the field's frequencies,
+// procedures, localizers and TRACON all find it.
 func (b *Builder) renameAirports(ctx context.Context, layout *Layout, airports map[string]*Airport, manifest *Manifest) {
 	source, found := layout.First(KindAirportFrequencies)
 	if !found {
@@ -305,8 +303,8 @@ func (b *Builder) supplementFrequencies(ctx context.Context, layout *Layout, air
 	}
 	added, err := SupplementFrequencies(ctx, source.Path, airports)
 	if err != nil {
-		// A broken export costs the frequencies it would have added, not the
-		// dataset: apt.dat's own are still there.
+		// A broken export costs only the frequencies it would have added;
+		// apt.dat's own are still there.
 		b.log.Warn("navigraph airport frequencies not read", "path", source.Path, "error", err)
 		return
 	}
@@ -384,16 +382,14 @@ func (b *Builder) attachCIFPProcedures(ctx context.Context, layout *Layout, airp
 	for _, source := range layout.Of(KindProcedures) {
 		airport, known := airports[strings.ToUpper(source.Label)]
 		if _, covered := exported[strings.ToUpper(source.Label)]; covered {
-			// The export has this field's procedures; the file is the same
-			// data, decoded the long way. A field the export leaves out still
-			// has its file. A renamed field's file under its old identifier is
-			// from the cycle before the rename, and finds no airport here.
+			// The export has this field's procedures, from the same data. A
+			// renamed field's file under its old identifier is from the cycle
+			// before the rename, and finds no airport here.
 			continue
 		}
 		if !known {
 			// A procedure file for a field this installation's apt.dat does not
-			// describe. There is nothing to attach it to and nothing that could
-			// ask for it.
+			// describe has nothing to attach to.
 			continue
 		}
 		body, err := os.ReadFile(source.Path)
@@ -475,18 +471,18 @@ func (b *Builder) buildNavigation(ctx context.Context, layout *Layout, airports 
 	terminal, published := b.terminalFacilities(layout, airports, manifest)
 	nav.Facilities = append(nav.Facilities, terminal...)
 	// A tower keeps its zone; what atc.dat filed above it is the field's
-	// terminal position's or nobody's (#1203).
+	// terminal position's or nobody's.
 	before := len(nav.Facilities)
 	nav.Facilities = SplitTowers(nav.Facilities, airports, published)
 	manifest.Counts["tower_sky_reassigned"] = len(nav.Facilities) - before
 	nav.Facilities = b.outlineRegions(ctx, layout, nav.Facilities, manifest)
-	// Which of a facility's many channels is its own, decided from the names
-	// the airports inside it published. It runs here because it is the first
-	// point where every facility and every airport are both in hand.
+	// Which of a facility's channels is its own is decided from the names the
+	// airports inside it published, so this needs every facility and every
+	// airport.
 	ClaimChannels(nav.Facilities, airports)
 	b.placeSectors(ctx, layout, nav.Facilities, airports, manifest)
-	// And which state each one belongs to, from the same airports: the
-	// country decides whose air traffic order its controller works to.
+	// The state each one belongs to comes from the same airports, and decides
+	// whose air traffic order its controller works to.
 	PlaceFacilities(nav.Facilities, airports)
 
 	b.readNavigationFiles(layout, &nav)
@@ -521,9 +517,8 @@ func (b *Builder) readFirst(layout *Layout, kind Kind) (string, bool) {
 	return string(body), true
 }
 
-// publishedFacilities is the controllers atc.dat draws. A TRACON keeps its
-// terminal area; what it filed past that is a control area and the centre's
-// (#1261).
+// publishedFacilities is the controllers atc.dat draws, with each TRACON cut
+// back to its terminal area by BoundTerminals.
 func (b *Builder) publishedFacilities(layout *Layout, airports map[string]*Airport) []Facility {
 	text, found := b.readFirst(layout, KindATC)
 	if !found {
@@ -588,10 +583,10 @@ func (b *Builder) placeSectors(ctx context.Context, layout *Layout, facilities [
 // readNavigationFiles reads the waypoints, navaids, airways, holdings and
 // safe altitudes.
 //
-// They stay with the X-Plane files. Where Navigraph is installed they are its
-// own export of the same cycle as the Little Navmap database, and they are the
-// better copy of it: the database drops the airport every terminal waypoint
-// belongs to and about 6,200 enroute holds (docs/navigraph.md).
+// They come from the X-Plane files even where Navigraph is installed. The files
+// are its own export of the same cycle and the more complete copy: the Little
+// Navmap database drops the airport every terminal waypoint belongs to and
+// about 6,200 enroute holds (docs/navigraph.md).
 func (b *Builder) readNavigationFiles(layout *Layout, nav *Navigation) {
 	if text, found := b.readFirst(layout, KindFixes); found {
 		nav.Fixes = ParseFixes(text)
@@ -671,8 +666,8 @@ func (b *Builder) activate(ctx context.Context, datasetID string) (bool, error) 
 		return false, err
 	}
 	if found && active == datasetID {
-		// Already active, and activated again so the store keeps it: a
-		// dataset is written to expire, and the one in use must not.
+		// Already active, and activated again so the store keeps it: a dataset
+		// is written with an expiry, and the one in use must not have one.
 		if _, err := b.store.Activate(ctx, datasetID); err != nil {
 			return false, err
 		}
@@ -682,10 +677,9 @@ func (b *Builder) activate(ctx context.Context, datasetID string) (bool, error) 
 	if err != nil {
 		return false, err
 	}
-	// The dataset it replaced is deliberately left in place for the store's
-	// rollback window, after which it expires: an operator who activated a
-	// bad cycle needs the previous one to still be there, and nobody needs
-	// the one before it.
+	// The dataset it replaced is left in place for the store's rollback window,
+	// after which it expires, so an operator who activated a bad cycle can go
+	// back.
 	if previous != "" {
 		b.log.Info("navdata dataset activated",
 			"dataset_id", datasetID, "previous", previous)

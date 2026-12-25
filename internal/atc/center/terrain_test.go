@@ -15,13 +15,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// hills is the ground as a function of a place: the minimum altitude there. A
-// path's is the highest of its points, as the mesh answers.
+// hills gives the minimum altitude at each place. A path's minimum is the
+// highest of its points, as the mesh answers.
 type hills struct {
 	at    func(geo.Point) int
 	basis contract.TerrainBasis
 	err   error
-	// asked is how often a minimum was, and looked how often the ground was.
+	// asked counts minimum lookups, and looked counts ground lookups.
 	asked, looked int
 }
 
@@ -39,7 +39,7 @@ func (h *hills) Minimum(_ context.Context, query contract.TerrainQuery) (contrac
 	return highest, nil
 }
 
-// Ground is a thousand feet under the minimum, and only the mesh has any.
+// Ground is a thousand feet under the minimum, and only the mesh basis has any.
 func (h *hills) Ground(_ context.Context, path []geo.Point) (float64, bool, error) {
 	h.looked++
 	highest := 0
@@ -49,7 +49,8 @@ func (h *hills) Ground(_ context.Context, path []geo.Point) (float64, bool, erro
 	return float64(highest), h.err == nil && h.basis == contract.TerrainMesh, h.err
 }
 
-// flat needs three thousand feet everywhere, which no level here is below.
+// flat needs three thousand feet everywhere, which no level in these tests is
+// below.
 func flat() *hills {
 	return &hills{basis: contract.TerrainMesh, at: func(geo.Point) int { return 3000 }}
 }
@@ -93,9 +94,9 @@ const (
 	arrivalRoute = "DCT WESTO DCT ANTEG DCT EASTB EASTB2"
 )
 
-// over is an aircraft bound for Sherbrooke, identified where world has it, with
-// a centre that owns all of the sky. One going west checks in on a heading
-// somebody else gave it.
+// over is an aircraft bound for Sherbrooke, identified at the position world
+// gives, with a centre that owns all of the airspace. One going west checks in
+// on a heading somebody else gave it.
 func over(t *testing.T, terrain contract.Terrain, route string, book contract.Levels, world contract.WorldView, turns ...judgementStub) *scenario.Harness {
 	t.Helper()
 	var published []contract.Procedure
@@ -156,8 +157,8 @@ func around(side string) judgementStub {
 	return judgementStub{Intent: "weather_deviation", Confidence: 0.94, Slots: map[string]string{"direction": side}}
 }
 
-// asked is what the position answers a pilot, whose words the scenario has
-// judged already.
+// asked is what the position answers a pilot whose words the scenario has
+// already judged.
 func asked(t *testing.T, h *scenario.Harness, words string) contract.Transmission {
 	t.Helper()
 	result, err := h.Pilot(context.Background(), words)
@@ -176,8 +177,8 @@ func said(t *testing.T, h *scenario.Harness, world contract.WorldView) string {
 }
 
 // The ridge is between the aircraft and the fix it was cleared direct to. The
-// descent it asks for stops at what the ridge needs, with the reason, and the
-// rest comes by itself once it is past.
+// requested descent stops at what the ridge needs, with the reason, and the
+// rest is given once the aircraft is past.
 func TestADescentOnADirectStopsAtTheRidgeAndTheRestIsGivenPastIt(t *testing.T) {
 	h := over(t, ridge(-73.2, -72.8, 13400), plainRoute, nil, flying(-73.6, 23000, 90), wanting("EASTC"), requesting("11000"))
 	require.Equal(t, "TEST123, proceed direct EASTC.", asked(t, h, "request direct EASTC").Text)
@@ -195,8 +196,8 @@ func TestADescentOnADirectStopsAtTheRidgeAndTheRestIsGivenPastIt(t *testing.T) {
 	assert.Zero(t, centerState(t, h).WantedFt)
 }
 
-// The descent this position plans for an arrival is the same: as far as the
-// ground on the direct allows, and then the rest.
+// The descent this position plans for an arrival works the same way: as far as
+// the ground on the direct allows, and then the rest.
 func TestThePlannedDescentOnADirectStopsAtTheRidge(t *testing.T) {
 	h := over(t, ridge(-72.2, -71.6, 13400), plainRoute, nil, flying(-73.6, 23000, 90), wanting("EASTC"),
 		judgementStub{Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"direction": "lower"}})
@@ -209,8 +210,8 @@ func TestThePlannedDescentOnADirectStopsAtTheRidge(t *testing.T) {
 	assert.Empty(t, said(t, h, flying(-71.4, 13000, 90)), "nothing is owed after it")
 }
 
-// What the pilot was waiting for is settled by any descent past it: they are
-// not then cleared "down" to a level above the one they have.
+// A descent below the level still owed settles it, so the pilot is not later
+// cleared "down" to a level above the one they have.
 func TestALowerLevelThanTheOneOwedSettlesIt(t *testing.T) {
 	h := over(t, ridge(-72.2, -71.6, 13400), plainRoute, nil, flying(-73.6, 23000, 90), wanting("EASTC"), requesting("11000"))
 	asked(t, h, "request direct EASTC")
@@ -220,8 +221,8 @@ func TestALowerLevelThanTheOneOwedSettlesIt(t *testing.T) {
 	assert.Empty(t, said(t, h, flying(-71.4, 15000, 90)))
 }
 
-// On the route as filed, and on the arrival as published, the same ridge is the
-// chart's business: its altitudes are the minimum.
+// On the filed route or the published arrival, the chart's own altitudes are
+// the minimum, so the same ridge changes nothing.
 func TestTheSameDescentOnThePublishedRouteIsUnchanged(t *testing.T) {
 	terrain := ridge(-72.2, -71.6, 13400)
 	h := over(t, terrain, plainRoute, nil, flying(-73.6, 23000, 90), requesting("11000"))
@@ -235,9 +236,9 @@ func TestTheSameDescentOnThePublishedRouteIsUnchanged(t *testing.T) {
 	assert.Zero(t, terrain.asked, "nothing asked about a published route")
 }
 
-// An arrival's altitudes hold from its first fix. On a direct to that fix, over
-// ground higher than they are, the aircraft is stepped down and has them once it
-// is past.
+// An arrival's altitudes hold only from its first fix. On a direct to that fix
+// over higher ground, the aircraft is stepped down, and is given the arrival's
+// altitudes once past.
 func TestDescendViaWaitsForTheGroundOnTheWayToTheArrival(t *testing.T) {
 	h := over(t, ridge(-72.8, -72.3, 19400), arrivalRoute, nil, flying(-73.6, 35000, 90), wanting("EASTB"))
 	asked(t, h, "request direct EASTB")
@@ -248,7 +249,8 @@ func TestDescendViaWaitsForTheGroundOnTheWayToTheArrival(t *testing.T) {
 	assert.True(t, centerState(t, h).DescendVia)
 }
 
-// Two aircraft head on, and the way under the traffic is into the ground.
+// Two aircraft are head on, and descending under the traffic would go into the
+// ground.
 func TestAnAlertThatWouldGoIntoTheGroundGoesUpInstead(t *testing.T) {
 	alert := func(terrain contract.Terrain, direct bool) contract.Transmission {
 		h := over(t, terrain, plainRoute, newLevelBook(), flying(-73.6, 15000, 90), wanting("EASTC"))
@@ -270,8 +272,8 @@ func TestAnAlertThatWouldGoIntoTheGroundGoesUpInstead(t *testing.T) {
 		"on its route the aircraft has the airway's minimum")
 }
 
-// A direct the pilot asks for, over ground above them: with the climb where they
-// can be over it in time, and otherwise not at all, with the reason.
+// A requested direct over higher ground comes with a climb where the aircraft
+// can be above it in time, and is otherwise refused with the reason.
 func TestARequestedDirectOverHighGroundIsClimbedOrRefused(t *testing.T) {
 	h := over(t, ridge(-72.2, -71.6, 13400), plainRoute, nil, flying(-73.6, 12000, 90), wanting("EASTC"))
 	climbing := asked(t, h, "request direct EASTC")
@@ -289,9 +291,9 @@ func TestARequestedDirectOverHighGroundIsClimbedOrRefused(t *testing.T) {
 	assert.Empty(t, centerState(t, h).Direct, "it stays on its route")
 }
 
-// An aircraft on somebody's heading is turned back to its route when the ground
-// on the way allows. Until then it stays on the heading, and a pilot asking is
-// told why.
+// An aircraft on another controller's heading is turned back to its route when
+// the ground on the way allows. Until then it stays on the heading, and a pilot
+// who asks is told why.
 func TestTheTurnBackToTheRouteWaitsForTheGround(t *testing.T) {
 	vectored := flying(-74, 12000, 270)
 	h := over(t, ridge(-73.98, -71, 22400), plainRoute, nil, vectored, wanting(""))
@@ -308,7 +310,7 @@ func TestTheTurnBackToTheRouteWaitsForTheGround(t *testing.T) {
 	assert.Equal(t, "TEST123, proceed direct ANTEG.", said(t, h, vectored))
 }
 
-// A descent on a heading is looked at along the heading, not along the route.
+// A descent on a heading is checked along the heading, not along the route.
 func TestADescentOnAVectorStopsAtTheGroundUnderIt(t *testing.T) {
 	vectored := flying(-74, 23000, 270)
 	blocked := participant(vectored, "oncoming", 90, 14, 23000, 270, 440) // keeps it on the heading
@@ -322,8 +324,8 @@ func TestADescentOnAVectorStopsAtTheGroundUnderIt(t *testing.T) {
 	assert.Equal(t, "TEST123, descend and maintain one one thousand.", asked(t, h, "request one one thousand").Text)
 }
 
-// High ground to the south. The side that has it is not approved, and the other
-// is offered or given.
+// With high ground to the south, a deviation that way is not approved, and the
+// other side is offered or given.
 func TestADeviationTowardHighGroundGoesTheOtherWay(t *testing.T) {
 	low := flying(-73.6, 12000, 90)
 	h := over(t, southern(19400), plainRoute, nil, low, around("right"))
@@ -338,7 +340,8 @@ func TestADeviationTowardHighGroundGoesTheOtherWay(t *testing.T) {
 	assert.Equal(t, "TEST123, unable deviation left due terrain, advise intentions.", asked(t, h, "request left deviation").Text)
 }
 
-// Ground the aircraft can be over in time comes with the climb.
+// A deviation over ground the aircraft can climb above in time comes with the
+// climb.
 func TestADeviationOverHigherGroundComesWithTheClimb(t *testing.T) {
 	foothills := &hills{basis: contract.TerrainMesh, at: func(p geo.Point) int {
 		if p.LatitudeDeg < 45.4 {
@@ -354,8 +357,8 @@ func TestADeviationOverHigherGroundComesWithTheClimb(t *testing.T) {
 	assert.Equal(t, 15000, centerState(t, h).Assigned.AltitudeFt)
 }
 
-// Off an arrival the deviation has a level of its own, and that is no lower than
-// the ground to the sides needs either.
+// A deviation off an arrival comes with its own level, which is also no lower
+// than the ground to the sides allows.
 func TestADeviationOffTheArrivalIsHeldAboveTheGround(t *testing.T) {
 	h := over(t, ridge(-73.5, -71.6, 17400), arrivalRoute, nil, flying(-73.6, 35000, 90), around(""))
 	require.Equal(t, "TEST123, descend via the EASTB two arrival.", said(t, h, flying(-73.05, 35000, 90)))
@@ -364,8 +367,8 @@ func TestADeviationOffTheArrivalIsHeldAboveTheGround(t *testing.T) {
 	assert.Equal(t, 10000, centerState(t, h).WantedFt, "the rest is owed")
 }
 
-// No altitude an aircraft is at or going to is below any minimum up here, and
-// nothing is asked.
+// At cruise no altitude the aircraft is at or going to is below any minimum, so
+// terrain is not queried.
 func TestNothingIsAskedHighAboveEveryMinimum(t *testing.T) {
 	terrain := ridge(-74, -71, 29000)
 	h := over(t, terrain, plainRoute, nil, flying(-73.6, 37000, 90), wanting("EASTC"), around("left"))
@@ -375,8 +378,8 @@ func TestNothingIsAskedHighAboveEveryMinimum(t *testing.T) {
 	assert.Zero(t, terrain.asked)
 }
 
-// With no terrain, one that fails, one that knows nothing, and flat ground,
-// every transmission is the one this position always made.
+// With no terrain, terrain that fails or knows nothing, and flat ground, every
+// transmission is the same.
 func TestNoTerrainUnknownTerrainAndFlatGroundChangeNothing(t *testing.T) {
 	book := func() contract.Levels { return newLevelBook() }
 	oncoming := func(longitude, feet float64) contract.WorldView {
@@ -436,8 +439,8 @@ func TestNoTerrainUnknownTerrainAndFlatGroundChangeNothing(t *testing.T) {
 	}
 }
 
-// An arrival nobody filed starts with a direct to its first fix, and waits where
-// the ground on the way does not allow one.
+// An arrival nobody filed starts with a direct to its first fix, so it waits
+// where the ground on the way does not allow one.
 func TestAnAssignedArrivalWaitsForTheGroundOnTheWayToIt(t *testing.T) {
 	low := flying(-72.6, 12000, 90)
 	withArrival := func(terrain contract.Terrain) *scenario.Harness {
@@ -445,7 +448,8 @@ func TestAnAssignedArrivalWaitsForTheGroundOnTheWayToIt(t *testing.T) {
 	}
 	assert.Equal(t, "TEST123, recleared direct EASTB, EASTB two arrival, landing east.", said(t, withArrival(flat()), low))
 
-	// The grid, which no alert is said from: that would come first.
+	// The grid basis raises no terrain alert, which would otherwise be said
+	// first.
 	high := ridge(-72.55, -72, 19400)
 	high.basis = contract.TerrainGrid
 	h := withArrival(high)
@@ -453,7 +457,7 @@ func TestAnAssignedArrivalWaitsForTheGroundOnTheWayToIt(t *testing.T) {
 	assert.Empty(t, centerState(t, h).ArrivalVia)
 }
 
-// What the open tier reads of the ground: what is under the aircraft, and what
+// The open tier's terrain tool reads the ground under the aircraft, and what
 // may be assigned over it and ahead.
 func TestTheTerrainToolReadsTheGroundAhead(t *testing.T) {
 	var record string
@@ -480,8 +484,9 @@ func TestTheTerrainToolReadsTheGroundAhead(t *testing.T) {
 	assert.Contains(t, record, "lowest altitude a controller may assign over the next three minutes: 6400 ft")
 }
 
-// Back onto the arrival from a deviation, over ground higher than the arrival's
-// altitudes: the direct comes with a level, and the altitudes once it is past.
+// Rejoining the arrival after a deviation, over ground higher than the
+// arrival's altitudes, the direct comes with a level, and the altitudes follow
+// once the aircraft is past.
 func TestARejoinedArrivalsAltitudesWaitForTheGround(t *testing.T) {
 	h := over(t, ridge(-72.8, -72.3, 19400), arrivalRoute, nil, flying(-73.6, 35000, 90), around("left"), wanting("EASTC"))
 	require.Equal(t, "TEST123, descend via the EASTB two arrival.", said(t, h, flying(-73.05, 35000, 90)))
@@ -496,8 +501,8 @@ func TestARejoinedArrivalsAltitudesWaitForTheGround(t *testing.T) {
 	assert.Equal(t, "TEST123, descend via the EASTB two arrival.", said(t, h, flying(-72.25, 21000, 90)))
 }
 
-// An aircraft around weather is off its route until it is cleared back to it or
-// says it is back, and a descent is looked at along the way it is going.
+// An aircraft deviating around weather is off its route until it is cleared
+// back or says it is back, so its descent is checked along the way it is going.
 func TestADescentWhileDeviatingStopsAtTheGround(t *testing.T) {
 	// No fix is far enough ahead to be cleared back to.
 	terrain := ridge(-71.1, -70.5, 13400)

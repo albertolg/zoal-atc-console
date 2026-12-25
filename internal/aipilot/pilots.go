@@ -18,19 +18,17 @@ import (
 type PilotsConfig struct {
 	// Every is how often each pilot looks at whether something is due.
 	Every time.Duration
-	// Fly is told the elements of every instruction a pilot read back, as it
-	// reads it back: what the aircraft now flies. Optional until the motion
-	// model (docs/architecture/traffic.md, T5).
+	// Fly is told the elements of every instruction a pilot heard, once it has
+	// taken them in: what the aircraft now flies. Optional.
 	Fly func(flightID string, elements []contract.Element)
 	// Occupancy is who is on each channel. A pilot presses only on a quiet
 	// one, and says it is on the air while it speaks
 	// (docs/architecture/traffic.md, "The frequency"). Optional: nil presses
 	// whenever a call is due.
 	Occupancy frequency.Occupancy
-	// Hearings is what the cockpits on each channel still owe (#1138). With
-	// it, a pilot keys up only once everything said on its channel has
-	// finished playing for every real pilot tuned there, as a pilot waits
-	// for the voice in their headset to stop. Optional.
+	// Hearings is what the cockpits on each channel still owe. With it, a pilot
+	// keys up only once everything said on its channel has finished playing for
+	// every real pilot tuned there. Optional.
 	Hearings frequency.Hearings
 	// Listeners answers whether a real pilot owing a hearing can still hear
 	// it, so one who disconnects or retunes holds nobody up, and where each
@@ -43,13 +41,12 @@ type PilotsConfig struct {
 	// nil is always somebody.
 	Audible func(ctx context.Context, flightID string, channel contract.FrequencyHz, now time.Time) bool
 	// StallAfter is how long a pilot standing still with nothing to do waits
-	// before reporting it (#1218). Zero is the package's StallAfter.
+	// before reporting it. Zero is the package's StallAfter.
 	StallAfter time.Duration
-	// Arrived answers whether a flight has landed and taxied in to its
-	// stand. Its pilot then reads back and retunes as told and asks for
-	// nothing more: a position offering pushback to an aircraft on a stand
-	// cannot tell one that just arrived from one about to leave, and the AI
-	// pilot pressed it and flew the day's flight again from its destination.
+	// Arrived answers whether a flight has landed and taxied in to its stand.
+	// Its pilot then reads back and retunes as told and asks for nothing more:
+	// a position may offer pushback to an aircraft on a stand without knowing
+	// it has just arrived, and pressing it would fly the flight again.
 	// Optional: nil is never.
 	Arrived func(flightID string) bool
 	Now     func() time.Time
@@ -123,8 +120,9 @@ type pilotMind struct {
 	// waiting is when the action due first found its channel busy.
 	waiting time.Time
 	// readyAt is the first moment the pilot makes a call of its own: a
-	// departure's time to call for its clearance (docs/architecture/
-	// traffic-flow.md, 2). Zero is at once. Readbacks are never held.
+	// departure's time to call for its clearance
+	// (docs/architecture/traffic-flow.md, 2). Zero is at once. Readbacks are
+	// never held.
 	readyAt time.Time
 	// unanswered is the readback last held back for silence, so the warning
 	// is logged once rather than every tick.
@@ -132,22 +130,21 @@ type pilotMind struct {
 	// echoed is the call last held back because the position answered it and
 	// asked for it again, so that warning too is logged once.
 	echoed string
-	// stall is the stall the pilot is in (its reason, position and channel)
-	// and stalled since when; reported is the stall last reported, so each
-	// is reported once (#1218).
+	// stall is the stall the pilot is in (its reason, position and channel) and
+	// stalled since when; reported is the stall last reported, so each is
+	// reported once.
 	stall    string
 	stalled  time.Time
 	reported string
 	// asked is when the pilot last asked for the menu of the channel it is
 	// on, having none.
 	asked time.Time
-	// seats is every position's latest menu, by the channel it is on and
-	// the seat that offered it: the pilot hears all of them and decides on
-	// the one it is tuned to. Two seats can offer a menu on one channel, a
-	// terminal still holding an aircraft and the centre it has flown into,
-	// and kept as one they replaced each other on every position report:
-	// each swap restarted the pilot's clock, and ROU2003 never checked in
-	// with Winnipeg in five hours.
+	// seats is every position's latest menu, by the channel it is on and the
+	// seat that offered it: the pilot hears all of them and decides on the one
+	// it is tuned to. Two seats can offer menus on one channel, such as a
+	// terminal still holding an aircraft and the centre it has flown into.
+	// Keeping only the latest would swap them on every position report and
+	// restart the pilot's clock each time.
 	seats map[contract.FrequencyHz]map[string]SeatMenu
 }
 
@@ -203,9 +200,8 @@ func (p *Pilots) Menu(flightID string, menu panel.PilotMenu) {
 		return // an older menu arriving late
 	}
 	// A position publishes its menu after every turn, a position report
-	// included, so most menus are the last one again. Only one that offers
-	// something new was shown now; the pilot's clock does not restart for
-	// the rest. Its timer restarts only when what it decides changes.
+	// included, so most menus repeat the last one. Only one that offers
+	// something new restarts the pilot's clock.
 	shownAt := current.ShownAt
 	if !held || !sameCalls(current.Menu, menu) {
 		shownAt = p.cfg.Now()
@@ -226,8 +222,8 @@ func (p *Pilots) tick(ctx context.Context) {
 		aboard[id] = true
 	}
 	now := p.cfg.Now()
-	// Asked before the lock: where an aircraft is comes from whoever flies
-	// it, under a lock of its own.
+	// Asked before taking p.mu: the position comes from whoever flies the
+	// aircraft, under a lock of its own.
 	stopped, arrived := map[string]bool{}, map[string]bool{}
 	for id := range aboard {
 		stopped[id] = p.cockpit.Stopped(id, now)
@@ -249,7 +245,7 @@ func (p *Pilots) tick(ctx context.Context) {
 			continue
 		}
 		// What it heard it does once it has taken it in, whether or not the
-		// words want a readback: "hold position" is obeyed, not acknowledged.
+		// words want a readback.
 		if len(m.owed) > 0 && !now.Before(m.heard.Add(Reaction(m.heardID))) {
 			flown = append(flown, flying{flightID: id, elements: m.owed})
 			m.owed = nil
@@ -362,10 +358,10 @@ func (p *Pilots) delay(flightID string, m *pilotMind, action Action) time.Durati
 	if m.mind.Menu != nil {
 		revision = m.mind.Menu.Revision
 	}
-	// From the menu that offered the call or the last thing the pilot heard,
-	// whichever is later. A position that answers and offers the same calls
-	// again does not restart the menu's clock, and timed from that alone the
-	// call came back on the next look: DAL2912 checked in every 250 ms (#1302).
+	// Timed from the menu that offered the call or the last thing the pilot
+	// heard, whichever is later. A position that answers and offers the same
+	// calls again does not restart the menu's clock, so timing from the menu
+	// alone would repeat the call on the next tick.
 	from := m.shown
 	if m.heard.After(from) {
 		from = m.heard
@@ -406,11 +402,10 @@ func (p *Pilots) fly(flightID string, elements []contract.Element) {
 }
 
 // watchStall reports, once, a pilot standing still on the ground that has had
-// nothing to do for PilotsConfig.StallAfter on one position's menu (#1218). It presses
+// nothing to do for PilotsConfig.StallAfter on one position's menu. It presses
 // nothing: what the position should have offered is the role's to fix, and a
-// guess here would hide the next one the way ACA465 was hidden, sitting at
-// Ottawa's Gate 16 with nothing in any log. Standing is false for an aircraft
-// that is moving, airborne, or not yet due to call, which restarts the clock.
+// guess here would hide the fault. Standing is false for an aircraft that is
+// moving, airborne, or not yet due to call, which restarts the clock.
 func (p *Pilots) watchStall(id string, m *pilotMind, now time.Time, standing bool) {
 	stall, stalled := Stalled(m.mind)
 	if !standing || !stalled {

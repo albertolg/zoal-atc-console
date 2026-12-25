@@ -8,14 +8,13 @@ import (
 	"time"
 )
 
-// ClaimStore answers "was I the first to say so?" for a set of names, across
-// every console sharing one Redis.
+// ClaimStore decides which console was first to claim a name, across every
+// console sharing one Redis.
 //
-// Two facts about AI traffic need that answer and nothing more: which console
-// flies a timetable flight today (#1079: every console ran its own spawner,
-// and a restarted one flew the same flights again under new IDs), and which
-// console ends the session of a flight whose console died. A claim lapses after
-// its TTL, so a name nobody gives back is not held for ever.
+// It settles which console flies a timetable flight today, so a flight is not
+// flown twice under two IDs, and which console ends the session of a flight
+// whose console died. A claim lapses after its TTL, so a name nobody gives back
+// is not held for ever.
 type ClaimStore struct {
 	redis *Client
 	kind  string

@@ -1,11 +1,11 @@
 // Package timetable is the real day's airline traffic as facts: which flights
 // exist, when they fly, what they are, and where they went.
 //
-// It reads an exported timetable built from days of recorded ADS-B
-// (adsb.lol, ODbL 1.0), and nothing else. A flight exists on a
-// date when it was recorded on the same weekday, at the same UTC time of day
-// (docs/architecture/traffic.md, D5): a pilot flying on a Tuesday meets
-// Tuesday's traffic, and never a week of days stacked on one clock.
+// It reads an exported timetable built from days of recorded ADS-B (adsb.lol,
+// ODbL 1.0), and nothing else. A flight exists on a date when it was recorded
+// on the same weekday, at the same UTC time of day
+// (docs/architecture/traffic.md): a pilot flying on a Tuesday meets Tuesday's
+// traffic, not several days stacked on one clock.
 //
 // Who flies, what type, from where, and the runway ends, procedures and route
 // the recorded flight used come from here. They are what the flight files; the
@@ -58,10 +58,10 @@ type Flight struct {
 	SourceDay string // the take-off date it was recorded on, YYYY-MM-DD
 	CruiseFt  int    // 0 when unknown
 	// Derived by the exporter from where the track went against the
-	// simulator's navdata (#1108): the runway ends it used, the SID and STAR
-	// whose fixes it followed, and the route as a planner files it, airway
-	// points joined by DCT. "" where nothing could be derived, and in a
-	// timetable exported without navdata.
+	// simulator's navdata: the runway ends it used, the SID and STAR whose
+	// fixes it followed, and the route as a planner files it, airway points
+	// joined by DCT. "" where nothing could be derived, and in a timetable
+	// exported without navdata.
 	DepartureRunway, ArrivalRunway, SID, STAR, Route string
 }
 
@@ -95,10 +95,10 @@ type Meta struct {
 	BuiltAt    string
 	SourceDB   string
 	Flights    int
-	// Routed is how many flights carry a filed route, counted when the file
-	// is opened. The exporter derives routes only when it is given the
+	// Routed is how many flights carry a filed route, counted when the file is
+	// opened. The exporter derives routes only when it is given the
 	// simulator's navdata (--xplane); without it every flight files a
-	// destination alone and no AI aircraft flies a route (#1186).
+	// destination alone and no AI aircraft flies a route.
 	Routed        int
 	ContentSHA256 string
 }
@@ -136,15 +136,12 @@ func CellsWithin(latDeg, lonDeg, radiusNM float64) []Cell {
 			la := c.Lat + dLat
 			lo := c.Lon + dLon
 
-			// Unwrapped longitude for distance calculation
 			latRange := []float64{float64(la * 2), float64(la*2 + 2)}
 			lonRange := []float64{float64(lo * 2), float64(lo*2 + 2)}
 
-			// Clamp query point to rectangle
 			clampedLat := math.Max(latRange[0], math.Min(latRange[1], latDeg))
 			clampedLon := math.Max(lonRange[0], math.Min(lonRange[1], lonDeg))
 
-			// Haversine distance with R = 3440.065 NM
 			dLatRad := (clampedLat - latDeg) * math.Pi / 180
 			dLonRad := (clampedLon - lonDeg) * math.Pi / 180
 			lat1Rad := latDeg * math.Pi / 180
@@ -156,7 +153,6 @@ func CellsWithin(latDeg, lonDeg, radiusNM float64) []Cell {
 			distanceNM := 3440.065 * c
 
 			if distanceNM <= radiusNM {
-				// Normalize longitude for output
 				loNorm := ((lo+90)%180+180)%180 - 90
 
 				// Skip cells that are outside valid latitude range
@@ -306,8 +302,8 @@ const dateLayout = "2006-01-02"
 
 // DayFor is the source day a date is flown from: the one recorded on its
 // weekday (UTC). A weekday nothing was recorded on is flown from the nearest
-// recorded weekday before it, so a file of one day flies that day every day,
-// as it did before there were weeks. "" only for an empty timetable.
+// recorded weekday before it, so a file of one day flies that day every day.
+// "" only for an empty timetable.
 func (t *Timetable) DayFor(date time.Time) string {
 	w := int(date.UTC().Weekday())
 	for back := range 7 {
@@ -378,12 +374,11 @@ const columns = `f.id, f.callsign, f.operator, f.icao_type, f.registration, f.he
 	f.takeoff_at, f.takeoff_s, f.duration_s, f.source_day, f.cruise_ft, f.departure_runway, f.arrival_runway,
 	f.sid, f.star, f.route`
 
-// Airborne is every flight in the air at the moment at — took off no later
-// than at and has not landed — whose track passes through any of cells. A
-// flight is in the air on a date when the day it is flown from (DayFor) has
-// it there, so at reads the flights of its own date's weekday and those of
-// the day before still airborne past midnight. Ordered by ID. No cells means
-// none.
+// Airborne is every flight in the air at the moment at whose track passes
+// through any of cells: it took off no later than at and has not landed. Which
+// flights a date has comes from the day it is flown from (DayFor), so at reads
+// the flights of its own date's weekday and those of the day before still
+// airborne past midnight. Ordered by ID. No cells means none.
 func (t *Timetable) Airborne(ctx context.Context, at time.Time, cells []Cell) ([]Flight, error) {
 	if len(cells) == 0 {
 		return []Flight{}, nil
@@ -425,9 +420,10 @@ func (t *Timetable) Departing(ctx context.Context, airport string, from, to time
 	return t.window(ctx, "f.origin", "f.takeoff_s", airport, from, to, 0)
 }
 
-// window is the flights whose airport column is airport and whose moment —
-// the date they are flown on plus the seconds moment counts from it — is in
-// [from, to). daysBefore is how many dates before from's can reach it.
+// window is the flights whose airport column is airport and whose moment is in
+// [from, to). The moment is the date they are flown on plus the seconds that
+// column counts from it. daysBefore is how many dates before from's can reach
+// it.
 func (t *Timetable) window(ctx context.Context, column, moment, airport string, from, to time.Time, daysBefore int) ([]Flight, error) {
 	if to.Sub(from) > Day {
 		to = from.Add(Day)
@@ -563,14 +559,12 @@ func (tr Track) At(after time.Duration) (Point, bool) {
 
 			f := float64(after-a.After) / float64(b.After-a.After)
 
-			// Linear interpolation for lat/lon
 			p := Point{
 				After:  after,
 				LatDeg: a.LatDeg + (b.LatDeg-a.LatDeg)*f,
 				LonDeg: a.LonDeg + (b.LonDeg-a.LonDeg)*f,
 			}
 
-			// Interpolate alt, gs, vs
 			if a.AltFt != nil && b.AltFt != nil {
 				v := int(math.Round(float64(*a.AltFt) + (float64(*b.AltFt)-float64(*a.AltFt))*f))
 				p.AltFt = &v
@@ -588,7 +582,7 @@ func (tr Track) At(after time.Duration) (Point, bool) {
 			// the crew changes it, which the later sample records.
 			p.SelectedAltFt = a.SelectedAltFt
 
-			// Interpolate track heading
+			// The short way round, so 350 to 010 passes through north.
 			if a.TrackDeg != nil && b.TrackDeg != nil {
 				d := math.Mod(float64(*b.TrackDeg)-float64(*a.TrackDeg)+540, 360) - 180
 				v := float64(*a.TrackDeg) + d*f
@@ -608,10 +602,9 @@ func (tr Track) At(after time.Duration) (Point, bool) {
 }
 
 // DefaultPath is where the console looks for the timetable when nothing names
-// it: timetable.sqlite beside the executable, so a console dropped where its
-// traffic is flies it and assumes nothing of the machine it runs on. An empty
-// string means the executable's own directory cannot be found, and the console
-// flies no traffic.
+// it: timetable.sqlite beside the executable. An empty string means the
+// executable's own directory cannot be found, and the console flies no
+// traffic.
 func DefaultPath() string {
 	exe, err := os.Executable()
 	if err != nil {

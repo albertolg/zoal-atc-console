@@ -11,9 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// asksForWhatItWasShown is the readback check as the live model behaved: the
-// first readback has its altitude wrong, and after that it wants a squawk
-// whenever the instruction it is shown contains one.
+// asksForWhatItWasShown is a readback check that finds the altitude wrong the
+// first time, and after that asks for a squawk whenever the instruction it is
+// shown contains one.
 type asksForWhatItWasShown struct {
 	*speaking
 	checks int
@@ -38,10 +38,8 @@ func (a *asksForWhatItWasShown) Invoke(ctx context.Context, request contract.Mod
 	return reply, nil
 }
 
-// Out of Ottawa: "negative, climb and maintain one two thousand" was answered
-// "initial climb 12000", and checked against the whole clearance it was found
-// to have no squawk in it — "read back squawk". The readback owed after a
-// correction is the correction's.
+// The readback owed after a correction is checked against the correction, not
+// the whole clearance.
 func TestTheReadbackAfterACorrectionIsTheCorrections(t *testing.T) {
 	model := &asksForWhatItWasShown{speaking: &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95,
@@ -64,8 +62,8 @@ func TestTheReadbackAfterACorrectionIsTheCorrections(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "read back squawk")
 	assert.True(t, deliveryState(t, h).Clearance.ReadBack, "the correction read back completes the clearance")
 	require.Len(t, model.shown, 2)
-	// The facts the check was handed, not the instructions around them, which
-	// name squawks among the words a recogniser mishears.
+	// Only the facts the check was handed. The prompt around them names squawks
+	// among the words a recogniser mishears.
 	shown := model.shown[1]
 	if at := strings.Index(shown, `{"controller_said"`); at >= 0 {
 		shown = shown[at:]

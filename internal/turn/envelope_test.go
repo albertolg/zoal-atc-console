@@ -12,10 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/turn"
 )
 
-// The gateway, a typed turn and a pressed one each built this envelope for
-// themselves. Every way of making a turn gives the fields they set: an ID that
-// a redelivery repeats, the flight, the turn as its own correlation, and the
-// moment the turn completed.
+// A spoken, a typed and a pressed turn all travel in the same envelope: an ID
+// that a redelivery repeats, the flight, the turn as its own correlation, and
+// the moment the turn completed.
 func TestEveryFinishedTurnTravelsInTheSameEnvelope(t *testing.T) {
 	at := time.Date(2026, 12, 14, 18, 4, 5, 0, time.UTC)
 	for name, completed := range map[string]turn.Completed{

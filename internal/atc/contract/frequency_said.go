@@ -11,9 +11,7 @@ import (
 // forms a transcript carries them: "118.35", "119,1", "one one eight point
 // three five", "one two one decimal niner".
 //
-// It is text mechanics with no role in it, the same kind of helper as
-// SpokenHeadingDegrees: what a role does about a frequency it heard stays the
-// role's.
+// What a role does about a frequency it heard is the role's.
 func FrequenciesSaid(text string) []FrequencyHz {
 	var out []FrequencyHz
 	seen := map[FrequencyHz]bool{}

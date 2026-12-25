@@ -9,10 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// X-Plane 12.4.5 beta 1 changed the use of some ten thousand stands from
-// "airline" or "general_aviation" to "none". That is the file not saying who
-// uses the stand, the same as leaving it blank, and not a use of its own that
-// matches no aircraft.
+// X-Plane 12.4.5 beta 1 changed the use of some ten thousand stands to "none".
+// That is the file not saying who uses the stand, the same as leaving it blank.
 func TestAStandUsedByNoneIsAStandThatDoesNotSay(t *testing.T) {
 	airports := map[string]*navdata.Airport{}
 	navdata.ParseAirports(`1 100 0 0 TEST Test Field

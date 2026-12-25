@@ -13,13 +13,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A transmission this controller heard and cannot place, which is D49.
+// A transmission this controller heard and cannot place.
 //
-// Three things used to share one answer and only one of them is this. A
-// provider that failed and a reading the model was unsure of are still "say
-// again", because nothing arrived or what arrived is in doubt. A transmission
-// that is clear and has no procedural act is not: the pilot is stood by and
-// then answered from what this position holds.
+// A provider failure or a reading the model was unsure of is answered "say
+// again". A clear transmission with no procedural act is not: the pilot is
+// stood by and then answered from what this position holds.
 
 func TestAConfidentlyUnplaceableTurnIsStoodBy(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
@@ -48,7 +46,7 @@ func TestTheAnswerIsAnAdvisoryInThisControllersWords(t *testing.T) {
 	scenario.AssertFactReported(t, answered)
 }
 
-// The three doubts keep the answer they had.
+// A transmission in doubt is answered "say again".
 func TestADoubtedOrUnreadableTurnStillSaysAgain(t *testing.T) {
 	t.Run("the model was unsure of what it read", func(t *testing.T) {
 		model := &scenario.Answering{Intent: "level_request", Confidence: 0.2}
@@ -115,9 +113,8 @@ func spokenSince(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	return h, first
 }
 
-// A pilot who has said something since is not answered at once: that newer
-// transmission may be the thing to answer, and it may still be on its way
-// here. So the answer waits, once.
+// An answer waits once when the pilot has transmitted again, because that newer
+// transmission may be the one to answer.
 func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	_, fired := spokenSince(t)
 	assert.Nil(t, fired.Transmission, "not yet: the newer transmission may still arrive")
@@ -125,11 +122,9 @@ func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	require.Len(t, fired.Timers, 1, "and it will look again")
 }
 
-// If that newer transmission never reaches this position — it went to another
-// controller, or nowhere — the pilot is still owed the answer they were stood
-// by for. A replay of a real flight left a pilot stood by at FL330 with
-// nothing, because this used to go silent on the assumption that the newer
-// turn was "already on its way here". It was on a frequency nobody here staffed.
+// If the newer transmission never reaches this position, because it went to
+// another controller or to an unstaffed frequency, the pilot is still owed the
+// answer.
 func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 	h, deferred := spokenSince(t)
 	answered := scenario.AnswerNow(t, h, deferred)
@@ -137,8 +132,7 @@ func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 }
 
 // The timer is cleared only after its input is published, so a console that
-// died between the two fires it again. Answering twice is worse than not
-// answering at all.
+// dies between the two fires it again. The second firing says nothing.
 func TestTheAnswerIsNotGivenTwice(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
 	h := standByOceanic(t, model)
@@ -153,9 +147,9 @@ func TestTheAnswerIsNotGivenTwice(t *testing.T) {
 	assert.Equal(t, "oceanic_no_question_outstanding", again.NoActionReason)
 }
 
-// This position offers what it holds and nothing else. The enumeration rather
-// than the whole prompt: the shared question's own examples name other
-// positions' keys on purpose.
+// This position offers only the facts it holds. The test reads the list of
+// facts rather than the whole prompt, because the shared question's own
+// examples name other positions' keys.
 func TestTheSheetIsThisPositionsOwnFacts(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
 	h := standByOceanic(t, model)
@@ -168,19 +162,14 @@ func TestTheSheetIsThisPositionsOwnFacts(t *testing.T) {
 	_, sheet, found := strings.Cut(prompt, "follow as JSON.")
 	require.True(t, found)
 	assert.Contains(t, sheet, "reported_level_ft")
-	// There is no radar here, so there is no observed position on the sheet
-	// and no traffic. A sheet that does not carry something is this
-	// position's answer to whether it can be said.
+	// With no radar, there is no observed position and no traffic on the sheet.
 	assert.NotContains(t, sheet, "observed_altitude_ft")
 	assert.NotContains(t, sheet, "radar_identified")
 }
 
-// standByOceanic is Gander with one position report already made.
-//
-// The report is what gives this seat anything to be asked about, and that is
-// the point rather than a convenience: with no radar, every fact Oceanic holds
-// is something the pilot told it. Before the first report its sheet is empty,
-// which TestAPositionWithNothingToBeAskedAboutAnswersOnTheSpot covers.
+// standByOceanic is Gander with one position report already made. Every fact
+// Oceanic holds comes from the pilot, so before the first report its sheet is
+// empty (TestAPositionWithNothingToBeAskedAboutAnswersOnTheSpot).
 func standByOceanic(t *testing.T, model *scenario.Answering) *scenario.Harness {
 	t.Helper()
 	model.Preface = append([]judgementStub{{
@@ -194,14 +183,8 @@ func standByOceanic(t *testing.T, model *scenario.Answering) *scenario.Harness {
 	return h
 }
 
-// Before the first position report this seat holds nothing, so there is nothing
-// to stand anybody by for.
-//
-// It is the clearest case of the rule and it belongs here rather than at a
-// radar position: with no radar, every fact Oceanic has is something the pilot
-// told it, so an aircraft that has said nothing yet is one this controller can
-// report nothing about. Two transmissions to say what one says is worse than
-// one, so it answers on the spot.
+// Before the first position report this position holds no facts, so it answers
+// at once rather than standing the pilot by.
 func TestAPositionWithNothingToBeAskedAboutAnswersOnTheSpot(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
 	h := working(t, model)
@@ -217,8 +200,8 @@ func TestAPositionWithNothingToBeAskedAboutAnswersOnTheSpot(t *testing.T) {
 		"the answering question is not asked over an empty sheet")
 }
 
-// "Unable" alone leaves a pilot where they were. Asked which next step fits,
-// the model picks a key and this position says its own sentence for it.
+// "Unable" comes with a next step. The model picks a key for the step that
+// fits, and this position says its own sentence for it.
 func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Unable: "something this position has no fact for",
 		Explain: "send_position_report"}
@@ -234,7 +217,7 @@ func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	assert.Contains(t, model.Asked[contract.ModelTaskExplain], `"key":"nobody_has_it"`)
 }
 
-// A key this position never offered is the sentence it always said.
+// A key this position never offered gets the plain "unable" sentence.
 func TestUnableWithAnInventedNextStepIsSaidPlainly(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Unable: "something this position has no fact for",
 		Explain: "cleared_for_takeoff"}
@@ -247,11 +230,8 @@ func TestUnableWithAnInventedNextStepIsSaidPlainly(t *testing.T) {
 	assert.NotContains(t, answered.Text, "takeoff")
 }
 
-// A transmission that repeats itself is the transcriber looping, not a pilot
-// asking. Into Toronto on 27 October Ground heard "Arrivals, Arrivals,
-// Arrivals, Arrivals", stood the pilot by and reasoned about it for five
-// minutes. Nobody says a word three times running, so the words are in doubt
-// and this is the answer it has always had.
+// A word repeated three times running is the transcriber looping, so the
+// transmission is in doubt and is not put to the answering question.
 func TestATransmissionThatRepeatsItselfIsNotStoodByFor(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
 	h := standByOceanic(t, model)
@@ -266,8 +246,7 @@ func TestATransmissionThatRepeatsItselfIsNotStoodByFor(t *testing.T) {
 		"and the sheet is not put to the answering question over it")
 }
 
-// The answer is owed to a pilot on this frequency. One who has left has gone to
-// whoever is next, and saying it here is talking into an empty channel.
+// An answer owed to a pilot who has left the frequency is not transmitted.
 func TestAnAnswerToAnAircraftThatHasLeftTheFrequencyIsSilence(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
 	h := standByOceanic(t, model)

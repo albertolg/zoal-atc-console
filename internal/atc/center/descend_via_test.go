@@ -14,14 +14,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The fixes on CANUC7 where the file puts them.
+// canucFixes are the fixes on CANUC7 at their published positions, and two
+// made-up ones.
 var canucFixes = map[string]contract.Fix{
 	"BOOTH": {Ident: "BOOTH", LatitudeDeg: 49.522369, LongitudeDeg: -122.045139},
 	"VITEV": {Ident: "VITEV", LatitudeDeg: 49.4708, LongitudeDeg: -122.173519},
 	"STAVE": {Ident: "STAVE", LatitudeDeg: 49.401539, LongitudeDeg: -122.347997},
 	"GOPAD": {Ident: "GOPAD", LatitudeDeg: 49.356053, LongitudeDeg: -122.426872},
-	// A hundred miles due east of BOOTH: where an arrival's transition begins
-	// for an aircraft whose route joined it long ago.
+	// A hundred miles due east of BOOTH: the start of an arrival's transition,
+	// for an aircraft that joined the route further along.
 	"EASTA": {Ident: "EASTA", LatitudeDeg: 49.522369,
 		LongitudeDeg: -122.045139 + 100/(60*math.Cos(49.522369*math.Pi/180))},
 	// Thirty miles due west of BOOTH, for an arrival whose only restriction is
@@ -153,8 +154,8 @@ func observed(t *testing.T, h *scenario.Harness, world contract.WorldView) *cont
 }
 
 // Off 08, VITEV at or below FL190 is six miles past BOOTH. From FL388 that is
-// 59 miles of descent plus 15 flown at 440 knots while it is said: due with
-// about 74 track miles to VITEV, not at 90, and once.
+// 59 miles of descent plus 15 flown at 440 knots while the clearance is said,
+// so it is due about 74 track miles before VITEV, and is given once.
 func TestAnArrivalIsDescendedViaWhereItHasToStartDown(t *testing.T) {
 	h := intoVancouver(t, "08R", eastOfBooth(140, 440))
 
@@ -182,9 +183,8 @@ func TestAnArrivalIsDescendedViaWhereItHasToStartDown(t *testing.T) {
 	}
 }
 
-// The groundspeed is what moves the point: the same miles out is due for an
-// aircraft covering twenty of them while the clearance is read back, and not
-// for one covering ten.
+// Groundspeed moves the point where the clearance is due, because it sets how
+// many miles are flown while the clearance is read back.
 func TestAFasterAircraftIsToldEarlier(t *testing.T) {
 	fast := intoVancouver(t, "08R", eastOfBooth(73, 600))
 	quick := observed(t, fast, eastOfBooth(73, 600))
@@ -197,9 +197,9 @@ func TestAFasterAircraftIsToldEarlier(t *testing.T) {
 	}
 }
 
-// The runway decides the restriction. Landing 26, STAVE at or below twelve
-// thousand is the one to meet and it needs the descent sooner than VITEV does
-// off 08; with no runway known, the more demanding of the two plans it.
+// The runway decides which restriction plans the descent. Landing 26, STAVE at
+// or below twelve thousand needs the descent sooner than VITEV does off 08.
+// With no runway known, the more demanding of the two plans it.
 func TestTheRunwayInUseDecidesWhichRestrictionPlansTheDescent(t *testing.T) {
 	west := intoVancouver(t, "26L", eastOfBooth(80, 440))
 	due := observed(t, west, eastOfBooth(80, 440))
@@ -217,9 +217,9 @@ func TestTheRunwayInUseDecidesWhichRestrictionPlansTheDescent(t *testing.T) {
 	assert.Contains(t, planned.Text, "descend via the CANUC seven arrival")
 }
 
-// Handed to the terminal controller, an aircraft descending via the arrival is
-// going to the lowest altitude it publishes, not to the cruise level it was
-// last assigned: off 26 that is GOPAD at niner thousand.
+// The coordination for an aircraft descending via the arrival carries the
+// lowest altitude it publishes, not the cruise level last assigned. Off 26 that
+// is GOPAD at niner thousand.
 func TestTheHandoffAfterDescendViaCarriesTheArrivalsBottom(t *testing.T) {
 	h := intoVancouver(t, "26L", eastOfBooth(80, 440))
 	due := observed(t, h, eastOfBooth(80, 440))
@@ -231,14 +231,15 @@ func TestTheHandoffAfterDescendViaCarriesTheArrivalsBottom(t *testing.T) {
 	result, err := h.Advance(flown).World(eastOfBooth(-5, 300)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
-	// Called the way a pilot calls it, not the way the field files it.
+	// The position is called as a pilot would call it, not by the name the
+	// field files.
 	assert.Equal(t, "TEST123, contact Vancouver Arrival one three three point one.", result.Transmission.Text)
 	require.Len(t, result.Coordination, 1)
 	assert.Contains(t, string(result.Coordination[0].Payload), `"altitudeFt":9000`)
 }
 
-// Asked what they are cleared to, a pilot descending via the arrival is told
-// that, not a level.
+// A pilot descending via the arrival who asks what they are cleared to is told
+// the arrival, not a level.
 func TestAPilotDescendingViaIsToldTheArrivalWhenAskedTheirAltitude(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", facts: []string{"assigned_level_ft"},
 		preface: []judgementStub{{Intent: "check_in", Confidence: 0.95}}}
@@ -254,10 +255,9 @@ func TestAPilotDescendingViaIsToldTheArrivalWhenAskedTheirAltitude(t *testing.T)
 	assert.Equal(t, "TEST123, descend via the CANUC seven arrival, landing west.", answered.Text)
 }
 
-// A descent through ten thousand feet has to slow to two hundred and fifty
-// knots before it can carry on down: a mile for every ten knots, from the
-// airspeed the aircraft is flying. The same distance out is due at 300 knots
-// and not yet at 250.
+// A descent through ten thousand feet has to slow to 250 knots on the way,
+// which costs a mile for every ten knots of indicated airspeed above that. The
+// same distance out is due at 300 knots and not yet at 250.
 func TestADescentThroughTenThousandAllowsForSlowingDown(t *testing.T) {
 	westa := contract.Procedure{
 		Kind: contract.ProcedureSTAR, Ident: "WESTA1", Runways: []string{"08R"},
@@ -272,7 +272,7 @@ func TestADescentThroughTenThousandAllowsForSlowingDown(t *testing.T) {
 	field := vancouver
 	field.Procedures = []contract.Procedure{westa}
 	// From FL388 to 5,500 at 440 knots: 99.9 miles of descent and 14.7 flown
-	// while it is said, so due at 114.6 track miles — and 119.6 at 300 knots
+	// while it is said, so due at 114.6 track miles, and 119.6 at 300 knots
 	// indicated. 87 miles before BOOTH is 117 to WESTA.
 	at := func(iasKts float64) contract.WorldView {
 		world := eastOfBooth(87, 440)
@@ -310,14 +310,13 @@ func intoVancouverAsking(t *testing.T, model contract.LanguageModel, world contr
 		"DCT BEVEL DCT 4930N11500W DCT BOOTH CANUC7", vancouver, world)
 }
 
-// Into Vancouver, "requests lower altitude" was answered "say requested
-// altitude" a minute before Center descended the aircraft on its own. The
-// descent was planned; the pilot is told how far until it.
+// A request for lower before the planned descent is due is answered with how
+// far away it is.
 func TestARequestForLowerBeforeTheDescentIsToldWhenToExpectIt(t *testing.T) {
 	h := intoVancouverAsking(t, askingForLower(1), eastOfBooth(140, 440))
 
-	// Off 08 the descent is due at about 73.5 track miles before VITEV, which is
-	// 146 miles on: 72 miles to go, said as the five above it.
+	// Off 08 the descent is due about 73.5 track miles before VITEV, which is
+	// 146 miles on. That leaves 72 miles to go, said as the next five above.
 	heard, err := h.Pilot(context.Background(), "Vancouver centre, test one two three, request lower")
 	require.NoError(t, err)
 	require.NotNil(t, heard.Transmission)
@@ -325,7 +324,7 @@ func TestARequestForLowerBeforeTheDescentIsToldWhenToExpectIt(t *testing.T) {
 	assert.False(t, centerState(t, h).DescendVia, "telling them when clears nothing")
 }
 
-// Asked once the descent is due, it is given.
+// A request for lower once the descent is due gets the descent.
 func TestARequestForLowerWhenTheDescentIsDueGetsIt(t *testing.T) {
 	h := intoVancouverAsking(t, askingForLower(1), eastOfBooth(66, 440))
 
@@ -337,7 +336,8 @@ func TestARequestForLowerWhenTheDescentIsDueGetsIt(t *testing.T) {
 	assert.True(t, centerState(t, h).DescendVia)
 }
 
-// Already descending via the arrival, the answer is the clearance they have.
+// A request for lower while already descending via the arrival gets the same
+// clearance again.
 func TestARequestForLowerWhileDescendingViaHearsTheClearanceAgain(t *testing.T) {
 	h := intoVancouverAsking(t, askingForLower(1), eastOfBooth(66, 440))
 	due := observed(t, h, eastOfBooth(66, 440))
@@ -350,8 +350,7 @@ func TestARequestForLowerWhileDescendingViaHearsTheClearanceAgain(t *testing.T) 
 	assert.Equal(t, "TEST123, descend via the CANUC seven arrival, landing east.", heard.Transmission.Text)
 }
 
-// A request for higher, or one with no plan behind it, is still asked for the
-// level they want.
+// A request for higher with no level named is still asked for the level.
 func TestARequestForHigherIsStillAskedForTheLevel(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -365,17 +364,17 @@ func TestARequestForHigherIsStillAskedForTheLevel(t *testing.T) {
 	assert.Equal(t, "TEST123, say requested altitude.", heard.Transmission.Text)
 }
 
-// Off 26 the transition is the west one, and the clearance says so; with no
-// runway known it says nothing it cannot back.
+// Off 26 the clearance names the landing direction. With no runway known it
+// names none.
 func TestDescendViaNamesTheLandingDirection(t *testing.T) {
 	west := intoVancouver(t, "26L", eastOfBooth(80, 440))
 	due := observed(t, west, eastOfBooth(80, 440))
 	require.NotNil(t, due)
 	assert.Equal(t, "TEST123, descend via the CANUC seven arrival, landing west.", due.Text)
 	assert.Equal(t, "landing west", centerState(t, west).DescendViaLanding)
-	// The runway goes with the clearance as data, because an arrival that
-	// publishes its altitudes only on runway transitions cannot be flown
-	// without it: POE420 into Toronto found no BOXUM7 legs and climbed on.
+	// The runway goes with the clearance as data, because a cockpit cannot find
+	// the legs of an arrival that publishes its altitudes only on runway
+	// transitions without it.
 	assert.Equal(t, []contract.Element{{Kind: contract.ElementDescendVia, Procedure: "CANUC7", Runway: "26L"}}, due.Elements)
 
 	unknown := intoVancouver(t, "", eastOfBooth(80, 440))
@@ -409,13 +408,8 @@ func TestDescendViaNamesTheRunwayTransitionWhereTheDirectionIsAmbiguous(t *testi
 	assert.Equal(t, "TEST123, descend via the CANUC seven arrival, runway two six left transition.", due.Text)
 }
 
-// AC21's route out of Ottawa joins IMEBA9 at TUKIR, just southwest of the
-// field. Over Lake Ontario, about a hundred miles from Toronto with TUKIR far
-// behind, Center counted from the aircraft back to TUKIR and on along the
-// arrival, and answered "request lower" with "expect descent in one four five
-// miles" while the FMC put the top of descent five miles ahead. The miles are
-// counted from where the aircraft is on the arrival, not from where the
-// arrival begins.
+// The miles to the descent are counted from where the aircraft is on the
+// arrival, not from where the arrival begins, which may be far behind it.
 func TestTheDescentIsPlannedFromWhereTheAircraftIsOnTheArrival(t *testing.T) {
 	joined := canuc7
 	joined.Segments = []contract.ProcedureSegment{{
@@ -460,12 +454,10 @@ func splitRunways(country string) contract.Airport {
 	return field
 }
 
-// Into CYUL on HABBS7 this position said "runway zero six left transition".
-// That is FAA phraseology; a Canadian controller names a STAR's transitions
-// only by their enroute fix and gives the runway as the one to expect (NAV
-// CANADA RNAV phraseology). At a Canadian field the runway is said that way,
-// whether or not the landing direction alone would have named the transition
-// (C31).
+// A Canadian controller names a STAR's transitions only by their enroute fix,
+// and gives the runway as the one to expect (NAV CANADA RNAV phraseology). At a
+// Canadian field the runway is said that way even where the landing direction
+// alone would name the transition.
 func TestACanadianArrivalIsToldTheRunwayToExpect(t *testing.T) {
 	split := intoVancouverOn(t, "26L", "DCT BOOTH CANUC7", splitRunways("CAN Canada"), eastOfBooth(80, 440))
 	due := observed(t, split, eastOfBooth(80, 440))
@@ -480,7 +472,7 @@ func TestACanadianArrivalIsToldTheRunwayToExpect(t *testing.T) {
 	assert.Equal(t, "TEST123, descend via the CANUC seven arrival, expect runway two six left.", due.Text)
 }
 
-// And in the United States the runway transition is named, as the FAA says it.
+// In the United States the runway transition is named.
 func TestAUSArrivalIsToldTheRunwayTransition(t *testing.T) {
 	h := intoVancouverOn(t, "26L", "DCT BOOTH CANUC7", splitRunways("USA United States"), eastOfBooth(80, 440))
 	due := observed(t, h, eastOfBooth(80, 440))
@@ -494,10 +486,8 @@ func below(world contract.WorldView, altitudeFt float64) contract.WorldView {
 	return world
 }
 
-// An aircraft whose arrival descent is already due is not climbed to its
-// filed cruise on check-in. Toronto Center gave ACA122 "climb and maintain
-// flight level three six zero" at FL355, and "descend via the IMEBA niner
-// arrival" two seconds later.
+// An aircraft whose arrival descent is already due is not climbed to its filed
+// cruise on check-in, only to be descended moments later.
 func TestACheckInWithTheDescentDueIsNotClimbedToCruise(t *testing.T) {
 	due := below(eastOfBooth(50, 440), 35500)
 	h := intoVancouverFiled(t, judging("check_in", 0.95, map[string]string{}),
@@ -508,7 +498,7 @@ func TestACheckInWithTheDescentDueIsNotClimbedToCruise(t *testing.T) {
 	assert.Nil(t, state.Assigned, "no climb to a cruise the arrival has replaced")
 }
 
-// Still short of the descent, the climb to cruise is owed as before.
+// Short of the descent, the climb to cruise is still owed.
 func TestACheckInShortOfTheDescentIsStillClimbedToCruise(t *testing.T) {
 	far := below(eastOfBooth(200, 440), 35500)
 	h := intoVancouverFiled(t, judging("check_in", 0.95, map[string]string{}),

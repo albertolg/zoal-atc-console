@@ -26,7 +26,7 @@ func standFor(flight, stand string) contract.StandHold {
 	return contract.StandHold{Facility: "CYUL", Stand: stand, FlightID: flight, Until: time.Now().Add(20 * time.Minute)}
 }
 
-// Two pilots landing a minute apart are never sent to the same gate.
+// Two arrivals are never sent to the same gate.
 func TestOnlyOneFlightHoldsAStand(t *testing.T) {
 	store := standStore(t)
 

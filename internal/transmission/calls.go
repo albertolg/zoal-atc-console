@@ -50,14 +50,12 @@ type CallsConfig struct {
 // Calls speaks one pilot's call to the other pilots tuned to the channel it
 // was made on (docs/architecture/traffic.md, "The frequency").
 //
-// The other half of a party line. Every controller transmission already
-// reaches every aircraft on its frequency; without this, a real pilot hears
-// the tower clear an AI aircraft to land and never hears the AI aircraft
-// call. An AI pilot's call is a menu item's sentence, so it is words already,
-// and it goes out as an atc_reply in a pilot's voice with no generation, so
-// nobody acknowledges it. A real pilot's call is their own words through
-// their own recogniser, and is relayed only where an operator has switched
-// contract.SettingPilotsHearPilots on.
+// Every controller transmission already reaches every aircraft on its
+// frequency; this does the same for the pilots' side. An AI pilot's call is a
+// menu item's sentence, so it is words already, and it goes out as an atc_reply
+// in a pilot's voice with no generation, so nobody acknowledges it. A real
+// pilot's call is their own words through their own recogniser, and is relayed
+// only where an operator has switched contract.SettingPilotsHearPilots on.
 //
 // Only real pilots are spoken to: an AI pilot has no ears, and what it needs
 // to know arrives as the controller's transmission.
@@ -130,7 +128,7 @@ func (c *Calls) Process(ctx context.Context, delivery event.Delivery) error {
 	}
 	trace := delivery.Event
 	// Recorded like any call, so the frequency stays busy until the pilots
-	// hearing it have (#1138); nobody waits on it by name.
+	// hearing it have; nobody waits on it by name.
 	_, _ = c.relay(ctx, completed.FlightID, completed.TurnID, channel, said, &trace, true)
 	return ack()
 }
@@ -144,10 +142,10 @@ type Announced struct {
 }
 
 // Announce says an AI pilot's call to the real pilots on its channel before it
-// reaches a controller (#1135). On a busy channel a real pilot's speech runs
-// behind, and a controller answering a call the pilot listening has not yet
-// heard is an answer to a question nobody asked. The cockpit waits on the
-// hearing and only then makes the call. id names this call, uniquely.
+// reaches a controller. On a busy channel a real pilot's speech runs behind,
+// and otherwise the controller's answer could play before the call it answers.
+// The cockpit waits on the hearing and only then makes the call. id names this
+// call, uniquely.
 func (c *Calls) Announce(ctx context.Context, flightID, id string, channel contract.FrequencyHz, said string) (Announced, error) {
 	said = strings.TrimSpace(said)
 	if said == "" || channel == 0 {
@@ -238,11 +236,11 @@ func (c *Calls) realPilotsHeard(ctx context.Context) bool {
 }
 
 // voiceOf is a pilot's voice: one with the accent of the operator's country,
-// chosen by the flight so one pilot keeps one voice. An Air France crew into
-// Montreal speaks French-accented English, and so does one into Toronto. A
-// callsign that names no operator (a registration, AC21) or an operator
-// published with no country falls back to the field the aircraft is at or
-// nearest, the way a station's accent is its place's.
+// chosen by the flight so one pilot keeps one voice. An Air France crew speaks
+// French-accented English wherever it flies. A callsign that names no operator
+// (a registration, AC21) or an operator published with no country falls back to
+// the field the aircraft is at or nearest, the way a station's accent is its
+// place's.
 func (c *Calls) voiceOf(ctx context.Context, flightID string, caller flight.Record) int {
 	var place Place
 	if country, found := c.operatorCountry(caller.Callsign); found {

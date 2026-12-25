@@ -29,10 +29,10 @@ func runwayChanged(airport string) event.Delivery {
 	return event.Delivery{EntryID: "1-0", Event: envelope}
 }
 
-// The field turned round: every role working an aircraft from it hears at
-// once, as a world change carrying the world, so it rechecks the runway it
-// gave rather than waiting for the next report. A role working the aircraft
-// from somewhere else does not.
+// When a field changes runways, every role working an aircraft from it hears at
+// once, as a world change carrying the world, so it rechecks the runway it gave
+// without waiting for the next report. A role working the aircraft from
+// somewhere else does not.
 func TestARunwayChangeReachesTheRolesWorkingAircraftAtTheField(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "CYOW", ""))
@@ -54,7 +54,7 @@ func TestARunwayChangeReachesTheRolesWorkingAircraftAtTheField(t *testing.T) {
 	assert.Empty(t, out.inputs(t, contract.RoleCenter), "a centre working it from elsewhere hears at its next report")
 }
 
-// Another field turning round is nothing to this aircraft.
+// Another field changing runways does not concern this aircraft.
 func TestARunwayChangeElsewhereReachesNobody(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "CYOW", ""))

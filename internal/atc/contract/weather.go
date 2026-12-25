@@ -8,10 +8,9 @@ import (
 
 // Wind as reported in an observation.
 //
-// Variable and Calm are separate from a direction of zero because they are
-// different facts. Calm is no wind at all and every runway is into it;
-// variable is wind with no usable direction, which is not the same as wind
-// from the north.
+// Variable and Calm are separate from a direction of zero: calm is no wind at
+// all, and variable is wind with no usable direction, and neither is wind from
+// the north.
 type Wind struct {
 	DirectionDeg int  `json:"direction_deg"`
 	Variable     bool `json:"variable,omitempty"`
@@ -70,8 +69,7 @@ const (
 // Observation is one station's reported weather.
 //
 // It is what was observed, not what is true now. ObservedAt is carried so a
-// controller can tell a fresh report from an hour-old one, because reading an
-// hour-old altimeter setting onto a radio is worse than reading none.
+// controller can refuse to read out a report that is too old.
 type Observation struct {
 	Station    string    `json:"station"`
 	ObservedAt time.Time `json:"observed_at"`
@@ -90,10 +88,8 @@ type Observation struct {
 	AltimeterHPa  float64 `json:"altimeter_hpa,omitempty"`
 	AltimeterInHg float64 `json:"altimeter_inhg,omitempty"`
 	// AltimeterUnit is the convention the station itself published in. Both
-	// values above are converted, but only one of them was reported, and which
-	// one is what a controller says on the radio: a field reporting Q1013 gives
-	// a QNH and a field reporting A2992 gives an altimeter setting. Reading the
-	// converted number instead is a pilot setting a pressure nobody published.
+	// values above are filled, but a controller says the one that was reported:
+	// Q1013 gives a QNH, and A2992 gives an altimeter setting.
 	AltimeterUnit PressureUnit `json:"altimeter_unit,omitempty"`
 	// Phenomena are the present-weather groups as written: "-RA", "BR", "TSRA".
 	Phenomena []string `json:"phenomena,omitempty"`
@@ -121,9 +117,8 @@ func (o *Observation) CeilingFtAGL() int {
 
 // Weather is the read-only weather port available to a controller.
 //
-// An airport nothing has reported for is absent rather than calm and clear: a
-// controller with no observation must say so, not read out a fair-weather
-// report it made up.
+// An airport nothing has reported for is absent rather than calm and clear, and
+// a controller with no observation must say so.
 type Weather interface {
 	Observed(ctx context.Context, airportID string) (Observation, bool, error)
 }

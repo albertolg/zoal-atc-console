@@ -9,11 +9,10 @@ import (
 
 // What Approach tells a pilot to do instead of "unable" alone.
 //
-// When the answer places a request on nothing this position holds, Approach
-// asks which of its next steps fits — with the aircraft's state, its plan and
-// the last exchanges in front of the model — and says its own sentence for the
-// one chosen. Every frequency in it is the published one, looked up here; none
-// of it authorizes anything.
+// When a request matches nothing this position holds, Approach asks the model
+// which of its next steps fits, given the aircraft's state, its plan and the
+// last exchanges, and says its own sentence for the one chosen. Every frequency
+// in it is the published one, looked up here; none of it authorizes anything.
 
 // The next steps Approach can name, as keys.
 const (
@@ -64,8 +63,8 @@ func (m *Module) instead(ctx context.Context, input contract.Input, key string) 
 	}
 }
 
-// heldElsewhere is the reply to a request Approach holds nothing for: the
-// next step, or the sentence it always said.
+// heldElsewhere is the reply to a request Approach holds nothing for: the next
+// step, or the default sentence where none fits.
 func (m *Module) heldElsewhere(ctx context.Context, _ State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) answer.Reply {
 

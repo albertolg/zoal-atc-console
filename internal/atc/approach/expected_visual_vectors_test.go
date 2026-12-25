@@ -11,12 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Into Seattle on 17 November, N225SB was told "expect visual approach runway
-// one six center", asked for a vector, and was given "vectors ILS runway one
-// six center approach": the approach changed without a word. Before that,
-// "which approach are we expecting?" was answered "say landing runway" by a
-// position that had not yet said radar contact (A52). These are those turns at
-// the fixture field, in the United States and in visual conditions.
+// A pilot told to expect the visual keeps it until told otherwise: vectors
+// asked for are vectors for the visual, and asking which approach to expect is
+// answered with it.
 
 // usField is the vectoring fixture's field as a US field, which is what makes
 // its arrivals expect the visual (visual_expected.go).

@@ -17,12 +17,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// What a clearance becomes once the aircraft has it.
-//
-// Delivery decided everything and told nobody. The handoff to Ground carried a
-// callsign, a destination and a code; the level, the procedure and the route
-// stayed in this controller's private state, so the positions that work the
-// aircraft afterwards started from whatever the pilot said.
+// The strip Delivery posts to the public board, which is how the positions that
+// work the aircraft later learn its level, procedure and route.
 
 // board is an in-memory public record with the same fence as the real one.
 type board struct {
@@ -97,9 +93,7 @@ func askingForAClearance() *speaking {
 	}}}
 }
 
-// A clearance said into a radio nobody has answered is not yet a clearance the
-// aircraft has. Publishing it as accepted at that point is what 4-2-5 and this
-// console's own delivery semantics both refuse.
+// A clearance is posted only once the aircraft has received it (4-2-5).
 func TestAClearanceIsNotOnTheBoardUntilTheAircraftHasIt(t *testing.T) {
 	h, record := posting(t, askingForAClearance())
 	_, clearance := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -110,8 +104,7 @@ func TestAClearanceIsNotOnTheBoardUntilTheAircraftHasIt(t *testing.T) {
 	assert.NotEmpty(t, clearance.ID)
 }
 
-// The whole point. What Delivery decided is readable by a position that never
-// hears about Delivery.
+// A delivered clearance is readable by a position that never talks to Delivery.
 func TestADeliveredClearanceGoesOnTheBoard(t *testing.T) {
 	h, record := posting(t, askingForAClearance())
 	_, clearance := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -135,8 +128,7 @@ func TestADeliveredClearanceGoesOnTheBoard(t *testing.T) {
 	assert.True(t, strip.Cleared())
 }
 
-// A clearance the aircraft never received was never issued, and it must never
-// appear on the board as one that was.
+// A clearance the aircraft never received never appears on the board.
 func TestAClearanceTheAircraftNeverReceivedNeverReachesTheBoard(t *testing.T) {
 	h, record := posting(t, askingForAClearance())
 	_, clearance := issuedClearance(t, h, "IFR to CYYZ, flight level two three zero")
@@ -151,9 +143,8 @@ func TestAClearanceTheAircraftNeverReceivedNeverReachesTheBoard(t *testing.T) {
 	assert.Zero(t, record.posts, "nothing was ever posted to withdraw")
 }
 
-// A pilot repeating it correctly is the strongest evidence there is, and the
-// board says so: a position reading a strip that has not been read back knows
-// the aircraft has the clearance and has not confirmed it.
+// The board tells a clearance that has been read back from one that was only
+// delivered.
 func TestAReadBackClearanceSaysSoOnTheBoard(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -169,9 +160,8 @@ func TestAReadBackClearanceSaysSoOnTheBoard(t *testing.T) {
 	assert.True(t, strip.ReadBack)
 }
 
-// The radio result and the readback arrive in whichever order they arrive, and
-// a delivery report must not un-read-back a clearance the pilot has already
-// repeated correctly.
+// The delivery result and the readback arrive in either order, and a late
+// delivery result must not undo a correct readback.
 func TestADeliveryReportAfterAReadbackDoesNotUndoIt(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -191,8 +181,8 @@ func TestADeliveryReportAfterAReadbackDoesNotUndoIt(t *testing.T) {
 	assert.True(t, strip.ReadBack, "the pilot read it back; a radio report is weaker evidence")
 }
 
-// A pilot giving a clearance back takes it off the board. Leaving it there is
-// an aircraft every later position believes is departing.
+// A cancelled clearance leaves the board, so later positions do not expect the
+// aircraft to depart.
 func TestACancelledClearanceLeavesTheBoard(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -212,8 +202,7 @@ func TestACancelledClearanceLeavesTheBoard(t *testing.T) {
 	assert.False(t, held)
 }
 
-// A pilot who has declared an emergency is not departing on the clearance they
-// were copying, and this controller already withdraws it. The board follows.
+// An emergency withdraws the clearance, and the board follows.
 func TestAnEmergencyTakesTheClearanceOffTheBoard(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -233,8 +222,7 @@ func TestAnEmergencyTakesTheClearanceOffTheBoard(t *testing.T) {
 	assert.False(t, held)
 }
 
-// The clearance belonged to a flight that is over. Whoever is in front of this
-// controller now, it is not the aircraft that was issued it.
+// A clearance belongs to one flight session and leaves the board when it ends.
 func TestASessionThatEndsTakesItsClearanceOffTheBoard(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -251,8 +239,8 @@ func TestASessionThatEndsTakesItsClearanceOffTheBoard(t *testing.T) {
 	assert.False(t, held)
 }
 
-// An amendment replaces the strip rather than joining it. One flight has one
-// clearance, and a later position reading two would not know which it is.
+// An amendment replaces the strip rather than adding a second one: a flight has
+// one clearance.
 func TestAnAmendmentReplacesTheStrip(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -281,10 +269,9 @@ func TestAnAmendmentReplacesTheStrip(t *testing.T) {
 	assert.True(t, strip.Amended)
 }
 
-// A record nobody is waiting on must not dead-letter a turn that has already
-// gone out over the radio. The pilot is answered and the failure is written
-// down, because a strip that could not be posted is why a later position does
-// not know about a clearance the pilot heard perfectly well.
+// A failed post must not dead-letter a turn that has already gone out over the
+// radio. The pilot is answered and the failure is journalled, since it explains
+// why a later position does not know about the clearance.
 func TestABoardThatFailsIsRecordedRatherThanFatal(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)
@@ -302,8 +289,8 @@ func TestABoardThatFailsIsRecordedRatherThanFatal(t *testing.T) {
 	assert.False(t, state.Clearance.Posted, "the clearance stands and the board does not know")
 }
 
-// A console with no board still clears aircraft. Every port here is optional at
-// construction, and a missing one produces a safe outcome rather than a panic.
+// The board is optional at construction, and Delivery still clears aircraft
+// without one.
 func TestAConsoleWithNoBoardStillClearsAircraft(t *testing.T) {
 	model := askingForAClearance()
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -319,9 +306,8 @@ func TestAConsoleWithNoBoardStillClearsAircraft(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.Heard)
 }
 
-// The board carries what the aircraft is cleared to do and nothing about how
-// the conversation went. What Delivery asked, what it refused and how many
-// times it reminded somebody are its own business.
+// The board carries what the aircraft is cleared to do, not what Delivery
+// asked, refused or reminded.
 func TestTheBoardCarriesTheClearanceAndNotTheConversation(t *testing.T) {
 	model := askingForAClearance()
 	h, record := posting(t, model)

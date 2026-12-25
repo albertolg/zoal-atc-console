@@ -13,11 +13,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The open tier's tools, one per source of data rather than one per question
-// (docs/architecture/lookups.md). Each returns the whole record decoded and
-// labelled, for the model to find its answer in and work out the rest; the
-// check on the sentence is unchanged, because every number it says still has to
-// be one a tool returned.
+// The open tier has one tool per source of data, not one per question
+// (docs/architecture/lookups.md). Each returns its whole record decoded and
+// labelled for the model to find the answer in. Every number in the model's
+// sentence must still be one a tool returned.
 
 // centreOverOttawa is a centre with the ports most records read, over the
 // Ottawa basin, with an aircraft at the given state.
@@ -68,8 +67,8 @@ func cruising() contract.AircraftState {
 	}
 }
 
-// flatGround is the ground: one height everywhere it is asked, on whichever
-// basis this test asks for.
+// flatGround is terrain with one height everywhere, on the basis the test
+// chooses.
 type flatGround struct {
 	altitude int
 	basis    contract.TerrainBasis
@@ -87,9 +86,8 @@ func (g *flatGround) Ground(context.Context, []geo.Point) (float64, bool, error)
 	return float64(g.altitude), g.err == nil && g.basis == contract.TerrainMesh, g.err
 }
 
-// A tool answers with the record and says so; where there is no record it
-// answers nothing rather than an empty string the model would read as an
-// answer.
+// A tool with no record reports that, rather than returning an empty string the
+// model would read as an answer.
 func TestAProcedureIsListedOrDescribed(t *testing.T) {
 	m, _ := centreOverOttawa(cruising())
 
@@ -97,19 +95,19 @@ func TestAProcedureIsListedOrDescribed(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, "CYOW arrivals: BOXUM7", listed)
 
-	// Only the kind asked for: a departure is not an arrival.
+	// Only the kind asked for is described: a departure is not an arrival.
 	_, ok = m.proceduresRecord(context.Background(), "CYOW", "arrivals", "OTTDW1")
 	assert.False(t, ok)
 	listed, ok = m.proceduresRecord(context.Background(), "CYOW", "departures", "")
 	require.True(t, ok)
 	assert.Equal(t, "CYOW departures: OTTDW1", listed)
 
-	// An approach is named the way it is called, with the runway it serves.
+	// An approach is listed with the runway it serves.
 	listed, ok = m.proceduresRecord(context.Background(), "CYOW", "approaches", "")
 	require.True(t, ok)
 	assert.Contains(t, listed, "runway 14L")
 
-	// One procedure by name is its whole record: its runways and every fix
+	// One procedure by name gives its whole record: its runways, and every fix
 	// with the altitude published at it.
 	detailed, ok := m.proceduresRecord(context.Background(), "CYOW", "arrivals", "boxum7")
 	require.True(t, ok)
@@ -123,8 +121,8 @@ func TestAProcedureIsListedOrDescribed(t *testing.T) {
 	assert.False(t, ok, "a kind no procedure is")
 }
 
-// Where a point is from the aircraft: the distance, the bearing true and
-// magnetic, which side of it the aircraft is, and how long at the groundspeed.
+// A place is described from the aircraft: distance, true and magnetic bearing,
+// which side of it the aircraft is on, and time at the present groundspeed.
 func TestAPlaceIsDescribedFromWhereTheAircraftIs(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 
@@ -135,7 +133,7 @@ func TestAPlaceIsDescribedFromWhereTheAircraftIs(t *testing.T) {
 	assert.Contains(t, record, "the aircraft is northeast of it")
 	assert.Contains(t, record, "about 4 minutes at 480 knots groundspeed")
 
-	// With a variation installed the bearing is magnetic as well.
+	// With a variation installed the bearing is given as magnetic too.
 	m.magnetic = contract.DeclinationFunc(func(context.Context, float64, float64) (float64, bool, error) {
 		return -13, true, nil
 	})
@@ -154,11 +152,12 @@ func TestAPlaceIsDescribedFromWhereTheAircraftIs(t *testing.T) {
 	assert.False(t, ok, "an aircraft with no position")
 }
 
-// Which facility owns the sky, who else's airspace it is in, whether it is in
-// the destination's terminal area, and who owns the sky ten minutes ahead.
+// The record says which facility owns the airspace, whose else the aircraft is
+// in, whether it is in the destination's terminal area, and who owns the
+// airspace ten minutes ahead.
 func TestTheAirspaceRecordSaysWhoOwnsTheSky(t *testing.T) {
 	// West of 75.2 west is Montreal's and east of it Toronto's, and the
-	// aircraft is heading east into the boundary.
+	// aircraft is heading east toward the boundary.
 	ownship := cruising()
 	ownship.LongitudeDeg = -75.6
 	m, input := centreOverOttawa(ownship)
@@ -185,7 +184,7 @@ func TestTheAirspaceRecordSaysWhoOwnsTheSky(t *testing.T) {
 	assert.Contains(t, record, "positions whose airspace contains it: Montreal Center (CZUL_CTR)")
 	assert.Contains(t, record, "inside CYOW's terminal area: true")
 
-	// With nothing that knows the airspace, there is no record.
+	// With no source for the airspace, there is no record.
 	bare, input := centreOverOttawa(cruising())
 	_, ok = bare.airspaceRecord(context.Background(), input)
 	assert.False(t, ok)
@@ -196,8 +195,8 @@ func TestTheAirspaceRecordSaysWhoOwnsTheSky(t *testing.T) {
 	assert.False(t, ok, "an aircraft with no position")
 }
 
-// What the radar display shows about the aircraft itself, with the published
-// facts about its type read alongside it.
+// The aircraft record is what the radar display shows, with the published facts
+// about its type.
 func TestTheAircraftRecordIsWhatTheDisplayShows(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	m.wake = contract.WakeCategoriesFunc(func(_ context.Context, kind string) (contract.WakeCategory, bool) {
@@ -242,15 +241,16 @@ func TestTheAircraftRecordIsWhatTheDisplayShows(t *testing.T) {
 	require.True(t, ok)
 	assert.NotContains(t, record, "transponder ")
 
-	// An aircraft with nothing reported still has a record: where it is.
+	// An aircraft that reports nothing else still has a record of its altitude,
+	// speed and track.
 	bare, input := centreOverOttawa(contract.AircraftState{LatitudeDeg: 45.6, LongitudeDeg: -75.0})
 	record, ok = bare.aircraftRecord(context.Background(), input)
 	require.True(t, ok)
 	assert.Equal(t, "altitude 0 ft MSL, groundspeed 0 knots, track 000 true", record)
 }
 
-// Traffic within forty miles, nearest first, each said relative to this
-// aircraft. Beyond it, and with nothing at all, the record says so.
+// Traffic within forty miles is listed nearest first, each relative to this
+// aircraft. With none in range, the record says so.
 func TestTrafficIsSaidRelativeToOneAnother(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	m.wake = contract.WakeCategoriesFunc(func(_ context.Context, kind string) (contract.WakeCategory, bool) {
@@ -260,7 +260,8 @@ func TestTrafficIsSaidRelativeToOneAnother(t *testing.T) {
 		return contract.WakeHeavy, true
 	})
 	input.World.Tracks = []contract.Track{
-		// Two miles north, ten thousand above, and one far outside.
+		// One is two miles north and ten thousand feet above, the other far out
+		// of range.
 		{ID: "near", Callsign: "DAL141", AircraftType: "B77W", LatitudeDeg: 45.63, LongitudeDeg: -75.0,
 			AltitudeFtMSL: 48000, GroundspeedKts: 490, GroundTrackDeg: 90},
 		{ID: "far", Callsign: "ACA2", AircraftType: "A333", LatitudeDeg: 40.0, LongitudeDeg: -75.0, AltitudeFtMSL: 30000},
@@ -275,7 +276,7 @@ func TestTrafficIsSaidRelativeToOneAnother(t *testing.T) {
 	assert.Contains(t, lines[0], "10000 ft above")
 	assert.Contains(t, lines[0], "groundspeed 490 knots, track 090")
 
-	// An aircraft on the ground has no level relative to anybody.
+	// An aircraft on the ground is given no relative level.
 	ground := input
 	ground.World.Tracks = []contract.Track{{ID: "g", Callsign: "N123", OnGround: true,
 		LatitudeDeg: 45.61, LongitudeDeg: -75.0}}
@@ -284,8 +285,8 @@ func TestTrafficIsSaidRelativeToOneAnother(t *testing.T) {
 	assert.Contains(t, record, "on the ground")
 	assert.NotContains(t, record, "ft above")
 
-	// At the same level says so rather than quoting a zero, and a target with
-	// no type is one rather than a blank.
+	// Traffic at the same level is said to be so rather than "0 ft", and a
+	// target with no type is still listed.
 	level := input
 	level.World.Tracks = []contract.Track{
 		{ID: "s", AircraftType: "C172", LatitudeDeg: 45.61, LongitudeDeg: -75.0, AltitudeFtMSL: 38000},
@@ -302,8 +303,8 @@ func TestTrafficIsSaidRelativeToOneAnother(t *testing.T) {
 	assert.Equal(t, "no traffic on radar within 40 NM", record)
 }
 
-// The flight's paper: what was filed, the clearance on record, and the level
-// standing.
+// The flight record holds what was filed, the clearance on record and the level
+// that stands.
 func TestTheFlightRecordIsItsPaper(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	m.plans = contract.FlightPlansFunc(func(context.Context, string) (contract.FlightPlan, bool, error) {
@@ -323,8 +324,8 @@ func TestTheFlightRecordIsItsPaper(t *testing.T) {
 	assert.False(t, ok, "nothing filed and nothing on the board")
 }
 
-// What this position has recorded about the flight, which is what it repeats
-// back rather than what anybody else decided.
+// The position record is what this position itself has told the flight, not
+// what other controllers decided.
 func TestThePositionRecordIsWhatThisPositionDid(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 
@@ -346,7 +347,8 @@ func TestThePositionRecordIsWhatThisPositionDid(t *testing.T) {
 	assert.Contains(t, record, "cleared via the BOXUM7 arrival, descend via")
 	assert.Contains(t, record, "handed to CYOW_APP on 124.300")
 
-	// Descend via is where the aircraft is going, whatever level stood before.
+	// A descend-via clearance replaces the assigned level as where the aircraft
+	// is going.
 	descending := initialState()
 	descending.DescendVia, descending.DescendViaFt = true, 6000
 	assigned := initialState()
@@ -358,7 +360,7 @@ func TestThePositionRecordIsWhatThisPositionDid(t *testing.T) {
 	}
 }
 
-// The conversation, oldest first, and only where somebody has kept one.
+// The conversation is read oldest first, and only where one is kept.
 func TestTheConversationIsReadBack(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	asked := 0
@@ -393,7 +395,8 @@ func TestTheConversationIsReadBack(t *testing.T) {
 	assert.False(t, ok, "no conversation port")
 }
 
-// An operator's radio name, and nothing for a designator nobody publishes.
+// An operator is given by its telephony name, and an unpublished designator
+// gives nothing.
 func TestAnOperatorIsCalledByItsTelephony(t *testing.T) {
 	m, _ := centreOverOttawa(cruising())
 	m.telephony = contract.TelephonyFunc(func(designator string) (string, bool) {
@@ -412,15 +415,15 @@ func TestAnOperatorIsCalledByItsTelephony(t *testing.T) {
 	assert.False(t, ok, "no telephony port")
 }
 
-// The fields nearest the aircraft, nearest first, and which way they are —
-// where the console knows enough about the field to say it.
+// The nearest fields are listed nearest first, with a direction where the
+// console knows the field.
 func TestTheNearestFieldsAreListedNearestFirst(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	m.nearby = contract.NearbyAirportsFunc(func(_ context.Context, _ geo.Point, withinNM float64) ([]contract.NearbyAirport, error) {
 		return []contract.NearbyAirport{
 			{ICAO: "CYOW", Name: "Ottawa Macdonald-Cartier Intl", DistanceNM: 33},
-			// Further than the port was asked, so a real one would not send
-			// it; the tool lists what it is given and says which way each is.
+			// This is outside the range the port was asked for, so a real port
+			// would not return it. The tool lists whatever it is given.
 			{ICAO: "CYYZ", Name: "Toronto Pearson Intl", DistanceNM: withinNM + 90},
 		}, nil
 	})
@@ -439,17 +442,15 @@ func TestTheNearestFieldsAreListedNearestFirst(t *testing.T) {
 	assert.False(t, ok, "no nearby port")
 }
 
-// A channel is said in megahertz, three decimals, because that is what is on
-// the radio face.
+// A channel is given in megahertz to three decimals, as a radio displays it.
 func TestAChannelIsSaidInMegahertz(t *testing.T) {
 	assert.Equal(t, "124.300", mhz(124_300_000))
 	assert.Equal(t, "118.075", mhz(118_075_000))
 	assert.Equal(t, "121.900", mhz(contract.FrequencyHz(121_900_000)))
 }
 
-// Everything the console knows about one airport, from every port that knows
-// something about it. Asked how long Boston's longest runway is, Center had
-// eight tools and none could see a runway.
+// The airport record combines every port that knows something about the field,
+// runways included.
 func TestAnAirportIsReadFromEveryPortThatKnowsIt(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	m.surfaces = contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
@@ -492,8 +493,8 @@ func TestAnAirportIsReadFromEveryPortThatKnowsIt(t *testing.T) {
 	assert.False(t, ok, "a field the dataset does not know")
 }
 
-// A field with localizers and minimum sector altitudes says them, in the unit
-// the field publishes the course in.
+// Localizers and minimum sector altitudes are read with courses in the unit the
+// field publishes them in.
 func TestALocalizerAndItsSectorAltitudesAreReadAsPublished(t *testing.T) {
 	ottawa := contract.Airport{ICAO: "CYOW", Name: "Ottawa", LatitudeDeg: 45.32, LongitudeDeg: -75.67,
 		MagneticVariationDeg: -13, MagneticVariationKnown: true,
@@ -516,8 +517,8 @@ func TestALocalizerAndItsSectorAltitudesAreReadAsPublished(t *testing.T) {
 	assert.Contains(t, record, "minimum sector altitudes: 3000 ft from bearing 130 within 10 NM")
 }
 
-// The ground under the aircraft, and over the next three minutes of its
-// present track.
+// The terrain record covers the ground under the aircraft and over the next
+// three minutes of its present track.
 func TestTheGroundIsReadUnderTheAircraftAndAheadOfIt(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	m.terrain = &flatGround{altitude: 5400, basis: contract.TerrainMesh}
@@ -528,7 +529,8 @@ func TestTheGroundIsReadUnderTheAircraftAndAheadOfIt(t *testing.T) {
 	assert.Contains(t, record, "lowest altitude a controller may assign under the aircraft: 5400 ft")
 	assert.Contains(t, record, "highest ground over the next three minutes: 5400 ft")
 
-	// A grid answers an altitude to fly and says nothing about the ground.
+	// Grid terrain gives the lowest altitude that may be assigned, and says
+	// nothing about the ground itself.
 	grid, input := centreOverOttawa(cruising())
 	grid.terrain = &flatGround{altitude: 19400, basis: contract.TerrainGrid}
 	record, ok = grid.terrainRecord(context.Background(), input)
@@ -536,7 +538,7 @@ func TestTheGroundIsReadUnderTheAircraftAndAheadOfIt(t *testing.T) {
 	assert.NotContains(t, record, "highest ground", "the grid is not the ground")
 	assert.Contains(t, record, "lowest altitude a controller may assign")
 
-	// Nothing known, or no port, or no position: no record.
+	// A terrain error or an aircraft with no position gives no record.
 	failed, input := centreOverOttawa(cruising())
 	failed.terrain = &flatGround{err: assert.AnError}
 	_, ok = failed.terrainRecord(context.Background(), input)
@@ -548,8 +550,8 @@ func TestTheGroundIsReadUnderTheAircraftAndAheadOfIt(t *testing.T) {
 	assert.False(t, ok, "an aircraft with no position")
 }
 
-// Every tool is a source of data rather than a question, and each names the
-// port it reads. The terrain tool is only offered where there is ground to ask.
+// Every tool is a source of data rather than a question, and names the port it
+// reads. The terrain tool is offered only where there is terrain data.
 func TestEveryOpenToolIsASourceOfData(t *testing.T) {
 	m, input := centreOverOttawa(cruising())
 	names := func(module *Module) []string {

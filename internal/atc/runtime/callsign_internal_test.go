@@ -20,8 +20,7 @@ func TestATransmissionNamesTheAircraftTheWayItIsSaid(t *testing.T) {
 	})
 	for callsign, text := range map[string]string{
 		"DAL141": "Delta one forty-one, runway two three, cleared for takeoff.",
-		// A telephony written with a hyphen is said as its words, and the
-		// transmission splits them there too: XFL550 was refused 197 times.
+		// A telephony written with a hyphen is said as separate words.
 		"XFL550":  "Ex-flight five fifty, radar contact.",
 		"CEA12":   "Corp-x one two, roger.",
 		"BVN7":    "Show-me seven, roger.",
@@ -32,8 +31,7 @@ func TestATransmissionNamesTheAircraftTheWayItIsSaid(t *testing.T) {
 		"BAW9KM":  "Speedbird niner Kilo Mike, squawk four four three one.",
 		"AC21":    "Alfa Charlie two one, readability five.",
 		"N123XB":  "November one two three X-ray Bravo, radar contact.",
-		// A digit after the comma is the instruction's, not the callsign's
-		// (#1270): read through, it was UAL1941.
+		// A digit after the comma is the instruction's, not the callsign's.
 		"UAL1940": "United nineteen forty, one zero miles from LYNDI, cleared direct LYNDI.",
 		"UAL1920": "United nineteen twenty, two thousand, maintain.",
 		"DAL30":   "Delta thirty, niner miles from the field.",
@@ -42,8 +40,8 @@ func TestATransmissionNamesTheAircraftTheWayItIsSaid(t *testing.T) {
 	}
 }
 
-// It still has to be this aircraft. A different flight number, another
-// operator, or no callsign at all is a transmission that names nobody here.
+// A different flight number, another operator, or no callsign at all does not
+// name this aircraft.
 func TestATransmissionNamingSomebodyElseDoesNotNameThisAircraft(t *testing.T) {
 	published := contract.TelephonyFunc(func(designator string) (string, bool) {
 		spoken, found := map[string]string{"DAL": "DELTA", "UAL": "UNITED"}[designator]
@@ -61,9 +59,8 @@ func TestATransmissionNamingSomebodyElseDoesNotNameThisAircraft(t *testing.T) {
 	}
 }
 
-// A broadcast names nobody and passes, while it instructs nobody (#1237). One
-// that asks for a readback or carries an instruction is refused: that is a
-// clearance with no aircraft in front of it.
+// A broadcast names nobody and passes while it instructs nobody. One that asks
+// for a readback or carries an instruction is refused.
 func TestABroadcastNamesNobodyAndInstructsNobody(t *testing.T) {
 	input := contract.Input{Flight: contract.FlightView{Callsign: "AC21"}}
 	broadcast := func(edit func(*contract.Transmission)) contract.Outcome {
@@ -82,9 +79,8 @@ func TestABroadcastNamesNobodyAndInstructsNobody(t *testing.T) {
 }
 
 // Every operator in the published table is recognised in front of its flight
-// number, the way every role says it: a check that cannot read a callsign the
-// roles were given to say refuses the transmission, and refused, it restarted
-// the position (XFL550, "Ex-flight five fifty").
+// number. A telephony the check cannot read would have its transmissions
+// refused.
 func TestEveryPublishedTelephonyNamesItsAircraft(t *testing.T) {
 	table := airline.Designators()
 	scanner := bufio.NewScanner(strings.NewReader(telephonyTable(t)))

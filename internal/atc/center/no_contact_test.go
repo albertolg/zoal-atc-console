@@ -13,12 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Into Chicago on 28 November Toronto Centre handed ACA252 to Cleveland, the
-// pilot stayed on Toronto's frequency for 38 minutes, and Cleveland, which got
-// every position report, saw the aircraft on another channel 451 times and
-// said nothing (C92). The centre an aircraft was handed to, not hearing from
-// it, tells the centre that sent it: two minutes after the handoff, again two
-// minutes later, and no more.
+// When an aircraft handed to a centre does not call, that centre tells the one
+// that sent it: two minutes after the handoff, once more two minutes later, and
+// then not again.
 func TestACentreNotCalledTellsTheOneThatSentTheAircraft(t *testing.T) {
 	h, err := scenario.New(center.New(center.Dependencies{
 		Model:    judging("check_in", 0.95, map[string]string{}),
@@ -26,7 +23,7 @@ func TestACentreNotCalledTellsTheOneThatSentTheAircraft(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	h.Station(contract.StationView{ID: "CZYZ_CTR", Facility: "CZYZ", Name: "TORONTO", FrequencyHz: centreChannel})
-	// Handed here, and still tuned to the centre that sent it.
+	// The aircraft is handed here and still tuned to the centre that sent it.
 	h.Tune(124025000).World(near(120, 37000))
 	_, err = h.Coordination(context.Background(), contract.CoordinationEvent{
 		Kind: "center.handoff", From: contract.RoleCenter, To: contract.RoleCenter, FromStation: "KZOB_CTR",
@@ -49,16 +46,16 @@ func TestACentreNotCalledTellsTheOneThatSentTheAircraft(t *testing.T) {
 	}
 	assert.Equal(t, 2, calls, "two minutes after the handoff, two more after that, and no more")
 
-	// A pilot who calls is no longer chased.
+	// Once the pilot calls, the reports stop.
 	h.Tune(centreChannel)
 	_, err = h.Pilot(context.Background(), "Toronto centre, test one two three with you")
 	require.NoError(t, err)
 	assert.True(t, centerState(t, h).Identified)
 }
 
-// The centre that sent the aircraft, told it never called, says the handoff
-// again if the pilot is still on its frequency, though its own repeats have
-// run out; and says nothing if the pilot is not there either.
+// A centre told that the pilot never called repeats the handoff if the pilot is
+// still on its frequency, even when its own repeats have run out. If the pilot
+// is not there either, it says nothing.
 func TestACentreToldThePilotNeverCalledSaysTheHandoffAgain(t *testing.T) {
 	for _, here := range []bool{true, false} {
 		h := arriving(t, filedTo("DCT ILUSI TICAT1"), near(40, 16000))

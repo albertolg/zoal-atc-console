@@ -9,11 +9,11 @@ import (
 
 // What Departure tells a pilot to do instead of "unable" alone.
 //
-// When the answer places a request on nothing this position holds, Departure
-// asks which of its next steps fits — with the aircraft's state, its plan and
-// the last exchanges in front of the model — and says its own sentence for the
-// one chosen. None of it authorizes anything: the steps name the request the
-// pilot can make, which this position then decides on its own policy.
+// When a request is for nothing this position holds, the model picks which of
+// the next steps below fits, given the aircraft's state, its plan and the last
+// exchanges, and Departure says its own sentence for the one chosen. None of it
+// authorizes anything: a step names a request the pilot can make, which this
+// position then decides on its own policy.
 
 // The next steps Departure can name, as keys.
 const (
@@ -33,7 +33,7 @@ func (m *Module) options() []answer.Option {
 	}
 }
 
-// instead is Departure's sentence for the step chosen, or "" for none.
+// instead is Departure's sentence for the step chosen, or nil for none.
 func (m *Module) instead(key string) contract.Words {
 	switch key {
 	case insteadAltitude:
@@ -47,8 +47,8 @@ func (m *Module) instead(key string) contract.Words {
 	}
 }
 
-// heldElsewhere is the reply to a request Departure holds nothing for: the
-// next step, or the sentence it always said.
+// heldElsewhere is the reply to a request Departure holds nothing for: the next
+// step, or notMyFactWords where none fits.
 func (m *Module) heldElsewhere(ctx context.Context, _ State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) answer.Reply {
 

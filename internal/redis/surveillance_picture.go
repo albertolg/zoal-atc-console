@@ -17,9 +17,9 @@ import (
 
 const defaultPictureTTL = 2 * time.Minute
 
-// savePicture makes the revision the fencing token for a facility projection.
-// Consumer-group workers can finish out of order; the slower one must not put
-// an older view back after a newer view is already visible.
+// savePicture fences a facility's picture on its revision. Consumer-group
+// workers can finish out of order, and the slower one must not replace a newer
+// picture with an older one.
 var savePicture = redisgo.NewScript(`
 local current = redis.call('GET', KEYS[1])
 if current then
@@ -69,9 +69,8 @@ func (s *SurveillancePictureStore) SavePicture(ctx context.Context, picture surv
 	if err != nil {
 		return false, fmt.Errorf("redis surveillance: save %s: %w", picture.FacilityID, err)
 	}
-	// The index is deliberately outside the single-key fencing script so the
-	// projection remains Redis Cluster compatible. Losing this write costs one
-	// dashboard listing, never the authoritative per-facility picture.
+	// The index is outside the script because it is in another cluster slot.
+	// Losing this write costs one dashboard listing, never the picture itself.
 	if err := s.redis.Raw().SAdd(ctx, s.indexKey(), picture.FacilityID).Err(); err != nil {
 		return false, fmt.Errorf("redis surveillance: index %s: %w", picture.FacilityID, err)
 	}

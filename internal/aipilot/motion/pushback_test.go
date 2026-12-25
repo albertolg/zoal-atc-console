@@ -50,12 +50,9 @@ func TestAPushbackEndsOnTheTaxiwayFacingTheWayItWillTaxi(t *testing.T) {
 	assert.InDelta(t, 90, f.State.HeadingDeg, 1)
 }
 
-// A pushed aircraft moves the way its tail points. Out of San Diego's gate 13
-// the push ran straight along the lead-in while the nose was swung 117
-// degrees over its last 30 m, so the aircraft slid sideways across the apron
-// and the cockpit drew it lurching; the heading also snapped at the end of a
-// short push. Here it rolls round arcs: its heading is the reverse of the way
-// it moved, within the chord of one step, and turns a few degrees a step.
+// A pushed aircraft moves the way its tail points. It rolls round arcs: its
+// heading is the reverse of the way it moved, within the chord of one step, and
+// turns a few degrees a step.
 func TestAPushedAircraftMovesTheWayItsTailPoints(t *testing.T) {
 	gate, joint := At(32.733696, -117.197931), At(32.733828, -117.197043)
 	stand := At(43.68, -79.61)

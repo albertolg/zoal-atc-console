@@ -19,22 +19,17 @@ import (
 // aircraft on another runway states the runway in use (3-5-1b). A tailwind is
 // said with its direction and speed (3-5-3).
 //
-// The same direction as the flow is a parallel or a neighbour, and is given.
-// The other direction is an aircraft meeting the flow head on: a facility
-// working opposite direction operations fixes cutoff points for every arrival
-// and departure pair (FAA JO 7210.3, opposite direction operations) and this
-// console has none, so it is given only when nobody else is working the field
-// and refused, with the runway to expect, when anybody is.
-//
-// Into Chicago AC21 asked for the ILS to 10C in a west flow, the model kept the
-// approach and dropped the runway, and Approach vectored for 27R without a
-// word about the request (A21). Had the runway come through it would have been
-// given, against every other arrival at O'Hare.
+// A parallel or a neighbour in the direction of the flow is given. The
+// opposite direction meets the flow head on: a facility working opposite
+// direction operations fixes cutoff points for every arrival and departure
+// pair (FAA JO 7210.3), and this console has none. It is given only when
+// nobody else is working the field, and otherwise refused with the runway to
+// expect.
 
 const (
-	// opposingTrafficNM and opposingTrafficFt are the airspace an arrival or
-	// departure working the field is in: the terminal area's floor of the
-	// approach, inside the distance a downwind begins.
+	// opposingTrafficNM and opposingTrafficFt bound the airspace an arrival or
+	// departure working the field is in: within the distance vectors start at,
+	// and below ten thousand feet.
 	opposingTrafficNM = vectorsStartNM
 	opposingTrafficFt = 10000.0
 )
@@ -87,8 +82,8 @@ func (m *Module) workingTheField(input contract.Input, field contract.Airport) b
 	return false
 }
 
-// opposite reports two runways more than ninety degrees apart, which is two
-// aircraft landing toward each other.
+// opposite reports two runways more than ninety degrees apart, whose traffic
+// would meet.
 func opposite(a, b string) bool {
 	headingA, knownA := runwayHeading(a)
 	headingB, knownB := runwayHeading(b)

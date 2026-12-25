@@ -41,10 +41,8 @@ func (a *Assignment) elements(input contract.Input) []contract.Element {
 
 // arrivalElements and descendViaElements carry the landing runway the arrival
 // was cleared for, where the words named it (as the runway or as the direction
-// landing), because an arrival that publishes its legs
-// only per runway transition has no legs to fly without one: BOXUM7 into
-// Toronto has no common route, and POE420 read "descend via the BOXUM seven
-// arrival, expect runway three three left" back and climbed on to FL390.
+// landing). An arrival that publishes its legs only per runway transition has
+// no legs to fly without one.
 func arrivalElements(procedure, limit, runway string) []contract.Element {
 	return []contract.Element{{Kind: contract.ElementClearedArrival, Procedure: procedure, Fix: limit, Runway: runway}}
 }

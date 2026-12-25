@@ -12,8 +12,7 @@ import (
 )
 
 // DEDKI5 as CYYZ.dat publishes it off 33L and onto the MIGLO transition. A
-// vector off it is heading 345 and rejoins at VIVET; read as a name alone, a
-// live flight was turned toward MIGLO and four published fixes were skipped.
+// vector off it is heading 345 and rejoins at VIVET.
 const dedki5 = `SID:010,4,DEDKI5,RW33L, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,3270,    ,+,01100,     ,18000, ,   ,    ,   , , , , , , , , ;
 SID:020,4,DEDKI5,RW33L, , , , ,    , ,   ,VM, , , , , ,      ,    ,    ,3450,    , ,     ,     ,     , ,   ,    ,   , , , , , , , , ;
 SID:030,4,DEDKI5,RW33L,VIVET,CY,P,C,E   , ,   ,DF, , , , , ,      ,    ,    ,    ,    , ,     ,     ,     , ,   ,    ,   , , , , , , , , ;

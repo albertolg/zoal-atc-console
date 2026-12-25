@@ -13,9 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// A console scaled down or restarted never reads again under its name. Its
-// name is forgotten once it holds nothing; a console still holding work, or
-// still reading, keeps its own.
+// A console scaled down or restarted never reads again under its name. The name
+// is forgotten once it holds nothing; a console still holding work, or still
+// reading, keeps its own.
 func TestADeadConsumerIsForgottenAndALiveOneKept(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
 	require.NoError(t, err)
@@ -39,9 +39,8 @@ func TestADeadConsumerIsForgottenAndALiveOneKept(t *testing.T) {
 	_, err = streams.ReadNew(ctx, "work", "workers", "console-holding", 1, time.Millisecond)
 	require.NoError(t, err)
 
-	// Idle well past the threshold, and console-live well inside it: with a
-	// 100 ms threshold, a full test run on a loaded machine left console-live
-	// idle for longer than that between its read and the prune, and pruned it.
+	// The threshold is long enough that a loaded machine does not leave
+	// console-live idle past it between its read and the prune.
 	const idle = time.Second
 	time.Sleep(idle + 200*time.Millisecond)
 	// console-live has just looked.
@@ -61,7 +60,7 @@ func TestADeadConsumerIsForgottenAndALiveOneKept(t *testing.T) {
 		"pruning took a consumer holding work, or one still reading")
 }
 
-// A console joins some fifty groups, and leaves its name in every one.
+// A console joins many groups, and leaves its name in every one.
 func TestADeadConsumerIsForgottenInEveryGroup(t *testing.T) {
 	client, _ := redisClients(t)
 	streams := redisstore.NewStreams(client)

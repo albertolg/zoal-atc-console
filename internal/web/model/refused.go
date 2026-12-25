@@ -22,9 +22,7 @@ type Refused struct {
 	EventID     string    `json:"event_id,omitempty"`
 	OccurredAt  time.Time `json:"occurred_at"`
 	CausationID string    `json:"causation_id,omitempty"`
-	// The turn this refusal belongs to, which is what the trace takes: the
-	// number says something was refused, this says which pilot it happened
-	// to.
+	// The turn this refusal belongs to, which is the ID Trace takes.
 	CorrelationID string          `json:"correlation_id,omitempty"`
 	FlightID      string          `json:"flight_id,omitempty"`
 	StationID     string          `json:"station_id,omitempty"`
@@ -42,11 +40,8 @@ type DeadLetters struct {
 
 // DeadLetters reads up to limit refusals from each dead-letter stream.
 //
-// The metric says how many there are, which is the number to alert on and
-// useless for doing anything about it. This is the other half: the payload is
-// passed through whole rather than summarised, because the shape of a dead
-// letter belongs to whichever worker refused the message and this model has
-// no business knowing them all.
+// The payload is passed through whole, because its shape belongs to whichever
+// worker refused the message.
 func (o *Operator) DeadLetters(ctx context.Context, limit int64) (DeadLetters, error) {
 	if limit <= 0 {
 		limit = DefaultDeadLetters

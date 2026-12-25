@@ -43,9 +43,8 @@ func oneRunway() *diagram {
 	})
 }
 
-// At Incheon the route to 15L crossed 15R, then 15L at Kilo, and came back to
-// it on Delta. A full-length hold on this side of the runway is taken over one
-// across it: every crossing is a clearance and an exposure.
+// Every crossing needs a clearance, so a full-length hold on this side of the
+// runway is chosen over one across it.
 func TestAFullLengthHoldOnThisSideBeatsOneAcrossTheRunway(t *testing.T) {
 	field := oneRunway()
 	destination, ok := field.destination("runway 15")
@@ -60,7 +59,7 @@ func TestAFullLengthHoldOnThisSideBeatsOneAcrossTheRunway(t *testing.T) {
 	assert.Equal(t, []string{"A"}, names)
 }
 
-// An intersection further down is not a full-length departure, and is not
+// An intersection further down is not a full-length departure, so it is not
 // given unasked even though it crosses nothing.
 func TestAnIntersectionIsNotGivenUnasked(t *testing.T) {
 	field := oneRunway()
@@ -69,7 +68,6 @@ func TestAnIntersectionIsNotGivenUnasked(t *testing.T) {
 	assert.NotEqual(t, "kilo", arrival.ID)
 }
 
-// Asked for, it is given and said.
 func TestAnIntersectionAskedForIsGivenAndSaid(t *testing.T) {
 	field := oneRunway()
 	destination, ok := field.destination("runway 15 at Kilo")

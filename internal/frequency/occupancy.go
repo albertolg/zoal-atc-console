@@ -22,19 +22,19 @@ func ControllerHolder(station string) string { return "controller:" + station }
 func PilotHolder(flightID string) string { return "pilot:" + flightID }
 
 // ReadbackHolder holds a channel for the aircraft an instruction was for, for
-// ReadbackWindow after it has heard it (#1143). On a real frequency nobody
-// keys up between an instruction and its readback: the next voice is the
-// addressee's, and the controller is listening for it. The addressee's own
-// call is not held up by it, and keying up ends it.
+// ReadbackWindow after it has heard it. On a real frequency nobody keys up
+// between an instruction and its readback. The addressee's own call is not
+// held up by it, and keying up ends it.
 func ReadbackHolder(flightID string) string { return "readback:" + flightID }
 
 // NextUpHolder holds a channel for a controller's instruction to a real pilot
-// that is waiting for it to go quiet (#1211). An instruction to a real pilot
-// excepts AnyNextUp, so two positions sharing one channel never each wait on
-// the other's. It is the station's, because two fields out of range of each
-// other may each be holding the same channel (#1384). An AI pilot about to call, and a controller's routine transmission
-// to an AI aircraft, wait behind it; the instruction it holds the channel for
-// does not, and neither does any other instruction to a real pilot.
+// that is waiting for it to go quiet. An AI pilot about to call, and a
+// controller's routine transmission to an AI aircraft, wait behind it. An
+// instruction to a real pilot excepts AnyNextUp, so two positions sharing one
+// channel never each wait on the other's.
+//
+// It is named for the station, because two fields out of range of each other
+// may each be holding the same channel.
 func NextUpHolder(station string) string { return AnyNextUp + station }
 
 // AnyNextUp is every station's NextUpHolder, given to QuietFrom as an
@@ -74,8 +74,9 @@ type Occupancy interface {
 	// Release says holder has stopped, before the time it claimed.
 	Release(ctx context.Context, channel contract.FrequencyHz, holder string) error
 	// QuietFrom is the first moment at or after now that nobody in range of
-	// site (Site.Reaches) holds the channel and Gap has passed since the last claim ended: now itself when
-	// no claim ends after now - Gap. The holders in except are not counted:
-	// an aircraft is never held up by the readback window kept for it.
+	// site (Site.Reaches) holds the channel and Gap has passed since the last
+	// claim ended: now itself when no claim ends after now - Gap. The holders
+	// in except are not counted: an aircraft is never held up by the readback
+	// window kept for it.
 	QuietFrom(ctx context.Context, channel contract.FrequencyHz, site Site, now time.Time, except ...string) (time.Time, error)
 }

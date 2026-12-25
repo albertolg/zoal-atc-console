@@ -90,7 +90,8 @@ func TestCenterPhonesTheDestinationAndRelaysItsAnswer(t *testing.T) {
 	assert.Contains(t, said.Transmission.Text, "Ottawa Arrival advises expect the ILS approach runway two five.")
 }
 
-// The landline call and another question in one breath: both are said.
+// When the pilot asks something else alongside the landline question, both
+// answers are said together.
 func TestTheRestOfTheQuestionIsSaidWithTheReply(t *testing.T) {
 	h, _, inquiry, _ := phoning(t, "ask_position:destination_approach:runway_in_use", "field_elevation:CYOW")
 	answered := reply(t, h, contract.InquiryAnswer{ID: inquiry.ID, Topic: inquiry.Topic, Known: true, Runway: "07"})
@@ -100,14 +101,15 @@ func TestTheRestOfTheQuestionIsSaidWithTheReply(t *testing.T) {
 	assert.Contains(t, said.Transmission.Text, "Ottawa Arrival advises landing runway zero seven, Ottawa field elevation three seven four feet.")
 }
 
-// A position that never answers costs the pilot twenty seconds, not the answer.
+// A position that never answers still leaves the pilot with an answer once the
+// wait is over.
 func TestNoReplyIsStillAnAnswer(t *testing.T) {
 	h, _, _, sent := phoning(t, "ask_position:destination_approach:expected_approach")
 	said := scenario.AnswerNow(t, h, sent)
 	assert.Contains(t, said.Text, "unable, Approach will have that after your handoff.")
 }
 
-// An answer to a question this position did not ask, or gave up on, is not
+// An answer to a question this position did not ask, or has given up on, is not
 // said.
 func TestAStaleReplyIsNotSaid(t *testing.T) {
 	h, _, inquiry, _ := phoning(t, "ask_position:destination_approach:expected_approach")
@@ -117,7 +119,7 @@ func TestAStaleReplyIsNotSaid(t *testing.T) {
 	assert.Equal(t, "center_inquiry_answer_not_awaited", stale.NoActionReason)
 }
 
-// Somebody to phone is the condition for offering the call at all.
+// The call is offered only when there is a position to phone.
 func TestNoApproachPositionMeansNoLandline(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "the approach at Ottawa", explain: "approach_handles_it"}
 	h := lookingUp(t, model)

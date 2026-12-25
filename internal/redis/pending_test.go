@@ -14,11 +14,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// An earlier input of a flight held by another console is found however much
-// is pending ahead of it. The list was read 256 entries at a time from the
-// oldest, and once: on 4 December a crash-looping console left 1,623 Center
-// inputs pending, and an earlier input of a flight past the first 256 was not
-// seen, so a later one was decided before it.
+// An earlier input of a flight held by another console is found however many
+// entries are pending ahead of it, past the first page.
 func TestPendingBeforeSeesPastAFullPage(t *testing.T) {
 	// The in-process Redis of a console given no address is asked the same way.
 	for name, addr := range map[string]string{"shared": redistest.Addr(), "in process": ""} {

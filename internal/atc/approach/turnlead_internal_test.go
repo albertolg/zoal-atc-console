@@ -21,7 +21,7 @@ func sydney34L() final {
 	}
 }
 
-// ANZ1551's track on the 220 vector, from the recording.
+// anz1551 is an aircraft on a base for 34L, heading 233, at the point given.
 func anz1551(latitude, longitude, altitude, groundspeed float64) contract.AircraftState {
 	return contract.AircraftState{
 		LatitudeDeg: latitude, LongitudeDeg: longitude, AltitudeFtMSL: altitude,
@@ -29,10 +29,10 @@ func anz1551(latitude, longitude, altitude, groundspeed float64) contract.Aircra
 	}
 }
 
-// A48. Turned in where it stood, the aircraft is judged to join final in
-// time only 1.7 miles beside it, at 266 knots and 115 degrees to the course,
-// and flew through the localizer. Judged from where it rolls out, the turn in
-// is due over five miles beside final, and by 1.7 it is already through.
+// The turn onto final is judged from where the aircraft will roll out, not from
+// where it stands. At 266 knots and 115 degrees to the course, the turn in is
+// due over five miles beside final. Judged from where it stands it still looks
+// in time 1.7 miles beside final, where the turn would carry it through.
 func TestTheTurnOntoFinalLeadsForTheTurn(t *testing.T) {
 	f := sydney34L()
 	early := anz1551(-34.1742596, 151.339743, 3731, 265.3)

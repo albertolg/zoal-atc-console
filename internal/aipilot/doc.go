@@ -10,8 +10,8 @@
 // surveillance, routing, every controller and the transmission worker work an
 // AI flight without knowing it is one.
 //
-// What it adds is what a socket cannot carry: the elements of each
-// transmission it heard (gateway.Egress.Uplink), handed to whoever flies the
-// aircraft. The cockpit decides nothing (cockpit.go). What to say is the
-// pilot's (Decide), and flying is internal/motion's.
+// What it adds is what a socket cannot carry: the elements of each transmission
+// it heard (gateway.Egress.Uplink), handed to whoever flies the aircraft. The
+// cockpit decides nothing (cockpit.go). What to say is the pilot's (Decide),
+// and flying is internal/aipilot/motion's.
 package aipilot

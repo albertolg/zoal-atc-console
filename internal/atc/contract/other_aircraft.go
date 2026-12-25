@@ -29,7 +29,7 @@ type OtherAircraft struct {
 // position gave it one.
 //
 // Every aircraft is a participant, a real pilot or one the console flies
-// (docs/architecture/traffic.md, decided 26 November).
+// (docs/architecture/traffic.md).
 func OthersAirborne(ctx context.Context, levels Levels, input Input, near func(Track) bool) []OtherAircraft {
 	var out []OtherAircraft
 	for _, track := range input.World.Tracks {

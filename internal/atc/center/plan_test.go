@@ -19,11 +19,11 @@ func planMark(plan contract.Plan, kind string) (contract.PlanMark, bool) {
 	return contract.PlanMark{}, false
 }
 
-// Center's top of descent is the plan observe acts on, placed on the arrival
-// it measures along: due where "descend via" is given, and gone once it has
-// been. Off 08, the descent comes due between 84 and 66 miles east of BOOTH
-// (TestAnArrivalIsDescendedViaWhereItHasToStartDown), so from 140 out the top
-// of descent is drawn sixty-odd miles ahead, on the way to VITEV.
+// Center's top of descent is the plan observe acts on, placed on the arrival it
+// measures along. It is due where "descend via" is given, and gone once it has
+// been. Off 08 the descent comes due between 84 and 66 miles east of BOOTH
+// (TestAnArrivalIsDescendedViaWhereItHasToStartDown), so from 140 miles out the
+// top of descent is sixty-odd miles ahead.
 func TestCentersTopOfDescentIsWhereDescendViaWillBeGiven(t *testing.T) {
 	world := eastOfBooth(140, 440)
 	h := intoVancouver(t, "08R", world)
@@ -51,8 +51,8 @@ func TestCentersTopOfDescentIsWhereDescendViaWillBeGiven(t *testing.T) {
 }
 
 // An arrival with nothing to descend via is planned to cross the arrival fix
-// inside the handoff at the floor: the top of descent and the crossing drawn,
-// and both gone once "cross BOOTH at and maintain" has been said.
+// inside the handoff at the floor. The top of descent and the crossing are both
+// drawn, and both are gone once "cross BOOTH at and maintain" has been said.
 func TestCentersCrossingRestrictionIsPlannedAtTheFix(t *testing.T) {
 	h := intoVancouverOn(t, "26L", "DCT BEVEL DCT 4930N11500W DCT BOOTH CANUC7", canucUnrestricted(), eastOfBooth(120, 450))
 

@@ -8,13 +8,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// resolve turns an identifier into the field it names, wherever the identifier
-// came from. A filed plan and a spoken request are the same question here.
+// resolve turns an identifier into the field it names, whether it was filed or
+// spoken.
 //
-// Only the identifier resolves it. Three airports are called Toronto, and a
-// clearance limit is the one element of this transmission a pilot will fly
-// towards, so an identifier that names exactly one field is what this
-// controller will take.
+// Only an identifier is accepted, because airport names are ambiguous and the
+// pilot will fly to the clearance limit. The second return is the normalized
+// identifier, and the third is why no field was found.
 func (m *Module) resolve(ctx context.Context, icao string) (contract.Airport, string, string) {
 	icao = normalizeICAO(icao)
 	if icao == "" {
@@ -54,11 +53,9 @@ func normalizeICAO(spoken string) string {
 // planIsNotThisDeparture reports why a filed plan is not this flight's
 // departure from this field, or nothing.
 //
-// Only the origin is checked, and only when the plan states one. A plan filed
-// from somewhere else is either somebody else's or an earlier leg, and either
-// way its route is not the route out of here. A plan that names no origin is
-// not evidence of anything and is left alone: refusing those would refuse most
-// of what a simulator files.
+// A plan filed from another field is somebody else's or an earlier leg, so its
+// route does not start here. Many simulator plans state no origin, and those
+// are accepted.
 func planIsNotThisDeparture(filed contract.FlightPlan, facility string) string {
 	origin := normalizeICAO(filed.Origin)
 	here := normalizeICAO(facility)
@@ -71,19 +68,12 @@ func planIsNotThisDeparture(filed contract.FlightPlan, facility string) string {
 // heldDestination keeps the destination this flight already has when the pilot
 // named it and the model wrote down a different one.
 //
-// DAL114 held a clearance to Los Angeles Intl and asked for it again: "IFR to
-// Los Angeles KALYM Alpha X-ray". The model filled the destination with KLAS,
-// and since a different destination is not a repeat, Delivery read that as a
-// request for a new limit and amended the clearance to Harry Reid Intl. Nobody
-// asked for Las Vegas. The words named the airport on the strip, and an amended
-// limit is a change somebody asked for (FAA JO 7110.65 4-2-5), not a change
-// to whichever airport the model mapped a city to.
-//
-// So a destination the model gave is replaced by the one already held, from
-// the clearance or else the filed plan, when the transcript names the held
-// airport and does not name the model's. A pilot who says the name of a
-// different airport still gets it, and so does one who names neither, because
-// that is the model reading an identifier this check cannot read.
+// A different destination would otherwise be taken as a request to amend the
+// clearance limit (FAA JO 7110.65 4-2-5). The model's answer is replaced by the
+// destination held, from the clearance or else the filed plan, only when the
+// transcript names the held airport and not the model's. If the transcript
+// names neither, the model may have read a spoken identifier, so its answer
+// stands.
 func (m *Module) heldDestination(ctx context.Context, state State, filed contract.FlightPlan, input contract.Input, judged judgement) judgement {
 	asked := normalizeICAO(judged.Slot("destination_icao"))
 	if asked == "" || input.Transcript == nil {
@@ -117,18 +107,17 @@ func (m *Module) heldDestination(ctx context.Context, state State, filed contrac
 	return judged
 }
 
-// genericAirportWords are what every airport is called, and so name none of
-// them. "Los Angeles Intl" is named by "Los Angeles".
+// genericAirportWords are words common to many airport names, so they identify
+// none of them.
 var genericAirportWords = map[string]bool{
 	"intl": true, "international": true, "airport": true, "arpt": true, "apt": true,
 	"regional": true, "rgnl": true, "municipal": true, "muni": true,
 	"field": true, "airfield": true, "aerodrome": true,
 }
 
-// namesAirport is whether a transmission says an airport's name or its city,
-// which is how most pilots say where they are going. A published name can have
-// several parts — "Montreal / Pierre Elliott Trudeau Intl" — and saying any one
-// of them whole names the airport.
+// namesAirport is whether a transmission says an airport's name or its city. A
+// published name can have several parts, as in "Montreal / Pierre Elliott
+// Trudeau Intl", and saying any whole part counts.
 func namesAirport(said string, airport contract.Airport) bool {
 	text := " " + strings.Join(airportWords(said), " ") + " "
 	parts := strings.FieldsFunc(airport.Name, func(r rune) bool { return r == '/' || r == ',' })

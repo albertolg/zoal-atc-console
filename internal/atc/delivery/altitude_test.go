@@ -13,11 +13,8 @@ import (
 )
 
 // ottawaAirspace is the published boundary over CYOW: the tower's control zone
-// at the field, a terminal area to 12,500 feet, and Montreal Centre above it.
-//
-// The limits are the published ones rather than round numbers. Ottawa's
-// terminal area is Class C to 12,500, which is twenty-one and a half thousand
-// feet below the level a flight to the coast files for.
+// at the field, a Class C terminal area to 12,500 feet, and Montreal Centre
+// above it.
 func ottawaAirspace() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, _, _, altitudeFt float64) (contract.StationView, bool, error) {
 		switch {
@@ -26,10 +23,8 @@ func ottawaAirspace() contract.Airspace {
 				ID: "CYOW_TWR", Facility: "CYOW", Role: contract.RoleTower,
 			}, true, nil
 		case altitudeFt <= 12500:
-			// Filed under CYND, the executive airport across the river, because
-			// one TRACON works both fields and the boundary file had to choose
-			// a name for the volume. It is still the sky Ottawa's departures
-			// climb into.
+			// The boundary file lists the Ottawa terminal area under CYND, a
+			// neighbouring field the same facility serves.
 			return contract.StationView{
 				ID: "CYND_APP", Facility: "CYND", Name: "Ottawa/Gatineau",
 				Role: contract.RoleApproach,
@@ -49,14 +44,9 @@ func clearing(t *testing.T, model contract.LanguageModel, sky contract.Airspace)
 	})
 }
 
-// A clearance is authority to climb, and a facility may only give away sky it
-// holds. Ottawa Terminal tops out at 12,500 feet, so a flight filed for FL340
-// leaves the gate cleared to twelve thousand and told when to expect the rest
-// (4-3-2 e.3).
-//
-// A live flight reported being cleared off the ground straight to cruise, which
-// is what this said before: "climb and maintain flight level three four zero"
-// out of a field whose airspace stops twenty-one thousand feet below it.
+// A facility may clear an aircraft only into airspace it holds. Ottawa Terminal
+// tops out at 12,500 feet, so a flight filed for FL340 is cleared to twelve
+// thousand and told when to expect the rest (4-3-2 e.3).
 func TestTheInitialClimbIsBoundedByTheAirspaceTheFacilityOwns(t *testing.T) {
 	h := clearing(t, judging("clearance_request", 0.95, map[string]string{
 		"destination_icao": "CYYZ", "altitude_ft": "34000",
@@ -75,8 +65,7 @@ func TestTheInitialClimbIsBoundedByTheAirspaceTheFacilityOwns(t *testing.T) {
 	assert.Equal(t, "bounded_by_this_facility_airspace", clearance.InitialFrom)
 }
 
-// A level this facility owns is issued whole, which is 4-3-2 e.2 and the
-// ordinary case. Nothing is bounded for the sake of bounding it.
+// A level inside this facility's airspace is issued whole (4-3-2 e.2).
 func TestALevelInsideThisFacilitysAirspaceIsClearedWhole(t *testing.T) {
 	h := clearing(t, judging("clearance_request", 0.95, map[string]string{
 		"destination_icao": "CYYZ", "altitude_ft": "8000",
@@ -91,9 +80,8 @@ func TestALevelInsideThisFacilitysAirspaceIsClearedWhole(t *testing.T) {
 	assert.Equal(t, 8000, clearance.AltitudeFt)
 }
 
-// With no boundary to read, the pilot's own request stands. A console that
-// cannot see a boundary has no basis to hold an aircraft down, which is the
-// same rule the radar positions apply to refusing a climb.
+// With no boundary to read, the pilot's requested level stands. The radar
+// positions apply the same rule to refusing a climb.
 func TestWithNoAirspaceAtAllTheRequestedLevelIsClearedWhole(t *testing.T) {
 	h := clearing(t, judging("clearance_request", 0.95, map[string]string{
 		"destination_icao": "CYYZ", "altitude_ft": "34000",
@@ -106,14 +94,9 @@ func TestWithNoAirspaceAtAllTheRequestedLevelIsClearedWhole(t *testing.T) {
 	assert.Zero(t, clearance.InitialFt)
 }
 
-// The strip carries what the aircraft may climb to now and where it is going,
-// as two facts, because every position after this one reads the first and some
-// of them want the second.
-//
-// This is the other half of the live finding. Departure read the strip, saw
-// FL340, could not confirm a level twenty-one thousand feet above its own
-// airspace, and said nothing at all — so an aircraft that had just been
-// identified was left holding a level nobody on frequency had given it.
+// The strip carries the assigned level and the cruise level as separate facts.
+// Departure cannot confirm a level above its own airspace, so it needs the
+// assigned one, and later positions need the cruise.
 func TestTheStripCarriesTheAssignedLevelAndTheCruise(t *testing.T) {
 	record := newBoard()
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -142,10 +125,10 @@ func askingFor(destination, altitudeFt string) *speaking {
 	}}}
 }
 
-// The tower's own control zone is not the ceiling. One TRACON serves several
-// fields, so the terminal area over Ottawa is filed under CYND, and requiring
-// the identifier to match would stop the walk at three thousand feet and clear
-// a jet filed for the flight levels to the top of the control zone.
+// The ceiling is the terminal area's, not the control zone's. One facility
+// serves several fields, so the area over Ottawa is filed under CYND, and
+// requiring the identifier to match would stop the search at three thousand
+// feet.
 func TestTheCeilingIsTheTerminalAreaAndNotTheControlZone(t *testing.T) {
 	h := clearing(t, judging("clearance_request", 0.95, map[string]string{
 		"destination_icao": "CYYZ", "altitude_ft": "34000",

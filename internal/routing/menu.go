@@ -79,8 +79,8 @@ func (w *Worker) sharing(ctx context.Context, station contract.StationView) []co
 // Pressed is the position a call made by button goes to: the role whose menu
 // drew the button, where that role works the same channel at the same field
 // as the position the call would otherwise reach. A button is a role's own
-// key, and on a channel two roles share — Tower working ground control at a
-// field that publishes no Ground — the other role would not recognise it. A
+// key, and on a channel two roles share, such as Tower working ground control at
+// a field that publishes no Ground, the other role would not recognise it. A
 // role that is not on this channel leaves the answer as it was, so a press is
 // never sent somewhere the pilot is not tuned.
 func (d *Directory) Pressed(ctx context.Context, station contract.StationView, role contract.Role) contract.StationView {
@@ -156,9 +156,9 @@ func (w *Worker) menuRequest(ctx context.Context, envelope event.Envelope) error
 		at = w.config.Now()
 	}
 	world := w.picture(ctx, record)
-	// Every role on the channel, so a pilot on one two roles share sees what
-	// each would take: after landing on a tower that works ground control,
-	// both "clear of the runway" and "taxi to the gate".
+	// Every role on the channel, so a pilot on a shared one sees what each
+	// would take, such as both "clear of the runway" and "taxi to the gate"
+	// after landing on a tower that works ground control.
 	for _, position := range w.sharing(ctx, station) {
 		input := contract.Input{
 			EventID:    request.RequestID + ":menu:" + string(position.Role),

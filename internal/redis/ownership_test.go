@@ -12,8 +12,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// facility returns two console instances sharing one keyspace, which is the
-// only configuration in which ownership means anything.
+// facility returns two console instances sharing one keyspace.
 func facility(t *testing.T, ttl time.Duration) (*redisstore.OwnershipStore, *redisstore.OwnershipStore) {
 	t.Helper()
 	prefix := redistest.Prefix(t)
@@ -53,9 +52,8 @@ func TestEveryClaimGetsAFreshEpoch(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, a.Release(t.Context(), first))
 
-	// The epoch is what lets work produced for a dropped connection be
-	// recognised and dropped rather than read out to the next pilot, so it must
-	// move even when the flight lands on a different console.
+	// The epoch identifies work produced for a dropped connection, so it must
+	// advance even when the flight lands on a different console.
 	second, err := b.Claim(t.Context(), "N172SP")
 	require.NoError(t, err)
 	assert.Greater(t, second.Epoch, first.Epoch)
@@ -67,8 +65,7 @@ func TestReleaseOnlyGivesUpYourOwnClaim(t *testing.T) {
 	held, err := a.Claim(t.Context(), "N172SP")
 	require.NoError(t, err)
 
-	// A console whose claim has already moved on must not be able to unlock the
-	// flight underneath whoever holds it now.
+	// A stale claim must not release the flight from whoever holds it now.
 	stale := gateway.Lease{FlightID: "N172SP", Epoch: held.Epoch - 1, Console: "console-b"}
 	require.NoError(t, b.Release(t.Context(), stale))
 
@@ -90,8 +87,8 @@ func TestRenewReportsALeaseThatMovedOn(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, lost)
 
-	// Console A is partitioned out and B takes the flight over. A is still
-	// holding a socket it may no longer speak on, and has to find that out.
+	// Console A is partitioned out and B takes the flight over. A still holds a
+	// socket it may no longer write to, and has to find that out.
 	require.NoError(t, a.Release(t.Context(), held))
 	_, err = b.Claim(t.Context(), "N172SP")
 	require.NoError(t, err)
@@ -105,9 +102,8 @@ func TestRenewReportsALeaseThatMovedOn(t *testing.T) {
 func TestALeaseExpiresWhenNobodyRenewsIt(t *testing.T) {
 	a, b := facility(t, 300*time.Millisecond)
 
-	// A console killed outright never releases anything. Its flights have to
-	// become claimable on their own, or a pilot redialling forever is the only
-	// symptom anyone sees.
+	// A console killed outright never releases anything, so its flights have to
+	// become claimable on their own.
 	_, err := a.Claim(t.Context(), "N172SP")
 	require.NoError(t, err)
 
@@ -202,7 +198,8 @@ func TestALeaseThatIsGoneCannotBeSuperseded(t *testing.T) {
 // Redis forgets its scripts when it restarts. Every lease has to survive the
 // first renewal after that, or every pilot is dropped at once.
 func TestLeasesAreRenewedAfterRedisForgetsItsScripts(t *testing.T) {
-	// Its own server: forgetting scripts is felt by everybody on one.
+	// Uses its own server, because flushing scripts affects every client of
+	// one.
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Prefix: "renew"})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = client.Close() })

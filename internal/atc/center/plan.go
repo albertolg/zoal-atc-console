@@ -10,10 +10,10 @@ import (
 )
 
 // Plan is where this position intends to start an arrival down: the top of
-// descent the same plans observe works from, placed on the track they measure
-// along, and where the descent ends. Nothing here is decided; it is the plan
-// as it stands after this turn, for an operator to lay beside the track the
-// aircraft flies and the moment the descent was actually given.
+// descent from the same plans observe works from, placed on the track they
+// measure along, and where the descent ends. It decides nothing. It is the plan
+// as it stands after this turn, for an operator to compare with the track
+// flown.
 //
 // It answers only while this position is working the aircraft on its own
 // channel and in the air, which is when observe would act on it.

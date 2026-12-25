@@ -25,12 +25,9 @@ const (
 // a deadline the controller set for itself.
 const readbackWindow = 20 * time.Second
 
-// The departure field, with the variation its own runway numbers imply.
-//
-// A heading is flown on the aeroplane's compass and the aeroplane is here, so
-// this is the variation a vector out of Ottawa is computed with — not the
-// destination's, which is what it used to be and is a different number over a
-// long flight.
+// cyow is the departure field, with the variation its own runway numbers imply.
+// A vector is computed with this variation, because a heading is flown on the
+// compass where the aircraft is.
 var cyow = contract.Airport{
 	ICAO: "CYOW", Name: "Ottawa", City: "Ottawa",
 	LatitudeDeg: 45.3225, LongitudeDeg: -75.6692, ElevationFt: 374,
@@ -47,20 +44,11 @@ func airports() contract.Airports {
 	})
 }
 
-// terminal is Ottawa's airspace as the published boundary describes it: the
-// tower's own control zone at the field, a terminal area to 12,500 feet, and a
-// centre above and around it.
-//
-// The control zone is the part this fixture used to be missing, and its absence
-// hid a defect that every flight met. A tower's surface area contains an
-// aircraft climbing out of it, so a departure checking in at two or three
-// thousand feet is inside the zone in the air and was inside the terminal
-// controller's own volume here. Anything asked about the aircraft's present
-// surroundings therefore agreed with the answer the test wanted and disagreed
-// with every real one.
-//
-// The limits are the published ones rather than round numbers: Ottawa's control
-// zone is the surface to 3,000 feet and its terminal area is Class C to 12,500.
+// terminal is Ottawa's airspace with its published limits: the tower's control
+// zone to 3,000 feet, a Class C terminal area to 12,500, and a centre above and
+// around it. The control zone matters, because a departure checking in at two
+// or three thousand feet is inside it rather than in the terminal controller's
+// volume.
 func terminal() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, latitude, longitude, altitudeFt float64) (contract.StationView, bool, error) {
 		miles := milesFrom(cyow.LatitudeDeg, cyow.LongitudeDeg, latitude, longitude)

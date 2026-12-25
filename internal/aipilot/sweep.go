@@ -9,9 +9,9 @@ import (
 const ReasonAbandoned = "abandoned"
 
 // sweep ends the session of every AI flight nobody flies any more: no console
-// holds its lease and it has said nothing for AbandonedAfter. A console that
-// is killed never runs its Leave, and its aircraft's clearances, taxi routes
-// and codes would otherwise be held until each lapsed on its own clock.
+// holds its lease and it has said nothing for AbandonedAfter. A console that is
+// killed never runs its Leave, and its aircraft's clearances, taxi routes and
+// codes would otherwise be held until each lapsed.
 func (c *Cockpit) sweep(ctx context.Context) {
 	if c.cfg.Ends == nil || c.cfg.Flights == nil {
 		return

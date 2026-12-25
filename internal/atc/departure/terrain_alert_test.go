@@ -279,8 +279,7 @@ func TestAnAlertTurnsTheAircraftWhereItsRouteIsClear(t *testing.T) {
 	}
 }
 
-// Nothing to look at the ground with, no mesh, or a failure to read it: this
-// position is what it was.
+// With no terrain source, no mesh, or a failure to read it, no alert is said.
 func TestWithNoGroundToReadNoAlertIsSaid(t *testing.T) {
 	missing, failing := overland(400, 1800), overland(400, 1800)
 	missing.missing, failing.err = true, errors.New("unreadable")
@@ -830,7 +829,7 @@ func TestAFlightLevelIsComparedWithTheGroundFromTheSea(t *testing.T) {
 }
 
 // A whole departure over flat ground, from just off the runway to the handoff
-// and past it, hears what it heard with nothing to read the ground with.
+// and past it, hears the same words with and without a terrain source.
 func TestADepartureOverFlatGroundHearsNothingNew(t *testing.T) {
 	fly := func(ground contract.Terrain) []string {
 		h := working(t, departure.Dependencies{Model: &speaking{turns: []judgementStub{checkInTurn(),

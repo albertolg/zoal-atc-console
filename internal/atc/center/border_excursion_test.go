@@ -46,8 +46,8 @@ func torontoCentre(t *testing.T, sky contract.Airspace) *scenario.Harness {
 	return h
 }
 
-// Across a corner of Minneapolis's sky and back into Toronto's within ten
-// minutes: Toronto keeps the aircraft (#1294).
+// An aircraft that crosses a corner of the next centre's airspace and is back
+// within ten minutes is kept.
 func TestACornerOfTheNextCentresSkyIsNoHandoff(t *testing.T) {
 	h := torontoCentre(t, alongTheBorder(-200))
 	for _, longitude := range []float64{-85.5, -85.9, -86.1, -86.4, -86.7, -86.95, -87.3} {
@@ -58,8 +58,8 @@ func TestACornerOfTheNextCentresSkyIsNoHandoff(t *testing.T) {
 	}
 }
 
-// Into Minneapolis's sky for good: handed over, before the boundary as
-// before.
+// An aircraft entering the next centre's airspace to stay is handed over before
+// the boundary.
 func TestTheNextCentresSkyForGoodIsAHandoff(t *testing.T) {
 	h := torontoCentre(t, alongTheBorder(-86))
 	var handed bool

@@ -12,8 +12,8 @@ import (
 )
 
 // keepAircraft writes one AI aircraft's state unless a newer fleet epoch has
-// already written it: a console that lost the fleet and has not noticed yet
-// must not put an aircraft back where it was a minute ago.
+// already written it, so a console that lost the fleet without noticing cannot
+// move an aircraft back.
 var keepAircraft = redisgo.NewScript(`
 local held = redis.call('HGET', KEYS[1], 'epoch')
 if held and tonumber(held) > tonumber(ARGV[1]) then
@@ -46,11 +46,10 @@ type KeptAircraft struct {
 }
 
 // AIAircraftStore keeps every AI aircraft the fleet flies, so whichever console
-// holds the fleet next flies each on from where it was (#1079).
+// holds the fleet next resumes each one from where it was.
 //
-// Every key carries one hash tag: the index and the records are one slot's
-// work, which a fence over both needs, and the fleet is at most a few dozen
-// aircraft.
+// The index and the records share one hash tag because the epoch fence updates
+// both in one script. The fleet is small enough to fit in one slot.
 type AIAircraftStore struct {
 	redis *Client
 	ttl   time.Duration
@@ -127,8 +126,8 @@ func (s *AIAircraftStore) Load(ctx context.Context) ([]KeptAircraft, error) {
 }
 
 // requestsKept is how long an operator's request to the fleet waits for a
-// holder to carry it out: long enough for a fleet changing hands, short
-// enough that one nobody took does not surprise anybody an hour later.
+// holder to carry it out: long enough for the fleet to change hands, short
+// enough that a request nobody took is not carried out unexpectedly much later.
 const requestsKept = 5 * time.Minute
 
 func (s *AIAircraftStore) requestsKey() string {
@@ -148,9 +147,9 @@ func (s *AIAircraftStore) Request(ctx context.Context, body []byte) error {
 	return nil
 }
 
-// NextRequest takes the oldest request waiting, if any. It is taken once:
-// a holder that dies carrying it out loses it, which an operator sees as an
-// aircraft that never appeared or never left, and asks again.
+// NextRequest takes the oldest request waiting, if any. It is delivered at most
+// once: if the holder dies carrying it out the request is lost, and the
+// operator has to ask again.
 func (s *AIAircraftStore) NextRequest(ctx context.Context) ([]byte, bool, error) {
 	body, err := s.redis.Raw().RPop(ctx, s.requestsKey()).Bytes()
 	if errors.Is(err, redisgo.Nil) {

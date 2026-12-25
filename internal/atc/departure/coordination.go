@@ -7,21 +7,16 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handleCoordination is another controller talking to Departure.
-//
-// Tower sending an aircraft up is the one that carries anything: the runway it
-// left from, which is what this controller says back to whoever takes it next.
-// It authorizes nothing.
+// handleCoordination records a message from another controller. A tower handoff
+// also carries the runway the aircraft left from. It authorizes nothing.
 func (*Module) handleCoordination(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	event := *input.Coordination
 	if event.Kind == coordinationTowerHandoff && event.From == contract.RoleTower && state.HandedTo != "" {
-		// Tower is sending up an aircraft this position already handed on:
-		// that departure is over, and this is the next one. Out of CYUL for
-		// KMIA the record still held the same aircraft's departure out of
-		// CYUL for LOWW an hour before, at the same field, so the airport
-		// rule (P25) did not clear it, and the check-in was answered with
-		// that departure's "contact Montreal Center" (P28).
+		// Tower is sending up an aircraft this position already handed on, so
+		// that departure is over and this is the next one. The same field may
+		// see the same aircraft depart twice, so a change of airport alone
+		// would not clear the record.
 		rec.Add(eventNewDeparture, newDeparture{})
 		state = State{SchemaVersion: state.SchemaVersion, Facility: state.Facility}
 	}
@@ -43,10 +38,8 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 	return rec.Silent("departure_expects_this_aircraft")
 }
 
-// handleDelivery is Departure learning what became of something it said.
-//
-// A climb the aircraft never received was never issued: the pilot is level
-// where they were, and this controller must believe the same thing they do.
+// handleDelivery is Departure learning what became of something it said. A
+// climb the aircraft never received was never issued, and is withdrawn.
 func (*Module) handleDelivery(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
@@ -62,9 +55,8 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if result.Delivered && issuedHere(state, result.TransmissionID) &&
 		(state.Climb == nil || state.Climb.ID != result.TransmissionID) {
-		// A vector or a speed has played. Only a climb used to be recorded as
-		// heard, and a reminder now waits for that, so without this a vector
-		// nobody read back would never be asked about. A climb said in the same
+		// A vector or a speed has played. It must be recorded as heard, because
+		// the readback reminder waits for that. A climb said in the same
 		// transmission is confirmed below, and the reducer marks both by ID.
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
 	}

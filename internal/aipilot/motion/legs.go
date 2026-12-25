@@ -4,9 +4,9 @@ package motion
 // its course in true degrees, which is what flying it needs. The resolver
 // (navdata, the role's procedure) is the caller's.
 type Leg struct {
-	// Steerer is the ARINC 424 path and terminator: IF, TF, CF, DF, CA, VA, FA,
-	// VM, FM, HM, HF, HA, or another, which is flown as TF where there is a
-	// fix and as VM where there is none.
+	// Path is the ARINC 424 path and terminator: IF, TF, CF, DF, CA, VA, FA,
+	// VM, FM, HM, HF, HA, or another, which is flown as TF where there is a fix
+	// and as VM where there is none.
 	Path   string
 	Fix    Point
 	HasFix bool
@@ -21,7 +21,7 @@ type Leg struct {
 	AltitudeRule string
 }
 
-// Geometry the leg flier uses, named so a test and a reader agree.
+// Geometry the leg flier uses.
 const (
 	// FixPassedNM is how close to a fix the aircraft has reached it.
 	FixPassedNM = 0.5
@@ -89,7 +89,7 @@ func (c *courseLeg) Steer(State) Steer {
 	}
 }
 
-// altitudeLeg flies a constant course at a specified altitude.
+// altitudeLeg flies a constant course until the aircraft reaches an altitude.
 type altitudeLeg struct {
 	course   float64
 	altitude float64
@@ -138,7 +138,7 @@ func (h *holdLeg) Steer(s State) Steer {
 			Done:     h.isHf && h.arrivals >= 2,
 		}
 	case 3: // inbound
-		// Create a point at the start of the inbound leg
+		// The inbound leg begins HoldLegNM before the fix.
 		inboundStart := Destination(h.fix, h.course+180, HoldLegNM)
 		track := BearingDeg(s.Position, h.fix)
 		crossTrack := CrossTrackNM(inboundStart, h.fix, s.Position)
@@ -198,33 +198,20 @@ func endsOnCourse(g Steerer) bool {
 // NewLeg is the steerer that flies one leg, begun at from: where the aircraft
 // is, or the fix of the leg before.
 //
-//   - IF, DF: direct to the fix: track = BearingDeg(position, Fix). Done when
-//     DistanceNM(position, Fix) <= FixPassedNM.
-//   - TF: along the great circle from `from` to the fix, cutting back onto it:
-//     track = BearingDeg(from, Fix) - clamp(CrossTrackNM(from, Fix, position)
-//   - InterceptPerNM, -MaxInterceptDeg, +MaxInterceptDeg), wrapped to
-//     [0, 360). Done when DistanceNM(position, Fix) <= FixPassedNM or the
-//     aircraft is abeam or past it (AlongTrackNM(from, Fix, position) >=
-//     DistanceNM(from, Fix)).
-//   - CF: as TF along the course CourseDeg into the fix, the course's start
-//     being Destination(Fix, CourseDeg+180, 30).
-//   - CA, VA, FA: track CourseDeg; Done when position altitude >=
-//     AltitudeFt - LevelOffFt.
-//   - VM, FM: track CourseDeg; never Done (the controller ends them).
-//   - HM, HF, HA: a hold at the fix, inbound course CourseDeg. It keeps a
-//     phase, starting at "to the fix":
-//     1. to the fix: track BearingDeg(position, Fix); when DistanceNM <=
-//     FixPassedNM, count one arrival and go to 2.
-//     2. outbound: track Wrap360(CourseDeg+180); when DistanceNM(position,
-//     Fix) >= HoldLegNM, go to 3.
-//     3. inbound: fly exactly as a TF leg from the point
-//     Destination(Fix, CourseDeg+180, HoldLegNM) to the Fix; when within
-//     FixPassedNM of the Fix, count one arrival and go to 2.
-//     HF is Done on its second arrival at the fix; HA is Done as soon as the
-//     altitude is >= AltitudeFt - LevelOffFt; HM is never Done.
+//   - IF, DF: direct to the fix. Done within FixPassedNM of it.
+//   - TF: along the great circle from `from` to the fix, cutting back onto it by
+//     InterceptPerNM up to MaxInterceptDeg. Done within FixPassedNM of the fix,
+//     or abeam or past it.
+//   - CF: as TF, along the course CourseDeg into the fix.
+//   - CA, VA, FA: track CourseDeg. Done within LevelOffFt of AltitudeFt or
+//     above.
+//   - VM, FM: track CourseDeg, never Done: the controller ends them.
+//   - HM, HF, HA: a hold at the fix, inbound course CourseDeg. To the fix, then
+//     outbound until HoldLegNM away, then inbound as a TF leg to the fix, and
+//     round again. HF is Done on its second arrival at the fix; HA inbound,
+//     once within LevelOffFt of AltitudeFt or above; HM never.
 //   - Any other path: TF where HasFix, VM where not.
-//   - A fix-based path (IF, DF, TF, CF, HM, HF, HA) with no fix is Done at
-//     once, on its CourseDeg.
+//   - IF, DF, TF or CF with no fix is Done at once, on the present heading.
 //
 // Steer never asks for a speed (SpeedKts 0) or a stop.
 func NewLeg(leg Leg, from Point) Steerer {

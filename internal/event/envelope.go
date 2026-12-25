@@ -11,28 +11,25 @@ const SchemaVersionV1 uint16 = 1
 
 // How a schema change reaches a fleet.
 //
-// Consoles are upgraded one at a time, so for the length of every rollout two
-// versions of this code read the same streams. The rule that makes that safe is
-// not a version negotiation, it is a constraint on what a change may be:
+// Consoles are upgraded one at a time, so during every rollout two versions of
+// this code read the same streams. That is safe because of what a change may
+// be:
 //
-// A change that adds a field keeps the version. Every payload here is decoded
-// into a struct that ignores fields it does not know, and no consumer may
-// require a field a previous version did not send, so an old console reads a
-// new console's message correctly by ignoring the part it has no use for. This
-// is the only kind of change that has been needed so far.
+// A change that adds a field keeps the version. Every payload is decoded into a
+// struct that ignores fields it does not know, and no consumer may require a
+// field an earlier version did not send, so an old console reads a new
+// console's message correctly.
 //
-// A change that removes or repurposes a field is not a version bump either: it
-// is a new stream. Old and new consumers would otherwise compete for the same
-// entries in one consumer group, and half of a facility's work would be read by
-// the half of the fleet that cannot understand it. Two streams let the old one
-// drain while the new one fills, and the old one is deleted after the rollout
-// rather than during it.
+// A change that removes or repurposes a field is a new stream, not a version
+// bump. Old and new consumers would otherwise compete for the same entries in
+// one consumer group, and some would go to consoles that cannot understand
+// them. With two streams the old one drains while the new one fills, and it is
+// deleted after the rollout.
 //
-// So the version exists to catch the mistake rather than to manage the rollout.
-// A message from a version this build does not know is a message it must not
-// guess at: it is refused, loudly, naming the reason, because "an instance here
-// is older than the fleet" and "this message is corrupt" call for opposite
-// responses from an operator.
+// The version therefore exists to catch a mistake. A message from a version
+// this build does not know is refused, and the error says whether this console
+// is older than the fleet or the message is corrupt, because an operator
+// responds to those differently.
 
 // SchemaAhead reports whether a version was written by something newer than
 // this build.
@@ -66,10 +63,10 @@ const (
 	TypePluginEgress       Type = "plugin.egress"
 	TypeDeliveryResult     Type = "delivery.result"
 	TypePanelRequest       Type = "plugin.panel_request"
-	// TypeFlightSessionEnded is the pilot saying the journey a console has been
-	// working is over. A flight ID comes from the plugin installation, so
-	// nothing else distinguishes flying again tomorrow from still sitting at
-	// the gate.
+	// TypeFlightSessionEnded is the end of the journey a console has been
+	// working. A flight ID comes from the plugin installation and is reused, so
+	// nothing else distinguishes a new flight from the same one still at the
+	// gate.
 	TypeFlightSessionEnded Type = "flight.session_ended"
 
 	// TypeWorldTrackChanged is a change to the world picture, never the
@@ -77,7 +74,7 @@ const (
 	// reassembling one.
 	TypeWorldTrackChanged Type = "world.track_changed"
 	TypeWeatherReported   Type = "weather.reported"
-	// TypeFieldRunwayChanged is a field turning its runways round: the
+	// TypeFieldRunwayChanged is a field changing its runway in use: the
 	// decision recorded once, for every controller working an aircraft there.
 	TypeFieldRunwayChanged Type = "field.runway_changed"
 	// TypeAircraftReading is the aircraft answering a controller's query for
@@ -92,7 +89,7 @@ const (
 	TypeControllerMenu Type = "controller.menu"
 
 	// TypeControllerGuidance is a position's taxi route as lights for the
-	// cockpit (#1041): like a menu, a projection that commits nothing.
+	// cockpit: like a menu, a projection that commits nothing.
 	TypeControllerGuidance Type = "controller.guidance"
 
 	// TypeTrafficCommand is an instruction to one of the console's AI
@@ -170,14 +167,12 @@ func Read[T any](envelope Envelope, eventType Type) (T, bool) {
 
 // Trace records that this envelope exists because parent arrived.
 //
-// The two identifiers answer different questions and both are worth keeping.
-// Causation is the immediate parent, which is how a worker's output is tied to
-// the exact message it was handed. Correlation is whatever started the chain,
-// which is copied rather than replaced: a pilot's turn crosses six streams
-// between the push-to-talk and the readback, and an operator following it wants
-// one identifier for the turn, not six identifiers for the hops.
+// Causation is the immediate parent, which ties a worker's output to the exact
+// message it was handed. Correlation is whatever started the chain, and is
+// copied down it, so an operator can follow a pilot's turn across every stream
+// it crosses by one identifier.
 //
-// A parent with no correlation of its own is the start of a chain, so it
+// A parent with no correlation of its own is the start of a chain, so its ID
 // becomes the correlation for everything below it.
 func (e *Envelope) Trace(parent Envelope) {
 	e.CausationID = parent.ID

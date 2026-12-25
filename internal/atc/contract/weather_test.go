@@ -10,16 +10,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Choosing a runway is choosing the largest headwind, so the components are
-// what a controller compares rather than the wind as reported. A wind a
-// direction cannot be chosen from reports zero on every runway rather than a
-// number that would send a aircraft downwind.
+// Runways are compared by their wind components. A wind with no usable
+// direction gives zero on every runway.
 func TestTheWindIsResolvedIntoWhatEachRunwayWouldFeel(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		wind contract.Wind
-		// headwind and crosswind on 270 and on 090: the two ends of a field
-		// with parallel runways, where the choice is real.
+		// Components on 270 and 090, the two ends of one runway.
 		head270, cross270 float64
 		head090, cross090 float64
 		known             bool
@@ -39,20 +36,17 @@ func TestTheWindIsResolvedIntoWhatEachRunwayWouldFeel(t *testing.T) {
 		head090: -17.32, cross090: 10,
 		known: true,
 	}, {
-		// A report that says VRB has a direction swinging past any single
-		// number, so neither component can be believed.
+		// A VRB direction gives no component.
 		name:  "variable wind has no direction to resolve",
 		wind:  contract.Wind{DirectionDeg: 270, Variable: true, SpeedKts: 20},
 		known: false,
 	}, {
-		// Calm is no wind at all and every runway is into it, which is not the
-		// same as wind from the north at nothing.
+		// Calm is no wind at all, not a wind from the north.
 		name:  "calm wind is not a direction",
 		wind:  contract.Wind{DirectionDeg: 0, Calm: true, SpeedKts: 0},
 		known: false,
 	}, {
-		// A direction of zero with no speed is calm said badly, and must not be
-		// resolved into a headwind on one runway and a tailwind on the other.
+		// A direction of zero with no speed is not a wind.
 		name:  "a direction with no speed is not a wind",
 		wind:  contract.Wind{DirectionDeg: 0, SpeedKts: 0},
 		known: false,
@@ -68,15 +62,11 @@ func TestTheWindIsResolvedIntoWhatEachRunwayWouldFeel(t *testing.T) {
 	}
 }
 
-// A crosswind is positive whichever way it blows: what a controller needs is
-// whether it is over the limit, and a negative one would compare smaller than
-// no crosswind at all. The headwind on the same three is not always positive,
-// and must not be.
+// A crosswind is a magnitude, so it can be compared with a limit. The headwind
+// is signed.
 func TestACrosswindIsAlwaysPositive(t *testing.T) {
-	// Runway 270, wind at fifteen knots from each of three directions a
-	// quarter of the way around it: the same amount across in every case,
-	// because the angle off the centreline is the same, and the last of the
-	// three is blowing from behind.
+	// Runway 270 with fifteen knots from three directions at the same angle off
+	// the centreline: the crosswind is the same, and the last is a tailwind.
 	for _, test := range []struct {
 		name      string
 		direction int
@@ -96,8 +86,7 @@ func TestACrosswindIsAlwaysPositive(t *testing.T) {
 	}
 }
 
-// A gust is not a component. The report carries it, and a controller may say
-// it, but the runway choice is made on the sustained wind.
+// Components use the sustained wind; the gust is only reported.
 func TestAGustDoesNotChangeWhatARunwayFeels(t *testing.T) {
 	steady := &contract.Wind{DirectionDeg: 270, SpeedKts: 12}
 	gusting := &contract.Wind{DirectionDeg: 270, SpeedKts: 12, GustKts: 25}
@@ -106,9 +95,7 @@ func TestAGustDoesNotChangeWhatARunwayFeels(t *testing.T) {
 	assert.InDelta(t, steady.CrosswindOn(270), gusting.CrosswindOn(270), 0.001)
 }
 
-// A broken or overcast layer is a ceiling; a few or scattered one is not,
-// because an aircraft can see the ground through it and a controller may clear
-// an aircraft below it.
+// Only a broken or overcast layer is a ceiling.
 func TestOnlyABrokenOrOvercastLayerIsACeiling(t *testing.T) {
 	for _, test := range []struct {
 		cover string
@@ -126,9 +113,8 @@ func TestOnlyABrokenOrOvercastLayerIsACeiling(t *testing.T) {
 	}
 }
 
-// The ceiling is the lowest broken or overcast layer, whatever order the
-// report listed them in, and a sky obscured gives a vertical visibility in its
-// place because there is no layer to read a base from.
+// The ceiling is the lowest broken or overcast layer, in whatever order they
+// were reported. An obscured sky gives a vertical visibility instead.
 func TestTheCeilingIsTheLowestLayerThatClosesTheSky(t *testing.T) {
 	for _, test := range []struct {
 		name string
@@ -156,15 +142,12 @@ func TestTheCeilingIsTheLowestLayerThatClosesTheSky(t *testing.T) {
 			obs:  contract.Observation{},
 			want: 0,
 		}, {
-			// The sky obscured is reported instead of clouds, and the vertical
-			// visibility is what stands in for the base.
+			// An obscured sky is reported instead of clouds.
 			name: "a sky obscured has a vertical visibility",
 			obs:  contract.Observation{VerticalVisibilityFt: 300},
 			want: 300,
 		}, {
-			// Where both are reported the layer is the ceiling: it is a height
-			// an aircraft can climb to, and the vertical visibility is the
-			// observer's estimate of how far up the obscuration reaches.
+			// Where both are reported the layer is used.
 			name: "a ceiling is read in preference to a vertical visibility",
 			obs: contract.Observation{
 				Clouds:               []contract.CloudLayer{{Cover: "OVC", BaseFtAGL: 800}},
@@ -172,9 +155,8 @@ func TestTheCeilingIsTheLowestLayerThatClosesTheSky(t *testing.T) {
 			},
 			want: 800,
 		}, {
-			// A layer based at the field is the same as no layer: a base of
-			// zero feet is indistinguishable from none published, so the
-			// vertical visibility is what the console has.
+			// A base of zero cannot be told from none published, so the
+			// vertical visibility is used.
 			name: "a layer based at the field gives way to a vertical visibility",
 			obs: contract.Observation{
 				Clouds:               []contract.CloudLayer{{Cover: "OVC", BaseFtAGL: 0}},
@@ -190,9 +172,7 @@ func TestTheCeilingIsTheLowestLayerThatClosesTheSky(t *testing.T) {
 	}
 }
 
-// An airport nothing has reported for is absent rather than calm and clear: a
-// controller with no observation must say so rather than read out a fair-weather
-// report it made up.
+// An airport nothing has reported for is absent rather than calm and clear.
 func TestAnAirportNothingHasReportedForIsAbsent(t *testing.T) {
 	observed := contract.Observation{Station: "CYYZ", Raw: "CYYZ 211753Z 27012G18KT 10SM BKN012 2/1 A2992"}
 	weather := contract.WeatherFunc(func(ctx context.Context, airportID string) (contract.Observation, bool, error) {

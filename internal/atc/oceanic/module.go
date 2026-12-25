@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// stateSchema is 2 rather than 1 because an Oceanic that decided nothing
-// shipped first, and its private state was also version 1.
+// stateSchema is 2 because version 1 was the private state of an Oceanic that
+// decided nothing.
 const stateSchema uint16 = 2
 
 const (
@@ -21,9 +21,8 @@ const (
 	altitudeFloorFt   = 1000
 	altitudeCeilingFt = 60000
 	// verifyToleranceFt is how far a reported level may be from the observed
-	// one and still be the same level. A pilot reporting a level they are
-	// climbing through is not reporting the wrong one; a pilot two thousand
-	// feet from where they say they are is.
+	// one and still count as the same. It allows for a pilot climbing or
+	// descending through the level they report.
 	verifyToleranceFt = 700
 )
 
@@ -57,9 +56,9 @@ type Dependencies struct {
 	Plans contract.FlightPlans
 	// Model judges what a pilot meant. It never authorizes anything.
 	Model contract.LanguageModel
-	// Airspace is the published area. Oceanic control areas are in no file the
-	// simulator ships, so these come from the console's own table, versioned
-	// into the dataset like everything else.
+	// Airspace is the published area. No file the simulator ships has oceanic
+	// control areas, so these come from the console's own table, versioned into
+	// the dataset like the rest.
 	Airspace contract.Airspace
 	// Jurisdictions is every position whose airspace contains a point. Where two
 	// published areas overlap, the aircraft stays with this position while one
@@ -132,21 +131,14 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 }
 
 // currentRecord is what this position remembers about the aircraft, and the
-// event that started it again where what it remembered was about another
-// journey.
+// event that starts it again where that was about another journey.
 //
-// A record about another journey is not this one's. Flown CYYZ to CYUL and then
-// CYUL to LOWW without "new flight", Montreal Center still held the first leg
-// (its arrival, its handoff to Approach, its identification) and answered the
-// second leg's check-in "roger". A new clearance from Delivery is a new
-// journey, and it starts from nothing. Delivery clears an aircraft only on the
-// ground, so this never fires in the air.
+// A flight keeps one ID across journeys, so a new clearance from Delivery is
+// what marks a new one, and the record then starts from nothing. Delivery
+// clears an aircraft only on the ground, so this never happens in the air.
 //
-// A record that has worked the aircraft and names no clearance is about a
-// journey from before clearances were recorded here, so it is not this one's
-// either. Out of CYUL for KMIA, Center's record of the HABBS7 arrival into CYUL
-// took the new clearance as its own and answered "request direct FAWNS" with
-// "contact Montreal Arrival".
+// A record that has worked the aircraft but names no clearance also belongs to
+// an earlier journey, and is dropped too.
 func (m *Module) currentRecord(ctx context.Context, turn contract.Turn) (State, []contract.DomainEvent, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -162,13 +154,10 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 		return m.handlePilot(ctx, state, turn.StateVersion, turn.Input)
 	case contract.InputWorldChanged:
 		if ended := turn.Input.WorldEvent; ended != nil && ended.Kind == contract.WorldSessionEnded {
-			// The pilot pressed "new flight". A console knows a flight by its
-			// plugin installation, so the next journey arrives under the same
-			// flight ID, and everything this position remembers is about the
-			// last one. Out of Ottawa, Departure answered a check-in with
-			// "contact Toronto Center one two four point zero two five": the
-			// handoff it had given the same aircraft leaving Toronto an hour
-			// before.
+			// The pilot pressed "new flight". The flight ID is the plugin
+			// installation, so the next journey arrives under the same ID, and
+			// everything remembered here, a handoff given included, is about
+			// the last one.
 			rec := &recorder{}
 			rec.Add(eventFlightSessionEnded, flightSessionEnded{})
 			return rec.Silent("oceanic_flight_session_ended")
@@ -212,9 +201,9 @@ func (r *recorder) coordinate(kind string, to contract.Role, station string, pay
 	r.Tell(contract.CoordinationEffect{Kind: kind, From: contract.RoleOceanic, To: to, StationID: station}, payload)
 }
 
-// The words are said twice: in English, which is the transmission's Text and
-// what every check reads, and in the pilot's language where Oceanic speaks
-// it, which is what they hear.
+// speak says the words in English, which is the transmission's Text and what
+// every check reads, and in the pilot's language where Oceanic speaks it, which
+// is what they hear.
 func (r *recorder) speak(input contract.Input, category contract.TransmissionCategory, words contract.Words, timers ...contract.TimerChange) (contract.Outcome, error) {
 	return r.instruct(input, category, words, nil, timers...)
 }
@@ -230,8 +219,8 @@ func (r *recorder) instruct(input contract.Input, category contract.Transmission
 // own window.
 var readbacks = contract.ReadbackClock{Kind: timerReadbackOverdue, Window: readbackWindow}
 
-// owner is who the published area says is working the sky at a position and
-// altitude.
+// owner is the position the published area gives the airspace at the aircraft's
+// position and the given altitude.
 func (m *Module) owner(ctx context.Context, input contract.Input, altitudeFt float64) (contract.StationView, bool) {
 	if m.airspace == nil {
 		return contract.StationView{}, false
@@ -247,10 +236,9 @@ func (m *Module) owner(ctx context.Context, input contract.Input, altitudeFt flo
 		return contract.StationView{}, false
 	}
 	if terminalRole(station.Role) && ownship.AltitudeFtMSL > lowTransitFt && !m.destinationIs(ctx, input, station.Facility) {
-		// Another field's approach, from the levels this position works.
-		// Inbound to Auckland at FL390, Auckland Oceanic handed AC21 to
-		// Gisborne Approach, 349 miles away (C72). The centre under the sky
-		// takes it, and where none does it stays here.
+		// Another field's approach, from the levels this position works. The
+		// centre covering the same point takes the aircraft, and where there is
+		// none it stays here.
 		if m.covering != nil {
 			covering, err := m.covering.Covering(ctx, ownship.LatitudeDeg, ownship.LongitudeDeg, altitudeFt)
 			if err == nil {

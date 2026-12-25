@@ -64,9 +64,7 @@ func TestAQuietFieldStaysCombinedOnItsFirstPosition(t *testing.T) {
 	assert.Equal(t, []string{"CYYZ_S_GND"}, openIDs(next))
 }
 
-// A position opens on the wait a pilot feels, not on the load: Toronto Ground
-// at 54% busy, under the 60% it used to split at, had pilots waiting 17 s at
-// p95 (#1103).
+// A position opens on how long pilots wait for the channel, not on its load.
 func TestALongWaitForTheChannelOpensTheNextPosition(t *testing.T) {
 	waits := func(w map[contract.FrequencyHz]waited) channelUse { return (&use{waits: w}).channels() }
 	next, changed := restaff(torontoGround, Staffed{}, noon, waits(map[contract.FrequencyHz]waited{121_900_000: slow(17 * time.Second)}))
@@ -268,7 +266,7 @@ func (b *besideAnother) WaitedFor(_ context.Context, channel contract.FrequencyH
 	return 0, 40, nil
 }
 
-// A queue on another field's 121.9 opens nothing at Toronto (#1384).
+// Another field's queue on the same frequency opens nothing at Toronto.
 func TestAnotherFieldsQueueDoesNotOpenAPosition(t *testing.T) {
 	now := noon
 	d := staffedDirectory(&memoryStaffing{records: map[string]Staffed{}}, nil, &now)
@@ -289,8 +287,8 @@ func (*unwritable) Replace(context.Context, string, contract.Role, int64, Staffe
 	return false, errors.New("unreachable")
 }
 
-// A split nobody else could read of is not one: every position is named, as
-// before there was staffing.
+// A split that could not be recorded is one no other console can see, so every
+// position is named.
 func TestStaffingThatCannotBeRecordedNamesEveryPosition(t *testing.T) {
 	d := &Directory{staffing: &unwritable{memoryStaffing{records: map[string]Staffed{}}}, load: fixedLoad{},
 		now: func() time.Time { return noon }}

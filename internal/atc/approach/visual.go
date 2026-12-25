@@ -11,19 +11,16 @@ import (
 // things that make a visual approach clearance possible here; the arrival
 // ahead in sight is the other (leaderInSight).
 //
-// 7-4-3 asks two questions and this answers both from published facts: the
-// pilot has reported the field, and the weather there is VFR — or the pilot is
-// told there is none, which the same paragraph allows in as many words.
+// 7-4-3 requires the pilot to have reported the field, and the weather there
+// to be VFR or the pilot to be told there is none available.
 //
-// Where the report comes changes the answer (A63). Already cleared for the
-// instrument approach and established on it, the clearance stands and the
-// report is acknowledged: into Kennedy the answer to a field in sight after
-// the ILS clearance would have been the whole ILS clearance again, to be read
-// back again. Cleared for it and not yet on it, the visual replaces it, which
-// is the approach a controller in visual conditions would rather run. And on
-// vectors more than twenty miles out the report is kept and the visual is
-// cleared once the aircraft is inside them (clearVisualWhenClose), because
-// cleared there it would navigate itself through the rest of the sequence.
+// The answer depends on where the report comes. Established on an instrument
+// approach already cleared, the clearance stands and the report is
+// acknowledged. Cleared for one and not yet on it, the visual replaces it. On
+// vectors, the report is kept and the visual cleared later: close in
+// (clearVisualWhenClose) or with the turn onto final (visualWaitsForVectors),
+// because a visual clearance ends the vectors and leaves the pilot to navigate
+// the rest of the sequence.
 func (m *Module) visual(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	runway := judged.Slot("runway")
@@ -57,14 +54,14 @@ func (m *Module) visual(ctx context.Context, rec *recorder, state State, input c
 		return rec.speak(input, contract.CategoryAdvisory, rogerExpectVisualWords(callsign, runway))
 	}
 	if m.visualWaitsForVectors(ctx, state, input) {
-		// The report is kept; the vectors carry on, and the visual is
-		// cleared with the turn onto final (A82).
+		// The report is kept, the vectors carry on, and the visual is cleared
+		// with the turn onto final.
 		return rec.speak(input, contract.CategoryAdvisory, rogerExpectVisualWords(callsign, runway))
 	}
 	if m.visualHeld(ctx, input, runway) {
-		// The report is kept; the visual is cleared once the gap is there
+		// The report is kept, and the visual is cleared once the gap is there
 		// (clearVisualWhenClose). An instrument approach already cleared
-		// stands meanwhile (A79).
+		// stands meanwhile.
 		if state.Approach != nil {
 			return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
 		}
@@ -118,12 +115,11 @@ func (m *Module) beyondVisualRange(ctx context.Context, input contract.Input) bo
 	return fieldPosition.DistanceNM(ownship.Position()) > pointOutNM
 }
 
-// leaderInSight is the pilot reporting the arrival ahead in sight, the one this
-// position called as the traffic to follow (FAA JO 7110.65 7-4-3 b): "follow
-// the A320, cleared visual approach runway three one left". It is how a busy
-// field fills its visual approaches, because the arrival ahead is in front of
-// the pilot long before the runway is (A63). Traffic in sight with nothing
-// called to follow is only acknowledged.
+// leaderInSight is the pilot reporting the arrival ahead in sight, the one
+// this position called as the traffic to follow (FAA JO 7110.65 7-4-3 b):
+// "follow the A320, cleared visual approach runway three one left". A pilot
+// often sees the arrival ahead long before the runway. Traffic in sight with
+// nothing called to follow is only acknowledged.
 func (m *Module) leaderInSight(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	vectoring := state.Vectoring
@@ -164,9 +160,9 @@ func (m *Module) wakeCaution(ctx context.Context, input contract.Input, leader c
 	return true
 }
 
-// reportedVisual is the field's own fresh report saying VFR. Clearing a pilot
-// who has asked is allowed on no report at all, with "weather not available";
-// this position offering a visual on its own initiative is not (A63).
+// reportedVisual is the field's own fresh report saying VFR. A pilot who asks
+// may be cleared on no report at all, with "weather not available", but this
+// position offers a visual on its own initiative only on a report.
 func (m *Module) reportedVisual(ctx context.Context, input contract.Input) bool {
 	observation, known := m.observed(ctx, input)
 	return known && visualConditions(observation)
@@ -185,8 +181,7 @@ func visualConditions(observation contract.Observation) bool {
 	return observation.VisibilityMeters >= visualVisibilityMeters
 }
 
-// observed is the field's own report, when it is fresh enough to be the weather
-// there rather than the weather an hour ago.
+// observed is the field's own report, when it is fresh enough to go by.
 func (m *Module) observed(ctx context.Context, input contract.Input) (contract.Observation, bool) {
 	return contract.FreshObservation(ctx, m.weather, input, staleObservation)
 }

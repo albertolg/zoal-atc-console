@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A pilot who chose Spanish hears the position report acknowledged in
-// Spanish, and the English every check reads is unchanged.
+// A pilot who chose Spanish hears the position report acknowledged in Spanish,
+// while the English text that every check reads is unchanged.
 func TestAPositionReportIsAcknowledgedInThePilotsLanguage(t *testing.T) {
 	h := working(t, judging("position_report", 0.95, map[string]string{
 		"altitude_ft": "35000", "next_fix": "DOGAL",

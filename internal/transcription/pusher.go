@@ -38,16 +38,10 @@ type PusherConfig struct {
 	Now      func() time.Time
 }
 
-// Pusher sends an aircraft that transcribes for itself the prompt this
-// console would have transcribed its turns with.
-//
-// The prompt is the whole of what the console's own transcriber knew that a
-// generic model does not: the callsign and how it is said, the stations on the
-// field and their channels, the places, the runways and the filed route. With
-// the generic prompt a recorded flight was heard as "C21", "Montreux Center" and
-// "HA BBS7"; an aircraft transcribing in the cockpit would hear the same unless
-// it is told. It is built by the same join, for the channel the aircraft is
-// tuned to now, and sent again only when it changes.
+// Pusher sends an aircraft that transcribes for itself the prompt to do it
+// with: the callsign and how it is said, the stations on the field and their
+// channels, the places, the runways and the filed route. It is built for the
+// channel the aircraft is tuned to now, and sent again only when it changes.
 type Pusher struct {
 	flights    Flights
 	situations SituationSource

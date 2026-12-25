@@ -30,9 +30,9 @@ func closeParallels() contract.Surface {
 	}}
 }
 
-// across is a point beside 33L's centreline, metres toward 33R (negative:
-// the other side), alongNM miles of runway in from the 33L threshold — where
-// a 33R departure starts its roll, since the two thresholds are abeam.
+// across is a point beside 33L's centreline, metres toward 33R (negative: the
+// other side), 300 metres in from the 33L threshold, which is abeam the 33R
+// threshold where a departure starts its roll.
 func across(metres float64) contract.WorldView { return acrossAt(metres, 300) }
 
 func acrossAt(metres, along float64) contract.WorldView {
@@ -65,11 +65,8 @@ func incheonTower(t *testing.T) *scenario.Harness {
 	})
 }
 
-// Out of Incheon AC21 was taxied to 33R across 33L. Tower cleared "cross
-// runway three three left", handed it back to Ground at the 33R hold line,
-// and Ground sent it straight back (T32). The departure runway is the next
-// one: the crossing stops there, and Tower keeps the aircraft to depart
-// (FAA JO 7110.65 3-7-2).
+// Where the departure runway is the next one along, the crossing stops at its
+// hold line and Tower keeps the aircraft to depart (FAA JO 7110.65 3-7-2).
 func TestACrossingToTheNextRunwayHoldsShortThereAndStaysWithTower(t *testing.T) {
 	h := incheonTower(t)
 	_, err := h.Coordination(context.Background(), lentToCross("33L", "33R"))
@@ -97,9 +94,8 @@ func TestACrossingToTheNextRunwayHoldsShortThereAndStaysWithTower(t *testing.T) 
 	assert.Equal(t, contract.RoleGround, sent[0].To)
 }
 
-// Parallels further apart than that — Toronto's 33L and 33R are a kilometre
-// apart — still leave a taxi between them, and the crossing still goes back
-// to Ground.
+// Where the departure runway is farther off, there is still a taxi to do, and
+// the crossing goes back to Ground.
 func TestACrossingWithATaxiStillToGoIsHandedBack(t *testing.T) {
 	h, _ := ottawa(t, judging("contact", 0.95, nil))
 	_, err := h.Coordination(context.Background(), lentToCross("07", "14"))
@@ -122,9 +118,8 @@ func getsAcross(t *testing.T, h *scenario.Harness) atcruntime.Result {
 	return beyond
 }
 
-// Crossing at midfield, 33R's departure end is still a long taxi away, and
-// that taxi is Ground's: the crossing is the plain one and the aircraft goes
-// back to Ground as before.
+// Crossing at midfield, 33R's departure end is still a long taxi away, and that
+// taxi is Ground's.
 func TestACrossingFarFromTheDepartureEndIsHandedBack(t *testing.T) {
 	h := incheonTower(t)
 	_, err := h.Coordination(context.Background(), lentToCross("33L", "33R"))
@@ -151,9 +146,8 @@ func incheonTowerHearing(t *testing.T, model contract.LanguageModel) *scenario.H
 	})
 }
 
-// Out of Incheon AC21 called "hold short of runway 33R" at the 33L hold line
-// and was cleared across 33L with nothing said about the runway it had named
-// (T33). The correction comes first.
+// A pilot who names a runway other than the one they are holding short of is
+// corrected before being cleared across.
 func TestAPilotNamingTheWrongRunwayAtTheCrossingIsCorrected(t *testing.T) {
 	h := incheonTowerHearing(t, judging("contact", 0.95, map[string]string{"runway": "33R"}))
 	_, err := h.Coordination(context.Background(), lentToCross("33L", "33R"))

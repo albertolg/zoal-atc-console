@@ -9,16 +9,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Another position asking this one, over the landline, what an arrival should
-// expect (docs/architecture/lookups.md, the landline).
+// answerInquiry answers another position asking this one, over the landline,
+// what an arrival should expect (docs/architecture/lookups.md, the landline).
 //
-// The centre working an arrival two hundred miles out is asked "what approach
-// are they running into Ottawa?" and phones Ottawa Arrival. The answer is the
-// one this position would give the pilot itself — the runway in use and the
-// approach it runs onto it — read from the same policy, so the centre can
-// never tell a pilot something this position would not. Answering takes on
-// nothing: the aircraft is not on this frequency and is not this position's
-// until it is handed over, so no state is written.
+// The answer is the runway in use and the approach this position runs onto it,
+// read from the same policy it answers a pilot with, so the two never differ.
+// The aircraft is not this position's until it is handed over, so no state is
+// written.
 func (m *Module) answerInquiry(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	asked, readable := input.Coordination.Inquiry()

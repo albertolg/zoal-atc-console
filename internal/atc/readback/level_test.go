@@ -9,8 +9,7 @@ import (
 )
 
 // A readback with no level in it is incorrect, with the level missing, even
-// when the model calls it correct. Out of Ottawa on 20 November AC42 answered
-// a climb and a heading with the heading alone, and it was accepted.
+// when the model calls it correct.
 func TestAReadbackWithoutTheLevelIsNeverCorrect(t *testing.T) {
 	for _, c := range []struct {
 		said, heard, expected string
@@ -34,8 +33,8 @@ func TestAReadbackWithoutTheLevelIsNeverCorrect(t *testing.T) {
 	}
 }
 
-// The rule decides only whether a level is there, and is generous about how
-// the transcriber wrote it. A level read back wrong stays the model's.
+// The rule decides only whether a level is there, and is generous about how the
+// transcriber wrote it. A level read back wrong is the model's to judge.
 func TestTheLevelRuleTakesOnlyTheLevelBeingAbsent(t *testing.T) {
 	climb := readback.Instruction{Text: "Air Canada forty-two, climb and maintain one three thousand, fly heading zero five five, vectors to TAKOL."}
 	for _, heard := range []string{
@@ -66,7 +65,7 @@ func TestTheLevelRuleTakesOnlyTheLevelBeingAbsent(t *testing.T) {
 		assert.NotEqual(t, "altitude", verdict.Element, said)
 	}
 
-	// The model's own "incorrect" and "unverified" stand as they were.
+	// The model's own "incorrect" and "unverified" are left unchanged.
 	model = &answering{body: `{"verdict":"incorrect","confidence":0.9,"element":"altitude","expected":"13000","heard":"12000"}`}
 	verdict := ask(t, model, climb, "climb and maintain 12000, heading 055, Air Canada 42")
 	assert.Equal(t, readback.Incorrect, verdict.Result)

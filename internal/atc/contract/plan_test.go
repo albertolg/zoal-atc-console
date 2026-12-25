@@ -10,9 +10,7 @@ import (
 )
 
 // A plan is what a position intends to do with one flight next, drawn as
-// places. It exists because what a controller would do is otherwise invisible
-// until it does it, so the one thing it must never do is be undrawable: a mark
-// with no kind the dashboard cannot label, or a place that is nowhere.
+// places, so a mark with no kind to label or no real position is refused.
 func TestAPlanIsRefusedUnlessTheDashboardCouldDrawIt(t *testing.T) {
 	toronto := geo.At(43.65, -79.62)
 	somewhere := geo.At(45.5, -73.6)
@@ -77,10 +75,8 @@ func TestAPlanIsRefusedUnlessTheDashboardCouldDrawIt(t *testing.T) {
 	}
 }
 
-// A distance to a mark is shown on a dashboard, and a hundredth of a mile is
-// not a distance a controller recognises. It is rounded to a tenth where it is
-// made, so every seat shows the same number rather than each truncating its
-// own way.
+// Distances are rounded to a tenth of a mile where they are made, so every seat
+// shows the same number.
 func TestADistanceToAMarkIsRoundedToATenth(t *testing.T) {
 	for _, test := range []struct {
 		nm   float64
@@ -92,8 +88,8 @@ func TestADistanceToAMarkIsRoundedToATenth(t *testing.T) {
 		{12, 12},
 		{0.04, 0},
 		{0, 0},
-		// A mark behind the aircraft is a negative distance, and rounding must
-		// not turn it into a positive one.
+		// A mark behind the aircraft is a negative distance, and stays
+		// negative.
 		{-1.26, -1.3},
 	} {
 		due := contract.Due(test.nm)
@@ -101,6 +97,6 @@ func TestADistanceToAMarkIsRoundedToATenth(t *testing.T) {
 		assert.InDelta(t, test.want, *due, 1e-9)
 	}
 
-	// Half a mile is a tenth either way, so nothing is lost.
+	// A value already in tenths is unchanged.
 	assert.InDelta(t, 0.5, *contract.Due(0.5), 1e-9)
 }

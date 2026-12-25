@@ -36,7 +36,7 @@ func (*ottawaSource) Airport(_ context.Context, icao string) (*Airport, bool, er
 				{Path: "VA", CourseDeg: 260, AltitudeFt: 1000},
 				{Path: "DF", Fix: "TUKIR"},
 			}}}},
-			// Ends as COMIX2 into San Diego does: a VM leg whose fix field is
+			// Ends as some published arrivals do: a VM leg whose fix field is
 			// the airport, which is in no fix or navaid file.
 			{Kind: contract.ProcedureSTAR, Ident: "TUKIR2",
 				Segments: []contract.ProcedureSegment{{Kind: contract.SegmentCommon, Transition: "ALL", Legs: []contract.ProcedureLeg{
@@ -82,10 +82,8 @@ func TestPlacesResolveAProcedure(t *testing.T) {
 	assert.False(t, ok)
 }
 
-// A procedure leg naming the airport as its fix is the airport. Into San
-// Diego COMIX2's last leg, a VM with KSAN in the fix field, failed the whole
-// arrival, so DAL2572, told to descend via it, flew its filed route instead:
-// back to its start at Seattle.
+// A procedure leg naming the airport as its fix resolves to the airport. The
+// airport is in no fix file, and failing on it would lose the whole arrival.
 func TestPlacesResolveAProcedureEndingAtTheAirport(t *testing.T) {
 	places := NewPlaces(&ottawaSource{})
 	legs, ok := places.Procedure("CYOW", "TUKIR2", "")
@@ -113,7 +111,7 @@ func (*withApproach) Airport(ctx context.Context, icao string) (*Airport, bool, 
 	return airport, found, err
 }
 
-// An approach's runway is its own threshold (#1444, #1445).
+// An approach's runway is its own threshold.
 func TestPlacesResolveAnApproachFromItsFixToTheRunway(t *testing.T) {
 	places := NewPlaces(&withApproach{})
 	legs, ok := places.ApproachFrom("CYOW", "R25-Z", "25", "TUKIR")
@@ -147,9 +145,8 @@ func TestPlacesFixesAndVariation(t *testing.T) {
 	assert.Equal(t, -13.0, places.Variation(motion.At(45, -75)))
 }
 
-// A runway has a hold line at every taxiway that meets it, named by either
-// end: the one on the route is the one that counts. Out of Ottawa an AI
-// aircraft drove across 32 because only the first hold node was looked at.
+// A runway has a hold line at every taxiway that meets it, named by either end:
+// the one on the route is the one that counts.
 func TestPlacesFindTheHoldShortOnTheRouteAmongMany(t *testing.T) {
 	far := contract.SurfaceNode{ID: "H07", Kind: contract.SurfaceRunwayHold, Runway: "07", LatitudeDeg: 45.3150, LongitudeDeg: -75.6760}
 	source := &manyHolds{far: far}
@@ -177,10 +174,9 @@ func (*manyHolds) Variation(ctx context.Context, lat, lon float64) (float64, boo
 	return (&ottawaSource{}).Variation(ctx, lat, lon)
 }
 
-// The hold line on the route, not one the route only passes. At Los Angeles
-// ABX1920 was cleared along Bravo to 25R at B1 and stopped at Bravo's junction
-// with Foxtrot, 25 metres from Foxtrot's hold line, for good. The places are
-// the field's own.
+// The hold line on the route, not one the route only passes. Along Bravo to 25R
+// at B1, Los Angeles's Bravo passes 25 metres from Foxtrot's hold line. The
+// places are the field's own.
 func TestPlacesHoldShortPassesAHoldLineOffTheRoute(t *testing.T) {
 	places := NewPlaces(&exits{nodes: []contract.SurfaceNode{
 		{ID: "n55", Kind: contract.SurfaceRunwayHold, Runway: "25", LatitudeDeg: 33.940271, LongitudeDeg: -118.383368},
@@ -246,9 +242,8 @@ func (*exits) Variation(ctx context.Context, lat, lon float64) (float64, bool, e
 	return (&ottawaSource{}).Variation(ctx, lat, lon)
 }
 
-// The live finding: ACA112 slowed on Toronto's 05 just past a turn-off and
-// turned back up the runway to it. The nearest hold is not the exit when it is
-// behind the aircraft; the next one ahead is.
+// The nearest hold is not the exit when it is behind the aircraft; the next one
+// ahead is.
 func TestTheExitIsNeverBehindTheAircraft(t *testing.T) {
 	a, b := motion.At(end25.LatitudeDeg, end25.LongitudeDeg), motion.At(end07.LatitudeDeg, end07.LongitudeDeg)
 	course := motion.BearingDeg(a, b)

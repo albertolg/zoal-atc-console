@@ -19,10 +19,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 )
 
-// Into Ottawa ACA252's telemetry stopped for sixteen seconds while Ground's
-// "readback correct" waited for the channel, and the reply was dropped as not
-// on the frequency: the pilot never heard it. A pilot whose reports stop while
-// tuned to the channel is paused, not gone, and the reply waits for them.
+// A pilot whose reports stop while tuned to the channel is paused, not gone, so
+// the reply waits for them rather than being dropped.
 func TestAReplyWaitsForAPilotWhoseTelemetryPaused(t *testing.T) {
 	ctx := t.Context()
 	now := time.Now().UTC().Truncate(time.Millisecond)

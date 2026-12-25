@@ -20,8 +20,8 @@ const (
 	WatchHeartbeat = 15 * time.Second
 )
 
-// Stream is a server-sent event stream: the board is pushed to a browser as it
-// changes rather than asked for whole every few seconds.
+// Stream is a server-sent event stream that pushes the board to a browser as it
+// changes.
 type Stream struct {
 	w gin.ResponseWriter
 }

@@ -64,9 +64,8 @@ func ottawaWithWakeHearing(t *testing.T, model contract.LanguageModel) *scenario
 	})
 }
 
-// In the convoy replay AC23, an A330, was cleared for takeoff about thirty
-// seconds after AC24, another A330, lifted off the same runway. A heavy behind
-// a heavy needs four miles (7110.65 5-5-4); it waits on the runway for them.
+// A heavy behind a heavy needs four miles (7110.65 5-5-4), and waits on the
+// runway for them.
 func TestAHeavyWaitsForFourMilesBehindAHeavy(t *testing.T) {
 	h := ottawaWithWakeHearing(t, readyThenReadsBack("25"))
 	h.World(departedAhead(holdingAs("A339"), 2.5, "A339"))
@@ -125,12 +124,9 @@ func TestTheMinimumIsTheLeaderAndTheFollowersCategories(t *testing.T) {
 	}
 }
 
-// AC21, a heavy, was cleared off 32 at Ottawa behind an E195, a medium, with
-// nothing between them but the runway, and Departure's first two calls were the
-// E195 at one mile and then a traffic alert. No wake minimum applies behind a
-// medium, but radar separation between successive departures does: three miles
-// on a common course, one mile where the leader has turned fifteen degrees or
-// more away (FAA JO 7110.65 5-8-3).
+// No wake minimum applies behind a medium, but radar separation between
+// successive departures does: three miles on a common course, one mile where
+// the leader has turned fifteen degrees or more away (FAA JO 7110.65 5-8-3).
 func TestSuccessiveDeparturesAreRadarSeparated(t *testing.T) {
 	for name, test := range map[string]struct {
 		miles, turnedDeg float64

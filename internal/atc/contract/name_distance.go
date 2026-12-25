@@ -1,19 +1,12 @@
 package contract
 
-// EditDistance is how far apart two short names are, as a recogniser wrote
-// them down.
+// EditDistance is how far apart two short names are, counted in single-letter
+// insertions, deletions and substitutions.
 //
-// A transcriber renders "DEANS4" as "DENDS4", spells a callsign out in
-// phonetics, and drops a letter out of a SID name, so every seat that matches a
-// heard name against a published one has to allow for it: readback's names and
-// its procedures, and delivery's search through a field's departure
-// procedures. Each held its own copy of this until they were pulled together
-// here, where a mechanic every seat repeats belongs.
-//
-// It counts single-letter insertions, deletions and substitutions, so the
-// allowance a caller makes is measured in letters. Nothing here decides whether
-// two names are the same name: that stays with the caller, and only ever over
-// letters, because a number that differs is never close.
+// A transcriber changes or drops letters in a name ("DEANS4" as "DENDS4"), so
+// matching a heard name against a published one has to allow for it. Whether
+// two names are the same is the caller's decision, and only letters may be
+// matched this way: a number that differs is never close.
 func EditDistance(a, b string) int {
 	previous := make([]int, len(b)+1)
 	for j := range previous {

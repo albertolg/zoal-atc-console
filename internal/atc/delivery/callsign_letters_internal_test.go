@@ -9,7 +9,7 @@ import (
 )
 
 // A callsign the console says is one it must be able to hear back. The radio
-// form spells A as "Alfa", as ICAO does, and this table knew only "alpha".
+// form spells A as "Alfa", as ICAO does.
 func TestEveryLetterOfACallsignAsSaidIsReadBackAsItself(t *testing.T) {
 	lufthansa := contract.TelephonyFunc(func(designator string) (string, bool) {
 		return "LUFTHANSA", designator == "DLH"

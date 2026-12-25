@@ -26,8 +26,8 @@ func hashedKey(of string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// A record that is there and cannot be read is not a record that is not there.
-// A controller told "no clearance" or "no level assigned" issues another one.
+// A record that cannot be read must not look like an absent one. A controller
+// told "no clearance" or "no level assigned" would issue another.
 func TestARecordThatCannotBeReadIsAnErrorAndNotAnAbsence(t *testing.T) {
 	const torn = `{"flight_id":`
 	ref := atcruntime.StateRef{FlightID: "flight-1", Role: contract.RoleGround}

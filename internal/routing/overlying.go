@@ -9,24 +9,16 @@ import (
 
 // The radar position over a field that publishes none of its own.
 //
-// Most tower fields publish a tower and a ground and nothing else. Their
-// arrivals and departures are still worked by radar: the centre whose airspace
-// the field sits in is their approach and departure control (FAA JO 7110.65
-// 5-9-1 and 5-9-2 apply to centres vectoring to final, and a tower hands its
-// departures to whoever provides the field's IFR service). That is one
-// controller at one microphone, so it is the same shape as a tower working
-// ground control: the field's Approach and Departure roles are bound to the
-// centre's channel, combined with it.
+// Most tower fields publish a tower and a ground and nothing else. The centre
+// whose airspace the field sits in is their approach and departure control (FAA
+// JO 7110.65 5-9-1 and 5-9-2 apply to centres vectoring to final, and a tower
+// hands its departures to whoever provides the field's IFR service). That is
+// one controller, so the field's Approach and Departure roles are bound to the
+// centre's channel and combined with it, as Ground is with a tower that works
+// ground control.
 //
-// The roles are the same controllers as anywhere else. Approach vectors to
-// final, clears the approach and hands the aircraft to the tower; Departure
-// identifies a departure off the runway and climbs it. Only the position and
+// The roles are the same controllers as anywhere else. Only the position and
 // the channel are the centre's, and the pilot hears the centre's voice.
-//
-// Into Thunder Bay on 14 November ACA122 was given no approach at all: CYQT
-// publishes a tower and a ground, and Winnipeg Center has no approach control
-// in it. Out of Thunder Bay, AC4418 was told "contact Departure" by a tower
-// with nobody to hand it to.
 
 // overlyingAltitudeFt is how far above a field the sky is looked at for its
 // radar position: above any tower's zone, below where a centre splits high.
@@ -38,22 +30,14 @@ var overlyingRoles = []contract.Role{contract.RoleApproach, contract.RoleDepartu
 // The clearance at a field with no tower.
 //
 // A field with no tower and no clearance position of its own still has IFR
-// departures, and the pilot gets the clearance from the centre over it, on
-// the centre's channel (AIM 5-2-1; FAA JO 7110.65 4-3-4, with a void time).
-// That is the same shape as the radar above: one controller at one
-// microphone, so the field's Delivery role is bound to the centre's channel,
-// combined with it. Delivery is the controller that already knows a field
-// with no tower — it gives the clearance a void time and has nobody to send
-// the pilot to afterwards — so the centre does not learn to clear anybody.
+// departures, and the pilot gets the clearance from the centre over it, on the
+// centre's channel (AIM 5-2-1; FAA JO 7110.65 4-3-4, with a void time). So the
+// field's Delivery role is bound to the centre's channel and combined with it.
+// Delivery already handles a field with no tower: it gives the clearance a void
+// time and has nobody to send the pilot to afterwards.
 //
-// Only a call from the ground at the field reaches it: an aircraft on the
-// ground is placed by its own airport, and an airborne call on the same
-// channel is placed by the sky and is the centre's.
-//
-// Parked at Yampa Valley (KHDN) on 28 November, UAL762 asked Denver Center
-// on 120.475 for an IFR clearance to Denver. KHDN publishes an AWOS and a
-// CTAF and nothing else, nothing on that channel could issue a clearance, and
-// the centre answered "go ahead with your request" and then "radar contact".
+// Only a call from the ground at the field reaches it. An airborne call on the
+// same channel is placed by the sky and is the centre's.
 var overlyingClearance = []contract.Role{contract.RoleDelivery}
 
 // overlyingClearanceSeat reports whether a position is a centre giving the
@@ -92,11 +76,9 @@ func (d *Directory) withOverlyingRadar(ctx context.Context, facility string, sta
 	}
 	added, known := d.overlyingRadar(ctx, facility, roles)
 	if known {
-		// Only an answer read from the dataset is kept. One that could not
-		// be read is asked again next time: kept, a console that asked while
-		// navdata was activating, or once when Redis did not answer, held
-		// that the field had nobody above it for as long as it ran, and
-		// disagreed with every console beside it.
+		// Only an answer read from the dataset is kept. Caching a failed lookup
+		// would leave this console believing the field has nobody above it for
+		// the life of the process.
 		d.overlying.Store(facility, added)
 	}
 	return append(stations, added...)

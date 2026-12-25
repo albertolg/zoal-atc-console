@@ -8,13 +8,10 @@ import (
 )
 
 // Hears reports whether this flight hears what is said on a channel to or by
-// another: it is addressable there, and within radio range of that aircraft.
-//
-// On 7 December ACA181, on Ottawa Ground's 121.9, heard a Delta flight push
-// back at Memphis and a pilot taxi at Rome, because tuned to the number was all
-// that was asked. The range is frequency.Site's.
-//
-// An aircraft whose position is not known is heard, as it always was.
+// another: it is addressable there, and within radio range of that aircraft
+// (frequency.Site). Being tuned to the number is not enough, because a VHF
+// channel is reused all over the world. An aircraft whose position is not
+// known is heard by everybody.
 func (r *Record) Hears(other Record, channel contract.FrequencyHz, freshness time.Duration, now time.Time) bool {
 	if !r.Addressable(channel, freshness, now) {
 		return false

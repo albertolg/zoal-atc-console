@@ -82,9 +82,8 @@ func TestSaidVariesTheTransmissionByItsID(t *testing.T) {
 	assert.Nil(t, b.Said(input, contract.Outcome{}).Transmission)
 }
 
-// A transmission with nobody addressed to it is not varied: the book varies what
-// is said after the callsign, and an aircraft the console has no callsign for
-// has none.
+// The book varies what follows the callsign, so a transmission with no callsign
+// is not varied.
 func TestAPhrasebookVariesNothingWhenThereIsNoCallsign(t *testing.T) {
 	b := contract.MustPhrasebook(book)
 	for i := range 20 {
@@ -92,8 +91,8 @@ func TestAPhrasebookVariesNothingWhenThereIsNoCallsign(t *testing.T) {
 	}
 }
 
-// MustPhrasebook is for a book compiled into the binary, where a mistake is the
-// build's and the console must not start saying half a sentence.
+// MustPhrasebook is for a book compiled into the binary, so a mistake in one
+// stops the console at start-up.
 func TestABookTheBuildGotWrongStopsTheBuild(t *testing.T) {
 	assert.Panics(t, func() { contract.MustPhrasebook("contact {2}.\n= contact {2}, bye.\n") })
 }

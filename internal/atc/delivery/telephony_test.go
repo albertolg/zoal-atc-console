@@ -31,9 +31,8 @@ func flyingAsAirline(t *testing.T, callsign string, model contract.LanguageModel
 	return h
 }
 
-// DAL114 at CYYZ called Delivery as "Delta 114" and was told "verify callsign"
-// on the request and on four readbacks. That is the callsign, said the way an
-// airline's is said, and the clearance goes out addressed the same way.
+// An airline callsign said by its telephony is the same callsign, and the
+// clearance is addressed the same way.
 func TestAnAirlineCallsignSaidByItsTelephonyIsTheSameCallsign(t *testing.T) {
 	for _, claimed := range []string{"Delta 114", "Delta one fourteen", "delta one one four", "Delta Alpha Lima 114", "DAL114"} {
 		t.Run(claimed, func(t *testing.T) {
@@ -95,11 +94,9 @@ func flyingWithCompanies(t *testing.T, callsign string, model contract.LanguageM
 	return h
 }
 
-// Queenstown, 10 November 2026. ANZ1551 called "Air New Zealand fifteen
-// fifty-one" and was asked to verify its callsign. NEW ZEALAND is ANZ's
-// telephony and AIR NEW ZEALAND is its company: a pilot naming the company
-// they fly for has said who they are. The reply still uses the telephony
-// (FAA JO 7110.65 2-4-20).
+// A pilot naming the company they fly for has said their callsign, even where
+// the telephony differs: ANZ's is NEW ZEALAND and its company AIR NEW ZEALAND.
+// The reply still uses the telephony (FAA JO 7110.65 2-4-20).
 func TestAPilotNamingTheirCompanyHasSaidTheirCallsign(t *testing.T) {
 	cases := map[string][]string{
 		"ANZ1551": {"Air New Zealand 1551", "Air New Zealand fifteen fifty-one", "New Zealand 1551"},
@@ -126,8 +123,8 @@ func TestAPilotNamingTheirCompanyHasSaidTheirCallsign(t *testing.T) {
 		result.Transmission.Text)
 }
 
-// The company is a name, not a wildcard: a different flight number, or one
-// word of it on its own, is still somebody else.
+// A different flight number, or one word of the company's name on its own, is
+// still another aircraft.
 func TestOneWordOfACompanyIsNotItsName(t *testing.T) {
 	for _, claimed := range []string{"Air New Zealand 1552", "Air 1551", "British 12"} {
 		t.Run(claimed, func(t *testing.T) {
@@ -162,8 +159,8 @@ func callingDelivery(t *testing.T, callsign string, model contract.LanguageModel
 	return h
 }
 
-// The transcriber writes AIR CHINA as one word, and Delivery asked CCA858 to
-// verify a callsign it had just said. Ground was taught this in #942.
+// The transcriber may write a two-word telephony, such as AIR CHINA, as one
+// word.
 func TestATelephonyWrittenAsOneWordIsTheSameCallsign(t *testing.T) {
 	h := callingDelivery(t, "CCA858", requestingAs("airchina 858"))
 	result, err := h.Pilot(context.Background(), "delivery, airchina 858, IFR to CYYZ")
@@ -183,8 +180,8 @@ func TestATelephonyWrittenAsOneWordIsTheSameCallsign(t *testing.T) {
 	}
 }
 
-// A taxiway Delta before the callsign is not the callsign, and does not hide
-// it: the model kept "Delta" and the number is after the second one (#1122).
+// A taxiway Delta before the callsign is not the callsign and does not hide it,
+// even when the model extracts only "Delta".
 func TestTheOperatorsNameIsReadWhereverItIsSaid(t *testing.T) {
 	ask := "delivery, at Delta three, IFR to CYYZ, Delta twenty-nine eighty-eight"
 	h := callingDelivery(t, "DAL2988", requestingAs("Delta"))
@@ -193,7 +190,7 @@ func TestTheOperatorsNameIsReadWhereverItIsSaid(t *testing.T) {
 	_, _, refused := identityRefused(t, result)
 	assert.False(t, refused, "the pilot said their own callsign")
 
-	// The same words from any other Delta are still somebody else's.
+	// For any other Delta flight, the same words are another aircraft's.
 	h = callingDelivery(t, "DAL2977", requestingAs("Delta"))
 	result, err = h.Pilot(context.Background(), ask)
 	require.NoError(t, err)

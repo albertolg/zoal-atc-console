@@ -9,16 +9,15 @@ import (
 // console: what the pilot said and what was said back, by whichever position
 // answered it.
 //
-// It is the record as text and nothing else. A role reading it learns what was
-// said on the radio, which the pilot also heard; it learns nothing another
-// controller decided, refused or reminded anybody about, because that stays in
-// that controller's private state.
+// It is the record as text and nothing else. A role reading it learns only what
+// was said on the radio, never what another controller decided or refused,
+// which stays in that controller's private state.
 type Exchange struct {
 	// TurnID is the pilot's turn the exchange belongs to, which is how a role
 	// leaves out the one it is answering.
 	TurnID string `json:"turn_id,omitempty"`
-	// Pilot is what the pilot said, empty for a transmission nobody asked for
-	// — a handoff on a timer, a reminder.
+	// Pilot is what the pilot said, empty for a transmission nobody asked for,
+	// such as a handoff on a timer or a reminder.
 	Pilot string `json:"pilot,omitempty"`
 	// Controller is what was said back, in order, joined.
 	Controller string `json:"controller,omitempty"`

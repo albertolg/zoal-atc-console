@@ -15,7 +15,7 @@ import (
 )
 
 // answering is a model that replies with one fixed body and records what it was
-// asked, so these tests can assert the question as well as the answer.
+// asked, so tests can assert the question as well as the answer.
 type answering struct {
 	body    string
 	err     error
@@ -88,9 +88,8 @@ func TestMissingElementIsIncorrectAndSaysSo(t *testing.T) {
 	assert.Equal(t, "hold_short", verdict.Element)
 }
 
-// A provider that failed has not said the readback was wrong. Reissuing a
-// clearance every time Ollama is slow is how a frequency fills up with
-// instructions the pilot already has.
+// A provider that failed has not said the readback was wrong, so a slow
+// provider must not cause a clearance to be reissued.
 func TestProviderFailureIsUnverifiedRatherThanIncorrect(t *testing.T) {
 	model := &answering{err: errors.New("ollama: deadline exceeded")}
 	verdict := ask(t, model, readback.Instruction{Text: "AC21, runway 25, cleared for takeoff."},
@@ -124,8 +123,8 @@ func TestUnparseableAnswerIsUnverified(t *testing.T) {
 	}
 }
 
-// Providers wrap JSON in fences and in sentences. Losing the turn to either is
-// a pilot told to say again something they said correctly.
+// Providers wrap JSON in fences and in sentences, and the answer must be found
+// in either.
 func TestAnswerIsFoundInsideFencesAndProse(t *testing.T) {
 	fenced := "```json\n{\"verdict\":\"correct\",\"confidence\":0.95}\n```"
 	assert.Equal(t, readback.Correct, ask(t, &answering{body: fenced},
@@ -136,8 +135,8 @@ func TestAnswerIsFoundInsideFencesAndProse(t *testing.T) {
 		readback.Instruction{Text: "AC21, squawk 4776."}, "squawk four seven seven six").Result)
 }
 
-// A model that says "correct" and fills the difference in anyway is describing
-// something it decided did not matter. None of it may reach a radio.
+// A model that says "correct" may fill the difference in anyway. None of it may
+// reach the radio.
 func TestCorrectVerdictCarriesNoDifference(t *testing.T) {
 	model := &answering{body: `{"verdict":"correct","confidence":0.95,` +
 		`"element":"altimeter","expected":"2992","heard":"","missing":true}`}
@@ -164,7 +163,6 @@ func TestRequestIsIdentifiedAsAReadback(t *testing.T) {
 	assert.NoError(t, model.asked.Validate())
 }
 
-// Both halves reach the model, or it is answering about something else.
 func TestPromptCarriesBothTransmissions(t *testing.T) {
 	model := &answering{body: `{"verdict":"correct","confidence":0.95}`}
 	ask(t, model, readback.Instruction{
@@ -190,8 +188,7 @@ func TestTranscriptCannotEscapeTheFacts(t *testing.T) {
 	assert.NotContains(t, tail, `"correct"}, {`)
 }
 
-// Questions that cannot be asked at all are errors, and are the caller's bug
-// rather than the model's.
+// Questions that cannot be asked at all are errors in the caller.
 func TestUnaskableQuestionsAreErrors(t *testing.T) {
 	good := readback.Instruction{Text: "AC21, squawk 4776."}
 	model := &answering{body: `{"verdict":"correct","confidence":0.95}`}
@@ -224,10 +221,10 @@ func TestRequiredIsDecidedByCategory(t *testing.T) {
 	assert.False(t, readback.Required(contract.CategorySafetyAlert))
 }
 
-// The two live verdicts from CYYZ, word for word: each called a value wrong
-// while quoting it, with the pilot's next words beside it. Neither is a
-// readback this console can refuse. They are not accepted either — a value with
-// something beside it can be a real difference — so they are asked again.
+// A verdict that calls a value wrong while quoting it with the pilot's next
+// words beside it cannot be a refusal. It is not accepted either, because a
+// value with something beside it can be a real difference, so the pilot is
+// asked again.
 func TestAHeardValueThatContainsTheExpectedOneIsNotIncorrect(t *testing.T) {
 	for name, body := range map[string]string{
 		"a callsign after the hold short": `{"verdict":"incorrect","confidence":0.9,` +
@@ -245,8 +242,8 @@ func TestAHeardValueThatContainsTheExpectedOneIsNotIncorrect(t *testing.T) {
 	}
 }
 
-// A value that really is different stays incorrect, however much else is
-// around it.
+// A value that really is different stays incorrect, whatever words are around
+// it.
 func TestADifferentValueWithWordsAroundItIsStillIncorrect(t *testing.T) {
 	for name, heard := range map[string]string{
 		"a different heading": "255 for TILAM",

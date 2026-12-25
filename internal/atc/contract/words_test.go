@@ -9,14 +9,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Words are built by every seat from the same handful of mechanics, so a
-// mistake in one of them is a mistake in seven roles at once. These pin what
-// each one does to the parts that say nothing and to the callsign in front.
+// The shared mechanics of building Words: what each does with parts that say
+// nothing and with the callsign in front.
 
 func TestWordsThatSayNothingAreLeftOutOfASentence(t *testing.T) {
-	// A seat fills a sentence from facts it may not have: no transition
-	// altitude, no tailwind, no runway. An empty part must vanish rather than
-	// leave a double separator the pilot hears as a pause.
+	// A seat fills a sentence from facts it may not have, so an empty part must
+	// not leave a separator behind.
 	tests := []struct {
 		name  string
 		want  string
@@ -55,17 +53,14 @@ func TestWordsThatSayNothingAreLeftOutOfASentence(t *testing.T) {
 }
 
 func TestAWordSaysWhatItIsGivenRatherThanBeingCleaned(t *testing.T) {
-	// Joined leaves a part out only when it says nothing. It does not trim: a
-	// part of spaces is a part that said spaces, and tidying it here would
-	// hide a role that built its words wrong.
+	// Joined leaves out only parts that say nothing. It does not trim, which
+	// would hide a role that built its words wrong.
 	assert.Equal(t, "a  ;  b", contract.Joined(" ; ", contract.Literal("a "), contract.Literal(" b")).In(contract.LanguageEnglish))
 	assert.Equal(t, "x", contract.Joined(", ", nil, contract.Literal("x"), nil).In(contract.LanguageEnglish))
 }
 
 func TestASuffixIsOnlyAddedToWordsThatSaySomething(t *testing.T) {
-	// "roger" is not a sentence a pilot is answered with on its own; the
-	// suffix is what makes it one, and an empty sentence must not become the
-	// suffix alone.
+	// An empty sentence must not become the suffix alone.
 	assert.Equal(t, "roger, AC21.", contract.Then(contract.Literal("roger, AC21"), ".").In(contract.LanguageEnglish))
 	assert.Empty(t, contract.Then(nil, ".").In(contract.LanguageEnglish))
 	assert.Empty(t, contract.Then(contract.Literal(""), ".").In(contract.LanguageEnglish))
@@ -101,9 +96,8 @@ func TestAWordsSaidToAnAircraftCarriesItsCallsignOnce(t *testing.T) {
 			want:     "AC21, climb and maintain six thousand",
 		},
 		{
-			// A transmission to one aircraft over a fenced connection is
-			// better said without a name than not said at all, so the words
-			// still go out, capitalised because they now open the sentence.
+			// The words still go out, capitalised because they now open the
+			// sentence.
 			name:     "no callsign",
 			callsign: "",
 			words:    contract.Literal("climb and maintain six thousand"),
@@ -116,8 +110,7 @@ func TestAWordsSaidToAnAircraftCarriesItsCallsignOnce(t *testing.T) {
 			want:     "AC21",
 		},
 		{
-			// A callsign from a transcript is rarely clean; the trailing
-			// space would otherwise open "AC21 , climb".
+			// The callsign is trimmed.
 			name:     "a callsign with spaces around it",
 			callsign: "  AC21  ",
 			words:    contract.Literal("climb"),
@@ -132,8 +125,8 @@ func TestAWordsSaidToAnAircraftCarriesItsCallsignOnce(t *testing.T) {
 }
 
 func TestAddressingIsTakenOffAgainToSayItToTheSameAircraft(t *testing.T) {
-	// A reminder and a correction repeat the instruction without naming the
-	// aircraft twice, so the callsign in front comes off before it is said.
+	// The callsign comes off so that a reminder or correction can put it in
+	// front again only once.
 	words := contract.Addressed("AC21", contract.Literal("climb and maintain six thousand"))
 	assert.Equal(t, "climb and maintain six thousand", contract.Unaddressed("AC21", words).In(contract.LanguageEnglish))
 
@@ -142,10 +135,9 @@ func TestAddressingIsTakenOffAgainToSayItToTheSameAircraft(t *testing.T) {
 }
 
 func TestTogetherIsOneTransmissionSaidFromWholeParts(t *testing.T) {
-	// Each part was written to stand alone, so each carries the callsign and
-	// a full stop. Said together they are one sentence with the callsign
-	// opening it once: it comes off every part after the first, and the
-	// first part's own copy is what names the aircraft.
+	// Each part was written to stand alone, with the callsign and a full stop.
+	// Said together, the callsign opens the transmission once and the parts run
+	// on as one sentence.
 	first := contract.Addressed("AC21", contract.Literal("radar contact. One mile west."))
 	second := contract.Addressed("AC21", contract.Literal("climb and maintain one two thousand."))
 
@@ -153,8 +145,7 @@ func TestTogetherIsOneTransmissionSaidFromWholeParts(t *testing.T) {
 		"AC21, radar contact. One mile west, climb and maintain one two thousand.",
 		contract.Together("AC21", first, second).In(contract.LanguageEnglish))
 
-	// A part that says nothing is left out rather than read as a bare
-	// separator, and one that is only punctuation is not said at all.
+	// A part that says nothing, or is only punctuation, is left out.
 	assert.Equal(t, "AC21, radar contact. One mile west.", contract.Together("AC21", first, nil, contract.Literal(".")).In(contract.LanguageEnglish))
 	assert.Empty(t, contract.Together("AC21").In(contract.LanguageEnglish))
 
@@ -164,9 +155,8 @@ func TestTogetherIsOneTransmissionSaidFromWholeParts(t *testing.T) {
 }
 
 func TestAPhraseKeepsWhatThePilotHeard(t *testing.T) {
-	// A role holds an instruction as a Phrase: the English every check reads,
-	// and the same words in the other languages so a repetition is said as it
-	// went out.
+	// A Phrase keeps the English that every check reads and the same words in
+	// the other languages, so a repetition is said as it went out.
 	words := contract.Words(func(language contract.Language) string {
 		if language == contract.LanguageFrench {
 			return "AC21, montez et maintenez six mille"
@@ -176,8 +166,7 @@ func TestAPhraseKeepsWhatThePilotHeard(t *testing.T) {
 	phrase := contract.PhraseOf(words)
 
 	assert.Equal(t, "AC21, climb and maintain six thousand", phrase.Text)
-	// English is the Text and is not kept as another language, or the state
-	// would hold the same sentence twice.
+	// English is the Text and is not kept again under Said.
 	assert.Equal(t, "AC21, climb and maintain six thousand", phrase.Said[contract.LanguageSpanish])
 	assert.NotContains(t, phrase.Said, contract.LanguageEnglish)
 
@@ -196,10 +185,8 @@ func TestAPhraseKeepsWhatThePilotHeard(t *testing.T) {
 }
 
 func TestATransmissionRepeatsItselfInEveryLanguageItWentOutIn(t *testing.T) {
-	// A transmission is said twice: Text in English, which every check reads,
-	// and Spoken in the pilot's language, which they hear. Words repeated
-	// later must keep both or a pilot is answered in a language they did not
-	// choose.
+	// Text is English, which every check reads, and Spoken is what the pilot
+	// hears. Words repeated later must keep both.
 	spoken := contract.Transmission{
 		Text:     "AC21, climb and maintain six thousand",
 		Spoken:   "AC21, montez et maintenez six mille",
@@ -225,10 +212,7 @@ func TestATransmissionRepeatsItselfInEveryLanguageItWentOutIn(t *testing.T) {
 }
 
 func TestAValueIsSaidTheWayASeatWouldSayIt(t *testing.T) {
-	// The mechanics a role fills its placeholders with: a value said a digit
-	// at a time, a channel under a standard, the thousands of an altitude.
-	// A nine is a "niner" in English and "nueve" in Spanish, because what a
-	// digit sounds like is the language's own.
+	// A value is said a digit at a time, as the language says each digit.
 	assert.Equal(t, "four seven two niner", contract.SaidDigits("4729").In(contract.LanguageEnglish))
 	assert.Equal(t, "cuatro siete dos nueve", contract.SaidDigits("4729").In(contract.LanguageSpanish))
 	assert.Equal(t, "neuf", contract.SaidDigits("9").In(contract.LanguageFrench))
@@ -245,21 +229,18 @@ func TestAValueIsSaidTheWayASeatWouldSayIt(t *testing.T) {
 	assert.Empty(t, contract.SaidFrequency(0, contract.StandardICAO).In(contract.LanguageFrench))
 
 	// Italian says a whole number as one word; every other language says the
-	// count a digit at a time, because English aviation says "one two
-	// thousand" and never "twelve thousand".
+	// count a digit at a time.
 	assert.Equal(t, "seven", contract.Thousands(7).In(contract.LanguageEnglish))
 	assert.Equal(t, "dodicimila", contract.Thousands(12).In(contract.LanguageItalian))
 	assert.Equal(t, "mille", contract.Thousands(1).In(contract.LanguageItalian))
-	// Three digits are not thousands of an altitude, so they are said as the
-	// digits they are rather than as a thousand.
+	// Outside the range Italian has words for, the count is said as digits.
 	assert.Equal(t, "uno cinque zero", contract.Thousands(150).In(contract.LanguageItalian))
 	assert.Equal(t, "zero", contract.Thousands(0).In(contract.LanguageItalian))
 }
 
-// Words kept with the state are said again later, when the channel is free, by
-// a console that may not still have the pilot's language to hand. So every
-// language the seat has a complete book in is kept, and English is not: it is
-// the Text, and keeping it would say the transmission twice.
+// Words kept with the state may be said again by a seat without its messages to
+// hand, so they are kept in every language the seat has every sentence in.
+// English is already the Text.
 func TestEveryLanguageKeptIsEveryLanguageNotAlreadyKept(t *testing.T) {
 	messages, err := contract.NewMessages(map[contract.Language]map[string]string{
 		contract.LanguageEnglish: {"roger": "roger.", "squawk": "squawk {code}."},
@@ -275,8 +256,7 @@ func TestEveryLanguageKeptIsEveryLanguageNotAlreadyKept(t *testing.T) {
 	assert.Equal(t, map[contract.Language]string{contract.LanguageFrench: "in fr"}, kept,
 		"only French is written all the way through, and English is already the Text")
 
-	// A seat with no translations at all keeps nothing, and a pilot hears
-	// English rather than half a sentence.
+	// A seat with no translations keeps nothing.
 	english, err := contract.NewMessages(map[contract.Language]map[string]string{
 		contract.LanguageEnglish: {"roger": "roger."},
 	})
@@ -284,11 +264,9 @@ func TestEveryLanguageKeptIsEveryLanguageNotAlreadyKept(t *testing.T) {
 	assert.Empty(t, english.EveryLanguage(contract.Literal("anything")))
 }
 
-// A sentence is written once, in every language, with its values filled in at
-// the moment it is said. A value is either a published name, the same in every
-// language, or another sentence, said in the language asked for. A role that
-// passes anything else has made a mistake in code rather than in a book, so it
-// is a panic at the seat that made it and not a blank on a frequency.
+// Values are filled in when a sentence is said: a published name is the same in
+// every language, and Words are said in the language asked for. Anything else
+// is a mistake in code, and panics.
 func TestASentenceIsFilledInWhenItIsSaid(t *testing.T) {
 	messages, err := contract.NewMessages(map[contract.Language]map[string]string{
 		contract.LanguageEnglish: {
@@ -304,13 +282,11 @@ func TestASentenceIsFilledInWhenItIsSaid(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// A published name is the same in both: an altitude is a number, and a
-	// runway is a runway.
+	// A string value is the same in every language.
 	climb := messages.Line("climb", "altitude", "flight level three eight zero")
 	assert.Equal(t, "Climb to flight level three eight zero.", climb.In(contract.LanguageEnglish))
 
-	// Two sentences in one: the inner one is said in the language asked for,
-	// and the outer one is written around it.
+	// A sentence as a value is said in the same language as the one around it.
 	broadcast := messages.Line("squawk",
 		"code", contract.Literal("2341"),
 		"altitude", messages.Line("roger"))
@@ -318,13 +294,10 @@ func TestASentenceIsFilledInWhenItIsSaid(t *testing.T) {
 	assert.Equal(t, "Code 2341, Reçu", broadcast.In(contract.LanguageFrench),
 		"both sentences are the pilot's language, not just the outer one")
 
-	// A seat with no book in that language says both in English rather than
-	// half in each.
+	// A language the seat has no sentences in gets English for both.
 	assert.Equal(t, "Squawk 2341, Roger", broadcast.In(contract.LanguageSpanish))
 
-	// A placeholder with no value, and a value that is neither a name nor a
-	// sentence, are mistakes in code. They panic where they were made rather
-	// than saying half a sentence on a frequency.
+	// A missing value, and one of the wrong type, panic.
 	assert.PanicsWithValue(t, `messages: "squawk" needs {altitude}`,
 		func() { messages.Line("squawk", "code", "2341").In(contract.LanguageEnglish) })
 	assert.PanicsWithValue(t, `messages: "climb" given an odd number of arguments`,

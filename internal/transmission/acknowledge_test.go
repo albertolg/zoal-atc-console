@@ -15,10 +15,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 )
 
-// How a transmission the cockpit answered for went is told to the controller
-// that spoke, by its own transmission, with a reason it can read: a clearance
-// that failed to play and one that was heard are the difference between a
-// pilot who was told and one who was not.
+// The controller that spoke is told how its own transmission went, with a
+// reason it can read, so it knows a pilot who was told from one who was not.
 func TestTheControllerIsToldWhetherItWasHeard(t *testing.T) {
 	for name, tc := range map[string]struct {
 		answer gateway.DeliveryResult

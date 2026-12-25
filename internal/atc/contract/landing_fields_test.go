@@ -12,11 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The letters of an identifier said one at a time are the pilot's own words,
-// not a judge's reading of them. Over Pueblo "K P U B" came out of the
-// recogniser as "K-U-P-U-B" and then as "Kilo, Bravo, Uniform, Bravo", which
-// is Broken Bow, Nebraska; given the hyphens the model wrote KUPU (Center
-// C101). So the run of letters is read here and handed over, not inferred.
+// An identifier spelled one letter at a time is read directly from the
+// transcript rather than left to the model, which can misread a run of letters.
 func TestTheLettersAircraftSpellsOutAreItsIdentifier(t *testing.T) {
 	for _, tt := range []struct {
 		said string
@@ -28,12 +25,10 @@ func TestTheLettersAircraftSpellsOutAreItsIdentifier(t *testing.T) {
 		{"K P U B", "KPUB"},
 		{"Xray Romeo Alfa Mike", "XRAM"},
 		{"X-RAY, ROMEO, ALFA, MIKE", "XRAM"},
-		// A run of four or five is an identifier. Two is a word, six is a
-		// sentence, and neither is a field.
+		// A run of four or five letters is an identifier; two or six is not.
 		{"Kilo Bravo", ""},
 		{"Kilo, Bravo, Uniform, Bravo, Zulu, Alfa", ""},
-		// A word the alphabet does not hold breaks the run rather than being
-		// read as letters, so a name inside a sentence is still a name.
+		// A word the alphabet does not hold breaks the run.
 		{"Kilo Bravo, then, Alfa Bravo Charlie Delta", "ABCD"},
 		{"Kilo Bravo 7", ""},
 		// The longest run is the identifier; a shorter one said after it does
@@ -56,17 +51,15 @@ func fields(table map[string]geo.Point) contract.Airports {
 	})
 }
 
-// Pueblo, Colorado, and Broken Bow, Nebraska, six hundred miles apart: the two
-// fields the Pueblo transcript was read as.
+// Two fields six hundred miles apart whose identifiers differ by one letter.
 var (
 	pueblo    = geo.At(38.29, -104.49)
 	brokenBow = geo.At(45.00, -95.00)
 )
 
-// Once the field is known, one a letter away from it is the same field. That
-// is what saved the aircraft over Pueblo, and it is why the field already
-// known to be where the aircraft is going wins over a different field the
-// words spell out exactly.
+// The field already held wins over a distant field one letter away, even where
+// the words spell the distant one exactly, because the transcriber misses
+// letters.
 func TestTheFieldAlreadyBeingFlownToWinsWhenTheNameIsOneLetterOff(t *testing.T) {
 	f := contract.LandingFields{Airports: fields(map[string]geo.Point{"KPUB": pueblo, "KBUB": brokenBow})}
 	said := contract.SaidField{Transcript: "Kilo, Bravo, Uniform, Bravo", From: pueblo}
@@ -80,9 +73,8 @@ func TestTheFieldAlreadyBeingFlownToWinsWhenTheNameIsOneLetterOff(t *testing.T) 
 	assert.Equal(t, "KBUB", f.Identified(context.Background(), said))
 }
 
-// One letter apart is only a reason to prefer the field held where the other
-// one is far away. A field a few miles off answers to the words as well as the
-// held one does, and then the words win: the pilot named a field that is there.
+// A field close by answers to the words as well as the held one does, so there
+// the words win over the one-letter tolerance.
 func TestAFieldCloseByIsNamedEvenWhenTheHeldOneIsOneLetterAway(t *testing.T) {
 	alongside := geo.At(38.35, -104.55)
 	f := contract.LandingFields{Airports: fields(map[string]geo.Point{"KPUB": pueblo, "KBUB": alongside})}
@@ -93,9 +85,9 @@ func TestAFieldCloseByIsNamedEvenWhenTheHeldOneIsOneLetterAway(t *testing.T) {
 	}))
 }
 
-// A five-letter name is a waypoint far more often than a field, so it is
-// checked against the fixes first and only then read as a field with one of
-// its letters dropped — and only where exactly one field close by answers.
+// A five-letter name is usually a waypoint, so it is checked against the fixes
+// first. Only then is it read as a field with an extra letter, and only where
+// exactly one field close by answers.
 func TestFiveLettersWithOneDroppedNameTheOneFieldCloseBy(t *testing.T) {
 	spelled := contract.SaidField{
 		Transcript: "Kilo, Delta, Echo, November, Zulu",
@@ -105,8 +97,7 @@ func TestFiveLettersWithOneDroppedNameTheOneFieldCloseBy(t *testing.T) {
 	// published field within a hundred miles of it.
 	one := contract.LandingFields{Airports: fields(map[string]geo.Point{"KDEN": geo.At(40.10, -100.10)})}
 	assert.Equal(t, "KDEN", one.Identified(context.Background(), spelled))
-	// Two fields answer to the same dropped letter, and a field is offered
-	// rather than guessed between them.
+	// Two fields answer, so neither is guessed.
 	two := contract.LandingFields{Airports: fields(map[string]geo.Point{
 		"KDNZ": geo.At(40.10, -100.10),
 		"KDEN": geo.At(40.11, -100.11),
@@ -114,9 +105,8 @@ func TestFiveLettersWithOneDroppedNameTheOneFieldCloseBy(t *testing.T) {
 	assert.Equal(t, "", two.Identified(context.Background(), spelled))
 }
 
-// A five-letter name that is a fix is a fix. Reading it as a field with a
-// letter dropped would send an aircraft to an airport because it shared four
-// letters with a waypoint on its own route.
+// A five-letter name that is a fix names no field, even where a field shares
+// four of its letters.
 func TestAFiveLetterNameThatIsAFixNamesNoField(t *testing.T) {
 	f := contract.LandingFields{
 		Airports: fields(map[string]geo.Point{"KDEN": geo.At(40.10, -100.10)}),
@@ -133,10 +123,8 @@ func TestAFiveLetterNameThatIsAFixNamesNoField(t *testing.T) {
 	}))
 }
 
-// One letter apart is measured, not guessed: a letter added or dropped, or one
-// letter changed in place, is the field already held. Two changes is a
-// different field, and offering the held one for it would send the aircraft to
-// somewhere it never asked for.
+// One letter added, dropped or changed in place still means the field already
+// held. Two changes is a different field.
 func TestOneLetterApartIsOneLetter(t *testing.T) {
 	nothing := contract.LandingFields{Airports: fields(map[string]geo.Point{})}
 	for _, tt := range []struct {
@@ -158,9 +146,8 @@ func TestOneLetterApartIsOneLetter(t *testing.T) {
 	}
 }
 
-// What the judge wrote down is a candidate too, and it arrives however the
-// source wrote it: hyphens, dots, spaces and lower case are none of them a
-// different identifier.
+// The model's slot is a candidate too, and hyphens, dots, spaces and case do
+// not change an identifier.
 func TestASlotTheJudgeWroteIsTheFieldItNamed(t *testing.T) {
 	f := contract.LandingFields{Airports: fields(map[string]geo.Point{"CYYZ": pueblo})}
 	for _, slots := range [][]string{{"cyyz"}, {"  cyyz  "}, {"cy-yz"}, {"c.yy.z"}} {
@@ -168,8 +155,8 @@ func TestASlotTheJudgeWroteIsTheFieldItNamed(t *testing.T) {
 	}
 }
 
-// The pilot's own letters come before the judge's: the transcript is what was
-// said, and the slot is a reading of it.
+// The pilot's own letters come before the slot, which is only a reading of
+// them.
 func TestTheLettersSaidBeatTheSlot(t *testing.T) {
 	f := contract.LandingFields{Airports: fields(map[string]geo.Point{
 		"KBUB": brokenBow,
@@ -195,7 +182,8 @@ func TestANameNoFieldAnswersToNamesNothing(t *testing.T) {
 	}
 }
 
-// Every port is optional and a missing one finds less, never something else.
+// Every port is optional, and a missing one finds less rather than something
+// else.
 func TestWithoutThePortsThereIsNoFieldToName(t *testing.T) {
 	ctx := context.Background()
 	spelled := contract.SaidField{Transcript: "Kilo, Bravo, Uniform, Bravo", Slots: []string{"CYYZ"}, Held: "CYYZ"}
@@ -208,8 +196,8 @@ func TestWithoutThePortsThereIsNoFieldToName(t *testing.T) {
 	assert.False(t, found)
 }
 
-// A position of nothing is not a position. An aircraft whose feed has not
-// reported yet is offered the nearest field to null island, which is nowhere.
+// An aircraft with no reported position is offered no field, rather than the
+// one nearest to 0,0.
 func TestAnAircraftWithNoPositionIsOfferedNoField(t *testing.T) {
 	f := contract.LandingFields{
 		Airports: fields(map[string]geo.Point{"CYYZ": pueblo}),
@@ -227,14 +215,10 @@ func nearbyOf(list ...contract.NearbyAirport) contract.NearbyAirports {
 	})
 }
 
-// A field is offered where it publishes pavement long enough, and — for
-// anything but a light propeller aircraft — an instrument approach, which is
-// the dataset's only evidence of a paved runway somebody maintains.
-//
-// The lengths are this console's rather than a published table, and the table
-// below is that decision written down: a light propeller aircraft is offered a
-// two-and-a-half-thousand-foot strip and nothing else has to be there, a jet
-// needs five thousand and a paved approach, a heavy seven thousand.
+// A field is offered where it has a runway long enough and, for anything but a
+// light propeller aircraft, an instrument approach, which is the dataset's only
+// evidence of a maintained paved runway. The lengths are this console's own
+// choice, not a published table.
 func TestTheRunwayAFieldNeedsToTakeAType(t *testing.T) {
 	here := contract.AircraftState{LatitudeDeg: 40, LongitudeDeg: -100}
 	for _, tt := range []struct {
@@ -295,8 +279,8 @@ func surfacesOf(lengthFt map[string]float64) contract.Surfaces {
 	})
 }
 
-// nauticalMileFt is the foot a nautical mile is made of, the same figure the
-// package measures runway length with.
+// nauticalMileFt is a nautical mile in feet, the figure the package measures
+// runway length with.
 const nauticalMileFt = 1852.0 / 0.3048
 
 func pavement(feet float64) contract.Runway {
@@ -309,10 +293,8 @@ func pavement(feet float64) contract.Runway {
 	}}
 }
 
-// The nearest field is not always the one offered: a strip a few miles away
-// too short for the aircraft is passed over for one further off that can take
-// it, and the question asked of the index is the hundred miles an aircraft in
-// trouble may be offered.
+// A nearer field that is too short is passed over for one further off that can
+// take the aircraft, and the index is asked for a hundred miles.
 func TestTheNearestFieldThatCanTakeTheAircraft(t *testing.T) {
 	here := contract.AircraftState{LatitudeDeg: 40, LongitudeDeg: -100, AircraftType: "B757"}
 	var askedFor float64
@@ -376,9 +358,8 @@ func TestAFailureFindingFieldsFindsNone(t *testing.T) {
 		contract.AircraftState{LatitudeDeg: 40, LongitudeDeg: -100}))
 }
 
-// "Landing Pueblo" is a name, not an identifier, and the words that say which
-// airport it is are the ones scored: "the", "nearest", "airport" and
-// "international" say nothing about which one.
+// A field may be called by name. Only the words that tell airports apart are
+// scored, not "the", "nearest", "airport" or "international".
 func TestTheFieldCalledByNameIsTheNearestThatCanTakeIt(t *testing.T) {
 	here := contract.AircraftState{LatitudeDeg: 40, LongitudeDeg: -100, AircraftType: "B738"}
 	airports := contract.AirportsFunc(func(_ context.Context, icao string) (contract.Airport, bool, error) {
@@ -411,16 +392,15 @@ func TestTheFieldCalledByNameIsTheNearestThatCanTakeIt(t *testing.T) {
 
 	// Both can take it, so the nearer one is the answer.
 	assert.Equal(t, "KA", named(both, long))
-	// Only the further one can, and being further does not matter: an aircraft
-	// sent to a strip it cannot land on has not been helped.
+	// Only the further one can.
 	assert.Equal(t, "KB", named(both, map[string]float64{"KA": 3000, "KB": 9000}))
-	// A field sharing no word with what was said is not a candidate however
-	// near it is.
+	// A field sharing no word with what was said is not a candidate, however
+	// near.
 	assert.Equal(t, "", named([]contract.NearbyAirport{
 		{ICAO: "KC", Name: "Lambton Shores", DistanceNM: 1},
 	}, long))
 
-	// And words that name no airport at all ask nothing.
+	// Words that name no airport find none.
 	quiet := contract.LandingFields{Airports: airports, Nearby: nearbyOf(both...), Surfaces: surfacesOf(long)}
 	assert.Equal(t, "", quiet.Named(context.Background(), "landing the nearest field", here))
 }

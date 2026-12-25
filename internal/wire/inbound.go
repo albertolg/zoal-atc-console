@@ -41,7 +41,7 @@ const (
 	CapabilityVoiceCatalogue3 = "voice_catalogue_3"
 	// CapabilityHeardAck is a client that says when it has finished playing
 	// something overheard on the party line (ATCReply.HeardID), so an AI
-	// aircraft on the channel waits for it to be heard (#1135).
+	// aircraft on the channel waits for it to be heard.
 	CapabilityHeardAck = "heard_ack_v1"
 )
 
@@ -70,12 +70,10 @@ func (*Hello) FrameType() string { return TypeHello }
 // GUIRequest is one action from the in-sim panel, awaiting an answer.
 //
 // No GUI frame carries a flight ID. A request belongs to the socket it arrived
-// on, which is what makes "the panel may ask about my session, and may not name
-// another flight and be given it" true by construction rather than by a check
-// somebody has to remember to write.
+// on, so a panel cannot name another flight.
 //
-// Payload is whatever the action takes, kept raw here because the frame is a
-// transport and the shape belongs to the action.
+// Payload is whatever the action takes, kept raw here because its shape belongs
+// to the action.
 type GUIRequest struct {
 	Type      string          `json:"type"`
 	RequestID uint64          `json:"request_id"`
@@ -86,8 +84,8 @@ type GUIRequest struct {
 func (*GUIRequest) FrameType() string { return TypeGUIRequest }
 
 // GUISubscribe asks for the initial snapshots and the event stream. The client
-// re-sends it on every reconnect, because the console holds no memory of a
-// socket that went away.
+// re-sends it on every reconnect, because the console does not remember a
+// closed socket.
 type GUISubscribe struct {
 	Type      string   `json:"type"`
 	RequestID uint64   `json:"request_id"`
@@ -107,13 +105,13 @@ type TelemetryQueryResult struct {
 
 func (*TelemetryQueryResult) FrameType() string { return TypeTelemetryQueryResult }
 
-// SpeakAck reports what the aircraft did with an ATCReply. It is deferred: for
-// a spoken reply it arrives when the audio has played, not on receipt, and OK
-// is false whenever the pilot did not hear it — the voices were not loaded,
-// synthesis failed or was late, or the radio would not play it. No ack is ever
-// sent for a reply whose generation was zero, except one carrying a heard_id
-// (ATCReply.HeardID), which a CapabilityHeardAck client answers with a
-// generation of zero and the same heard_id.
+// SpeakAck reports what the aircraft did with an ATCReply. For a spoken reply
+// it arrives when the audio has played, not on receipt. OK is false whenever
+// the pilot did not hear it: the voices were not loaded, synthesis failed or
+// was late, or the radio would not play it. No ack is sent for a reply whose
+// generation was zero, except one carrying a heard_id (ATCReply.HeardID), which
+// a CapabilityHeardAck client answers with a generation of zero and the same
+// heard_id.
 type SpeakAck struct {
 	Type                string `json:"type"`
 	SessionID           string `json:"session_id"`
@@ -141,8 +139,7 @@ type WeatherMETAR struct {
 func (*WeatherMETAR) FrameType() string { return TypeWeatherMETAR }
 
 // Unknown is a frame whose type this console does not implement. Decode returns
-// it rather than an error: an aircraft newer than the console is a thing to log
-// and carry on from, not a connection to drop.
+// it without an error, so an aircraft newer than the console stays connected.
 type Unknown struct {
 	Type string
 	Raw  json.RawMessage

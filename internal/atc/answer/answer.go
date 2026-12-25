@@ -1,27 +1,16 @@
-// Package answer asks one question, for every controller, in the same words:
-// of the facts this position holds, which one was the pilot asking for?
+// Package answer asks one question for every controller: of the facts this
+// position holds, which was the pilot asking for? It answers valid questions
+// that are on no controller's intent list, where "say again" would wrongly tell
+// the pilot their words did not arrive.
 //
-// It is the second question this console shares, and it is shared for the same
-// reason the readback comparison is rather than by family resemblance. A role's
-// intent list is its own because each seat hears a different set of things —
-// Tower's "going around" means nothing to Delivery. This is the opposite: it is
-// handed an enumeration of keys and a transmission, and it returns which of
-// those keys were named. It never learns what a key means, it has no slots to
-// fill, and it cannot authorize anything, because keys are all it returns.
+// The question is shared because it holds no role vocabulary. It is handed an
+// enumeration of keys and a transmission and returns the keys that were named.
+// It does not know what a key means, and it cannot authorize anything.
 //
-// It exists because of what a pilot actually sounds like. Between the
-// procedural exchanges a controller is built for, a real frequency carries
-// questions that are perfectly valid aviation and are not on anybody's intent
-// list — where the level came from, who they talk to next, whether the number
-// they wrote down is the one that was said. Every role answered all of it with
-// "say again", which is the one answer that is false: it says the words did not
-// arrive, so the pilot repeats them, and gets it again.
-//
-// What each role owns is everything role-shaped. Which facts go on the sheet is
-// the role's, because they are its facts. What each one sounds like on the radio
-// is the role's, because phraseology is. Whether to ask at all is the role's.
-// And the values are the role's: this package returns the key and the role looks
-// the value up, so nothing a model wrote is ever read onto a radio.
+// The role owns everything else: which facts go on the sheet, how each is said
+// on the radio, whether to ask at all, and the values. This package returns the
+// key and the role looks the value up, so nothing a model wrote is read out as
+// a value.
 package answer
 
 import (
@@ -34,7 +23,7 @@ import (
 )
 
 // PromptVersion changes whenever the prompt does, so a console does not serve a
-// cached answer that was reached by asking a different question.
+// cached answer to a different question.
 const PromptVersion = "answer-v2"
 
 // ContextPromptVersion is the same question asked with the flight's situation
@@ -44,44 +33,29 @@ const ContextPromptVersion = "answer-v3-context"
 // LookupPromptVersion is the question asked with lookups beside the facts.
 const LookupPromptVersion = "answer-v4-lookups"
 
-// minimumConfidence is the gate below which the model's answer is not used.
-//
-// Lower than the readback's 0.7 and the same as the intent judges' 0.65,
-// because the cost of being wrong here is the cost of a misread intent rather
-// than of a misread clearance: every answer this produces is an advisory that
-// authorizes nothing, and the worst case is a controller reading out a fact the
-// pilot did not ask for. That is a wasted transmission, not a clearance
-// nobody checked.
+// minimumConfidence is the gate below which the model's answer is not used. It
+// matches the intent judges' 0.65 rather than the readback's 0.7, because an
+// answer is advisory and authorizes nothing: the worst case is reading out a
+// fact the pilot did not ask for.
 const minimumConfidence = 0.65
 
-// maxFacts bounds how many facts one answer may name.
-//
-// Three. A pilot asking about more than three things in one breath is a
-// transcription that has run together, and a controller answering a list of
-// them is a controller holding the frequency. It is also the bound that keeps
-// this from becoming a way to read the whole sheet out loud.
+// maxFacts bounds how many facts one answer may name. A transmission asking for
+// more than three is probably several run together by the transcriber, and a
+// longer answer would hold the frequency.
 const maxFacts = 3
 
 // Fact is one thing a role can say, offered to the model by key.
 //
-// Detail is what the role would say about it, in whatever form is useful for
-// deciding whether it is what the pilot wanted — a value, a unit, or "none
-// published". It is shown to the model because a key alone is often not enough
-// to recognise a question: "is the altimeter still two niner niner two" is
-// about `altimeter` whatever its value, but "are we above the transition" needs
-// both numbers to be a question anybody can place.
-//
-// It is never spoken. The role holds the words; this holds enough to choose.
+// Detail is the current value, a unit, or "none published". The model is shown
+// it because a key alone is often not enough to recognise a question: "are we
+// above the transition" needs both numbers. It is never spoken.
 type Fact struct {
 	Key    string
 	Detail string
 }
 
-// Result is what the question concluded. Three outcomes and not two, for the
-// same reason the readback has three: a provider that failed, an answer that
-// would not parse, an answer below the gate and an answer the provider never
-// finished are all the same fact — the console does not know what they wanted —
-// and that is not the same as knowing they wanted nothing this position holds.
+// Result is what the question concluded. Not knowing what the pilot wanted is a
+// separate outcome from knowing that this position does not hold it.
 type Result string
 
 const (
@@ -91,9 +65,9 @@ const (
 	// Reason is its own words about what they wanted, for the role's record
 	// and never for the radio.
 	Elsewhere Result = "elsewhere"
-	// Unanswered the console does not know. The role owns what to say, and
-	// the safe answer is to ask the pilot for their request rather than to
-	// decide what it was.
+	// Unanswered the console does not know: the provider failed, or its answer
+	// was unreadable, unfinished or below the gate. The role owns what to say,
+	// and the safe answer is to ask the pilot for their request.
 	Unanswered Result = "unanswered"
 )
 
@@ -112,21 +86,19 @@ type Request struct {
 	// against changed state does not.
 	StateVersion uint64
 	// Situation is what else is known about the flight: the exchanges before
-	// this one, and optionally the aircraft and its filed plan. Nil asks the
-	// question exactly as it was asked before situations existed. It is context
-	// for reading the pilot and never a source of a value.
+	// this one, and optionally the aircraft and its filed plan. It is context
+	// for reading the pilot and never a source of a value. Nil leaves it out of
+	// the prompt.
 	Situation *Situation
 	// Lookups are what this position can find out, beyond the facts it holds.
-	// None asks the question exactly as it was asked before lookups existed.
+	// None leaves them out of the prompt.
 	Lookups []Lookup
 }
 
 // Answer is the reading, with enough of it to record what happened.
 //
-// Keys are the role's own keys, filtered to the ones it actually offered. A key
-// the model invented is dropped rather than passed on, because a role looking
-// up a key it never put on the sheet finds nothing and a role that trusted the
-// list would have to handle a fact that does not exist.
+// Keys holds only keys the role offered. A key the model invented is dropped,
+// because the role would have no value for it.
 type Answer struct {
 	Result Result
 	Keys   []string
@@ -136,20 +108,19 @@ type Answer struct {
 	Confidence float64
 }
 
-// Answered reports facts to speak, and is the only answer that produces any.
-// Written as a method so no caller can accidentally treat Unanswered as an
-// empty Answered by testing the slice.
+// Answered reports whether there is anything to speak. Callers use it rather
+// than testing the slices, so that Unanswered is not mistaken for an empty
+// Answered.
 func (a *Answer) Answered() bool {
 	return a.Result == Answered && (len(a.Keys) > 0 || len(a.Calls) > 0)
 }
 
 // Ask puts the transmission and the sheet to the model.
 //
-// Like the readback check, it never returns an error for anything the model
-// did: a provider that failed, an unparseable answer, one below the gate and
-// one the provider did not finish are all Unanswered, because they are one
-// fact and a role should not have to write that branch four times. An error
-// means the caller asked a question that cannot be asked at all.
+// Nothing the model did is an error: a provider that failed and an answer that
+// was unparseable, unfinished or below the gate are all Unanswered, so a role
+// writes that branch once. An error means the question could not be asked at
+// all.
 func Ask(ctx context.Context, request Request) (Answer, error) {
 	if request.Model == nil {
 		return Answer{}, fmt.Errorf("answer: language model is not configured")
@@ -160,8 +131,8 @@ func Ask(ctx context.Context, request Request) (Answer, error) {
 	if strings.TrimSpace(request.Input.Transcript.Text) == "" {
 		return Answer{}, fmt.Errorf("answer: transcript has no words in it")
 	}
-	// A seat with lookups and no fact of its own can still answer: it has
-	// things to find out. One with neither should not be asking.
+	// A seat with lookups and no facts can still answer. One with neither
+	// should not be asking.
 	offered := map[string]Fact{}
 	if len(request.Facts) > 0 || len(request.Lookups) == 0 {
 		var err error
@@ -198,11 +169,8 @@ func version(situation *Situation, lookups []Lookup) string {
 	return ContextPromptVersion
 }
 
-// sheet checks the enumeration a role offered.
-//
-// Keys have to be present and distinct, because they are what comes back and a
-// role looks a value up by them. Two facts under one key would make the answer
-// ambiguous in a way nothing downstream could detect.
+// sheet checks the enumeration a role offered. Keys must be present and
+// distinct, because the role looks a value up by the key that comes back.
 func sheet(facts []Fact) (map[string]Fact, error) {
 	if len(facts) == 0 {
 		return nil, fmt.Errorf("answer: no facts were offered to answer from")
@@ -221,11 +189,9 @@ func sheet(facts []Fact) (map[string]Fact, error) {
 	return offered, nil
 }
 
-// keep filters the model's list down to keys that were actually offered.
-//
-// Order follows the model's, since that is the order it read the question in
-// and therefore the order the pilot asked. Duplicates collapse: a model naming
-// one fact twice has still named one fact.
+// keep filters the model's list down to keys that were offered, without
+// duplicates. The model's order is kept, since that is the order the pilot
+// asked in.
 func keep(named []string, offered map[string]Fact, lookups map[string]Lookup) ([]string, []Call) {
 	var kept []string
 	var calls []Call
@@ -252,12 +218,9 @@ func keep(named []string, offered map[string]Fact, lookups map[string]Lookup) ([
 
 // match finds the offered key a model's name refers to.
 //
-// Tolerant in exactly one direction and for a measured reason: asked for keys,
-// the model returns the value glued to the key it was asked for —
-// "transition_altitude_ft: 18000" for `transition_altitude_ft`. So the part
-// before a colon is taken, and compared without case or the spacing a model
-// puts in. What is never taken is the part after it. That half is a value the
-// model wrote, and the whole point of returning keys is that the role looks the
+// Models often return the value with the key, "transition_altitude_ft: 18000"
+// for `transition_altitude_ft`, so only the part before a colon is read. The
+// part after it is a value the model wrote and is discarded: the role looks the
 // value up itself.
 func match(name string, offered map[string]Fact) (string, bool) {
 	name = strings.TrimSpace(name)
@@ -270,10 +233,9 @@ func match(name string, offered map[string]Fact) (string, bool) {
 	if _, ok := offered[name]; ok {
 		return name, true
 	}
-	// A second pass, case- and separator-insensitively, for a model that wrote
-	// the key back in prose capitals or with the underscores turned to spaces.
-	// Resolved only when exactly one offered key matches: an ambiguous name is
-	// not a fact anybody identified.
+	// A second pass ignores case and separators, for a model that wrote the key
+	// in capitals or with spaces for underscores. A name matching more than one
+	// offered key is ambiguous and matches none.
 	var found string
 	for key := range offered {
 		if !sameKey(key, name) {
@@ -302,8 +264,8 @@ func flatten(key string) string {
 	return out.String()
 }
 
-// orderedKeys is the sheet in a stable order, so the prompt for one set of
-// facts is one prompt and the completion cache is not defeated by map order.
+// orderedKeys is the sheet in a stable order, so that one set of facts always
+// builds the same prompt and the completion cache can hit.
 func orderedKeys(offered map[string]Fact) []string {
 	keys := make([]string, 0, len(offered))
 	for key := range offered {

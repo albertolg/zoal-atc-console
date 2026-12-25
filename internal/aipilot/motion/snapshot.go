@@ -4,14 +4,13 @@ import "fmt"
 
 // A snapshot is a flight as data: everything Advance and Obey read, with no
 // pointer and no function in it, so another console can fly the aircraft on
-// from where this one left it (#1079). Restore is its inverse.
+// from where this one left it. Restore is its inverse.
 //
-// Steerer is the one thing that is not plain data. It is an interface, and
-// it is sometimes the very taxi or final the flight also holds: Advance tests
-// f.steerer against neither, but a restored taxi that steered a different
-// Taxi from the one Release releases would never move again. So the steerer
-// that is the taxi is written as kind "taxi", the one that is the final as
-// kind "final", and Restore points them back at the same value.
+// The steerer needs care: it is an interface, and is sometimes the same Taxi or
+// FinalApproach the flight also holds. A restored flight must steer by that
+// same value, or Release would release a Taxi that is not steering. So such a
+// steerer is written as kind "taxi" or "final", and Restore points it back at
+// the flight's own.
 
 // Steerer kinds in a snapshot.
 const (
@@ -80,9 +79,9 @@ type PushSnapshot struct {
 type FinalSnapshot struct {
 	Final Final `json:"final"`
 	Start Point `json:"start"`
-	// Join is where an aircraft outside the cone flies direct to before the
-	// final (Joining); Decided where the aircraft first is, and done once
-	// reached.
+	// Decided is whether the aircraft's first position has been judged. Joining
+	// is whether it is outside the cone and flying direct to Join first, false
+	// again once it is reached.
 	Decided bool  `json:"decided,omitempty"`
 	Joining bool  `json:"joining,omitempty"`
 	Join    Point `json:"join,omitzero"`
@@ -146,7 +145,7 @@ type Progress struct {
 	ToStand bool `json:"to_stand,omitempty"`
 	AtStand bool `json:"at_stand,omitempty"`
 	// Dressed is a flight whose attitude and configuration have been set
-	// (settle). One restored from a snapshot from before they were kept is
+	// (settle). A snapshot without them restores as false, and the flight is
 	// settled before it moves.
 	Dressed bool `json:"dressed,omitempty"`
 }

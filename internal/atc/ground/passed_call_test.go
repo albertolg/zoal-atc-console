@@ -13,7 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// passed is a pilot's call another seat on this channel heard and gave here.
+// passed delivers a pilot's call that another position on this channel heard
+// and passed to Ground.
 func passed(t *testing.T, h *scenario.Harness, from contract.Role, words string, ordinal uint64) atcruntime.Result {
 	t.Helper()
 	payload, err := json.Marshal(map[string]any{"text": words, "confidence": 0.95, "ordinal": ordinal})
@@ -25,9 +26,8 @@ func passed(t *testing.T, h *scenario.Harness, from contract.Role, words string,
 	return result
 }
 
-// Into Tuxtla, every position on 118.6, the taxi request after landing reached
-// the seat that had landed the aircraft (#1460). Whichever seat heard it, Ground
-// answers it as the call it was.
+// Where several positions share one channel, a call for Ground may be heard by
+// another. Ground answers it as an ordinary call whichever position heard it.
 func TestGroundAnswersACallTowerOrApproachHeardOnThisChannel(t *testing.T) {
 	for _, from := range []contract.Role{contract.RoleTower, contract.RoleApproach} {
 		t.Run(string(from), func(t *testing.T) {
@@ -43,7 +43,7 @@ func TestGroundAnswersACallTowerOrApproachHeardOnThisChannel(t *testing.T) {
 	}
 }
 
-// Only the seat the kind names may pass one.
+// Only the position named in the event kind may pass a call.
 func TestACallFromASeatThatDidNotHearItIsNotAnswered(t *testing.T) {
 	h := complexGround(t, &speaking{})
 	h.World(at("gate12"))
@@ -55,8 +55,9 @@ func TestACallFromASeatThatDidNotHearItIsNotAnswered(t *testing.T) {
 	assert.Nil(t, result.Transmission)
 }
 
-// The readback of "remain this frequency" is of the other seat's words. Ground
-// has nothing outstanding and says nothing, and a request behind it is answered.
+// A pilot reading back "remain this frequency" is answering the other position.
+// Ground has nothing outstanding and says nothing, and a request behind it is
+// answered.
 func TestAReadbackOfTheOtherSeatIsNotDoubtedHere(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{{Intent: "readback", Confidence: 0.9}}})
 	h.World(at("gate12"))
@@ -73,9 +74,9 @@ func TestAReadbackOfTheOtherSeatIsNotDoubtedHere(t *testing.T) {
 	assert.NotNil(t, groundState(t, h).Taxi)
 }
 
-// The runtime counts a passed call as coordination, so a Ground that worked this
-// aircraft earlier in the flight marks the reminder with that older turn. It is
-// fired here with that mark, and still goes out.
+// The runtime counts a passed call as coordination, so the reminder is marked
+// with this aircraft's older turn. It must still go out when fired with that
+// mark.
 func TestTheReadbackReminderForAPassedCallIsNotHeldOffForever(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "contact", Confidence: 0.95},

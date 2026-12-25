@@ -8,20 +8,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// The question, and it is deliberately a small one.
+// sectorPrompt is the question put to the model.
 //
-// The model is given the field, the positions the field publishes for one role
-// with the names the field gave them, and where the aeroplane is in relation to
-// the field. It returns which frequency works it. It is told nothing about what
-// the aircraft asked for, what phase of flight it is in, or what the controller
-// intends to say, because none of that bears on which piece of an aerodrome a
-// position is responsible for — and a prompt that carried it would be inviting
-// the model into a decision that is not this one.
+// It gives the field, the positions the field publishes for one role with the
+// names the field gave them, and where the aircraft is in relation to the
+// field. It leaves out what the aircraft asked for, its phase of flight and
+// what the controller intends to say, because none of that bears on which part
+// of an aerodrome a position is responsible for.
 //
-// Everything geometric is worked out before the question is asked. The bearing
-// and the distance arrive as words because a model reasoning about latitude
-// arithmetic is a model getting it wrong slowly; reading "Ground South" against
-// "south-southwest of the field" is the part it is actually good at.
+// The bearing and the distance are worked out beforehand and given as words,
+// because models are unreliable at latitude arithmetic and good at matching
+// "Ground South" with "south-southwest of the field".
 func sectorPrompt(facility string, airport navdata.Airport, role contract.Role,
 	candidates []contract.StationView, where aircraftPlace) string {
 

@@ -2,14 +2,13 @@ package wire
 
 // The taxi_route frame: the route Ground cleared an aircraft along, for the
 // cockpit to light as green lead-on lights with a red stop bar at the hold
-// short (#1041). Contract in ~/git/zoal-atc/docs/protocol.md.
+// short. Contract in ~/git/zoal-atc/docs/protocol.md.
 //
-// It nests, as the traffic frame does, and for the same reason it may: it is
-// sent only to a client that declared CapabilityTaxiRoute, and such a client
-// reads the points array element by element and never looks for a point's key
-// in the envelope. The envelope leads with "type", its scalars come before the
-// arrays, and the free text — the destination as said and the scenery
-// package's folder name — goes last.
+// It may nest, as the traffic frame does, because it is sent only to a client
+// that declared CapabilityTaxiRoute, which reads the points array element by
+// element and never looks for a point's key in the envelope. The envelope leads
+// with "type", its scalars come before the arrays, and the free text (the
+// destination as said and the scenery package's folder name) goes last.
 const (
 	TypeTaxiRoute = "taxi_route"
 

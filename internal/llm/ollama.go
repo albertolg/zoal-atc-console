@@ -32,10 +32,10 @@ type Ollama struct {
 	client    *http.Client
 	// unconstrained records that the provider cannot constrain this model's
 	// output. Ollama's MLX runner has no grammar sampler, so it refuses every
-	// structured-output request for a safetensors model — "format":"json", a
-	// schema, and the OpenAI endpoint's response_format alike — where older
-	// releases ignored the field. Learned from the refusal rather than
-	// configured, because the same model name can move between runners.
+	// structured-output request for a safetensors model: "format":"json", a
+	// schema, and the OpenAI endpoint's response_format alike. Learned from the
+	// refusal rather than configured, because the same model name can move
+	// between runners.
 	unconstrained atomic.Bool
 }
 
@@ -127,59 +127,34 @@ func (o *Ollama) Load(ctx context.Context) error {
 	return nil
 }
 
-// decoding is how one task is asked. It is per task because the tasks are not
-// alike: a judge is a short bounded classification and an answer is the one
-// question in this console worth reasoning about.
+// decoding is how one task is asked: a judge is a short bounded classification,
+// and an answer needs reasoning.
 type decoding struct {
-	// think admits hidden reasoning. False everywhere but the answer task, and
-	// explicitly rather than by omission: a reasoning model given a bounded
-	// judge budget spends it on reasoning and leaves no JSON behind, which is
-	// how a mayday stopped being answered once before.
+	// think admits hidden reasoning. It is always sent explicitly: a reasoning
+	// model given a bounded budget spends it on reasoning and returns no JSON.
 	think bool
-	// predict bounds the completion, and with it the latency, since a
-	// reasoning model stops when it runs out of tokens rather than when it
-	// runs out of thoughts. Zero leaves the provider's own default; unbounded
-	// asks for no limit and leaves the caller's deadline to stop it.
+	// predict bounds the completion, and with it the latency. Zero leaves the
+	// provider's own default; unbounded asks for no limit and leaves the
+	// caller's deadline to stop it.
 	predict int
 	// json asks for a JSON object rather than prose.
 	json bool
 }
 
-// decodings names how each task is decoded.
-//
-// Only the tasks that were already decoded deliberately appear. A task absent
-// from this table is sent as it always was — no format, no options, reasoning
-// off — because changing how an existing task is decoded changes what it
-// answers, and that is its own evidence rather than a side effect of adding a
-// new one.
+// decodings names how each task is decoded. A task absent from this table is
+// sent with no format, no options and reasoning off. Changing how a task is
+// decoded changes what it answers, so an entry needs its own evidence.
 var decodings = map[contract.ModelTask]decoding{
 	contract.ModelTaskJudge: {think: false, predict: 256, json: true},
-	// The sector question is a judgement about published names rather than
-	// about a pilot, and it is decoded like one for a reason that is about
-	// latency: it is asked while a controller is composing a transmission, so
-	// it must never think.
+	// The sector question is asked while a controller is composing a
+	// transmission, so it must not spend time reasoning.
 	contract.ModelTaskSector: {think: false, predict: 128, json: true},
-	// The answer task is the exception this table exists for: it is given no
-	// budget at all, and the deadline its role sets is the only bound on it.
-	//
-	// It used to have one. 2048 truncated roughly one corpus call in fifteen;
-	// 4096 covered the longest reasoning then measured (2,905 tokens) and ran
-	// the corpus clean, at a 47s mean against 26s, because a reasoning model
-	// spends the budget it is given. Then a question nothing on the position's
-	// sheet could answer — "which runway are we expecting today?" — ran out of
-	// it at 118 seconds, and a pilot who had been stood by was asked to say
-	// their request.
-	//
-	// These are arbitrary questions, which is the whole of what makes them this
-	// task. A budget sized to the questions already measured is a limit on the
-	// ones nobody has asked yet, and running out of it is the failure that looks
-	// identical to a provider that is down. So the model reasons until it
-	// answers or the role's deadline cancels it, and the deadline is where the
-	// latency is bounded: in the role that knows a pilot is waiting.
+	// Pilots' questions are arbitrary, so no token budget fits them all, and a
+	// model that runs out of one while reasoning returns nothing. The deadline
+	// the role sets is the only bound.
 	contract.ModelTaskAnswer: {think: true, predict: unbounded, json: true},
-	// The explanation comes after the answer, to a pilot who has already
-	// waited out one reasoning call, and it chooses one key from a handful.
-	// It is a judgement and is decoded as one.
+	// The explanation follows an answer the pilot has already waited for, and
+	// only chooses one key from a handful, so it is decoded as a judgement.
 	contract.ModelTaskExplain: {think: false, predict: 256, json: true},
 	// The open tier reasons over tool results, unbounded like the answer, and
 	// writes a sentence rather than an object, so no format is forced: a JSON
@@ -209,12 +184,11 @@ func (o *Ollama) Generate(ctx context.Context, task contract.ModelTask, prompt s
 		return ProviderResult{}, err
 	}
 	// A runner that cannot constrain output is asked again without the
-	// constraint, and not asked with it again. Every caller already parses the
-	// object out of whatever text comes back and turns anything it cannot read
-	// into its own safe outcome, which is what it did when older releases
-	// ignored the field for the same model.
-	// The refusal is recognised by its message and not its status, because
-	// the status is not stable: /v1 sends it as 400 and /api/generate as 501.
+	// constraint, and not asked with it again. This is safe because every
+	// caller parses the object out of whatever text comes back and turns
+	// anything it cannot read into its own safe outcome. The refusal is
+	// recognised by its message because its status varies: /v1 sends it as 400
+	// and /api/generate as 501.
 	if constrained && (status < 200 || status >= 300) &&
 		strings.Contains(string(raw), structuredOutputUnavailable) {
 		o.unconstrained.Store(true)
@@ -231,13 +205,10 @@ func (o *Ollama) Generate(ctx context.Context, task contract.ModelTask, prompt s
 		Model    string `json:"model"`
 		Response string `json:"response"`
 		Error    string `json:"error"`
-		// DoneReason is why the provider stopped. Anything but "stop" means it
-		// did not finish, and the one that matters is "length": a reasoning
-		// model that spends its whole budget thinking returns an empty
-		// response, and reporting that as an empty completion says the model
-		// had nothing to say when in fact it never got to the saying. The
-		// caller's safe outcome is the same either way; the log should be
-		// honest about which happened.
+		// DoneReason is why the provider stopped; anything but "stop" means it
+		// did not finish. "length" with an empty response is a reasoning model
+		// that spent its whole budget thinking, which the log must tell apart
+		// from a model that had nothing to say.
 		DoneReason string `json:"done_reason"`
 	}
 	if err := json.Unmarshal(raw, &decoded); err != nil {
@@ -246,8 +217,8 @@ func (o *Ollama) Generate(ctx context.Context, task contract.ModelTask, prompt s
 	if strings.TrimSpace(decoded.Error) != "" {
 		return ProviderResult{}, fmt.Errorf("model ollama: %s", decoded.Error)
 	}
-	// Empty is checked before the reason, so an older provider that sends no
-	// done_reason at all still refuses an empty completion the way it did.
+	// Empty is checked before the reason, so a provider that sends no
+	// done_reason still has an empty completion refused.
 	if strings.TrimSpace(decoded.Response) == "" {
 		if reason := strings.TrimSpace(decoded.DoneReason); reason != "" && reason != "stop" {
 			return ProviderResult{}, fmt.Errorf(
@@ -255,13 +226,9 @@ func (o *Ollama) Generate(ctx context.Context, task contract.ModelTask, prompt s
 		}
 		return ProviderResult{}, fmt.Errorf("model ollama: empty completion")
 	}
-	// A non-empty completion is returned whatever the provider stopped for, and
-	// that is a correction rather than leniency. The judge has always run to a
-	// 256-token bound, so a reply that fills it and carries a complete object
-	// in front of the truncation has always parsed — and refusing it here on
-	// done_reason alone turned readable judgements into "say again" against
-	// the real model. Whether what arrived can be read is the caller's parser's
-	// question, and every one of them already answers it safely.
+	// A non-empty completion is returned whatever the provider stopped for: a
+	// truncated reply may still carry a complete object, and every caller's
+	// parser already handles one that does not.
 	model := strings.TrimSpace(decoded.Model)
 	if model == "" {
 		model = o.model
@@ -271,9 +238,9 @@ func (o *Ollama) Generate(ctx context.Context, task contract.ModelTask, prompt s
 
 // Chat is one turn of a conversation with tools, on /api/chat.
 //
-// The assistant turns it is handed carry their thinking, and the reasoning it
-// returns is handed back the same way: measured, a loop that dropped it between
-// rounds made the same call six times and twice stopped with nothing to say.
+// The reasoning it returns must be handed back with the assistant's turn: a
+// model that loses it between rounds repeats the same tool calls or stops with
+// nothing to say.
 func (o *Ollama) Chat(ctx context.Context, task contract.ModelTask, conversation contract.ModelConversation) (ProviderResult, error) {
 	how := decodings[task]
 	tools := make([]map[string]any, 0, len(conversation.Tools))

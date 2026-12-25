@@ -11,10 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A field that publishes no Delivery has Delivery working on Ground's own
-// channel, and the two are one controller. A taxi request Delivery heard there
-// is carried here and answered as the call it was: at TBPB, AA1123 asked Adams
-// Ground to taxi three times and the Delivery half refused it each time.
+// At a field that publishes no Delivery, Delivery shares Ground's channel and
+// the two are one controller. A taxi request Delivery hears there is carried to
+// Ground and answered as an ordinary call.
 func TestGroundAnswersATaxiRequestDeliveryHeardOnThisChannel(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"origin": "gate 12"}},

@@ -8,9 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A transmission is often two things, and Center answers the one its own
-// priority puts first rather than the one the model happened to list first.
-// A readback with a mayday behind it is the mayday.
+// A transmission can hold several acts. Center answers the one its own priority
+// puts first, not the one the model listed first.
 func TestAMaydaySaidBehindAReadbackIsTheMayday(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "readback", Confidence: 0.85, Slots: map[string]string{"altitude_ft": "24000"},
@@ -25,7 +24,7 @@ func TestAMaydaySaidBehindAReadbackIsTheMayday(t *testing.T) {
 	assert.Equal(t, []string{"readback"}, state.AlsoHeard, "the act not answered is recorded, not dropped")
 }
 
-// One act is still one act: nothing is recorded beside it.
+// A single act leaves nothing recorded beside it.
 func TestOneActLeavesNothingBesideIt(t *testing.T) {
 	assert.Empty(t, centerState(t, identified(t)).AlsoHeard)
 }

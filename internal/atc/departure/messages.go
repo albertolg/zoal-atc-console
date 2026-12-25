@@ -10,10 +10,9 @@ import (
 // Departure's sentences, one file per language (contract.Messages).
 //
 // phraseology.go decides which sentence is said and with which values; the
-// words themselves are in messages/, English first. A pilot who chose
-// another language hears that language's sentence with the same values, and
-// every check in the console reads the English one, which is the
-// transmission's Text.
+// words are in messages/. A pilot who chose another language hears that
+// language's sentence with the same values, and every check in the console
+// reads the English one, which is the transmission's Text.
 
 //go:embed messages/*.txt
 var messageFiles embed.FS

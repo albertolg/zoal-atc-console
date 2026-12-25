@@ -58,11 +58,9 @@ func (r *recording) seen() []string {
 	return append([]string(nil), r.decided...)
 }
 
-// A position report is a snapshot: of several waiting for one flight, only
-// the newest is worth deciding. Into Montreal Centre on 28 November two AI
-// aircraft each had a report every two seconds piling up behind a slow
-// decision; they held 60 of the 64 inputs one console may claim, Centre fell
-// six minutes behind, and a pilot's check-in went unanswered.
+// A position report is a snapshot, so of several waiting for one flight only
+// the newest is decided. Otherwise reports piling up behind a slow decision
+// fill the console's claim.
 func TestConsecutivePositionReportsAreDecidedOnlyAsTheNewest(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	role := &recording{stall: "turn-1", release: make(chan struct{})}

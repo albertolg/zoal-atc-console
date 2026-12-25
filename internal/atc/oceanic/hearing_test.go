@@ -8,9 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A transmission is often two things, and Oceanic answers the one its own
-// priority puts first rather than the one the model happened to list first.
-// A position report with a mayday behind it is the mayday.
+// Oceanic answers the act its own priority puts first, not the one the model
+// listed first, so a mayday behind a position report is answered as a mayday.
 func TestAMaydaySaidBehindAPositionReportIsTheMayday(t *testing.T) {
 	h := working(t, &speaking{turns: []judgementStub{{
 		Intent: "position_report", Confidence: 0.9, Slots: map[string]string{"altitude_ft": "35000"},
@@ -25,7 +24,7 @@ func TestAMaydaySaidBehindAPositionReportIsTheMayday(t *testing.T) {
 	assert.Equal(t, []string{"position_report"}, state.AlsoHeard, "the act not answered is recorded, not dropped")
 }
 
-// One act is still one act: nothing is recorded beside it.
+// One act records nothing beside it.
 func TestOneActLeavesNothingBesideIt(t *testing.T) {
 	h := working(t, &speaking{turns: []judgementStub{{
 		Intent: "position_report", Confidence: 0.9, Slots: map[string]string{"altitude_ft": "35000"},

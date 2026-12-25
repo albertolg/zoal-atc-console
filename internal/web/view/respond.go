@@ -7,8 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// JSON writes body as JSON. It is encoded the way every client of this console
-// has always read it: a document and a newline.
+// JSON writes body as JSON: a document and a newline.
 func JSON(c *gin.Context, status int, body any) {
 	c.Header("Content-Type", "application/json")
 	c.Status(status)
@@ -28,9 +27,8 @@ func Failed(c *gin.Context, status int, err error) {
 	JSON(c, status, map[string]string{"error": err.Error()})
 }
 
-// Text writes a short plain-text answer, which is what a refusal is: the
-// aircraft reads at most 8KiB of a refused handshake, and a person at a
-// browser reads one line.
+// Text writes a short plain-text answer, used for refusals: the aircraft reads
+// at most 8KiB of a refused handshake.
 func Text(c *gin.Context, status int, message string) {
 	http.Error(c.Writer, message, status)
 }

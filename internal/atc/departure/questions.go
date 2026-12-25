@@ -8,10 +8,10 @@ import (
 )
 
 // Questions a pilot can ask Departure by pressing a button
-// (docs/architecture/pilot-menu.md): facts on this position's own answer
-// sheet, each asked in the pilot's words. A press is answered at once from the
-// same lookup the answer desk uses, with no model and no stand-by, because the
-// pilot named the fact. Only a fact the sheet holds now is offered.
+// (docs/architecture/pilot-menu.md): facts on this position's own answer sheet,
+// each asked in the pilot's words. The press names the fact, so it is answered
+// at once without a model or a stand-by. Only a fact the sheet holds now is
+// offered.
 var askable = []answer.Askable{
 	{Fact: factClearedAltitude, Label: "Altitude?", Ask: "confirm cleared altitude"},
 	{Fact: factAssignedHeading, Label: "Heading?", Ask: "confirm assigned heading"},

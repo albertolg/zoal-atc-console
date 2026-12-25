@@ -6,19 +6,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// followRunwayChange moves an arrival this position chose the runway for onto
-// the field's new one, when the field turns round before the arrival is
-// cleared for an approach (#1230).
+// followRunwayChange moves an arrival onto the field's new runway in use, when
+// it changes before the arrival is cleared for an approach. The pilot is told
+// what to expect now and the vectors to the old final end; the next report
+// starts them to the new one from wherever the aircraft is.
 //
-// The runway in use is the field's, decided from its flows and its weather,
-// and a new METAR can change it while an arrival is still on its way in. Left
-// alone, Approach went on vectoring it to the old final. The pilot is told
-// what to expect now, and the vectors to the old final end: the next report
-// starts them to the new one, from wherever the aircraft has got to.
-//
-// An arrival already cleared, or handed to Tower, keeps its runway: the
-// change is Tower's to sequence by then. A runway the pilot asked for stays
-// theirs.
+// An arrival already cleared, or handed to Tower, keeps its runway, because
+// the change is Tower's to sequence by then. So does one whose pilot asked for
+// the runway.
 func (m *Module) followRunwayChange(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Approach != nil || state.Withdrawn != nil || state.Emergency != nil || awaitingReadback(state) {
 		return contract.Outcome{}, false, nil

@@ -3,8 +3,8 @@ package dashboard
 import "context"
 
 // Chart is what a radar draws under the traffic for the part of the world in
-// view: the airports, thinned by zoom so a whole continent is not ten
-// thousand labels. Navaids and waypoints were tried and covered the map.
+// view: the airports, thinned by zoom to limit the number of labels. Navaids
+// and waypoints are left out because they would cover the map.
 type Chart struct {
 	Airports []ChartAirport `json:"airports"`
 }
@@ -41,9 +41,8 @@ type Charts interface {
 	Chart(ctx context.Context, box Box) (Chart, error)
 }
 
-// Chart is what is drawn under the traffic in the box in view. Without a
-// chart source it is empty rather than an error: the map still has borders,
-// cities and traffic.
+// Chart is what is drawn under the traffic in the box in view. Without a chart
+// source it is empty, not an error.
 func (d *Dashboard) Chart(ctx context.Context, box Box) (Chart, error) {
 	if d.config.Charts == nil {
 		return Chart{}, nil

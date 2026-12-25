@@ -11,31 +11,23 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The descent onto a published arrival, planned from the aircraft rather than
-// from a ring around the field.
-//
-// Into Vancouver on CANUC7 the arrival was due to be cleared at a hundred and
-// fifty miles — "cleared via the CANUC seven arrival", the route and nothing
-// else — and the descent at ninety-seven, "descend and maintain one zero
-// thousand", from a three-to-one profile measured to the airport. CANUC7's
-// first restriction is VITEV at or below flight level one niner zero, forty-three
-// miles from the field. Started at ninety-seven the aeroplane is still near
-// flight level two one zero at VITEV, and "cleared via" with an assigned altitude
-// makes none of the published altitudes mandatory in the first place.
+// The descent onto a published arrival, planned from the aircraft's own
+// position rather than from a ring around the field.
 //
 // A STAR with published restrictions is cleared with them: "descend via the
-// CANUC seven arrival" (FAA JO 7110.65 4-5-7, AIM 5-4-1), which is a route and a
-// descent clearance in one and makes every restriction on it the pilot's to
-// meet. It is said where the aircraft has to start down to meet them: for each
-// restriction the aircraft is above, the miles a three-degree path needs to lose
-// the difference — three to the thousand feet — plus the miles flown at its own
-// groundspeed while the clearance is said, read back and acted on. Track miles
-// are counted along the arrival, from the aircraft to its first fix and then fix
-// to fix, because that is the way the aircraft will fly them.
+// CANUC seven arrival" (FAA JO 7110.65 4-5-7, AIM 5-4-1). That is a route and a
+// descent clearance in one, and makes every restriction on it the pilot's to
+// meet. "Cleared via" with an assigned altitude would make none of them
+// mandatory.
+//
+// It is said where the aircraft has to start down to meet them. For each
+// restriction the aircraft is above, that is the miles a three-degree path
+// needs to lose the difference, plus the miles flown at its groundspeed while
+// the clearance is said, read back and acted on. Track miles are counted along
+// the arrival, from the aircraft to its next fix and then fix to fix.
 
 const (
-	// milesPerThousandFt is a three-degree descent path, which is how a
-	// controller and a flight management computer both plan one.
+	// milesPerThousandFt is a three-degree descent path.
 	milesPerThousandFt = 3.0
 	// descentLead is the time between the clearance and the aircraft actually
 	// descending: said, read back, and the pilot starting down.
@@ -82,9 +74,9 @@ func descendViaWords(callsign, procedure, landing string) contract.Words {
 	return address(callsign, then(words, "."))
 }
 
-// landingSaid is a runway transition kept in English with the state — the
-// three forms landingWords writes — said in the language asked for. It is
-// kept in English because it travels to the next centre with the handoff.
+// landingSaid is a runway transition kept in English with the state, in one of
+// the forms landingWords writes, said in the language asked for. It is kept in
+// English because it travels to the next centre with the handoff.
 func landingSaid(english string) contract.Words {
 	switch {
 	case strings.HasPrefix(english, "landing "):
@@ -118,22 +110,17 @@ func runwayOf(spoken string) string {
 // landingWords says which runway transition of an arrival the aircraft is to
 // fly, or nothing where saying so would change nothing.
 //
-// A STAR with runway transitions publishes different altitudes off each one —
-// CANUC7 is VITEV at or below flight level one niner zero off 08 and 13, and
-// STAVE between one two thousand and niner thousand off 26 — so "descend via"
-// alone leaves the pilot to guess which restrictions they were cleared to meet.
-// The controller says which: "descend via the CANUC seven arrival, landing
-// west" (FAA JO 7110.65 4-5-7). The landing direction is used where it names
-// the transition uniquely; where two runways that way fly different ones, the
+// A STAR with runway transitions publishes different altitudes off each one, so
+// "descend via" alone does not say which restrictions were cleared. The
+// controller says which: "descend via the CANUC seven arrival, landing west"
+// (FAA JO 7110.65 4-5-7). The landing direction is used where it names the
+// transition uniquely; where two runways that way fly different ones, the
 // runway transition itself is named instead.
 //
-// That is FAA phraseology. A Canadian controller names no runway transition:
-// NAV CANADA's RNAV phraseology names a STAR's transitions only by their
-// enroute fix ("recleared KATIE two arrival, POLTY transition"), and the
-// runway goes to the pilot as the one to expect. Into CYUL on HABBS7 this
-// position said "runway zero six left transition", which nobody in Canadian
-// airspace says (C31). So at a Canadian field the runway is said as the
-// expectation, "expect runway zero six left", whenever it is known.
+// That is FAA phraseology. NAV CANADA's RNAV phraseology names a STAR's
+// transitions only by their enroute fix ("recleared KATIE two arrival, POLTY
+// transition"), so at a Canadian field the runway is given as an expectation,
+// "expect runway zero six left", whenever it is known.
 func landingWords(field contract.Airport, procedure contract.Procedure, runway, transition string) string {
 	runway = contract.NormalizeRunway(runway)
 	if runway == "" {
@@ -237,9 +224,9 @@ func (m *Module) planArrival(ctx context.Context, input contract.Input) (arrival
 		if !found {
 			continue
 		}
-		// The most demanding runway transition plans the descent where the
-		// runway is not known: starting early is a few minutes of level flight
-		// lower down, starting late is a restriction missed.
+		// Where the runway is not known, the most demanding runway transition
+		// plans the descent: starting early only costs level flight lower down,
+		// while starting late misses a restriction.
 		if !planned || due < best {
 			best, bottom, planned, bestLegs = due, bottomOf(legs), true, legs
 		}
@@ -371,17 +358,12 @@ func (m *Module) placeLegs(ctx context.Context, ownship contract.AircraftState, 
 	return points, true
 }
 
-// notYetPassed is the first fix of the arrival the aircraft has still to fly
-// to.
+// notYetPassed is the index of the first fix of the arrival the aircraft has
+// still to fly to, or len(points) where it is past them all.
 //
-// The miles were counted from the aircraft to the arrival's first fix and on
-// from there, wherever that first fix was. AC21's route out of Ottawa joins
-// IMEBA9 at TUKIR, a few miles southwest of the field, and over Lake Ontario
-// with TUKIR far behind it Center counted back to TUKIR and forward again:
-// "expect descent in one four five miles", about a hundred miles from Toronto,
-// with the descent due in five. The aircraft is on the leg it is nearest, and
-// the next fix is the end of that leg; before the first leg, it is the first
-// fix.
+// The aircraft is on the leg it is nearest, and the next fix is the end of that
+// leg; before the first leg, it is the first fix. Counting from the arrival's
+// first fix regardless would count miles back to a point behind the aircraft.
 func notYetPassed(ownship contract.AircraftState, points []placedLeg) int {
 	if len(points) < 2 {
 		return 0
@@ -409,9 +391,7 @@ func notYetPassed(ownship contract.AircraftState, points []placedLeg) int {
 		return 0
 	}
 	if best == len(points)-2 && beyond {
-		// Past the last point there is: nothing on this route is ahead. It
-		// used to answer the last point, and an aircraft 33 miles beyond
-		// ELALO was sent back to it (C70).
+		// Past the last point: nothing on this route is ahead.
 		return len(points)
 	}
 	return best + 1
@@ -465,10 +445,9 @@ func restrictionCeiling(leg contract.ProcedureLeg) int {
 // descendVia clears the aircraft for its arrival and the altitudes published on
 // it, at the point it has to start down to meet them.
 //
-// An arrival an assigned altitude suspended is cleared again the moment the
-// descent it publishes is separated from every other aircraft, whether or not
-// the plan says it is due: the aircraft was already on its way down, and the
-// altitude that stopped it was only ever for the traffic.
+// An arrival suspended by an assigned altitude is cleared again as soon as the
+// published descent is separated from every other aircraft, whether or not the
+// plan says it is due: the aircraft was already on its way down.
 func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.DescendVia || state.ViaCancelled || state.handedOnBy(input.Station.ID) {
 		// Off the arrival for weather, it comes back when the pilot asks to
@@ -476,9 +455,9 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 		return contract.Outcome{}, false, nil
 	}
 	if _, _, assigned := m.routedUnfiled(ctx, input); assigned && state.Arrival == "" {
-		// An arrival the aircraft did not file is a route before it is a
-		// descent: "descend via" an arrival nobody has sent the pilot to is
-		// a clearance onto a track they are not flying (clearArrival).
+		// An arrival the aircraft did not file is given as a route first
+		// (clearArrival): "descend via" would clear it onto a track it is not
+		// flying.
 		return contract.Outcome{}, false, nil
 	}
 	plan, planned := m.planArrival(ctx, input)
@@ -486,15 +465,13 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 		return contract.Outcome{}, false, nil
 	}
 	if _, lost := m.conflict(ctx, input, plan.bottomFt); lost || m.viaOverGround(ctx, state, input) {
-		// Every altitude the arrival publishes is one this position gives by
-		// saying "descend via", and every level it gives is a separated one
-		// (5-5-4, 4-5-1). Where the published descent is not, the aircraft is
-		// stepped down to the lowest level that is and the arrival is given
-		// when it can be (4-5-7). Into San Diego UAL2177 was cleared down the
-		// COMIX2 with an E75L five miles away at FL330 climbing toward it, and
-		// thirteen seconds later it was a safety alert (#1266). So too where the
-		// aircraft is still on a direct or a heading to the arrival, over ground
-		// higher than the altitudes it would start down to (terrain.go).
+		// Saying "descend via" gives every altitude the arrival publishes, and
+		// every level given has to be separated (5-5-4, 4-5-1). Where the
+		// published descent is not, the aircraft is stepped down to the lowest
+		// level that is, and the arrival is given when it can be (4-5-7). The
+		// same applies where the aircraft is still on a direct or a heading to
+		// the arrival, over ground higher than the altitudes it would start
+		// down to (terrain.go).
 		return m.stepDown(ctx, rec, state, input, plan)
 	}
 	words := descendViaWords(input.Flight.Callsign, plan.procedure.Ident, plan.landing)
@@ -507,12 +484,9 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 	})
 	timers := []contract.TimerChange{readbacks.Arm(input.TransmissionID(), input.Since())}
 	if state.Assigned != nil {
-		// "Descend via" replaces whatever level stood before it, so that level
-		// is no longer one to remind anybody of or check a readback against.
-		// Toronto Center climbed ACA122 to FL360 on its check-in and cleared it
-		// to descend via IMEBA9 two seconds later; the FL360 reminders went on,
-		// and the pilot's readback of each was checked against the other and
-		// answered "negative" four times.
+		// "Descend via" replaces the level that stood before it, so the
+		// reminder for that level is cancelled. Left running, its readback and
+		// this one would each be checked against the other.
 		timers = append(timers, readbacks.Cancel(state.Assigned.ID))
 	}
 	outcome, err := rec.instruct(input, contract.CategoryClearance, words, descendViaElements(plan.procedure.Ident, plan.saidRunway()), timers...)
@@ -522,11 +496,11 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 // stepDown descends an arrival whose published descent is not separated from
 // the traffic, or not clear of the ground yet, as far as it is, with a plain
 // "descend and maintain", and holds the arrival until descendVia can give it
-// (FAA JO 7110.65 4-5-7). Nothing where no lower level is separated, or the level standing is already as low.
+// (FAA JO 7110.65 4-5-7). It does nothing where no lower level is separated, or
+// the level standing is already as low.
 func (m *Module) stepDown(ctx context.Context, rec *recorder, state State, input contract.Input, plan arrivalPlan) (contract.Outcome, bool, error) {
 	if len(state.AlertedTracks) > 0 {
-		// A safety alert's level stands until the encounter is over (2-1-6),
-		// as it does for a planned descent.
+		// A safety alert's level stands until the encounter is over (2-1-6).
 		return contract.Outcome{}, false, nil
 	}
 	level, held := m.clearLevel(ctx, state, input, plan.bottomFt)

@@ -11,11 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/tower"
 )
 
-// At Ottawa the departure was held short for traffic on a two-mile final, the
-// DH8D landed and turned off, and nothing more was said until the pilot asked
-// again four minutes later. A tower works its departure queue: line up and
-// wait behind the landing traffic once it is rolling out, then cleared for
-// takeoff once the runway is free.
+// A departure held short does not have to call again. It is lined up behind the
+// landing traffic once that is rolling out, then cleared for takeoff once the
+// runway is free.
 func TestAHeldDepartureIsLinedUpAndClearedAsTheArrivalLands(t *testing.T) {
 	h, runways := ottawa(t, readyThenReadsBack("25"))
 	waiting := at("holdshort25", true)

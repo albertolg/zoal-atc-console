@@ -51,9 +51,9 @@ func TestConnectednessComesFromTheLeaseAndNotFromStorage(t *testing.T) {
 	assert.Equal(t, "console-a", record.Console)
 	assert.Equal(t, uint64(7), record.Epoch)
 
-	// The console holding it is killed outright and never gets to say so. A
-	// stored flag would leave this flight connected to an instance that no
-	// longer exists, on every dashboard, until the record aged out.
+	// The console holding it is killed outright and never says so. A stored
+	// flag would leave this flight connected to an instance that no longer
+	// exists.
 	held.held = false
 	record, _, err = flights.Get(t.Context(), "N172SP")
 	require.NoError(t, err)
@@ -82,10 +82,9 @@ func TestAddressabilityNeedsAFreshReportOnTheRightChannel(t *testing.T) {
 	assert.False(t, gone.Addressable(groundChannel, flight.DefaultFreshness, now))
 }
 
-// Into Minneapolis the telemetry stopped for seventeen seconds and the pilot
-// pressed "field in sight" on 119.3 in the middle of it. The call is the
-// cockpit's own reading of its radio, so the reply goes to that channel; a
-// telemetry frame after it saying another channel wins.
+// A pilot's call while telemetry is stalled is the cockpit's own reading of
+// its radio, so the reply goes to that channel; a telemetry frame after it
+// saying another channel wins.
 func TestAPilotsOwnCallMakesThemAddressableOnItsChannel(t *testing.T) {
 	now := time.Now()
 	paused := flight.Record{
@@ -163,9 +162,8 @@ func TestAnOlderObservationDoesNotOverwriteANewerOne(t *testing.T) {
 	assert.InDelta(t, 3000, record.Ownship.AltitudeFtMSL, 1e-9)
 }
 
-// The transponder code arrives on every telemetry tick and was decoded and
-// dropped for as long as nothing asked for it. A controller that assigns a code
-// has to be able to see whether the aircraft is squawking it.
+// A controller that assigns a code has to be able to see whether the aircraft
+// is squawking it.
 func TestTheProjectionCarriesTheCodeTheAircraftIsSquawking(t *testing.T) {
 	projected := store(t)
 	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
@@ -195,10 +193,8 @@ func TestAFlightNobodyHasHeardFromIsNotFound(t *testing.T) {
 	assert.False(t, found)
 }
 
-// The strip outranks the simulator. An aircraft whose sim reports its tail
-// number while its plan says ACA123 is ACA123 on the radio, and on a frequency
-// with several pilots on it being called the wrong thing is the same as not
-// being called at all.
+// The filed callsign outranks the simulator's: an aircraft whose sim reports
+// its tail number while its plan says ACA123 is ACA123 on the radio.
 func TestAFiledCallsignOutranksTheSimulators(t *testing.T) {
 	projected := store(t)
 	require.NoError(t, projected.Opened(t.Context(), "N172SP", "install-1", 0, time.Now()))
@@ -232,12 +228,9 @@ func (f filedCallsigns) Callsign(_ context.Context, flightID string) (string, bo
 	return callsign, found, nil
 }
 
-// Everything a controller is told about its own aircraft comes back out of the
-// store. Indicated airspeed and pressure altitude were projected and then not
-// written, so no controller could see how fast an aircraft was going and a
-// flight level was compared with the geometric altitude even after the plugin
-// sent the pressure one; the aircraft type was kept on the record but not on
-// the ownship a controller reads it from.
+// Everything a controller is told about its own aircraft must survive the
+// store: indicated airspeed, pressure altitude, which a flight level is
+// compared with, and the aircraft type on the ownship.
 func TestTheProjectionCarriesSpeedTypeAndPressureAltitude(t *testing.T) {
 	projected := store(t)
 	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})

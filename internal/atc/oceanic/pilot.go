@@ -9,11 +9,9 @@ import (
 
 // handlePilot is what Oceanic does when somebody talks to it.
 func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
-	// The readback of a frequency change is not a call. This position has sent
-	// the aircraft on, and a transmission naming another channel is the pilot
-	// saying the new one back on their way out. A replay of a real flight
-	// answered "118.35 AC21" with "stand by" and "128.8 AC21" with "go ahead",
-	// holding a pilot on a frequency they had just been told to leave.
+	// The readback of a frequency change is not a call. Once this position has
+	// sent the aircraft on, a transmission naming another channel is the pilot
+	// reading it back, and an answer would hold them on this frequency.
 	if (state.HandedTo != "") && input.Transcript != nil &&
 		contract.NamesAnotherFrequency(input.Transcript.Text, input.Station.FrequencyHz) {
 		return contract.Outcome{NoActionReason: "oceanic_handoff_read_back"}, nil
@@ -21,17 +19,16 @@ func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint
 	if !input.OnFrequency() {
 		return contract.Outcome{NoActionReason: "aircraft_not_on_oceanic_frequency"}, nil
 	}
-	// A question asked by button names its fact, so it is answered now,
-	// before anything is judged and whatever else this position is waiting
-	// for: a readback still owed is still owed afterwards.
+	// A question asked by button names its fact, so it is answered now, before
+	// anything is judged. A readback still owed is still owed afterwards.
 	if said, asked := m.pressedQuestion(ctx, state, input); asked {
 		return (&recorder{}).speak(input, contract.CategoryAdvisory, said)
 	}
 	return m.called(ctx, state, stateVersion, input)
 }
 
-// called is what Oceanic does with a call it has to understand: read, put on
-// record, and answered by what it was.
+// called is what Oceanic does with a call it has to understand: read it, record
+// it, and answer it by what it was.
 func (m *Module) called(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	heard, judgeErr := m.hear(ctx, rec, state, stateVersion, input)
@@ -42,10 +39,8 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	interpreted := judged.Intent
 	callsign := input.Flight.Callsign
 	if heard.Doubted {
-		// The model read something and was not sure enough of it to act on.
-		// That is a transmission in doubt rather than one this position has
-		// no act for, and the two must not share an answer: reasoning over a
-		// reading nobody trusted produces a confident fiction.
+		// A reading the model was not sure of is a transmission in doubt, so it
+		// is said again rather than reasoned over.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign))
 	}
 
@@ -73,10 +68,9 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return m.readback(ctx, rec, state, stateVersion, input)
 
 	case intentOffProcedure, intentUnknown:
-		// Heard perfectly, and on no procedural list. "Say again" is false
-		// here rather than merely unhelpful — it tells the pilot the words did
-		// not arrive — so they are stood by and answered from what this
-		// position holds.
+		// Heard clearly, but on no procedural list. "Say again" would tell the
+		// pilot the words did not arrive, so they are stood by and answered
+		// from what this position holds.
 		return m.unplaced(rec, state, input)
 
 	default:
@@ -88,21 +82,15 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 // that failed included.
 func (m *Module) hear(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (hearing, error) {
 	heard, judgeErr := m.judge(ctx, state, stateVersion, input)
-	// A newer transmission that has reached this position is the thing to
-	// answer now, and the older question is retired.
+	// A newer transmission is the one to answer now, and the older question is
+	// retired.
 	questions.Overtaken(&rec.Recorder, state.Asking, input)
 	rec.Add(eventPilotTurnObserved, heard.Observed(intentUnknown, judgeErr))
 	return heard, judgeErr
 }
 
-// report is the ordinary transmission on an oceanic frequency, and the whole of
-// what a procedural controller knows between one report and the next.
-//
-// There is one thing this console can do with it that a real oceanic controller
-// cannot: check it. The simulator reports where the aircraft actually is, so a
-// level that does not match the level the pilot just read out is worth asking
-// about once — which is altitude verification, done from the one source of
-// truth an ocean does not otherwise provide.
+// report acknowledges a position report. A reported level that does not match
+// the altitude the simulator reports is asked about once.
 func (*Module) report(rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	reported, given := requestedLevel(judged.Slot("altitude_ft"))
@@ -124,12 +112,9 @@ func (*Module) report(rec *recorder, state State, input contract.Input, judged j
 		reportAcknowledgedWords(callsign, nextFix))
 }
 
-// assign is a pilot asking for a level.
-//
-// The published area decides it, the same way it decides one for a centre: a
-// level in somebody else's airspace is theirs to give. What this position does
-// not do is separate anybody, which is why every level it issues is one the
-// pilot asked for and none of them is a decision about two aircraft at once.
+// assign answers a pilot asking for a level. The published area decides it: a
+// level in another position's airspace is theirs to give. This position
+// separates nobody, so it issues only levels a pilot asked for.
 func (m *Module) assign(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	requested, given := requestedLevel(judged.Slot("altitude_ft"))

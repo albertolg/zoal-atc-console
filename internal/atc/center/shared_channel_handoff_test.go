@@ -12,7 +12,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Kunming and Guangzhou both publish 118.95, and the line between them runs
+// Kunming and Guangzhou both publish 118.95, and the boundary between them runs
 // along 25°N here.
 var (
 	kunming = contract.StationView{
@@ -64,10 +64,8 @@ func kunmingTo(t *testing.T, next contract.StationView, turns ...judgementStub) 
 	return h
 }
 
-// Two centres publishing one channel are two controllers. Southbound past
-// Baise, AC21 crossed from Kunming's airspace into Guangzhou's and nobody said
-// a word, because Guangzhou on 118.95 was read as Kunming itself (C66). The
-// pilot is told who they are now talking to, even if the number is the same.
+// Two centres publishing one channel are two controllers. The pilot is told who
+// they are now talking to, even though the frequency is the same.
 func TestTheNextCentreIsNamedEvenOnTheSameChannel(t *testing.T) {
 	h := sharedChannel(t)
 
@@ -79,9 +77,7 @@ func TestTheNextCentreIsNamedEvenOnTheSameChannel(t *testing.T) {
 }
 
 // A pilot who keeps calling the centre that handed them on hears the handoff
-// again, not an answer from a controller who no longer works them. Kunming,
-// having handed AC21 on, took a readback and called traffic for forty minutes
-// (C65).
+// again, not an answer from a controller who has given them away.
 func TestAPilotStillCallingAfterTheHandoffIsSentOnAgain(t *testing.T) {
 	sanya := contract.StationView{
 		ID: "ZGZU_CTR", Facility: "ZGZU", Name: "GUANGZHOU",

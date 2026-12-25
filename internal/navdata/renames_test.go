@@ -23,8 +23,7 @@ type cycleAirport struct {
 }
 
 // cycleAirports writes the export's airport table with reference points, and
-// its communications table, the way the cycle publishes Palm Beach after the
-// rename (#1302).
+// its communications table, the way the cycle publishes a renamed field.
 func cycleAirports(t *testing.T, path string, rows ...cycleAirport) {
 	t.Helper()
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))

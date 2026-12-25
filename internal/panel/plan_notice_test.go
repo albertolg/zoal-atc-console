@@ -32,10 +32,9 @@ func notices(t *testing.T, f *facility) []wire.GUIEvent {
 	return out
 }
 
-// Most plans are filed by the plugin reloading on its own, when the aircraft
-// loads or the airport changes, and the answer to that request goes nowhere a
-// pilot is looking. So a filed plan is announced to the cockpit too, saying
-// where it is going.
+// The plugin files most plans on its own, when the aircraft loads or the
+// airport changes, and no pilot sees the answer to that request. So a filed
+// plan is also announced to the cockpit, saying where it is going.
 func TestAFiledPlanIsAnnouncedToTheCockpit(t *testing.T) {
 	plan := aPlan()
 	plan.Callsign = "ACA401"

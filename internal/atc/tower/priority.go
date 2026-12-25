@@ -8,21 +8,16 @@ import (
 )
 
 // An aircraft in distress has the right of way over all other traffic (FAA JO
-// 7110.65 2-1-4), and at a tower that means the runway (#1321).
+// 7110.65 2-1-4), and at a tower that means the runway.
 //
-// A mayday on final to a runway held by a departure used to hear "continue,
-// traffic on the runway" while the departure sat lined up and waiting, cleared
-// for nothing, until the arrival was sent around for the very traffic it was
-// told about. A tower is one person working both aircraft, so the position
-// that heard the mayday speaks to the aircraft in the way: it tells itself,
-// about that flight, and the departure's own activation does what it would do
-// on any runway it had to give up. A departure not yet rolling has its
-// clearance cancelled and leaves the runway or holds where it is; one already
-// rolling goes, because stopping it at speed is the greater danger; an
-// arrival ahead keeps landing, because it will be off the runway sooner than
-// it could be sent around and sequenced again. The arrival in distress was
-// told to continue, and its landing clearance follows the moment the runway
-// is free, as it does behind any traffic (T28).
+// When a mayday on final is refused the runway, this position sends itself a
+// coordination about the flight in the way, and that flight's own activation
+// gives the runway up. A departure not yet rolling has its clearance cancelled
+// and leaves the runway or holds where it is. One already rolling goes, because
+// stopping it at speed is the greater danger. An arrival ahead keeps landing,
+// because it will be off the runway sooner than it could be sent around and
+// sequenced again. The aircraft in distress is told to continue, and its
+// landing clearance follows as soon as the runway is free.
 
 // coordinationEmergencyTraffic is this position telling itself, about an
 // aircraft holding the runway, that an aircraft in distress needs it.

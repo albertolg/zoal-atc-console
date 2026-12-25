@@ -11,8 +11,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// reduce is one event applied to a state, and the failure a test wants to see
-// rather than a stack trace.
+// reduce applies one event to a state and fails the test if it cannot.
 func reduce(t *testing.T, state State, kind string, payload any) State {
 	t.Helper()
 	event, err := contract.Event(kind, payload)
@@ -26,9 +25,8 @@ func reduce(t *testing.T, state State, kind string, payload any) State {
 	return reduced
 }
 
-// A record this position cannot read is not reduced into a state that looks
-// worked: whatever it said, the level, the handoff and the emergency in it are
-// gone, and inventing them is worse than refusing.
+// An event this position cannot read is refused rather than reduced into a
+// state that has silently lost what it said.
 func TestAnEventThisPositionCannotReadIsRefused(t *testing.T) {
 	for _, kind := range []string{
 		eventClearanceWorked, eventFlightSessionEnded, eventPilotTurnObserved,
@@ -53,8 +51,8 @@ func TestAStateThisPositionDidNotWriteIsRefused(t *testing.T) {
 	assert.Error(t, err, "a record written under another schema is not this one's")
 }
 
-// A level issued is the level this position is now waiting to hear read back,
-// and the only one it will confirm or withdraw.
+// A level issued is the one this position waits to hear read back, and the only
+// one it will confirm or withdraw.
 func TestALevelIssuedIsTheOneOutstanding(t *testing.T) {
 	issued := Level{ID: "tx-1", AltitudeFt: 37000, Text: "climb and maintain flight level three seven zero"}
 	state := reduce(t, initialState(), eventLevelIssued, levelIssued{Level: issued})
@@ -63,8 +61,8 @@ func TestALevelIssuedIsTheOneOutstanding(t *testing.T) {
 	assert.Equal(t, 37000, state.Assigned.AltitudeFt)
 	assert.False(t, state.Assigned.Heard)
 
-	// A confirmation, a reminder and a withdrawal about some other transmission
-	// leave this one alone: they are not about it.
+	// A confirmation, reminder or withdrawal for another transmission leaves
+	// this one alone.
 	other := "tx-0"
 	state = reduce(t, state, eventTransmissionConfirmed, transmissionConfirmed{ID: other})
 	require.NotNil(t, state.Assigned)
@@ -99,9 +97,8 @@ func TestARefusedLevelChangesNothing(t *testing.T) {
 	assert.Nil(t, state.Assigned)
 }
 
-// What became of a transmission matters more here than anywhere else: with no
-// radar, a level the pilot never heard is a level nobody would notice them not
-// flying.
+// A failed delivery is remembered, because with no radar nothing else would
+// show that the pilot never heard the level.
 func TestWhatBecameOfATransmissionIsRemembered(t *testing.T) {
 	failed := reduce(t, initialState(), eventDeliveryRecorded,
 		deliveryRecorded{TransmissionID: "tx-1", Delivered: false, Reason: "aircraft_not_addressable"})
@@ -125,8 +122,8 @@ func TestAHandedOnAircraftIsRememberedAndItsOffersCleared(t *testing.T) {
 	assert.Nil(t, handed.Offers.Pending)
 }
 
-// A position report is the whole of what this position knows between one report
-// and the next, and a new one clears the question asked about the last.
+// A new position report replaces the last one and clears the question asked
+// about it.
 func TestAReportReplacesTheLastAndClearsTheQuestion(t *testing.T) {
 	queried := reduce(t, initialState(), eventAltitudeQueried, altitudeQueried{ReportedFt: 35000, ObservedFt: 33000})
 	assert.True(t, queried.AltitudeQueried)
@@ -137,17 +134,14 @@ func TestAReportReplacesTheLastAndClearsTheQuestion(t *testing.T) {
 	assert.Equal(t, "DOGAL", reported.NextFix)
 	assert.False(t, reported.AltitudeQueried)
 
-	// A report with neither in it keeps what was last said rather than
-	// forgetting it, because a pilot who says only "position" has not
-	// withdrawn a level.
+	// A report with neither a level nor a fix in it keeps the ones last said.
 	again := reduce(t, reported, eventPositionReported, positionReported{})
 	assert.Equal(t, uint64(2), again.Reports)
 	assert.Equal(t, 34000, again.ReportedAltitudeFt)
 	assert.Equal(t, "DOGAL", again.NextFix)
 }
 
-// A different clearance is a different journey, and everything remembered was
-// about the last one.
+// A different clearance is a different journey, so the record starts again.
 func TestANewJourneyForgetsWhatWasRemembered(t *testing.T) {
 	worked := reduce(t, initialState(), eventClearanceWorked, clearanceWorked{Clearance: "cx-1"})
 	worked.Reports, worked.NextFix = 3, "DOGAL"
@@ -192,8 +186,8 @@ func TestACoordinationAndAnEmergencyAreRecorded(t *testing.T) {
 	assert.Equal(t, "distress", declared.Emergency.Label())
 }
 
-// The words an instruction is kept in are said again later in whichever
-// language the pilot chose, and in English when they did not.
+// A kept instruction is said again in the language the pilot chose, or in
+// English.
 func TestAKeptLevelIsSaidInWhicheverLanguageIsAsked(t *testing.T) {
 	english := Level{ID: "tx-1", Text: "climb and maintain flight level three seven zero",
 		Said: map[contract.Language]string{contract.LanguageSpanish: "subir y mantener nivel de vuelo tres siete cero"}}

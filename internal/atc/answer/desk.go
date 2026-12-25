@@ -12,40 +12,36 @@ import (
 
 // The two transmissions around one answering question.
 //
-// A pilot this seat understood, with a request on no intent list, is stood by
-// and answered on a later activation, because the answering call reasons and
-// takes tens of seconds. Every seat does that the same way: the question it
-// remembers, the timer that brings it back, the one wait for a newer
-// transmission, and the answer held back one activation so that anything the
-// pilot said meanwhile is heard first. That bookkeeping is here, once.
+// The answering call reasons and takes tens of seconds, so a pilot whose
+// request is on no intent list is told to stand by and answered on a later
+// activation. The bookkeeping for that is the same for every seat and lives
+// here: the question remembered, the timer that brings it back, the one wait
+// for a newer transmission, and the answer held back one activation so that
+// anything the pilot said meanwhile is heard first.
 //
-// What stays in the role is everything a pilot hears and everything that is a
-// judgement about the seat: which facts go on the sheet, what each one sounds
-// like, the words for "stand by", "say again" and "say your request", and
-// whether to ask at all — a position with an aircraft in an emergency does
-// not. A Desk records and returns a verdict; the role speaks.
+// The role keeps what the pilot hears and what is a judgement about the seat:
+// which facts go on the sheet, how each is said, the words for "stand by", "say
+// again" and "say your request", and whether to ask at all. A Desk records and
+// returns a verdict; the role speaks.
 
 const (
-	// deadline bounds the reasoning call. The answer takes tens of seconds
-	// when it comes at all; one that has not come in a minute is answered by
-	// asking the pilot for their request, which is better than five minutes of
-	// a promised answer that never arrives.
+	// deadline bounds the reasoning call. An answer normally takes tens of
+	// seconds; after a minute the pilot is asked for their request instead.
 	deadline = time.Minute
 	// recheck is how long an answer waits for a newer transmission to reach
 	// this position before deciding it went elsewhere. Transcription and
-	// judgement take seconds; this is pilot time, on the clock the deadlines
-	// already run on.
+	// judgement take seconds. It runs on pilot time, like the other deadlines.
 	recheck = 8 * time.Second
 	// maxRemembered bounds what is carried between the two activations.
 	maxRemembered = 400
-	// inquiryWait is how long a question waits on another position's answer.
-	// A coordination crosses two consumer groups and one activation, which is
-	// a second or two; a position that has not answered in twenty is not going
-	// to, and the pilot gets what this seat can say without it.
+	// inquiryWait is how long a question waits on another position's answer. A
+	// coordination crosses two consumer groups and one activation, normally a
+	// second or two. After twenty the pilot gets what this seat can say without
+	// it.
 	inquiryWait = 20 * time.Second
-	// openWait is how long the open tier waits on a call it made: another
-	// position answering through its own reasoning call, which takes tens of
-	// seconds where a topic takes one.
+	// openWait is how long the open tier waits on a call it made. It is longer
+	// than inquiryWait because the other position may answer through its own
+	// reasoning call, which takes tens of seconds.
 	openWait = 45 * time.Second
 )
 
@@ -60,10 +56,10 @@ type Question struct {
 	// can be told apart from the ones before it.
 	TurnID  string    `json:"turnId,omitempty"`
 	AskedAt time.Time `json:"askedAt"`
-	// Deferred is the answer having waited once for a newer transmission
-	// that has not reached this position. It waits once and no more: a
-	// second firing means that transmission went to somebody else, and the
-	// pilot is still owed the answer they were stood by for.
+	// Deferred reports that the answer has already waited once for a newer
+	// transmission that has not reached this position. It waits only once: a
+	// second firing means the transmission went to somebody else, and the pilot
+	// is still owed an answer.
 	Deferred bool `json:"deferred,omitempty"`
 	// Prepared is the answer, worked out and held back one activation so that
 	// a newer transmission queued while it was being worked out is heard first.
@@ -158,11 +154,10 @@ type Desk struct {
 	AnswerDue, TimerID string
 }
 
-// due is this seat going to find an answer it could not give inside the turn
-// that asked for it. The deadline is already past when it is set: the
-// answering call reasons and takes tens of seconds where a judge takes under
-// three, and one activation produces at most one transmission, so the wait is
-// spent here rather than with a pilot listening to silence.
+// due brings the outstanding question back at the given time. Where that is
+// now, the timer fires at once: one activation produces at most one
+// transmission, so "stand by" is sent first and the slow answering call runs on
+// the next activation.
 func (d *Desk) due(at time.Time) contract.TimerChange {
 	return contract.TimerChange{ID: d.TimerID, Kind: d.AnswerDue, Deadline: at}
 }
@@ -194,13 +189,9 @@ const (
 // says what it gets. offered is how many facts the seat can report, asked only
 // once the words are known to be a pilot's.
 //
-// A transmission that repeats itself is the transcriber looping, not a pilot
-// asking. Into Toronto on 27 October Ground heard "Clearance Delivery, Ground
-// Center, Arrivals, Arrivals, Arrivals, Arrivals", stood the pilot by, and
-// reasoned about it for five minutes. Nobody says a word three times running,
-// so a transmission that does is in doubt. And a seat with nothing to look
-// through has nothing to wait for: two transmissions to say what one says is
-// worse than one.
+// A transmission that repeats itself is the transcriber looping rather than a
+// pilot asking, so its words are in doubt. A seat with nothing to answer from
+// does not stand the pilot by, since there would be nothing to wait for.
 func (d *Desk) Unplaceable(rec *contract.Recorder, input contract.Input, offered func() int) (Standing, contract.TimerChange) {
 	said := Said(input)
 	if contract.Repeating(input.Transcript.Text) {
@@ -225,9 +216,7 @@ func (d *Desk) NotStoodBy(rec *contract.Recorder, reason string) {
 }
 
 // Overtaken retires the outstanding question when a newer transmission has
-// reached this position: that is the thing to answer now, and the older
-// question is retired here rather than left for the answer timer to guess
-// about.
+// reached this position, because that is now the thing to answer.
 func (d *Desk) Overtaken(rec *contract.Recorder, asked *Question, input contract.Input) {
 	if asked != nil && input.Transcript != nil && input.Transcript.Ordinal > asked.Ordinal {
 		rec.Add(d.Retired, retired{})
@@ -280,21 +269,17 @@ func (t *Turn) Words() contract.Words {
 
 // Due is the second transmission coming due.
 //
-// The pilot may have said something since. That transmission may be the new
-// thing to answer — or it may have gone to another position, or nowhere, in
-// which case going silent here leaves a pilot who was told "stand by" waiting
-// for an answer that never comes. A replay of a real flight did exactly that:
-// stood by at FL330, spoke again on a frequency this position was not
-// staffing, and heard nothing for the rest of the leg. So the answer waits
+// If the pilot has spoken since, that transmission may be on its way here, or
+// may have gone to another position or nowhere. The answer therefore waits
 // once. A newer turn that reaches this position retires the question on
-// arrival; one still here after the wait never came, and the answer the pilot
-// was promised goes out.
+// arrival; if none has after the wait, the answer the pilot was promised goes
+// out.
 //
-// The answer itself is worked out on one activation and said on the next. The
-// answering call reasons and can take minutes, and a position takes its inputs
-// one at a time, so a transmission the pilot made meanwhile is queued behind
-// it. Holding the answer one turn lets that transmission retire the question
-// first (Delivery's D59), and the prepared answer costs no second model call.
+// The answer is worked out on one activation and said on the next. A position
+// takes its inputs one at a time, so a transmission made during the slow
+// answering call is queued behind it. Holding the answer one turn lets that
+// transmission retire the question first, and saying the prepared answer costs
+// no second model call.
 func (d *Desk) Due(rec *contract.Recorder, asked *Question, input contract.Input) Turn {
 	if asked == nil {
 		return Turn{Step: NothingOwed}
@@ -419,16 +404,15 @@ func (f *Finding) Reported() []string {
 }
 
 // Find asks which of the seat's facts the stood-by question was about. Every
-// way of not knowing — nothing on the sheet, a provider that failed, an answer
-// that ran out of time or named no fact — is one Finding with a reason.
+// way of not knowing (nothing on the sheet, a provider that failed, an answer
+// that ran out of time or named no fact) is one Finding with a reason.
 //
-// Of the situation it reads only the exchanges before the question. They are
-// what a pilot's "that", "them" and "the last two digits" point at, and with
-// them the shared corpus went from 16 of 20 to 60 of 60 over three runs. The
-// aircraft and its plan are left out on the same evidence: with them the model
-// called "after alpha where do we go", asked at the gate, nobody's fact three
-// times out of three. Those are for Explain, where gate or hold line is what
-// decides the next step.
+// Of the situation only the earlier exchanges are shown to the model. They are
+// what a pilot's "that", "them" and "the last two digits" refer to, and
+// TestMeasureAnswerContext compares the alternatives. The aircraft and its plan
+// are left out because they make the model reject questions a fact on the sheet
+// does answer. They are kept on the Finding for Explain, where the phase of
+// flight decides the next step.
 func (d *Desk) Find(ctx context.Context, model contract.LanguageModel, facts []Fact, lookups []Lookup,
 	situation Situation, input contract.Input, asked Question, stateVersion uint64) Finding {
 
@@ -509,10 +493,9 @@ func (d *Desk) Directed(replied func(contract.Input, contract.Words, func(text s
 	})
 }
 
-// Explain is the question after "unable": of the options this seat offers,
-// which next step fits what the pilot wanted. It returns the key, or "" for
-// every way of not knowing, and the role then says the sentence it said
-// before this existed.
+// Explain asks, after "unable", which of the options this seat offers fits what
+// the pilot wanted. It returns the key, or "" for every way of not knowing, and
+// the role then says its fixed sentence.
 func (d *Desk) Explain(ctx context.Context, model contract.LanguageModel, options []Option,
 	situation Situation, input contract.Input, asked Question, wanted string, stateVersion uint64) string {
 
@@ -534,8 +517,7 @@ func (d *Desk) Explain(ctx context.Context, model contract.LanguageModel, option
 
 // LookItUp is the explanation's option for an information question this seat
 // could find out with the open tier's tools. A role offers it only when the
-// open tier is switched on for it, so with the switch off the explanation is
-// asked exactly as it was before the open tier existed.
+// open tier is switched on for it.
 const LookItUp = "look_it_up"
 
 // LookItUpOption is the option as the explanation is offered it.

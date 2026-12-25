@@ -9,10 +9,10 @@ import (
 )
 
 // Load is how a channel was used over a recent window: how much of it was
-// held, the union of every claim so two voices stepping on each other count
-// once, and how long transmissions waited for it. It decides nothing; staffing
-// reads it to open and close positions (#1094, #1103). Only what was said in
-// range of site counts: a busy Memphis Ground opens nothing at Ottawa (#1384).
+// held, as the union of every claim so two overlapping voices count once, and
+// how long transmissions waited for it. It decides nothing; staffing reads it
+// to open and close positions. Only what was said in range of site counts,
+// because a channel is reused at fields far apart.
 type Load interface {
 	// Busy is the fraction of [now-window, now] somebody held the channel,
 	// from 0 to 1.
@@ -23,10 +23,9 @@ type Load interface {
 	WaitedFor(ctx context.Context, channel contract.FrequencyHz, site Site, window time.Duration, now time.Time) (time.Duration, int, error)
 }
 
-// Waits records how long a transmission waited for its channel before it
-// went out: behind the voice before it, until the channel was quiet (#1142).
-// It is what a pilot on a busy frequency feels, and what a position splits
-// on (#1103).
+// Waits records how long a transmission waited for its channel to go quiet
+// before it went out. It is the delay a pilot on a busy frequency experiences,
+// and what a position is split on.
 type Waits interface {
 	// Waited records that transmission id, sent on channel at site at at,
 	// waited wait for it. Recording one id twice keeps one.

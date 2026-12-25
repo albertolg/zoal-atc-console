@@ -11,11 +11,8 @@ import (
 )
 
 // A departure sent to Departure and still calling here is on the wrong
-// frequency, and it is told the right one again. Out of Ottawa the pilot swapped
-// to the tower's second channel instead of Departure's, called "Ottawa
-// departure, AC21 with you" at a thousand feet, and — airborne on this
-// frequency being read as an arrival — was cleared to land on the runway they
-// had just left, then sent around.
+// frequency. It is told the right one again, not read as an arrival because it
+// is airborne.
 func TestADepartureCallingBackIsSentToDepartureAgain(t *testing.T) {
 	for _, intent := range []string{"contact", "inbound_report", "radio_check"} {
 		t.Run(intent, func(t *testing.T) {
@@ -35,12 +32,8 @@ func TestADepartureCallingBackIsSentToDepartureAgain(t *testing.T) {
 	}
 }
 
-// The same aircraft at the other end of its flight is not calling back. Flown
-// CYOW to CYYZ, it called Toronto Tower on final for 05 and was told "contact
-// Departure one two eight point one seven five": Ottawa Tower's handoff off 32,
-// two hours earlier, was still what this position remembered, because a flight
-// keeps one ID for its whole journey. A call from another field's tower starts
-// from nothing.
+// A flight keeps one ID for its whole journey, but a call to another field's
+// tower starts from nothing: the handoff at the field it left is not repeated.
 func TestAnotherAirportsTowerDoesNotRememberTheDeparture(t *testing.T) {
 	h, _, _ := clearedForTakeoff(t, judgementStub{Intent: "inbound_report", Confidence: 0.9})
 	handed, err := h.World(at("threshold25", false)).WorldChanged(context.Background(), contract.WorldPositionReport, "")

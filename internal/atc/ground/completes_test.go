@@ -12,27 +12,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// G40. A taxi to a runway across another runway carries two runways, and
-// reaching the one at the end used to hand the aircraft to nobody.
-//
-// A live aircraft at CYYZ sat at the threshold of 05. It had been taxied to 05
-// holding short of 15R, missed the hold short reissued when Tower handed it
-// back from crossing 15L, crossed 15R, taxied on to its departure runway and
-// reported holding short of it:
-//
-//	16:17:18  Pilot   ...hold short of runway 05.
-//	16:17:18  Ground  AC21, roger.
-//
-// Both of the ways Ground finishes a taxi compared the aircraft against the
-// hold short alone. The pilot's report did not match "15R", so it was a report
-// about pavement Ground knew nothing about. Ground's own eyes were watching the
-// hold lines for 15R, which the aeroplane was past. Nothing offered it to
-// Tower, and the pilot eventually tuned Tower themselves — putting the aircraft
-// somewhere Ground could not transmit to at all, which is how it was found.
+// A taxi that crosses another runway carries two runways: the hold short and
+// the destination. Reaching either one, by the pilot's report or by observed
+// position, must offer the aircraft to Tower.
 
-// acrossToZeroFive taxis an aircraft to runway 25 with runway 14 in the way,
-// which is the FAA-COMPLEX shape of the same thing: a destination runway and a
-// different runway to stop at first.
+// acrossToTwoFive taxis an aircraft to runway 25 with runway 14 in the way, so
+// its first hold short is not its destination.
 func acrossToTwoFive(t *testing.T, later ...judgementStub) *scenario.Harness {
 	t.Helper()
 	h := atTheHold(t, taxiingToTwoFive(later...))
@@ -43,8 +28,8 @@ func acrossToTwoFive(t *testing.T, later ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// The report that was answered "roger". The aircraft is at the runway it was
-// taxied to, and that is Tower's.
+// Holding short of the destination runway completes the taxi, and the aircraft
+// is Tower's.
 func TestReportingTheDestinationRunwayOffersTheAircraftToTower(t *testing.T) {
 	h := acrossToTwoFive(t, judgementStub{
 		Intent: "hold_short_report", Confidence: 0.96, Slots: map[string]string{"runway": "25"},
@@ -62,8 +47,7 @@ func TestReportingTheDestinationRunwayOffersTheAircraftToTower(t *testing.T) {
 	assert.Equal(t, "25", groundState(t, h).OfferedToTower)
 }
 
-// And Tower taking it is what sends the pilot, so the aeroplane is not left at
-// the threshold with a frequency nobody gave it.
+// Tower's acceptance is what sends the pilot to Tower's frequency.
 func TestTheDestinationHandoffCompletesTheTaxi(t *testing.T) {
 	h := acrossToTwoFive(t, judgementStub{
 		Intent: "hold_short_report", Confidence: 0.96, Slots: map[string]string{"runway": "25"},
@@ -79,9 +63,7 @@ func TestTheDestinationHandoffCompletesTheTaxi(t *testing.T) {
 	assert.True(t, groundState(t, h).HandedToTower)
 }
 
-// The runway in the way still means what it meant. A report at the hold short
-// is a crossing, not a departure, and it is answered first because it is the
-// nearer of the two.
+// A report at the intermediate hold short is a crossing, not a departure.
 func TestReportingTheHoldShortIsStillACrossing(t *testing.T) {
 	h := acrossToTwoFive(t, judgementStub{
 		Intent: "hold_short_report", Confidence: 0.96, Slots: map[string]string{"runway": "14"},
@@ -94,12 +76,11 @@ func TestReportingTheHoldShortIsStillACrossing(t *testing.T) {
 	assert.Equal(t, handoffPurpose(t, result.Coordination[0]), "crossing")
 }
 
-// Ground's own eyes, which had the same blind spot and are fixed with it: the
-// two halves of this must not answer differently depending on which came first.
+// Observed position must reach the same conclusion as the pilot's report.
 func TestGroundSeesTheAircraftReachItsDepartureRunway(t *testing.T) {
 	h := acrossToTwoFive(t)
 
-	// Past the runway that was in the way, stopped at the one it was sent to.
+	// Past the runway that was in the way, stopped at its destination runway.
 	h.World(at("hold25"))
 	result, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
@@ -109,7 +90,7 @@ func TestGroundSeesTheAircraftReachItsDepartureRunway(t *testing.T) {
 	assert.Equal(t, handoffPurpose(t, result.Coordination[0]), "departure")
 }
 
-// Still short of the runway in the way, this is the crossing it always was.
+// Still short of the runway in the way, the aircraft is offered for a crossing.
 func TestGroundStillSeesTheRunwayInTheWayFirst(t *testing.T) {
 	h := acrossToTwoFive(t)
 
@@ -121,9 +102,8 @@ func TestGroundStillSeesTheRunwayInTheWayFirst(t *testing.T) {
 	assert.Equal(t, handoffPurpose(t, result.Coordination[0]), "crossing")
 }
 
-// A report about pavement this taxi has nothing to do with is still just
-// acknowledged. Widening what counts as arriving must not turn every runway
-// name into a handoff.
+// A report about a runway this taxi does not involve is only acknowledged,
+// never turned into a handoff.
 func TestAReportAboutAnotherRunwayIsStillOnlyAcknowledged(t *testing.T) {
 	h := acrossToTwoFive(t, judgementStub{
 		Intent: "hold_short_report", Confidence: 0.96, Slots: map[string]string{"runway": "07"},
@@ -136,7 +116,7 @@ func TestAReportAboutAnotherRunwayIsStillOnlyAcknowledged(t *testing.T) {
 	assert.Empty(t, groundState(t, h).OfferedToTower)
 }
 
-// handoffPurpose is why Ground gave the aircraft to Tower.
+// handoffPurpose is the purpose Ground gave Tower with the handoff.
 func handoffPurpose(t *testing.T, event contract.CoordinationEffect) string {
 	t.Helper()
 	var payload map[string]string

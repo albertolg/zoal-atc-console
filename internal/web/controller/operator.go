@@ -15,7 +15,7 @@ import (
 
 // Operator answers what an operator or a scraper asks: whether work is piling
 // up, what was refused, where one turn went, and whether this console is
-// whole.
+// healthy.
 type Operator struct {
 	Model *webmodel.Operator
 }
@@ -24,9 +24,7 @@ type Operator struct {
 // answer.
 var errUnreachable = errors.New("shared state is unreachable")
 
-// Metrics is numbers about the console, read from shared state rather than
-// tallied here. The stream names alone say which facilities this fleet is
-// working.
+// Metrics is numbers about the console, read from shared state.
 func (o *Operator) Metrics(c *gin.Context) {
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
 	defer cancel()

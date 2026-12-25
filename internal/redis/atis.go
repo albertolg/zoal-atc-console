@@ -11,27 +11,18 @@ import (
 )
 
 // letterLinger bounds how long a field's information letter outlives the last
-// time anybody asked for it.
-//
-// Long enough that a facility worked through a quiet afternoon keeps its place
-// in the alphabet, and short enough that a field nobody has flown to for days
-// starts again at information Alpha rather than at wherever it stopped.
+// time anybody asked for it: long enough to keep its place in the alphabet
+// through a quiet period, after which the field starts again at Alpha.
 const letterLinger = 12 * time.Hour
 
-// advanceLetter is the whole of the letter's behaviour, done in one place
-// because it has to be atomic.
+// advanceLetter compares the conditions with those the letter was issued for
+// and advances the letter when they changed.
 //
-// Two consoles serving one field will ask about the same conditions at the same
-// moment, and the answer has to be one letter. Read-then-write would give them
-// each their own: both would see information Bravo, both would find the
-// conditions changed, and both would advance to Charlie independently — which
-// is fine — or, worse, one would advance while the other wrote Bravo back over
-// it. The comparison and the advance are one step here for that reason.
+// The comparison and the advance are one script because two consoles serving
+// one field may ask at the same moment and must get one letter.
 //
-// Unchanged conditions return the letter that stands and refresh its life. A
-// changed fingerprint moves one letter on and wraps at Z, which is what a
-// facility does: the alphabet is a sequence and not a count, and nobody is
-// counting how many times the weather changed today.
+// Unchanged conditions return the current letter and refresh its expiry. A
+// changed fingerprint moves one letter on, wrapping at Z.
 var advanceLetter = redisgo.NewScript(`
 local held = redis.call('HMGET', KEYS[1], 'letter', 'fingerprint')
 local letter, fingerprint = held[1], held[2]
@@ -54,10 +45,8 @@ return next
 
 // ATISStore keeps the information letter each field is broadcasting under.
 //
-// Only the letter. The conditions behind it are the field's own observation and
-// its own runway configuration, both of which are already stored by the things
-// that own them; what lives here is the one fact nothing else can answer,
-// because X-Plane publishes an ATIS frequency and no ATIS.
+// Only the letter is stored here. The conditions behind it are the field's
+// observation and runway configuration, which other stores own.
 type ATISStore struct {
 	redis *Client
 }

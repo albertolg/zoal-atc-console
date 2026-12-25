@@ -12,11 +12,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Toronto, 15 November 2026: AC122, an A319, and WS640, a B738 that was not a
-// participant, level at 3,172 feet and turning left onto the 33L final. The
-// gap it left on the final is the question here, whoever flies it.
+// These tests ask whether there is a gap on Toronto's 33L final behind a B738
+// that is not a participant, and so counts whoever flies it.
 
-// ws640 is WS640 as AC122's traffic display reported it.
+// ws640 is a B738 level at 3,172 feet, placed and tracking as given.
 func ws640(latitude, longitude, trackDeg float64) contract.Track {
 	return contract.Track{
 		ID: "61253", Callsign: "WS640", AircraftType: "B738",
@@ -42,8 +41,8 @@ func final33L(t *testing.T) final {
 	return f
 }
 
-// At 22:55:34 this position turned AC122 onto the localizer and cleared the
-// ILS with WS640 turning onto the same final two miles away. The turn waits.
+// The turn onto the localizer waits while another aircraft is turning onto the
+// same final two miles away.
 func TestTheTurnOnWaitsForAGapOnFinal(t *testing.T) {
 	f := final33L(t)
 	ac122 := contract.AircraftState{
@@ -75,9 +74,8 @@ func TestTheTurnOnWaitsForAGapOnFinal(t *testing.T) {
 	assert.False(t, crowded)
 }
 
-// Los Angeles, 8 December 2026: SKW5390 was cleared for the visual to 06L from
-// 7,800 feet, and DAL996 for the ILS from 3,000, at the same distance out. The
-// height between them was gone by the threshold (A84).
+// Height is no gap between two arrivals at the same distance out for one
+// runway: it is gone by the threshold.
 func TestHeightIsNoGapBetweenTwoArrivalsToOneRunway(t *testing.T) {
 	f := final33L(t)
 	at := func(out, left, altitude, turn float64) contract.AircraftState {

@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The sheet is what this position can report, right now. A key offered with
-// nothing behind it invites a question that cannot be answered, so it is left
-// off rather than offered empty.
+// A fact this position does not hold is left off the sheet rather than offered
+// empty.
 func TestTheSheetCarriesOnlyWhatThisPositionHolds(t *testing.T) {
 	m := &Module{}
 	assert.Empty(t, m.sheet(State{}), "an aircraft that has said nothing is one there is nothing to ask about")
@@ -44,8 +43,7 @@ func keysOf(facts []answer.Fact) []string {
 	return keys
 }
 
-// Every value is looked up again here rather than taken from the answer: what
-// the model chose is a key, and only this position says what is behind it.
+// The model chooses a key, and every value is looked up here.
 func TestEachFactIsSaidTheWayThisPositionSaysIt(t *testing.T) {
 	m := &Module{}
 	input := contract.Input{Station: contract.StationView{Country: "USA"}}
@@ -58,9 +56,7 @@ func TestEachFactIsSaidTheWayThisPositionSaysIt(t *testing.T) {
 	assert.Equal(t, "I have 2 position reports from you", m.phrase(state, input, factReportsReceived).In(contract.LanguageEnglish))
 }
 
-// A fact asked for that this position no longer holds is said by nothing, and
-// a key it never had at all is a bug in the sheet rather than in the answer.
-// Neither reaches a radio.
+// Neither a fact no longer held nor an unknown key reaches the radio.
 func TestAFactThatIsNotHeldSaysNothing(t *testing.T) {
 	m := &Module{}
 	input := contract.Input{Station: contract.StationView{Country: "USA"}}

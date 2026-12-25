@@ -29,7 +29,8 @@ func TestACentreMaydayIsAnswered(t *testing.T) {
 	assert.NotContains(t, later.Transmission.Text, "stand by")
 }
 
-// Wanting to land at the destination, the aircraft goes to its Approach.
+// An aircraft that wants to land at its destination goes to that field's
+// approach.
 func TestACentreEmergencyLandingIsHandedToTheFieldsApproach(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -96,10 +97,8 @@ func returningTo(t *testing.T, approach contract.FrequencyHz, turns ...judgement
 	return h
 }
 
-// Climbing out of Toronto for La Guardia, ACA252 declared a mayday and asked
-// for vectors back to "Toronto International Airport", and was told to contact
-// New York Approach: the name was not an identifier, so the centre fell back to
-// the destination. A name is the field it names.
+// The pilot may name a field rather than give its identifier. The name decides
+// where the aircraft goes, and the destination is not a fallback for it.
 func TestACentreMaydayReturningToTheFieldItNamedGoesThere(t *testing.T) {
 	h := returning(t, judgementStub{Intent: "distress", Confidence: 0.98,
 		Slots: map[string]string{"problem": "Mayday", "airport": "Ottawa International Airport"}})
@@ -123,8 +122,8 @@ func TestACentreMaydayBackToDepartureIsTheFieldItLeft(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Ottawa Terminal")
 }
 
-// A field named that is neither end of the flight is asked for, never
-// replaced by the destination.
+// A field that cannot be placed is asked for, never replaced by the
+// destination.
 func TestACentreMaydayToAnAirportItCannotPlaceAsksForIt(t *testing.T) {
 	h := returning(t, judgementStub{Intent: "distress", Confidence: 0.98,
 		Slots: map[string]string{"airport": "Montreal"}})
@@ -136,10 +135,7 @@ func TestACentreMaydayToAnAirportItCannotPlaceAsksForIt(t *testing.T) {
 	assert.Empty(t, result.Coordination)
 }
 
-// Over Pueblo on 7 December DAL1561 lost both engines and said where it was
-// going in the first breath, and was asked its intentions, its airport and its
-// intentions again until it was on the ground (C101). These are the recorded
-// readings of its three calls.
+// pueblo is an emergency field that is neither the origin nor the destination.
 var pueblo = contract.Airport{ICAO: "KPUB", Name: "Pueblo Memorial", City: "Pueblo",
 	LatitudeDeg: 38.2891, LongitudeDeg: -104.4966, ElevationFt: 4729,
 	Procedures: []contract.Procedure{{Kind: contract.ProcedureApproach}}}
@@ -208,8 +204,8 @@ func TestACentreMaydayAskingDirectToAnAirportIsSentThere(t *testing.T) {
 	assert.Equal(t, "KPUB", centerState(t, h).Emergency.Airport)
 }
 
-// Too far out to be heard on the field's frequency, the aircraft is sent there
-// and kept, and handed over when it is close enough.
+// Too far out to be heard on the field's frequency, the aircraft is sent toward
+// the field but kept, and handed over when it is close enough.
 func TestACentreMaydayFarFromItsFieldIsKeptUntilTheFieldCanHearIt(t *testing.T) {
 	far := gliding
 	far.LatitudeDeg, far.AltitudeFtMSL = 36.5, 38000
@@ -228,7 +224,8 @@ func TestACentreMaydayFarFromItsFieldIsKeptUntilTheFieldCanHearIt(t *testing.T) 
 	assert.Equal(t, "KPUB_APP", closer.Coordination[0].StationID)
 }
 
-// The identifier as the cockpit's recogniser wrote it, with nothing held.
+// The identifier has a transcription error, and no field is held yet to compare
+// it with.
 func TestACentreAnswerToSayAirportWithALetterTooManyIsTheFieldCloseBy(t *testing.T) {
 	h := overPueblo(t, gliding,
 		judgementStub{Intent: "distress", Confidence: 0.98, Slots: map[string]string{"problem": "engine fire"}},
@@ -243,7 +240,8 @@ func TestACentreAnswerToSayAirportWithALetterTooManyIsTheFieldCloseBy(t *testing
 	assert.Contains(t, result.Transmission.Text, "roger, cleared direct Pueblo airport")
 }
 
-// Spelled, and read as nothing procedural: the letters are the pilot's.
+// The pilot spells the field and the model reads nothing procedural in it. The
+// letters are taken from the pilot's words.
 func TestACentreFieldSpelledInAnEmergencyIsRead(t *testing.T) {
 	h := overPueblo(t, gliding,
 		judgementStub{Intent: "distress", Confidence: 0.98, Slots: map[string]string{"problem": "engine fire"}},
@@ -256,7 +254,8 @@ func TestACentreFieldSpelledInAnEmergencyIsRead(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "cleared direct Pueblo airport")
 }
 
-// One letter from where it is already going, and 300 miles away: Pueblo.
+// The field named is one letter from the one already held and 300 miles from
+// the aircraft, so it is taken as the one held.
 func TestACentreFieldOneLetterFromTheOneHeldIsTheOneHeld(t *testing.T) {
 	far := gliding
 	far.LatitudeDeg = 37
@@ -270,8 +269,8 @@ func TestACentreFieldOneLetterFromTheOneHeldIsTheOneHeld(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "Broken Bow")
 }
 
-// Off its level, asked about it, and answering with a mayday that says the
-// altitude: that is the mayday, and not an answer to be given a level for.
+// An aircraft asked about its level that answers with a mayday mentioning an
+// altitude has declared an emergency, not answered the question.
 func TestACentreMaydaySayingAnAltitudeIsNotAnsweredWithALevel(t *testing.T) {
 	h := atThreeSixZero(t, judgementStub{Intent: "distress", Confidence: 0.98,
 		Slots: map[string]string{"problem": "dual engine failure", "altitude_ft": "20000"}})
@@ -311,8 +310,8 @@ func aroundPuebloHeardBy(model contract.LanguageModel) center.Dependencies {
 	}
 }
 
-// Nobody said where, so the nearest field that can take the aircraft is
-// offered: not the strip it is over. Taking it goes there (#1387).
+// With no field named, the nearest one that can take the aircraft is offered,
+// not the strip it is over. Accepting the offer goes there.
 func TestACentreMaydayWithNoFieldIsOfferedTheNearestThatCanTakeIt(t *testing.T) {
 	h := overPuebloWith(t, gliding, aroundPueblo(
 		judgementStub{Intent: "distress", Confidence: 0.98, Slots: map[string]string{"problem": "engine fire"}},
@@ -330,7 +329,7 @@ func TestACentreMaydayWithNoFieldIsOfferedTheNearestThatCanTakeIt(t *testing.T) 
 	assert.Contains(t, taken.Transmission.Text, "cleared direct Pueblo airport")
 }
 
-// A pan-pan is asked, not offered a field.
+// A pan-pan is asked its intentions rather than offered a field.
 func TestACentrePanPanIsNotOfferedAField(t *testing.T) {
 	h := overPuebloWith(t, gliding, aroundPueblo(
 		judgementStub{Intent: "urgency", Confidence: 0.98, Slots: map[string]string{"problem": "sick passenger"}}))
@@ -339,7 +338,7 @@ func TestACentrePanPanIsNotOfferedAField(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "nearest")
 }
 
-// A name is matched to a field close by that is neither end of the flight.
+// A name is also matched to a nearby field that is neither end of the flight.
 func TestACentreFieldCloseByCalledByItsNameIsFound(t *testing.T) {
 	h := overPuebloWith(t, gliding, aroundPueblo(judgementStub{Intent: "distress", Confidence: 0.98,
 		Slots: map[string]string{"problem": "engine fire", "airport": "Pueblo Memorial"}}))
@@ -349,7 +348,8 @@ func TestACentreFieldCloseByCalledByItsNameIsFound(t *testing.T) {
 	assert.Equal(t, "KPUB", centerState(t, h).Emergency.Airport)
 }
 
-// A mayday made to Departure is still one, to the same field, at the centre.
+// An emergency declared to Departure is still one at the centre, bound for the
+// same field.
 func TestACentreKeepsAnEmergencyDepartureHandedIt(t *testing.T) {
 	h := overPueblo(t, gliding)
 	_, err := h.Coordination(context.Background(), contract.CoordinationEvent{

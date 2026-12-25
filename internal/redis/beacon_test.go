@@ -24,8 +24,8 @@ func beaconStore(t *testing.T) *redisstore.BeaconStore {
 	return redisstore.NewBeaconStore(client)
 }
 
-// The whole reason this exists: two aircraft must not be squawking the same
-// discrete code, whichever console cleared them.
+// Two aircraft must never squawk the same discrete code, whichever console
+// cleared them.
 func TestTwoFlightsNeverHoldOneCode(t *testing.T) {
 	store := beaconStore(t)
 
@@ -59,8 +59,8 @@ func TestAFlightAskingAgainGetsItsOwnCode(t *testing.T) {
 	}
 }
 
-// Two console replicas clearing two aircraft at the same moment. Redis is the
-// only thing that can decide this, which is why the decision is in Redis.
+// Two console replicas clear two aircraft at the same moment, so the choice has
+// to be made atomically in Redis.
 func TestTwoConsolesAllocatingAtOnceDoNotCollide(t *testing.T) {
 	store := beaconStore(t)
 
@@ -71,8 +71,8 @@ func TestTwoConsolesAllocatingAtOnceDoNotCollide(t *testing.T) {
 		wait.Add(1)
 		go func(i int) {
 			defer wait.Done()
-			// Every one of them prefers the same code, which is the worst case
-			// and the one a hash of a shared installation ID actually produces.
+			// Every flight prefers the same code, as flights hashed from a
+			// shared installation ID do.
 			code, ok, err := store.Assign(t.Context(), fmt.Sprintf("flight-%d", i), "1541")
 			if err == nil && ok {
 				codes[i] = code
@@ -90,8 +90,8 @@ func TestTwoConsolesAllocatingAtOnceDoNotCollide(t *testing.T) {
 	assert.Len(t, seen, flights)
 }
 
-// A code nobody may be assigned is not a code the pool may hand out. Issuing
-// one tells every radar in range that an ordinary flight is an emergency.
+// The pool must never hand out a reserved code. Issuing one would show every
+// radar in range an emergency.
 func TestReservedCodesAreNeverIssued(t *testing.T) {
 	store := beaconStore(t)
 
@@ -143,15 +143,14 @@ func TestAStaleReleaseCannotFreeSomebodyElsesCode(t *testing.T) {
 	assert.Equal(t, "flight-2", holder)
 }
 
-// A release that names neither the flight nor the code would free whatever
-// happened to be there.
+// A release that names no flight or no code could free somebody else's.
 func TestAReleaseMustNameWhatItIsReleasing(t *testing.T) {
 	store := beaconStore(t)
 	assert.Error(t, store.Release(t.Context(), "", "1541"))
 	assert.Error(t, store.Release(t.Context(), "flight-1", ""))
 }
 
-// A preference that is not a code at all is not a reason to refuse anybody.
+// An invalid preference is ignored rather than refused.
 func TestAnUnusablePreferenceStillGetsACode(t *testing.T) {
 	store := beaconStore(t)
 
@@ -226,7 +225,8 @@ func TestAFullPoolGivesNoCode(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, held)
 
-	// One given back is found, past the end of the pool and round again.
+	// A code given back is found again, with the probe wrapping past the end of
+	// the pool.
 	require.NoError(t, store.Release(t.Context(), "somebody", "0021"))
 	code, ok, err = store.Assign(t.Context(), "flight-1", "7601")
 	require.NoError(t, err)

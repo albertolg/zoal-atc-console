@@ -12,18 +12,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/event"
 )
 
-// ControllerGuidanceStream carries every position's surface guidance: the
-// taxi route it has cleared an aircraft along, for the cockpit to light
-// (#1041). One stream for every role, like the menu's, because its reader is
-// one carrier and nothing about it is a role's work queue.
+// ControllerGuidanceStream carries every position's surface guidance: the taxi
+// route it has cleared an aircraft along, for the cockpit to light. All roles
+// share one stream because one carrier reads it and it is not a role's work
+// queue.
 const ControllerGuidanceStream = "controller-guidance"
 
 // GuidanceEvent is a position's guidance for one flight, as it stands after a
 // turn or when the cockpit tuned it.
 //
 // Like a menu it is a projection and not an outcome: it commits nothing and is
-// on no stream a controller or the activation carrier reads. An empty one is
-// published too, because it is how lights a position lit before go out.
+// on no stream a controller or the activation carrier reads. Empty guidance is
+// published too, because that is how lights already lit go out.
 type GuidanceEvent struct {
 	Role      contract.Role `json:"role"`
 	FlightID  string        `json:"flight_id"`
@@ -65,13 +65,9 @@ func (h *Host) Guidance(ctx context.Context, input contract.Input) (contract.Gui
 	return h.runner.Guidance(ctx, module, input)
 }
 
-// GuidanceMarks remembers, for every console, the guidance each position
-// last published for a flight.
-//
-// Ground's guidance was published after every turn, and a taxiing aircraft's
-// position report is a turn every two seconds, so each replica sent the
-// cockpit the same route about once a second for as long as it taxied
-// (#1185). The cockpit ignored the repeats; the streams carried them anyway.
+// GuidanceMarks remembers, for every console, the guidance each position last
+// published for a flight. A taxiing aircraft's position report is a turn every
+// two seconds, so without it every turn would send the cockpit the same route.
 type GuidanceMarks interface {
 	// Changed records fingerprint as the guidance published for the flight
 	// at the position, and reports whether it differs from the one recorded
@@ -82,8 +78,8 @@ type GuidanceMarks interface {
 	Forget(ctx context.Context, flightID string, role contract.Role, stationID string) error
 }
 
-// fingerprint is what the guidance says, without the state version it was
-// read from: a turn that changed the state and not the route is no change.
+// fingerprint identifies what the guidance says. It leaves out the state
+// version, so a turn that changed the state but not the route is no change.
 func fingerprint(guidance contract.Guidance) (string, error) {
 	body, err := json.Marshal(guidance)
 	if err != nil {

@@ -11,27 +11,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// An approach that turns all the way down.
+// Approaches whose final turns, on radius-to-fix legs before the runway.
 //
-// Into Queenstown on 15 December ANZ115 was on the UBDA6B, whose runway 23
-// branch ends at UGPED, where a transition of both RNAV approaches to 23
-// begins. Both are flown on radius-to-fix legs between the mountains to half a
-// mile from the threshold, and neither has a straight final. This position
-// passed over the connection, because an approach with those legs is one it
-// does not run an arrival onto unasked, drew a final down the one straight leg
-// it found, 44 degrees off the runway, and vectored the aircraft to it as it
-// would at a flat field (A89).
-//
-// An approach whose final turns has no final approach course to vector to. It
-// is joined where it is published to begin (FAA JO 7110.65 4-8-1):
-//   - from an arrival that ends at one of its initial approach fixes, cleared at
-//     least three miles before that fix and naming it: "at UGPED, cleared RNAV
-//     Zulu runway two three approach";
+// They have no straight final approach course to vector to, so they are joined
+// where they are published to begin (FAA JO 7110.65 4-8-1):
+//   - from an arrival that ends at one of its initial approach fixes, cleared
+//     at least three miles before that fix and naming it: "at UGPED, cleared
+//     RNAV Zulu runway two three approach";
 //   - otherwise direct to an initial approach fix at ninety degrees or less
 //     (direct.go), or on a heading to where that can be given.
 //
 // Everything here asks curvedFinal of the one procedure being flown, so an
-// approach with a straight final is vectored to as it always was.
+// approach with a straight final is still vectored to.
 
 const (
 	// connectionLeastNM is how far before the connection fix the approach is
@@ -95,8 +86,7 @@ func (m *Module) publishedApproach(ctx context.Context, input contract.Input, ru
 
 // highestFloor is the highest sector altitude the field publishes. An arrival
 // on its way to a starting fix crosses sectors this position does not follow it
-// through one by one: into Queenstown 9,800 feet was given in one, with 11,400
-// published in the next.
+// through one by one, and the next may be higher than the one it is in.
 func (f *final) highestFloor() int {
 	highest := 0
 	for _, safe := range f.field.SafeAltitudes {
@@ -139,8 +129,7 @@ func (m *Module) connectsFrom(ctx context.Context, state State, input contract.I
 	}
 	ownship := input.World.Ownship
 	// The common route and the runway's branch alone first, and then with each
-	// way onto it: forty-nine miles out ANZ115 was between DOVOT and UBDAM, on
-	// the arrival and not yet on the branch.
+	// way onto it, because an aircraft further out is not yet on the branch.
 	for _, entry := range append([]string{""}, arrival.Transitions...) {
 		points, nearest, flying := m.alongArrival(ctx, ownship, f.field, arrival.Path(f.runway, entry))
 		if !flying {
@@ -252,8 +241,9 @@ func (m *Module) approachPath(ctx context.Context, f final, procedure contract.P
 // final has left to fly on it, and whether it is on it. Not curved where it is
 // cleared for anything else, or the approach cannot be placed.
 //
-// On it, too, close in to the runway whatever the path there was: an aircraft
-// that cut a corner of it is otherwise never sent to Tower.
+// An aircraft within closeInNM of the threshold counts as on it wherever it is,
+// because one that cut a corner of the path would otherwise never be sent to
+// Tower.
 func (m *Module) onCurvedApproach(ctx context.Context, state State, input contract.Input) (miles float64, on, curved bool) {
 	if state.Approach == nil || !state.Approach.Curved {
 		return 0, false, false
@@ -352,8 +342,7 @@ func (m *Module) ontoPublished(ctx context.Context, rec *recorder, state State, 
 	}
 	if join, joins := m.connectsFrom(ctx, state, input, f, procedure); joins {
 		if join.path.crowded(input) {
-			// It flies its arrival meanwhile, and is cleared when the gap is
-			// there.
+			// It flies its arrival until the gap is there.
 			return contract.Outcome{}, false, nil
 		}
 		level, owed := connectionLevel(state, input, f, join)
@@ -466,11 +455,11 @@ func (m *Module) startingFixes(ctx context.Context, f final, procedure contract.
 // towardStart heads an arrival for a point outside a starting fix, from where
 // it can be cleared direct to it: "turn left heading one nine zero, maintain
 // one one thousand four hundred, vectors RNAV Zulu runway two three approach".
-// It is held at the highest sector altitude on the way, and above the ground
-// there, because it is off every published route. Where the ground does not
-// allow the heading to the nearest of them the next is tried (A91). One that
-// gets there and still cannot be cleared, too high or held by traffic, is taken
-// out past the point and back.
+// It is off every published route, so it is held at the highest sector altitude
+// on the way and above the ground there. Where the ground does not allow the
+// heading to the nearest starting fix, the next is tried. An aircraft that gets
+// there and still cannot be cleared, too high or held by traffic, is taken out
+// past the point and back.
 func (m *Module) towardStart(ctx context.Context, rec *recorder, state State, input contract.Input, f final,
 	procedure contract.Procedure, preface contract.Words) (contract.Outcome, bool, error) {
 	starts := m.startingFixes(ctx, f, procedure)
@@ -563,9 +552,9 @@ func (m *Module) towardStart(ctx context.Context, rec *recorder, state State, in
 }
 
 // stillOnMissed is an aircraft on the published missed approach, or climbing
-// out of a visual, that has not reached the highest sector altitude. Off the
-// published track below it there is nothing to say the ground is clear, so it
-// is left there until it has.
+// out of a visual, below the highest sector altitude. Off the published track
+// down there nothing says the ground is clear, so it is left on it until it is
+// above.
 func (m *Module) stillOnMissed(state State, input contract.Input, f final) bool {
 	return state.OnMissed && input.World.Ownship.AltitudeFtMSL < float64(f.highestFloor()-100)
 }
@@ -622,14 +611,11 @@ func (m *Module) offerInstead(ctx context.Context, rec *recorder, state State, i
 }
 
 // publishedMissed answers a missed approach off an approach with a curved
-// final. The clearance for it was also one for its published missed approach
-// (4-8-9), which is the way out between the mountains; the vector that answers
-// a missed approach elsewhere is a turn off it at the bottom. A visual approach
-// publishes none, so that aircraft is climbed. Neither is given a heading until
-// it is above the highest sector (stillOnMissed).
-//
-// Elsewhere it is the answer to a missed approach whose vector the ground does
-// not allow (A91).
+// final, and any missed approach whose vector the ground does not allow. The
+// approach clearance was also one for its published missed approach (4-8-9),
+// which is the way out between the mountains. A visual approach publishes none,
+// so that aircraft is climbed. Neither is given a heading until it is above the
+// highest sector (stillOnMissed).
 func (m *Module) publishedMissed(ctx context.Context, rec *recorder, state State, input contract.Input,
 	procedure contract.Procedure, runway string, timers []contract.TimerChange) (contract.Outcome, error) {
 	f, _ := m.publishedApproach(ctx, input, runway, procedure)

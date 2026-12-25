@@ -12,10 +12,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/routing"
 )
 
-// routeFixLimit bounds how many navlog points go into a prompt. The filed
-// route string names the procedures and the airways' ends, which is what a
-// pilot says most; the navlog's own points are for "request direct", and a
-// long-haul plan has a hundred of them.
+// routeFixLimit bounds how many navlog points go into a prompt. The filed route
+// string names the procedures and the airways' ends, which a pilot says most;
+// the navlog's own points are for "request direct", and a long-haul plan can
+// have a hundred of them.
 const routeFixLimit = 12
 
 // Plans reads the plan a flight filed.
@@ -74,11 +74,10 @@ func (s *Situations) Situation(ctx context.Context, flightID string, channel con
 		}
 	}
 
-	// Who the pilot keyed up to, by the channel captured when they did — the
-	// same question routing will ask of the same fact, so the name in the
-	// prompt is the station the transcript will reach. It used to be asked
-	// here without the handoff, and after one into Incheon it would have
-	// primed whisper with Gimpo while the turn went to Incheon.
+	// Who the pilot keyed up to, by the channel captured when they did. It is
+	// asked the way routing asks, handoffs included, so the name in the prompt
+	// is the station the transcript will reach where two fields share a
+	// channel.
 	facility := record.AirportID
 	if s.directory != nil && channel != 0 {
 		station, found, err := s.directory.Calling(ctx, s.handoffs, flightID, record.AirportID, channel, record.Ownship)
@@ -135,9 +134,9 @@ func (s *Situations) Situation(ctx context.Context, flightID string, channel con
 	return situation, nil
 }
 
-// filedRoute is the route as filed, with each procedure said as what it is —
-// "DEDKI5 departure", "HABBS7 arrival" — when the field it belongs to
-// publishes it, and then the navlog's points.
+// filedRoute is the route as filed, then the navlog's points. Each procedure is
+// said as what it is ("DEDKI5 departure", "HABBS7 arrival") when the field it
+// belongs to publishes it.
 func filedRoute(plan flightplan.Plan, airports map[string]*navdata.Airport) []string {
 	kinds := map[string]contract.ProcedureKind{}
 	for _, icao := range []string{plan.Origin, plan.Destination} {
@@ -191,14 +190,11 @@ func spokenMHz(hz contract.FrequencyHz) string {
 
 // spokenStation is a position the way a pilot says it, for the prompt.
 //
-// apt.dat names a field's frequencies in a radio operator's shorthand — KMIA's
-// delivery is "CLNC DEL", its tower "TWR" — and that shorthand went into
-// whisper's prompt verbatim. Whisper writes what its prompt primes it to:
-// "cleared to land" on Miami Tower came back "CLNC, runway 09, Air Canada 21",
-// Tower could not read it as a readback, and said the landing clearance four
-// times. A name in shorthand is replaced by the position as it is spoken; one
-// that is already words — "Ground South", "Arrival Low Inner" — is kept,
-// because that is what the pilot says.
+// apt.dat names some frequencies in a radio operator's shorthand, "CLNC DEL" or
+// "TWR", and whisper writes what its prompt primes it to, so shorthand there
+// corrupts the transcript. Such a name is replaced by the position as it is
+// spoken; one that is already words, such as "Ground South", is kept, because
+// that is what the pilot says.
 func spokenStation(station contract.StationView) string {
 	name := strings.TrimSpace(station.Name)
 	if name != "" && !shorthand(name) {

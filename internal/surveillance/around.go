@@ -24,14 +24,11 @@ type PictureSource interface {
 // Around assembles what a controller sees for one flight: that aircraft's own
 // geometry, and the traffic around it with its own track removed.
 //
-// It is one function because both paths into a controller need the same answer.
-// A role told about traffic when a pilot speaks and told nothing when the same
-// aeroplane moves would hold two beliefs about one sky, and the second one
-// would look like a clear surface.
+// Both paths into a controller, a pilot speaking and an aircraft moving, use
+// it, so a role never holds two different pictures of the same traffic.
 //
 // The picture is the area the aircraft is in, which holds every reporter within
-// reach of it (area.go) — not the picture filed under its nearest
-// airport, which into Incheon was RK52's and held nothing Approach needed.
+// reach of it (area.go).
 //
 // With no picture the view still carries the aircraft itself. The returned
 // error is a picture that could not be read, for a caller that wants to log it;

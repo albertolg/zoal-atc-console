@@ -28,9 +28,8 @@ func trafficAt(view contract.WorldView, bearingDeg, miles, altitudeFt, trackDeg 
 	return view
 }
 
-// Into Toronto Approach climbed AC21 for a B738 and then held it at the alert's
-// level in silence while the B738 flew on 0.4 miles away at the level AC21 was
-// owed (A19). The owed level waits; the separated part of it does not.
+// After an alert, an owed level with traffic at it waits, and the part of the
+// descent that is separated from the traffic is given meanwhile.
 func TestAfterAnAlertTheSeparatedPartOfTheDescentIsGiven(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -72,10 +71,9 @@ func TestAfterAnAlertTheSeparatedPartOfTheDescentIsGiven(t *testing.T) {
 		"five hundred feet over traffic whose route nobody here controls (7-9-4, A62)")
 }
 
-// A part-way level the aircraft is all but at is no level. Descending through
-// 4,300 with traffic at 2,800 under it, "descend and maintain four thousand"
-// is a level it is through before it is said (Center C89). The descent is
-// owed, and given when the traffic is clear.
+// A part-way level the aircraft is all but at is not given, because it would be
+// through it before it is said. The descent is owed, and given when the traffic
+// is clear.
 func TestAPartWayLevelTheAircraftIsAlmostAtIsNotGiven(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},

@@ -11,19 +11,17 @@ import (
 )
 
 const (
-	// generationTTL outlives a connection by a wide margin. The counter only has
-	// to stay ahead of itself for as long as an aircraft might still be
-	// acknowledging something, and a restart at one would let a stale
-	// acknowledgement match a new transmission.
+	// generationTTL outlives a connection by a wide margin. A counter that
+	// expired and restarted at one while an aircraft might still acknowledge
+	// something would let a stale acknowledgement match a new transmission.
 	generationTTL = 24 * time.Hour
 )
 
 // GenerationStore allocates delivery-acknowledgement numbers.
 //
 // They must be unique per aircraft across every console, because the aircraft
-// echoes one back and whichever instance is listening has to know which
-// transmission it means. A per-process counter would collide the moment a second
-// console spoke to the same pilot.
+// echoes one back and whichever instance receives it has to know which
+// transmission it means.
 type GenerationStore struct{ redis *Client }
 
 func NewGenerationStore(client *Client) *GenerationStore { return &GenerationStore{redis: client} }

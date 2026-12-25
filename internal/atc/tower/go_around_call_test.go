@@ -19,10 +19,8 @@ func expectedKey(menu contract.Menu) string {
 	return ""
 }
 
-// Into San Diego an AI arrival Tower sent around was offered only "inbound
-// for landing", pressed it, and was told to continue on the approach it had
-// just been sent off. "Going around" is the call a go-around asks for, and
-// the missed approach and Approach's frequency follow it.
+// "Going around" is the call Tower's go-around asks for, and the missed
+// approach and Approach's frequency follow it.
 func TestAfterTowersGoAroundTheCallExpectedIsGoingAround(t *testing.T) {
 	ctx := context.Background()
 	h, _, _ := clearedToLand(t)
@@ -45,10 +43,8 @@ func TestAfterTowersGoAroundTheCallExpectedIsGoingAround(t *testing.T) {
 	assert.NotEqual(t, "inbound_landing", expectedKey(menu), "the aircraft is Approach's now")
 }
 
-// Cleared to land, an arrival is offered "going around" for a pilot who
-// decides to, and expected to say nothing: into Santa Ana an AI arrival was
-// expected to go around a second after each landing clearance, pressed it,
-// and went around twice.
+// Cleared to land, an arrival is offered "going around" for a pilot who decides
+// to, but it is not the expected call, which an AI pilot would press.
 func TestAClearedArrivalIsNotExpectedToGoAround(t *testing.T) {
 	ctx := context.Background()
 	h, _, _ := clearedToLand(t)

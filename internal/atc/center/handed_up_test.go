@@ -21,10 +21,8 @@ func departureHandedUp() contract.CoordinationEvent {
 }
 
 // A departure is transferred before the boundary (FAA JO 7110.65 5-4-5), so it
-// checks in still climbing through the top of the terminal area. Out of Ottawa
-// at 11,700 feet, "Montreal Centre, AC21 with you" was answered "contact
-// Ottawa/Gatineau Approach" — the aircraft sent back to the controller that had
-// just handed it over.
+// checks in still climbing through the top of the terminal area. It must not be
+// sent back to the controller that just handed it over.
 func TestAnAircraftTheTerminalHandedUpIsNotSentBack(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"altitude_ft": "11700"}))
 	_, err := h.Coordination(context.Background(), departureHandedUp())
@@ -38,8 +36,8 @@ func TestAnAircraftTheTerminalHandedUpIsNotSentBack(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "radar contact")
 }
 
-// Without the handoff, an aircraft calling from inside the terminal area has
-// the wrong controller, and is told the right one.
+// Without a handoff, an aircraft calling from inside the terminal area has the
+// wrong controller and is told the right one.
 func TestAnAircraftNobodyHandedUpIsStillSentToTheTerminal(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"altitude_ft": "9000"}))
 	h.World(flying(-74, 9000, 90))
@@ -50,12 +48,10 @@ func TestAnAircraftNobodyHandedUpIsStillSentToTheTerminal(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Ottawa Terminal")
 }
 
-// Handed up still inside the terminal area, the aircraft is this centre's and so
-// is the level above it. Out of Toronto at twelve thousand feet, DAL114 asked
-// Toronto Centre for flight level 400 and was told "unable, expect it from
-// Toronto Center": the sky it was in was the terminal's, the sky it asked for
-// was Toronto's own, and the two were compared with each other rather than with
-// the position being asked.
+// An aircraft handed up while still inside the terminal area is this centre's,
+// and so is the level above it. The owner of the requested level is compared
+// with the position being asked, not with the owner of the airspace the
+// aircraft is in.
 func TestALevelInThisCentresOwnSkyIsGivenWhileStillInTheTerminalArea(t *testing.T) {
 	h := handedUpAskingFor370(t)
 
@@ -65,11 +61,12 @@ func TestALevelInThisCentresOwnSkyIsGivenWhileStillInTheTerminalArea(t *testing.
 	assert.Equal(t, "TEST123, climb and maintain flight level three seven zero.", result.Transmission.Text)
 }
 
-// A level in another centre's sky is still theirs, whatever the aircraft is in.
+// A level in another centre's airspace is still theirs to give, whatever
+// airspace the aircraft is in.
 func TestALevelInAnotherCentresSkyIsStillRefused(t *testing.T) {
 	h := handedUpAskingFor370(t)
 
-	// Toronto's position, asked about a level that is Montreal's.
+	// This is Toronto's position, asked about a level that is Montreal's.
 	h.Station(contract.StationView{ID: "CZYZ_CTR", Facility: "CZYZ", Name: "TORONTO", FrequencyHz: 133400000})
 	h.Tune(133400000)
 	result, err := h.Pilot(context.Background(), "request flight level three seven zero")
@@ -95,10 +92,8 @@ func handedUpAskingFor370(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// Handed back after handing the aircraft on, Center works it again. Off
-// Vancouver, Center sent ACA252 to Boundary Bay Departure, Victoria Approach
-// handed it back to Center, and the pilot's check-in was answered with the old
-// "contact Boundary Bay Departure" repeated.
+// An aircraft handed back after being handed on is this position's again, so
+// its check-in is not answered with the old handoff.
 func TestAnAircraftHandedBackIsNotSentToWhereItWasHandedBefore(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "9000"}})
 	handed, err := h.World(flying(-74, 9000, 90)).WorldChanged(context.Background(), contract.WorldPositionReport, "")

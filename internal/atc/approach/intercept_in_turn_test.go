@@ -48,10 +48,8 @@ func midTurn(leftNM float64) contract.WorldView {
 	return world
 }
 
-// Into Toronto ACA252's intercept waited sixty-three seconds for the aircraft
-// to roll out on its base, and came 2.1 miles beside the localizer (#1208).
-// Close enough in that waiting would carry it through final, the intercept is
-// said in the turn.
+// Close enough beside the localizer that waiting for the aircraft to roll out
+// on its base would carry it through final, the intercept is said in the turn.
 func TestTheInterceptIsSaidInTheBaseTurnWhenWaitingWouldOvershoot(t *testing.T) {
 	h := baseReadBack(t)
 	turned, err := h.Advance(10*time.Second).World(midTurn(-2.2)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -61,8 +59,8 @@ func TestTheInterceptIsSaidInTheBaseTurnWhenWaitingWouldOvershoot(t *testing.T) 
 	assert.NotNil(t, approachState(t, h).Approach)
 }
 
-// Four miles out there is the room, and the settling holds everything,
-// the intercept included, until the aircraft has turned (A22).
+// Four miles beside final there is room to wait, and nothing is said, the
+// intercept included, until the aircraft has turned.
 func TestTheBaseTurnIsLeftToSettleWhereThereIsRoom(t *testing.T) {
 	h := baseReadBack(t)
 	held, err := h.Advance(10*time.Second).World(midTurn(-4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")

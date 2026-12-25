@@ -25,11 +25,9 @@ type Mind struct {
 	// Pressed is whether it has pressed since the menu at Answered.
 	Pressed bool
 	// Heard counts the transmissions addressed to it that it heard play.
-	// ReadBack is the key of the last readback it pressed and ReadBackHeard
-	// the count when it did: a pilot does not read the same thing back twice
-	// into silence, however often the menu still offers it (#1080). It is a
-	// count rather than a clock, because "spoken to since" stays true once
-	// it is.
+	// ReadBack is the key of the last readback it pressed and ReadBackHeard the
+	// count when it did: it does not give the same readback again until it has
+	// heard something more, however often the menu still offers it.
 	Heard         uint64
 	ReadBack      string
 	ReadBackHeard uint64
@@ -45,14 +43,10 @@ type Mind struct {
 	Echoes int `json:",omitempty"`
 }
 
-// echoedOut is whether pressing this item would make a call the position has
-// already answered MaxEchoes times and still asks for. Into Palm Beach the
-// position on 123.625 had no airport behind it and answered every check-in
-// with "radar contact not established, say position" while still offering the
-// check-in; on a channel nobody real was listening to, DAL2912 checked in 216
-// times in a minute (#1302). A position that answers a call and asks for it
-// again has a bug of its own to find, and the pilot saying it a third time
-// will not find it.
+// echoedOut is whether pressing this item would make again a call the position
+// has answered, and gone on asking for, MaxEchoes times. Such a position is at
+// fault, and calling again would only repeat for as long as it keeps offering
+// the call.
 func (m *Mind) echoedOut(item panel.PilotMenuItem) bool {
 	return !item.Readback && item.Key == m.PressedKey && m.Heard != m.PressedHeard && m.Echoes >= MaxEchoes
 }

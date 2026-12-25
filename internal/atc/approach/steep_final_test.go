@@ -23,10 +23,9 @@ func descending(kind contract.ApproachKind, angle float64) contract.Procedure {
 	}
 }
 
-// Down to Aspen's 15 at 4.55 degrees: final is joined where the published
-// descent is at the altitude, not where three degrees would be (A97). An ILS is
-// no different, and the altitude at its fix, which it is met from, says nothing:
-// Toronto's read as five degrees.
+// Final is joined where the published descent is at the altitude, not where
+// three degrees would be. An ILS is no different, and the angle is not worked
+// out from the altitude at its fix, which is where the glidepath is met from.
 func TestASteepFinalIsJoinedWhereItIsPublished(t *testing.T) {
 	joined := func(procedure contract.Procedure) float64 {
 		f := startingAt(relativeTo(-24, 6, 279, 12000))

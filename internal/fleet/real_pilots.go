@@ -12,24 +12,22 @@ import (
 
 // reconnectGrace is how long a real pilot who disconnected is still counted,
 // where they last were and on the channel they were last listening to. A
-// rollout closes every socket and the client redials within seconds: at KLAX
-// on 8 December the only pilot was away for six, one tick fell inside them,
-// and the fleet let all 27 aircraft around them go (#1399). The traffic around
-// a pilot who really left flies on for this long.
+// rollout closes every socket and clients redial within seconds; without the
+// grace a spawner tick in between would let all the traffic around them go.
 const reconnectGrace = time.Minute
 
 // here is whether a real pilot is connected, or left so recently that they may
-// be on their way back. It reads the flight's record rather than anything kept
-// in this process, because the console flying the fleet after a rollout is
-// not the one the pilot was on before it.
+// be on their way back. It reads the flight's record rather than anything in
+// this process, because after a rollout another console may be flying the
+// fleet.
 func here(record flight.Record, now time.Time) bool {
 	return record.Connected ||
 		!record.DisconnectedAt.IsZero() && now.Sub(record.DisconnectedAt) < reconnectGrace
 }
 
-// pilotsNow is where the bubble is: every real pilot here and the channel
-// they are listening on, and the field each one filed to from the top of its
-// descent (#1187), which listens to nothing.
+// pilotsNow is where the bubble is: every real pilot here with the channel
+// they are listening on, and, from the top of a pilot's descent, the field
+// they filed to, which listens to nothing.
 func (s *spawner) pilotsNow(ctx context.Context, now time.Time) ([]realPilot, error) {
 	records, err := s.flights.List(ctx)
 	if err != nil {
@@ -61,13 +59,9 @@ func (s *spawner) pilotsNow(ctx context.Context, now time.Time) ([]realPilot, er
 }
 
 // destinationAhead is the field a real pilot filed to, once they are past the
-// top of their descent to it and until they are on the ground.
-//
-// The bubble used to be thirty miles around the pilot alone, so a
-// destination's arrivals and departures were started only as the pilot got
-// there and the field was empty when they did. From the top of descent the
-// destination is a second centre, its stands fill and its sky has traffic in
-// it by the time the pilot joins it.
+// top of their descent to it and until they are on the ground. It is a second
+// centre for the bubble, so the destination has aircraft at its stands and in
+// its sky before the pilot arrives.
 func (s *spawner) destinationAhead(ctx context.Context, record flight.Record) (motion.Point, bool) {
 	if s.plans == nil || s.data.dataset == nil {
 		return motion.Point{}, false
@@ -123,14 +117,13 @@ const (
 )
 
 // pilotsOnGroundEvery is how often the fleet looks where the real pilots on
-// the ground are. A pilot taxiing at fifteen knots covers eight metres a
-// second, and a taxi of the fleet's stops eighty metres behind one.
+// the ground are. A pilot taxiing at fifteen knots covers eight metres in that
+// time, a small part of the distance a taxi stops behind another.
 const pilotsOnGroundEvery = time.Second
 
 // watchPilots shows the fleet's taxis where the real pilots on the ground are,
 // every pilotsOnGroundEvery, until the context ends. A console not flying the
-// fleet asks nothing. A read that fails leaves the last picture standing: a
-// pilot Redis did not answer about has not moved.
+// fleet reads nothing. A failed read leaves the last positions standing.
 func watchPilots(flights *flight.Flights, fleet *sky) func(context.Context) error {
 	return func(ctx context.Context) error {
 		ticker := time.NewTicker(pilotsOnGroundEvery)

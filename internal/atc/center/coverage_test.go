@@ -26,10 +26,8 @@ var notData = map[string]string{
 	"Stands":         "writes: holds and releases stands",
 }
 
-// Every read-only port is read by one of Center's open tools. Asked how long
-// Boston's longest runway is, Center had eight tools drawn around questions and
-// none could see a runway, though the console holds them; coverage is checked
-// here so a port added later cannot be forgotten the same way.
+// Every read-only port is read by one of Center's open tools. Checking it here
+// means a port added later cannot be left out of reach of a pilot's question.
 func TestTheOpenTierReachesEveryPortThatHoldsData(t *testing.T) {
 	reads := center.OpenReads()
 	deps := reflect.TypeFor[roles.Dependencies]()

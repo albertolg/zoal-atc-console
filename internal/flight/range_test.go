@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 )
 
-// On 7 December ACA181, on Ottawa Ground's 121.9, heard Memphis Ground push a
-// Delta flight back and Rome Ground taxi another pilot.
+// Ground frequencies such as 121.9 are reused at many fields, so a pilot hears
+// only the traffic within radio range.
 func TestAFrequencyIsHeardOnlyWithinRadioRange(t *testing.T) {
 	now := time.Now()
 	const ground = contract.FrequencyHz(121_900_000)

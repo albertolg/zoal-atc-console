@@ -1,11 +1,11 @@
 package motion
 
-// A flight: one aircraft's phase, steerer and targets, stepped through time.
-// It is the airmanship between what the pilot was told and where the aircraft
-// goes: the take-off roll and lift-off, the climb out, the legs flown in
-// turn, the final, the touchdown and the rollout. Each instruction is a
-// method, called by the pilot when it acts on what it heard, with the places
-// already resolved (a fix's position, a runway's threshold).
+// A flight: one aircraft's phase, steerer and targets, stepped through time. It
+// covers what lies between an instruction and the aircraft's path: the take-off
+// roll and lift-off, the climb out, the legs flown in turn, the final, the
+// touchdown and the rollout. Each instruction is a method, called by the pilot
+// when it acts on what it heard, with the places already resolved (a fix's
+// position, a runway's threshold).
 
 import "math"
 
@@ -35,7 +35,7 @@ type Runway struct {
 	LengthM float64 `json:",omitempty"`
 }
 
-// Airmanship, named so a test and a reader agree.
+// Heights, speeds and steering of each phase.
 const (
 	// NoLevelClimbFt is how high above the runway a departure cleared to no
 	// level, and given no SID that publishes one, climbs.
@@ -52,7 +52,7 @@ const (
 	RolloutCutDeg = 10.0
 	// TouchdownFt is how near the runway elevation the wheels are on it. The
 	// final flares onto the runway (TouchdownFPM), so this only absorbs the
-	// last fraction of a step; at ten feet it was a 600 fpm arrival.
+	// last fraction of a step; anything larger would cut the flare short.
 	TouchdownFt = 1.0
 	// GoAroundFt is how high above the field a go-around climbs.
 	GoAroundFt = 3000.0
@@ -110,10 +110,8 @@ func (f *Flight) Route(points []Point) {
 	}
 	if n := len(points); n >= 2 {
 		// Beyond the last point along the leg into it, and nearer it than
-		// anything else, none of the route is ahead. Into San Diego DAL2572
-		// was caught aloft 80 miles past DECEA, the end of its route from
-		// Seattle; no leg was abeam it, so it joined at the first point and
-		// turned for Seattle.
+		// anything else, none of the route is ahead. Without this an aircraft
+		// past the end would be abeam no leg and could turn back for the start.
 		last, before := points[n-1], points[n-2]
 		if AlongTrackNM(before, last, at) >= DistanceNM(before, last) && DistanceNM(at, last) < nearest {
 			start = n
@@ -180,13 +178,9 @@ func Airborne(s State, perf Performance) *Flight {
 	return f
 }
 
-// Taxi follows a route, stopping at each hold short until released.
-//
-// A taxi instruction is movement authority, and it replaces a "hold position"
-// given before it. Out of Toronto ENY3610 was held for traffic at its stand,
-// then cleared to taxi, and stood there for good: the hold outlived the
-// instruction that superseded it, the route it had been given stayed
-// reserved, and every departure behind it was held for traffic forever.
+// Taxi follows a route, stopping at each hold short until released. A taxi
+// instruction is movement authority, so it cancels a "hold position" given
+// before it.
 func (f *Flight) Taxi(route, holdShort []Point) {
 	f.taxi, f.push, f.State.Backward = NewTaxi(route, holdShort), nil, false
 	f.steerer, f.Phase, f.now.Paused, f.now.LiningUp = f.taxi, PhaseTaxiing, false, false
@@ -225,18 +219,16 @@ func (f *Flight) Holding() bool { return f.taxi != nil && f.taxi.Holding() }
 const LineUpRollM = 60.0
 
 // LineUp puts the aircraft on the runway where it is holding short of it,
-// facing along it: onto the centreline at the point abeam the hold, and a
-// short roll along it. An aircraft holds short where it will enter, and one
-// at an intersection departs from the intersection; driving to the threshold
-// from there took it across the grass to a point behind it. Neither
-// instruction names an intersection, so the hold the aircraft was taxied to
-// is the one it enters at.
+// facing along it: onto the centreline at the point abeam the hold, and a short
+// roll along it. An aircraft at an intersection departs from there, and the
+// instruction does not name the intersection, so the hold the aircraft was
+// taxied to is taken as its entry. Where the hold is before the threshold, it
+// enters at the threshold.
 //
 // A line-up given before the aircraft reached the runway finishes the taxi
-// route first and enters abeam its end. The line-up authorises it past one
-// hold short, this runway's: the one it is stopped at, or, still taxiing,
-// the last on the route. Any before that is a crossing and still stops it. Where the hold is before the threshold, it enters at the
-// threshold.
+// route first and enters abeam its end. The line-up authorises it past one hold
+// short, this runway's: the one it is stopped at or, still taxiing, the last on
+// the route. Any before that is a crossing and still stops it.
 func (f *Flight) LineUp(runway Runway) {
 	f.now.Runway = runway
 	var route, holds []Point
@@ -335,16 +327,14 @@ func (f *Flight) Fly(legs []Leg) {
 	f.rejoinAfter(legs)
 }
 
-// DescendVia flies an arrival's legs and the altitudes published on them
-// (FAA JO 7110.65 4-5-7 h): down at once to the next fix's ceiling, never
-// below a floor before it, never climbing, and holding the last altitude
-// reached when the legs end.
+// DescendVia flies an arrival's legs and the altitudes published on them (FAA
+// JO 7110.65 4-5-7 h): down at once to the next fix's ceiling, never below a
+// floor before it, never climbing, and holding the last altitude reached when
+// the legs end.
 //
-// Never climbing starts with the clearance: a level the aircraft was still
-// climbing to is gone, and where nothing ahead publishes a ceiling, or no
-// legs could be found at all, it holds the altitude it was at. POE420 was
-// climbing through FL311 for its cruise when it read "descend via the BOXUM
-// seven arrival" back, found no legs, and climbed on to FL390.
+// Never climbing starts with the clearance: it replaces a level the aircraft
+// was still climbing to. Where nothing ahead publishes a ceiling, or no legs
+// were found, the aircraft holds the altitude it was at.
 func (f *Flight) DescendVia(legs []Leg) {
 	if f.now.Cleared <= 0 || f.now.Cleared > f.State.AltitudeFt {
 		f.now.Cleared = f.State.AltitudeFt
@@ -396,9 +386,9 @@ func (f *Flight) viaAltitude() (float64, bool) {
 
 // rejoinAfter lets go of the filed route up to the last of its points these
 // legs fly through, so the aircraft's own navigation picks up after them. A
-// filed route carries its departure and arrival procedures' fixes; without
-// this an aircraft that flew its SID to the transition turned back for the
-// SID's first fix when the procedure ended.
+// filed route carries its departure and arrival procedures' fixes, and the
+// aircraft would otherwise turn back for the first of them when the procedure
+// ended.
 func (f *Flight) rejoinAfter(legs []Leg) {
 	last := -1
 	for i, point := range f.now.Route {
@@ -439,9 +429,7 @@ func (f *Flight) Approach(runway Runway) {
 
 // GoAround climbs away: on the published missed approach of the instrument
 // approach it was flying, to the highest altitude that publishes, or on the
-// runway heading off a visual or where none is published. Into San Diego an
-// AI arrival sent around off an ILS climbed on the runway heading until
-// somebody turned it.
+// runway heading off a visual or where none is published.
 func (f *Flight) GoAround() {
 	if f.Phase != PhaseFinal {
 		return
@@ -509,9 +497,8 @@ func (f *Flight) advance(dt float64) {
 			}
 		}
 	case PhaseTakeoff:
-		// Down the centreline, steered as the rollout is: a roll begun a
-		// little off it comes back onto it, rather than the heading being
-		// set to the runway's in one sample.
+		// Down the centreline, steered as the rollout is, so a roll begun a
+		// little off it comes back onto it gradually.
 		targets := f.targets
 		targets.TrackDeg = Centreline(f.now.Runway.Threshold, Destination(f.now.Runway.Threshold, f.now.Runway.CourseDeg, 1),
 			f.State.Position, RolloutPerNM, RolloutCutDeg)
@@ -519,9 +506,9 @@ func (f *Flight) advance(dt float64) {
 		if f.State.GroundspeedKts >= f.Perf.RotateKts {
 			f.State.OnGround, f.Phase = false, PhaseAirborne
 			if f.now.Cleared <= 0 {
-				// Off the ground with no level and no SID to climb via:
-				// never on at the runway's elevation. N88CH out of San Diego
-				// flew on at seventeen feet for two minutes.
+				// Off the ground with no level and no SID to climb via: climb
+				// to a default level rather than fly on at the runway's
+				// elevation.
 				f.now.Cleared = f.now.Runway.ElevationFt + NoLevelClimbFt
 			}
 			f.targets.AltitudeFt, f.targets.HasAltitude = f.now.Cleared, f.now.Cleared > 0
@@ -618,10 +605,9 @@ func (f *Flight) airborneTargets() Targets {
 			f.now.HeadingDeg, f.now.HasHeading = f.State.HeadingDeg, true
 			steer.TrackDeg = f.State.HeadingDeg
 		} else {
-			// At its last fix it navigates on its own again: the filed
-			// route from there, then the destination. Holding the heading
-			// it arrived on sent "proceed direct MUSIT, resume own
-			// navigation" north-west out of Toronto for four hours.
+			// At its last fix it navigates on its own again: the filed route
+			// from there, then the destination. Holding the heading it arrived
+			// on would fly it away from both.
 			t.TrackDeg, t.HasTrack = f.State.HeadingDeg, true
 			if to, ok := f.ownNavigation(); ok {
 				t.TrackDeg = BearingDeg(f.State.Position, to)

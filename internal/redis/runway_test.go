@@ -29,8 +29,8 @@ func holdFor(flight, runway string) contract.RunwayHold {
 	}
 }
 
-// The whole reason this store exists: two consoles clearing two aircraft onto
-// one runway at the same moment must not both succeed.
+// Two consoles clearing two aircraft onto one runway at the same moment must
+// not both succeed.
 func TestOnlyOneFlightHoldsARunway(t *testing.T) {
 	store := runwayStore(t)
 
@@ -46,9 +46,8 @@ func TestOnlyOneFlightHoldsARunway(t *testing.T) {
 	assert.Equal(t, "departure", standing.Purpose)
 }
 
-// Both ends are one piece of concrete. An aircraft departing 07 and an aircraft
-// landing 25 are on the same runway, and a store that keyed them separately
-// would clear both.
+// Both ends are one piece of pavement: an aircraft departing 07 and one landing
+// 25 are on the same runway.
 func TestBothEndsOfARunwayAreOnePavement(t *testing.T) {
 	store := runwayStore(t)
 	_, taken, err := store.Hold(t.Context(), holdFor("departing", "07/25"))
@@ -63,8 +62,8 @@ func TestBothEndsOfARunwayAreOnePavement(t *testing.T) {
 	assert.Equal(t, "departing", standing.FlightID)
 }
 
-// A reissued clearance and a reclaimed turn both re-take the same runway. An
-// aircraft must never be refused by its own hold.
+// A reissued clearance and a reclaimed turn both re-take the same runway. A
+// flight must never be refused by its own hold.
 func TestTheHolderMayRetakeItsOwnRunway(t *testing.T) {
 	store := runwayStore(t)
 	_, taken, err := store.Hold(t.Context(), holdFor("only", "07"))
@@ -84,7 +83,7 @@ func TestReleaseFreesTheRunwayForSomebodyElse(t *testing.T) {
 	_, _, err := store.Hold(t.Context(), holdFor("first", "07/25"))
 	require.NoError(t, err)
 
-	// Given back by the other end's name, which is the same concrete.
+	// Released by the other end's name, which is the same pavement.
 	require.NoError(t, store.Release(t.Context(), "CYOW", "25/07", "first"))
 
 	standing, taken, err := store.Hold(t.Context(), holdFor("second", "07/25"))
@@ -151,9 +150,8 @@ func TestAHoldMustBeCompleteBeforeItIsTaken(t *testing.T) {
 	}
 }
 
-// The place a departure lines up in is held apart from the runway: the one
-// waiting there and the one rolling are on the same pavement, and only one
-// can wait (#1229).
+// The place a departure lines up in is held apart from the runway, so one
+// aircraft can wait there while another rolls, but only one can wait.
 func TestALineUpSpotIsHeldApartFromThePavement(t *testing.T) {
 	store := runwayStore(t)
 

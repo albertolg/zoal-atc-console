@@ -11,21 +11,14 @@ import (
 )
 
 // A runway is numbered for its magnetic bearing, and magnetic north moves, so
-// every few decades one is renumbered. The simulator's scenery is not part of
-// a navigation cycle and keeps the old number, the way it keeps an airport's
-// old identifier (renames.go).
+// every few decades one is renumbered. The simulator's scenery is not part of a
+// navigation cycle and keeps the old number, the way it keeps an airport's old
+// identifier (renames.go).
 //
-// Tuxtla Gutiérrez's runway is 15/33 in the cycle, on the charts and in the
-// aircraft's own database, and 14/32 in apt.dat. On 16 and 17 December 2026
-// N508SB was vectored for "runway three two" there and cleared for takeoff on
-// it. The wrong number was the smaller half of it. Approaches, departures and
-// localizers come from the cycle and are found by runway name, so the field
-// had none: a pilot who could have flown the ILS to 33 was given a visual.
-// On cycle 2612 it was 799 runways at 747 airports.
-//
-// So the runway takes the cycle's number, and keeps the scenery's as Former on
-// each end, because the signs in the simulator still say it and a pilot may
-// read one out.
+// Approaches, departures and localizers come from the cycle and are found by
+// runway name, so a field left on the old number would have none. The runway
+// takes the cycle's number and keeps the scenery's as Former on each end,
+// because the signs in the simulator still say it and a pilot may read one out.
 
 const (
 	// renumberEndMeters is how far apart the two sources may place a runway's
@@ -77,15 +70,14 @@ func ReadNavigraphRunways(ctx context.Context, path string) (map[string][]contra
 // RenumberRunways gives each of a field's runways the number the cycle
 // publishes for the same pavement, and returns how many changed.
 //
-// The pavement is matched by where it is, and renumbered only when everything
-// says that is what happened:
+// The pavement is matched by position, and renumbered only when:
 //   - both ends differ by one, in the same direction, with the same letter;
 //   - the new number is on no other runway in the scenery, and the old one on
 //     none in the cycle, so neither name can mean two runways;
 //   - every parallel moves with it.
 //
-// Anything else is two sources disagreeing about the field, and the scenery,
-// which is the pavement the aircraft is on, stands.
+// Otherwise the two sources disagree about the field and the scenery stands,
+// because it is the pavement the aircraft is on.
 func RenumberRunways(airport *Airport, published []contract.Runway) int {
 	matched := matchRunways(airport.Surface.Runways, published)
 	inScenery, inCycle := endNames(airport.Surface.Runways), endNames(published)
@@ -106,7 +98,7 @@ func RenumberRunways(airport *Airport, published []contract.Runway) int {
 		}
 		moved[i] = names
 	}
-	// Parallels are one number: 13L beside 14R is a field nobody publishes.
+	// Parallels share one number, so they move together or not at all.
 	held := map[string]bool{}
 	for i, runway := range airport.Surface.Runways {
 		if _, moves := moved[i]; !moves {

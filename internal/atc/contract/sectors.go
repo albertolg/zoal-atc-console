@@ -6,23 +6,16 @@ import "context"
 // place.
 //
 // A large field splits one role across several positions and publishes the
-// split in the names: Toronto works Ground South on 121.900, Ground North on
-// 121.650 and Ground Center on 119.100. `Stations` returns all three and has no
-// way to say which one an aeroplane on the south apron belongs to, so a
-// controller naming a channel had a choice between silence and a coin toss.
-// This is the third answer, and the only one a pilot can act on.
+// split in their names: Ground South, Ground North and Ground Center, each on
+// its own channel. Stations returns all of them and cannot say which one works
+// a given aircraft. This port can. What a role does with the answer stays the
+// role's.
 //
-// It is a fact about the facility, in the shape `Airspace` and `Configuration`
-// already have: the published data says it, the console reads it, and no
-// controller has an opinion about it. What a role does with the answer — which
-// position it names, in which sentence, to which pilot — stays the role's.
-//
-// The split is read from the published names rather than from geometry nobody
-// publishes, which means it is read by a language model and means it can fail.
-// A facility whose names carry no sector, a name the model cannot place, a
-// provider that is down: all of them answer `false`, and a role falls back to
-// the channel it would have named anyway. Nothing here is ever the difference
-// between a clearance and no clearance.
+// The split is read from the published names by a language model, because no
+// geometry for it is published, so it can fail. Names that carry no sector, a
+// name the model cannot place and a provider that is down all answer false, and
+// the role falls back to the channel it would have named anyway. A clearance
+// never depends on it.
 type Sectors interface {
 	// Working reports the position that works this aircraft, where the field
 	// publishes several for the role and the aircraft can be placed among

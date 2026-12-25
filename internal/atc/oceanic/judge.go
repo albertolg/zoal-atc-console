@@ -25,12 +25,10 @@ const (
 	intentPositionReport intent = "position_report"
 	intentLevelRequest   intent = "level_request"
 	intentReadback       intent = "readback"
-	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
-	// something other than what they hold, or information they are
-	// volunteering. It is D49's act, and it exists because `unknown` catches
-	// almost none of this: measured at Delivery and again at Ground, these
-	// same transmissions came back as opening calls and got "go ahead".
+	// intentOffProcedure is a clear transmission this seat has no procedural
+	// act for: a remark, a question about something else, or information the
+	// pilot volunteers. It is separate from intentUnknown because the model
+	// otherwise classifies these as opening calls.
 	intentOffProcedure intent = "off_procedure"
 	intentUnknown      intent = "unknown"
 	// intentDistress and intentUrgency are mayday and pan-pan, said or meant.
@@ -45,9 +43,9 @@ func (i intent) accepted() bool {
 	return i.priority() > 0
 }
 
-// priority is the order Oceanic works the acts in one transmission. It is
-// a controller rule, not a language judgement, so the model never gets to bury
-// a mayday behind the readback or the request it happened to list first.
+// priority is the order Oceanic works the acts in one transmission. It is a
+// controller rule, so the model's own order cannot put a request ahead of a
+// mayday.
 func (i intent) priority() int {
 	switch i {
 	case intentDistress:
@@ -59,9 +57,8 @@ func (i intent) priority() int {
 	case intentLandingRequest:
 		return 60
 	case intentPositionReport:
-		// The report comes before anything asked with it: a level is given against
-		// the level the aircraft reports, and the report is what an oceanic
-		// position works from.
+		// Before a level request, because a level is given against the one the
+		// aircraft reports.
 		return 50
 	case intentLevelRequest:
 		return 45
@@ -91,13 +88,10 @@ type hearing struct {
 
 func (h *hearing) primary() judgement { return h.Primary(intentUnknown) }
 
-// gatherDesires gives an emergency what the rest of the call asked for.
-//
-// Over Pueblo DAL1561 said "Mayday, Mayday, Mayday, requesting direct KPUB,
-// engine fire both engines". Center's judge filed the mayday as one act and the
-// airport as another, only the first was read, and the pilot was asked their
-// intentions (C101). Where it is diverting to is what the mayday wants.
-// A value read back is not one asked for, so a readback's are left where they are.
+// gatherDesires gives an emergency the airport or runway requested elsewhere in
+// the same call. The model may file the mayday and the airport as separate
+// acts, and only the first is acted on. Values in a readback are left where
+// they are, because they were not requested.
 func (h *hearing) gatherDesires() {
 	if h.Act.Intent == intentDistress || h.Act.Intent == intentUrgency {
 		h.Gather([]string{"airport", "runway"}, intentLandingRequest)
@@ -129,11 +123,9 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 	if err != nil {
 		return hearing{}, fmt.Errorf("oceanic: encode judge context: %w", err)
 	}
-	// The transmission again, on its own line and last, in the "Pilot:" form
-	// the examples are written in. Inside the facts alone it was read as a
-	// briefing: into Vancouver, "Standby AC21" came back "the actual pilot
-	// transmission is missing from your prompt" and was answered "say again".
-	// Departure found the same on three of four turns of a departure.
+	// The transmission goes again on its own line, last, in the "Pilot:" form
+	// the examples use. Given only inside the facts, the model can take it for
+	// background and report the transmission missing.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("oceanic: encode transcript: %w", err)
@@ -236,10 +228,9 @@ func readActs(object string) (hearing, error) {
 	return h, nil
 }
 
-// actRules is how this seat reads a judgement. A broken tail behind a good
-// first act is a thing this model server produces (Ground's G61): the first
-// act is kept when it reads cleanly on its own, but never when what was broken
-// might have been an emergency.
+// actRules is how this seat reads a judgement. The model can break the JSON
+// after a good first act. That act is kept when it reads cleanly on its own,
+// unless what was broken might have been an emergency.
 var actRules = contract.ActRules[intent]{
 	Accepted: intent.accepted, Priority: intent.priority, Unknown: intentUnknown,
 	MinimumConfidence: minimumConfidence, MaxActs: maxActs,

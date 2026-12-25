@@ -11,11 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Handed on silently, the pilot does not know the controller changed, and
-// reads back to whoever said it. Out of Thunder Bay "proceed direct LESIS"
-// went out and the aircraft was handed to the centre in the same breath; the
-// readback reached Winnipeg Center, which answered "say again" four times. An
-// instruction still waiting for its readback holds a same-channel handoff.
+// Handed on silently, the pilot does not know the controller changed and reads
+// back to whoever spoke last. An instruction still waiting for its readback
+// holds a same-channel handoff.
 func TestASilentHandoffWaitsForTheReadbackOfWhatWasJustSaid(t *testing.T) {
 	const montreal contract.FrequencyHz = 132_850_000
 	h := identified(t, judgementStub{Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"}})

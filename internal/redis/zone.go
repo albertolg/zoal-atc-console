@@ -16,15 +16,12 @@ import (
 
 // reserveZones takes a whole route or none of it.
 //
-// All-or-nothing is the point rather than an optimisation. A route taken
-// halfway is an aircraft holding the first three segments of a taxi it was
-// never cleared for, blocking two other aeroplanes on behalf of an instruction
-// nobody ever spoke — and the controller that asked has already been told it
-// could not go, so nothing is left that would give them back.
+// A route taken halfway would leave an aircraft blocking pavement for an
+// instruction that was never issued, and nothing would release it, because the
+// controller has been told the reservation failed.
 //
-// Expired members are pruned as they are read. A zone whose holder died is
-// somebody else's pavement the moment it lapses, and the alternative is a
-// sweeper that has to run somewhere.
+// Expired members are pruned as they are read, so no separate sweeper is
+// needed.
 var reserveZones = redisgo.NewScript(`
 local now = tonumber(ARGV[1])
 local flight = ARGV[2]
@@ -113,9 +110,8 @@ end
 return {1, merging}
 `)
 
-// releaseZones is the same compare-and-set as the runway's, once per place: a
-// release from a flight that no longer holds a piece of pavement must not free
-// it for the flight that does.
+// releaseZones removes only this flight's own hold on each place, so a late
+// release cannot free pavement for the flight that holds it now.
 var releaseZones = redisgo.NewScript(`
 local flight = ARGV[1]
 for i = 2, #KEYS do
@@ -127,26 +123,24 @@ return 1
 
 // ZoneStore is the Redis implementation of shared surface movement authority.
 //
-// A place is a hash rather than a single value because most pavement is
-// legitimately shared: a queue down one taxiway is several aircraft holding one
-// segment with one movement, and a store that could only record one holder
-// would either refuse the queue or lose everybody but the last aeroplane in it.
+// A place is a hash rather than a single value because pavement is legitimately
+// shared: a queue down one taxiway is several aircraft holding one segment with
+// one movement.
 //
 // Every member carries its own expiry inside the record, and the hash carries
-// the longest of them as a backstop. That expiry is crash recovery only. A zone
-// is given back when the aircraft is seen past it, because this console cannot
-// know how long a taxi takes, and pavement that lapsed on a timer would be
-// handed to somebody else underneath a still-moving aeroplane.
+// the longest of them as a backstop. Expiry is crash recovery only. A zone is
+// normally released when the aircraft is seen past it, because taxi time is
+// unpredictable and pavement that lapsed on a timer could be given away under a
+// moving aircraft.
 type ZoneStore struct {
 	redis *Client
 }
 
 func NewZoneStore(client *Client) *ZoneStore { return &ZoneStore{redis: client} }
 
-// zoneRecord is what a place's hash holds.
-//
-// The expiry is repeated as milliseconds because the pruning happens inside
-// Lua, which can compare a number and cannot parse a timestamp.
+// zoneRecord is what a place's hash holds. The expiry is repeated as
+// milliseconds because the pruning happens in Lua, which cannot parse a
+// timestamp.
 type zoneRecord struct {
 	UntilMillis int64                `json:"until_ms"`
 	Movement    string               `json:"movement"`
@@ -167,8 +161,8 @@ func (s *ZoneStore) flightKey(facility, flightID string) string {
 
 func (s *ZoneStore) Reserve(ctx context.Context, zones []contract.SurfaceZone) (contract.SurfaceReservation, error) {
 	if len(zones) == 0 {
-		// Nothing was asked for, so nothing refused it. A route of no segments
-		// is an aircraft already where it is going.
+		// A route of no segments is an aircraft already where it is going, so
+		// it is granted.
 		return contract.SurfaceReservation{Granted: true}, nil
 	}
 
@@ -181,9 +175,8 @@ func (s *ZoneStore) Reserve(ctx context.Context, zones []contract.SurfaceZone) (
 		if err := zone.Validate(); err != nil {
 			return contract.SurfaceReservation{}, err
 		}
-		// One reservation is one aircraft's authority at one field. Mixing
-		// flights or facilities into a single all-or-nothing take would make a
-		// refusal for one aeroplane cancel another's route.
+		// A reservation is all or nothing, so mixing flights or facilities
+		// would let one aircraft's refusal cancel another's route.
 		if zone.FlightID != flightID || facilityKey(zone.Facility) != facilityKey(facility) {
 			return contract.SurfaceReservation{}, fmt.Errorf(
 				"redis surface zone: one reservation covers one flight at one facility, got %s at %s and %s at %s",
@@ -239,9 +232,8 @@ func (s *ZoneStore) Release(ctx context.Context, facility, flightID string, plac
 	flightKey := s.flightKey(facility, flightID)
 	if len(places) == 0 {
 		// Everything this flight holds. Only this flight's own controller adds
-		// to its set, and the runtime serialises that flight's turns, so there
-		// is nothing that could be added between reading the set and clearing
-		// it.
+		// to its set, and the runtime serialises that flight's turns, so
+		// nothing can be added between reading the set and clearing it.
 		held, err := s.redis.Raw().SMembers(ctx, flightKey).Result()
 		if err != nil && !errors.Is(err, redisgo.Nil) {
 			return fmt.Errorf("redis surface zone: read what %s holds: %w", flightID, err)
@@ -277,8 +269,8 @@ func (s *ZoneStore) Held(ctx context.Context, facility, flightID string) ([]cont
 	for _, place := range places {
 		body, err := s.redis.Raw().HGet(ctx, s.placeKey(facility, place), flightID).Bytes()
 		if errors.Is(err, redisgo.Nil) {
-			// Released or lapsed since the set was written. The set is the
-			// index rather than the authority, so the hash is believed.
+			// Released or lapsed since the set was written. The set is only an
+			// index; the hash is the authority.
 			continue
 		}
 		if err != nil {

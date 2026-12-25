@@ -13,9 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Pushback (#1068): Ground approves the push off a stand, holds it for
-// traffic, and the taxi that follows starts where the push ended, ahead of the
-// nose, rather than with a turn round at the gate.
+// Ground approves the push off a stand or holds it for traffic. The taxi that
+// follows starts where the push ended, ahead of the nose.
 
 // atGate is the aircraft parked nose-in at Gate 12, facing south, with the
 // lead-in to Alpha behind it.
@@ -25,8 +24,8 @@ func atGate() contract.WorldView {
 	return world
 }
 
-// pushedTo is the aircraft stopped at the end of its push, at A1, facing the
-// way its push said.
+// pushedTo is the aircraft stopped at A1 at the end of its push, facing the way
+// the push said.
 func pushedTo(facingDeg float64) contract.WorldView {
 	world := at("a1")
 	world.Ownship.HeadingDeg = facingDeg
@@ -93,7 +92,7 @@ func TestAPushIsApprovedOffAGateAndTheTaxiStartsWhereItEnded(t *testing.T) {
 }
 
 // A push onto Alpha with an aircraft taxiing along it is held, and approved
-// unasked once it has gone.
+// without another request once it has gone.
 func TestAPushIsHeldForTrafficAndApprovedWhenItClears(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -133,7 +132,7 @@ func TestAPushIsHeldForTrafficAndApprovedWhenItClears(t *testing.T) {
 	assert.True(t, groundState(t, h).Pushback.Approved)
 }
 
-// A stand the aircraft faces out of has no push to give.
+// An aircraft parked facing out of its stand needs no push.
 func TestNoPushIsGivenToAnAircraftThatTaxisOutForward(t *testing.T) {
 	h := complexGround(t, judging("pushback_request", 0.95, nil))
 	h.World(at("gate12"))
@@ -147,7 +146,7 @@ func TestNoPushIsGivenToAnAircraftThatTaxisOutForward(t *testing.T) {
 	assert.Nil(t, groundState(t, h).Taxi)
 }
 
-// The approval the pilot never heard holds nothing.
+// An approval the pilot never heard is withdrawn and holds no pavement.
 func TestAPushNobodyHeardIsWithdrawn(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -174,13 +173,12 @@ func expectedKey(menu contract.Menu) string {
 	return item.Key
 }
 
-// Two pushes onto one junction, or a push into a taxi already routed through
-// it, are one too many: the push's pavement is reserved like a taxi's, and
-// the second waits.
+// A push reserves its pavement as a taxi does, so a push into a junction
+// already held by another push or taxi waits.
 func TestAPushIntoPavementAlreadyGivenAwayIsHeld(t *testing.T) {
 	ctx := context.Background()
 	zones := newAuthority()
-	// Somebody else taxiing east along Alpha, through A1.
+	// Another aircraft is taxiing east along Alpha, through A1.
 	for _, zone := range contract.ZonesAlong("FAA-COMPLEX", "other", "taxi", time.Now().Add(time.Hour),
 		[]string{"FAA_COMPLEX_H07", "FAA_COMPLEX_A1", "FAA_COMPLEX_A2"}) {
 		zones.give(zone)

@@ -43,10 +43,8 @@ func TestGroundKeepsPanPanDistinctFromMayday(t *testing.T) {
 	assert.Equal(t, "urgency", groundState(t, h).EmergencyKind)
 }
 
-// An emergency cancels the wait for Tower to take the aircraft.
-//
-// The aeroplane is not going across a runway now, and an acceptance that
-// arrives afterwards is answering an offer this position has stopped making.
+// An emergency withdraws the offer to Tower, so an acceptance that arrives
+// afterwards answers an offer that no longer stands.
 func TestAnEmergencyStopsTheAircraftGoingToTowerToCross(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "crossing_request", Confidence: 0.95, Slots: map[string]string{"runway": "14"}},

@@ -22,10 +22,8 @@ func beside(view contract.WorldView, meters float64) contract.WorldView {
 	return view
 }
 
-// Into Hanoi VJ156 was waiting at a crossing 2.2 km down 11R, 54 metres from
-// the centreline, and AC21 calling ready at the threshold was told "hold short
-// of runway one one right, traffic on the runway" (T39). An aircraft stopped at
-// a holding point is where it should be, and not on the runway.
+// An aircraft stopped at a holding point beside the runway is not on the
+// runway, even inside occupiedMeters.
 func TestAnAircraftStoppedAtAHoldingPointIsNotOnTheRunway(t *testing.T) {
 	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	view := startingTakeoff(at("holdshort25", true), 2200, 0)
@@ -71,8 +69,8 @@ func TestAnAircraftOnTheRunwayEdgeOrMovingBesideItStillHoldsTheDeparture(t *test
 	}
 }
 
-// A hold short read back word for word was answered "say again", because Tower
-// only knew how to check the readback of a clearance (T39).
+// A hold short is not a clearance, and its readback is checked against the
+// hold.
 func TestAHoldShortReadBackIsCheckedAgainstTheHold(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "departure_request", Confidence: 0.95, Slots: map[string]string{"runway": "25"}},

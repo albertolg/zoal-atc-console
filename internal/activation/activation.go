@@ -1,20 +1,12 @@
 // Package activation is every way a controller is woken up that is not a pilot
-// speaking.
+// speaking: its own timers coming due, coordination from another controller,
+// and changes in the world. It turns each into the same kind of input a pilot's
+// transcript becomes. The policy for all of it lives in the roles; this package
+// is only the mechanics.
 //
-// Seven controllers already schedule their own timers, address each other, and
-// watch the world; nothing carried any of it. A crossing Ground asked Tower for
-// reached nobody, a runway Tower gave an aircraft was never given back because
-// nothing told Tower it was airborne, and a readback nobody made was never
-// asked about again. The policy for all of it lives in the roles and is tested
-// there. This is the mechanics: the same input a pilot's voice becomes, built
-// from something else.
-//
-// The three carriers live together because they are one capability and share
-// one hard part. Firing a timer, delivering a coordination effect and reporting
-// a world change all need what a transcript needs — which flight, which
-// station, and what the controller can see — and assembling that from the
-// flight projection, the position directory and the fused picture is most of
-// the work in each of them.
+// The carriers live together because they share the same work: each needs to
+// know which flight, which station and what the controller can see, assembled
+// from the flight projection, the position directory and the fused picture.
 package activation
 
 import (
@@ -26,9 +18,9 @@ import (
 )
 
 const (
-	// ConsumerGroup reads committed outcomes. It is a second group on the same
-	// streams the transmission worker follows: what it takes from them is not
-	// what goes to a pilot but what the controller asked to happen next.
+	// ConsumerGroup reads committed outcomes for the timers and coordination in
+	// them. It is a second group on the streams the transmission worker
+	// follows.
 	ConsumerGroup = "activation-workers"
 	// TelemetryGroup follows position reports, throttled into world changes.
 	TelemetryGroup = "activation-observers"
@@ -47,13 +39,10 @@ type Flights interface {
 // position reaches.
 type Stations interface {
 	// Resolve is the position working this role at this facility, preferring
-	// the one the aircraft is tuned to where the field publishes several.
-	//
-	// The frequency is passed because the alternative is answering with a
-	// station the aircraft cannot hear: a role may address a flight only when
-	// the radio fact matches its staffed frequency, so a station resolved
-	// without that fact produces a controller that decides correctly and then
-	// cannot speak.
+	// the one the aircraft is tuned to where the field publishes several. A
+	// role may address a flight only on its staffed frequency, so a station
+	// resolved without the tuned frequency could be one that decides but cannot
+	// speak.
 	Resolve(ctx context.Context, facility string, role contract.Role, tunedTo contract.FrequencyHz) (contract.StationView, bool, error)
 	Controller(ctx context.Context, latitudeDeg, longitudeDeg, altitudeFt float64) (contract.StationView, bool, error)
 	// Covering lists every position whose airspace contains a point, smallest
@@ -70,24 +59,19 @@ type Stations interface {
 	Reaches(ctx context.Context, stationID string, channel contract.FrequencyHz, ownship contract.AircraftState) (contract.StationView, bool, error)
 }
 
-// Interest remembers which controllers have worked a flight.
-//
-// It is what decides who hears about a world change, and it is deliberately
-// derived from what the controllers themselves did rather than declared
-// anywhere: a role that has committed an outcome for this aircraft is a role
-// with state about it, and a role that never has has nothing to observe.
+// Interest remembers which controllers have worked a flight, which decides who
+// hears about a world change. It is derived from committed outcomes rather than
+// declared: a role that has committed one holds state about the aircraft, and
+// any other has nothing to observe.
 type Interest interface {
-	// Note records that this role worked this flight, and the facility it was
-	// working from. An empty facility records the interest and leaves the last
-	// known one alone: a role that acted with no station behind it has not
-	// moved anywhere.
-	// The station is the position it was working from, which is who has the
-	// aircraft for that role: empty leaves the last one alone.
+	// Note records that this role worked this flight, with the facility and the
+	// station (position) it was working from. An empty facility or station
+	// leaves the last known one alone.
 	Note(ctx context.Context, flightID string, role contract.Role, facility, stationID string) error
 	Roles(ctx context.Context, flightID string) ([]contract.Role, error)
 	// Facility is where this role was last working this flight from, which is
-	// how a controller keeps hearing about an aircraft that has flown off its
-	// own field's plate.
+	// how a controller keeps hearing about an aircraft that has flown away from
+	// its field.
 	Facility(ctx context.Context, flightID string, role contract.Role) (string, bool, error)
 	// Station is the position this role last worked this flight from.
 	Station(ctx context.Context, flightID string, role contract.Role) (string, bool, error)
@@ -97,10 +81,10 @@ type Interest interface {
 	// when the handoff names none.
 	//
 	// at is when the handoff was decided. A handoff decided before the one
-	// already recorded is refused: outcomes are read through consumer
-	// groups, one per role, and Tower's handoff to Departure read after
-	// Departure's to Center sent the pilot's calls back to a position they
-	// had left. Zero is unfenced.
+	// already recorded is refused: outcomes are read through one consumer group
+	// per role stream, so they can arrive out of order, and an older handoff
+	// would send the pilot's calls back to a position they have left. Zero is
+	// unfenced.
 	Handed(ctx context.Context, flightID string, role contract.Role, stationID string, channel contract.FrequencyHz, at time.Time) error
 	HandedContact(ctx context.Context, flightID string) (stationID string, channel contract.FrequencyHz, err error)
 	// Awaiting and Answered record which role is waiting for a flight's

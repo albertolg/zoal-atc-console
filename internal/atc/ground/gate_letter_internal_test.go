@@ -9,10 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Atlanta on 4 December DAL1237, just off runway 10, asked to "taxi to
-// gate Foxtrot Niner". The model wrote "gate foxtrot 9", the nine matched
-// runway 9R, and Ground sent the arrival to hold short of 9R. A gate is never a
-// runway, and a letter said as a word is the letter.
+// A gate is never a runway, and a phonetic word is its letter: "gate foxtrot 9"
+// is Gate F9, not runway 9R.
 func TestAGateNamedInPhoneticsIsTheGateNotARunway(t *testing.T) {
 	field := newDiagram(contract.Surface{
 		AirportID: "LTR",

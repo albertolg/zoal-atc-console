@@ -6,13 +6,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The model answers the question, reconsiders in prose, and answers it again.
-// Its answer is the one it finished on.
-//
-// A live flight met this on a heading readback. The old parser took everything
-// between the first brace and the last, which spans both objects and the
-// argument between them, decoded as nothing, and became a "say again" at a
-// pilot who had read the heading back perfectly.
+// A model may answer, reconsider in prose and answer again. Its answer is the
+// one it finished on.
 func TestTheLastObjectIsTheJudgement(t *testing.T) {
 	judged, err := parsePrimary("```json\n" +
 		`{"intent":"unknown","confidence":0.9,"slots":{}}` + "\n```\n\n" +

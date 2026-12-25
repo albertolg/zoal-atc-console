@@ -10,11 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// G70. Into Sydney ANZ1551 was taxiing on an instruction it had read back, was
-// held for traffic and told "continue taxi", and answered "continue to taxi".
-// Ground read that as a request naming nowhere, gave the departure default
-// "taxi to runway three four left" to an arrival bound for gate 112, and handed
-// it to Tower six seconds later. The instruction the pilot holds stands.
+// A taxi request naming no destination, from an aircraft already taxiing on an
+// instruction it read back, keeps that instruction. It is usually a misread
+// "continue taxi", and must not fall through to the departure default.
 func TestAPilotAlreadyTaxiingWhoNamesNowhereKeepsTheirTaxi(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 14"}},
@@ -37,9 +35,8 @@ func TestAPilotAlreadyTaxiingWhoNamesNowhereKeepsTheirTaxi(t *testing.T) {
 	assert.Equal(t, issued, groundState(t, h).Taxi.ID, "the instruction they hold stands")
 }
 
-// G71. Into Sydney the flight stopped reporting a callsign after landing, and
-// Ground addressed nobody: ", hold position", "Say gate.", "Continue taxi."
-// The pilot said "New Zealand 1551" on every call, and that is who they are.
+// A flight that reports no callsign is addressed as the pilot calls themselves
+// on the radio.
 func TestAFlightWithNoCallsignIsAddressedAsThePilotCallsThemselves(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "radio_check", Confidence: 0.95, Slots: map[string]string{"callsign": "new zealand 1551"}},
@@ -59,8 +56,8 @@ func TestAFlightWithNoCallsignIsAddressedAsThePilotCallsThemselves(t *testing.T)
 	assert.Regexp(t, `^New Zealand fifteen fifty-one, `, later.Transmission.Text, "remembered")
 }
 
-// Into Sydney Ground said "contact Tower" and then "verify taxi instructions"
-// twice, about a taxi to the runway the aircraft had been handed over at.
+// Once Tower has accepted the aircraft, Ground's readback reminder has nothing
+// left to verify.
 func TestNoReadbackReminderAfterTheAircraftIsTowers(t *testing.T) {
 	h := atTheHoldShort(t)
 	_, err := h.Coordination(context.Background(), *towerSays("tower.handoff_accepted", "14"))

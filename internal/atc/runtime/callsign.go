@@ -10,12 +10,10 @@ import (
 // says its callsign rather than the way it is written.
 //
 // A role says DAL141 as "Delta one forty-one" and AC21 as "Alpha Charlie two
-// one" (FAA JO 7110.65 2-4-20), so the written callsign is not in the text and
-// the check that every transmission names its addressee has to read the words
-// back into one. This reads them without deciding anything about the aircraft:
-// the operator's telephony becomes its designator, the alphabet becomes
-// letters, and numbers said in groups or one digit at a time become digits.
-// The written callsign has to come out of that whole.
+// one" (FAA JO 7110.65 2-4-20), so the written callsign is not in the text. The
+// words are read back into one: the operator's telephony becomes its
+// designator, the alphabet becomes letters, and numbers said in groups or digit
+// by digit become digits. The whole written callsign must appear in the result.
 func names(text, callsign string, telephony contract.Telephony) bool {
 	want := compactCallsign(callsign)
 	if want == "" {
@@ -44,15 +42,15 @@ func spokenAsWritten(text, callsign string, telephony contract.Telephony) string
 	if telephony != nil && len(callsign) > 3 {
 		if spoken, published := telephony.Telephony(callsign[:3]); published {
 			designator = callsign[:3]
-			// Split as the words are: EX-FLIGHT is said as two (XFL), and
-			// kept whole it matched nothing and refused the transmission.
+			// Split the way the transmission is, so a telephony written with a
+			// hyphen (EX-FLIGHT) matches as two words.
 			operator, _ = spokenTokens(strings.ReplaceAll(strings.ToUpper(spoken), "X-RAY", "XRAY"))
 		}
 	}
 	var out strings.Builder
 	for index := 0; index < len(tokens); index++ {
 		if broken[index] {
-			// A callsign is said in one breath: nothing spans a comma.
+			// A callsign never spans punctuation.
 			out.WriteByte('|')
 		}
 		if len(operator) > 0 && index+len(operator) <= len(tokens) &&
@@ -99,10 +97,9 @@ func spokenAsWritten(text, callsign string, telephony contract.Telephony) string
 }
 
 // spokenTokens splits a transmission into its words, and marks each word that
-// follows punctuation rather than only a space or a hyphen. "United nineteen
-// forty, one zero miles" is UAL1940 and then ten miles: read straight through,
-// the tens word took the next unit and it was UAL1941, refused as naming
-// nobody, and the refusal restarted every Approach position (#1270).
+// follows punctuation rather than only a space or a hyphen. Without the mark,
+// "United nineteen forty, one zero miles" would read as UAL1941 instead of
+// UAL1940 followed by ten miles.
 func spokenTokens(upper string) ([]string, []bool) {
 	var tokens []string
 	var broken []bool

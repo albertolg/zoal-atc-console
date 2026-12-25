@@ -23,22 +23,17 @@ type PublishedStation struct {
 	Label   string
 	Service Service
 	// ClaimedBy is the airport that publishes this channel as one of its own
-	// positions, when that is not this facility: Montreal Centre lists 118.9,
-	// and CYUL publishes it as MONTREAL ARR.
+	// positions, when that is not this facility. A centre's list can include a
+	// channel that a field under it publishes as its approach.
 	ClaimedBy string
 	id        string
 }
 
-// ID is the station identifier an operator would recognise, spelled the way the
-// hand-written file spelled them: CYOW_GND, CYOW_TWR.
+// ID is the station identifier an operator would recognise: CYOW_GND, CYOW_TWR.
 func (p *PublishedStation) ID() string { return p.id }
 
 // PublishedStations is every position an airport publishes a controller
-// frequency for.
-//
-// This is what replaces a hand-written station file. What it cannot say is who
-// is on duty: a published frequency is a fact about the airport, and staffing
-// is a fact about the facility right now. The operator still says which of
+// frequency for. It does not say who is on duty: the operator says which of
 // these are being worked.
 func (d *Dataset) PublishedStations(ctx context.Context, icaos ...string) ([]PublishedStation, error) {
 	index, err := d.loadIndex(ctx)
@@ -83,17 +78,14 @@ func (d *Dataset) PublishedStations(ctx context.Context, icaos ...string) ([]Pub
 // approachWorksDepartures gives a field that publishes approach positions and
 // no departure position a departure position on each approach channel.
 //
-// A radar approach control provides departure service as well (AIM 4-1-8;
-// FAA JO 7110.65 Chapter 5), and many fields publish the facility only under
-// the one name. LaGuardia lists 128.8 and 120.4, both "NEW YORK APP", and
-// nothing as departure: on 24 October a clearance out of it named no departure
-// frequency, and Tower had nobody to hand the departure to. New York TRACON
-// works LaGuardia's departures on those channels as "New York Departure".
+// A radar approach control provides departure service as well (AIM 4-1-8; FAA
+// JO 7110.65 Chapter 5), and many fields publish the facility only under the
+// one name. Without this a clearance would name no departure frequency and
+// Tower would have nobody to hand the departure to.
 //
 // The position is named as a departure, "NEW YORK DEP", because that is what a
-// pilot is told to call. Which of the two roles answers a call on the shared
-// channel is routing's question, and it is answered by the handoff that sent
-// the aircraft there.
+// pilot is told to call. Routing decides which of the two roles answers a call
+// on the shared channel, from the handoff that sent the aircraft there.
 func approachWorksDepartures(published []PublishedStation) []PublishedStation {
 	var approach []PublishedStation
 	for _, station := range published {
@@ -135,25 +127,20 @@ func departureName(name string) string {
 	return strings.Join(append(words, "Departure"), " ")
 }
 
-// IdentifyStations gives every position a stable unique identifier. It is
-// exported so a caller assembling stations by hand, in a test or a tool, gets
-// the identifiers the dataset would have produced.
+// IdentifyStations gives every position a stable unique identifier, for a
+// caller assembling stations by hand in a test or a tool.
 func IdentifyStations(stations []PublishedStation) []PublishedStation {
 	return identify(stations)
 }
 
 // identify gives every position a stable unique identifier.
 //
-// One role can be published several times at one airport, and Toronto is the
-// reason this cannot be ignored: it works three separate Ground positions on
-// three frequencies. A directory that called them all CYYZ_GND could not tell
-// routing which one a pilot reached, so the ones after the first are numbered
-// in frequency order, which does not move when the file is reparsed.
+// One role can be published several times at one airport: Toronto works three
+// separate Ground positions on three frequencies. The ones after the first are
+// numbered in frequency order, which does not move when the file is reparsed.
 func identify(stations []PublishedStation) []PublishedStation {
-	// Grouped by airport as well as role. Numbering by role alone would make
-	// Ottawa's only Ground position depend on how many Ground positions
-	// Toronto publishes, and a station identifier that moves when an unrelated
-	// airport is added is not an identifier.
+	// Grouped by airport as well as role, so that a field's identifiers do not
+	// depend on which other airports are in the list.
 	type position struct {
 		airport string
 		role    contract.Role

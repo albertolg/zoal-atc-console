@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/flightplan"
 )
 
-// planTTL outlives a flight. A plan filed before pushback is still the plan on
-// arrival four hours later, and a pilot who reconnects has not refiled.
+// planTTL outlives a flight: a plan filed before pushback is still needed on
+// arrival, and a pilot who reconnects has not refiled.
 const planTTL = 24 * time.Hour
 
 // FlightPlanStore holds the plan filed for one flight, canonically, so every
@@ -35,8 +35,8 @@ func (s *FlightPlanStore) key(flightID string) string {
 	return s.redis.Key("flight-plan", flightID)
 }
 
-// saveScript keeps the newer plan. A refresh is a pilot saying "this one now",
-// so a late write from a slow instance must not put back the plan they replaced.
+// saveScript keeps the newer plan, so a late write from a slow instance cannot
+// put back a plan the pilot has replaced.
 //
 // Times are compared with their fractions written out in full: RFC 3339 drops
 // trailing zeros, and "14:00:00Z" sorts after "14:00:00.5Z".

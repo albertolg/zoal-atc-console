@@ -24,10 +24,10 @@ type Word struct {
 	Confidence float64 `json:"confidence"`
 }
 
-// The streams a transcript travels on. Nothing in the console transcribes: the
-// aircraft does, in the cockpit, and the gateway publishes what it heard here.
-// The names on the wire date from when the console did, and stay because
-// recorded flights and consoles mid-rollout read them.
+// The streams a transcript travels on. The aircraft transcribes in the cockpit,
+// and the gateway publishes what it heard here. The stream names suggest the
+// console transcribes; they stay because recorded flights and running consoles
+// read them.
 const (
 	CompletedStream  = "stt-completed"
 	DeadLetterStream = "stt-dead-letter"
@@ -35,10 +35,9 @@ const (
 
 // DeadLetter is a turn that will never be transcribed.
 //
-// It names the turn so that whoever is holding the pilot's next words in order
-// can stop waiting for a transcript that is never coming. Without it a turn
-// nobody can transcribe costs the turn behind it the whole of routing's gap
-// tolerance, and the pilot waits out a timeout for a failure already known.
+// It names the turn so that whoever holds the pilot's next words in order can
+// stop waiting for it at once, rather than for the whole of routing's gap
+// tolerance.
 type DeadLetter struct {
 	EntryID  string     `json:"entry_id"`
 	EventID  string     `json:"event_id,omitempty"`
@@ -96,8 +95,7 @@ const (
 // provider evidence. Routing can reorder by Ordinal before controller input.
 type Completed struct {
 	TurnID string `json:"turn_id"`
-	// Source is voice when absent, because every turn published before
-	// there was anything else was one.
+	// Source is voice when absent, as in turns recorded without the field.
 	Source      string       `json:"source,omitempty"`
 	FlightID    string       `json:"flight_id"`
 	SessionID   string       `json:"session_id,omitempty"`
@@ -126,10 +124,8 @@ func (c *Completed) Validate() error {
 		return fmt.Errorf("turn: a pressed call carries the key it pressed, and nothing else does")
 	}
 	if c.Source != SourceTyped && c.Source != SourceAircraft && c.Source != SourceMenu {
-		// Spoken words came from a recording, and the recording is the evidence
-		// that they were said at all. Typed words are their own evidence and
-		// there is no audio to checksum: requiring one would mean inventing it,
-		// which is worse than not having it.
+		// A voice turn from a recording needs its checksum as evidence. Typed,
+		// pressed and cockpit-transcribed turns have no audio here to checksum.
 		checksum, err := hex.DecodeString(c.AudioSHA256)
 		if err != nil || len(checksum) != sha256.Size {
 			return fmt.Errorf("turn: a completed turn's audio evidence is required")

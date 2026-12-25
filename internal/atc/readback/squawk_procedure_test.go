@@ -13,8 +13,7 @@ func correctModel() *answering {
 }
 
 // A code whose digits came back only inside a frequency was never read back,
-// even when the model calls it correct: on its own corpus it did, three runs
-// in three.
+// even when the model calls it correct.
 func TestACodeInsideAFrequencyIsNotTheCode(t *testing.T) {
 	clearance := readback.Instruction{Text: "TEST123, cleared to CYYZ as filed, departure frequency 128.4776, squawk 4776."}
 	for _, heard := range []string{
@@ -29,7 +28,7 @@ func TestACodeInsideAFrequencyIsNotTheCode(t *testing.T) {
 		assert.True(t, verdict.Missing)
 	}
 
-	// Said as written for a voice, the code is still the code.
+	// The rule also holds when the controller's code is written in words.
 	spoken := readback.Instruction{Text: "AC21, cleared to Vancouver, departure frequency one two eight point one seven five, squawk one zero seven zero."}
 	assert.Equal(t, readback.Incorrect,
 		ask(t, correctModel(), spoken, "cleared to Vancouver, one two eight point one seven five, AC21").Result)
@@ -49,7 +48,7 @@ func TestTheCodeRuleTakesOnlyTheCodeBeingAbsent(t *testing.T) {
 		assert.Equal(t, readback.Correct, ask(t, correctModel(), clearance, heard).Result, heard)
 	}
 
-	// Live out of Ottawa, word for word.
+	// A whole clearance as the transcriber writes it.
 	live := readback.Instruction{Text: "AC21, cleared to Vancouver Intl airport, CYOW four departure as filed, climb and " +
 		"maintain one two thousand, departure frequency one two eight point one seven five, squawk one zero seven zero."}
 	assert.Equal(t, readback.Correct, ask(t, correctModel(), live,
@@ -60,13 +59,14 @@ func TestTheCodeRuleTakesOnlyTheCodeBeingAbsent(t *testing.T) {
 	assert.Equal(t, readback.Correct,
 		ask(t, correctModel(), readback.Instruction{Text: "TEST123, squawk VFR, frequency change approved."}, "VFR, TEST123").Result)
 
-	// A digit wrong is the model's call, and so is its own "incorrect".
+	// A wrong digit is the model's to judge, and its own "incorrect" is
+	// unchanged.
 	model := &answering{body: `{"verdict":"incorrect","confidence":0.9,"element":"squawk","expected":"4776","heard":"4775"}`}
 	assert.Equal(t, "4775", ask(t, model, clearance, "128.4776, squawk 4775, TEST123").Heard)
 }
 
 // Another procedure's name is a wrong readback even when the model calls it
-// correct: it did, two runs in three.
+// correct.
 func TestAnotherProceduresNameIsAWrongReadback(t *testing.T) {
 	arrival := readback.Instruction{Text: "Air Canada twenty-one, descend via the DEANS four arrival, expect runway two five."}
 	for _, heard := range []string{
@@ -87,21 +87,21 @@ func TestAnotherProceduresNameIsAWrongReadback(t *testing.T) {
 	assert.Equal(t, "procedure", verdict.Element)
 }
 
-// The procedure rule fires only on a different name plainly said, never on
-// the controller's name through the transcriber.
+// The procedure rule applies only to a different name plainly said, never to
+// the controller's name as the transcriber bends it.
 func TestTheProcedureRuleLeavesTheControllersNameAlone(t *testing.T) {
 	arrival := readback.Instruction{Text: "Air Canada twenty-one, descend via the DEANS four arrival, expect runway two five."}
 	for _, heard := range []string{
-		// The three live readbacks into Ottawa on 26 October.
+		// The controller's name, bent, spelled and plain.
 		"Descend via the DENDS4 arrival, expect runway 25, Air Canada 21.",
 		"Descent via the Delta Echo Alpha November, SYRIA4 arrival. Expect runway 25, Air Canada 21.",
 		"Descend via the DEANS four arrival, expect runway two five, Air Canada 21.",
 		// Spelled in part, and left to the model.
 		"Descend via Delta Echo, SYRIA4 arrival, Air Canada 21",
-		// No name, or no number: the model's.
+		// No name, or no number, is left to the model.
 		"descend via the four arrival, Air Canada 21",
 		"descend via the arrival, Air Canada 21",
-		// A departure named in an arrival's readback is not this rule's.
+		// A departure named in an arrival's readback is outside this rule.
 		"descend via the arrival, MERIT four departure, AC21",
 	} {
 		assert.Equal(t, readback.Correct, ask(t, correctModel(), arrival, heard).Result, heard)

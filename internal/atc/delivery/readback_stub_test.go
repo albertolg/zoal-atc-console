@@ -5,12 +5,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Scenarios in this package prove Delivery's policy, not a language model's
-// reading of English. The shared readback check is a model call like any other,
-// so these say what it concluded and let the scenario be about what Delivery did
-// next. Whether the model can actually reach that conclusion from real
-// transmissions is a different question, asked by the readback package's own
-// tests and by make test-model.
+// Scenarios in this package prove Delivery's policy, so these stubs state what
+// the shared readback check concluded. Whether the model reaches that
+// conclusion from real transmissions is covered by the readback package's tests
+// and make test-model.
 
 // readbackVerdict is the shared readback check's answer, as a scenario states
 // it.
@@ -32,9 +30,8 @@ func leftOut(element, expected string) readbackVerdict {
 }
 
 // answerReadback replies to the shared readback check and leaves every other
-// model call alone. It reports whether it answered, so a stub can hand the rest
-// to whatever it was already doing — and so a readback never consumes a turn
-// from a scenario's sequence of judgements.
+// model call alone. It reports whether it answered, so that a readback never
+// consumes a turn from a scenario's sequence of judgements.
 func answerReadback(request contract.ModelRequest, verdict readbackVerdict) (contract.ModelResponse, bool) {
 	return scenario.AnswerReadback(request, verdict)
 }

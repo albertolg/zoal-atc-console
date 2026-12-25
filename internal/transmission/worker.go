@@ -55,12 +55,12 @@ type WorkerConfig struct {
 	// controller (docs/architecture/traffic.md, "The frequency").
 	Occupancy frequency.Occupancy
 	// Waits records how long each transmission waited for its channel
-	// (airtime_ms), which staffing splits a position on (#1103).
+	// (airtime_ms), which staffing splits a position on.
 	Waits frequency.Waits
 	// Hearings holds an AI aircraft's transmissions for the real pilots on the
-	// channel to hear (#1135): before the AI aircraft is sent one, every real
-	// pilot whose cockpit says when it has played something overheard is
-	// recorded as owing it, and the AI cockpit acts on it only once none does.
+	// channel to hear: before the AI aircraft is sent one, every real pilot
+	// whose cockpit says when it has played something overheard is recorded as
+	// owing it, and the AI cockpit acts on it only once none does.
 	Hearings frequency.Hearings
 	// Queries lets the worker ask the aircraft. Without it a query is logged
 	// and not sent, and the controller that asked hears nothing back in time.
@@ -76,10 +76,8 @@ type WorkerConfig struct {
 // Worker carries committed controller outcomes to the aircraft they were meant
 // for.
 //
-// It follows every hosted role's outcome stream, which is why it can run on an
-// instance holding neither the controller that decided nor the socket that will
-// speak. That is the whole point of the seam: deciding, delivering and speaking
-// are three jobs that scale separately.
+// It follows every hosted role's outcome stream, so it can run on an instance
+// holding neither the controller that decided nor the socket that will speak.
 type Worker struct {
 	flights     Flights
 	generations Generations
@@ -107,12 +105,11 @@ type Worker struct {
 	swept time.Time
 	// draining is one lock per station, for this console's own goroutines.
 	//
-	// The airtime lease keeps two consoles off one frequency, and it lets its
-	// holder take it again so one drain can span a long queue. That makes every
+	// The airtime lease keeps two consoles off one frequency, and its holder
+	// may take it again so one drain can span a long queue. That makes every
 	// goroutine of the console holding it a holder too, and this worker runs
-	// one per role: three of them read the same front entry inside two
-	// milliseconds and a pilot heard "climb and maintain flight level three
-	// eight zero" three times. The lease is between consoles; this is within one.
+	// one per role. Without this lock several could read the same front entry
+	// and say it more than once.
 	draining map[string]*sync.Mutex
 	// queries remembers what the aircraft was asked, for its answer to find
 	// its way back (reading.go).
@@ -175,12 +172,9 @@ func (w *Worker) Run(ctx context.Context) error {
 // gone does not hold the channel's line for long.
 const DefaultPauseGrace = 30 * time.Second
 
-// slowDrain is how long one drain may hold, or wait for, a station before
-// the console says so. Into Cincinnati a handoff decided at 18:00:24 was never
-// sent in the ninety seconds the aircraft stayed connected, the transmission
-// before it had gone out a second earlier, and the log that would have said why
-// went with the container. A drain says what it sends in milliseconds; one
-// that holds the frequency for seconds is the thing to look for next time.
+// slowDrain is how long one drain may hold, or wait for, a station before the
+// console logs a warning. A drain normally sends in milliseconds, so one that
+// takes seconds points at whatever is keeping transmissions from going out.
 const slowDrain = 10 * time.Second
 
 // stationLock is the lock one station is drained under on this console.
@@ -234,8 +228,7 @@ func (w *Worker) Process(ctx context.Context, stream string, delivery event.Deli
 		}
 	}
 	if outcome.Outcome.Transmission == nil {
-		// A controller that decided to say nothing is the common case, and
-		// nothing here is wrong with it.
+		// Most outcomes say nothing.
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 	}
 
@@ -245,8 +238,8 @@ func (w *Worker) Process(ctx context.Context, stream string, delivery event.Deli
 	}
 	station := outcome.Outcome.Transmission.StationID
 	if w.airtime == nil || strings.TrimSpace(station) == "" {
-		// No arbiter, or a transmission belonging to no published position.
-		// There is no frequency to take turns on, so it goes as it always did.
+		// No arbiter, or a transmission belonging to no published position:
+		// there is no frequency to take turns on, so it is sent at once.
 		if err := w.send(ctx, envelope, outcome, timing); err != nil {
 			return err
 		}
@@ -260,10 +253,9 @@ func (w *Worker) Process(ctx context.Context, stream string, delivery event.Deli
 	if err := w.airtime.Wait(ctx, waiting); err != nil {
 		return err
 	}
-	// Acknowledged once it is in line, because from here the queue is where the
-	// work lives: it is in Redis, it carries the whole decided envelope, and a
-	// console that dies before saying it leaves enough behind for another to
-	// finish.
+	// Acknowledged once it is in line: the queue is in Redis and carries the
+	// whole decided envelope, so if this console dies before saying it another
+	// can finish.
 	if err := w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID); err != nil {
 		return err
 	}
@@ -294,9 +286,8 @@ func (w *Worker) knownStations() []string {
 // highest duty first.
 //
 // A console that does not get the microphone does nothing: whoever holds it is
-// working the same queue, and two consoles draining one station is exactly what
-// this prevents. The claim is not held across anything slow enough to matter —
-// the language model ran long before the outcome was committed.
+// working the same queue. The language model ran before the outcome was
+// committed, so the claim is not held across anything slow.
 func (w *Worker) drain(ctx context.Context, station string) error {
 	lock := w.stationLock(station)
 	asked := time.Now()
@@ -331,8 +322,8 @@ func (w *Worker) drain(ctx context.Context, station string) error {
 		var outcome atcruntime.OutcomeEvent
 		if err := json.Unmarshal(waiting.Decided.Payload, &outcome); err != nil {
 			// It was a valid outcome when it went into the queue, so this is
-			// corruption rather than a bad producer. Take it out rather than
-			// letting it block the frequency forever.
+			// corruption. Take it out rather than letting it block the
+			// frequency.
 			w.log.Error("queued transmission could not be decoded",
 				"station", station, "id", waiting.ID, "error", err)
 			if err := w.airtime.Spoken(ctx, station, w.config.Consumer, waiting.ID); err != nil {
@@ -347,8 +338,8 @@ func (w *Worker) drain(ctx context.Context, station string) error {
 			continue
 		}
 		if outcome.Outcome.Transmission.Stale(w.config.Now()) {
-			// What it says was true when it was decided. Said now it is a turn
-			// from a place the aircraft has left, or traffic that has gone.
+			// What it says was true when it was decided and is not now, such as
+			// a turn from a place the aircraft has left.
 			if err := w.stale(ctx, waiting, outcome); err != nil {
 				return err
 			}
@@ -361,10 +352,10 @@ func (w *Worker) drain(ctx context.Context, station string) error {
 		if waiting.Duty != DutyImmediate && !outcome.Outcome.Transmission.Datalink &&
 			!w.clear(ctx, outcome.FlightID, station, channel, waiting.Duty) {
 			// Somebody is on the air, or a cockpit on the channel is still
-			// saying what came before: it waits in line, and the next lap
-			// looks again (#1138). A safety alert does not wait. An
-			// instruction to a real pilot holds the channel while it waits, so
-			// nobody the console flies keys up ahead of it (#1211).
+			// saying what came before: it waits in line, and the next lap looks
+			// again. A safety alert does not wait. An instruction to a real
+			// pilot holds the channel while it waits, so no aircraft the
+			// console flies keys up ahead of it.
 			if waiting.Duty == DutyRoutine {
 				w.holdNext(ctx, outcome, station, channel)
 			}
@@ -436,13 +427,10 @@ const DefaultSweep = 5 * time.Second
 // sweep adds to this worker's stations every station the arbiter says has
 // something waiting, every Sweep.
 //
-// A worker drains only the stations it has queued for, and that list is this
-// process's. A transmission is acknowledged once it is in line, so one put in
-// line by a console that stopped before saying it — a rollout, or a drain that
-// found the channel busy and left it for the next lap — was waiting in Redis
-// with no console that knew to look, until something else was queued on that
-// station by a console that then drained it. On a quiet frequency that was
-// never.
+// A worker drains only the stations it knows of, and that list is this
+// process's. A transmission is acknowledged once it is in line, so one put
+// there by a console that stopped before saying it would otherwise wait in
+// Redis until something else was queued on that station.
 func (w *Worker) sweep(ctx context.Context) {
 	lined, ok := w.airtime.(Lined)
 	if !ok {
@@ -491,9 +479,8 @@ func (w *Worker) pausedFor(ctx context.Context, outcome atcruntime.OutcomeEvent)
 
 // send puts one transmission on its way to the aircraft and to everybody else
 // on the channel, or reports it undelivered where the pilot is not there to
-// hear it. The order of the steps is what each comment says it is for: who
-// owes hearing it before anybody is sent it, the ledger before the queue, and
-// the voice before the words.
+// hear it. The order of the steps matters: who owes hearing it before anybody
+// is sent it, the ledger before the queue, and the voice before the words.
 func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcruntime.OutcomeEvent, timing Timing) error {
 	transmission := *outcome.Outcome.Transmission
 	record, found, err := w.flights.Get(ctx, outcome.FlightID)
@@ -503,9 +490,8 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 	now := w.config.Now()
 	if !found || !record.Addressable(transmission.FrequencyHz, w.config.Freshness, now) {
 		// Not a failure of the controller's decision, and not something to
-		// retry: the pilot is not there to hear it. Saying so is the point —
-		// silently dropping a clearance is how a console comes to believe a
-		// pilot was told something they never were.
+		// retry: the pilot is not there to hear it. The controller is told, so
+		// it does not believe the pilot was given a clearance they never heard.
 		w.log.Info("transmission not delivered, aircraft is not on this frequency",
 			"flight_id", outcome.FlightID, "role", outcome.Role,
 			"station", transmission.StationID, "transmission_id", transmission.ID,
@@ -541,9 +527,9 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 		return nil
 	}
 	envelope.StationID = transmission.StationID
-	// The correlation is the turn the pilot spoke, carried here through the
-	// transcript and the controller's decision. What goes back on the radio is
-	// the last hop of that turn, not a chain of its own.
+	// The correlation is the turn the pilot spoke, carried through the
+	// transcript and the controller's decision, so the reply is the last hop of
+	// that turn.
 	envelope.Trace(decided)
 
 	// Recorded before it is queued. An acknowledgement can come back faster than
@@ -553,11 +539,9 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 		FlightID: outcome.FlightID, Generation: generation, TransmissionID: transmission.ID,
 		Role: outcome.Role, QueuedAt: now, TurnID: envelope.CorrelationID, Timing: timing,
 		Readback: transmission.RequiresReadback && !transmission.Datalink,
-		// The facility travels with the acknowledgement. Delivery posts the
-		// clearance strip when the aircraft acknowledges it, and a strip must
-		// say which airport issued it: without the facility every strip was
-		// refused, so Departure never learned the SID and never gave its
-		// vector.
+		// The facility travels with the acknowledgement: Delivery posts the
+		// clearance strip when the aircraft acknowledges it, and a strip that
+		// does not say which airport issued it is refused.
 		Station: contract.StationView{
 			ID: transmission.StationID, Facility: outcome.Facility,
 			Role: outcome.Role, FrequencyHz: transmission.FrequencyHz,
@@ -597,9 +581,8 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 
 // expectHearing finds the other aircraft on the channel and records every real
 // pilot who owes hearing a transmission, before anybody is sent it, so an AI
-// aircraft cannot look before anybody owes it (#1135). It returns those
-// aircraft and the hearing's ID. Datalink is not on the air: nobody else
-// hears it.
+// aircraft cannot look before anybody owes it. It returns those aircraft and
+// the hearing's ID. Datalink is not on the air: nobody else hears it.
 func (w *Worker) expectHearing(ctx context.Context, flightID string, transmission contract.Transmission,
 	site frequency.Site, now time.Time) ([]flight.Record, string) {
 	if transmission.Datalink {
@@ -608,9 +591,9 @@ func (w *Worker) expectHearing(ctx context.Context, flightID string, transmissio
 	listeners := w.othersOn(ctx, flightID, transmission.FrequencyHz, now)
 	owed := Owing(listeners)
 	if !flight.Simulated(flightID) {
-		// A real addressee owes it too, and says so with the speak_ack
-		// every cockpit sends for its own: the frequency is not clear
-		// while the pilot it was for is still hearing it (#1138).
+		// A real addressee owes it too, and answers with the speak_ack every
+		// cockpit sends for its own: the frequency is not clear while the pilot
+		// it was for is still hearing it.
 		owed = append(owed, flightID)
 	}
 	return listeners, expect(ctx, w.hearings, transmission.ID, transmission.FrequencyHz, site, owed, w.log)

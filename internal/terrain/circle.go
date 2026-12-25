@@ -61,8 +61,8 @@ type circle struct {
 	widestDeg float64
 }
 
-// smallestCircleNM is two yards. A circle of nothing at all loses its own
-// centre to the rounding of a sine.
+// smallestCircleNM is about two yards. With a radius of zero, rounding in the
+// sine would leave the circle without its own centre.
 const smallestCircleNM = 0.001
 
 func around(centre geo.Point, radiusNM float64) circle {

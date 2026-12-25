@@ -36,10 +36,8 @@ func climbedAndReadBack(t *testing.T) (*speaking, func(string) contract.Outcome,
 	return model, say, h
 }
 
-// A pilot reading back again what they already read back is asking whether
-// it was heard. Silence leaves them asking, and out of Ottawa Departure's
-// silence and then "say again" had AC42 reading one climb back three times
-// (Departure P54).
+// A pilot repeating a readback already given is asking whether it was heard, so
+// it is acknowledged rather than met with silence.
 func TestCenterAnswersARepeatedReadbackReadbackCorrect(t *testing.T) {
 	_, say, _ := climbedAndReadBack(t)
 	again := say("climb and maintain flight level three five zero")
@@ -48,8 +46,8 @@ func TestCenterAnswersARepeatedReadbackReadbackCorrect(t *testing.T) {
 	assert.False(t, again.Transmission.RequiresReadback)
 }
 
-// A repeat saying another level is corrected; one that only leaves something
-// out is let stand, because the whole of it already came back.
+// A repeat naming another level is corrected. One that only leaves something
+// out stands, because the whole readback has already been given.
 func TestCenterCorrectsAWrongRepeatAndLetsAShortOneStand(t *testing.T) {
 	model, say, h := climbedAndReadBack(t)
 

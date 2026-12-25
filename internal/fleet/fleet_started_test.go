@@ -304,9 +304,8 @@ func TestAStartedFleetFliesTheTimetableFromTheHourItIsTold(t *testing.T) {
 	assert.Equal(t, startedDelivery, rig.Operator.cockpit.Tuned(ids[0]))
 }
 
-// A controller answers a call the pilots listening have heard: an AI pilot's
-// call is said to the real pilot on its channel, in a pilot's voice, and made
-// to the controller once it has been said (#1135).
+// An AI pilot's call is said to the real pilot on its channel, in a pilot's
+// voice, and made to the controller only once it has been said.
 func TestAStartedFleetsCallIsHeardByARealPilotBeforeItIsMade(t *testing.T) {
 	startedQuickPilots(t)
 	client := worldRedis(t)

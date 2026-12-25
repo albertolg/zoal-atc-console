@@ -2,12 +2,10 @@ package motion
 
 // Giving way at a join: Ground's "give way to the E75L". Ground decides the
 // order, since it reserved the other aircraft's route first; the aircraft
-// carries it out by stopping short of the join while traffic is at it or
-// coming to it, and going once it is clear. Following (closingOn) only sees
-// an aircraft ahead in the lane, facing the same way: one crossing in front
-// toward the join is neither. Out of San Diego on 1 December UAL682, told to
-// give way to QXE2088 where the gates' lane meets Bravo, pulled out in front
-// of it and stopped eighteen metres from its side.
+// carries it out by stopping short of the join while traffic is at it or coming
+// to it, and going once it is clear. Following (closingOn) does not cover this:
+// it sees only an aircraft ahead in the lane and facing the same way, not one
+// crossing in front.
 const (
 	// GiveWayStopM is how far short of the join the aircraft waits, centre
 	// to join: clear of a wing passing over it.

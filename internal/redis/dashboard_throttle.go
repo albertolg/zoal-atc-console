@@ -6,12 +6,11 @@ import (
 	"time"
 )
 
-// DashboardThrottleStore keeps the dashboard's read counts in Redis, so every
-// console behind the load balancer counts one client once and agrees on which
-// clients are marked as crawling (#1183, middleware.ThrottleStore).
+// DashboardThrottleStore keeps the dashboard's read counts in Redis
+// (middleware.ThrottleStore), so every console behind the load balancer counts
+// one client once and agrees on which clients are marked as crawling.
 //
-// Windows are fixed, keyed by the window they fall in, and expire on their
-// own: nothing here has to be cleaned up.
+// Windows are fixed, keyed by the window they fall in, and expire on their own.
 type DashboardThrottleStore struct {
 	redis *Client
 	now   func() time.Time

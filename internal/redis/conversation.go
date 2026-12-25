@@ -14,26 +14,23 @@ import (
 )
 
 const (
-	// conversationTTL outlives a flight rather than a connection. A pilot who
-	// reconnects mid-taxi expects to find what they were already told, and a
-	// facility does not need yesterday's. Twelve hours was shorter than a
-	// long-haul flight, whose chat window would have emptied in the air, so it is
-	// the controller state's bound: the record of what was said lasts as long as
-	// the controllers that said it remember the flight.
+	// conversationTTL outlives a flight rather than a connection, so a pilot
+	// who reconnects finds what they were already told. It matches the
+	// controller state's lifetime: the record of what was said lasts as long as
+	// the controllers that said it remember the flight, including on a long
+	// haul.
 	conversationTTL = controllerStateTTL
-	// conversationDepth bounds one flight's record. A long flight says a great
-	// deal and a panel renders the recent end of it; keeping everything would
-	// make the read grow without bound for a view nobody scrolls to.
+	// conversationDepth bounds one flight's record. A panel renders only the
+	// recent end of it, and keeping everything would make each read grow
+	// without bound.
 	conversationDepth = 250
 )
 
 // ConversationStore keeps one ordered record per flight.
 //
-// A list rather than a stream: this is read whole and from the end, never
-// consumed, and nothing recovers work from it. Appending is guarded by a set of
-// entry IDs so a redelivered transcript or outcome adds nothing — at-least-once
-// delivery would otherwise show a pilot the same clearance twice, and they have
-// no way to tell a duplicate from a repetition.
+// It is a list rather than a stream because it is read whole, never consumed,
+// and nothing recovers work from it. Appending is guarded by a set of entry
+// IDs, so a transcript or outcome delivered twice is shown to the pilot once.
 type ConversationStore struct {
 	redis *Client
 	ttl   time.Duration
@@ -59,9 +56,8 @@ func (s *ConversationStore) sinceKey(flightID string) string {
 }
 
 // appendScript adds one entry only if its ID has not been recorded before, then
-// trims and refreshes both keys together. In one round trip because the
-// duplicate check and the append have to be one decision: two consoles reading
-// the same outcome would otherwise both see "not present" and both write.
+// trims and refreshes both keys. The duplicate check and the append are one
+// script so two consoles reading the same outcome cannot both write it.
 var appendScript = redisgo.NewScript(`
 local since = redis.call('GET', KEYS[3])
 if since and tonumber(ARGV[5]) < tonumber(since) then
@@ -107,8 +103,8 @@ func (s *ConversationStore) Read(ctx context.Context, flightID string, limit int
 	}
 	// Read the bounded record before applying the caller's limit. Independent
 	// transcript and outcome workers may append one turn in either order, so
-	// taking the tail first could return the pilot line while excluding the ATC
-	// answer that is chronologically newer within that turn.
+	// taking the tail first could return the pilot's line without the
+	// chronologically newer answer to it.
 	values, err := s.redis.Raw().LRange(ctx, s.key(flightID), 0, -1).Result()
 	if errors.Is(err, redisgo.Nil) {
 		return []conversation.Entry{}, nil
@@ -120,9 +116,8 @@ func (s *ConversationStore) Read(ctx context.Context, flightID string, limit int
 	for _, value := range values {
 		var entry conversation.Entry
 		if err := json.Unmarshal([]byte(value), &entry); err != nil {
-			// One unreadable line is not a reason to show the pilot none of
-			// them. It was written by an older console with a different shape,
-			// which is exactly the case the record has to survive.
+			// Skip a line that cannot be read, such as one written by a console
+			// of another build, rather than hide the whole record.
 			continue
 		}
 		entries = append(entries, entry)
@@ -134,9 +129,9 @@ func (s *ConversationStore) Read(ctx context.Context, flightID string, limit int
 	return entries, nil
 }
 
-// sinceScript moves the mark the new flight's record begins at. Only forwards:
-// an older session's end, delivered again after a newer one, must not let that
-// session's late lines back in.
+// sinceScript moves the mark the new flight's record begins at. It only moves
+// forwards: an older session's end delivered late must not let that session's
+// lines back in.
 var sinceScript = redisgo.NewScript(`
 local since = redis.call('GET', KEYS[1])
 if since and tonumber(since) > tonumber(ARGV[1]) then
@@ -148,19 +143,18 @@ return 1
 `)
 
 // Clear drops what was said in one flight's record before from, and marks where
-// the new one begins. The seen set is kept, so a redelivered line from the old
-// flight still counts as recorded, and the mark drops one from before it that
-// is only now being processed — a controller's answer committed just before the
-// pilot pressed "new flight" would otherwise open the next flight's chat.
+// the new one begins. The seen set is kept so a redelivered line from the old
+// flight still counts as recorded, and the mark refuses an old line that is
+// only now being processed.
 //
 // Lines from after it stay. The end of a session and the words said since
-// arrive on their own streams, so the new flight's first call can be in the
-// record already, and the seen set would keep it from ever being written again.
+// arrive on their own streams, so the new flight's first call can already be in
+// the record, and the seen set would keep it from being written again.
 func (s *ConversationStore) Clear(ctx context.Context, flightID string, from time.Time) error {
 	if strings.TrimSpace(flightID) == "" {
 		return errors.New("redis conversation: flight is required")
 	}
-	// The mark first: once it stands, nothing older can be added behind the
+	// Set the mark first: once it stands, nothing older can be added behind the
 	// read below.
 	err := sinceScript.Run(ctx, s.redis.Raw(), []string{s.sinceKey(flightID)},
 		from.UnixMilli(), s.ttl.Milliseconds()).Err()
@@ -174,7 +168,7 @@ func (s *ConversationStore) Clear(ctx context.Context, flightID string, from tim
 	pipe := s.redis.Raw().TxPipeline()
 	for _, value := range values {
 		var entry conversation.Entry
-		// One that cannot be read is an older console's, so an older flight's.
+		// An unreadable line is treated as belonging to the older flight.
 		if json.Unmarshal([]byte(value), &entry) != nil || entry.At.UnixMilli() < from.UnixMilli() {
 			pipe.LRem(ctx, s.key(flightID), 0, value)
 		}

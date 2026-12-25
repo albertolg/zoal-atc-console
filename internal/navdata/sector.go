@@ -11,28 +11,21 @@ import (
 // A centre's sectors, from the frequencies its fields publish.
 //
 // A centre is published as one boundary and a flat list of channels, and
-// nothing published draws where its sectors are. What is published is the
-// other half of the same fact, at the airports: the centre frequency to call
-// near each field. Hayden lists Denver Center on 120.475, Aspen lists 119.85,
-// 127.1 and 128.65, Thunder Bay lists Winnipeg Centre on 119.2 and 132.125.
-// That is the low-altitude sector working the sky over the field, which is
-// what a chart supplement prints it for.
+// nothing published draws where its sectors are. Each airport does publish the
+// centre frequency to call near it, which is the low-altitude sector working
+// the sky over the field.
 //
-// So each channel a field under a centre publishes as that centre's is a
-// sector position of its own — a person, with a memory of their own and a
-// voice of their own — and the sky below sectorCeilingFt is worked by the
-// sector whose field is nearest. Measured against the cycle 2612 export, the
-// nearest other field's centre frequency is the field's own 77% of the time in
-// the US and 73% in Canada; a field is 20 NM from the next one at the median.
-// It is an approximation of a boundary, and only that: a sector drawn wrong
-// costs a frequency change a few miles early or late, never a pilot sent to a
-// channel nobody works.
+// So each channel a field under a centre publishes as that centre's is a sector
+// position of its own, with its own memory and voice, and the sky below
+// sectorCeilingFt is worked by the sector whose field is nearest. This only
+// approximates a boundary: a sector drawn wrong costs a frequency change a few
+// miles early or late, never a pilot sent to a channel nobody works.
 //
 // Above the ceiling, and beyond sectorReachNM of every field, the sky is the
 // centre's own position under its plain ID, on the channels no field claims,
-// which are usually its high sectors. A centre whose every channel is a
-// field's has no such position, and its fields' sectors work all of it. A
-// centre no field names is one position, as it always was.
+// which are usually its high sectors. A centre whose every channel is a field's
+// has no such position, and its fields' sectors work all of it. A centre no
+// field names is one position.
 
 const (
 	// sectorCeilingFt is where a field's published centre frequency stops
@@ -92,8 +85,8 @@ func PlaceSectors(facilities []Facility, airports map[string]*Airport, published
 		}
 	}
 	for index := range facilities {
-		// The export is read from a map: the order is made stable here so two
-		// builds of one dataset are one dataset.
+		// The export is read from a map, so the order is made stable here to
+		// keep two builds of one dataset identical.
 		slices.SortFunc(facilities[index].Sectors, func(a, b SectorField) int {
 			if a.Airport != b.Airport {
 				if a.Airport < b.Airport {

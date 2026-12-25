@@ -17,9 +17,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The channels these scenarios work. Ottawa publishes one of each, which is the
-// ordinary case; Toronto publishes three Ground positions, which is the case a
-// controller must not pick one out of.
+// The channels these scenarios work. Ottawa publishes one of each; Toronto
+// publishes three Ground positions.
 const (
 	deliveryChannel  contract.FrequencyHz = 121000000
 	groundChannel    contract.FrequencyHz = 121900000
@@ -56,15 +55,14 @@ var positions = map[string][]contract.StationView{
 		{ID: "CYOW_TWR", Facility: "CYOW", Role: contract.RoleTower, FrequencyHz: 118800000},
 		{ID: "CYOW_DEP", Facility: "CYOW", Role: contract.RoleDeparture, FrequencyHz: departureChannel},
 	},
-	// Three Ground positions and no Departure, so neither element can be named
-	// by picking one.
+	// Three Ground positions and no Departure.
 	"CYYZ": {
 		{ID: "CYYZ_DEL", Facility: "CYYZ", Role: contract.RoleDelivery, FrequencyHz: deliveryChannel},
 		{ID: "CYYZ_GND", Facility: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121650000},
 		{ID: "CYYZ_GND_2", Facility: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121750000},
 		{ID: "CYYZ_GND_3", Facility: "CYYZ", Role: contract.RoleGround, FrequencyHz: 119100000},
 	},
-	// A field with a Delivery position and nobody to taxi anybody.
+	// A field with a Delivery position and no Ground.
 	"CYND": {
 		{ID: "CYND_DEL", Facility: "CYND", Role: contract.RoleDelivery, FrequencyHz: deliveryChannel},
 	},
@@ -143,10 +141,8 @@ type judgementStub struct {
 }
 
 // actsOf is the schema the production parser reads: the act a controller deals
-// with first at the top level, and anything else the pilot said in the same
-// breath under "also". Most scenarios hand it one, which is what a pilot saying
-// one thing looks like — and produces exactly the object the single-intent
-// schema used to.
+// with first at the top level, and anything else said in the same transmission
+// under "also".
 func actsOf(said ...judgementStub) map[string]any {
 	if len(said) == 0 {
 		return map[string]any{}
@@ -157,9 +153,9 @@ func actsOf(said ...judgementStub) map[string]any {
 		"intent": first.Intent, "confidence": first.Confidence, "slots": first.Slots,
 	}
 	if len(said) > 1 {
-		// Slots only where there is something to put in them, which is what the
-		// prompt asks for: told to write an empty object here the real model
-		// produces broken JSON.
+		// Slots only where there is something to put in them, as the prompt
+		// asks. Told to write an empty object here, the real model produces
+		// broken JSON.
 		rest := make([]map[string]any, 0, len(said)-1)
 		for _, act := range said[1:] {
 			entry := map[string]any{"intent": act.Intent, "confidence": act.Confidence}
@@ -206,10 +202,9 @@ func ottawa(t *testing.T, model contract.LanguageModel) *scenario.Harness {
 // working is a Delivery controller at any field, with whatever ports the
 // scenario wants it to have.
 //
-// The aircraft starts on the ground at that field, because that is where a
-// departure clearance is asked for and Delivery now checks. A scenario about an
-// aircraft somewhere else, or about a console that cannot see where it is, says
-// so with World.
+// The aircraft starts on the ground at that field, because Delivery checks its
+// position. A scenario about an aircraft elsewhere, or one the console cannot
+// see, sets that with World.
 func working(t *testing.T, facility, station string, deps delivery.Dependencies) *scenario.Harness {
 	t.Helper()
 	h, err := scenario.New(delivery.New(deps))

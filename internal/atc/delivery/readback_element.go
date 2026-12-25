@@ -6,13 +6,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// element is one thing a clearance says that a pilot may say back.
-//
-// The list is short and it is Delivery's, because it is not used to decide
-// whether a readback was good — the shared readback package answers that from
-// the words. It is used afterwards, for the two things only this role can do
-// with the answer: name the element in its own rejection record, and say that
-// element correctly on the radio.
+// element is one thing a clearance says that a pilot may say back. The shared
+// readback package decides whether a readback was good. This list is for what
+// Delivery does next: record the element that was wrong and say it correctly.
 type element string
 
 const (

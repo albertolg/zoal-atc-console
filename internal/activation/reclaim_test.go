@@ -16,11 +16,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// What a console read and never acknowledged before it stopped is taken over
-// by a console still running, as on every other stream. On 5 December 140
-// position reports had sat with 24 consoles long gone for up to three days,
-// and an ended session left the same way would leave every controller
-// holding the flight the pilot started over.
+// What a console read and never acknowledged before it stopped is taken over by
+// a console still running, as on every other stream. An ended session left
+// pending would leave every controller holding the old flight.
 func TestWhatAStoppedConsoleReadIsTakenOver(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
 	require.NoError(t, err)

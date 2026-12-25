@@ -12,25 +12,18 @@ import (
 // about where the aircraft is than where it is going.
 const nearPointNM = 3.0
 
-// reportedLevelToleranceFt is how far a level a pilot names may be from the
-// one their transponder reports before it is not a report of where they are.
-// A thousand feet: a level report is the level, and an aircraft climbing
-// through one says "climbing", not the level it is passing.
+// reportedLevelToleranceFt is how far a level a pilot names may be from the one
+// their transponder reports and still be a report of where they are.
 const reportedLevelToleranceFt = 1000.0
 
 // courseOfFlight is the direction the aircraft is flying its clearance, which
-// is what the direction-of-flight rule is written on (FAA JO 7110.65 4-5-2;
-// CAR 602.34 in Canada), and not the way its nose happens to point.
+// is what the direction-of-flight rule is written on (FAA JO 7110.65 4-5-2; CAR
+// 602.34 in Canada).
 //
-// Out of Montreal on 25 October AC21 was cleared direct FAWNS, southwest of
-// it, and asked for flight level three eight zero three seconds later, still
-// on the runway heading of 048. Center took the heading for the direction of
-// flight, called the aircraft eastbound, and refused the even level the
-// clearance had told the pilot to expect.
-//
-// So it is the bearing to the next point on the cleared route the aircraft has
-// not yet passed and is more than a few miles from — a direct is to a point on
-// that route — and the heading only where there is no route to read.
+// It is the bearing to the next point on the cleared route that the aircraft
+// has not yet passed and is more than a few miles from. The heading is used
+// only where there is no route to read: an aircraft just cleared direct may
+// still be pointing somewhere else.
 func (m *Module) courseOfFlight(ctx context.Context, input contract.Input) flightCourse {
 	ownship := input.World.Ownship
 	return m.magneticCourse(ctx, ownship, m.trueCourseOfFlight(ctx, input))

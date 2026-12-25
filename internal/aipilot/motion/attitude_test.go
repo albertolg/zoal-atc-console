@@ -9,11 +9,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A flight as a cockpit draws it (#1127): it rotates and climbs nose up, rolls
-// into its turns, raises its gear and flaps climbing away, puts them down on
-// the final, flares nose up and lands with its spoilers out. Before, it was
-// drawn wings level and nose level throughout, landed clean, and its gear
-// followed 190 knots of groundspeed. Nothing moves faster than it does.
+// A flight as a cockpit draws it: it rotates and climbs nose up, rolls into its
+// turns, raises its gear and flaps climbing away, puts them down on the final,
+// flares nose up and lands with its spoilers out. Nothing moves faster than its
+// rate allows.
 func TestAFlightLooksLikeItFlies(t *testing.T) {
 	const dt = 0.25
 	stand := Destination(runway25.Threshold, 340, 0.4)
@@ -96,8 +95,8 @@ func TestAFlightLooksLikeItFlies(t *testing.T) {
 	assert.Zero(t, f.State.Flaps, "flaps up taxiing in")
 }
 
-// A flight snapshotted before attitude existed is restored as it would be
-// drawn, rather than lowering its gear on the stand.
+// A snapshot without attitude is restored as the aircraft would be drawn,
+// rather than lowering its gear on the stand.
 func TestAnUndressedSnapshotIsSettledNotAnimated(t *testing.T) {
 	f := Parked(Destination(runway25.Threshold, 340, 0.4), 160, 374, a320)
 	snap := f.Snapshot()

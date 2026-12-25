@@ -10,11 +10,9 @@ import (
 )
 
 // A readback can be made by pressing a button as well as by speaking
-// (docs/architecture/pilot-menu.md). The press carries a key naming the
-// instruction it reads back, and the key is the instruction's own fingerprint,
-// so a press of a readback for a clearance that has since been amended does
-// not read back the amendment. Nothing about it needs a role: it is a fact
-// about two texts, like every other answer this package gives.
+// (docs/architecture/pilot-menu.md). The press carries a key that is the
+// fingerprint of the instruction it reads back, so a press for a clearance that
+// has since been amended does not read back the amendment.
 
 const keyPrefix = "readback:"
 
@@ -24,8 +22,8 @@ func Key(instruction Instruction) string {
 	return keyPrefix + hex.EncodeToString(sum[:6])
 }
 
-// Item keeps the button tied to the original instruction and gives the pilot
-// their own wording for it.
+// Item is the button that reads the instruction back. Its key ties it to that
+// instruction, and its sentence is the pilot's own wording of it.
 func Item(instruction Instruction, callsign string) contract.MenuItem {
 	item := contract.MenuItem{
 		Key: Key(instruction), Label: "Read back",

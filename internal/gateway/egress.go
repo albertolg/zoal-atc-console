@@ -18,14 +18,9 @@ import (
 
 // Egress is one frame addressed to an aircraft.
 //
-// Frame is already encoded by internal/wire. It travels pre-encoded on purpose:
-// field order is load-bearing against the client's parser, so the frame is built
-// once, by the component that knows what it means, and the gateway does not get
-// to re-marshal it on the way out.
-//
-// The frame type is not carried beside it. It is the first key inside the frame
-// by contract, so a copy out here would be a second version of the same fact,
-// free to disagree with the one that is actually sent.
+// Frame is already encoded by internal/wire, because field order matters to the
+// client's parser and must not change on the way out. The frame type is not
+// repeated here: it is the first key inside the frame.
 //
 // Epoch is the ownership epoch the producer believed current. Zero means
 // unfenced, which is correct for work that is still valid on whatever connection
@@ -40,8 +35,8 @@ type Egress struct {
 	Uplink []contract.Element `json:"uplink,omitempty"`
 	// Hearing names who else on the channel is to hear this first
 	// (frequency.Hearings): a cockpit the console flies acknowledges it, and
-	// acts on it, only once every real pilot listening has (#1135). The socket
-	// pump never writes it either.
+	// acts on it, only once every real pilot listening has. The socket pump
+	// never writes it either.
 	Hearing string `json:"hearing,omitempty"`
 	// Unheard is a transmission no real pilot can hear (flight.Audible): a
 	// cockpit the console flies acknowledges it at once rather than after
@@ -58,18 +53,17 @@ const (
 // NewEgressEnvelope addresses one frame to an aircraft.
 //
 // This is the only supported way to reach a pilot, and it is the same call on
-// every instance — including the one holding the socket. That uniformity is
-// what makes the seam real rather than aspirational: a controller runs
-// unchanged on an instance holding no sockets at all.
+// every instance, including the one holding the socket, so a controller can run
+// on an instance that holds no sockets.
 //
-// The frame is encoded here, through internal/wire, because field order is
-// load-bearing against the client's parser and encoding/json's HTML escaping
-// corrupts text on the way through it.
+// The frame is encoded here, through internal/wire, because field order matters
+// to the client's parser and encoding/json's HTML escaping corrupts text on the
+// way through it.
 //
 // Epoch fences the work to one connection. Pass the epoch the aircraft was
-// observed at for anything that stops being true when the pilot reconnects — a
-// clearance, a readback correction, an answer to something just said. Pass zero
-// only for work that is still correct on whatever connection comes next.
+// observed at for anything that stops being true when the pilot reconnects,
+// such as a clearance or a readback correction. Pass zero only for work that is
+// still correct on whatever connection comes next.
 func NewEgressEnvelope(id string, occurredAt time.Time, flightID string, epoch uint64, frame wire.Frame) (event.Envelope, error) {
 	return NewInstructionEnvelope(id, occurredAt, flightID, epoch, frame, nil)
 }
@@ -96,9 +90,8 @@ func NewAwaitedEnvelope(id string, occurredAt time.Time, flightID string, epoch 
 		return event.Envelope{}, err
 	}
 	if len(encoded) > MaxFrameToAircraft {
-		// Refused here rather than at the socket: the client closes its
-		// connection on an oversized frame, so this would show up as a mystery
-		// disconnect far away from whatever produced it.
+		// Refused here because the client closes its connection on an oversized
+		// frame, which would look like an unrelated disconnect.
 		return event.Envelope{}, fmt.Errorf("gateway: %s frame is %d bytes, over the client's %d limit",
 			frame.FrameType(), len(encoded), MaxFrameToAircraft)
 	}
@@ -116,9 +109,9 @@ func NewAwaitedEnvelope(id string, occurredAt time.Time, flightID string, epoch 
 // socket. It is the only writer, because the ownership lease guarantees only one
 // instance is running this loop for this flight.
 //
-// The queue is per flight and consumed from the beginning, so a controller that
-// decided something before this group existed is not skipped. What protects
-// against acting on a stale backlog is not the cursor but the epoch.
+// The queue is per flight and consumed from the beginning, so a decision
+// published before this group existed is not skipped. The epoch, not the
+// cursor, protects against acting on a stale backlog.
 func (s *Server) pumpEgress(ctx context.Context, sess *session, id Identity) {
 	stream := EgressStream(id.FlightID)
 	if err := s.stream.EnsureGroup(ctx, stream, EgressGroup); err != nil {
@@ -163,14 +156,11 @@ type Releaser interface {
 // is closed, and the pump stops.
 //
 // Every connection of a flight reads its queue in one group, and each entry
-// goes to one reader. A connection on this console is stopped before its
-// flight is given to the next (serve), but one superseded from another
-// console (Handover) is told only by this console's next renewal, up to
-// LeaseRenew later, and until then its pump took the new connection's
-// greeting and transmissions, refused them on the epoch fence and
-// acknowledged them, or wrote unfenced menus to a socket that had been
-// silent for seconds. A lease that cannot be checked is taken as held, which
-// is what the pump did before it asked.
+// goes to one reader. A connection superseded from another console (Handover)
+// is told only by this console's next renewal, up to LeaseRenew later. Until
+// then its pump could take the new connection's frames and either acknowledge
+// them unsent at the epoch fence or write them to a dead socket. A lease that
+// cannot be checked is taken as held.
 func (s *Server) stillHeld(ctx context.Context, sess *session, id Identity, stream string, deliveries []event.Delivery) bool {
 	if len(deliveries) == 0 || s.cfg.Handover == nil {
 		return true
@@ -211,15 +201,14 @@ func (s *Server) deliverAll(ctx context.Context, sess *session, id Identity, str
 				s.unheard(ctx, id, delivery, out)
 			}
 		} else if err := sess.enqueue(out.Frame); err != nil {
-			// A full queue means the socket is wedged rather than busy, and the
-			// session has already closed it. The client redials in a second.
+			// A full queue means the socket has stopped draining, and the
+			// session has already closed it. The client redials.
 			s.log.Warn("egress delivery stopped", "flight_id", id.FlightID, "error", err)
 			return false
 		}
 		// Acknowledged once it is on the socket's queue, not once the pilot has
-		// heard it. Whether the transmission actually landed is what
-		// delivery.result answers, and semantic state that assumes the pilot
-		// heard it commits on that, never on this.
+		// heard it. State that assumes the pilot heard it commits on the
+		// delivery result, never on this.
 		if err := s.stream.Ack(ctx, stream, EgressGroup, delivery.EntryID); err != nil {
 			s.log.Warn("egress ack failed", "flight_id", id.FlightID, "entry_id", delivery.EntryID, "error", err)
 		}
@@ -235,11 +224,9 @@ var errOtherConnection = errors.New("gateway: fenced to another connection")
 // connection it was decided for did not live to hear.
 const ConnectionReplaced = "connection_replaced"
 
-// unheard reports a transmission fenced to another connection as not
-// delivered. The fence is right to refuse it, but refusing it in silence left
-// the controller believing it had been said: the words were in the pilot's
-// record, the ledger was waiting for their acknowledgement, and nothing would
-// ever come. Only a reply with a generation is acknowledged by a cockpit, so
+// unheard reports a transmission fenced to another connection as not delivered,
+// so the controller does not record it as said and wait for an acknowledgement
+// that never comes. A cockpit acknowledges only a reply with a generation, so
 // only such a reply is reported.
 func (s *Server) unheard(ctx context.Context, id Identity, delivery event.Delivery, out Egress) {
 	frame, err := wire.DecodeToAircraft(out.Frame)
@@ -277,9 +264,8 @@ func usable(envelope event.Envelope, id Identity) (Egress, error) {
 	if out.FlightID != "" && out.FlightID != id.FlightID {
 		return Egress{}, fmt.Errorf("gateway: addressed to flight %q, this socket is %q", out.FlightID, id.FlightID)
 	}
-	// The fence. Without it a transmission decided for a connection that has
-	// since dropped would be read out on the next one, to a pilot who has since
-	// re-announced and is somewhere else.
+	// The fence: a transmission decided for a dropped connection must not be
+	// read out on the next one.
 	if out.Epoch != 0 && out.Epoch != id.Epoch {
 		return out, fmt.Errorf("%w: produced at epoch %d, this connection is %d", errOtherConnection, out.Epoch, id.Epoch)
 	}

@@ -15,12 +15,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Who this position clears out.
-//
-// Tuning the frequency was the whole of the evidence that somebody was
-// departing this field, and an arrival, a pilot on the wrong channel and an
-// airborne aircraft asking for a pickup all produced a normal departure
-// clearance built out of an airport they were not at.
+// Who this position clears out. Tuning the frequency does not prove an aircraft
+// is departing this field, so its reported position is checked too.
 
 // asking is a Delivery controller at Ottawa that will hear a clearance request
 // however the aircraft turns out to be placed.
@@ -44,8 +40,7 @@ func requested(t *testing.T, h *scenario.Harness) (atcruntime.Result, delivery.S
 	return result, deliveryState(t, h)
 }
 
-// An aircraft on the ground at the field is exactly who this is for, and the
-// gate must not become the reason an ordinary departure stops working.
+// The position check must not stop an ordinary departure.
 func TestAnAircraftOnTheFieldIsClearedNormally(t *testing.T) {
 	h := asking(t).World(onTheGroundAt(45.3225, -75.6692))
 
@@ -54,11 +49,9 @@ func TestAnAircraftOnTheFieldIsClearedNormally(t *testing.T) {
 	require.NotNil(t, state.Clearance)
 }
 
-// A clearance is asked for at the gate, during push and halfway down a taxiway,
-// and none of those is a different aircraft.
+// A clearance may be asked for at the gate, during push or while taxiing.
 func TestAnAircraftTaxiingIsStillOnTheField(t *testing.T) {
-	// A mile and a half from the reference point, which is the far end of a
-	// large airport rather than a different one.
+	// A mile and a half from the reference point, still within a large airport.
 	h := asking(t).World(onTheGroundAt(45.3475, -75.6692))
 
 	result, state := requested(t, h)
@@ -66,9 +59,8 @@ func TestAnAircraftTaxiingIsStillOnTheField(t *testing.T) {
 	require.NotNil(t, state.Clearance)
 }
 
-// An airborne IFR pickup belongs to the radar controller, and this field
-// publishes which one. Delivery names it rather than issuing a departure
-// clearance out of an airport the aircraft has already left.
+// An airborne IFR pickup belongs to the radar controller, so Delivery names
+// that position instead of issuing a departure clearance.
 func TestAnAirborneAircraftIsSentToTheRadarController(t *testing.T) {
 	h := asking(t).World(airborneOver(45.3225, -75.6692))
 
@@ -79,9 +71,8 @@ func TestAnAirborneAircraftIsSentToTheRadarController(t *testing.T) {
 	assert.Equal(t, "airborne", placementRecorded(t, result))
 }
 
-// A field with no single published Departure position gets the refusal without
-// a channel, for the same reason every other handoff here does: naming the
-// wrong one of several is worse than naming none.
+// A field with no published Departure position gives the refusal without a
+// channel.
 func TestAnAirborneAircraftWhereNoDeparturePositionIsPublishedIsStillRefused(t *testing.T) {
 	h := working(t, "CYND", "CYND_DEL", delivery.Dependencies{
 		Model: judging("clearance_request", 0.95,
@@ -95,10 +86,10 @@ func TestAnAirborneAircraftWhereNoDeparturePositionIsPublishedIsStillRefused(t *
 	assert.Nil(t, state.Clearance)
 }
 
-// On the ground somewhere that is not here. The console cannot say which
-// airport it is, only that it is not this one, so it says what it sees.
+// On the ground at another field. The console knows only that the aircraft is
+// not at this airport, so it says that and asks for a position.
 func TestAnAircraftOnTheGroundAtAnotherAirportIsNotCleared(t *testing.T) {
-	// Gatineau, thirteen miles up the river from Ottawa.
+	// Gatineau, thirteen miles from Ottawa.
 	h := asking(t).World(onTheGroundAt(45.5217, -75.5636))
 
 	result, state := requested(t, h)
@@ -109,8 +100,8 @@ func TestAnAircraftOnTheGroundAtAnotherAirportIsNotCleared(t *testing.T) {
 	assert.Equal(t, "on_the_ground_elsewhere", placementRecorded(t, result))
 }
 
-// The refusal is a fact about the aircraft, not about the words. A judgement
-// certain the pilot asked for a clearance does not make one available.
+// The refusal rests on where the aircraft is, however certain the model is that
+// a clearance was requested.
 func TestTheJudgementCannotTalkAnAirborneAircraftIntoAClearance(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: judging("clearance_request", 1.0,
@@ -123,8 +114,8 @@ func TestTheJudgementCannotTalkAnAirborneAircraftIntoAClearance(t *testing.T) {
 	assert.Nil(t, state.Clearance)
 }
 
-// A VFR departure is a code and a channel off this field, so an airborne
-// aircraft is no more entitled to one than to a clearance.
+// A VFR departure also starts on this field, so an airborne aircraft is refused
+// one.
 func TestAnAirborneVFRRequestIsRefusedToo(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("vfr_request", 0.95, nil),
@@ -139,10 +130,8 @@ func TestAnAirborneVFRRequestIsRefusedToo(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// What the console has not been told is not evidence that the aircraft is
-// somewhere else. A real controller has less than this and takes the pilot's
-// word for it; refusing a departure because telemetry has not arrived would
-// refuse the ordinary case.
+// A missing position report is not evidence that the aircraft is elsewhere, so
+// the pilot's word is taken.
 func TestAnUnknownPositionDoesNotRefuseAnybody(t *testing.T) {
 	h := asking(t).World(contract.WorldView{})
 
@@ -162,8 +151,7 @@ func TestAStaleReportIsTreatedAsNoReport(t *testing.T) {
 	require.NotNil(t, state.Clearance)
 }
 
-// Null island is the absence of a report rather than a position in the Gulf of
-// Guinea, and nobody is refused for it.
+// Zero latitude and longitude mean no report, not a position.
 func TestNullIslandIsNotAPosition(t *testing.T) {
 	h := asking(t).World(reportedAt(0, 0, true, 2*time.Second))
 
@@ -171,8 +159,8 @@ func TestNullIslandIsNotAPosition(t *testing.T) {
 	require.NotNil(t, state.Clearance)
 }
 
-// A field with no published reference point gives nothing to measure against.
-// Refusing a departure because the dataset is thin blames the pilot for it.
+// A field with no published reference point gives nothing to measure against,
+// so nobody on the ground is refused.
 func TestAFieldWithNoCoordinatesClearsAnybodyOnTheGround(t *testing.T) {
 	unplaced := contract.AirportsFunc(func(_ context.Context, icao string) (contract.Airport, bool, error) {
 		if icao == "CYOW" {
@@ -191,9 +179,8 @@ func TestAFieldWithNoCoordinatesClearsAnybodyOnTheGround(t *testing.T) {
 	require.NotNil(t, state.Clearance)
 }
 
-// The gate is about issuing a clearance, not about reading one back. An
-// aircraft cleared on the ground that asks again after it has left still holds
-// what it was given, and hearing it repeated is the answer.
+// The position check applies to issuing a clearance, not to repeating one
+// already held.
 func TestAnAircraftAlreadyClearedStillGetsItReadBack(t *testing.T) {
 	h := asking(t)
 	_, state := requested(t, h)
@@ -223,11 +210,10 @@ func placementRecorded(t *testing.T, result atcruntime.Result) string {
 	return ""
 }
 
-// Nor is it offered one. At LaGuardia JZA536, on the channel Billy Bishop's
-// Ground and Delivery share with LaGuardia Ground, was offered Billy Bishop's
-// IFR clearance as the call expected, and asked for it (#1295).
+// An aircraft elsewhere is not offered a departure from here on its menu, even
+// though a shared channel can put it on this position's frequency.
 func TestAnAircraftElsewhereIsOfferedNoDepartureFromHere(t *testing.T) {
-	// Gatineau, thirteen miles up the river from Ottawa.
+	// Gatineau, thirteen miles from Ottawa.
 	h := asking(t).World(onTheGroundAt(45.5217, -75.5636))
 	menu, _, err := h.Menu(context.Background())
 	require.NoError(t, err)

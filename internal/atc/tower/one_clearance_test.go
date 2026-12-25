@@ -10,10 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Out of Incheon the first line-up-and-wait's readback timer fired 0.6
-// seconds after the takeoff clearance that replaced it, and asked the pilot
-// to verify the takeoff clearance they had barely heard (T34). A deadline for
-// a clearance since replaced says nothing.
+// A readback deadline for a clearance since replaced says nothing, rather than
+// asking for a readback of the new one.
 func TestAReadbackDeadlineForAReplacedClearanceSaysNothing(t *testing.T) {
 	h, _, clearance := clearedForTakeoff(t)
 	_, err := h.Delivery(context.Background(), contract.DeliveryResult{TransmissionID: clearance.ID, Delivered: true})
@@ -34,10 +32,8 @@ func TestAReadbackDeadlineForAReplacedClearanceSaysNothing(t *testing.T) {
 	assert.Contains(t, due.Transmission.Text, "verify readback")
 }
 
-// One clearance at a time. The takeoff clearance waits for the line-up to be
-// read back: out of Incheon it was given with the reissued line-up still
-// unanswered, the line-up readback then landed on it, and Tower said four
-// things in twelve seconds (T34).
+// One clearance at a time: the takeoff clearance waits for the line-up to be
+// read back.
 func TestTheTakeoffClearanceWaitsForTheLineUpReadback(t *testing.T) {
 	h, runways := ottawa(t, readyThenReadsBack("25"))
 	runways.givenTo("another-flight", "07/25", "departure")

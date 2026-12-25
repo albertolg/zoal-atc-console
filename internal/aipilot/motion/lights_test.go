@@ -11,11 +11,10 @@ type lit struct{ Beacon, Strobe, Taxi, Landing bool }
 
 func lightsOf(s State) lit { return lit{s.Beacon, s.Strobe, s.TaxiLight, s.LandingLights} }
 
-// A flight's lights go on and off as an airline's do: dark on the stand,
-// beacon for the push, taxi light out to the runway, strobes on it, landing
-// lights for the take-off and below ten thousand feet, the taxi light with
-// the gear, and the runway lights off once it has landed and slowed. Before,
-// every AI aircraft taxied, took off and landed with nothing but its beacon.
+// A flight's lights go on and off as an airline's do: dark on the stand, beacon
+// for the push, taxi light out to the runway, strobes on it, landing lights for
+// the take-off and below ten thousand feet, the taxi light with the gear, and
+// the runway lights off once it has landed and slowed.
 func TestAFlightsLightsFollowItsPhase(t *testing.T) {
 	const dt = 0.25
 	stand := Destination(runway25.Threshold, 340, 0.4)

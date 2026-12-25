@@ -12,15 +12,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Inbound to Tenerife South on 30 November, 30893 crossed TERTO at FL340 out of
-// Casablanca's centre into the Canaries'. atc.dat files Gran Canaria's "tracon"
-// from 1,000 feet to FL460 and three hundred miles out over the whole of the
-// Canaries, so the smallest volume past the boundary was an approach that works
-// nothing of Tenerife South's. Casablanca looked for a centre ahead, found that
-// approach, and never handed the aircraft on; once across, nobody spoke to it,
-// and no descent was ever given (C95).
+// An approach control can be published over a neighbouring centre's airspace up
+// to cruise levels while working nothing of this flight's destination. The
+// centre underneath is still who the aircraft is handed to.
 //
-// Here Montreal's area ends at 78°W; west of it Toronto's centre lies under an
+// Here Montreal's area ends at 78°W. West of it Toronto's centre lies under an
 // approach for another field, published from 1,000 feet to FL460.
 var (
 	otherFieldsTerminal = contract.StationView{
@@ -73,9 +69,9 @@ func underAnotherFieldsTerminal(t *testing.T, destination string) *scenario.Harn
 	return h
 }
 
-// Another field's terminal area at the centre's levels is not the sky past the
-// boundary: the centre under it is, and the aircraft is handed to that centre
-// before it gets there (FAA JO 7110.65 5-4-5).
+// Another field's terminal area at the centre's levels does not hide the centre
+// under it: the aircraft is handed to that centre before the boundary (FAA JO
+// 7110.65 5-4-5).
 func TestAnotherFieldsTerminalAreaDoesNotHideTheNextCentre(t *testing.T) {
 	h := underAnotherFieldsTerminal(t, "CYHM")
 
@@ -86,8 +82,8 @@ func TestAnotherFieldsTerminalAreaDoesNotHideTheNextCentre(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "Kitchener")
 }
 
-// Across the boundary, still on this frequency, the aircraft is handed to the
-// centre whose sky it is in rather than left with nobody.
+// An aircraft already across the boundary and still on this frequency is handed
+// to the centre whose airspace it is in.
 func TestAnAircraftAlreadyAcrossIsHandedToTheCentreUnderTheTerminal(t *testing.T) {
 	h := underAnotherFieldsTerminal(t, "CYHM")
 

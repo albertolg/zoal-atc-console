@@ -14,10 +14,10 @@ type Askable struct {
 	Fact, Label, Ask string
 }
 
-// Questions are the question buttons a seat offers now: each askable whose
-// fact the sheet holds, so a press is answered at once from the sheet with no
-// model and no stand-by. "Say again" comes first where the seat has said
-// something to repeat.
+// Questions are the question buttons a seat offers now: each askable whose fact
+// the sheet holds, so a press is answered at once, with no model and no
+// stand-by. "Say again" comes first where the seat has said something to
+// repeat.
 func Questions(sheet []Fact, askable []Askable, said bool, station, callsign string) []contract.MenuItem {
 	var items []contract.MenuItem
 	if said {

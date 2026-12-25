@@ -10,9 +10,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A pilot asking for the frequency change is asking whether the handoff is due.
-// At CYUL "request frequency change to Montreal Approach" was stood by and then
-// told Center had no information on that.
+// A pilot asking for a frequency change is asking whether the handoff is due.
 func TestAFrequencyChangeRequestIsAnsweredWithTheHandoffWhenItIsDue(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "frequency_change_request", Confidence: 0.93})
 	h.World(flying(-74, 9000, 90))
@@ -25,7 +23,7 @@ func TestAFrequencyChangeRequestIsAnsweredWithTheHandoffWhenItIsDue(t *testing.T
 	assert.Equal(t, string(contract.RoleApproach), centerState(t, h).HandedTo)
 }
 
-// Asked before this position would have sent them anywhere, the pilot stays.
+// Before the handoff is due, the pilot is told to remain.
 func TestAFrequencyChangeRequestTooEarlyIsToldToRemain(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "frequency_change_request", Confidence: 0.93})
 
@@ -36,7 +34,7 @@ func TestAFrequencyChangeRequestTooEarlyIsToldToRemain(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// Already handed on and asking again, the pilot missed it: say it again.
+// A pilot already handed on who asks again missed it, so it is said again.
 func TestAFrequencyChangeRequestAfterTheHandoffRepeatsIt(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "frequency_change_request", Confidence: 0.93})
 	handed, err := h.World(flying(-74, 9000, 90)).WorldChanged(context.Background(), contract.WorldPositionReport, "")

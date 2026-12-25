@@ -15,14 +15,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// What one entry of each stream weighs, measured on the live Redis on 17
-// November 2026, when the 100,000-entry cap had filled 4 GB: MEMORY USAGE over
-// XLEN, in KB. A stream not listed weighed at most 2.1 KB an entry.
+// measuredKB is what one entry of each stream weighs in KB: MEMORY USAGE over
+// XLEN on a live Redis. A stream not listed weighs at most 2.1 KB an entry.
 var measuredKB = map[string]float64{
 	"plugin-weather":   480.9,
 	"plugin-telemetry": 4.9,
-	// Measured again under a busy field's traffic, CYYZ load runs of 27
-	// November (#1124): the heavier of the two runs, MEMORY USAGE over XLEN.
+	// Controller inputs are weighed at a busy field, where they carry the most
+	// traffic.
 	"controller-input-tower":       16.0,
 	"controller-input-approach":    15.6,
 	"controller-input-departure":   14.5,
@@ -47,18 +46,17 @@ var measuredKB = map[string]float64{
 	"model-calls":          0.7,
 	"delivery-result":      0.7,
 	"flight-session-ended": 1.3,
-	// Not measured: written after 17 November. A menu of eight items with
-	// their sentences, and a request carrying the radio fact.
+	// Estimated: a menu of eight items with their sentences, and a request
+	// carrying the radio fact.
 	"controller-menu": 3.0,
 	"menu-requested":  0.7,
-	// Not measured: written after 27 November. A taxi route of thirty points
-	// with their nodes, and the empty guidance that takes one down.
+	// Estimated: a taxi route of thirty points with their nodes.
 	"controller-guidance": 3.0,
 }
 
 // The streams the console keeps, full to their caps, fit in a budget well
 // inside the Redis they share with everything else. Per-flight egress streams
-// expire with their flight and are counted as a handful.
+// expire with their flight, so only a handful are counted.
 func TestStreamCapsFitTheMemoryBudget(t *testing.T) {
 	const budgetMB = 1024.0
 	total := 0.0
@@ -70,8 +68,8 @@ func TestStreamCapsFitTheMemoryBudget(t *testing.T) {
 		}
 	}
 	total += 5 * float64(redisstore.StreamCap("plugin-egress-flight")) * 0.6 / 1024
-	// The fleet the console flies around one pilot (fleetCap in internal/fleet), each egress
-	// stream at its cap: 1.5 KB a frame at Toronto on 27 November.
+	// The fleet the console flies around one pilot, rounded up from fleetCap in
+	// internal/fleet, each egress stream at its cap and 1.5 KB a frame.
 	total += 60 * float64(redisstore.StreamCap("plugin-egress-"+flight.SimulatedPrefix+"tt:1:20261127")) * 1.5 / 1024
 	t.Logf("every stream at its cap: %.0f MB", total)
 	assert.Less(t, total, budgetMB)

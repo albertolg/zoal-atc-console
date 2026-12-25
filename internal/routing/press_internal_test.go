@@ -26,8 +26,9 @@ func (o offered) OfferedMenu(_ context.Context, _ string, role contract.Role, _ 
 	return menu, found, nil
 }
 
-// Seville's Approach and Departure work one channel, 128.5. Tower handed MML101 to Departure there; the cockpit's one "Check
-// in" was drawn from Approach's menu (#1256).
+// Seville's Approach and Departure work one channel, and both offer "Check in".
+// The aircraft was handed to Departure, but the cockpit's one button was drawn
+// from Approach's menu.
 func TestAPressBothSeatsOfferedReachesTheSeatTheAircraftWasHandedTo(t *testing.T) {
 	d, err := NewDirectory(seville(navdata.IdentifyStations([]navdata.PublishedStation{
 		{Airport: "LEZL", Role: contract.RoleTower, FrequencyHz: 118100000, Name: "TWR"},

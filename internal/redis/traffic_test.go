@@ -108,8 +108,8 @@ func TestOnlyFreshParticipantsAreListed(t *testing.T) {
 	assert.Equal(t, "b", participants[1].FlightID)
 }
 
-// The Redis ledger answers as the in-process one does, so the publisher's
-// tests against one say what the console does with the other.
+// The Redis ledger answers as the in-process one does, so the publisher's tests
+// against the in-process one hold for both.
 func TestTrafficLedgerAgreesWithTheMemoryLedger(t *testing.T) {
 	ctx := t.Context()
 	client, err := redisstore.Open(ctx, redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})

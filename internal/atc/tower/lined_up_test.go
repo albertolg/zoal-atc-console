@@ -28,10 +28,8 @@ func startingTakeoff(view contract.WorldView, meters, knots float64) contract.Wo
 	return view
 }
 
-// Out of Montreal AC21 called ready behind a DH8D starting its takeoff on 24L
-// and heard "hold short, traffic on the runway" and, three seconds later,
-// "line up and wait". A departure starting its roll from this end is the one
-// this aircraft lines up behind, before it is fast enough to call rolling.
+// A departure starting its roll from this end is lined up behind, before it is
+// fast enough to count as rolling.
 func TestADepartureStartingItsTakeoffIsLinedUpBehind(t *testing.T) {
 	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	h.World(startingTakeoff(at("holdshort25", true), 60, 8))
@@ -56,11 +54,8 @@ func TestTrafficComingTowardThisEndIsStillTrafficOnTheRunway(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "traffic on the runway")
 }
 
-// Into Ottawa an A330 that had landed on 25 was turning off two kilometres down
-// the runway when AC21 called ready at the 25 hold line, and Tower said "hold
-// short, traffic on the runway" and then, four milliseconds later, "cleared for
-// takeoff". Traffic that has landed and is clearing downfield is what line up
-// and wait is for (FAA JO 7110.65 3-9-4) (T26).
+// Traffic that has landed and is clearing downfield is lined up behind (FAA JO
+// 7110.65 3-9-4).
 func TestAnArrivalTurningOffDownfieldIsLinedUpBehind(t *testing.T) {
 	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	view := startingTakeoff(at("holdshort25", true), 1500, 7)

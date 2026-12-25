@@ -7,19 +7,16 @@ import (
 
 // Lookups: facts a position can find out (docs/architecture/lookups.md).
 //
-// A fact is something the seat holds right now. A lookup is something it can
-// find out, the way a controller looks at another display: the weather at an
-// airport, the distance to a fix, a facility's frequency. It is a fact that
-// takes an argument, and the model names it with the argument filled in —
-// "field_weather:CYUL" — the same way it names a fact. Nothing about the
-// question changes: the model still chooses what the pilot asked about, and
-// the role still looks the value up and says it in its own words. The model
-// never sees the value, so it never needs to.
+// A fact is something the seat holds now. A lookup is something it can find
+// out, such as the weather at an airport or a facility's frequency. It takes
+// arguments, and the model names it with them filled in: "field_weather:CYUL".
+// As with a fact, the model only chooses what was asked about; the role looks
+// the value up and says it, and the model never sees it.
 //
-// What this package owns is the shape and the check. Every argument comes from
-// a closed domain the role declared — an enumeration, or a value the role's
-// own Accept recognises, such as an ICAO identifier navdata knows. An argument
-// outside it is dropped exactly as an invented key is.
+// This package owns the shape and the check. Every argument comes from a closed
+// domain the role declared: an enumeration, or a value the role's Accept
+// recognises, such as an ICAO identifier navdata knows. A call with an argument
+// outside its domain is dropped, as an invented key is.
 
 // Lookup is one kind of fact this position can find out.
 type Lookup struct {
@@ -44,7 +41,7 @@ type Arg struct {
 }
 
 // Call is one lookup the model chose, with its arguments as the role's domains
-// accepted them. Nothing in it was written by the model and not checked.
+// accepted them.
 type Call struct {
 	Key  string
 	Args []string
@@ -164,7 +161,7 @@ func described(lookups []Lookup) []map[string]string {
 	return out
 }
 
-// lookupInstructions is what lookups are, said once and in no role's terms.
+// lookupInstructions explains lookups to the model, in no role's terms.
 const lookupInstructions = `Lookups: this position can also find out facts it does not hold, the way a controller looks at
 another display or a chart. Each lookup has a key and takes one or more arguments. To use one, write
 it in "facts" as the key followed by its arguments, each after a colon — for example

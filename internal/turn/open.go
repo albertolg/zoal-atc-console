@@ -30,9 +30,9 @@ type capture struct {
 }
 
 // OpenTurns holds the turns open on this socket edge between audio_start and
-// the transcript that closes them. It holds no audio: a live socket's
-// unfinished turns are the deliberate exception to stateless console
-// components, and all that is unfinished here is a turn's metadata.
+// the transcript that closes them. It holds only their metadata, never audio,
+// and is a deliberate exception to stateless console components, because an
+// unfinished turn lives and dies with its socket.
 type OpenTurns struct {
 	mu    sync.Mutex
 	turns map[string]*capture
@@ -69,8 +69,8 @@ func (o *OpenTurns) Cancel(turnID string) {
 }
 
 // Claim closes a turn the aircraft transcribed. The turn is given its
-// per-flight ordinal, and its capture facts — above all the radio frozen when
-// the button went down — are handed back for the transcript to carry.
+// per-flight ordinal, and its capture facts, including the radio frozen when
+// the button went down, are handed back for the transcript to carry.
 //
 // A failure leaves the turn in place so a retry finds it; the ordinal store
 // answers a retried turn with the ordinal it already has.

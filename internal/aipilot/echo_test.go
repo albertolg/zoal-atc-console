@@ -12,18 +12,15 @@ import (
 
 var checkIn = panel.PilotMenuItem{Key: "check_in", Label: "Check in", Sentence: "Approach, Delta twenty-nine twelve", Expected: true}
 
-// answered is the position replying, with a new menu that offers the same
-// call: what Palm Beach's position with no airport said to every check-in
-// (#1302).
+// answered is the position replying, with a new menu that offers the same call.
 func answered(mind aipilot.Mind, revision uint64) aipilot.Mind {
 	mind.Heard++
 	mind.Menu = menuOn(ground, revision, checkIn)
 	return mind
 }
 
-// A call the position answers and asks for again is made again, twice, and
-// then not: DAL2912 checked in 216 times in a minute. The stall is the
-// position's, and is reported as such.
+// A call the position answers and asks for again is made again MaxEchoes times
+// and then not, and the stall is reported as the position's.
 func TestACallAnsweredWithTheSameCallIsNotMadeForever(t *testing.T) {
 	mind := aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 1, checkIn)}
 	presses := 0
@@ -48,8 +45,8 @@ func TestACallAnsweredWithTheSameCallIsNotMadeForever(t *testing.T) {
 }
 
 // A different call resets the count: a position report after "say position"
-// is the conversation moving on, and a check-in on the next position is a
-// call of its own.
+// moves the conversation on, and a check-in on the next position is a call of
+// its own.
 func TestADifferentCallStartsTheCountAgain(t *testing.T) {
 	report := panel.PilotMenuItem{Key: "position_report", Sentence: "Palm Beach, Delta 2912, 3800 feet", Expected: true}
 	mind := aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 1, checkIn)}

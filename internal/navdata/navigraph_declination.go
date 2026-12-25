@@ -11,11 +11,10 @@ import (
 // degree of longitude and latitude, longitude-major from 0°E and latitude from
 // 90°S, east-positive, for the reference date the export was compiled at.
 //
-// It is what turns the true course a console computes into the magnetic
-// course a controller says and the direction-of-flight rule is written on.
-// The runways of a field give the same answer to about five degrees, from the
-// numbers painted on them; this is the model those numbers were painted from,
-// and it answers over the ocean too.
+// It turns the true course a console computes into the magnetic course a
+// controller says and the direction-of-flight rule is written on. It is more
+// precise than a field's painted runway numbers, which agree with it to about
+// five degrees, and it covers the ocean too.
 const (
 	declinationColumns = 360
 	declinationRows    = 181

@@ -15,20 +15,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/web/view"
 )
 
-// The dashboard's reads carry the day's traffic: every flight's callsign,
-// route, waypoints and position. Left open, they are a free feed of what the
-// timetable was built to keep, so a client reading them faster than a person
-// watching a board can is counted, and once it is suspicious it is answered
-// with data shaped exactly like the real thing and wrong everywhere it
-// matters (#1183). It is never refused: a crawler that is refused tries
-// another way, and one that is fed carries on collecting garbage.
+// The dashboard's reads carry every flight's callsign, route, waypoints and
+// position. A client reading them faster than a person watching a board can is
+// counted, and once it is suspicious it is answered with data of the same shape
+// and false values. It is never refused, because a refused crawler tries
+// another way in.
 //
 // An operator who presents the dashboard's token is never counted.
 
-// ThrottleStore keeps the counts every console behind the load balancer
-// shares. A count kept per process would halve every limit with two replicas,
-// and a client marked by one replica would be told the truth by the other,
-// which is the one comparison that gives the poisoning away.
+// ThrottleStore keeps the counts every console behind the load balancer shares.
+// Counts kept per process would multiply every limit by the number of replicas,
+// and a client marked by one replica would get true answers from another, which
+// would reveal the false ones.
 type ThrottleStore interface {
 	// Count adds one to key's count for the window it falls in and returns
 	// the count.
@@ -41,10 +39,9 @@ type ThrottleStore interface {
 	Marked(ctx context.Context, key string) (bool, error)
 }
 
-// Limits are what a person at the board does not exceed. The board itself is
-// one event stream and a route stream per flight opened, plus chart tiles as
-// the map moves, so a minute's reads are tens; opening sixty different
-// flights' routes in ten minutes is not looking at a board.
+// Limits are what a person at the board does not exceed. The board is one event
+// stream, a route stream per flight opened and chart tiles as the map moves, so
+// a minute's reads are tens.
 type Limits struct {
 	PerMinute     int64
 	RoutesPerTenM int64
@@ -133,9 +130,9 @@ func validInstance(value string) bool {
 }
 
 // Suspicious counts one read by each of a client's identities and reports
-// whether the client is to be fed. flight is the flight whose route was read,
-// or empty. A store that cannot be reached tells the truth: the board is an
-// operator's tool before it is anything else.
+// whether the client is to be given false data. flight is the flight whose
+// route was read, or empty. When the store cannot be reached the answer is
+// false, so an operator never sees false data because of a fault.
 func (t *Throttle) Suspicious(ctx context.Context, names []string, flight string) bool {
 	now := time.Now()
 	for _, name := range names {
@@ -171,11 +168,10 @@ func (t *Throttle) Suspicious(ctx context.Context, names []string, flight string
 	return false
 }
 
-// Watched wraps a board read: an operator with the token, or a client within
-// the limits, is served; a suspicious one is served the same controller's
-// answer, poisoned. A nil throttle counts nothing, and with a token set
-// nobody without it reads anything, and an operator holding it is never fed
-// garbage.
+// Watched wraps a board read. A client within the limits is served; a
+// suspicious one is served the same controller's answer, poisoned. With a token
+// set, or a nil throttle, nothing is counted: every reader has already
+// presented the token.
 func Watched(t *Throttle, token string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if t == nil || token != "" {

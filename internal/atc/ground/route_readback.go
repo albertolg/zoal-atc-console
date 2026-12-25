@@ -9,26 +9,20 @@ import (
 
 // A taxi route read back with a taxiway left out.
 //
-// The route is on what Ground requires back (taxiMustComeBack), and the shared
-// readback check is asked about it. It does not catch this one: ACA122 at CYYZ
-// on 14 November was given "Echo Yankee, Echo, Victor", read back "Echo Yankee
-// Vector", and the model answered correct with full confidence, every time and
-// whatever the prompt said about routes. "Echo Yankee" contains an Echo, and
-// to a reader of words the route is all there.
+// The route is on what Ground requires back (taxiMustComeBack), but the model
+// that checks readbacks misses this case: "Echo Yankee, Victor" for "Echo
+// Yankee, Echo, Victor" still contains an Echo. So it is checked here as
+// letters.
 //
-// So this one fact is checked as letters. It is narrow on purpose: it speaks
-// only when the pilot read a route back after "via", every taxiway they said is
-// one Ground gave, in Ground's order, and some are missing. A route garbled
-// some other way, or not read back at all, is still the model's to judge.
+// The check is narrow. It applies only when the pilot read a route back after
+// "via", every taxiway they said is one Ground gave, in Ground's order, and
+// some are missing. Anything else is left to the model.
 
 // droppedTaxiways reports a route read back with taxiways missing, and the
 // route as the pilot said it.
 func droppedTaxiways(route []string, transcript string) (heard string, dropped bool) {
-	// Only the letters and digits of each name, which is all routeLetters
-	// keeps of what the pilot said: a segment named "14/32" is read back as
-	// 1432, and compared with the slash it was every taxiway but one missing
-	// in order. POE2267 at Ottawa read "Echo, 14/32, Charlie, Bravo" back word
-	// for word and heard "negative" three times.
+	// Only the letters and digits of each name, which is all routeLetters keeps
+	// of what the pilot said: "14/32" is read back as 1432.
 	want := strings.ToUpper(strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsDigit(r) {
 			return r
@@ -64,17 +58,15 @@ func routeLetters(transcript string) string {
 	var out strings.Builder
 	for _, word := range words[start:] {
 		if word == "and" || word == "then" || word == "runway" {
-			// "runway" names a leg along one, "via Echo, runway three two":
-			// the leg is its number, which is what the route keeps.
+			// "runway" introduces a leg along one, "via Echo, runway three
+			// two"; the route keeps only its number.
 			continue
 		}
 		letters, ok := taxiwayWord(word)
 		if !ok {
-			// "Runway zero six right": the side of a parallel is part of the
-			// runway's name, as the route writes it (06R). Read as the end
-			// of the route, JZA837's word-perfect "via Delta four, runway
-			// zero six right, Delta one" was D406 and heard "negative"
-			// eighty times (G89).
+			// The side of a parallel is part of the runway's name, as the route
+			// writes it: "runway zero six right" is 06R, not the end of the
+			// route.
 			if side, sided := runwaySides[word]; sided && out.Len() > 0 && endsInDigit(out.String()) {
 				out.WriteString(side)
 				continue
@@ -103,8 +95,8 @@ func taxiwayWord(word string) (string, bool) {
 		return strings.ToUpper(word), true
 	}
 	if len(word) >= 5 {
-		// The alphabet is contract's and keyed upper case; the word here has
-		// been lower-cased with the whole transcript, so measure against that.
+		// The alphabet is keyed upper case, and the word was lower-cased with
+		// the whole transcript.
 		spoken := strings.ToUpper(word)
 		for candidate, letter := range contract.SpellingAlphabet() {
 			if len(candidate) >= 5 && candidate[0] == spoken[0] && withinOneEdit(spoken, candidate) {
@@ -187,10 +179,8 @@ func endsInDigit(s string) bool {
 }
 
 // repeatsRoute reports a readback that says the route exactly as Ground said
-// it, word for word from "via". Nothing has been left out of that, whatever
-// the letters make of it: the letter check exists for the taxiway a pilot
-// drops, and a gap in it once answered JZA837's word-perfect readback with
-// "negative" and the same route eighty times (G89).
+// it, word for word from "via". It overrides the letter check, which could
+// otherwise reject a perfect readback it failed to parse.
 func repeatsRoute(instruction, transcript string) bool {
 	words := func(text string) []string {
 		return strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {

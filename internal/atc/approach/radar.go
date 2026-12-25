@@ -8,8 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The geometry a radar controller works in: how far, which way, and where that
-// falls on the clock face of an aircraft pointing somewhere.
+// The geometry a radar controller works in: distance, bearing and clock
+// position.
 
 const (
 	metersPerDegreeLatitude = 111_320.0
@@ -29,9 +29,8 @@ var compassPoints = []string{"north", "northeast", "east", "southeast",
 	"south", "southwest", "west", "northwest"}
 
 // sameDirection reports whether a direction a pilot said matches one the
-// console measured. Adjacent points count: an aircraft northeast of the field
-// is not wrong for calling itself north of it, and rejecting that would refuse
-// identification to half the pilots who report a position correctly.
+// console measured. Adjacent points count, because pilots round their
+// position: an aircraft northeast of the field may call itself north of it.
 func sameDirection(reported, observed string) bool {
 	reported = strings.ToLower(strings.TrimSpace(reported))
 	if reported == "" {
@@ -54,14 +53,12 @@ func sameDirection(reported, observed string) bool {
 	return false
 }
 
-// nearest is the traffic worth calling: the closest target inside the bounds
-// this controller works to, that this aircraft has not already been told about.
-// Worth is whether it is going to come closer than the minima, which is what
-// makes it traffic (FAA JO 7110.65 2-1-21): one passing behind, or flying away,
-// is not, and calling those was a quarter of the channel into Washington on 13
-// December (A86). An aircraft on the ground is not one: the surface is Tower's and Ground's,
-// and its altitude is the field's elevation, which put an A319 and a C172 on
-// Santa Ana's surface inside the band of an arrival low on final.
+// nearest is the traffic worth calling: the closest airborne target inside the
+// distance and altitude bounds that this aircraft has not already been told
+// about. Worth reports whether it will come closer than the minima, which is
+// what makes it traffic (FAA JO 7110.65 2-1-21). An aircraft on the ground is
+// Tower's and Ground's, though its altitude can be close to that of an arrival
+// low on final.
 func nearest(state State, input contract.Input, worth func(contract.Track) bool) (contract.Track, relative, bool) {
 	ownship := input.World.Ownship
 	ownshipPosition := ownship.Position()

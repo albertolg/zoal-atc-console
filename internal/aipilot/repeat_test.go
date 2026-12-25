@@ -26,9 +26,8 @@ func calledOnce(t *testing.T) aipilot.Mind {
 	return mind
 }
 
-// A call nobody answered is made again, as a crew does after a minute or two
-// of silence: the controller missed it or forgot it. AAL2438 sat at San
-// Diego's gate; a pilot whose call went unanswered waited for good.
+// A call nobody answered is made again after a minute or two of silence: the
+// controller may have missed it or forgotten it.
 func TestAnUnansweredCallIsMadeAgain(t *testing.T) {
 	mind := calledOnce(t)
 	_, again := aipilot.Repeat(mind, pressedAt.Add(aipilot.RepeatMin-time.Second))
@@ -58,7 +57,7 @@ func TestANewerMenuIsAnAnswer(t *testing.T) {
 }
 
 // A pilot calls again a few times and then stops and waits, reporting the
-// stall, rather than calling into silence for ever.
+// stall.
 func TestACallIsMadeAgainAFewTimes(t *testing.T) {
 	mind := calledOnce(t)
 	at := pressedAt
@@ -94,7 +93,7 @@ func TestANewCallStartsTheCountAgain(t *testing.T) {
 	assert.Zero(t, mind.Repeats)
 }
 
-// A readback is never repeated this way: it has its own rule (#1080).
+// A readback is never repeated this way: it has its own rule (readIntoSilence).
 func TestAReadbackIsNotMadeAgainBySilence(t *testing.T) {
 	mind := aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 3, readback)}
 	action, _ := aipilot.Decide(mind)

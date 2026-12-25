@@ -35,11 +35,9 @@ func vectoredOffTheSID(t *testing.T, next ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// Off CYYZ 33R on the AVSEP seven, ACA122 was given "vectors to TETAD", never
-// turned, and asked for direct AVSEP. It was told "vectors to MUSIT" — the
-// first fix after the procedure — and then "proceed direct MUSIT, resume own
-// navigation". Clear of the field, a request for direct on the procedure's
-// vector is the direct the vector would have ended in.
+// Clear of the field, a request for direct on the procedure's vector is the
+// direct the vector would have ended in, and does not skip the rest of the
+// procedure.
 func TestADirectRequestOnTheSIDVectorRejoinsTheProcedure(t *testing.T) {
 	h := vectoredOffTheSID(t, judgementStub{Intent: "vector_request", Confidence: 0.94})
 
@@ -63,10 +61,7 @@ func TestAVectorRequestCloseInTurnsTowardTheProceduresFix(t *testing.T) {
 	assert.Equal(t, "TEST5", state.Vector.Procedure)
 }
 
-// A delivery result that never comes is not waited for forever. Out of
-// Toronto the aircraft reconnected three seconds after a correction was
-// queued, no result came for it, and this position answered "not yet heard"
-// every twenty seconds for the rest of the climb.
+// A delivery result that never comes is not waited for forever.
 func TestAnInstructionWhoseDeliveryResultIsLostIsSaidAgain(t *testing.T) {
 	h := vectoredOffTheSID(t)
 	overdue := departureState(t, h).Vector.ID + ":readback"

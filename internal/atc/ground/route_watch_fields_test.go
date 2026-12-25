@@ -19,14 +19,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The watch over real airports: every taxi driven as it was given hears
-// nothing about its route, and a wrong turn made anywhere on one is answered.
-//
-// Not crying wolf alone is a watch that could be switched off and pass, so
-// both are measured. The fields are the diagrams this package keeps, which are
-// X-Plane's own as the console builds them. On 17 December, with 150 taxis
-// tried at each, 430 driven as given heard nothing and all 231 wrong turns onto
-// named taxiways were answered; forty keeps the gate quick.
+// The watch over real airport diagrams. Taxis driven as given must hear nothing
+// about their route, and wrong turns onto named taxiways must be answered; both
+// are checked, because a watch that never spoke would pass the first alone. The
+// diagrams are X-Plane's own as the console builds them, and the number of
+// taxis per field is kept small enough for the gate.
 func TestRouteWatchOverRealDiagrams(t *testing.T) {
 	for _, icao := range []string{"cyow", "cywg", "ksan"} {
 		t.Run(strings.ToUpper(icao), func(t *testing.T) {
@@ -140,7 +137,7 @@ type realDrive struct {
 
 func (d *realDrive) state() ground.State { return groundState(d.t, d.Harness) }
 
-// taxi is an aircraft at some stand cleared to some runway.
+// taxi is an aircraft at a random stand cleared to a random runway.
 func (f *realField) taxi(t *testing.T, random *rand.Rand) (realDrive, bool) {
 	runway := f.surface.Runways[random.IntN(len(f.surface.Runways))]
 	return f.cleared(t, f.stands[random.IntN(len(f.stands))], "runway "+runway.Ends[random.IntN(2)].Ident)
@@ -176,7 +173,7 @@ func (d *realDrive) at(where geo.Point, heading, knots float64) {
 	}})
 }
 
-// along drives one leg at fifteen knots, telling hear about what is said.
+// along drives one leg at fifteen knots and passes anything said to hear.
 func (d *realDrive) along(from, to geo.Point, hear func(string)) {
 	d.t.Helper()
 	length := from.SurfaceMeters(to)
@@ -232,9 +229,9 @@ func (f *realField) upTo(path []string, id string) []string {
 }
 
 // wrongTurn is a way off the route at one of its junctions, taken as straight
-// as it goes for four hundred metres. Named is that it spends a hundred of them
-// on taxiways with names, clear of the route: where it does not, nothing is
-// meant to be said.
+// as it goes for four hundred metres. The result is named when at least a
+// hundred of those metres are on named taxiways clear of the route; otherwise
+// the watch is not expected to speak.
 func (f *realField) wrongTurn(random *rand.Rand, path []string) (wrong []string, named bool) {
 	onRoute := map[string]bool{}
 	for i := 0; i+1 < len(path); i++ {

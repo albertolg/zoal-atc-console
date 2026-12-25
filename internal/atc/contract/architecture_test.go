@@ -20,12 +20,10 @@ var controllerPackages = []string{
 }
 
 // Controllers may share the contract and neutral domain facts, but may not
-// import another controller or infrastructure. This makes package independence
-// a build invariant rather than a review convention.
+// import another controller or infrastructure.
 //
-// The allowed list is written out rather than made a prefix rule. A prefix rule
-// under atc/ would let the next shared package in without anybody deciding to
-// admit it, which is how atc/common gets built one useful function at a time.
+// The allowed list is written out rather than made a prefix rule, so that a new
+// shared package under atc/ has to be admitted deliberately.
 func TestControllerImportBoundaries(t *testing.T) {
 	_, current, _, ok := runtime.Caller(0)
 	require.True(t, ok)
@@ -51,9 +49,8 @@ func TestControllerImportBoundaries(t *testing.T) {
 }
 
 // No controller treats an AI pilot differently from a real one
-// (docs/architecture/traffic.md, D1). Track.Simulated exists for the
-// dashboard's ink; a controller reading it would be worked against a pilot
-// nobody flies.
+// (docs/architecture/traffic.md). Track.Simulated exists for the dashboard
+// only.
 func TestNoControllerReadsSimulated(t *testing.T) {
 	_, current, _, ok := runtime.Caller(0)
 	require.True(t, ok)
@@ -72,43 +69,23 @@ func TestNoControllerReadsSimulated(t *testing.T) {
 	}
 }
 
-// allowedByControllers is every internal package a controller may import.
+// allowedByControllers is every internal package a controller may import. A
+// shared package qualifies only if it holds no role vocabulary and no policy.
 //
-// atc/contract is the vocabulary and the ports. atc/readback is the one
-// question that is the same for all seven — whether a transmission repeats an
-// instruction — and it is here because it holds no role vocabulary and no
-// policy: it compares two pieces of text and returns a verdict, and what each
-// role does about that verdict stays in the role.
+// atc/contract is the vocabulary and the ports. atc/readback compares a
+// transmission with an instruction and returns a verdict; what follows from the
+// verdict stays in the role.
 //
-// atc/answer is the third and was admitted on the same argument, deliberately
-// tested against the same criterion rather than against family resemblance.
-// The question it asks is "of these facts, which was the pilot asking for". It
-// is handed an enumeration of keys by the role and returns keys from it, so it
-// holds no role vocabulary: it never learns what a key means, which position
-// offered it, or what it sounds like on a radio. It authorizes nothing, because
-// a key is all it can return — the role looks the value up itself, so nothing
-// the model wrote is read onto a radio. And what to do about the answer is the
-// role's: which facts to offer, what each one sounds like, and what to say when
-// the console does not know all stay in the role's own package.
-//
-// It also keeps the bookkeeping around that question — the question a pilot was
-// stood by for, the timer that brings it back, the answer held one activation —
-// because seven roles kept it identically. answer.Desk records under the role's
-// own event names and returns a verdict; the role still says every word.
-//
-// The alternative was seven prompts, seven parsers and seven confidence gates
-// for one question, which is the shape that produced the readback move: each
-// role grew its own version and each grew its own way of being wrong.
-//
-// Nothing else goes on this list without the same argument being made and
-// won. A package that knows what any role says, or decides what any role does,
-// is not shared infrastructure; it is a second controller.
+// atc/answer picks which of the facts a role offers the pilot asked for. It is
+// handed keys and returns keys, so it never learns what a key means, and the
+// role looks up the value and says it. It also keeps the bookkeeping around a
+// question the pilot was told to stand by for, recorded under the role's own
+// event names.
 var allowedByControllers = map[string]bool{
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract": true,
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback": true,
 	"github.com/x-z7a/zoal-atc-console/internal/atc/answer":   true,
-	// geo is a place and the arithmetic between two places: it knows no role
-	// vocabulary or phraseology and decides nothing, the same test contract passes.
+	// geo is a place and the arithmetic between two places.
 	"github.com/x-z7a/zoal-atc-console/internal/geo": true,
 }
 

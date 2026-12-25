@@ -14,27 +14,27 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// timerLinger bounds how long the deadlines outlive the flights they are
-// about, so a console that dies leaves nothing another has to clean up by hand.
+// timerLinger bounds how long the deadlines outlive the flights they are about,
+// so a console that dies leaves nothing to clean up by hand.
 const timerLinger = 2 * time.Hour
 
 // timerFenceLinger is how long a timer's fence outlives the last change to it.
-// Shorter than a position's idle memory (positionIdleTTL), because a state that
-// expired starts its versions again from one, and a fence that outlived it
+// It must be shorter than a position's idle memory (positionIdleTTL): a state
+// that expired starts its versions again from one, and a fence that outlived it
 // would refuse every timer the fresh state set.
 const timerFenceLinger = 90 * time.Minute
 
 // fencedTimer is the check every change to a timer makes first: a change from
 // an outcome older than the last one applied to this timer is refused.
 //
-// Outcomes reach activation through a consumer group, so with two consoles —
-// or one whose failed entry is reclaimed after the entry behind it was read —
-// a flight's outcomes are applied in whatever order they are read. A readback
-// reminder cancelled by the readback and then scheduled again by the outcome
-// that first set it fires at a pilot who has already answered. The version is
-// the controller state version the outcome committed, which only grows for a
-// position; two outcomes of one version (a turn that changed nothing) are
-// taken in the order they come.
+// Outcomes reach activation through a consumer group, so a flight's outcomes
+// can be applied out of order when there are two consoles or a failed entry is
+// reclaimed. Without the fence, a readback reminder already cancelled could be
+// set again by the older outcome that first scheduled it.
+//
+// The version is the controller state version the outcome committed, which only
+// grows for a position. Two outcomes of one version (a turn that changed
+// nothing) are taken in the order they come.
 const fencedTimer = `
 local fence = tonumber(redis.call('HGET', KEYS[3], ARGV[2]) or '0')
 local version = tonumber(ARGV[3])
@@ -47,9 +47,8 @@ if version > 0 then
 end
 `
 
-// scheduleTimer replaces a deadline rather than adding a second one. A
-// controller that reschedules its readback timer means "this one, later", and a
-// set that kept both would ask the pilot twice.
+// scheduleTimer replaces a timer's deadline rather than adding a second one, so
+// a rescheduled readback reminder asks the pilot once.
 var scheduleTimer = redisgo.NewScript(fencedTimer + `
 redis.call('ZADD', KEYS[1], ARGV[6], ARGV[1])
 redis.call('HSET', KEYS[2], ARGV[1], ARGV[7])
@@ -58,18 +57,17 @@ redis.call('PEXPIRE', KEYS[2], ARGV[5])
 return 1
 `)
 
-// cancelTimer is a controller taking its deadline back. The fence it leaves
-// is what keeps an older outcome from setting it again.
+// cancelTimer removes a controller's deadline. The fence it leaves keeps an
+// older outcome from setting it again.
 var cancelTimer = redisgo.NewScript(fencedTimer + `
 redis.call('ZREM', KEYS[1], ARGV[1])
 redis.call('HDEL', KEYS[2], ARGV[1])
 return 1
 `)
 
-// clearTimer takes away a deadline that has been dealt with: fired, or with
-// nothing left to be about. Only the deadline that was dealt with — one the
-// controller has moved since, between the firing and this, is its new
-// deadline, and clearing it lost the reminder.
+// clearTimer removes a deadline that has fired or has nothing left to be about.
+// It removes only the deadline that was dealt with: if the controller has
+// rescheduled the timer since it fired, the new deadline stays.
 var clearTimer = redisgo.NewScript(`
 local deadline = redis.call('ZSCORE', KEYS[1], ARGV[1])
 if not deadline then
@@ -109,16 +107,12 @@ type timerRecord struct {
 	Kind     string `json:"kind"`
 	Deadline int64  `json:"deadline_ms"`
 	// ArmedAtTurn is how many transmissions the aircraft had made when the
-	// timer was set. Dropped here, every timer came back armed at zero, and
-	// "has the pilot spoken since?" was true of any pilot who had ever spoken:
-	// out of LaGuardia on 24 October Delivery's readback reminder fired nine
-	// times in four minutes and was silenced as "already answering" every
-	// time.
+	// timer was set. It must survive storage: a timer that came back armed at
+	// zero would treat any pilot who had ever spoken as having spoken since.
 	ArmedAtTurn uint64 `json:"armed_at_turn,omitempty"`
-	// Station and Facility are the position that set the timer, where it
-	// fires. Dropped here like ArmedAtTurn once was, every timer came back
-	// from Redis naming no position and fired wherever custody was by then,
-	// at a position whose memory had never set it.
+	// Station and Facility are the position that set the timer, where it fires.
+	// They must survive storage: a timer naming no position fires wherever
+	// custody is by then, at a position that never set it.
 	Station  string `json:"station,omitempty"`
 	Facility string `json:"facility,omitempty"`
 }
@@ -176,8 +170,8 @@ func (s *ControllerTimerStore) Clear(ctx context.Context, timer activation.Timer
 	return nil
 }
 
-// Due is every deadline that has passed, left in place until whoever fires it
-// says it is done.
+// Due is every deadline that has passed. Each is left in place until whoever
+// fires it clears it.
 func (s *ControllerTimerStore) Due(ctx context.Context, now time.Time, limit int64) ([]activation.Timer, error) {
 	if limit <= 0 {
 		limit = 32

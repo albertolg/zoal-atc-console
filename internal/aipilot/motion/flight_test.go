@@ -90,8 +90,7 @@ func TestAHeadingReplacesTheLegs(t *testing.T) {
 	assert.InDelta(t, 90, f.State.HeadingDeg, 0.01)
 }
 
-// With nothing assigned, an aircraft filed direct flies to its destination,
-// not on into the night.
+// With nothing assigned, an aircraft filed direct flies to its destination.
 func TestOwnNavigationIsTowardTheDestination(t *testing.T) {
 	f := Airborne(State{Position: At(45.33, -74.26), AltitudeFt: 10000, HeadingDeg: 0, GroundspeedKts: 250}, a320)
 	f.Toward(runway25.Threshold)
@@ -126,10 +125,8 @@ func TestOwnNavigationFliesTheFiledRoute(t *testing.T) {
 	assert.InDelta(t, BearingDeg(f.State.Position, destination), f.State.HeadingDeg, 3, "and then for the destination")
 }
 
-// An aircraft taken over past the end of its route has none of it left to
-// fly and goes on to the destination. Into San Diego DAL2572 was caught aloft
-// 80 miles beyond DECEA, the last point of a route from Seattle; no leg was
-// abeam it, so it joined at the first point and turned for Seattle.
+// An aircraft taken over past the end of its route has none of it left to fly
+// and goes on to the destination, rather than back to the first point.
 func TestAnAircraftPastTheEndOfItsRouteGoesOnToTheDestination(t *testing.T) {
 	first := At(47, -122)
 	second := Destination(first, 150, 400)
@@ -190,11 +187,8 @@ func TestTheRouteIsKeptInASnapshot(t *testing.T) {
 	assert.Equal(t, f.now.RouteFrom, restored.now.RouteFrom)
 }
 
-// A flight as a cockpit draws it, sampled at the fleet's step: nothing
-// changes in one sample that takes an aircraft seconds to change (#1126).
-// Before, the climb began at full rate on lift-off, every level-off and the
-// touchdown jumped the last fifty feet, and turns started and stopped at
-// three degrees a second.
+// A flight as a cockpit draws it, sampled at the fleet's step: nothing changes
+// in one sample that takes an aircraft seconds to change.
 func TestAFlightIsFlownWithoutSteps(t *testing.T) {
 	const dt = 0.25
 	stand := Destination(runway25.Threshold, 340, 0.4)

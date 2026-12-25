@@ -14,16 +14,16 @@ type OutcomeEvent struct {
 	Role         contract.Role `json:"role"`
 	FlightID     string        `json:"flight_id"`
 	StationID    string        `json:"station_id"`
-	// Facility is the airport the station works, which is how activation knows
+	// Facility is the airport the station works. Activation uses it to know
 	// where a role was working an aircraft from once the aircraft has flown
-	// somewhere else. Added rather than repurposed, so the version stands.
+	// elsewhere.
 	Facility     string           `json:"facility,omitempty"`
 	StateVersion uint64           `json:"state_version"`
 	Outcome      contract.Outcome `json:"outcome"`
 	// DecidedAt is when the controller decided the outcome, on the deciding
-	// console's clock, the same however often it is published. It orders
-	// what different roles decided about one flight, which no state version
-	// can: Tower's and Departure's versions are two counters. Additive.
+	// console's clock, and does not change when the outcome is published again.
+	// It orders what different roles decided about one flight, which state
+	// versions cannot because each role counts its own.
 	DecidedAt time.Time `json:"decided_at"`
 }
 

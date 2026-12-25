@@ -42,9 +42,8 @@ func (f fixesByName) Fix(_ context.Context, ident string, lat, lon float64) (nav
 }
 
 // A timetable route is a string; filed, it is its places in order, each the
-// one of its name nearest the point before it. DCT, the procedure's name and
-// a planner's speed and level are not places. KLC62W ENAL to EHAM, as the
-// routed timetable carries it.
+// one of its name nearest the point before it. DCT, the procedure's name and a
+// planner's speed and level are not places.
 func TestATimetableRouteIsFiledAsItsPlaces(t *testing.T) {
 	finder := fixesByName{
 		"TIPAN": {{Ident: "TIPAN", LatitudeDeg: 62.0, LongitudeDeg: 7.0}},
@@ -79,9 +78,7 @@ func TestAnEmptyRouteFilesNoPlaces(t *testing.T) {
 }
 
 // The departure and arrival a route names are their fixes: off the runway the
-// flight used and onto the transition the route names beside each. Out of
-// Toronto RPA3500 filed "GOPUP4 HOCKE DCT WYNDE WYNDE2" and flew HOCKE, WYNDE
-// and Chicago, straight off the field and with no arrival at the end.
+// flight used and onto the transition the route names beside each.
 func TestTheProceduresARouteNamesAreFiledAsTheirFixes(t *testing.T) {
 	fix := func(ident string, lat, lon float64) []navdata.Fix {
 		return []navdata.Fix{{Ident: ident, LatitudeDeg: lat, LongitudeDeg: lon}}
@@ -143,10 +140,9 @@ func TestTheProceduresARouteNamesAreFiledAsTheirFixes(t *testing.T) {
 	}(), "with no fields to read procedures from, the places alone, as before")
 }
 
-// A procedure is revised by its number, and a route recorded against one
-// cycle names that cycle's revision: the timetable filed WYNDE2 into Chicago
-// and the simulator publishes WYNDE3. The one revision of the name is the
-// procedure filed; two of them, or a different name, is none.
+// A procedure is revised by its number, and a route recorded against one cycle
+// names that cycle's revision. The one revision of the name is the procedure
+// filed; two of them, or a different name, is none.
 func TestARevisedProcedureIsTheOneFiled(t *testing.T) {
 	star := func(ident string) contract.Procedure {
 		return contract.Procedure{Kind: contract.ProcedureSTAR, Ident: ident}

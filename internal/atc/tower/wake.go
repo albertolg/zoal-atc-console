@@ -9,37 +9,28 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Wake turbulence behind a departure.
+// Wake turbulence and radar separation behind a departure.
 //
-// Found by the four-aircraft convoy replay out of Ottawa: AC23 was cleared for
-// takeoff about thirty seconds after AC24 lifted off from the same runway, both
-// A330s, both heavy, with AC24 perhaps a mile and a half ahead (T13).
+// The wake minima apply to an aircraft directly behind another (FAA JO 7110.65
+// 5-5-4): four miles for a heavy behind a heavy, five for a medium and six for
+// a light; behind a super, six, seven and eight. A tower provides them on
+// departure by holding the next aircraft, lined up or short of the runway,
+// until the one ahead has the distance. There is no wake minimum behind a
+// medium or a light.
 //
-// The radar minima apply to an aircraft directly behind another (FAA JO
-// 7110.65 5-5-4): four miles for a heavy behind a heavy, five for a medium and
-// six for a light; behind a super, six, seven and eight. A tower provides them
-// on departure by holding the next aircraft — lined up and waiting, or short of
-// the runway — until the one ahead has the distance. Behind a medium or a light
-// nothing more than the ordinary runway separation applies, which the occupant
-// and the runway authority already give.
-//
-// Behind anything else, and behind those too, successive departures off one
-// runway are separated by radar once airborne: one mile where the leader's
-// course diverges by fifteen degrees or more immediately after takeoff, and the
-// terminal minimum of three miles where it does not (FAA JO 7110.65 5-8-3,
-// 5-5-4). At CYOW AC21, a heavy, was cleared off 32 behind an E195, a medium,
-// with nothing between them but the runway; Departure's first call was the
-// E195 at one o'clock, one mile, and its second a traffic alert. A departure
-// counts as ahead while it is on the departure path, pointing the same way and
-// below five thousand feet above the aircraft waiting to roll; anything higher
-// or crossing the path is the radar controller's to separate, not a reason to
-// hold an aircraft on the runway.
+// Successive departures off one runway also need radar separation once
+// airborne: one mile where the leader's course diverges by fifteen degrees or
+// more immediately after takeoff, and the terminal minimum of three miles where
+// it does not (FAA JO 7110.65 5-8-3, 5-5-4). A departure counts as ahead while
+// it is on the departure path, pointing the same way and less than five
+// thousand feet above the aircraft waiting to roll. Anything higher or crossing
+// the path is the radar controller's to separate.
 //
 // The categories are ICAO Doc 8643's, through contract.WakeCategories: the
-// leader's from the type its track reports, this aircraft's from the type its
-// own telemetry reports. A leader whose type is not published imposes nothing,
-// because nothing says what it is; a follower whose type is not published is
-// taken as medium, the category most of an airline fleet is in.
+// leader's from the type its track reports, this aircraft's from its own
+// telemetry. A leader whose type is not published has no wake minimum; a
+// follower whose type is not published is taken as medium, the category most of
+// an airline fleet is in.
 
 const (
 	// wakeLateralNM is how far either side of the extended centreline the
@@ -77,27 +68,19 @@ func departureRadarMinimumNM(divergenceDeg float64) float64 {
 
 // Overtaking on a common course.
 //
-// Three miles at the moment of takeoff is not three miles two minutes later
-// behind a slower aircraft. Out of CYUL AC21 left three miles behind a DH8D on
-// the same course and was a mile behind it at Departure's first look. 5-8-3
-// tells the controller to consider known aircraft performance when applying
-// the initial separation, and a tower does it by holding a jet behind a slower
-// aircraft for longer: the minimum still has to hold once the follower is up
-// to speed and the departure controller has it.
+// Three miles at takeoff is not three miles two minutes later behind a slower
+// aircraft. 5-8-3 tells the controller to consider known aircraft performance
+// when applying the initial separation, so a jet behind a slower aircraft is
+// held longer.
 //
-// The follower's speed is the one a jet climbs at below 10,000 feet, the 250
-// knots 14 CFR 91.117 and ICAO's equivalent limit it to, for an aircraft whose
-// engine class is published as jet. Nothing is assumed for a turboprop or a
-// piston behind something slower: their climb speeds overlap too much to
-// reason about from a class, and the observed leader decides nothing then.
+// A jet follower is taken to climb at 250 knots, the limit below 10,000 feet in
+// 14 CFR 91.117 and ICAO's equivalent. Nothing is assumed for a turboprop or a
+// piston follower, whose climb speeds overlap too much to reason about from a
+// class.
 //
-// A jet ahead is taken to climb at that speed too, whatever it is doing as it
-// is seen. Out of Haneda the simulator's departures off 05 crossed the 34R
-// departure path level at 1,900 feet and 160 knots, a mile and a half apart,
-// and accelerated to 250 a few miles on. Taking 160 as their speed added three
-// miles to every gap and held AC21 in position for minutes behind a stream it
-// would never have closed on (T31). The performance 5-8-3 means is the type's,
-// and a jet's is the follower's own.
+// A jet ahead is taken to climb at that speed too, even when it is seen slower,
+// because it will accelerate. Using its observed speed would add distance to
+// every gap behind a jet that the follower would never close.
 const (
 	jetClimbKts    = 250
 	overtakeWithin = 2 * time.Minute

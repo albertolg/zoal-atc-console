@@ -8,15 +8,16 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Every language Center speaks has every sentence, so a pilot who chose one
-// never hears half a transmission in English.
+// Every language Center speaks has every sentence, so no transmission falls
+// back to English part way through.
 func TestEveryLanguageIsWhole(t *testing.T) {
 	for _, language := range contract.Languages {
 		assert.Empty(t, messages.Missing(language), "%s is missing sentences", language)
 	}
 }
 
-// Every sentence fills in every language: none is left with a brace in it.
+// Every placeholder is filled in every language, so no sentence is left with a
+// brace in it.
 func TestEverySentenceFillsInEveryLanguage(t *testing.T) {
 	for _, key := range messages.Keys() {
 		var args []string

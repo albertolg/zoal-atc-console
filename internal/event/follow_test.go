@@ -69,8 +69,8 @@ func TestNothingIsReadWithoutAConsumerGroup(t *testing.T) {
 	}
 }
 
-// Stale work has waited longest. A store that cannot say what is stale does not
-// get to have new work taken ahead of it.
+// Stale work has waited longest, so a store that cannot say what is stale does
+// not get new work taken ahead of it.
 func TestNewWorkIsNotReadWhenStaleWorkCannotBeClaimed(t *testing.T) {
 	gone := errors.New("redis is gone")
 	for name, follow := range followers() {

@@ -42,11 +42,10 @@ func centreSeat(t *testing.T, turns ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// Into Thunder Bay on 14 November ACA122 was given no approach at all: CYQT
-// has no approach control, and the centre over it gave none. The centre is the
-// approach controller there, on its own channel, so its handoff to the
-// field's Approach seat is the same controller carrying on: the aircraft is
-// identified already, and the pilot is not asked to call again.
+// At a field with no approach control the centre is the approach controller, on
+// its own channel, so its handoff to the field's Approach seat is the same
+// controller carrying on: the aircraft is identified already, and the pilot is
+// not asked to call again.
 func TestTheCentresOwnApproachSeatTakesTheArrivalIdentified(t *testing.T) {
 	h := centreSeat(t, judgementStub{Intent: "readback", Confidence: 0.95, Slots: map[string]string{"runway": "08R"}})
 	h.World(relativeTo(20, -3, 99, 6000))
@@ -59,7 +58,8 @@ func TestTheCentresOwnApproachSeatTakesTheArrivalIdentified(t *testing.T) {
 	assert.Nil(t, handed.Transmission, "the same controller says nothing to take over")
 	require.True(t, approachState(t, h).Identified)
 
-	// And works it: vectors or the approach, without waiting for a call.
+	// The seat works it, with vectors or the approach, without waiting for a
+	// call.
 	var said []string
 	for _, at := range []contract.WorldView{relativeTo(17, -3, 99, 4000), relativeTo(12, -1, 85, 3000), relativeTo(8, 0.2, 99, 3000)} {
 		result, err := h.Advance(flown).World(at).WorldChanged(context.Background(), contract.WorldPositionReport, "")

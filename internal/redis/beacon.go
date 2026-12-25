@@ -13,22 +13,19 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// assignCode is compare-and-set on the flight holding a code, then a probe for
-// a free one.
+// assignCode returns the code a flight already holds, or probes for a free one.
 //
-// The holder gets its own code back and both leases are refreshed, which is
-// what makes a reissued clearance, a corrected readback and a recovered turn
-// safe: all three ask again, and all three must get the code the pilot already
-// wrote down rather than a second one.
+// The holder gets its own code back with both leases refreshed, so a reissued
+// clearance, a corrected readback and a recovered turn all see the code the
+// pilot already wrote down.
 //
-// The probe walks forward from the preferred code. Starting somewhere different
-// for each flight is what keeps two consoles clearing two aircraft at the same
-// moment from contending on the same first candidate, and honouring a free
-// preference is what keeps a flight on a stable code across a restart.
+// The probe walks forward from the preferred code. A different starting point
+// per flight keeps concurrent allocations from contending on the same
+// candidate, and honouring a free preference keeps a flight on a stable code
+// across a restart.
 //
-// Keys are built inside the script rather than declared, which this needs to be
-// able to probe at all and which ties it to a single-node Redis. That is what
-// the rest of this package already assumes.
+// Keys are built inside the script, which the probe needs, and which ties it to
+// a single-node Redis.
 var assignCode = redisgo.NewScript(`
 local prefix = ARGV[1]
 local flight = ARGV[2]
@@ -63,8 +60,8 @@ end
 return ''
 `)
 
-// releaseCode is the same compare-and-set in reverse: a release from a flight
-// that no longer holds the code must not free it for the flight that does.
+// releaseCode frees a code only while the flight still holds it, so a late
+// release cannot free it for the flight that has it now.
 var releaseCode = redisgo.NewScript(`
 local prefix = ARGV[1]
 local flight = ARGV[2]
@@ -83,33 +80,27 @@ return 1
 const (
 	// codeLife is how long a flight keeps a code without asking again.
 	//
-	// It is a lease for the same reason a runway hold is: a console killed
-	// between assigning a code and releasing it never gets to give it back, and
-	// a pool nothing can return to is a facility that stops issuing clearances.
+	// It is a lease so that a console killed between assigning a code and
+	// releasing it does not leak the code from the pool.
 	//
-	// Long, because nothing refreshes it after Delivery hands the aircraft on,
-	// and a code given back while the aircraft is still squawking it can be
-	// issued to a second aircraft on the same screen. Twelve hours was shorter
-	// than a long-haul flight; this is the controller state's bound, the same as
-	// the strip's, so the code lasts as long as the clearance that assigned it.
-	// The explicit releases — a cancellation, a clearance the aircraft never
-	// received, a flight session that ended — are what actually return codes in
-	// the ordinary case. The lease is only the backstop for the console that
-	// died.
+	// It matches the controller state's lifetime because nothing refreshes it
+	// after Delivery hands the aircraft on, and a code that lapsed while the
+	// aircraft was still squawking it could be issued to a second aircraft.
+	// Codes are normally returned by an explicit release: a cancellation, an
+	// undelivered clearance, or the end of the flight session.
 	codeLife = controllerStateTTL
 	// codeProbes bounds the walk for a free code. The pool is 4,096 wide and
-	// the walk starts somewhere different for every flight, so reaching even a
-	// fraction of this means the facility is close to full; going the whole way
-	// round would spend the time to prove it on every allocation.
+	// each flight starts somewhere different, so exhausting this many probes
+	// means the facility is close to full, and walking the whole pool on every
+	// allocation would only prove it slowly.
 	codeProbes = 512
 )
 
 // BeaconStore is the Redis implementation of the transponder-code pool.
 //
-// Two keys per assignment, both leased: the code says which flight holds it and
-// the flight says which code it holds. Both are needed. One answers "is this
-// code free", which is the question the pool exists for; the other answers
-// "what does this aircraft already have", which is what makes asking twice safe.
+// Each assignment has two leased keys. Code to flight answers whether a code is
+// free; flight to code answers what an aircraft already has, which makes asking
+// twice safe.
 type BeaconStore struct {
 	redis *Client
 }
@@ -145,8 +136,7 @@ func (s *BeaconStore) Assign(ctx context.Context, flightID, preferred string) (s
 		return "", false, fmt.Errorf("redis beacon: assign for %s: %w", flightID, err)
 	}
 	if code == "" {
-		// Every code the probe reached is held. A facility with nothing left to
-		// assign is a real state, and it is not an error.
+		// Every code the probe reached is held. A full pool is not an error.
 		return "", false, nil
 	}
 	return code, true, nil
@@ -154,8 +144,8 @@ func (s *BeaconStore) Assign(ctx context.Context, flightID, preferred string) (s
 
 func (s *BeaconStore) Release(ctx context.Context, flightID, code string) error {
 	if strings.TrimSpace(flightID) == "" || strings.TrimSpace(code) == "" {
-		// A release naming neither the flight nor the code would free whatever
-		// happened to be there, including a code somebody else now holds.
+		// A release naming no flight or no code could free a code somebody else
+		// now holds.
 		return errors.New("redis beacon: release needs a flight and a code")
 	}
 	err := releaseCode.Run(ctx, s.redis.Raw(), []string{s.prefix()},
@@ -166,9 +156,8 @@ func (s *BeaconStore) Release(ctx context.Context, flightID, code string) error 
 	return nil
 }
 
-// HeldBy is who holds a code, for the operational surfaces that ask. It is not
-// part of the controller port: a controller has no business enumerating the
-// pool.
+// HeldBy is who holds a code, for operational surfaces. It is not part of the
+// controller port, because no controller needs to enumerate the pool.
 func (s *BeaconStore) HeldBy(ctx context.Context, code string) (string, bool, error) {
 	flight, err := s.redis.Raw().Get(ctx, s.prefix()+"code:"+code).Result()
 	if errors.Is(err, redisgo.Nil) {
@@ -180,10 +169,9 @@ func (s *BeaconStore) HeldBy(ctx context.Context, code string) (string, bool, er
 	return flight, true, nil
 }
 
-// Held is the code a flight holds, for the console's own aircraft, whose
-// session can be ended by a console that never saw the code they were given
-// (the sweep of a flight whose console died). A code another flight now holds
-// is not this one's.
+// Held is the code a flight holds. It lets a console end the session of an AI
+// aircraft whose code another console assigned. A code another flight now holds
+// is not reported.
 func (s *BeaconStore) Held(ctx context.Context, flightID string) (string, bool, error) {
 	code, err := s.redis.Raw().Get(ctx, s.prefix()+"flight:"+flightID).Result()
 	if errors.Is(err, redisgo.Nil) {

@@ -13,7 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Boston, as the airport diagram has it: two of its runways by their ends.
+// logan is Boston with two of its runways, by their ends as on the airport
+// diagram.
 var logan = contract.Surface{AirportID: "KBOS", Runways: []contract.Runway{
 	{Ends: []contract.RunwayEnd{{Ident: "04R", LatitudeDeg: 42.3530, LongitudeDeg: -71.0103},
 		{Ident: "22L", LatitudeDeg: 42.3771, LongitudeDeg: -70.9984}}, WidthFt: 150},
@@ -40,10 +41,8 @@ func bostonCentre(t *testing.T, model contract.LanguageModel) *scenario.Harness 
 	return h
 }
 
-// "How long is the runway at Boston Airport? The longest runway." Center had
-// eight tools and none could see a runway. The airport tool reads the diagram,
-// longest first, and the model's sentence is said when its numbers came from
-// there.
+// The airport tool reads runway lengths from the diagram, longest first, and
+// the model's sentence is said because its numbers came from there.
 func TestTheAirportToolReadsTheRunwaysFromTheDiagram(t *testing.T) {
 	var record string
 	model := &unplacedModel{intent: "off_procedure", unable: "runway length at KBOS", explain: "look_it_up",
@@ -52,7 +51,7 @@ func TestTheAirportToolReadsTheRunwaysFromTheDiagram(t *testing.T) {
 	heard, err := h.Pilot(context.Background(), "Boston Center, Air Canada 225. How long is the runway at Boston Airport? The longest runway.")
 	require.NoError(t, err)
 
-	// The second round reads what the tool returned, and answers from it.
+	// The second round reads what the tool returned and answers from it.
 	model.lookup = append(model.lookup, contract.ModelResponse{})
 	model.onLookup = func(request contract.ModelRequest) contract.ModelResponse {
 		messages := request.Conversation.Messages

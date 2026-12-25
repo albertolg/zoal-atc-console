@@ -228,12 +228,9 @@ func withPoints(t *testing.T, fixes, navaids string) string {
 	return root
 }
 
-// An identifier does not name one place, so the answer is the nearest one to
-// whoever is asking.
-//
-// Five-letter waypoints very nearly are unique; the two- and three-letter
-// navaid idents in the same files repeat all over the world. A controller
-// turning an aircraft toward "TUKIR" means the one in front of it.
+// An identifier does not name one place: the two- and three-letter navaid
+// idents repeat all over the world. The answer is the nearest one to whoever is
+// asking.
 func TestFixResolvesTheNearestPointOfThatName(t *testing.T) {
 	store := newMemoryStore()
 	build(t, withPoints(t, `I
@@ -272,9 +269,8 @@ func TestFixResolvesTheNearestPointOfThatName(t *testing.T) {
 	require.True(t, found)
 	assert.InDelta(t, 45.44174, navaid.LatitudeDeg, 1e-5)
 
-	// A waypoint of that name on the other side of the world is not the one
-	// meant when a navaid of that name is near: Seoul's arrival passes the
-	// Anyang VORTAC, not a waypoint near Perth (C56).
+	// A distant waypoint is not the one meant when a navaid of that name is
+	// near.
 	seoul, found, err := dataset.Fix(t.Context(), "SEL", 37.4940, 127.4205)
 	require.NoError(t, err)
 	require.True(t, found)
@@ -299,9 +295,9 @@ func TestFixResolvesTheNearestPointOfThatName(t *testing.T) {
 	}
 }
 
-// Toronto's Class C is filed under Pearson and Billy Bishop alike, so the
-// smallest owner over Pearson can be Billy Bishop's copy. Whether a point is in
-// an airport's own terminal airspace is asked about that airport (P44).
+// Terminal areas can overlap, so the smallest owner over a field can be another
+// airport's. Whether a point is in an airport's own terminal airspace is asked
+// about that airport.
 func TestTerminalCoversAsksAboutOneAirport(t *testing.T) {
 	root := installation(t, smallField)
 	dir := filepath.Join(root, "Custom Data", "1200 atc data", "Earth nav data")

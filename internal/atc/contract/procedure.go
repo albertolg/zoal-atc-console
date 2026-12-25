@@ -14,10 +14,10 @@ const (
 // Procedure is one published instrument procedure at one airport.
 //
 // It is what a controller says about a procedure and what it needs to know to
-// say it: the name, the runways and transitions, and the legs an aircraft flies
-// — each fix, how the leg ends, its published course and altitude. What a
-// controller never uses — the navaid a leg is referenced to, arc radii,
-// vertical angles — stays in the file.
+// say it: the name, the runways and transitions, and the legs an aircraft
+// flies, with each fix, how the leg ends, and its published course and
+// altitude. What a controller never uses, such as reference navaids and arc
+// radii, stays in the file.
 type Procedure struct {
 	Kind  ProcedureKind `json:"kind"`
 	Ident string        `json:"ident"`
@@ -29,42 +29,35 @@ type Procedure struct {
 	// than as the file writes it: "07", not "RW07".
 	Runways []string `json:"runways,omitempty"`
 	// AllRunways is the file saying this procedure serves every runway the
-	// field has, which is how a great many arrivals are published: the runway
-	// transition column reads ALL rather than naming them.
+	// field has: the runway transition column reads ALL rather than naming
+	// them, as many arrivals do.
 	AllRunways bool `json:"all_runways,omitempty"`
 	// Transitions are the named ways on and off it: the enroute fixes a
 	// departure ends at or an arrival begins from.
 	Transitions []string `json:"transitions,omitempty"`
 	// ClimbToFt is the first altitude a departure procedure publishes for a
-	// runway. It is what the procedure itself says an aircraft climbs to before
-	// anything else happens, and it is zero where the procedure says nothing.
-	//
-	// It is not the altitude a controller issues. At Toronto it is a thousand
-	// feet on most departures, because that is where the first leg ends and the
-	// turn begins; "climb and maintain one thousand" is not what anybody says.
+	// runway, zero where it publishes none. It is not the altitude a controller
+	// issues: it is often only where the first leg ends and the turn begins,
+	// such as a thousand feet.
 	ClimbToFt int `json:"climb_to_ft,omitempty"`
 	// RadarVectored reports that this procedure contains a segment flown on
-	// vectors — a leg the file terminates manually rather than at a fix, an
-	// altitude or a distance, which is the file's way of saying "and then ATC
-	// will tell you".
+	// vectors: a leg the file terminates manually rather than at a fix, an
+	// altitude or a distance.
 	//
-	// It decides which altitude phraseology is legal, which is why it is
-	// carried rather than inferred. FAA JO 7110.65BB 4-3-2 e.5 says a SID with
-	// a radar vector segment is issued with "maintain (altitude)"; e.4 says one
-	// with published crossing restrictions and no vector segment is issued with
-	// "climb via SID". They are not interchangeable. Note 2 under e.5 records
-	// that "maintain (altitude)" alone cancels published SID altitude
-	// restrictions unless they are restated, so saying it over a climb-via
-	// procedure throws away the restrictions the procedure exists for.
+	// It decides which altitude phraseology applies. FAA JO 7110.65BB 4-3-2 e.5
+	// says a SID with a radar vector segment is issued with "maintain
+	// (altitude)"; e.4 says one with published crossing restrictions and no
+	// vector segment is issued with "climb via SID". They are not
+	// interchangeable: note 2 under e.5 records that "maintain (altitude)"
+	// alone cancels published SID altitude restrictions unless they are
+	// restated.
 	RadarVectored bool `json:"radar_vectored,omitempty"`
 	// Segments are the legs the procedure is flown as, one segment per way
-	// through it: each runway transition, the common route and each enroute
-	// or approach transition. A controller reads them for the questions the
-	// identifier cannot answer — which heading the vector leg publishes and
-	// which fix the aircraft rejoins after it. DEDKI5 off 33L is heading 327,
-	// then heading 345 on vectors, then VIVET, DUVAK, PUTON and DEDKI; a
-	// console that knew only "DEDKI5 MIGLO" turned the aircraft toward MIGLO
-	// and cut four published fixes out of its clearance.
+	// through it: each runway transition, the common route and each enroute or
+	// approach transition. They say what the identifier cannot: which heading a
+	// vector leg publishes and which fix the aircraft rejoins after it. Turning
+	// toward the transition's own fix instead would skip the published fixes
+	// between.
 	Segments []ProcedureSegment `json:"segments,omitempty"`
 }
 
@@ -181,7 +174,7 @@ func (p *Procedure) MissedApproach() []ProcedureLeg {
 }
 
 // Vectored reports a leg the file ends manually rather than at a fix, an
-// altitude or a distance — the procedure saying "and then ATC will tell you".
+// altitude or a distance: it is flown until ATC gives the next instruction.
 func (l *ProcedureLeg) Vectored() bool {
 	return l.Path == "VM" || l.Path == "FM"
 }
@@ -260,9 +253,9 @@ func (p *Procedure) Path(runway, transition string) []ProcedureLeg {
 // VectorSegment is what a procedure publishes about the vectors in it, off one
 // runway onto one transition: the heading its first vectored leg publishes, and
 // the first fix after that leg, which is where the aircraft rejoins the
-// procedure. found is false where the path has no vectored leg; the heading or
-// the fix can each be missing where the file publishes none — Ottawa's CYOW4 is
-// vectors and nothing after them.
+// procedure. found is false where the path has no vectored leg. The heading is
+// zero and the fix empty where the file publishes none, as in a procedure that
+// ends in vectors.
 func (p *Procedure) VectorSegment(runway, transition string) (headingDeg int, rejoin string, found bool) {
 	legs := p.Path(runway, transition)
 	for i, leg := range legs {

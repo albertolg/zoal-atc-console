@@ -10,9 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A pilot who chose French is given the taxi route in French, hold short and
-// all, and the English every check reads — the readback check above all — is
-// unchanged.
+// A pilot who chose French gets the whole taxi route in French, hold short
+// included. The English that the readback check reads is unchanged.
 func TestTheTaxiRouteIsGivenInThePilotsLanguage(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))
@@ -29,8 +28,8 @@ func TestTheTaxiRouteIsGivenInThePilotsLanguage(t *testing.T) {
 		result.Transmission.Spoken)
 }
 
-// The readback button says the taxi back the way the pilot heard it, and
-// sends the English, which is what the readback is checked against.
+// The readback button speaks the taxi in the pilot's language and sends the
+// English, which is what the readback is checked against.
 func TestTheReadbackButtonSaysTheTaxiBackInThePilotsLanguage(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))

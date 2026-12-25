@@ -11,14 +11,12 @@ type Emergency = contract.Emergency
 
 // An aircraft in an emergency.
 //
-// Into Chicago "Mayday, Mayday, Air Canada 21, emergency" was told "stand by"
-// and then "Approach has no information on that", and so was every call after
-// it; the pilot had to take it to the tower (A29). FAA JO 7110.65 10-2-1 starts
-// assistance "as soon as enough information has been obtained upon which to
-// act", and the minimum is who, the nature of the emergency, and the pilot's
-// desires; the aircraft is known, so the rest is asked for. An aircraft in
-// distress has priority (2-1-4): a runway it asks for is given whatever the
-// flow, with no "unable, traffic", and nothing it says afterwards is stood by.
+// Assistance starts "as soon as enough information has been obtained upon which
+// to act" (FAA JO 7110.65 10-2-1). The minimum is who, the nature of the
+// emergency and the pilot's desires; the aircraft is known, so the rest is
+// asked for. An aircraft in distress has priority (2-1-4): a runway it asks for
+// is given whatever the flow, with no "unable, traffic", and nothing it says
+// afterwards is stood by.
 
 // emergency answers mayday and pan-pan.
 func (m *Module) emergency(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {

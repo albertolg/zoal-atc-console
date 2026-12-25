@@ -3,34 +3,27 @@ package gateway
 import "time"
 
 // simClock maps the simulator's own clock onto this console's, for one
-// connection (#1129).
+// connection.
 //
-// A telemetry frame is stamped when the gateway reads it, and that stamp
-// carries the network's jitter: on the ground about ±60 ms, with frames
-// arriving in bursts that share one stamp a few metres apart, and stalls of
-// seconds. Every cockpit drawing the pilot interpolates on that stamp, so it
-// drew each burst as a jump: 1,084 m/s² of acceleration at the 99th
-// percentile on the ground, against 24 m/s² for the same reports on the
-// simulator's clock (docs/architecture/traffic.md, "How often: measured").
+// A telemetry frame's arrival time carries the network's jitter: tens of
+// milliseconds, bursts of frames sharing one stamp, and stalls of seconds. A
+// cockpit that interpolated on arrival would draw each burst as a jump
+// (docs/architecture/traffic.md, "How often: measured").
 //
-// The simulator's clock (now_secs) says when each frame was true, but it is
-// not the wall's. Over a recorded flight it drifted 18 s, at up to 7 ms a
-// second either way, and it stops while the simulator is paused. So the
-// offset from it to this console's clock is estimated, as the smallest
-// arrival-minus-sample offset over the last simClockWindow. That is the true
-// offset plus the least network delay seen, which is the most anybody can
-// know. The offset applied moves toward that minimum at no more than
-// simClockSlew: a minimum that steps would step every stamp after it, which a
-// cockpit draws as a jump in speed.
+// The simulator's clock (now_secs) says when each frame was true, but it drifts
+// against the wall clock by up to 7 ms a second and stops while the simulator
+// is paused. The offset between them is therefore estimated as the smallest
+// arrival-minus-sample offset over the last simClockWindow, which is the true
+// offset plus the least network delay seen. The offset applied moves toward
+// that minimum at no more than simClockSlew, because a step in it would step
+// every later stamp and be drawn as a jump in speed.
 //
-// The estimate starts again where the simulator's clock is no longer the
-// same timeline: it runs backwards (a reload), or it falls more than
-// simClockRestart behind the wall between two frames (a pause); and when
-// frames stop arriving for longer than the window, which leaves nothing to
-// estimate from. A frame a second in cruise is not a silence.
+// The estimate starts again when the simulator's clock runs backwards (a
+// reload), when it falls more than simClockRestart behind the wall between two
+// frames (a pause), and when no frame arrives for longer than the window.
 //
-// It is held per connection, because the gateway holding the socket is the
-// one place that sees every one of a flight's frames, in order.
+// It is held per connection, because the gateway holding the socket is the one
+// place that sees all of a flight's frames in order.
 type simClock struct {
 	window   []simOffset // arrivals in order, offsets increasing: a monotone deque
 	used     float64     // the offset applied, seconds

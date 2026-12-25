@@ -46,14 +46,9 @@ func (*arrivals) Airport(_ context.Context, icao string) (*navdata.Airport, bool
 
 var torontoArrivals = []contract.FrequencyHz{124475000, 125400000, 132800000, 134175000}
 
-// Into O'Hare on 28 November the four Approach frequencies were all published
-// as "APP", and one of them, 121.15, was spoken as "O'hare Approach" after
-// Navigraph's call name for it, the others "Chicago Approach". The names
-// differed only in the place, so they were taken for a split that said
-// nothing, the gates were never asked, and every arrival was named the first
-// frequency. Staffing opened three more positions over the next eleven
-// minutes, and nobody was ever sent to one: 119.0 waited a minute and a
-// quarter at p95. The published labels are the split, and they were one.
+// Four Approach frequencies published as "APP", one of them spoken with a
+// different place because of Navigraph's call name for it. The published labels
+// are the same, so the spoken names are not a split and the gates decide.
 func TestArrivalsAreSplitByGateWhenOnlyTheSpokenPlaceDiffers(t *testing.T) {
 	ctx := context.Background()
 	var stations []navdata.PublishedStation

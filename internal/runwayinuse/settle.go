@@ -7,17 +7,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A field turns its runways round when the wind has convincingly moved, not
-// on every report that leans the other way.
-//
-// Choosing the runway afresh from each observation is right for the first
-// choice and wrong for every one after it. Wind near the boundary between two
-// flows backs and veers by ten degrees between reports, and a field that
-// followed each one turned round and back inside an hour: Ground sent the next
-// departure to 07 while arrivals were still landing on 25 (#1230). A real
-// facility changes runways when the supervisor decides to, and the supervisor
-// waits to see the wind stay where it went — unless the runway being used has
-// stopped being usable.
+// A field turns its runways round when the wind has convincingly moved, not on
+// every report that leans the other way. Wind near the boundary between two
+// flows backs and veers between reports, and following each one would have
+// departures and arrivals using opposite ends. The field waits to see the wind
+// stay where it went, unless the runway in use has stopped being usable.
 const (
 	// flowConfirmations is how many observations in a row must favour another
 	// configuration before the field turns to it.
@@ -52,18 +46,16 @@ type Changeover struct {
 
 // Settle weighs one observation against the field's decision.
 //
-// fresh is what the observation alone would choose (Select),
-// and chosen whether it chose anything. The answer is the decision to record,
-// whether it needs recording at all, and the change, when the field turned.
+// fresh is what the observation alone would choose (Select), and chosen whether
+// it chose anything. The answer is the decision to record, whether it needs
+// recording at all, and the change, when the field turned.
 //
-// The first decision is the fresh choice, because there is nothing to turn
-// from. After it, a choice that agrees clears any candidate; one that differs
-// becomes the candidate and is taken once flowConfirmations observations in a
-// row have chosen it, or at once when the wind behind the runway in use is
-// over flowTailwindKts. An observation that chooses nothing — the wind stopped
-// being reported — leaves the field where it was: a facility does not stop
-// using a runway because a report expired. A decision for a runway the field
-// no longer has is no decision.
+// The first decision is the fresh choice. After it, a choice that agrees clears
+// any candidate; one that differs becomes the candidate and is taken once
+// flowConfirmations observations in a row have chosen it, or at once when the
+// tailwind on the runway in use is over flowTailwindKts. An observation that
+// chooses nothing leaves the field where it was. A decision for a runway the
+// field no longer has is no decision.
 func Settle(current Decision, held bool, fresh Choice, chosen bool,
 	observation contract.Observation, reported bool, runways []contract.Runway) (Decision, bool, *Changeover) {
 	ends := endsOf(runways)
@@ -84,7 +76,7 @@ func Settle(current Decision, held bool, fresh Choice, chosen bool,
 	}
 	if sameChoice(fresh, current.Choice) {
 		// The wind still favours the runway in use. Keep the components the
-		// latest wind gives it, so a log reads today's wind.
+		// latest wind gives it, so a log shows the current wind.
 		next.Choice = fresh
 		next.Candidate, next.Confirmed = nil, 0
 		return next, true, nil

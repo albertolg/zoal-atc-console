@@ -18,14 +18,13 @@ type Timer struct {
 	ID       string        `json:"id"`
 	Kind     string        `json:"kind"`
 	Deadline time.Time     `json:"deadline"`
-	// ArmedAtTurn travels with the timer because the console that set it is
-	// often not the console that fires it, and by then the only record of what
-	// the aircraft had said at the time is this one.
+	// ArmedAtTurn is how many of the pilot's turns the controller had worked
+	// when the timer was set. It travels with the timer because the console
+	// that fires it is often not the one that set it.
 	ArmedAtTurn uint64 `json:"armed_at_turn,omitempty"`
-	// Station and Facility are the position that set the timer. A deadline is
-	// that position's own, and it fires there: a reminder set by Wuhan Center
-	// is Wuhan's to give, whoever has the aircraft by then. Additive, so a
-	// timer stored before it existed fires where custody says, as before.
+	// Station and Facility are the position that set the timer. The deadline
+	// fires at that position, whoever has the aircraft by then. A stored timer
+	// without them fires where custody says.
 	Station  string `json:"station,omitempty"`
 	Facility string `json:"facility,omitempty"`
 	// Version is the controller state version of the outcome that set or
@@ -57,8 +56,8 @@ type Timers interface {
 	Cancel(ctx context.Context, timer Timer) error
 	// Due returns the timers that have come due without removing them. They are
 	// cleared once the input they produce has been published, so a console that
-	// dies in between fires the same timer again rather than losing it — and
-	// the input carries the same event ID, which the controller runtime already
+	// dies in between fires the same timer again rather than losing it. The
+	// repeat carries the same event ID, which the controller runtime
 	// deduplicates.
 	Due(ctx context.Context, now time.Time, limit int64) ([]Timer, error)
 	// Clear removes a timer that has been dealt with, if it still carries the
@@ -66,8 +65,8 @@ type Timers interface {
 	Clear(ctx context.Context, timer Timer) error
 }
 
-// fireTimers is the clock. A controller that set a deadline for itself is asked
-// about it once it passes, on whichever console is running then.
+// fireTimers asks each controller about its deadlines once they pass, on
+// whichever console is running then.
 func (w *Worker) fireTimers(ctx context.Context) error {
 	ticker := time.NewTicker(w.config.Tick)
 	defer ticker.Stop()
@@ -114,7 +113,6 @@ func (w *Worker) fire(ctx context.Context, timer Timer) error {
 	}
 	if !ready {
 		// The flight is gone, or the role is no longer staffed where it is.
-		// The deadline has nothing left to be about.
 		return w.timers.Clear(ctx, timer)
 	}
 	input.EventID = timer.FlightID + ":" + string(timer.Role) + ":" + timer.ID + ":" +

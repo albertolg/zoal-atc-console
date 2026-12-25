@@ -5,9 +5,7 @@
 // private state all live here. The package imports no other controller and no
 // infrastructure adapter.
 //
-// It is the one position in this console with no radar. Everything a terminal
-// or enroute controller does by looking at a target, this does by listening to
-// the aircraft tell it where the aircraft is — and the console can check that
-// against what the simulator reports, which is the one advantage a real oceanic
-// controller does not have.
+// It is the one position in this console with no radar. It works from what the
+// aircraft reports, and checks that against the position and altitude the
+// simulator reports.
 package oceanic

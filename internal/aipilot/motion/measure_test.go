@@ -10,11 +10,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestMeasureTrafficTruth writes what an AI aircraft actually does, at a
-// fine step, for the plugin's traffic harness to sample at the rates a
-// cockpit could be sent and compare what it draws against (#1128). It is a
-// measurement, not a check: run it with ZOAL_ATC_MEASURE_TRAFFIC=<dir>, or
-// `make measure-traffic`.
+// TestMeasureTrafficTruth writes what an AI aircraft actually does, at a fine
+// step, for the plugin's traffic harness to sample at the rates a cockpit could
+// be sent and compare what it draws against. It is a measurement, not a check:
+// run it with ZOAL_ATC_MEASURE_TRAFFIC=<dir>, or `make measure-traffic`.
 //
 // Each scenario is a CSV of the columns the plugin's Sample holds, and the
 // phase the flight was in.

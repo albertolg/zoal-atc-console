@@ -12,19 +12,14 @@ import (
 
 // Back on the route after a vector.
 //
-// Out of Toronto Departure turned AC21 left to two seven zero for traffic and
-// handed it to Toronto Center six seconds later. The pilot checked in "flying
-// heading two seven zero to avoid traffic", Center said "radar contact, climb
-// and maintain flight level three eight zero", and nobody ever turned the
-// aircraft back: it flew west, away from its route, until the pilot asked to
-// resume own navigation (C54). A position that takes an aircraft on a vector
-// owns ending it (FAA JO 7110.65 5-6-2): when the turn back is clear of
-// traffic, the aircraft is cleared direct to the next fix on its route.
+// A position that takes an aircraft on a vector owns ending it (FAA JO 7110.65
+// 5-6-2): when the turn back is clear of traffic, the aircraft is cleared
+// direct to the next fix on its route.
 //
 // Clear of traffic means a straight track to that fix keeps five miles or a
-// thousand feet from every other aircraft for the next few minutes, which is
-// the prediction the safety alert and every level assignment here already use.
-// Not while an instruction is waiting to be read back: one at a time.
+// thousand feet from every other aircraft for resumeHorizon, the prediction the
+// safety alert and every level assignment here use. It is not said while an
+// instruction is waiting to be read back.
 
 // OnVector is an aircraft on a heading this position must end.
 type OnVector struct {
@@ -71,8 +66,8 @@ func (m *Module) resumeRoute(ctx context.Context, rec *recorder, state State, in
 	}
 	level, clears := m.directOver(ctx, state, input, point.ident, false)
 	if !clears {
-		// Not over the ground in the way, or not from as low as this. The
-		// heading stands until it is (terrain.go).
+		// The ground is in the way, at least from this low. The heading stands
+		// until the direct is clear of it (terrain.go).
 		if !asked {
 			return contract.Outcome{}, false, nil
 		}

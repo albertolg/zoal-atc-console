@@ -43,10 +43,8 @@ func TestATakeoffIsFlownByButtonWithNoModel(t *testing.T) {
 }
 
 // An aircraft Ground lent here to cross is offered the crossing, not the
-// departure. Out of Halifax on 23 November ACA252 was handed to Tower holding
-// short of 14 on its way to 23, and the bar offered "Ready for departure" and
-// nothing that said cross. Across, and going back to Ground, it is offered no
-// departure either.
+// departure. Across, and going back to Ground, it is offered no departure
+// either.
 func TestACrossingIsAskedForByButtonWithNoModel(t *testing.T) {
 	ctx := context.Background()
 	h, _ := ottawa(t, &contract.AbsentModel{})
@@ -122,9 +120,7 @@ func TestQuestionsByButtonAreAnsweredAtOnce(t *testing.T) {
 }
 
 // An arrival told to continue has made its call and is owed the clearance, so
-// "inbound" is no longer the call expected of it. Into Toronto on 26 November
-// an AI arrival pressed it fourteen times in three minutes and was told to
-// continue each time (#1083). The button is still there to press.
+// "inbound" is not expected of it. The button is still there to press.
 func TestAContinuingArrivalIsExpectedToSayNothingMore(t *testing.T) {
 	ctx := context.Background()
 	h, _ := ottawa(t, &contract.AbsentModel{})
@@ -152,12 +148,9 @@ func TestAContinuingArrivalIsExpectedToSayNothingMore(t *testing.T) {
 	}
 }
 
-// A departure held short for traffic has made its call and is owed the
-// takeoff: Tower works it from the hold as the runway clears. "Ready" is no
-// longer the call expected of it. Out of Billy Bishop under load an AI
-// departure was held, read the hold back, and pressed the expected "ready"
-// again, 72 times in 35 minutes, and was held again each time (#1123). The
-// button is still there for a pilot who wants to call again.
+// A departure held short for traffic has made its call and is owed the takeoff,
+// so "ready" is not expected of it. The button is still there for a pilot who
+// wants to call again.
 func TestAHeldDepartureIsExpectedToSayNothingMore(t *testing.T) {
 	ctx := context.Background()
 	h, _ := ottawa(t, readyThenReadsBack("25"))

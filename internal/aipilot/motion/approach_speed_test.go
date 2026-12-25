@@ -28,10 +28,8 @@ func speedAt(t *testing.T, f *Flight, nm float64) float64 {
 	return f.State.GroundspeedKts
 }
 
-// Into the field SWA2428 was told "maintain one seven zero knots until five
-// mile final" with its approach clearance, and was at a hundred and forty
-// long before five miles: the final flew the approach speed from the moment
-// it began, whatever had been assigned with it.
+// A speed assigned with the approach clearance is held until five miles from
+// the threshold, not replaced by the final's own schedule.
 func TestTheSpeedAssignedWithTheApproachIsHeldToFiveMiles(t *testing.T) {
 	f := onFinal(t, 15, 210)
 	f.Speed(170) // after the clearance, as Obey reads "cleared ILS ..., maintain 170 until five mile final"
@@ -53,8 +51,8 @@ func TestWithNoSpeedAssignedTheFinalSlowsAsItComesIn(t *testing.T) {
 	assert.InDelta(t, a320.ApproachKts, speedAt(t, f, 3), 2, "the approach speed by a thousand feet")
 }
 
-// An approach clearance cancels a speed assigned before it (5-7-1): the
-// aircraft slows on its own schedule rather than holding it.
+// An approach clearance cancels a speed assigned before it (FAA JO 7110.65
+// 5-7-1): the aircraft slows on its own schedule rather than holding it.
 func TestTheApproachClearanceCancelsAnEarlierSpeed(t *testing.T) {
 	path := NewFinal(final25)
 	start := Destination(final25.Threshold, 70, 15)

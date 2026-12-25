@@ -19,7 +19,8 @@ func switched(on bool) contract.Settings {
 	})
 }
 
-// openCentre is Center with the displays the open tier reads, and its switch.
+// openCentre is Center with the displays the open tier reads and the given
+// switch.
 func openCentre(t *testing.T, model contract.LanguageModel, settings contract.Settings) *scenario.Harness {
 	t.Helper()
 	temperature, dewpoint := 7, -2
@@ -42,8 +43,8 @@ func openCentre(t *testing.T, model contract.LanguageModel, settings contract.Se
 	return h
 }
 
-// unableLookingItUp is a question the catalogue placed on nothing, which the
-// explanation says could be looked up.
+// unableLookingItUp is a question that matches nothing in the catalogue and
+// that the explanation step says could be looked up.
 func unableLookingItUp(lookup ...contract.ModelResponse) *unplacedModel {
 	return &unplacedModel{intent: "off_procedure", unable: "the gusts at Montreal",
 		explain: "look_it_up", lookup: lookup}
@@ -53,8 +54,8 @@ func toolCall(name string, args map[string]any) contract.ModelResponse {
 	return contract.ModelResponse{Thinking: "look it up", ToolCalls: []contract.ModelToolCall{{Name: name, Arguments: args}}}
 }
 
-// Off is today's console: the explanation is never offered look_it_up, and
-// the open tier never runs.
+// With the switch off, the explanation step is never offered look_it_up and the
+// open tier never runs.
 func TestWithTheSwitchOffTheOpenTierIsNeverOffered(t *testing.T) {
 	model := unableLookingItUp(toolCall("weather", map[string]any{"icao": "CYUL"}))
 	h := openCentre(t, model, switched(false))
@@ -91,8 +92,8 @@ func TestWithTheSwitchOnCenterLooksItUpAndSaysTheCheckedSentence(t *testing.T) {
 	assert.Nil(t, state.Asking, "answered and retired")
 }
 
-// A sentence that fails the check is not repaired: the pilot hears the
-// "unable" they would have heard anyway.
+// A sentence that fails the check is not repaired: the pilot hears the same
+// "unable" as without the open tier.
 func TestASentenceThatFailsTheCheckIsTheUnableItAlwaysWas(t *testing.T) {
 	model := unableLookingItUp(
 		toolCall("weather", map[string]any{"icao": "CYUL"}),
@@ -106,7 +107,8 @@ func TestASentenceThatFailsTheCheckIsTheUnableItAlwaysWas(t *testing.T) {
 	assert.NotContains(t, answered.Text, "35")
 }
 
-// The switch is per role: on for Center alone is on for Center alone.
+// The switch is read per role, so turning it on for Center affects Center
+// alone.
 func TestTheSwitchIsReadForCenter(t *testing.T) {
 	var asked []contract.Role
 	settings := contract.SettingsFunc(func(_ context.Context, _ string, role contract.Role) (bool, error) {

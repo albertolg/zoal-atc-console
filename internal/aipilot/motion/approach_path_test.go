@@ -10,7 +10,8 @@ import (
 )
 
 // Queenstown's RNAV Z to 23 from UGPED, as cycle 2612 publishes it, and the end
-// of the arrival that leads there (#1445).
+// of the arrival that leads there. Its final turns until close to the
+// threshold.
 var (
 	zqn23 = Runway{Ident: "23", Threshold: At(-45.0165444, 168.7577278),
 		CourseDeg: BearingDeg(At(-45.0165444, 168.7577278), At(-45.02, 168.7356889)), ElevationFt: 1171}
@@ -54,9 +55,9 @@ func TestAnotherApproachToTheRunwayReplacesTheOneBeingFlown(t *testing.T) {
 	assert.Len(t, f.final.now.Via, 4, "the aircraft, UGPED, OSOPU and LARAV")
 }
 
-// The arcs are drawn from the fixes alone. What proves them is the leg after
-// the last: published as a track of 278 magnetic, 302 true, which the arc into
-// it has to arrive on.
+// The arcs are drawn from the fixes alone. The leg after the last arc checks
+// them: it is published as a track of 278 magnetic, 302 true, and the arc into
+// it has to arrive on that.
 func TestATurnIsDrawnFromTheCourseItIsEnteredOn(t *testing.T) {
 	path := &approachPath{}
 	path.add(ugped, 0)

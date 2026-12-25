@@ -14,10 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
-// A flight in at its stand is over. Ground offering pushback to an aircraft
-// on a stand cannot tell it from one about to leave, and at Ottawa the AI
-// pilot pressed it two minutes after arriving and flew from its destination
-// again. It still reads back what it is told.
+// Ground may offer pushback to an aircraft on a stand without knowing it has
+// just arrived. Its pilot does not press it, and still reads back what it is
+// told.
 func TestAnArrivedPilotAsksForNothingMore(t *testing.T) {
 	ctx := t.Context()
 	_, own, streams := openConsole(t)

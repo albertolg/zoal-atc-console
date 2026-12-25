@@ -234,8 +234,8 @@ func TestAFileTheStoreRefusedIsReadAgain(t *testing.T) {
 	assert.Equal(t, -1, applied, "and now it has been read")
 }
 
-// One bad answer from the service is not the end of the weather, and the
-// console stopping is not a failure.
+// A failed request does not stop the reader, and the console stopping is not a
+// failure.
 func TestTheReaderKeepsAskingUntilTheConsoleStops(t *testing.T) {
 	ctx, stop := context.WithCancel(t.Context())
 	defer stop()

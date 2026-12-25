@@ -13,14 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A77: on 30 November MML101, inbound to Tenerife South, checked in with Gran
-// Canaria Approach at FL336, fifty miles out, under a terminal area atc.dat
-// files to FL460 over both fields. It was worked as passing through, told to
-// climb to its filed FL350, and had nobody to be handed to: the sky to the
-// runway was all Gran Canaria's.
-//
-// Here the neighbouring field sits forty-five miles north of Ottawa under Ottawa's
-// sky, which reaches flight level four six zero.
+// neighbour is a field forty-five miles north of Ottawa under Ottawa's sky,
+// which reaches flight level four six zero. An aircraft inbound to it never
+// leaves this position's airspace, so no boundary prompts its handoff.
 var neighbour = contract.Airport{ICAO: "CYND", Name: "NEIGHBOUR", LatitudeDeg: cyow.LatitudeDeg + 45.0/60, LongitudeDeg: cyow.LongitudeDeg}
 
 const neighbourApproach = 127700000

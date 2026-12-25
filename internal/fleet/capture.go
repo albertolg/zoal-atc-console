@@ -57,9 +57,9 @@ type captured struct {
 
 // leg is which end of its flight an aircraft is working toward. A climb is a
 // departure and a descent an arrival, whatever the route says. Level, it is
-// the end it is nearer along the route it filed, origin through each filed
-// place to destination: an arrival flying a dogleg through its STAR is
-// further from home than the great circle says.
+// the end it is nearer along its filed route, because an arrival flying a
+// dogleg through its STAR is further from its destination than the great
+// circle says.
 func leg(path []motion.Point, at motion.Point, verticalFPM *int) captureLeg {
 	if verticalFPM != nil {
 		switch {
@@ -126,20 +126,19 @@ func capturePath(origin, destination *motion.Point, fixes []flightplan.Fix) []mo
 	return path
 }
 
-// captureStation is the channel a flight caught aloft is tuned to: the one
-// its own pilot would be on at that point of that flight, not the smallest
-// volume it happens to be in (#1181).
+// captureStation is the channel a flight caught aloft is tuned to: the one its
+// own pilot would be on at that point of the flight, which is not always the
+// smallest volume it is in.
 //
-//   - Arriving inside its destination's tower zone, that tower. Any other
-//     tower's zone is not caught, because the only call an airborne aircraft
-//     makes to a tower it was not handed to is "inbound" (#1184).
+//   - Arriving inside its destination's tower zone, that tower. A flight in any
+//     other tower's zone is not caught, because the only call an airborne
+//     aircraft makes to a tower it was not handed to is "inbound".
 //   - Arriving inside its destination's terminal area, that field's Approach.
 //   - Departing inside its origin's terminal area, that field's Departure.
-//   - Otherwise the centre or oceanic position over it. A third field's
-//     terminal area on the way is overflown on the centre's channel: its
-//     Approach takes a check-in as an arrival, as Ottawa Tower took POE2331's.
-//     Only where no centre's sky is published there is the smallest volume
-//     over it taken.
+//   - Otherwise the centre or oceanic position over it, a third field's terminal
+//     area included: that field's Approach would take the check-in as an
+//     arrival. Only where no centre's airspace is published is the smallest
+//     volume over it taken.
 func captureStation(ctx context.Context, sky captureSky, positions capturePositions, f timetable.Flight,
 	at motion.Point, altitudeFt float64, toward captureLeg) (captured, bool, error) {
 	covering, err := sky.CoveringFacilities(ctx, at.LatitudeDeg, at.LongitudeDeg, altitudeFt)

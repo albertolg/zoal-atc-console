@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// A heading is said digit by digit and always three digits, because "two seven
-// zero" is a heading and "twenty seven" is not one.
+// A heading is said digit by digit and always as three digits, with north as
+// three six zero.
 
 func TestAHeadingIsSaidThreeDigitsAtATime(t *testing.T) {
 	for degrees, want := range map[int]string{
@@ -18,9 +18,8 @@ func TestAHeadingIsSaidThreeDigitsAtATime(t *testing.T) {
 	}
 }
 
-// A heading a pilot said is one they are flying, and only one: a transcriber
-// that wrote "two seven zero" is a heading, and "zero nine zero" is the same
-// heading written the long way round. Anything else is not a heading.
+// A reported heading is read with or without its leading zeros and surrounding
+// spaces, and anything else is not a heading.
 func TestAHeadingAPilotSaidIsAHeadingOnlyWhereItIsOne(t *testing.T) {
 	for said, want := range map[string]int{
 		"270": 270, " 090 ": 90, "360": 360, "005": 5,

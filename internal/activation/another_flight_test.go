@@ -37,9 +37,9 @@ func towerWorkingTwo(t *testing.T) (*activation.Worker, *streams) {
 	return worker, out
 }
 
-// A tower is one person working every aircraft on its runway. A mayday on
-// final is the reason to speak to the departure lined up on it, and the
-// position does so by telling itself, about that flight (#1321).
+// A tower works every aircraft on its runway, so a mayday on final may require
+// it to speak to the departure lined up there. It does so by telling itself
+// about that flight.
 func TestAPositionCanTellItselfAboutAnotherFlight(t *testing.T) {
 	worker, out := towerWorkingTwo(t)
 
@@ -61,8 +61,8 @@ func TestAPositionCanTellItselfAboutAnotherFlight(t *testing.T) {
 	assert.NoError(t, input.Validate())
 }
 
-// About another aircraft a position may only tell itself. Anything else is
-// one controller deciding for a second aircraft through somebody else's seat.
+// About another aircraft a position may only tell itself; anything else is one
+// controller deciding for another role's aircraft.
 func TestCoordinationAboutAnotherFlightToAnotherRoleIsDropped(t *testing.T) {
 	worker, out := towerWorkingTwo(t)
 

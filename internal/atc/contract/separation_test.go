@@ -21,18 +21,18 @@ func placed(bearing, nm, trackDeg, kts, fromFt, targetFt float64) contract.Proje
 }
 
 // A safety alert is for unsafe proximity (FAA JO 7110.65 2-1-6), not for every
-// three miles that may be lost.
+// predicted loss of separation.
 func TestUnsafeProximity(t *testing.T) {
 	for name, pair := range map[string]struct {
 		own, other contract.Projected
 		unsafe     bool
 	}{
 		"head on, three miles, one level": {placed(180, 1.5, 0, 220, 4000, 4000), placed(0, 1.5, 180, 220, 4000, 4000), true},
-		// 2.5 miles abeam each other: separation lost, and nobody in danger.
+		// 2.5 miles abeam each other: separation lost, but not unsafe.
 		"passing two and a half miles abeam": {placed(180, 4, 0, 220, 4000, 4000), placed(32, 4.72, 180, 220, 4000, 4000), false},
 		"head on, a thousand feet apart":     {placed(180, 1.5, 0, 220, 4000, 4000), placed(0, 1.5, 180, 220, 5000, 5000), false},
 		"head on, ten miles away":            {placed(180, 5, 0, 220, 4000, 4000), placed(0, 5, 180, 220, 4000, 4000), false},
-		// Toronto's 33s and the like: side by side all the way down.
+		// Close, but not closing.
 		"parallel finals a mile apart":           {placed(270, 0.5, 0, 150, 3000, 1000), placed(90, 0.5, 0, 150, 3000, 1000), false},
 		"one final, 0.4 miles and 700 feet":      {placed(180, 0.2, 0, 170, 3000, 3000), placed(0, 0.2, 0, 170, 3700, 3700), true},
 		"crossed already and opening fast":       {placed(0, 0.2, 0, 220, 4000, 4000), placed(180, 0.2, 180, 220, 4000, 4000), false},
@@ -45,8 +45,8 @@ func TestUnsafeProximity(t *testing.T) {
 	}
 }
 
-// Two on opposite bases are pointed at each other, and neither flies through
-// the final: along the way they are going to fly they keep their distance.
+// Two on opposite bases are pointed at each other, but each turns onto its own
+// final, and along those paths they stay apart.
 func TestALossIsPredictedAlongTheWayAnAircraftWillFly(t *testing.T) {
 	minimum := contract.Separation{LateralNM: 3}
 	other := placed(90, 8, 270, 180, 3000, 3000)
@@ -84,7 +84,7 @@ func TestOneOfAPairIsWorked(t *testing.T) {
 	assert.NotEqual(t, contract.WorkedThroughOther("a", behind, crossingTrack), contract.WorkedThroughOther("c", crossing, behindTrack))
 }
 
-// En route two close twice as fast, and an alert comes further ahead.
+// En route two aircraft close faster, so an alert comes further ahead.
 func TestAnEnRouteAlertIsFurtherAhead(t *testing.T) {
 	own, other := placed(180, 8, 0, 450, 35000, 35000), placed(0, 8, 180, 450, 35000, 35000)
 	_, enRoute := contract.EnRouteProximity.Unsafe(own, other)

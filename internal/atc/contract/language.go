@@ -9,20 +9,16 @@ import (
 // code.
 //
 // It is the pilot's choice, made in the cockpit and sent on the hello, and it
-// applies on every channel: a pilot who picked French hears French at JFK as
-// well as at Paris. That is a choice about the person in the seat rather than
-// a fact about the station, so it travels on the flight (FlightView.Language)
-// and never on the station.
+// applies on every channel, whatever the station's country. It therefore
+// travels on the flight (FlightView.Language) and never on the station.
 //
 // The empty Language is English, the language of international aviation
 // radiotelephony (ICAO Annex 10 Volume II, 5.2.1.2), and so is any code this
-// console has no words for: a pilot is never answered in silence because they
-// asked for a language nobody wrote.
+// console has no words for, so a pilot is always answered.
 //
 // What each role says in a language is the role's own, in its messages
-// (Messages). What is here is only what every seat says identically in that
-// language — digits, a frequency, a callsign — the same rule as the English
-// mechanics beside it.
+// (Messages). Only what every seat says identically in that language is here:
+// digits, a frequency, a callsign.
 type Language string
 
 const (

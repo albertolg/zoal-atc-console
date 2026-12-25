@@ -31,11 +31,8 @@ func atThreeSixZero(t *testing.T, next ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// Replayed into Miami, Center believed AC21 was at flight level three eight
-// zero while Mode C showed it in the twenties, and built a traffic alert and a
-// returned level on the wrong number. A Mode C readout 300 feet or more off a
-// level the aircraft had reached is a deviation, and is asked about once
-// (FAA JO 7110.65 5-2-15).
+// A Mode C readout 300 feet or more off a level the aircraft had reached is a
+// deviation, and is asked about once (FAA JO 7110.65 5-2-15).
 func TestAnAircraftOffItsLevelIsAskedToVerify(t *testing.T) {
 	h := atThreeSixZero(t)
 
@@ -53,8 +50,8 @@ func TestAnAircraftOffItsLevelIsAskedToVerify(t *testing.T) {
 	}
 }
 
-// Within the tolerance is at the level, and an aircraft on its way to a level
-// it has not reached is not off it.
+// Within the tolerance counts as at the level, and an aircraft still on its way
+// to a level is not off it.
 func TestNoVerifyAtTheLevelOrOnTheWayToIt(t *testing.T) {
 	h := atThreeSixZero(t)
 	within, err := h.World(westbound(36250)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -114,11 +111,8 @@ func TestThePilotAtTheAssignedLevelGetsAnAltimeterCheck(t *testing.T) {
 		answer.Transmission.Text)
 }
 
-// Out of Cleveland the altimeter was checked and the pilot said the assigned
-// level again, and the answer was the same level again: "climb and maintain
-// flight level three eight zero", read back, issued again, with a reminder each
-// time. Once the altimeter has been checked, the pilot saying the level is the
-// end of it; the level is never reissued as a correction to itself.
+// Once the altimeter has been checked, a pilot repeating the assigned level
+// ends the exchange. The level is never reissued as a correction to itself.
 func TestTheLevelIsNotReissuedAfterTheAltimeterCheck(t *testing.T) {
 	saying360 := judgementStub{Intent: "readback", Confidence: 0.9,
 		Slots: map[string]string{"altitude_ft": "36000"}}
@@ -138,9 +132,9 @@ func TestTheLevelIsNotReissuedAfterTheAltimeterCheck(t *testing.T) {
 	}
 }
 
-// At a flight level the readout is the pressure altitude where the aircraft
-// sends one. At FL380 on standard on a cold, high-pressure day an aircraft is
-// 37,692 feet above the sea, and is at its level.
+// At a flight level the readout is the pressure altitude, where the aircraft
+// sends one. On a non-standard day the true altitude can be hundreds of feet
+// away from it while the aircraft is at its level.
 func TestAFlightLevelIsComparedWithThePressureAltitude(t *testing.T) {
 	h := atThreeSixZero(t)
 	view := westbound(35650)
@@ -152,11 +146,9 @@ func TestAFlightLevelIsComparedWithThePressureAltitude(t *testing.T) {
 	}
 }
 
-// Into Punta Cana, ACA252 was assigned flight level three seven zero while
-// descending through it at 2,400 feet a minute, "seen at" it a second later,
-// and asked to verify it ten seconds after that — before the instruction had
-// played in the cockpit (C89). A level is reached only once it has been heard;
-// one heard and then gone through is still an overshoot.
+// A level counts as reached only once the instruction has been heard, so
+// passing through it before then is not a deviation. Going through it after
+// hearing the instruction is still an overshoot.
 func TestALevelPassedBeforeItIsHeardIsNotADeviation(t *testing.T) {
 	h := separating(t, newLevelBook(), requesting("28000"))
 	h.World(westbound(30000))
@@ -185,9 +177,8 @@ func TestALevelPassedBeforeItIsHeardIsNotADeviation(t *testing.T) {
 	assert.Contains(t, off.Transmission.Text, "verify assigned altitude flight level two eight zero")
 }
 
-// DAL1561 fell thirty thousand feet after one unanswered verify and heard
-// nothing else. Still going down with nothing said, it is asked once more, and
-// asked what it intends (#1386).
+// An aircraft still descending with its verify unanswered is asked once more,
+// and asked its intentions.
 func TestAnAircraftStillFallingAfterAnUnansweredVerifyIsAskedItsIntentions(t *testing.T) {
 	h := atThreeSixZero(t)
 	report := func(altitudeFt float64) string {
@@ -204,8 +195,8 @@ func TestAnAircraftStillFallingAfterAnUnansweredVerifyIsAskedItsIntentions(t *te
 	assert.NotContains(t, report(28000), "say intentions", "asked once")
 }
 
-// A pilot who has called since the verify is talking, and one who stopped
-// descending is not falling.
+// A pilot who has called since the verify is in contact, and an aircraft that
+// has levelled is not falling.
 func TestAnAircraftThatAnsweredOrLevelledIsNotAskedItsIntentions(t *testing.T) {
 	answered := atThreeSixZero(t)
 	_, err := answered.World(westbound(35500)).WorldChanged(context.Background(), contract.WorldPositionReport, "")

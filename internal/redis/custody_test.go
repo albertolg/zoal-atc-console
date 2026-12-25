@@ -39,8 +39,8 @@ func TestInterestIsEveryControllerThatHasWorkedTheFlight(t *testing.T) {
 	assert.Empty(t, none)
 }
 
-// The facility travels with the interest, because it is what lets a role keep
-// hearing about an aircraft that has flown off its own field's plate.
+// The facility is kept with the interest so a role keeps hearing about an
+// aircraft that has left its field's area.
 func TestInterestRemembersWhereEachRoleWasWorkingFrom(t *testing.T) {
 	store := custodyStore(t)
 	require.NoError(t, store.Note(t.Context(), "flight-a", contract.RoleDeparture, "CYOW", ""))
@@ -83,7 +83,7 @@ func TestTheLastHandoffIsTheOneRemembered(t *testing.T) {
 }
 
 // The position a handoff named is remembered with it, and a later handoff that
-// names none forgets it: the pilot is not on their way there any more.
+// names none forgets it.
 func TestTheHandedPositionFollowsTheLastHandoff(t *testing.T) {
 	store := custodyStore(t)
 	require.NoError(t, store.Handed(t.Context(), "flight-a", contract.RoleCenter, "KZNY_CTR", 118950000, time.Time{}))
@@ -206,8 +206,8 @@ func TestAnOlderHandoffReadLateDoesNotReplaceTheNewerOne(t *testing.T) {
 	assert.False(t, found)
 }
 
-// Consoles of two builds share these records during a rollout, so the Go
-// stores may be renamed and divided and the keys under them may not.
+// Consoles of two builds share these records during a rollout, so the keys must
+// not change even when the Go stores do.
 func TestControllerTimersAndCustodyKeepTheirKeys(t *testing.T) {
 	prefix := redistest.Prefix(t)
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: prefix})
@@ -291,7 +291,8 @@ func TestCustodyOfNobodyIsRefused(t *testing.T) {
 }
 
 // During a rollout another build may have written a role or a shape this one
-// does not know. That is nobody, not an error that stops a turn being routed.
+// does not know. That reads as nobody, not as an error that stops a turn being
+// routed.
 func TestCustodyThisBuildCannotReadIsNobody(t *testing.T) {
 	client, _ := redisClients(t)
 	store := redisstore.NewCustodyStore(client)

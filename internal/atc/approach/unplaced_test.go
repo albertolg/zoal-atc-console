@@ -13,13 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A transmission this controller heard and cannot place, which is D49.
-//
-// Three things used to share one answer and only one of them is this. A
-// provider that failed and a reading the model was unsure of are still "say
-// again", because nothing arrived or what arrived is in doubt. A transmission
-// that is clear and has no procedural act is not: the pilot is stood by and
-// then answered from what this position holds.
+// A transmission that is clear but has no procedural act is not a "say again",
+// which is for a provider that failed or a reading the model was unsure of. The
+// pilot is stood by and then answered from what this position holds.
 
 func TestAConfidentlyUnplaceableTurnIsStoodBy(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"tower_frequency"}}
@@ -48,7 +44,7 @@ func TestTheAnswerIsAnAdvisoryInThisControllersWords(t *testing.T) {
 	scenario.AssertFactReported(t, answered)
 }
 
-// The three doubts keep the answer they had.
+// A reading in doubt, or none at all, is "say again".
 func TestADoubtedOrUnreadableTurnStillSaysAgain(t *testing.T) {
 	t.Run("the model was unsure of what it read", func(t *testing.T) {
 		model := &scenario.Answering{Intent: "descent_request", Confidence: 0.2}
@@ -116,8 +112,8 @@ func spokenSince(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 }
 
 // A pilot who has said something since is not answered at once: that newer
-// transmission may be the thing to answer, and it may still be on its way
-// here. So the answer waits, once.
+// transmission may be the thing to answer, and it may still be on its way here.
+// So the answer waits, once.
 func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	_, fired := spokenSince(t)
 	assert.Nil(t, fired.Transmission, "not yet: the newer transmission may still arrive")
@@ -125,11 +121,9 @@ func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	require.Len(t, fired.Timers, 1, "and it will look again")
 }
 
-// If that newer transmission never reaches this position — it went to another
-// controller, or nowhere — the pilot is still owed the answer they were stood
-// by for. A replay of a real flight left a pilot stood by at FL330 with
-// nothing, because this used to go silent on the assumption that the newer
-// turn was "already on its way here". It was on a frequency nobody here staffed.
+// If that newer transmission never reaches this position, because it went to
+// another controller or to a frequency nobody staffs, the pilot is still owed
+// the answer they were stood by for.
 func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 	h, deferred := spokenSince(t)
 	answered := scenario.AnswerNow(t, h, deferred)
@@ -195,7 +189,7 @@ func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	assert.Contains(t, model.Asked[contract.ModelTaskExplain], `"key":"nobody_has_it"`)
 }
 
-// A key this position never offered is the sentence it always said.
+// A key this position never offered is ignored, and the plain sentence is said.
 func TestUnableWithAnInventedNextStepIsSaidPlainly(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Unable: "something this position has no fact for",
 		Explain: "cleared_for_takeoff"}

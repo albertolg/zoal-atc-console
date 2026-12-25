@@ -14,10 +14,9 @@ import (
 const flightLevelFloorFt = 18000
 
 // spokenAltitude is a level as an enroute controller says it: a flight level
-// above the transition altitude, and feet below it. Center works above most
-// fields' transition altitudes and holds no field's published one, so the
-// altitude a pilot is at decides which it is: eighteen thousand is where the
-// levels start in the airspace this console's data describes.
+// from flightLevelFloorFt up, and feet below it. Center holds no field's
+// published transition altitude, so the North American eighteen thousand is
+// used everywhere.
 func spokenAltitude(feet int) contract.Words {
 	if feet >= flightLevelFloorFt {
 		return line("flight_level", "digits", digits(fmt.Sprintf("%03d", feet/100)))
@@ -55,16 +54,16 @@ func spokenCompass(point string) contract.Words {
 }
 
 // sectorWords are the words a field adds to a position's name to say which part
-// of its airspace that position works. They are the facility's own bookkeeping
-// and never part of what a pilot calls it.
+// of its airspace that position works. They are never part of what a pilot
+// calls it.
 var sectorWords = map[string]bool{
 	"north": true, "south": true, "east": true, "west": true,
 	"low": true, "high": true, "inner": true, "outer": true,
 	"upper": true, "lower": true, "final": true,
 }
 
-// placeless reports a published name that says what kind of position it is and
-// which sector, and nowhere: CYVR publishes 133.1 as "Arrival Low Inner".
+// placeless reports a published name that says only what kind of position it is
+// and which sector, and not where: CYVR publishes 133.1 as "Arrival Low Inner".
 func placeless(name string) bool {
 	words := strings.Fields(strings.ToLower(name))
 	if len(words) == 0 {
@@ -86,9 +85,9 @@ func placeless(name string) bool {
 }
 
 // cityName is a placeless position's name as a pilot calls it: the city its
-// field publishes, then the kind of position the name says — "Vancouver
-// Arrival" for "Arrival Low Inner". Empty where the name already says where,
-// or there is no city to say.
+// field publishes, then the kind of position the name says, "Vancouver Arrival"
+// for "Arrival Low Inner". Empty where the name already says where, or there is
+// no city to say.
 func cityName(name, city string) string {
 	city = strings.TrimSpace(city)
 	if city == "" || !placeless(name) {
@@ -148,15 +147,14 @@ func sayAltitudeWords(callsign string) contract.Words {
 }
 
 // expectDescentWords tells a pilot how far until the descent they asked for,
-// in the nearest five miles above it, which is the precision a controller
-// plans in and a pilot can do something with.
+// rounded up to the next five miles.
 func expectDescentWords(callsign string, miles float64) contract.Words {
 	rounded := float64(int((miles+4.999)/5) * 5)
 	return address(callsign, line("expect_descent_in", "distance", spokenDistance(max(rounded, 5))))
 }
 
-// climbWords and descendWords are the same assignment said the way the aircraft
-// will fly it, which is what a pilot reads back.
+// altitudeWords is a level assignment said as a climb or a descent, whichever
+// the aircraft will fly.
 func altitudeWords(callsign string, feet int, climbing bool, standard contract.Standard) contract.Words {
 	verb := verbDescend
 	if climbing {
@@ -186,8 +184,7 @@ func crossingWords(callsign, fix string, feet int, standard contract.Standard) c
 // says why and what to expect: "unable flight level three six zero, wrong
 // direction altitude, climb and maintain flight level three five zero", and
 // "climb and maintain flight level two three zero, expect higher from Toronto
-// Center" (FAA JO 7110.65 4-3-2e, C87). With neither it is the plain
-// assignment.
+// Center" (FAA JO 7110.65 4-3-2e). With neither it is the plain assignment.
 func nearestLevelWords(callsign string, why contract.Words, feet int, climbing bool, expectFrom string, standard contract.Standard) contract.Words {
 	verb := verbDescend
 	if climbing {
@@ -204,8 +201,8 @@ func nearestLevelWords(callsign string, why contract.Words, feet int, climbing b
 	return address(callsign, then(joined(", ", parts...), "."))
 }
 
-// unableAltitudeWords refuses a level and says why, because a refusal with no
-// reason is one the pilot cannot plan around.
+// unableAltitudeWords refuses a level, with the reason and the position to
+// expect it from where there is one.
 func unableAltitudeWords(callsign string, reason contract.Words, next string) contract.Words {
 	words := line("unable")
 	if reason != nil {
@@ -251,12 +248,8 @@ func verifyReadbackWords(callsign string, instruction contract.Words) contract.W
 	return address(callsign, line("verify_readback", "instruction", contract.Unaddressed(callsign, instruction)))
 }
 
-// arrivalWords clears an aircraft for the arrival it filed.
-//
-// The procedure and nothing else. "Cleared via the TICAT ONE arrival" is the
-// whole instruction: the track and the altitudes are printed on the chart the
-// pilot already has, and an enroute controller reading them out would be
-// reciting a plate at somebody holding it.
+// arrivalWords clears an aircraft for the arrival it filed. It names the
+// procedure only: the track and the altitudes are on the pilot's chart.
 func arrivalWords(callsign, procedure string) contract.Words {
 	return address(callsign, then(line("cleared_via_arrival", "procedure", spokenProcedure(procedure)), "."))
 }
@@ -295,21 +288,18 @@ func spokenProcedure(ident string) contract.Words {
 }
 
 // The two sentences for a transmission this controller heard and could not
-// place. Neither is "say again", which is the point: the words arrived.
+// place. Neither is "say again", because the words arrived.
 
 func standByWords(callsign string) contract.Words { return address(callsign, line("stand_by")) }
 
-// sayYourRequestWords is the floor — what a pilot gets when this console does
-// not know what they wanted, and when there was nothing to be asked about. It
-// asks for the request rather than for the words, because the words were heard.
+// sayYourRequestWords asks for the request where this console does not know
+// what the pilot wanted, or has nothing to repeat.
 func sayYourRequestWords(callsign string) contract.Words {
 	return address(callsign, line("say_request"))
 }
 
 // notMyFactWords answers a request this position understood and holds nothing
-// for. It names nobody else: this is for a question no position in this console
-// can answer, and sending a pilot somewhere else for it would be sending them
-// to somebody with no more of an answer.
+// for. It names nobody else, because no other position can answer it either.
 func notMyFactWords(callsign string) contract.Words {
 	return address(callsign, line("no_information"))
 }
@@ -409,9 +399,9 @@ func levelWords(feet int, standard contract.Standard) contract.Words {
 }
 
 // assignWords is a level assignment as this position's state says it
-// (docs/national-standards.md, NAT-C2): "climb and maintain" in North America,
-// "climb to" under ICAO (Doc 4444), and in the UK "climb" with no "to" before a
-// flight level, because "to" is "two" on a radio (CAP 413).
+// (docs/national-standards.md): "climb and maintain" in North America, "climb
+// to" under ICAO (Doc 4444), and in the UK "climb" with no "to" before a flight
+// level, because "to" can be heard as "two" (CAP 413).
 func assignWords(verb levelVerb, feet int, standard contract.Standard) contract.Words {
 	level := levelWords(feet, standard)
 	flightLevel := feet >= flightLevelFloorFt

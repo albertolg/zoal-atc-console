@@ -68,8 +68,8 @@ func TestAnOccupiedChannelExpires(t *testing.T) {
 	}, 3*time.Second, 50*time.Millisecond, "the key outlived its last claim and the gap")
 }
 
-// What a channel carried over a window is kept for staffing (#1094): every
-// claim, two voices at once counted once, and a release cutting a claim short.
+// What a channel carried over a window is kept for staffing: every claim,
+// overlapping claims counted once, and a release cutting a claim short.
 func TestAChannelsLoadIsWhatItCarried(t *testing.T) {
 	ctx := t.Context()
 	store := occupancyStore(t)
@@ -95,7 +95,7 @@ func TestAChannelsLoadIsWhatItCarried(t *testing.T) {
 }
 
 // A holder named in except is not counted: an aircraft is not held up by the
-// window kept for its own readback (#1143).
+// window kept for its own readback.
 func TestAChannelIsQuietForTheAircraftItIsKeptFor(t *testing.T) {
 	ctx := t.Context()
 	store := occupancyStore(t)
@@ -111,8 +111,8 @@ func TestAChannelIsQuietForTheAircraftItIsKeptFor(t *testing.T) {
 	assert.Equal(t, now, quiet, "the aircraft it is kept for does not")
 }
 
-// How long transmissions waited for a channel is kept per channel, one per
-// transmission, and read back over a window as its 95th percentile (#1103).
+// How long transmissions waited is kept per channel, one entry per
+// transmission, and read back over a window as its 95th percentile.
 func TestAChannelsWaitsAreKeptAndReadAsTheirP95(t *testing.T) {
 	ctx := t.Context()
 	store := occupancyStore(t)
@@ -142,8 +142,8 @@ func TestAChannelsWaitsAreKeptAndReadAsTheirP95(t *testing.T) {
 	assert.Equal(t, 6, n, "a shorter window holds fewer")
 }
 
-// A clock a little behind makes a transmission seem to go out before it was
-// ready. That is no wait, and not one that pulls the others down.
+// A clock slightly behind makes a transmission seem to go out before it was
+// ready. That counts as no wait, not a negative one.
 func TestAWaitIsNeverLessThanNone(t *testing.T) {
 	store := occupancyStore(t)
 	const ground = contract.FrequencyHz(121_900_000)

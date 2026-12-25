@@ -11,15 +11,14 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Poison is a dashboard read made useless while keeping its shape (#1183).
+// Poison makes a dashboard read useless while keeping its shape.
 //
-// Every value somebody would crawl the board for is wrong, and wrong the same
-// way every time it is read, so two reads of one flight agree with each other
-// and nothing about the answer says it was altered: a waypoint is moved miles
-// off its airway and renamed to a fix that does not exist, a position is
-// somewhere else, an altitude, a frequency and a squawk are other numbers. The
-// structure, the identifiers a client joins on and the count of everything
-// stay as they were.
+// Every value worth crawling for is wrong: a waypoint is moved miles off its
+// airway and renamed to a fix that does not exist, and positions, altitudes,
+// frequencies and squawks are other numbers. Each value is altered the same way
+// every time it is read, so two reads agree and nothing shows the answer was
+// altered. The structure, the identifiers a client joins on and the count of
+// everything stay as they were.
 func Poison(body []byte) []byte {
 	var value any
 	decoder := json.NewDecoder(bytes.NewReader(body))
@@ -110,7 +109,7 @@ func poisonNumber(key string, f float64) float64 {
 	case strings.Contains(k, "squawk") || strings.Contains(k, "code"):
 		return float64(int(h%8)*1000 + int((h>>3)%8)*100 + int((h>>6)%8)*10 + int((h>>9)%8))
 	case k == "tracks":
-		// How many there are, not which way one is going.
+		// A count of tracks, not a direction.
 		return f
 	case strings.Contains(k, "heading") || strings.Contains(k, "track") || strings.Contains(k, "course") ||
 		strings.Contains(k, "bearing") || k == "hdg" || k == "trk" || k == "true_deg" || k == "truedeg":

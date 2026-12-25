@@ -45,9 +45,8 @@ func parseIssueLine(line string) (time.Time, bool) {
 
 // ParseReport reads one METAR.
 //
-// Everything it cannot make sense of is left unset rather than guessed. A
-// missing altimeter is a controller with no altimeter to read, which is a
-// recoverable gap; a wrong one is not.
+// Everything it cannot make sense of is left unset rather than guessed: a
+// controller can work without an altimeter setting, but not with a wrong one.
 func ParseReport(line string, issued, now time.Time) (contract.Observation, bool) {
 	fields := strings.Fields(strings.TrimSpace(line))
 	if len(fields) < 2 {
@@ -76,10 +75,9 @@ func ParseReport(line string, issued, now time.Time) (contract.Observation, bool
 
 	for i := 0; i < len(rest); i++ {
 		token := rest[i]
-		// Remarks are a free-text region with its own conventions, and a trend
-		// is a forecast written in the same groups as the observation: read
-		// on, and the wind expected in an hour becomes the wind now. Nothing
-		// past either is read.
+		// Remarks have their own conventions, and a trend is a forecast written
+		// in the same groups as the observation, so nothing past either is
+		// read.
 		if endsObservation(token) {
 			break
 		}

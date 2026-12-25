@@ -1,22 +1,18 @@
-// Package panel answers the in-sim panel the shipped client already draws.
+// Package panel answers the in-sim panel drawn by the shipped client.
 //
-// The plugin has two halves and the console had only been terminating one of
-// them. Alongside telemetry and audio, the same socket carries a numbered
-// request/response protocol for the panel a pilot has open in the cockpit; this
+// Alongside telemetry and audio, the aircraft's socket carries a numbered
+// request/response protocol for the panel a pilot has open in the cockpit. This
 // package is the console's side of it.
 //
-// It decides nothing and it is not a controller. Everything it answers is
-// either a projection somebody else wrote — what was said, what was filed — or
-// a pilot's words entering the system exactly where a transcript enters it.
-// What it must never become is a second way to reach a controller: an action
-// that skipped the per-flight ordinal and the frequency gate would mean the
-// pilot who types and the pilot who speaks are two different systems sharing a
-// radio, and the console would answer them out of order.
+// It decides nothing and is not a controller. Everything it answers is either a
+// projection another component wrote (what was said, what was filed) or a
+// pilot's words entering where a transcript enters. No action may reach a
+// controller by skipping the per-flight ordinal and the frequency gate, or
+// typed and spoken turns would be answered out of order.
 //
-// A request is attributed to the socket it arrived on, never to anything the
-// page could write into a payload. That is the gateway's doing rather than this
-// package's, and it is why nothing here checks that a panel is asking about its
-// own aircraft: it cannot ask about another one.
+// The gateway attributes a request to the socket it arrived on, never to
+// anything in the payload, so nothing here checks that a panel is asking about
+// its own aircraft.
 package panel
 
 import (
@@ -30,43 +26,33 @@ import (
 )
 
 // The actions the panel sends. This list is a wire contract with the shipped
-// client's page, which keeps the same list in gui/zoal-atc/src/bridge/actions.ts
-// — a rename on either side fails closed and silently, so the two are meant to
-// be diffed by eye rather than trusted to agree.
+// client's page, which keeps the same list in
+// gui/zoal-atc/src/bridge/actions.ts. A rename on either side fails silently,
+// so compare the two when changing one.
 const (
 	ActionSubmitText        = "submit_text"
 	ActionCommLog           = "comm_log"
 	ActionFlightPlan        = "flight_plan"
 	ActionRefreshFlightPlan = "refresh_flight_plan"
-	// ActionEndFlightSession is the pilot saying the journey is over.
-	//
-	// It decides nothing here either. The panel publishes one fact about the
-	// flight and the roles working it retire whatever they remember; what a
-	// controller keeps and what it throws away is the controller's own answer,
-	// as it is for everything else that reaches one.
+	// ActionEndFlightSession is the pilot saying the journey is over. The panel
+	// publishes that one fact, and each role working the flight decides what it
+	// forgets.
 	ActionEndFlightSession = "end_flight_session"
 	// ActionSubscribe is not one of the actions the page can name. The panel
 	// asks for everything at once in a frame of its own, and the gateway gives
-	// it this name so there is one shape below that point.
+	// it this name.
 	ActionSubscribe = "subscribe"
 )
 
-// Answered is every action this console serves. The rest of the panel's list —
-// the flight snapshot, the traffic, the facility bay, the status and the debug
-// tail — are projections of state this console holds and have not been built.
-// They are refused by name rather than ignored: a pilot looking at a blank tab
-// cannot tell a console that will not answer from one that is not there, and
-// the two call for different things to be done about it.
+// Answered is every action this console serves. The rest of the panel's list
+// (the flight snapshot, the traffic, the facility bay, the status and the debug
+// tail) is not built, and is refused by name so that the pilot can tell a
+// refusal from a console that is not there.
 //
-// The panel's own preferences are deliberately not on this list and never will
-// be. A pilot's SimBrief ID and how they want to be notified belong to the
-// person at the keyboard, not to whichever facility they happen to be talking
-// to, and the plugin's config file already holds the SimBrief ID and already
-// sends it on the hello. A copy here would be a second answer to a question
-// that has one, and the two would drift the first time a pilot flew somewhere
-// else. The plugin answers those two actions locally, which also means they
-// keep working while this console is unreachable — which is when a pilot most
-// needs to fix a setting. The pilot's radio is the same: the plugin answers
+// The panel's own preferences are deliberately absent. A pilot's SimBrief ID
+// and notification settings belong to the pilot, not to the facility they are
+// talking to, so the plugin keeps them and answers those actions locally, which
+// also works while this console is unreachable. The plugin likewise answers
 // tune_radio by writing the COM dataref itself.
 func Answered() []string {
 	return []string{
@@ -81,8 +67,7 @@ type Flights interface {
 }
 
 // commLogArgs is what the panel may ask for. A limit it names is honoured up to
-// the record's own depth, because a page that wants twenty lines should not be
-// sent two hundred and fifty over a socket the sim is sharing.
+// the record's own depth, to keep unwanted lines off a socket the sim shares.
 type commLogArgs struct {
 	Limit int `json:"limit"`
 }
@@ -97,8 +82,7 @@ type refreshArgs struct {
 }
 
 // planView is the flight plan as the panel renders it. The names are the page's
-// own, from its FlightPlanView; a mismatch here shows a blank tab rather than
-// failing anything, which is the kind of break nobody notices.
+// own, from its FlightPlanView; a mismatch shows a blank tab without any error.
 type planView struct {
 	HasPlan      bool    `json:"hasPlan"`
 	Callsign     string  `json:"callsign,omitempty"`
@@ -134,14 +118,12 @@ func decode(payload json.RawMessage, into any) error {
 }
 
 // refusal is what a pilot is told when an action cannot be served. It names the
-// action, because a panel showing one blank tab and one working tab is easier
-// to report than "the console is broken".
+// action so that the pilot can report which one failed.
 func refusal(action string) string {
 	return fmt.Sprintf("this console does not answer %q yet; it answers %s",
 		action, strings.Join(Answered(), ", "))
 }
 
-// MaxTypedTurn bounds one typed transmission. Thirty seconds of speech is
-// roughly this many characters, and the shipped client caps a spoken turn at
-// thirty seconds, so the two roads into this console are the same length.
+// MaxTypedTurn bounds one typed transmission: roughly the characters in thirty
+// seconds of speech, which is where the shipped client caps a spoken turn.
 const MaxTypedTurn = 700

@@ -8,30 +8,20 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An arrival not flying its vectors.
+// An arrival that reads back its vectors and does not fly them, often because
+// the autopilot is still flying the filed route.
 //
-// Into Bermuda on 4 December DAL584 read back "turning right heading two zero
-// five", its base for the ILS Y 30, and turned left onto 055. It flew that for
-// two and a half minutes while every report was "nothing worth calling": a
-// base once given is never given again, and an aircraft flying away from
-// final with its base given matched nothing here. It levelled at 3,000 feet,
-// a fix on its flight plan, with 2,000 assigned. When it turned back on its
-// own it was too high to join and was sent out again, twice. Into Atlanta the
-// same morning DAL1237 read back 295 and flew 200, and earned a three-sixty
-// (A83). Both were flying the route in the box, and both read back by button.
-//
-// A controller watches the aircraft do what it was told, and says so when it
-// does not: "check heading, turn right heading two zero five", "check
-// altitude, descend and maintain two thousand". Once for each instruction, after the time it takes
-// to turn and to level, so an aircraft still rolling out is never told off,
-// and never once an approach clearance has handed the aircraft its own
-// navigation.
+// It is told so: "check heading, turn right heading two zero five", "check
+// altitude, descend and maintain two thousand". That is said once for each
+// instruction, after the time it takes to turn and to level, so an aircraft
+// still rolling out is not corrected. It is never said once an approach
+// clearance has handed the aircraft its own navigation.
 
 const (
-	// offHeadingDeg is how far from the heading it was given an aircraft
-	// flies before it is told to check it: wider than onHeadingDeg, which
-	// says an aircraft has finished turning, by the drift a pilot flying a
-	// heading in a crosswind still shows on the nose.
+	// offHeadingDeg is how far from the heading it was given an aircraft flies
+	// before it is told to check it. It is wider than onHeadingDeg, which says
+	// an aircraft has finished turning, by the drift an aircraft holding a
+	// heading in a crosswind still shows.
 	offHeadingDeg = 30.0
 	// offLevelFt is how far above the altitude it was given an aircraft
 	// levels before it is told to check it: the Mode C tolerance (FAA JO
@@ -98,7 +88,7 @@ func (m *Module) offVectors(ctx context.Context, rec *recorder, state State, inp
 		math.Abs(angleBetween(ownship.HeadingDeg, assigned.HeadingTrueDeg)) > offHeadingDeg
 	if offHeading {
 		// Not turned back toward ground above the level it has: another heading
-		// is turnAgain's (A91).
+		// is turnAgain's.
 		back := m.wayOn(ctx, state, input, ownship.Vectored(assigned.HeadingTrueDeg), assigned.HeadingTrueDeg)
 		if needed := m.lowestOver(ctx, input, back.points()); !m.clears(ctx, input, m.goingTo(ctx, state, input), needed) {
 			offHeading = false

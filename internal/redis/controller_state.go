@@ -23,13 +23,13 @@ const controllerStateTTL = 24 * time.Hour
 // interest record; refreshed by every commit.
 const positionIdleTTL = 2 * time.Hour
 
-// ARGV[7] is the pilot's turn the input was, which only ever moves the stored
+// ARGV[7] is the pilot's turn the input was. It only ever moves the stored
 // worked-through mark forward.
 //
 // ARGV[6] is the unchanged flag: a turn that decided nothing is recorded in the
-// inbox and the outbox but leaves state and its version exactly where they are.
-// The state key is still touched by EXPIRE, so a flight whose controller only
-// ever declines does not let its state age out from under the record of it.
+// inbox and the outbox but leaves the state and its version as they are. The
+// state key's expiry is still refreshed, so the state does not lapse for a
+// flight whose controller only ever declines.
 var commitScript = redisgo.NewScript(`
 if redis.call('SISMEMBER', KEYS[2], ARGV[2]) == 1 then
 	return {2, redis.call('HGET', KEYS[3], ARGV[2]) or ''}
@@ -57,10 +57,8 @@ redis.call('EXPIRE', KEYS[2], ARGV[4])
 // ControllerStateStore makes private controller state available to every
 // runtime instance. The Lua commit combines deduplication and compare-and-set.
 //
-// It lives here rather than in the runtime for the same reason every other
-// adapter does: the runtime owns the port, infrastructure implements it, and a
-// controller runtime that imported Redis would make routing unable to import
-// the runtime without dragging Redis in with it.
+// It implements a port the runtime owns, so packages that import the runtime,
+// such as routing, do not depend on Redis.
 type ControllerStateStore struct{ redis *Client }
 
 func NewControllerStateStore(client *Client) *ControllerStateStore {
@@ -190,9 +188,9 @@ func (s *ControllerStateStore) Commit(ctx context.Context, request atcruntime.Co
 		return atcruntime.CommitResult{}, fmt.Errorf("redis controller state: decode committed turn %s/%s: %w", ref.FlightID, ref.Role, err)
 	}
 	if ref.Station != "" {
-		// Indexed after the commit and outside it: the index is another
-		// slot, and a position missing from it costs only that a "new
-		// flight" does not reach it — its record still idles out.
+		// Indexed after the commit and outside it, because the index is in
+		// another slot. A position missing from it is only missed by a "new
+		// flight"; its record still idles out.
 		pipe := s.redis.Raw().Pipeline()
 		pipe.SAdd(ctx, s.positionsKey(ref.FlightID), string(ref.Role)+"\x1f"+ref.Station)
 		pipe.Expire(ctx, s.positionsKey(ref.FlightID), positionIdleTTL)

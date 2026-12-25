@@ -18,10 +18,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Washington National flown again (A86): arrivals for runway 19 under this
+// These tests fly arrivals into Washington National's runway 19 under this
 // controller and the flight model the console's own aircraft fly with, on one
-// channel that takes as long as the words do. The recording of the flight
-// holds no other aircraft, so this is where the evening can be measured.
+// channel that takes as long as the words do.
 
 // potomac is the channel, the sky and the clock.
 type potomac struct {
@@ -296,11 +295,9 @@ func (p *potomac) fly(minutes int) int {
 	return handed
 }
 
-// Arrivals as the fleet now starts them, five miles behind one another from
-// every side: each is turned onto the final and handed to Tower, with at most
-// one alert. Whether a stream has one turns on seconds: over seventy-two like
-// this one, with the gaps and the directions varied, 163 were said before A87
-// and 157 after.
+// Arrivals five miles behind one another from every side, as the fleet starts
+// them, are each turned onto the final and handed to Tower. One alert is
+// allowed, because whether a stream has one turns on seconds.
 func TestAMeteredStreamIntoWashingtonAllReachTower(t *testing.T) {
 	p := newPotomac(t)
 	for i, bearing := range []float64{300, 60, 340, 250, 20, 110} {
@@ -312,8 +309,7 @@ func TestAMeteredStreamIntoWashingtonAllReachTower(t *testing.T) {
 	assert.Less(t, p.worstWait, 90*time.Second)
 }
 
-// The evening itself: five put in the air in the same second. Approach still
-// lands them.
+// Five arrivals put in the air in the same second are all still landed.
 func TestFiveArrivalsAtOnceIntoWashingtonAllReachTower(t *testing.T) {
 	p := newPotomac(t)
 	p.add(0, 310, 18, 6000)

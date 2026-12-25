@@ -35,11 +35,10 @@ const (
 	intentTrafficInSight  intent = "traffic_in_sight"
 	intentReadback        intent = "readback"
 	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
-	// something other than what they hold, or information they are
-	// volunteering. It is D49's act, and it exists because `unknown` catches
-	// almost none of this: measured at Delivery and again at Ground, these
-	// same transmissions came back as opening calls and got "go ahead".
+	// no procedural act for: a remark, an observation, a question about
+	// something other than what they hold, or volunteered information. It is
+	// separate from intentUnknown because the model otherwise reads these as
+	// opening calls.
 	intentOffProcedure intent = "off_procedure"
 	intentUnknown      intent = "unknown"
 	// intentDistress and intentUrgency are mayday and pan-pan, said or meant.
@@ -54,9 +53,9 @@ func (i intent) accepted() bool {
 	return i.priority() > 0
 }
 
-// priority is the order Departure works the acts in one transmission. It is
-// a controller rule, not a language judgement, so the model never gets to bury
-// a mayday behind the readback or the request it happened to list first.
+// priority is the order Departure works the acts in one transmission. It is a
+// controller rule, so the model's ordering can never bury a mayday behind a
+// readback or a request.
 func (i intent) priority() int {
 	switch i {
 	case intentDistress:
@@ -107,11 +106,10 @@ func (h *hearing) primary() judgement { return h.Primary(intentUnknown) }
 
 // gatherDesires gives an emergency what the rest of the call asked for.
 //
-// Over Pueblo DAL1561 said "Mayday, Mayday, Mayday, requesting direct KPUB,
-// engine fire both engines". Center's judge filed the mayday as one act and the
-// airport as another, only the first was read, and the pilot was asked their
-// intentions (C101). A return to land behind a mayday is what the mayday wants.
-// A value read back is not one asked for, so a readback's are left where they are.
+// The model may file "mayday, requesting direct KPUB" as two acts, with the
+// airport on the second. A return to land behind a mayday is what the mayday
+// wants, so its airport and runway move to the emergency. A value read back is
+// not one asked for, so a readback's slots are left where they are.
 func (h *hearing) gatherDesires() {
 	if h.Act.Intent == intentDistress || h.Act.Intent == intentUrgency {
 		h.Gather([]string{"airport", "runway"}, intentLandingRequest)
@@ -143,21 +141,11 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 	if err != nil {
 		return hearing{}, fmt.Errorf("departure: encode judge context: %w", err)
 	}
-	// The transmission again, on its own line, in the shape the examples above
-	// are written in.
-	//
-	// It is already inside the facts, nested under "transcript" among the state
-	// and the station, and that was not enough: the model read the whole prompt
-	// as a briefing and asked for the pilot's words as if they were still to
-	// come — "the actual input transcript from the pilot is missing" — on three
-	// of four turns of a live departure, so the aircraft was never identified,
-	// never vectored and never handed over. The same prompt sometimes works,
-	// which is worse than if it never did.
-	//
-	// So the thing being judged is said last, plainly, in the same "Pilot:"
-	// form as every example, and the reply is the object that follows. JSON
-	// encoded rather than quoted, because a transcript is speech and speech
-	// contains quotation marks.
+	// The transmission is already inside the facts, but nested there the model
+	// can miss it and report that the pilot's words are missing. So it is
+	// repeated last, on its own line, in the same "Pilot:" form as the
+	// examples. It is JSON encoded because a transcript can contain quotation
+	// marks.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("departure: encode transcript: %w", err)
@@ -260,24 +248,14 @@ the only thing you are being asked about. Reply with the JSON object and nothing
 Pilot: ` + string(spoken) + `
 -> `
 
-	// Asked twice at most, and only when the answer could not be read.
+	// Asked twice at most, and only when the answer could not be read. A reply
+	// with no JSON object is a failure to answer rather than a judgement, and
+	// the model is not deterministic, so a second ask often succeeds where "say
+	// again" would only mislead the pilot.
 	//
-	// Delivery has had this since it met the same thing: a provider that
-	// returns no JSON object at all has not judged anything — it has failed to
-	// answer, the way a dropped connection fails to answer — and the safe
-	// outcome for that is "say again". Correct, and useless to a pilot checking
-	// in, because "say again" is also what they get for being unintelligible
-	// and they have no way to tell the two apart.
-	//
-	// The configured model answers a judgement with prose often enough to lose
-	// a whole departure: three of four turns on one flight, each one a normal
-	// check-in, and the aircraft was never identified. It is not deterministic
-	// either — the identical prompt has come back both ways — so the second ask
-	// is worth making before giving up on the turn.
-	//
-	// Under an ID of its own, so the shared completion cache does not hand back
-	// the same unreadable text. A provider error is not retried: that is a
-	// timeout or an outage, and internal/llm already bounds those.
+	// The second ask has an ID of its own, so the shared completion cache does
+	// not hand back the same unreadable text. A provider error is not retried
+	// here: internal/llm already bounds timeouts and outages.
 	return contract.InvokeReadable(ctx, m.model, contract.ModelRequest{
 		ID:   input.EventID + ":departure:judge:" + fmt.Sprint(stateVersion),
 		Role: contract.RoleDeparture, Task: contract.ModelTaskJudge,
@@ -288,12 +266,9 @@ Pilot: ` + string(spoken) + `
 
 // parseJudgement reads the judgement out of whatever the model wrote around it.
 //
-// The last object, and not the first. A model that reconsiders emits an object,
-// argues with itself in prose, and emits a corrected one, and its answer is the
-// one it finished on. Taking everything from the first brace to the last, which
-// is what this did, spans both objects and the prose between them, decodes as
-// nothing, and becomes a "say again" at a pilot who was perfectly clear. The
-// heading readback on the flight this was found on failed exactly that way.
+// It takes the last object that reads cleanly: a model that reconsiders emits
+// an object, some prose and then a corrected object. The span from the first
+// brace to the last would cover both objects and decode as nothing.
 func parseJudgement(text string) (hearing, error) {
 	candidates := contract.JSONObjects(text)
 	if len(candidates) == 0 {
@@ -330,10 +305,9 @@ func readActs(object string) (hearing, error) {
 	return h, nil
 }
 
-// actRules is how this seat reads a judgement. A broken tail behind a good
-// first act is a thing this model server produces (Ground's G61): the first
-// act is kept when it reads cleanly on its own, but never when what was broken
-// might have been an emergency.
+// actRules is how this seat reads a judgement. The model can produce a broken
+// tail behind a good first act: the first act is kept when it reads cleanly on
+// its own, but never when what was broken might have been an emergency.
 var actRules = contract.ActRules[intent]{
 	Accepted: intent.accepted, Priority: intent.priority, Unknown: intentUnknown,
 	MinimumConfidence: minimumConfidence, MaxActs: maxActs,

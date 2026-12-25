@@ -10,12 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Santa Ana on 28 November SKW3911 called inbound nine miles west of the
-// field, heading 061 at 2,600 feet, nowhere near the final for 20R, and was
-// cleared to land on the spot with the runway held for it (T47). A landing
-// clearance is for an aircraft about to use the runway. Farther out the
-// arrival is told to continue, and the clearance follows, unasked, once it is
-// within landingClearanceMeters.
+// An arrival still far out is told to continue, and the landing clearance
+// follows, unasked, once it is within landingClearanceMeters.
 func TestNoLandingClearanceForAnArrivalStillFarOut(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "inbound_report", Confidence: 0.95,

@@ -48,8 +48,8 @@ func TestOlderWeatherCannotReplaceNewer(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, 14, stored.Wind.SpeedKts)
 
-	// The same observation offered again is not newer, and that is the common
-	// case rather than an error.
+	// The same observation offered again is not newer. This is the common case,
+	// not an error.
 	repeat, err := store.Record(t.Context(), observation("CYOW", now, 14))
 	require.NoError(t, err)
 	assert.False(t, repeat)

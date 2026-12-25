@@ -105,8 +105,8 @@ func TestHowManyRefusalsAreReadIsTheOperatorsToSay(t *testing.T) {
 	}
 }
 
-// An operator asks these when something is wrong, which is when shared state
-// may hang. Each gives up in seconds, and metrics still say what they know.
+// Shared state may hang just when an operator asks these. Each gives up in
+// seconds, and metrics still report what the console knows about itself.
 func TestSharedStateThatHangsDoesNotHangTheOperator(t *testing.T) {
 	for path, want := range map[string]struct {
 		status int
@@ -126,8 +126,8 @@ func TestSharedStateThatHangsDoesNotHangTheOperator(t *testing.T) {
 	}
 }
 
-// A console restarting one worker still flies its pilots, so a load balancer
-// goes on sending them; one that cannot take an aircraft must be passed over.
+// A console restarting one worker still serves its pilots, so a load balancer
+// keeps sending them; one that cannot take an aircraft must be passed over.
 func TestOnlyAConsoleThatCannotTakeAnAircraftIsPassedOver(t *testing.T) {
 	failing := func() map[string]webmodel.Failing {
 		return map[string]webmodel.Failing{"weather": {Reason: "boom", Runs: 4}}

@@ -14,10 +14,9 @@ import (
 // Dataset is the read side: the active manifest, plus whatever chunks this
 // process has needed so far.
 //
-// The local cache is disposable and per process on purpose. Chunks are
-// immutable and addressed by a dataset ID that changes whenever anything about
-// the data changes, so a cached chunk can never go stale: it can only belong to
-// a dataset nobody is using any more.
+// The local cache is per process and disposable. Chunks are immutable and
+// addressed by a dataset ID that changes whenever the data changes, so a cached
+// chunk never goes stale.
 type Dataset struct {
 	store    Store
 	manifest Manifest
@@ -105,8 +104,7 @@ func (d *Dataset) Airport(ctx context.Context, icao string) (*Airport, bool, err
 	}
 	if !found {
 		// The manifest names a chunk the store does not have. That is a broken
-		// dataset rather than a missing airport, and saying so is better than
-		// quietly telling a controller this field does not exist.
+		// dataset rather than a missing airport, so it is an error.
 		return nil, false, fmt.Errorf("navdata: dataset %s is missing its %s chunk", d.manifest.DatasetID, key)
 	}
 	var airport Airport
@@ -126,8 +124,8 @@ func (d *Dataset) remember(key string, airport *Airport) {
 // Surface answers the controller-facing port.
 //
 // A field the dataset has no diagram for is reported absent rather than empty,
-// because a controller with no diagram must say so instead of taxiing an
-// aircraft across nothing.
+// so that a controller says it has none instead of taxiing an aircraft across
+// nothing.
 func (d *Dataset) Surface(ctx context.Context, airportID string) (contract.Surface, bool, error) {
 	airport, found, err := d.Airport(ctx, airportID)
 	if err != nil || !found {
@@ -137,8 +135,8 @@ func (d *Dataset) Surface(ctx context.Context, airportID string) (contract.Surfa
 		return contract.Surface{}, false, nil
 	}
 	surface := airport.Surface
-	// Said at lookup rather than built into the chunk, so a dataset built
-	// before the field existed answers it too.
+	// Set at lookup rather than built into the chunk, so a dataset whose chunks
+	// lack the field answers it too.
 	surface.Scenery = airport.Label
 	return surface, true, nil
 }
@@ -178,10 +176,9 @@ func (d *Dataset) loadIndex(ctx context.Context) (*airportIndex, error) {
 	return &index, nil
 }
 
-// CurrentAirport is the identifier the dataset files an airport under: the
-// one given, or the cycle's for a field the simulator's scenery still calls by
-// the identifier it had before it was renamed (renames.go). Palm Beach is KDJT
-// here, and an aircraft parked there reports KPBI.
+// CurrentAirport is the identifier the dataset files an airport under: the one
+// given, or the cycle's for a field the simulator's scenery still calls by the
+// identifier it had before it was renamed (renames.go).
 func (d *Dataset) CurrentAirport(ctx context.Context, ident string) (string, error) {
 	key := strings.ToUpper(strings.TrimSpace(ident))
 	if key == "" {
@@ -285,12 +282,9 @@ func (d *Dataset) CoveringFacilities(ctx context.Context, latitude, longitude, a
 // TerminalCovers reports whether a point is inside the terminal airspace an
 // airport publishes: any approach or departure volume filed under that airport.
 //
-// It is a different question from ControllingFacility's, and the difference
-// is what a terminal controller needs: whether this airport's own volumes
-// contain the point, whoever else's volume is smaller there. Toronto's Class C
-// used to be filed under both Pearson and Billy Bishop, and the smallest owner
-// over Pearson at 6,000 feet was Billy Bishop's; each volume now has one owner
-// (TerminalFacilities), but a satellite's own shelf can still be smaller.
+// ControllingFacility answers with the smallest volume over a point. A terminal
+// controller needs to know instead whether its own airport's volumes contain
+// the point, even where a satellite's smaller shelf does too.
 func (d *Dataset) TerminalCovers(ctx context.Context, airport string, latitude, longitude, altitudeFt float64) (bool, error) {
 	airport = strings.ToUpper(strings.TrimSpace(airport))
 	if airport == "" {
@@ -316,21 +310,14 @@ func (d *Dataset) TerminalCovers(ctx context.Context, airport string, latitude, 
 
 // Fix is the published point of this name nearest a position.
 //
-// Nearest, because an identifier does not name one place. Five-letter waypoints
-// very nearly are unique and the two- and three-letter navaid idents in the
-// same files are not remotely — there is a "YOW" over Ottawa and the ident
-// repeats elsewhere — so the only answerable form of the question is which of
-// them the aircraft asking meant.
+// Nearest, because an identifier does not name one place: five-letter waypoints
+// are nearly unique, but two- and three-letter navaid idents repeat around the
+// world.
 //
-// Waypoints are preferred over navaids at equal distance: a route names a
-// waypoint where one exists, and a navaid on the same spot is usually the
-// waypoint's own source. Only there. A waypoint of that name on the other side
-// of the world is not the one meant when a navaid of that name is down the
-// road. Seoul's GUKDO arrival passes "SEL", the Anyang VORTAC thirty miles
-// from Incheon, and a waypoint "SEL" near Perth answered for it: Incheon
-// Control told AC21 to expect descent in eight thousand four hundred miles
-// (C56). Terminal fixes are included, because a departure's first point often
-// is one.
+// Waypoints are preferred over navaids on the same spot, because a route names
+// a waypoint where one exists. Elsewhere the nearer wins, so a distant waypoint
+// never answers for a nearby navaid of the same name. Terminal fixes are
+// included, because a departure's first point often is one.
 func (d *Dataset) Fix(ctx context.Context, ident string, nearLatitude, nearLongitude float64) (Fix, bool, error) {
 	wanted := strings.ToUpper(strings.TrimSpace(ident))
 	if wanted == "" {
@@ -379,8 +366,7 @@ func (d *Dataset) Fix(ctx context.Context, ident string, nearLatitude, nearLongi
 const sameSpotNM = 1.0
 
 // roughRangeNM is good enough to choose between two candidates that share a
-// name, which is the only thing it is for. It is not a distance anybody is
-// told.
+// name. It is not a distance to tell anybody.
 func roughRangeNM(fromLat, fromLon, toLat, toLon float64) float64 {
 	point := geo.At(fromLat, fromLon)
 	return point.DistanceNM(geo.At(toLat, toLon))
@@ -392,7 +378,7 @@ func roughRangeNM(fromLat, fromLon, toLat, toLon float64) float64 {
 // The file names a centre without placing it, so each is found by what it is:
 // the airport's own reference point, the runway threshold it names, or the
 // navaid of that name nearest the field. One that cannot be found is drawn
-// around the airport, which is where every one of them is anyway.
+// around the airport.
 func (d *Dataset) SafeAltitudes(ctx context.Context, airport *Airport) ([]contract.SafeAltitude, error) {
 	if airport == nil {
 		return nil, nil

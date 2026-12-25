@@ -35,10 +35,7 @@ func groundWith(t *testing.T, positions contract.Stations, model contract.Langua
 	return h
 }
 
-// At CYYZ DAL114 called Ground four times — "Pearson ground, Delta 114 at spot
-// 142, looking to pick up IFR to Los Angeles" — and heard "go ahead" twice and
-// "Ground has no information on that" twice. Ground does not issue
-// clearances; it sends the pilot to the position that does.
+// Ground does not issue IFR clearances. It sends the pilot to Delivery.
 func TestAClearanceRequestedFromGroundIsSentToDelivery(t *testing.T) {
 	h := groundWith(t, withDelivery(), judging("clearance_request", 0.94, map[string]string{"origin": "spot 142"}))
 

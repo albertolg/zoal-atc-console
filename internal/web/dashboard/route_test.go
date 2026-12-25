@@ -160,8 +160,8 @@ func TestTheRouteShowsTheFiledRouteTheTrackTheVectorAndTheArrival(t *testing.T) 
 }
 
 // On the way in, the arrival Center cleared replaces the filed one, the
-// approach is drawn in its own ink, and the approach clearance ends the
-// vectors. A session that ended forgets what was said before it.
+// approach is drawn separately, and the approach clearance ends the vectors.
+// Nothing said before an ended session is kept.
 func TestTheRouteFollowsTheArrivalAndForgetsAnEndedSession(t *testing.T) {
 	now := time.Now().UTC()
 	streams := tails{

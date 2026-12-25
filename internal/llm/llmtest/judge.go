@@ -11,16 +11,16 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm"
 )
 
-// Judge is the provider as a controller sees it. Deliberately not the model
-// service: the cache, the concurrency bound and the diagnostic events are that
-// package's and are tested there. What a suite asking a Judge has under test is
-// the prompt its role writes and the parser it reads the answer with.
+// Judge is the provider as a controller sees it. It bypasses the model service,
+// whose cache, concurrency bound and diagnostic events are tested in their own
+// package: a suite asking a Judge tests the prompt its role writes and the
+// parser it reads the answer with.
 type Judge struct {
 	provider llm.Backend
 	latency  time.Duration
 	calls    int
-	// last and judgement are the provider's own words, kept so an answer this
-	// console could not read can be shown rather than described.
+	// last and judgement are the provider's own words, kept so an answer that
+	// could not be parsed can be shown.
 	last      string
 	judgement string
 }
@@ -74,10 +74,9 @@ func (j *Judge) Average() time.Duration {
 
 // JudgementIssue is what went wrong reading the transmission, when something
 // did, off the event of this kind the role records a pilot's turn with. It
-// matters because "heard as unknown" has two completely different causes: a
-// model that read the words and could not place them, and a model whose answer
-// this console could not parse at all. One is a prompt that needs an example;
-// the other is broken JSON, and they are fixed differently.
+// tells apart the two causes of "heard as unknown": a model that could not
+// place the words, which needs a better prompt, and an answer that could not be
+// parsed.
 func JudgementIssue(events []contract.DomainEvent, kind string) string {
 	for _, event := range events {
 		if event.Kind != kind {

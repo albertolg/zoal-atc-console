@@ -10,13 +10,13 @@ import (
 )
 
 // Plan is the pattern this position is vectoring an arrival round: the final
-// approach course, the end of the downwind it turns base at, the base, and the
-// point the intercept joins final. It is the same geometry turnOntoFinal reads
-// from where the aircraft is now, so as the aircraft comes down the turn in
-// moves with it, the way the gate does.
+// approach course, the end of the downwind where it turns base, the base, and
+// the point the intercept joins final. It uses the geometry turnOntoFinal
+// does, from the aircraft's present position, so it moves as the aircraft
+// descends.
 //
-// Only while this position is vectoring the aircraft and has not cleared it;
-// a cleared arrival is drawn by its approach, not by a plan.
+// It is empty unless this position is vectoring the aircraft and has not
+// cleared it: a cleared arrival is drawn by its approach.
 func (m *Module) Plan(ctx context.Context, turn contract.Turn) (contract.Plan, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -29,10 +29,8 @@ func (m *Module) Plan(ctx context.Context, turn contract.Turn) (contract.Plan, e
 		return contract.Plan{}, nil
 	}
 	if position := input.World.Ownship.Position(); !position.Usable() {
-		// A turn that brought no position: the pattern runs from where the
-		// aircraft is, and there is nowhere to start it. Planned from 0,0 it
-		// was refused, and logged, on every such turn; the next position
-		// report draws it again.
+		// The turn brought no position, so the pattern has nowhere to start.
+		// The next position report draws it.
 		return contract.Plan{}, nil
 	}
 	field, issue := m.field(ctx, input)

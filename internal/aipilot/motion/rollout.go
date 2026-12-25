@@ -4,11 +4,10 @@ import "math"
 
 // The rollout: from the wheels meeting the runway to the aircraft turning off
 // it. A crew brakes for an exit rather than to a stop: it picks the first one
-// it can make braking normally and arrives at it at the speed that exit is
-// taken at, a high-speed exit at thirty knots and a right-angle one at a
-// taxi's corner speed. Braking to fifteen knots and then looking for a way
-// off kept a jet on the runway twenty seconds longer than it needed, and the
-// arrival behind it was sent around.
+// it can make braking normally and arrives at the speed that exit is taken at,
+// a high-speed exit at thirty knots and a right-angle one at a taxi's corner
+// speed. This keeps the runway occupied for less time than slowing to taxi
+// speed and then looking for a way off.
 const (
 	// RolloutDecelKtsPerSec and RolloutRapidExitKts are a rollout's braking
 	// and high-speed exit speed where the performance names none: a
@@ -45,9 +44,8 @@ func (p *Performance) rapidExitKts() float64 {
 
 // rollout is dt seconds of the rollout.
 func (f *Flight) rollout(dt float64) {
-	// Down the centreline, not along the course from wherever the wheels met
-	// the pavement: a rollout holding the course keeps every metre the final
-	// had not made up.
+	// Down the centreline, not along the course from where the wheels met the
+	// pavement, which would keep whatever offset the final had left.
 	far := Destination(f.now.Runway.Threshold, f.now.Runway.CourseDeg, 1)
 	track := Centreline(f.now.Runway.Threshold, far, f.State.Position, RolloutPerNM, RolloutCutDeg)
 	if !f.planned {
@@ -86,13 +84,11 @@ func (f *Flight) rollout(dt float64) {
 	}
 }
 
-// turnOff taxis off the runway along an exit route, from where the aircraft
-// is to the exit's first point and round the corner there. It is never joined
-// part-way along, as a taxi route given again is: an exit angled back toward
-// the aircraft runs its first leg alongside the runway, and joined there the
-// taxi took the aircraft to be past the corner already. Into San Diego
-// SKW3114 rolled out on 27 toward the exit angled for 09, sped up to fifteen
-// knots short of it and cut across 24 metres wide of the taxiway.
+// turnOff taxis off the runway along an exit route, from where the aircraft is
+// to the exit's first point and round the corner there. Unlike a taxi route
+// given again, it is never joined part-way along: an exit angled back toward
+// the aircraft runs its first leg alongside the runway, and joining it there
+// would skip the corner and cut across wide of the taxiway.
 func (f *Flight) turnOff(route []Point) {
 	f.Taxi(route, nil)
 	f.taxi.now.From, f.taxi.now.Started = f.State.Position, true

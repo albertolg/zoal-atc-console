@@ -27,11 +27,9 @@ func TestTheFirstSlotTheModelFilledIsTheValue(t *testing.T) {
 	assert.Empty(t, none.First("runway"))
 }
 
-// Toronto's parallels were renumbered in the navigation cycle, and the pilot
-// reads the sign still painted at the end. A runway said by its old number means
-// the end that number used to be, and everything the role compares it with
-// afterwards — the runway in use, the hold, the wind — is written in the new
-// names.
+// The simulator's signs may still show a runway's former number. A runway said
+// by it is the end that number belonged to, and is replaced by the current name
+// that everything else is compared in.
 func TestARunwaySaidByItsOldNumberIsTheEndItNowHas(t *testing.T) {
 	surface := contract.Surface{AirportID: "CYYZ", Runways: []contract.Runway{{Ends: []contract.RunwayEnd{
 		{Ident: "06L", Former: "06R"},
@@ -57,16 +55,15 @@ func TestARunwaySaidByItsOldNumberIsTheEndItNowHas(t *testing.T) {
 		})
 	}
 
-	// A slot the pilot never filled stays absent. Filling it with an empty
-	// string would answer a role that asks whether it was said.
+	// A slot the pilot never filled stays absent, so that a role can still ask
+	// whether it was said.
 	absent := contract.Slots{}
 	absent.CurrentRunway(surface, "runway")
 	assert.NotContains(t, absent, "runway")
 }
 
-// A model that answers with a list instead of an object is answered with, not
-// silently given no slots: the judgement fails loudly and the seat says "say
-// again", rather than a pilot being asked to repeat a call they already made.
+// A list instead of an object fails the judgement rather than passing as one
+// with no slots.
 func TestASlotAnswerThatIsNotASetOfValuesFails(t *testing.T) {
 	var got struct {
 		Slots contract.Slots `json:"slots"`

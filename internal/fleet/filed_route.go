@@ -31,20 +31,13 @@ type routeEnds struct {
 const maxRouteLegNM = 1200
 
 // filedRouteFixes is an AI flight's filed route as places, in order: each
-// token of the route string that navdata knows as a fix or navaid, looked up
-// nearest the point before it, starting from the origin. A departure
-// procedure the origin publishes, or an arrival the destination does, is its
-// fixes: off the runway the flight used and onto the transition the route
-// names beside it, the fix after a departure and the one before an arrival.
-// DCT, an airway and anything else that is not a place are passed over, and a
+// token that navdata knows as a fix or navaid, looked up nearest the point
+// before it, starting from the origin. A departure procedure the origin
+// publishes, or an arrival the destination does, is expanded into its fixes
+// for the runway the flight used and the transition the route names beside it.
+// DCT, airways and anything else that is not a place are passed over, and a
 // planner's "/N0450F350" suffix is dropped. Empty when nothing in the route is
 // a place.
-//
-// A SimBrief plan carries its navlog's coordinates; a timetable's route is a
-// string, and without this the dashboard draws origin to destination and the
-// aircraft flies the great circle between them. Without the procedures it
-// flew "GOPUP4 HOCKE DCT WYNDE WYNDE2" out of Toronto as HOCKE, WYNDE and
-// Chicago: straight off the field for HOCKE, and no arrival at the end.
 func filedRouteFixes(ctx context.Context, finder routeFinder, from motion.Point, route string, ends routeEnds) []flightplan.Fix {
 	if finder == nil {
 		return nil
@@ -127,12 +120,11 @@ func procedureFixes(ctx context.Context, finder routeFinder, name string, ends r
 	return nil, false
 }
 
-// filedProcedure is the procedure of that kind a route names: the one with
-// its name, or else the one revision of it the field publishes. A procedure
-// is revised by its number, and a route recorded against one cycle names the
-// revision of that cycle: the timetable filed Chicago's WYNDE2, and the
-// simulator's current data publishes WYNDE3. Two revisions of one name, or
-// none, is no procedure.
+// filedProcedure is the procedure of that kind a route names: the one with its
+// name, or else the only other revision of it the field publishes. The number
+// in a procedure's name changes with each revision, so a route recorded
+// against one navdata cycle may name WYNDE2 where the current one publishes
+// WYNDE3. Two revisions of one name, or none, is no procedure.
 func filedProcedure(procedures []contract.Procedure, kind contract.ProcedureKind, name string) (contract.Procedure, bool) {
 	var revised []contract.Procedure
 	base, numbered := unrevised(name)

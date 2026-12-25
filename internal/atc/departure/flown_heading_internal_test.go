@@ -12,12 +12,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// A departure climbs through the arrivals of the field it left. WS640, the
-// B738 Approach descended AC122 into at Toronto, was level at 3,172 feet
-// turning onto final.
+// Vectors are checked on the true heading they will have the aircraft fly.
 
-// field is an airport with a known variation, which is what turns a vector's
-// magnetic heading into the one the aircraft flies.
+// headingModule is a Departure whose field has a known variation, which turns a
+// vector's magnetic heading into the true one.
 func headingModule(variationDeg float64) *Module {
 	return New(Dependencies{Airports: contract.AirportsFunc(
 		func(context.Context, string) (contract.Airport, bool, error) {
@@ -39,9 +37,10 @@ func TestAVectorIsCheckedOnTheHeadingItWillBeFlown(t *testing.T) {
 }
 
 // A turn that would take the aircraft into traffic its present heading keeps
-// clear of is not given. Northbound at 4,000, level, with another aircraft at
-// the same altitude three and a half miles east of it, heading east and slower: straight on, the two
-// draw apart; turned east onto 090, it overtakes inside three miles.
+// clear of is not given. Northbound and level at 4,000, with another aircraft
+// at the same altitude three and a half miles east, heading east and slower:
+// straight on, the two draw apart; turned onto 090, it overtakes inside three
+// miles.
 func TestATurnIntoTrafficIsNotGiven(t *testing.T) {
 	m := headingModule(0)
 	ownship := contract.AircraftState{

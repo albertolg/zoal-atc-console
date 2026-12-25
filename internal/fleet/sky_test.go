@@ -26,7 +26,7 @@ func (*nowhere) Exit(string, string, motion.Point, float64) []motion.Point      
 
 // The fleet flies Lead ahead of the clock, and what it has computed is never
 // taken back, even when the pilot acts on a new instruction in between
-// (docs/architecture/traffic.md, D7).
+// (docs/architecture/traffic.md, "Time").
 func TestTheFleetFliesAheadAndNeverRewritesThePast(t *testing.T) {
 	ctx := t.Context()
 	f := newSky(&nowhere{}, nil)
@@ -78,7 +78,7 @@ func TestTheFleetDrawsItsAircraftAhead(t *testing.T) {
 }
 
 // How often each AI aircraft is written for drawing follows what it is doing
-// (docs/architecture/traffic.md, "How often: measured"; #1141).
+// (docs/architecture/traffic.md, "How often: measured").
 func TestAnAIAircraftIsDrawnAsOftenAsWhatItIsDoingNeeds(t *testing.T) {
 	perf := motion.PerformanceOf("A320")
 	stand := motion.At(45.33, -75.66)

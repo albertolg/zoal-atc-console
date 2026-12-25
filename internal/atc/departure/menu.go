@@ -33,8 +33,8 @@ func (m *Module) Menu(ctx context.Context, turn contract.Turn) (contract.Menu, e
 	if said, waiting := outstanding(state); waiting && !outstandingHeard(state, said.id) {
 		menu = menu.WithoutReadback()
 	}
-	// The call after a hand-off: "with you". Offered only while the
-	// aircraft is not identified, which is exactly when a pilot makes it.
+	// The call after a handoff, offered only while the aircraft is not
+	// identified.
 	return menu.Expecting(menuCheckIn), nil
 }
 
@@ -51,8 +51,8 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	}
 	ownship := input.World.Ownship
 	if !state.Identified && state.HandedTo == "" {
-		// The first call: where the aircraft is, which is what Departure
-		// identifies it by. The altimeter's reading, as the pilot would say it.
+		// The first call gives the altitude Departure identifies the aircraft
+		// by, as the altimeter reads.
 		passing := contract.HundredsOfFeet(ownship.ReadoutFt(ownship.AltitudeFtMSL >= 18000))
 		sentence := station + ", " + callsign
 		slots := contract.Slots{}
@@ -61,12 +61,10 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 			slots["passing_altitude_ft"] = fmt.Sprint(passing)
 		}
 		// Climbing to the level the aircraft was cleared to, which is what a
-		// pilot says checking in: the altitude and the one climbing to. Out
-		// of Seville on 30 November the button said "for flight level three
-		// five zero", the altitude window's setting and the level to expect,
-		// for an aircraft cleared to two four zero. The window is read only
-		// where nothing here says what the clearance was; Departure checks
-		// the level said against the strip either way.
+		// pilot says checking in. The altitude window may hold the cruise
+		// instead, so it is read only where nothing here says what the
+		// clearance was. Departure checks the level said against the strip
+		// either way.
 		if climbing := m.checkInLevel(ctx, state, input); climbing > passing {
 			sentence += " for " + levelWords(climbing)
 			slots["altitude_ft"] = fmt.Sprint(climbing)
@@ -88,8 +86,8 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 			menu.Items = append(menu.Items, item)
 		}
 	}
-	// Questions go where every unplaced call goes, and are answered there
-	// from the sheet without a model.
+	// Questions are answered from the sheet, as every unplaced call is, but
+	// without a model.
 	for _, item := range m.questionItems(ctx, state, input, station, callsign) {
 		offer(item.Key, item.Label, item.Sentence, intentOffProcedure, nil)
 	}

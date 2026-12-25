@@ -15,12 +15,11 @@ import (
 
 // An aircraft on this frequency about to come too close to the ground.
 //
-// The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6), so a position
-// report is looked at for it before anything else, and where it is said it is
-// said alone: the runway, the landing clearance and the handoff are all worked
-// on the next report, two seconds later. What counts as too close is the
-// contract's (contract.TerrainWatch). Said is once, until the aircraft is clear
-// of the ground again.
+// The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6), so each position
+// report is checked for it before anything else, and the alert is said alone:
+// everything else is worked on the next report. contract.TerrainWatch decides
+// what is too close. An alert is said once, until the aircraft is clear of the
+// ground again.
 
 // TerrainAlert is the alert this aircraft was given and has not yet flown clear
 // of.
@@ -45,7 +44,7 @@ type terrainAlerted struct {
 }
 
 // maxTerrainAlertAttempts is how often one alert is sent where the cockpit
-// reports it never played. A cockpit that cannot speak at all would otherwise
+// reports it never played. Without a limit, a cockpit that cannot speak would
 // be sent one on every report.
 const maxTerrainAlertAttempts = 2
 
@@ -84,15 +83,15 @@ func (m *Module) terrainAlert(ctx context.Context, state State, input contract.I
 }
 
 // handedOnHere reports an aircraft sent on to a position on this same channel.
-// It is still heard here and it is that position's to warn, or it is warned
+// That position gives the terrain warning, or the aircraft would be warned
 // twice on one frequency.
 func handedOnHere(state State, input contract.Input) bool {
 	return state.HandedTo != "" && state.HandedToHz != 0 && state.HandedToHz == input.Station.FrequencyHz
 }
 
-// groundAhead is this aircraft against the ground ahead of it, at the runway this
-// position has it on. One too low for that runway may be landing on another, the
-// parallel of it, and is looked at again on the one it is lined up with.
+// groundAhead is this aircraft against the ground ahead of it, for the runway
+// this position has it on. One too low for that runway may be landing on its
+// parallel, so it is checked again for the runway it is lined up with.
 func (m *Module) groundAhead(ctx context.Context, state State, input contract.Input) contract.TerrainFound {
 	watch, placed := m.terrainWatch(ctx, state, input)
 	if !placed {
@@ -133,11 +132,10 @@ func linedRunway(surface contract.Surface, ownship contract.AircraftState) (cont
 	return best, !math.IsInf(bestNM, 1)
 }
 
-// terrainWatch is this aircraft as the contract looks at it. Every aircraft
-// Tower works in the air is landing here unless it is a departure, and one just
-// sent on is still beside the runway, so it is looked at the same way. A field
-// with no diagram or no elevation is not watched at all, because without its
-// runway a landing there looks like the ground coming up.
+// terrainWatch is this aircraft as the contract looks at it. An airborne
+// aircraft counts as landing here unless it is a departure. A field with no
+// diagram or no elevation is not watched, because without its runway a landing
+// looks like a descent into the ground.
 func (m *Module) terrainWatch(ctx context.Context, state State, input contract.Input) (contract.TerrainWatch, bool) {
 	surface, issue := m.field(ctx, input)
 	elevation, known := m.fieldElevation(ctx, input)
@@ -196,10 +194,10 @@ func nearestRunway(surface contract.Surface, at geo.Point) (contract.TerrainRunw
 }
 
 // terrainAnswered is the pilot's answer to the alert: "checking altitude",
-// "climbing". It owes this position nothing more (2-1-6: once the pilot says
-// action is being taken, no further alerts), and it is not a readback of
-// whatever clearance is still waiting for one, unless it turns out to be. taken
-// is false where what was said is something else altogether.
+// "climbing". It needs no reply (2-1-6: once the pilot says action is being
+// taken, no further alerts). It is not taken as a readback of an outstanding
+// clearance unless it matches one. taken is false where the pilot said
+// something else.
 func (m *Module) terrainAnswered(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input, interpreted intent) (outcome contract.Outcome, taken bool, err error) {
 	alert := state.TerrainAlert
 	if alert == nil || alert.Answered || input.Since().Sub(alert.At) > terrainAnswerWithin {
@@ -230,10 +228,10 @@ func (m *Module) terrainAnswered(ctx context.Context, rec *recorder, state State
 }
 
 // terrainAlertWords is the alert in the words of the field's state. Tower
-// vectors nobody, so it is always the form that tells the crew and has them
-// check their altitude, and never the climb of an aircraft on a radar heading
-// (ICAO Doc 4444 15.7.4.2). The minimum altitude some of them may add is left
-// out: an aircraft on final is below it and meant to be.
+// vectors nobody, so it always has the crew check their altitude, and never
+// gives the climb of an aircraft on a radar heading (ICAO Doc 4444 15.7.4.2).
+// The minimum altitude some states may add is left out, because an aircraft on
+// final is meant to be below it.
 func terrainAlertWords(callsign string, standard contract.Standard, altimeter contract.Words) contract.Words {
 	switch standard {
 	case contract.StandardCanada:
@@ -288,12 +286,13 @@ func (m *Module) alertAltimeter(ctx context.Context, input contract.Input) contr
 // runwayHeadingClears reports that the ground allows an aircraft going around
 // to be kept on the runway heading.
 //
-// "Fly runway heading" is a heading of this position's own, so keeping it clear
-// of the ground is this position's too (ICAO Doc 4444 8.6.5.2; FAA JO 7110.65
-// 5-6-1). It starts below any minimum, as every go-around does. What is asked is
-// whether climbing at the least a procedure allows has it at the minimum for the
-// whole way by the end of it. Only the mesh can say no: the grid is one number
-// for sixty miles and would refuse every field near a mountain.
+// "Fly runway heading" is a heading this position assigns, so keeping it clear
+// of the ground is this position's responsibility (ICAO Doc 4444 8.6.5.2; FAA
+// JO 7110.65 5-6-1). A go-around starts below any minimum, so the test is
+// whether climbing at the least a procedure allows reaches the minimum for the
+// whole path by the end of it. Only the terrain mesh can say no: the coarse
+// grid gives one number for a wide area and would refuse every field near a
+// mountain.
 func (m *Module) runwayHeadingClears(ctx context.Context, state State, input contract.Input) bool {
 	if m.terrain == nil {
 		return true

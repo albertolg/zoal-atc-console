@@ -3,9 +3,9 @@ import L from "leaflet";
 import type {InstructionView, ProcedureView, RoutePoint, RouteView} from "./types";
 
 // One flight's route over the radar: what it filed, what it flew, what it was
-// told to fly on the way out and on the way in, and where each instruction
-// was said. Each in its own ink, so a vector that points away from the
-// procedure, or a descent given late on the track, is visible at a glance.
+// told to fly on the way out and on the way in, and where each instruction was
+// said. Each has its own colour, so a vector or a late descent that departs
+// from the plan is easy to see.
 
 const line = (points: RoutePoint[] | null | undefined): L.LatLngTuple[] =>
   (points ?? []).map((p) => [p.lat, p.lon] as L.LatLngTuple);

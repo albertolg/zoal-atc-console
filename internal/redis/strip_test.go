@@ -33,8 +33,7 @@ func stripFor(clearance string, at time.Time) contract.Strip {
 	}
 }
 
-// The whole point: what Delivery issued is readable by a position that is not
-// Delivery, without either of them knowing about the other.
+// A clearance Delivery issued is readable by any other position.
 func TestAPostedClearanceIsReadableByAnybody(t *testing.T) {
 	store := stripStore(t)
 
@@ -51,8 +50,8 @@ func TestAPostedClearanceIsReadableByAnybody(t *testing.T) {
 	assert.True(t, strip.Cleared())
 }
 
-// A flight nobody has cleared has no strip, which is a different answer from an
-// empty one.
+// A flight nobody has cleared has no strip, which is different from an empty
+// one.
 func TestAFlightWithNoClearanceHasNoStrip(t *testing.T) {
 	store := stripStore(t)
 
@@ -61,8 +60,7 @@ func TestAFlightWithNoClearanceHasNoStrip(t *testing.T) {
 	assert.False(t, found)
 }
 
-// An amendment replaces the strip rather than adding to it. One flight has one
-// clearance, and "what is this aircraft cleared to do?" has one answer.
+// An amendment replaces the strip, because a flight has one clearance.
 func TestAnAmendmentReplacesTheStrip(t *testing.T) {
 	store := stripStore(t)
 	require.NoError(t, mustPost(t, store, stripFor("cx-1", issuedAt)))
@@ -80,9 +78,8 @@ func TestAnAmendmentReplacesTheStrip(t *testing.T) {
 	assert.True(t, strip.Amended)
 }
 
-// Two consoles work one flight through a handover and the overtaken one can
-// still finish a turn. Its clearance is real and it is old, and putting it back
-// on the board would reinstate a level the aircraft is no longer cleared to.
+// Two consoles can work one flight through a handover, and the overtaken one
+// can still finish a turn. Its older clearance must not replace the newer one.
 func TestAnOvertakenConsoleCannotReinstateItsClearance(t *testing.T) {
 	store := stripStore(t)
 
@@ -99,8 +96,8 @@ func TestAnOvertakenConsoleCannotReinstateItsClearance(t *testing.T) {
 	assert.Equal(t, 15000, strip.AltitudeFt)
 }
 
-// The same turn arriving twice is the ordinary case here: every stream delivers
-// at least once, and a reclaimed turn republishes what it committed.
+// Streams deliver at least once, and a reclaimed turn republishes what it
+// committed, so the same clearance is often posted twice.
 func TestPostingTheSameClearanceTwiceIsTheSameStrip(t *testing.T) {
 	store := stripStore(t)
 	require.NoError(t, mustPost(t, store, stripFor("cx-1", issuedAt)))
@@ -110,7 +107,7 @@ func TestPostingTheSameClearanceTwiceIsTheSameStrip(t *testing.T) {
 	assert.True(t, posted, "a strip is idempotent, not a lease somebody else could hold")
 }
 
-// A cancelled clearance leaves the board.
+// A cancelled clearance is removed.
 func TestAWithdrawnClearanceIsGone(t *testing.T) {
 	store := stripStore(t)
 	require.NoError(t, mustPost(t, store, stripFor("cx-1", issuedAt)))
@@ -122,9 +119,8 @@ func TestAWithdrawnClearanceIsGone(t *testing.T) {
 	assert.False(t, found)
 }
 
-// A withdrawal arriving after an amendment is about a clearance that no longer
-// stands. Letting it through would leave an aircraft flying a clearance the
-// board says it does not have.
+// A withdrawal arriving after an amendment names a clearance that has been
+// replaced, and must leave the new one in place.
 func TestAWithdrawalCannotRemoveAClearanceItDoesNotName(t *testing.T) {
 	store := stripStore(t)
 	require.NoError(t, mustPost(t, store, stripFor("cx-2", issuedAt.Add(time.Minute))))
@@ -137,15 +133,13 @@ func TestAWithdrawalCannotRemoveAClearanceItDoesNotName(t *testing.T) {
 	assert.Equal(t, "cx-2", strip.ClearanceID)
 }
 
-// Withdrawing what is not there is not an error. The clearance the caller means
-// to remove is already gone, which is the outcome it wanted.
+// Withdrawing what is not there is not an error: the clearance is already gone.
 func TestWithdrawingNothingIsNotAnError(t *testing.T) {
 	store := stripStore(t)
 	assert.NoError(t, store.Withdraw(t.Context(), "flight-1", "cx-1"))
 }
 
-// A withdrawal naming no clearance would remove whatever happened to be there,
-// including one issued after it.
+// A withdrawal naming no clearance could remove one issued after it.
 func TestAWithdrawalMustNameItsClearance(t *testing.T) {
 	store := stripStore(t)
 	assert.Error(t, store.Withdraw(t.Context(), "flight-1", ""))
@@ -175,9 +169,7 @@ func mustPost(t *testing.T, store *redisstore.StripStore, strip contract.Strip) 
 }
 
 // A long-haul flight is still flying its clearance twelve hours after it was
-// issued, and every position on the way works from the strip. Six hours took
-// a CYYZ-KLAX arrival off the board before Los Angeles Center could clear it
-// down.
+// issued, and every position on the way works from the strip.
 func TestAStripOutlivesALongHaulFlight(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{
 		Addr: redistest.Addr(), Prefix: redistest.Prefix(t),

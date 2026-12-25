@@ -36,10 +36,10 @@ const nearFieldNM = 100
 // one it named, however that was said and transcribed, or the nearest that can
 // take it.
 //
-// It is shared because which field "K-U-P-U-B" is has no role in it. It
-// authorizes nothing and says nothing: it returns an identifier, and the role
-// decides what to do about it and says the field's name back to the pilot, so
-// a wrong one is heard. Every port is optional, and a missing one finds less.
+// It is shared because finding a field takes no role's judgement. It authorizes
+// nothing and says nothing: it returns an identifier, and the role decides what
+// to do about it and says the field's name back to the pilot, so a wrong one is
+// heard. Every port is optional, and a missing one finds less.
 type LandingFields struct {
 	Airports Airports
 	Nearby   NearbyAirports
@@ -64,12 +64,12 @@ type SaidField struct {
 // Identified is the field a pilot named by its identifier, and empty where
 // there was none.
 //
-// The identifier is a transcript of somebody flying an emergency. Over Pueblo
-// "K P U B" came out as "K-U-P-U-B" and then as "Kilo, Bravo, Uniform, Bravo",
-// which is Broken Bow, Nebraska (Center C101). So once the field is known, one a
-// letter away from it is the same field, unless it is another field close by;
-// and where it is not, one letter too many is dropped where that leaves exactly
-// one field close by.
+// A spelled identifier is easily misheard: "K P U B" can be transcribed with a
+// letter added or changed, and the result may name a real field far away. So
+// once the field is known, an identifier one letter away from it is taken as
+// the same field, unless it names another field close by. Where the field is
+// not known, one letter too many is dropped if that leaves exactly one field
+// close by.
 func (f *LandingFields) Identified(ctx context.Context, said SaidField) string {
 	if f.Airports == nil {
 		return ""
@@ -168,8 +168,7 @@ func (f *LandingFields) Nearest(ctx context.Context, ownship AircraftState) (Air
 //
 // The dataset says how long a runway is and not what it is made of, so for
 // anything but a light propeller aircraft the field must also publish an
-// instrument approach: that is a paved runway somebody maintains, and a ranch
-// strip long enough for a 757 is not.
+// instrument approach, as evidence of a paved, maintained runway.
 func (f *LandingFields) takes(ctx context.Context, icao, designator string) bool {
 	if f.Surfaces == nil || f.Airports == nil {
 		return false
@@ -326,8 +325,8 @@ var genericAirportWords = map[string]struct{}{
 
 // SpelledIdentifier is the longest run of four or five letters said one at a
 // time, in the phonetic alphabet or as themselves: "Kilo, Papa, Uniform, Bravo"
-// and "K-P-U-B". It is read here because the model, given "K-U-P-U-B", wrote
-// KUPU.
+// and "K-P-U-B". It is read here because a model does not copy spelled letters
+// reliably.
 func SpelledIdentifier(said string) string {
 	best, run := "", ""
 	flush := func() {

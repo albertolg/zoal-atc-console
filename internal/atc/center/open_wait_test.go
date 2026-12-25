@@ -41,7 +41,8 @@ func phoningOpen(t *testing.T, model *unplacedModel) *scenario.Harness {
 	return h
 }
 
-// askedOttawa runs the question to the point the open tier phones Ottawa.
+// askedOttawa runs the question up to the point where the open tier phones
+// Ottawa.
 func askedOttawa(t *testing.T, model *unplacedModel) (*scenario.Harness, contract.Inquiry, atcruntime.Result) {
 	t.Helper()
 	h := phoningOpen(t, model)
@@ -94,8 +95,8 @@ func TestTheOpenTierPhonesAndSaysWhatTheReplyHeld(t *testing.T) {
 	assert.Contains(t, said.Transmission.Text, "Ottawa expects one zero minutes of holding.")
 }
 
-// Forty-five seconds with no reply carries the conversation on without it,
-// and the pilot hears the "unable" they would have heard anyway.
+// After forty-five seconds with no reply the conversation carries on without
+// it, and the pilot hears the same "unable" as without the call.
 func TestAnUnansweredCallCarriesOnWithoutIt(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "holding at Ottawa", explain: "look_it_up", lookup: phoneTurns()}
 	model.onLookup = func(request contract.ModelRequest) contract.ModelResponse {

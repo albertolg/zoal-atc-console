@@ -19,8 +19,9 @@ func deltaTelephony() contract.Telephony {
 	})
 }
 
-// DAL114 asked Ground for a taxi as "Delta Alpha Lima 114" and as "Delta 114".
-// Both are its callsign, and the taxi goes out to it the way it is said.
+// An airline callsign may be said with the telephony or with the designator
+// spelled in phonetics. Both are accepted, and the taxi goes out under the
+// telephony.
 func TestAGroundTaxiToAnAirlineCallsignSaidAsItsTelephony(t *testing.T) {
 	for _, claimed := range []string{"Delta 114", "Delta Alpha Lima 114"} {
 		t.Run(claimed, func(t *testing.T) {
@@ -44,11 +45,8 @@ func TestAGroundTaxiToAnAirlineCallsignSaidAsItsTelephony(t *testing.T) {
 	}
 }
 
-// A taxiway can share its name with the operator's telephony. Into Toronto
-// DAL2988 read back a taxi "via Delta Romeo, Delta, Delta three, ..." ending
-// with its callsign, and Ground read the first Delta as the operator, missed
-// the callsign at the end, and asked it to verify its callsign on every
-// readback for the rest of the session (#1122).
+// A taxiway can share its name with the operator's telephony. "Delta" in the
+// route must not hide the callsign at the end of the readback.
 func TestATaxiwayNamedLikeTheOperatorDoesNotHideTheCallsign(t *testing.T) {
 	for name, tc := range map[string]struct {
 		said    string
@@ -96,10 +94,8 @@ func TestATaxiwayNamedLikeTheOperatorDoesNotHideTheCallsign(t *testing.T) {
 	}
 }
 
-// Out of Rome DLH2AM pressed its readback and then "holding position,
-// Lufthansa two Alfa Mike", and Ground answered every one "verify callsign":
-// the controller spells A as "Alfa" and knew only "alpha" when it was said
-// back, and a press carries no callsign read by the model to fall back on.
+// A pressed readback carries no callsign read by the model, so Ground must
+// recognise the callsign in the words, including the "Alfa" it says itself.
 func TestAPressedReadbackUnderACallsignWithAnAlfaIsAccepted(t *testing.T) {
 	lufthansa := contract.TelephonyFunc(func(designator string) (string, bool) {
 		return "LUFTHANSA", designator == "DLH"

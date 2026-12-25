@@ -13,13 +13,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A question asked by button (docs/architecture/pilot-menu.md): the pilot names
-// the fact, so it is answered at once from the sheet with no model and no stand
-// -by. "Say again" repeats the last thing this position said, in the language
-// they heard it in.
+// A question asked by button (docs/architecture/pilot-menu.md) names its fact,
+// so it is answered at once from the sheet with no model and no stand-by. "Say
+// again" repeats the last thing this position said, in the language they heard
+// it in.
 
-// remembered is a flight's conversation with the console, and the one thing
-// Oceanic said on it.
+// remembered is a conversation record holding the one thing Oceanic said.
 type remembered string
 
 func (s remembered) Recent(context.Context, string, int) ([]contract.Exchange, error) {
@@ -33,8 +32,7 @@ func (s remembered) Recent(context.Context, string, int) ([]contract.Exchange, e
 }
 
 // sayAgainOceanic is Gander with a position report on the sheet and a radio
-// check already said, which is what gives the menu something to ask and
-// something to repeat.
+// check already said, so the menu has something to ask and something to repeat.
 func sayAgainOceanic(t *testing.T, exchanges contract.Exchanges, model contract.LanguageModel) *scenario.Harness {
 	t.Helper()
 	h, err := scenarioFor(oceanic.Dependencies{Model: model, Airspace: areas(), Exchanges: exchanges})
@@ -45,9 +43,8 @@ func sayAgainOceanic(t *testing.T, exchanges contract.Exchanges, model contract.
 	return h
 }
 
-// "Say again" is the last thing this position said, said again. It is not run
-// through the model: the words are known, and a model asked to read a repeat of
-// its own words invents what was said.
+// "Say again" repeats the last thing this position said without a model,
+// because the words are known.
 func TestSayAgainRepeatsWhatThisPositionLastSaid(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "position_report", Confidence: 0.95,
@@ -72,7 +69,7 @@ func TestSayAgainRepeatsWhatThisPositionLastSaid(t *testing.T) {
 }
 
 // A pilot who heard it in another language hears the repeat in that one. The
-// record keeps both, and Spoken is the one said again.
+// record keeps both, and Spoken is the one repeated.
 func TestSayAgainIsSaidInTheLanguageThePilotHeardIt(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "position_report", Confidence: 0.95,
@@ -104,9 +101,8 @@ func (*heardIn) Recent(context.Context, string, int) ([]contract.Exchange, error
 	}}, nil
 }
 
-// A question about a fact the sheet no longer holds is not answered from
-// memory of what the sheet held. The button is a stale one the cockpit still
-// drew, and the call it stands for is answered as any other.
+// A button the cockpit still shows for a fact the sheet no longer holds is not
+// answered from memory. Its call is answered as any other.
 func TestAQuestionAboutAFactNoLongerHeldIsNotAnswered(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"reported_level_ft"}}
 	h := sayAgainOceanic(t, nil, model)

@@ -16,28 +16,21 @@ import (
 const Stream = "model-calls"
 
 type ServiceConfig struct {
-	// Timeout bounds the calls allowed to reason, which is the answer pass
-	// behind a "stand by" and takes tens of seconds.
+	// Timeout bounds the calls allowed to reason, the answer and the lookup,
+	// which can take tens of seconds behind a "stand by".
 	Timeout time.Duration
-	// QuickTimeout bounds every other call: the intent judgement, the
-	// readback check and the sector reading. They take a few seconds — 8.5 at
-	// the median and 18 at worst over a live afternoon — and a pilot is
-	// waiting on each one with the frequency silent. One call that hung for
-	// the three-minute budget froze Montreal Center for three minutes: its
-	// worker takes one input at a time, so every call behind it waited too.
-	// Timed out, a judgement is the role's safe "say again" in seconds.
+	// QuickTimeout bounds every other call, such as the intent judgement, the
+	// readback check and the sector reading. A pilot waits on each one with the
+	// frequency silent, and a role's worker takes one input at a time, so a
+	// hung call also holds up every call behind it. Timed out, a judgement
+	// becomes the role's safe "say again".
 	QuickTimeout time.Duration
-	// Concurrent bounds how many calls reach the provider at once.
-	//
-	// The model is the one thing in this console that several pilots share.
-	// Everything else scales by adding an instance; a language model does not,
-	// and one running a mid-sized model answers a few requests at a time before
-	// each of them starts taking longer than all of them did. Left unbounded, a
-	// busy frequency turns into every pilot waiting for every other pilot.
+	// Concurrent bounds how many calls reach the provider at once. The model is
+	// shared by every pilot and does not scale by adding a console, and past a
+	// few requests at a time each one slows down all the others.
 	//
 	// Waiting is bounded by the same deadline as the call, so a turn that
-	// cannot get through in time becomes the controller's own safe outcome —
-	// "say again" — rather than a pilot holding the frequency open.
+	// cannot get through in time becomes the controller's own safe outcome.
 	Concurrent int
 	Now        func() time.Time
 }
@@ -49,8 +42,7 @@ type Service struct {
 	timeout  time.Duration
 	quick    time.Duration
 	// capacity is the provider's. Waiting for it ends with the call's own
-	// deadline: a pilot whose turn timed out in the queue is one nobody is
-	// still working on.
+	// deadline.
 	capacity *capacity
 	now      func() time.Time
 	log      *slog.Logger
@@ -70,9 +62,8 @@ func NewService(provider Provider, cache Cache, flow event.Stream, cfg ServiceCo
 		cfg.QuickTimeout = cfg.Timeout
 	}
 	if cfg.Concurrent <= 0 {
-		// Two, because a console with one is a facility where the second pilot
-		// to speak always waits for the first, and a console with many is a
-		// model that answers all of them slowly.
+		// With one, the second pilot to speak always waits for the first; with
+		// many, the model answers all of them slowly.
 		cfg.Concurrent = 2
 	}
 	if cfg.Now == nil {
@@ -89,9 +80,7 @@ func NewService(provider Provider, cache Cache, flow event.Stream, cfg ServiceCo
 }
 
 // wait holds a call until the provider has room for it: a real pilot's before
-// any for an aircraft the console flies (capacity). Every call used to be a
-// pilot who had keyed up, so there was no second class of them; nobody in an
-// AI cockpit is waiting to be answered.
+// any for an aircraft the console flies (capacity).
 func (s *Service) wait(ctx context.Context, request contract.ModelRequest, simulated bool) error {
 	queued := s.now()
 	if err := s.capacity.acquire(ctx, simulated); err != nil {
@@ -104,8 +93,8 @@ func (s *Service) wait(ctx context.Context, request contract.ModelRequest, simul
 	return nil
 }
 
-// DefaultQuickTimeout is three times the slowest judgement measured live, so a
-// slow provider still answers and a hung one costs seconds rather than minutes.
+// DefaultQuickTimeout is about three times the slowest expected judgement, so a
+// slow provider still answers and a hung one costs seconds, not minutes.
 const DefaultQuickTimeout = 55 * time.Second
 
 // deadline is how long one task may take, waiting for capacity included.
@@ -135,9 +124,8 @@ func (s *Service) Invoke(ctx context.Context, request contract.ModelRequest) (co
 		return cached, nil
 	}
 
-	// The deadline covers the wait as well as the call. A turn that spends its
-	// whole budget queueing has taken as long as one that spent it being
-	// answered, and the pilot is owed the same safe outcome either way.
+	// The deadline covers the wait as well as the call, because the pilot waits
+	// through both.
 	callCtx, cancel := context.WithTimeout(ctx, s.deadline(request.Task))
 	defer cancel()
 	started := s.now()
@@ -232,7 +220,7 @@ type flowPayload struct {
 	Model         string             `json:"model,omitempty"`
 	LatencyMillis int64              `json:"latency_millis,omitempty"`
 	// WaitedMillis is the part of the latency spent waiting for a free slot
-	// before the provider was asked: added, so the version stands.
+	// before the provider was asked.
 	WaitedMillis   int64  `json:"waited_millis,omitempty"`
 	CompletionFrom string `json:"completion_from,omitempty"`
 	Error          string `json:"error,omitempty"`

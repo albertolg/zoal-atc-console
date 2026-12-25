@@ -76,8 +76,8 @@ func readPacked(packed *sevenzip.File) (*tile, error) {
 }
 
 // readDSF reads the elevation out of a tile and reduces it. The whole file is
-// read even though the elevation is a part of it, for the MD5: a bad block on
-// a disk is otherwise a mountain of the wrong height.
+// read even though the elevation is only part of it, so that the MD5 can be
+// checked: a bad disk block would otherwise read as ground of the wrong height.
 func readDSF(from io.Reader, size int64) (*tile, error) {
 	if size < int64(len(dsfMagic))+4+dsfFooterBytes {
 		return nil, fmt.Errorf("%d bytes is too short for a DSF", size)

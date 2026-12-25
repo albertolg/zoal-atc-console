@@ -39,12 +39,11 @@ func NewPlaces(source PlacesSource) *Places { return &Places{source: source} }
 
 var _ motion.Places = (*Places)(nil)
 
-// Runway is a runway end at an airport: Threshold the end's position,
-// CourseDeg the true bearing from that end to the runway's other end
-// (motion.BearingDeg), ElevationFt the airport's, LengthM from end to end. The ident matches
-// contract.Runway.Designates-style naming: compare with
-// contract.NormalizeRunway(ident) == contract.NormalizeRunway(end.Ident).
-// False when the airport, the runway or its other end is unknown.
+// Runway is a runway end at an airport: Threshold the end's position, CourseDeg
+// the true bearing from that end to the runway's other end (motion.BearingDeg),
+// ElevationFt the airport's, LengthM from end to end. Idents are compared
+// through contract.NormalizeRunway. False when the airport, the runway or its
+// other end is unknown.
 func (p *Places) Runway(airport, ident string) (motion.Runway, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), placesTimeout)
 	defer cancel()
@@ -96,14 +95,12 @@ func (p *Places) Fix(ident string, near motion.Point) (motion.Point, bool) {
 }
 
 // Procedure is the airport's procedure whose Ident equals name
-// (case-insensitive), flown off runway: procedure.Path(runway, "") resolved
-// leg by leg into motion.Leg. A leg with a Fix gets the fix's position from
-// Fix(ident, airport position) and HasFix; a fix the source cannot find makes
-// the whole procedure false. CourseDeg is the published magnetic course plus
-// Variation at the airport, wrapped to [0, 360) (motion.Wrap360), and only
-// where the leg publishes one (CourseDeg != 0). Path and AltitudeRule are copied;
-// AltitudeFt is the leg's as a float. Missed-approach legs (leg.Missed) are left out. False
-// when there is no such procedure or it has no legs.
+// (case-insensitive), flown off runway: procedure.Path(runway, "") resolved leg
+// by leg into motion.Leg. A leg with a Fix gets the fix's position and HasFix;
+// a fix that cannot be found makes the whole procedure false. CourseDeg is the
+// published magnetic course plus Variation at the airport, wrapped to [0, 360),
+// and only where the leg publishes one (CourseDeg != 0). Missed-approach legs
+// are left out. False when there is no such procedure or it has no legs.
 func (p *Places) Procedure(airport, name, runway string) ([]motion.Leg, bool) {
 	return p.procedureLegs(airport, name, func(proc *contract.Procedure) []contract.ProcedureLeg {
 		return proc.Path(runway, "")
@@ -175,8 +172,7 @@ func (p *Places) procedureLegs(airport, name string, pick func(*contract.Procedu
 		}
 		if ident := strings.TrimSpace(leg.Fix); ident != "" {
 			// The airport is in no fix or navaid file, and an arrival may end
-			// on it: COMIX2 into San Diego ends with a VM leg naming KSAN,
-			// which failed the whole arrival.
+			// on it, with a VM leg naming the field itself.
 			fixPos, ok := airportPos, strings.EqualFold(ident, apt.ICAO)
 			if !ok {
 				fixPos, ok = thresholdNamed(apt.Surface.Runways, ident)
@@ -196,9 +192,8 @@ func (p *Places) procedureLegs(airport, name string, pick func(*contract.Procedu
 }
 
 // thresholdNamed is the runway end an approach writes as a fix, "RW23". Almost
-// none is in a file of fixes, and an approach whose runway was not found had no
-// legs at all; one that was found was the nearest of that name, at whatever
-// airport (#1444, #1445).
+// none is in a file of fixes, and one that is may be another airport's, so it
+// is looked up on the airport's own runways.
 func thresholdNamed(runways []contract.Runway, ident string) (motion.Point, bool) {
 	name, named := strings.CutPrefix(strings.ToUpper(ident), "RW")
 	if !named {
@@ -216,18 +211,14 @@ func thresholdNamed(runways []contract.Runway, ident string) (motion.Point, bool
 
 // HoldShort is, for each runway named in order, the point of route at that
 // runway's holding position: the route point nearest a surface node of kind
-// contract.SurfaceRunwayHold whose Runway names that runway
-// (contract.NormalizeRunway on both, or the node's Runway equal to either end
-// of the runway's pavement), within holdShortMatchM metres of it. Two points
-// as near as each other are two hold lines on the route, and the first is
-// where it stops. Runways with no such point are left out. An unknown airport
-// gives nil.
+// contract.SurfaceRunwayHold naming either end of that runway, within
+// holdShortMatchM metres of it. Of two points equally near, the first is where
+// the aircraft stops. Runways with no such point are left out. An unknown
+// airport gives nil.
 //
-// Nearest, not first within reach: a route passes junctions metres from hold
-// lines it never takes. At Los Angeles ABX1920, cleared along Bravo to 25R at
-// B1, stopped at Bravo's junction with Foxtrot, 25 metres from Foxtrot's hold
-// line, and waited there for good, because Ground hands over an aircraft at a
-// hold line on its route.
+// It is the nearest rather than the first within reach, because a route passes
+// junctions metres from hold lines it never takes, and an aircraft stopped
+// short of its own hold line is never handed to Tower.
 func (p *Places) HoldShort(airport string, route []motion.Point, runways []string) []motion.Point {
 	ctx, cancel := context.WithTimeout(context.Background(), placesTimeout)
 	defer cancel()
@@ -237,9 +228,8 @@ func (p *Places) HoldShort(airport string, route []motion.Point, runways []strin
 	}
 	var out []motion.Point
 	for _, name := range runways {
-		// Every holding position of the pavement, whichever end it is named
-		// by: a runway has a hold line at each taxiway that meets it, and the
-		// one on this route is the one that counts.
+		// Every holding position of the pavement, whichever end it is named by:
+		// a runway has a hold line at each taxiway that meets it.
 		ends := pavementEnds(apt.Surface.Runways, name)
 		var holds []motion.Point
 		for _, node := range apt.Surface.Nodes {
@@ -297,13 +287,10 @@ func (p *Places) Variation(at motion.Point) float64 {
 // ends: clear of the runway by Tower's measure, on the taxiway.
 const exitBeyondM = 100.0
 
-// exitAheadM and exitWithinM bound which holding positions an aircraft
-// rolling out turns off at: at least exitAheadM ahead of it along the runway,
-// room for the turn at exit speed, and within exitWithinM of it.
-//
-// The bound was once measured from the runway's first end rather than from
-// the aircraft, which let a hold behind the aircraft win as the nearest: into
-// Toronto ACA112 slowed on 05 and turned back up the runway to reach it.
+// exitAheadM and exitWithinM bound which holding positions an aircraft rolling
+// out turns off at: at least exitAheadM ahead of it along the runway, room for
+// the turn at exit speed, and within exitWithinM of it. Both are measured from
+// the aircraft, so a hold behind it cannot win as the nearest.
 const (
 	exitAheadM  = 30.0
 	exitWithinM = 2500.0
@@ -311,7 +298,7 @@ const (
 
 // exitMaxTurnDeg is the sharpest turn off the runway an aircraft rolling out
 // takes: a turn-off angled for landings the other way points back up the
-// runway, and Montreal's B3 leaves 24R at 170 degrees to it.
+// runway.
 const exitMaxTurnDeg = 120.0
 
 // Exit is the way off a runway for an aircraft rolling out on it at position,
@@ -338,11 +325,6 @@ const exitMaxTurnDeg = 120.0
 //     instead, and the route is [hold, beyond], so it turns off where it is
 //     rather than going back up the runway.
 //   - No airport, runway or candidate hold: nil.
-//
-// The exit was once judged by the hold and driven to it in a straight line
-// from abeam it. Off Montreal's 24R onto B2, which leaves the runway 150
-// metres before abeam its hold, ACA418 slowed past the turn-off on 29
-// November, rolled on to abeam the hold and crossed the grass to it.
 func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg float64) []motion.Point {
 	ctx, cancel := context.WithTimeout(context.Background(), placesTimeout)
 	defer cancel()
@@ -446,11 +428,11 @@ const (
 // exitOnto is the taxiway the diagram draws from the runway to the holding
 // position from, in the order an aircraft leaving the runway drives it: the
 // node where it leaves the runway pavement (one an OnRunway edge touches,
-// within exitOntoRunwayM of the centreline),
-// then the nodes on to from, from itself left out. It walks back from the
-// hold over edges an aircraft could drive toward it, never runway edges, at
-// each node to the straightest one that brings it nearer the centreline, for
-// at most exitOntoMaxM; nil where that reaches no runway node.
+// within exitOntoRunwayM of the centreline), then the nodes on to from, from
+// itself left out. It walks back from the hold over edges an aircraft could
+// drive toward it, never runway edges, at each node to the straightest one that
+// brings it nearer the centreline, for at most exitOntoMaxM; nil where that
+// reaches no runway node.
 func exitOnto(surface contract.Surface, from contract.SurfaceNode, endA, endB motion.Point) []motion.Point {
 	nodes := make(map[string]contract.SurfaceNode, len(surface.Nodes))
 	for _, node := range surface.Nodes {
@@ -522,13 +504,9 @@ func exitOnto(surface contract.Surface, from contract.SurfaceNode, endA, endB mo
 // the diagram draws there, for exitBeyondM: the nodes passed and the point
 // exitBeyondM along, or nil where no taxiway leaves the hold away from the
 // runway. At each node it keeps to the straightest edge that still takes it
-// further from the centreline, and never onto runway pavement.
-//
-// It used to be exitBeyondM square off the runway from the hold, wherever the
-// taxiway went. Off Ottawa's 25 onto Echo, which leaves at 127 where the
-// square is 146, POE2267 stopped 35 metres off Echo's centreline on 29
-// November, too far to join the route Ground gave it there, and turned round
-// on the spot to drive back to the start of it.
+// further from the centreline, and never onto runway pavement. It follows the
+// taxiway because an aircraft that stops off its centreline cannot join the
+// route Ground gives it.
 func exitAlong(surface contract.Surface, from contract.SurfaceNode, endA, endB motion.Point) []motion.Point {
 	nodes := make(map[string]contract.SurfaceNode, len(surface.Nodes))
 	for _, node := range surface.Nodes {

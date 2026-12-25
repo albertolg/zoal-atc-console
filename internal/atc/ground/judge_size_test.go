@@ -12,9 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The judge decides what a pilot meant, and the traffic around them has no
-// part in that. At CYYZ the traffic list was two thirds of this prompt and cost
-// half a minute of model time per call.
+// What a pilot meant does not depend on the traffic around them, and the
+// traffic list would dominate the prompt's size and model time.
 func TestTheJudgeIsNotSentTheTrafficPicture(t *testing.T) {
 	var prompts []string
 	inner := taxiingToTwoFive()

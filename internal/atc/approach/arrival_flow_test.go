@@ -14,9 +14,6 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The scenarios of A86: Washington National on 13 December, one final fed from
-// both sides.
-
 // another is a second arrival, placed as relativeTo places the first.
 func another(outboundNM, leftNM, headingTrue, altitudeFt float64) contract.Track {
 	own := relativeTo(outboundNM, leftNM, headingTrue, altitudeFt).Ownship
@@ -93,10 +90,9 @@ func observed(t *testing.T, h *scenario.Harness, world contract.WorldView) (stri
 	return result.Transmission.Text, result.Transmission
 }
 
-// Two on opposite bases turn onto the final; they do not fly on through it at
-// each other. Projected straight they pass a mile apart, and the other is
-// called as traffic; flown the way they are going to be, there is nothing to
-// say.
+// Two aircraft on opposite bases turn onto the final rather than fly on through
+// it at each other. Projected straight they pass a mile apart; projected along
+// the turns they will make, there is nothing to say.
 func TestArrivalsOnOppositeBasesAreNotAlerted(t *testing.T) {
 	h, _ := vectoredArrival(t, relativeTo(5, 4, 279, 4000), nil)
 	// Down the downwind until it is given its base.
@@ -116,8 +112,9 @@ func TestArrivalsOnOppositeBasesAreNotAlerted(t *testing.T) {
 	assert.Nil(t, said)
 }
 
-// The terminal minimum lost, and nobody in danger: worked as separation, said
-// as an ordinary instruction or a traffic call (2-1-6 is unsafe proximity).
+// Losing the terminal minimum is not by itself an unsafe situation (2-1-6 is
+// about unsafe proximity). It is worked as separation, with an ordinary
+// instruction or a traffic call.
 func TestALossThatIsNotUnsafeIsNotAnAlert(t *testing.T) {
 	h, _ := vectoredArrival(t, relativeTo(5, 4, 279, 4000), nil)
 	h.Advance(flown)
@@ -129,7 +126,7 @@ func TestALossThatIsNotUnsafeIsNotAnAlert(t *testing.T) {
 	assert.NotEqual(t, contract.CategorySafetyAlert, said.Category)
 }
 
-// One of a pair is worked, not both: the one farther from the field.
+// Only one aircraft of a pair is worked: the one farther from the field.
 func TestOneAircraftOfAPairIsWorked(t *testing.T) {
 	for name, tc := range map[string]struct {
 		station string
@@ -163,10 +160,9 @@ func TestAnAlertWithALevelIsReadBack(t *testing.T) {
 	assert.False(t, alert.StaleAt.IsZero(), "an alert about where the traffic was is no alert")
 }
 
-// The base waited six and a half minutes for the channel, and was said then.
-// It carries how long it is right for; never said, it is taken back, and the
-// next report works out one from where the aircraft is, in the same place in
-// line.
+// A vector carries how long it is right for. If it goes stale before it is said
+// it is taken back, and the next report works out another from where the
+// aircraft is, keeping its place in line.
 func TestAVectorNeverSaidIsWorkedOutAgain(t *testing.T) {
 	ctx := context.Background()
 	h, _ := vectoredArrival(t, relativeTo(8, 4, 279, 3000), nil)
@@ -199,7 +195,7 @@ func TestAVectorNeverSaidIsWorkedOutAgain(t *testing.T) {
 	assert.Empty(t, approachState(t, h).Unheard)
 }
 
-// What a pilot was told on their own request stays said, whatever becomes of a
+// The answer to a pilot's own request never goes stale, whatever becomes of a
 // traffic call made while it waited.
 func TestAnAnswerToAPilotNeverGoesStale(t *testing.T) {
 	h := vectoring(t, requestingTheILS(), relativeTo(8, 4, 279, 4000))
@@ -228,7 +224,7 @@ func TestTheSecondOfTwoOppositeArrivalsIsHeldAbove(t *testing.T) {
 	assert.Contains(t, text, "descend and maintain three thousand")
 }
 
-// Both already at the altitude they join at: it is the base that waits.
+// With both already at the altitude they join at, the base waits.
 func TestABaseWaitsForTheArrivalTurningInOpposite(t *testing.T) {
 	h, _ := vectoredArrival(t, relativeTo(6, 4, 279, 3000), nil)
 	h.Advance(flown)
@@ -239,8 +235,7 @@ func TestABaseWaitsForTheArrivalTurningInOpposite(t *testing.T) {
 	assert.True(t, approachState(t, h).Vectoring.Base, "the one ahead is on the final")
 }
 
-// RPA4342 flew through the final and on for seventeen minutes with nothing
-// said. An arrival its vectors no longer bring anywhere is given new ones.
+// An arrival that has flown through the final is given new vectors.
 func TestAnArrivalThatMissedFinalIsTakenRound(t *testing.T) {
 	h, _ := vectoredArrival(t, relativeTo(8, 4, 279, 3000), nil)
 	h.Advance(flown)
@@ -269,8 +264,7 @@ func approachTurn(a, b float64) float64 {
 	return d
 }
 
-// The base did not play in the cockpit. It stayed on record as given, so it was
-// never given again, and the aircraft flew on down its downwind (A88, #1433).
+// A base the cockpit did not play was not given, so it is given again.
 func TestABaseTheCockpitDidNotPlayIsGivenAgain(t *testing.T) {
 	for _, reason := range []string{"aircraft_speech_unavailable", "aircraft_reported_failure:timeout", "not_on_frequency"} {
 		t.Run(reason, func(t *testing.T) {
@@ -298,8 +292,8 @@ func TestABaseTheCockpitDidNotPlayIsGivenAgain(t *testing.T) {
 	}
 }
 
-// A cockpit that plays nothing is not sent the same turn for ever. It is given
-// again once something has played there.
+// A cockpit that plays nothing is not sent the same turn for ever. The turn is
+// given again once something has played there.
 func TestACockpitThatPlaysNothingIsNotVectoredForEver(t *testing.T) {
 	ctx := context.Background()
 	h, _ := vectoredArrival(t, relativeTo(8, 4, 279, 3000), nil)
@@ -324,10 +318,9 @@ func TestACockpitThatPlaysNothingIsNotVectoredForEver(t *testing.T) {
 	assert.True(t, approachState(t, h).Vectoring.Base)
 }
 
-// The turn onto final, with the clearance in it, is the last there is. Not
-// heard, it left the aircraft flying its base through the final: cleared on
-// record where it was dropped as out of date, and where the cockpit did not
-// play it, sent out again to start over.
+// The turn onto final carries the clearance, and no later instruction would
+// replace it. Whether it went stale or the cockpit did not play it, it is given
+// again.
 func TestATurnOntoFinalNobodyHeardIsGivenAgain(t *testing.T) {
 	for _, reason := range []string{contract.DeliveryStale, "aircraft_speech_unavailable"} {
 		t.Run(reason, func(t *testing.T) {
@@ -351,9 +344,8 @@ func TestATurnOntoFinalNobodyHeardIsGivenAgain(t *testing.T) {
 	}
 }
 
-// Word that a transmission failed settles it as surely as word that it played.
-// Kept, every one that did not reach the cockpit stayed in this position's
-// memory for the rest of the flight, which the state exploration found.
+// Word that a transmission failed settles it as surely as word that it played,
+// so either way it leaves Unheard and the state does not grow.
 func TestADeliveryThatFailedIsNotKept(t *testing.T) {
 	h, _ := vectoredArrival(t, relativeTo(8, 4, 279, 3000), nil)
 	_, base := observed(t, h.Advance(flown), relativeTo(14, 4, 279, 3000))

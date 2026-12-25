@@ -25,8 +25,9 @@ const readbackWindow = 20 * time.Second
 // is current.
 var observedAt = time.Date(2026, 1, 1, 11, 52, 0, 0, time.UTC)
 
-// Ottawa as the dataset describes it, procedures included: the ILS to 07, the
-// RNAVs, and nothing at all to 14, which is what the real field publishes.
+// cyow is Ottawa as the dataset describes it, procedures included: the ILS to
+// 07, the RNAVs, and nothing at all to 14, which is what the real field
+// publishes.
 var cyow = contract.Airport{
 	ICAO: "CYOW", Name: "Ottawa", City: "Ottawa",
 	LatitudeDeg: 45.3225, LongitudeDeg: -75.6692, ElevationFt: 374,

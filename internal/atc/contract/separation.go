@@ -9,13 +9,11 @@ import (
 
 // Predicting a loss of separation between two aircraft.
 //
-// Whether a level keeps an aircraft separated is geometry, and it is the same
-// geometry for every radar position: project both aircraft ahead, each
-// changing level toward the one it was assigned, and look for a moment inside
-// both minima. Three roles carried that prediction word for word, differing in
-// one number. The number is each position's — three miles in a terminal area,
-// five en route (FAA JO 7110.65 5-5-4) — and so is everything done about a
-// predicted loss: the level given instead, the alert, the turn.
+// The geometry is the same for every radar position: project both aircraft
+// ahead, each changing level toward the one it was assigned, and look for a
+// moment inside both minima. The lateral minimum is each position's, three
+// miles in a terminal area and five en route (FAA JO 7110.65 5-5-4), and so is
+// everything done about a predicted loss.
 
 const (
 	// verticalMinimumFt is 4-5-1's minimum up to and including FL410, and
@@ -78,20 +76,17 @@ type Loss struct {
 // separation with another inside the horizon (FAA JO 7110.65 5-5-4, 4-5-1).
 //
 // Both fly straight at their present speed and track, and each changes level
-// toward the one it has been assigned. A moment where the two are inside both
-// minima is a loss — but only where they are not already moving apart
-// vertically, so an aircraft being taken away from a level it shares with
-// somebody is not refused the level that separates it.
+// toward the one it has been assigned. A moment inside both minima is a loss
+// only where the two are not already moving apart vertically, so an aircraft
+// leaving a level it shares with another is not refused the level that
+// separates it.
 func (s *Separation) LossWith(ownship AircraftState, targetFt float64, other Track, otherTargetFt float64,
 	horizon time.Duration) (Loss, bool) {
 
-	// In trail: going the same way and already inside the lateral minimum, the
-	// two stay together on one route whatever a straight-line projection says
-	// about minutes of small heading differences, so their final levels have to
-	// be separated vertically (5-5-4, 4-5-1). Projected along their headings,
-	// AC21 and DAL114 drifted more than five miles apart on paper, and Center
-	// cleared DAL114 to FL400 2.8 miles behind AC21 at FL400; they ended up 914
-	// feet apart, one above the other.
+	// Two aircraft in trail and already inside the lateral minimum stay
+	// together on one route, even where small heading differences make their
+	// straight-line projections drift apart. Their final levels therefore have
+	// to be separated vertically (5-5-4, 4-5-1).
 	if SameWay(ownship.HeadingDeg, other.GroundTrackDeg) {
 		ownshipPosition := ownship.Position()
 		miles := ownshipPosition.DistanceNM(other.Position())
@@ -129,8 +124,7 @@ func (t *Track) Straight() Path {
 }
 
 // LossBetween is LossWith for aircraft whose way ahead is known better than a
-// straight line: one on a base turns onto its final, and does not fly on
-// through it at the arrival on the other side.
+// straight line, such as one on a base that is about to turn onto its final.
 func (s *Separation) LossBetween(own, other Projected, horizon time.Duration) (Loss, bool) {
 	for elapsed := time.Duration(0); elapsed <= horizon; elapsed += separationSample {
 		gap, ownFt, otherFt := own.gapTo(other, elapsed)
@@ -156,15 +150,12 @@ func (p *Projected) gapTo(other Projected, elapsed time.Duration) (gap, ownFt, o
 //
 // A safety alert is for an aircraft "in a position/altitude that, in your
 // judgment, places it in unsafe proximity to" another (FAA JO 7110.65 2-1-6).
-// It is not a predicted loss of three miles: that is separation, which a
-// controller keeps with a turn, a level or a speed, and says calmly. Into
-// Washington on 13 December every loss predicted inside a minute was an alert,
-// and one channel carried thirty in twenty-five minutes, none of them for a
-// pair that came closer than 1.7 miles (Approach A86).
+// That is closer than a predicted loss of separation, which a controller
+// resolves with an ordinary turn, level or speed.
 //
 // The order gives no figures, because it is a judgement. These are this
 // console's: half the lateral minimum, half the vertical one, and the time a
-// crew needs to hear it, answer it and move the aircraft.
+// crew needs to hear the alert, answer it and move the aircraft.
 
 // Proximity is how near two aircraft are in danger of each other, where a
 // position works.
@@ -176,9 +167,9 @@ type Proximity struct {
 var (
 	// TerminalProximity is half of three miles.
 	TerminalProximity = Proximity{LateralNM: 1.5, Horizon: 40 * time.Second}
-	// EnRouteProximity is half of five, and further ahead: two at cruise close
-	// at fifteen miles a minute, and an aircraft up there takes most of a
-	// minute to climb or descend out of the way.
+	// EnRouteProximity is half of five miles, and looks further ahead: two
+	// aircraft at cruise close at about fifteen miles a minute, and one of them
+	// takes most of a minute to climb or descend out of the way.
 	EnRouteProximity = Proximity{LateralNM: 2.5, Horizon: 75 * time.Second}
 )
 
@@ -187,12 +178,11 @@ const (
 	// unsafeOfMinimum is the share of the vertical minimum inside which two
 	// converging aircraft are in danger: 500 feet, and 1,000 above FL410.
 	unsafeOfMinimum = 0.5
-	// unsafeClosingKts is how fast two aircraft have to be closing to be
-	// converging. Two on the finals of parallel runways fly a mile apart all
-	// the way down. unsafeAlongsideNM and alongsideOfMinimum are too close
-	// without it: one overtaking another down the same final (into Los
-	// Angeles on 8 December, 0.4 miles and 700 feet). unsafePartingKts is how
-	// fast two open once they are past each other.
+	// unsafeClosingKts is how fast two aircraft have to be closing to count as
+	// converging; two on the finals of parallel runways are close without it.
+	// unsafeAlongsideNM and alongsideOfMinimum are too close even without
+	// closing, as when one overtakes another on the same final.
+	// unsafePartingKts is how fast two open once they are past each other.
 	unsafeClosingKts   = 20.0
 	unsafeAlongsideNM  = 0.5
 	alongsideOfMinimum = 0.8
@@ -219,11 +209,11 @@ func (p *Proximity) Unsafe(own, other Projected) (Loss, bool) {
 	return Loss{}, false
 }
 
-// WorkedThroughOther reports a pair a position works once, through the other
-// aircraft. A controller moves one of two, and both worked at once are told to
-// move out of each other's way into each other's. Of two going the same way it
-// is the one behind, whose moving costs the other nothing; otherwise either
-// will do, and the two flights' names decide it, so that both askings agree.
+// WorkedThroughOther reports that a pair is to be worked through the other
+// aircraft, so that only one of the two is moved. If both were moved, each
+// could be turned into the other's new path. Of two going the same way the one
+// behind is moved; otherwise the flight IDs decide it, so that both askings
+// agree.
 func WorkedThroughOther(flightID string, own AircraftState, other Track) bool {
 	if SameWay(own.HeadingDeg, other.GroundTrackDeg) {
 		ownPosition := own.Position()

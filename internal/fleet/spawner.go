@@ -22,14 +22,10 @@ import (
 // day's flights are flown, and when they stop being.
 const (
 	spawnEvery = 5 * time.Second
-	// departBefore is how long before its take-off time a departure is put
-	// at its stand: time to be cleared, pushed and taxied, with its call for
-	// the clearance still ahead of it. A departure stands twenty minutes
-	// before it calls (take-off less taxiOut less callBefore), so a pilot at
-	// the field sees the stands full of the hour's departures rather than
-	// one appearing and calling ten minutes later; and a pilot who loads in
-	// finds every departure of the next three quarters of an hour already
-	// parked, each still calling at its own time.
+	// departBefore is how long before its take-off time a departure is put at
+	// its stand. It is there twenty minutes before it calls for its clearance
+	// (take-off less taxiOut less callBefore), so a pilot at the field sees
+	// the stands full of the coming departures, each calling at its own time.
 	departBefore = 45 * time.Minute
 	// departLatest is the latest before take-off a departure still appears:
 	// later and it could not make its slot.
@@ -63,17 +59,17 @@ type spawner struct {
 	// codes is the transponder-code pool a flight caught aloft takes its code
 	// from (redis.BeaconStore). Nil derives one.
 	codes contract.BeaconCodes
-	// standHolds is the stand authority Ground holds a gate in for an
-	// arrival (redis.StandStore). A departure is boarded only at a stand
-	// nobody holds, and holds it while it stands there (#1325). Nil boards
-	// at any stand free on the ground.
+	// standHolds is the stand authority Ground holds a gate in for an arrival
+	// (redis.StandStore). A departure is boarded only at a stand nobody holds,
+	// and holds it while it stands there. Nil boards at any stand free on the
+	// ground.
 	standHolds contract.Stands
 	// strips is the clearance board a flight caught aloft puts the clearance
 	// it is flying on (redis.StripStore). Nil puts none.
 	strips contract.Strips
-	// field is the runway each field is using for an aircraft, the same
-	// answer the controllers are given (roles.Dependencies.Field): a recorded SID or
-	// STAR is flown only off the runway it was recorded on
+	// field is the runway each field is using for an aircraft, the same answer
+	// the controllers are given (roles.Dependencies.Field). A recorded SID or
+	// STAR is flown only for the runway it was recorded on
 	// (recorded_procedures.go). Nil keeps every recording.
 	field contract.Configuration
 	// claims is which console flies each day's flight (redis.ClaimStore);
@@ -169,8 +165,8 @@ func (s *spawner) adopt(flightID string, as spawnedAs) {
 	}
 }
 
-// forget drops a flight this console no longer flies, and nothing else: it
-// has not left, somebody else flies it.
+// forget drops a flight this console no longer flies from its own books,
+// whether the flight left or another console now flies it.
 func (s *spawner) forget(flightID string) {
 	if at, held := s.standOf[flightID]; held {
 		delete(s.stands[at[0]], at[1])
@@ -356,13 +352,11 @@ func (s *spawner) nextModeS() uint32 {
 }
 
 // file is the flight plan an AI flight files: the day's, with the route the
-// timetable records. The exporter derives it from the fixes the recorded track
-// passed — "SID exit DCT ... DCT entry STAR" — and leaves it empty for a track
-// that passed none (#1108). A destination alone is still enough for Center to
-// plan the descent (#1049), so nothing is filed that was not flown.
+// timetable records, which is empty for a track that passed no known fix. A
+// destination alone is enough for Center to plan the descent.
 //
 // The route's places are resolved by the caller (route) and filed with it, so
-// the plan is drawn fix by fix and the aircraft flies the same points.
+// the plan is drawn through the same points the aircraft flies.
 func (s *spawner) file(ctx context.Context, flightID string, f timetable.Flight, fixes []flightplan.Fix, now time.Time) error {
 	return s.plans.Save(ctx, flightplan.Plan{
 		FlightID: flightID, Callsign: f.Callsign, Origin: f.Origin, Destination: f.Destination,
@@ -479,8 +473,8 @@ func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) 
 		reason := ""
 		switch {
 		case !stillFlown(pilots, state.Position, s.cockpit.Tuned(flightID)):
-			// Outside the bubble and off every pilot's channel, or past the
-			// hearing ring on one: it goes quiet (#1277).
+			// Outside the bubble, and off every pilot's channel or past the
+			// hearing ring on one.
 			reason = "left_the_bubble"
 		case state.OnGround && state.GroundspeedKts < 1 && s.arrived(flightID):
 			if since, ok := s.stopped[flightID]; !ok {

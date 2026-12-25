@@ -5,8 +5,8 @@ import "strings"
 // ApproachKind is what kind of instrument approach a published procedure is.
 //
 // It lives here rather than in the navdata package because it is what a
-// controller says: an approach clearance names the kind and the runway, and
-// "cleared RNAV runway two five approach" is those two facts spoken.
+// controller says: an approach clearance names the kind and the runway, as in
+// "cleared RNAV runway two five approach".
 type ApproachKind string
 
 const (
@@ -26,8 +26,7 @@ const (
 	ApproachIGS        ApproachKind = "igs"
 	ApproachTACAN      ApproachKind = "tacan"
 	// ApproachOther is a published approach whose type letter this console does
-	// not recognise. It is still an approach and still named; what it is not is
-	// something to guess at.
+	// not recognise. It has no spoken name, and its kind is never guessed.
 	ApproachOther ApproachKind = "other"
 )
 
@@ -70,11 +69,10 @@ func (k ApproachKind) Spoken() string {
 }
 
 // SpokenName is a published approach as it is said: the kind, and the letter
-// that tells it apart from another of the same kind to the same runway, in
-// the phonetic alphabet. Winnipeg publishes RNAV (GNSS) Y and Z to runway 18,
-// starting at different fixes, and "cleared RNAV runway one eight approach"
-// from EBLUN named neither; the pilot had to work out it was Zulu from the
-// fix (FAA JO 7110.65 4-8-1 names the specific procedure to be flown).
+// that tells it apart from another of the same kind to the same runway, in the
+// phonetic alphabet. A field may publish RNAV Y and RNAV Z to one runway from
+// different fixes, and a clearance names the specific procedure to be flown
+// (FAA JO 7110.65 4-8-1).
 //
 // The letter is the CIFP identifier's multiple-approach indicator, the
 // character after the runway: R18-Z is Z, R05RE is E, I05R has none. Empty

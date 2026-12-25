@@ -1,16 +1,11 @@
 //go:build xplane
 
-// The channel join against the simulator's own files.
+// The channel join against the simulator's own files: atc.dat's Toronto Centre
+// block and every airport apt.dat publishes inside it. The fixture tests in
+// channel_test.go prove the rule; this proves it on real data.
 //
-// This is the case that produced the finding, run on real data rather than on a
-// fixture: `atc.dat`'s Toronto Centre block and every airport `apt.dat`
-// publishes inside it. The fixture tests next door prove the rule; this proves
-// the rule answers the live question.
-//
-// It has a tag of its own rather than borrowing the `model` one, because what
-// it needs is not a provider: it reads a real X-Plane installation, which
-// `make gate` must not require. That is the same shape as `make test-plugin`,
-// which needs the aircraft plugin's source and is tagged for it.
+// It has a tag of its own because it reads a real X-Plane installation, which
+// `make gate` must not require.
 package navdata_test
 
 import (
@@ -86,9 +81,8 @@ func TestTorontoCentreIsNotHandedHamiltonsTerminalFrequency(t *testing.T) {
 	assert.Contains(t, czyz.Frequencies, chosen, "and still one the file lists for this centre")
 }
 
-// Montreal Centre lists 118.9, and CYUL publishes it as MONTREAL ARR. A pilot
-// calling Montreal Arrival on it was answered by the centre, so the claim has
-// to say whose it is.
+// Montreal Centre lists 118.9, and CYUL publishes it as MONTREAL ARR, so the
+// claim has to name CYUL for a call to reach Montreal Arrival.
 func TestMontrealCentresArrivalChannelIsClaimedByTrudeau(t *testing.T) {
 	root := liveInstallation(t)
 	facilities := navdata.ParseFacilities(readSource(t, root,
@@ -111,9 +105,8 @@ func TestMontrealCentresArrivalChannelIsClaimedByTrudeau(t *testing.T) {
 	assert.Equal(t, "CYUL", czul.ClaimedBy[118900000], "Trudeau publishes it as its arrival position")
 }
 
-// Climbing out of Pearson 18 miles north-west at 11,500 feet, ACA122 was sent
-// by Toronto Center to Billy Bishop Approach and back, over and over: both
-// fields owned the same ring of Toronto's Class C. The sky there is Pearson's.
+// The ring of Toronto's Class C north-west of Pearson lies over both fields'
+// columns, and only Pearson owns it.
 func TestTorontosTerminalRingIsPearsonsNotBillyBishops(t *testing.T) {
 	root := liveInstallation(t)
 	airports := map[string]*navdata.Airport{}

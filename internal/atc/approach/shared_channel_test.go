@@ -34,10 +34,9 @@ func departedHere(destination string) *stripBoard {
 	}}
 }
 
-// Out of Seville on 30 November the tower handed MML101 to Departure, and the
-// cockpit's "Check in" was Approach's: both roles offered one on the channel
-// they share, and the button went to whichever menu had arrived last.
-// Approach offers this field's own departures nothing to press.
+// Where Departure shares the channel, Approach offers this field's own
+// departures nothing to press. If both roles offered a check-in, the button
+// would go to whichever menu arrived last.
 func TestADepartureOffThisFieldIsOfferedNothingWhereDepartureSharesTheChannel(t *testing.T) {
 	h := working(t, approach.Dependencies{
 		Model: &contract.AbsentModel{}, Airports: airports(), Stations: withDepartureSeat(),
@@ -104,12 +103,9 @@ func ceilingAt(topFt float64) (contract.Airspace, contract.Jurisdictions) {
 		})
 }
 
-// MML101 levelled at flight level two four zero, a hundred feet under the top
-// of the Seville TMA, filed for three five zero. Approach, working it as
-// passing through, gives a transit no climb and looked at the level above
-// only when it had assigned one: the aircraft sat there until the pilot left
-// the frequency on their own. An aircraft that wants higher than this sky is
-// the next controller's to climb.
+// A transit is handed to the next controller when it is level just under the
+// top of this sky and filed for higher, even though this position never
+// assigned it a level.
 func TestATransitLevelUnderTheCeilingAndWantingHigherIsHandedOn(t *testing.T) {
 	airspace, jurisdictions := ceilingAt(24500)
 	h := working(t, approach.Dependencies{

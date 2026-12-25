@@ -101,7 +101,7 @@ func TestADepartureBehindIsNotClimbedIntoTheLevelAhead(t *testing.T) {
 }
 
 // Converging at one altitude inside two minutes: a safety alert with a turn
-// that resolves it (2-1-6) — head-on, to the right.
+// that resolves it (2-1-6), to the right for head-on traffic.
 func TestADepartureAboutToLoseSeparationIsAlerted(t *testing.T) {
 	h := separatedDeparture(t, &levelBook{levels: map[string]contract.LevelAssignment{}})
 	result, err := h.World(oncoming(out(6, 45, 5000), 5000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -120,7 +120,7 @@ func TestADepartureAboutToLoseSeparationIsAlerted(t *testing.T) {
 }
 
 // The same traffic ten miles away is turned away from in good time, and nobody
-// is alerted (#1423).
+// is alerted.
 func TestADepartureIsTurnedAwayFromTrafficInGoodTime(t *testing.T) {
 	h := separatedDeparture(t, &levelBook{levels: map[string]contract.LevelAssignment{}})
 	view := out(6, 45, 5000)
@@ -140,9 +140,9 @@ func TestADepartureIsTurnedAwayFromTrafficInGoodTime(t *testing.T) {
 	assert.Equal(t, contract.CategoryInstruction, result.Transmission.Category)
 }
 
-// A part-way level the aircraft is already all but at is no level. Climbing
-// through 6,500 with traffic at eight, "climb and maintain seven thousand" is
-// a level it is through before it is said, and then above (Center C89).
+// A part-way level the aircraft is almost at is no level: climbing through
+// 6,500 with traffic at eight, it would be through seven thousand before the
+// words were finished.
 func TestAPartWayLevelTheAircraftIsAlmostAtIsNotGiven(t *testing.T) {
 	book := bookWith("ac21", 8000)
 	h := separatedDeparture(t, book, judgementStub{

@@ -9,11 +9,11 @@ import (
 
 // What Center tells a pilot to do instead of "unable" alone.
 //
-// When the answer places a request on nothing this position holds, Center
-// asks which of its next steps fits — with the aircraft's state, its plan and
-// the last exchanges in front of the model — and says its own sentence for the
-// one chosen. None of it authorizes anything: the steps name the request the
-// pilot can make, which this position then decides on its own policy.
+// When the answer places a request on nothing this position holds, the model
+// chooses which of Center's next steps fits, from the aircraft's state, its
+// plan and the last exchanges, and Center says its own sentence for that step.
+// None of it authorizes anything: the steps name the request the pilot can
+// make, which this position then decides on its own policy.
 
 // The next steps Center can name, as keys.
 const (
@@ -34,14 +34,12 @@ func (m *Module) options(ctx context.Context, input contract.Input) []answer.Opt
 		{Key: insteadApproach, Detail: "the approach, the landing runway and arrival sequencing are Approach's, after handoff"},
 	}
 	if field, _, published := m.destinationATIS(ctx, input); published {
-		// Only the destination's weather. "Weather and runway" took a question
-		// about Boston's runway length on a flight to Miami, and the pilot was
-		// told Center had no weather for Miami.
+		// Only the destination's weather: the detail is narrow so that the
+		// model does not choose it for runway questions or other airports.
 		options = append(options, answer.Option{Key: insteadATIS, Detail: "only when the pilot asked about the weather at " +
 			field + ", their destination: its ATIS broadcasts it. Never for another airport, a runway, or anything else"})
 	}
-	// The open tier, offered only while an operator has it switched on: off,
-	// the explanation is asked exactly as it was before the tier existed.
+	// The open tier is offered only while an operator has it switched on.
 	if m.openEnabled(ctx) {
 		options = append(options, answer.LookItUpOption())
 	}
@@ -73,7 +71,7 @@ func (m *Module) instead(ctx context.Context, input contract.Input, key string) 
 }
 
 // heldElsewhere is the reply to a request Center holds nothing for: the next
-// step, or the sentence it always said.
+// step, what the open tier finds, or that Center has no information on it.
 func (m *Module) heldElsewhere(ctx context.Context, state State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) (answer.Reply, *outgoing) {
 

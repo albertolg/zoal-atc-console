@@ -11,8 +11,7 @@ import (
 )
 
 // atc.dat writes a channel in ten kilohertz, which cannot say the last digit of
-// a 25 kHz channel: 12402 is 124.025, not 124.020. Toronto Centre was handed
-// to a pilot as "one two four point zero two", a channel no radio tunes.
+// a 25 kHz channel: 12402 is 124.025, not 124.020.
 func TestTenKilohertzEndingInTwoOrSevenIsTheQuarterChannel(t *testing.T) {
 	facilities := navdata.ParseFacilities(`CONTROLLER
 NAME TORONTO

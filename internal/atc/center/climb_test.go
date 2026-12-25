@@ -45,15 +45,11 @@ func enroute(t *testing.T, model contract.LanguageModel, strips contract.Strips,
 	return h
 }
 
-// The clearance told this pilot to expect their filed level some minutes after
-// departure, and this is the position that keeps that promise. Making them ask
-// for it is making them chase a clearance they were already given.
-//
-// Reported from the cockpit: checked in with the centre after the departure
-// handoff and was not cleared to cruise until they asked.
+// The clearance told the pilot to expect their filed level some minutes after
+// departure. The centre gives it at check-in without being asked.
 func TestCheckingInIsAnsweredWithTheRestOfTheClimb(t *testing.T) {
-	// FL340 is an even level, which is westbound. 4-5-2 decides that and this
-	// climb is bounded by it exactly as a requested one would be.
+	// FL340 is an even level, right for westbound (FAA JO 7110.65 4-5-2). This
+	// climb is bound by that rule just as a requested one is.
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}),
 		departing(12000, 34000), flying(-74, 13000, 270))
 
@@ -73,7 +69,7 @@ func TestCheckingInIsAnsweredWithTheRestOfTheClimb(t *testing.T) {
 	assert.Equal(t, 34000, state.Assigned.AltitudeFt)
 }
 
-// Nothing is owed where nothing is written down, and saying so is silence.
+// With no climb owed, the check-in is answered with radar contact alone.
 func TestCheckingInWithNothingOwedIsJustRadarContact(t *testing.T) {
 	for name, at := range map[string]struct {
 		strips contract.Strips
@@ -99,10 +95,10 @@ func TestCheckingInWithNothingOwedIsJustRadarContact(t *testing.T) {
 	}
 }
 
-// The two rules a requested climb is bounded by bound this one too, because it
-// is the same decision. A level in somebody else's airspace is theirs to give.
+// The climb on check-in is bound by the same rules as a requested one: a level
+// in another controller's airspace is theirs to give.
 func TestTheClimbOnCheckInIsBoundedLikeAnyOther(t *testing.T) {
-	// West of eighty degrees is Toronto's, whatever the level.
+	// West of 80°W is Toronto's at every level.
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}),
 		departing(12000, 34000), flying(-81, 13000, 270))
 	result, err := h.Pilot(context.Background(), "centre, test one two three with you")
@@ -111,10 +107,9 @@ func TestTheClimbOnCheckInIsBoundedLikeAnyOther(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "climb and maintain flight level three four zero")
 }
 
-// A filed level that is wrong for the direction of flight is not assigned, and
+// A filed level that is wrong for the direction of flight is not assigned, but
 // the aircraft is not left where the SID put it either: it is climbed to the
-// right level below it. Out of Hanoi AC21 checked in tracking 174 magnetic
-// with FL380 filed and heard "radar contact" alone (C68).
+// right level below.
 func TestAWrongDirectionCruiseIsClimbedToTheLevelBelowIt(t *testing.T) {
 	// Eastbound wants an odd level; the strip says an even one.
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}),
@@ -126,16 +121,12 @@ func TestAWrongDirectionCruiseIsClimbedToTheLevelBelowIt(t *testing.T) {
 		result.Transmission.Text)
 }
 
-// One centre hands to the next at the boundary between them, which is the same
-// decision as every other handoff here: whoever owns the sky the aircraft is
-// in. Nothing reads phase of flight or distance.
-//
-// On the CYOW to CYHM route this happens early — Toronto Centre owns the sky at
-// FL340 from a little west of Ottawa onward — so it is the first thing that
-// happens to an aircraft that has just levelled off.
+// One centre hands to the next by the same rule as every other handoff here:
+// whoever owns the airspace the aircraft is in. Phase of flight and distance
+// play no part.
 func TestOneCentreHandsToTheNext(t *testing.T) {
-	// Checking in climbing, so this centre assigns the cruise and then hands the
-	// aircraft on flying it — which is the order it happens in.
+	// Checking in climbing, the aircraft is first assigned its cruise and then
+	// handed on flying it.
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}),
 		departing(12000, 34000), flying(-74, 13000, 270))
 	_, err := h.Pilot(context.Background(), "Montreal centre, test one two three with you")
@@ -143,7 +134,7 @@ func TestOneCentreHandsToTheNext(t *testing.T) {
 	require.True(t, centerState(t, h).Identified)
 	require.NotNil(t, centerState(t, h).Assigned)
 
-	// West of eighty degrees is Toronto's.
+	// West of 80°W is Toronto's.
 	h.World(flying(-81, 34000, 270))
 	result, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
@@ -151,12 +142,12 @@ func TestOneCentreHandsToTheNext(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Toronto")
 	assert.Equal(t, "center", centerState(t, h).HandedTo)
 
-	// And it carries the level to the controller taking the aircraft.
+	// The handoff carries the level to the controller taking the aircraft.
 	require.Len(t, result.Coordination, 1)
 	assert.Contains(t, string(result.Coordination[0].Payload), `"altitudeFt":34000`)
 }
 
-// An aircraft that has not left is not handed anywhere.
+// An aircraft that has not left this airspace is not handed on.
 func TestAnAircraftStillInThisCentresAirspaceIsNotHandedOn(t *testing.T) {
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}),
 		departing(12000, 34000), flying(-74, 34000, 270))
@@ -170,9 +161,8 @@ func TestAnAircraftStillInThisCentresAirspaceIsNotHandedOn(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// Radar contact is said once. Kept inside the assignment, it came back on every
-// repeat of the level: out of Toronto, four requests for FL330 each got "radar
-// contact" again.
+// Radar contact is said once, at identification, and not again with each repeat
+// of the level.
 func TestAskingForTheAssignedLevelAgainDoesNotSayRadarContact(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -190,10 +180,9 @@ func TestAskingForTheAssignedLevelAgainDoesNotSayRadarContact(t *testing.T) {
 	assert.Equal(t, "TEST123, climb and maintain flight level three four zero.", again.Transmission.Text)
 }
 
-// AC21 checked in at twelve thousand two miles behind DAL114, both owed FL400,
-// and heard "radar contact" and nothing else. Every level between here and the
-// one it filed is held by the traffic ahead; the pilot is told so and told to
-// expect the rest, the way a request for it would have been answered.
+// Every level between the aircraft and the one it filed is held by the traffic
+// ahead. The pilot is told so and told to expect the rest, as a request for the
+// level would be answered.
 func TestCheckingInBehindTrafficSaysTheClimbIsOwed(t *testing.T) {
 	book := newLevelBook()
 	require.NoError(t, book.Assign(context.Background(), contract.LevelAssignment{
@@ -215,10 +204,8 @@ func TestCheckingInBehindTrafficSaysTheClimbIsOwed(t *testing.T) {
 	assert.Equal(t, 34000, centerState(t, h).WantedFt, "still owed, and given when the traffic is clear")
 }
 
-// Out of CYYZ, the first call to Toronto Centre — "climb flight level three
-// seven zero, passing one seven thousand" — was read by the model as a readback
-// three times and answered "say again" each time. Nothing this position said
-// could be read back to it yet: it is the check-in (C30).
+// Nothing this position has said can be read back to it yet, so a first call
+// judged a readback is the check-in.
 func TestAFirstCallReadAsAReadbackIsTheCheckIn(t *testing.T) {
 	h := enroute(t, judging("readback", 0.98, map[string]string{"altitude_ft": "34000"}),
 		departing(12000, 34000), flying(-74, 13000, 270))
@@ -231,12 +218,9 @@ func TestAFirstCallReadAsAReadbackIsTheCheckIn(t *testing.T) {
 	assert.Equal(t, "CZUL_CTR", centerState(t, h).IdentifiedBy)
 }
 
-// A SID takes an aircraft to its top altitude and no further. "Climb via SID,
-// expect flight level three seven zero ten minutes after departure" is a
-// promise the next radar controller keeps: out of Cincinnati AC21 checked in
-// with Indianapolis Center at 10,600 feet on the HAGOL5 and heard only "radar
-// contact" (C51). The strip carries the expected level as its altitude, with
-// or without a separate cruise.
+// A SID takes an aircraft to its top altitude and no further, and the next
+// radar controller gives the expected level. The strip carries that level as
+// its altitude, with or without a separate cruise.
 func TestAClimbViaDepartureIsClimbedToTheLevelItExpects(t *testing.T) {
 	for name, strip := range map[string]func() *board{
 		"expected level as the strip's altitude": func() *board {

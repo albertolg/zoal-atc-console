@@ -11,11 +11,6 @@ import (
 )
 
 // An aircraft above the level this position assigned it.
-//
-// A live flight is why these exist. AC21 was cleared to twelve thousand and was
-// observed at 16,160 with FL330 on its strip, and nothing was said about any of
-// it — not by the position that assigned the twelve thousand and not by anybody
-// else. The console could see both numbers the whole time.
 
 func TestAnAircraftAboveItsAssignedLevelIsAskedAboutIt(t *testing.T) {
 	h := identified(t)
@@ -29,11 +24,8 @@ func TestAnAircraftAboveItsAssignedLevelIsAskedAboutIt(t *testing.T) {
 	assert.Equal(t, 5000, departureState(t, h).QueriedAboveFt)
 }
 
-// It asks and never instructs. This position does not know why the aircraft is
-// where it is, and the answers differ: a higher clearance from somebody this
-// console never heard, a misread readback, a level nobody caught. An
-// instruction issued on a guess would be an amendment to a clearance this
-// position cannot see.
+// It asks and never instructs, because this position does not know why the
+// aircraft is where it is: it may hold a higher clearance from somebody else.
 func TestTheQueryDoesNotIssueAnAltitude(t *testing.T) {
 	h := identified(t)
 
@@ -46,8 +38,7 @@ func TestTheQueryDoesNotIssueAnAltitude(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Climb, "and nothing is assigned by asking")
 }
 
-// Once per assigned level. A controller who asks twice about the same number is
-// talking over a frequency somebody else is waiting for.
+// Once per assigned level.
 func TestTheSameLevelIsOnlyAskedAboutOnce(t *testing.T) {
 	h := identified(t)
 
@@ -60,9 +51,7 @@ func TestTheSameLevelIsOnlyAskedAboutOnce(t *testing.T) {
 	assert.Nil(t, again.Transmission, "asked, and not asked again")
 }
 
-// A new assignment is a new question. An aircraft asked about at five thousand
-// and then cleared to eight has been asked about a number it is no longer
-// supposed to be at.
+// A new assignment is a new question.
 func TestANewAssignmentCanBeAskedAboutAgain(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"},
@@ -108,14 +97,8 @@ func TestAnOvershootInsideTheMarginIsNotAskedAbout(t *testing.T) {
 	assert.Nil(t, result.Transmission, "six hundred feet high is a level-off, not a bust")
 }
 
-// The live flight's own numbers, and what would actually have happened to it.
-//
-// AC21 was cleared to twelve thousand and observed at 16,160 — but 16,160 is
-// above the terminal area as well as above its clearance, so once the station
-// was resolved correctly (P11) the handoff answers it and this question is
-// never asked. That is the right outcome and worth a test of its own, because
-// it is the boundary of what this feature is for: an aircraft on its way out is
-// the next controller's, and the level it is climbing to is theirs to give.
+// Above both its level and the terminal area, the aircraft is on its way out:
+// the handoff answers it and the level is not asked about.
 func TestAnAircraftAboveBothItsLevelAndTheAirspaceIsHandedOnInstead(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "12000"},
@@ -132,10 +115,8 @@ func TestAnAircraftAboveBothItsLevelAndTheAirspaceIsHandedOnInstead(t *testing.T
 	assert.Zero(t, departureState(t, h).QueriedAboveFt, "and nothing was asked about the level")
 }
 
-// What is left once the handoff has taken the aircraft leaving: one still
-// inside this airspace, above the level this position gave it, with nobody else
-// to notice. The readout is said to the hundred, because the simulator's extra
-// digits mean nothing on a radio.
+// Still inside this airspace and above the level this position gave, the
+// aircraft is asked about it. The readout is said to the nearest hundred feet.
 func TestAnAircraftHighInsideThisAirspaceIsAskedAboutIt(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"},
@@ -151,8 +132,7 @@ func TestAnAircraftHighInsideThisAirspaceIsAskedAboutIt(t *testing.T) {
 		result.Transmission.Text)
 }
 
-// An aircraft nobody has identified is not one this position is working, and
-// the level it is at is not this position's question yet.
+// An aircraft nobody has identified is not one this position is working yet.
 func TestAnUnidentifiedAircraftIsNotAskedAboutItsLevel(t *testing.T) {
 	h := ottawa(t, judging("unknown", 0.9, nil))
 
@@ -163,8 +143,6 @@ func TestAnUnidentifiedAircraftIsNotAskedAboutItsLevel(t *testing.T) {
 }
 
 // Handed on and still on the frequency, the aircraft is the next controller's.
-// Out of Toronto, Departure asked "verify assigned altitude one two thousand"
-// after sending the aircraft to the centre.
 func TestAnAircraftAlreadyHandedOnIsNotAskedAboutItsLevel(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "5000"},
@@ -181,9 +159,8 @@ func TestAnAircraftAlreadyHandedOnIsNotAskedAboutItsLevel(t *testing.T) {
 	assert.Equal(t, "departure_aircraft_handed_on", result.NoActionReason)
 }
 
-// Handed on, a readback of the new channel the frequency matcher cannot read
-// is not answered: "1 2 4.0 2, 8 8 2 1" was told "negative" and given the whole
-// check-in again.
+// Handed on, a readback of the new channel the frequency matcher cannot read is
+// not answered.
 func TestAGarbledReadbackAfterTheHandoffIsNotAnswered(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "readback", Confidence: 0.9})
 	handed, err := h.World(out(20, 45, 14000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -197,9 +174,7 @@ func TestAGarbledReadbackAfterTheHandoffIsNotAnswered(t *testing.T) {
 }
 
 // Handed on and still asking this position for a level, the pilot hears where
-// to go again. Out of Toronto, "request flight level 330" eighteen seconds after
-// "contact Toronto Center" was answered "unable higher, expect higher from
-// Toronto Center", which kept them here.
+// to go again.
 func TestARequestAfterTheHandoffHearsTheHandoffAgain(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "33000"},
@@ -215,10 +190,8 @@ func TestARequestAfterTheHandoffHearsTheHandoffAgain(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "unable")
 }
 
-// "New flight" is a different journey. Out of Ottawa, a check-in was answered
-// "contact Toronto Center one two four point zero two five" — the handoff this
-// position had given the same aircraft leaving Toronto an hour earlier, because
-// the flight ID is the plugin installation and the state outlived the flight.
+// "New flight" is a different journey under the same flight ID, which comes
+// from the plugin installation, so nothing of the last one is kept.
 func TestANewFlightForgetsTheLastOnesHandoff(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "check_in", Confidence: 0.95})
 	handed, err := h.World(out(20, 45, 14000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -239,10 +212,7 @@ func TestANewFlightForgetsTheLastOnesHandoff(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "radar contact")
 }
 
-// A level the pilot has not heard yet is not one they have gone past. Center
-// asked ACA252 to verify a level five seconds before the instruction had
-// played in the cockpit (Center C89); a departure climbing on its SID at three
-// thousand feet a minute is through a new level just as fast.
+// A level the pilot has not heard yet is not one they have gone past.
 func TestALevelNotYetHeardIsNotAskedAbout(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"},

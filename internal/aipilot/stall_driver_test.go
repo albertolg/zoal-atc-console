@@ -43,8 +43,7 @@ const (
 )
 
 // stalledOnGround boards an aircraft whose Ground menu offers a call and
-// expects none, as ACA465's did after its push (#1218), with the aircraft
-// moving at groundspeed kts.
+// expects none, with the aircraft moving at groundspeed kts.
 func stalledOnGround(t *testing.T, groundspeed float64, items ...panel.PilotMenuItem) *lockedLog {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -96,7 +95,7 @@ func TestAPilotTaxiingIsNotStalled(t *testing.T) {
 }
 
 // A call Ground never answers is made again a few times, then the pilot waits
-// and reports it, rather than sitting at the gate for good in silence.
+// and reports it.
 func TestAPilotNobodyAnswersCallsAgainAFewTimes(t *testing.T) {
 	bound(t, &aipilot.DwellMin, &aipilot.DwellMax, 0, time.Millisecond)
 	bound(t, &aipilot.RepeatMin, &aipilot.RepeatMax, 50*time.Millisecond, 100*time.Millisecond)

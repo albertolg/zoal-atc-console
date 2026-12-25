@@ -15,13 +15,11 @@ const planVectorNM = 30
 
 // Plan is where this position intends to end the vector it gave: the heading
 // drawn ahead of the aircraft, the place on it the aircraft will be clear of
-// the field (endVector's test), and the fix it will then be sent direct to.
-// Nothing here is decided; it is the vector's end as endVector would find it
-// after this turn.
+// the field (endVector's test), and the fix it will then be sent direct to. It
+// decides nothing.
 //
-// Only while this position works the aircraft on its own channel with a
-// heading outstanding: a direct needs no plan, and an aircraft not on a vector
-// is navigating itself.
+// It is empty unless this position works the aircraft on its own channel with a
+// heading outstanding.
 func (m *Module) Plan(ctx context.Context, turn contract.Turn) (contract.Plan, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {

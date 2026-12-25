@@ -13,33 +13,27 @@ import (
 
 // Overtaking in trail.
 //
-// Out of CYUL AC21 left three miles behind PD2466, a DH8D, on the same course,
-// and Departure's first look found it a mile behind at the same altitude: the
-// safety alert is two minutes out (FAA JO 7110.65 2-1-6), and an aircraft
-// closing on another at seventy knots is two minutes from losing three miles
-// long before anybody alerts on it. A departure controller sees that coming
-// and fixes it while there is still room, and fixes it in an order:
+// A follower closing on a leader is dealt with while there is still room, well
+// before the safety alert two minutes out (FAA JO 7110.65 2-1-6). The remedies,
+// in order:
 //
-//  1. Altitude. Two aircraft a thousand feet apart are separated however fast
-//     one closes on the other (4-5-1), and a level is what this position
-//     already assigns: the follower is stopped below the leader, or climbed
-//     above it, whichever the separation logic finds clear.
+//  1. Altitude. Aircraft a thousand feet apart are separated however fast one
+//     closes on the other (4-5-1), so the follower is stopped below the leader
+//     or climbed above it, whichever is clear.
 //  2. Speed. Where no level is clear, the follower is slowed to the leader's
-//     speed (5-7-2), never below the departure minima 5-7-3 sets: 230 knots
-//     for a turbojet and 150 for a turboprop or a piston. A speed the leader
-//     is slower than every assignable one does not stop the closure, and is
-//     not issued.
-//  3. A vector. "Turn left heading two two zero, vector for spacing" (5-6-2),
-//     away from the side the leader is on, ended once the two are five miles
-//     apart with "proceed direct" to the route.
+//     speed (5-7-2), never below the departure minima of 5-7-3: 230 knots for a
+//     turbojet and 150 for a turboprop or a piston. A speed that would not stop
+//     the closure is not issued.
+//  3. A vector for spacing (5-6-2), away from the side the leader is on, ended
+//     with "proceed direct" once the leader is no longer a factor.
 //
 // One remedy per encounter. A speed restriction is taken off with "resume
-// normal speed" once the leader is no longer a factor, because a restriction
-// nobody cancels is flown into the next controller's airspace.
+// normal speed" once the leader is no longer a factor; otherwise the aircraft
+// would fly it into the next controller's airspace.
 
 const (
-	// closureLookNM is how far ahead a leader on the same course is still
-	// worth fixing for: beyond it the next controller has the time.
+	// closureLookNM is how far ahead a leader on the same course is still worth
+	// fixing for. Beyond it the next controller has the time.
 	closureLookNM = 10.0
 	// closureKts is how much faster the follower has to be before it is
 	// overtaking rather than following at its own speed.
@@ -147,9 +141,8 @@ func (m *Module) closingOn(ctx context.Context, state State, input contract.Inpu
 }
 
 // verticallyInvolved reports whether this aircraft, going from where it is to
-// targetFt, comes within the vertical minimum of the other one on the way or
-// at the end: a follower climbing through its leader's level is overtaking it
-// as surely as one levelling at it.
+// targetFt, comes within the vertical minimum of the other one on the way or at
+// the end. Climbing through a leader's level counts, not only levelling at it.
 func verticallyInvolved(fromFt, targetFt float64, other otherAircraft) bool {
 	low, high := math.Min(fromFt, targetFt), math.Max(fromFt, targetFt)
 	for _, feet := range []float64{other.Track.AltitudeFtMSL, other.TargetFt} {
@@ -203,7 +196,7 @@ func (m *Module) spacing(ctx context.Context, rec *recorder, state State, input 
 			words := m.levelWords(ctx, input, level, climbing)
 			if math.Abs(float64(level)-input.World.Ownship.AltitudeFtMSL) < levelledFt {
 				// Stopped where it is: "maintain four thousand", not a descent
-				// to the altitude it is already at.
+				// to it.
 				field, _ := m.field(ctx, input)
 				words = address(input.Flight.Callsign, then(assignWords(verbMaintain, level, field), "."))
 			}
@@ -223,8 +216,8 @@ func (m *Module) spacing(ctx context.Context, rec *recorder, state State, input 
 		return outcome, true, err
 	}
 	if state.Vector != nil && !state.Vector.Direct {
-		// Already on a heading this position gave it, which is its own
-		// answer to where the aircraft goes; the alert is the backstop.
+		// Already on a heading this position gave it, which is not replaced for
+		// spacing. The safety alert is the backstop.
 		return contract.Outcome{}, false, nil
 	}
 	if turn, turned := m.spacingVector(ctx, input, closing); turned && m.turnClears(ctx, input, turn, assignedAltitude(state)) {
@@ -322,8 +315,8 @@ func (m *Module) stillFactor(ctx context.Context, state State, input contract.In
 	return false
 }
 
-// resumeSpeed takes a speed restriction off once the leader it was for is no
-// longer a factor (5-7-1).
+// resumeSpeed takes a speed restriction off once the leader it was for has
+// ceased to be a factor (5-7-1).
 func (m *Module) resumeSpeed(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if !state.Speed.restricted() || !state.Speed.ReadBack {
 		return contract.Outcome{}, false, nil

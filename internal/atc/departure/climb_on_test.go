@@ -12,11 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// P56: out of Punta Cana, ACA252 was cleared to eleven thousand with FL380
-// filed, told "climb to one one thousand" on check-in, and nothing else for six
-// and a half minutes inside a terminal area that goes to 15,500. It left that
-// area sideways into another airport's and was handed to that approach rather
-// than to the centre.
+// An aircraft reaching an intermediate level with a higher cruise filed is
+// climbed to the top of this position's airspace without asking.
 
 // climbingOut is an aircraft cleared to seven thousand with FL380 filed,
 // identified, told seven thousand, and having read it back.

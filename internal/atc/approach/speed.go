@@ -14,18 +14,12 @@ import (
 // Speed control, for the sequence.
 //
 // A controller adjusts speed to achieve or keep "required or desired spacing",
-// keeps adjustments to the minimum necessary, avoids ones that alternately slow
-// and speed an aircraft up, terminates them when they are no longer needed,
-// and leaves an aircraft clean as long as circumstances permit (FAA JO 7110.65
-// 5-7-1). The spacing is built while the arrivals are still converging from
-// different corners of the sky, not once one of them is on the final: an
-// arrival is slowed because another will reach the same runway first, measured
-// in the miles each still has to fly to it.
-//
-// This position used to slow an arrival only behind one already established on
-// its final (A17, A20). Into Ottawa on 19 November ACA252 came off DEANS4 at
-// 345 knots through 9,900 feet, flew the downwind at 250, and heard one speed
-// in twenty-six minutes: the one seven zero with the clearance (A55).
+// keeps adjustments to the minimum necessary, avoids ones that alternately
+// slow and speed an aircraft up, terminates them when they are no longer
+// needed, and leaves an aircraft clean as long as circumstances permit (FAA JO
+// 7110.65 5-7-1). The spacing is built while the arrivals are still
+// converging: an arrival is slowed because another will reach the same runway
+// first, measured in the miles each still has to fly to it.
 //
 // The speeds are the floors for an arriving turbojet, stepped down as it comes
 // in, and the floors are the state's (docs/national-standards.md):
@@ -43,26 +37,26 @@ import (
 //   - the UK's CAP 493 (Section 1 Chapter 12 2.4, 2.5): below FL 150 not less
 //     than 210 knots, 200 for a propeller aircraft, until within 20 track
 //     miles of the threshold, then between 150 and 180; none after 4 NM.
-// So two five zero high; two one zero below 10,000 feet, two two zero below
-// FL 150 under ICAO, two one zero below FL 150 in the UK; one eight zero
-// inside twenty flying miles of the threshold, the base, above every one of
-// the four floors there; and one seven zero, restated after the approach
-// clearance because the clearance cancels any speed said before it (5-7-1,
-// RAC 9.7.3), until five miles, which ends before the FAA's five and the four
-// of ICAO and the UK. Every one is a multiple of ten (4.6.1.6, RAC 9.7.3,
-// CAP 493 1.3).
 //
-// A propeller aircraft is slowed the same way at its own floors: two hundred,
-// one six zero inside twenty miles, one five zero with the clearance
-// (stepsFor). One already that slow is told nothing, which is most of them on
-// most approaches. The one slowed is always the one behind, so slowing a
-// propeller aircraft opens the gap ahead of it and never closes one behind.
+// The steps stepsFor builds from them:
+//   - 250 high;
+//   - 210 below 10,000 feet, 220 below FL 150 under ICAO, 210 below FL 150 in
+//     the UK;
+//   - 180 inside twenty flying miles of the threshold, above every floor there;
+//   - 170 until five miles, restated after the approach clearance because the
+//     clearance cancels any speed said before it (5-7-1, RAC 9.7.3). It ends
+//     outside the limits after which no speed may be assigned.
+//
+// Every one is a multiple of ten (4.6.1.6, RAC 9.7.3, CAP 493 1.3).
+//
+// A propeller aircraft is slowed the same way at its own floors. One already
+// that slow is told nothing. The one slowed is always the one behind, so
+// slowing a propeller aircraft never closes a gap.
 //
 // An arrival with nobody ahead in the sequence is given no speed for spacing;
 // only, on its downwind, the speed its turn onto final needs (turnSpeed). The
 // 250-knot limit below 10,000 feet is the pilot's (14 CFR 91.117), and an
-// arrival that is high is given the miles to come down in rather than a speed
-// (A26, A43, A45).
+// arrival that is high is given the miles to come down in rather than a speed.
 
 const (
 	// highKts, downwindKts and baseKts are the speeds a turbojet is slowed to
@@ -95,27 +89,25 @@ const (
 	// terminalSpeedNM is 5-7-3's twenty flying miles from the threshold.
 	terminalSpeedNM = 20.0
 	// sequenceNM is how close behind another arrival, in flying miles to the
-	// runway, an arrival is slowed. Behind an arrival slowing to land at a
-	// hundred and forty knots, a jet at two five zero closes a mile every
-	// half minute; twenty miles is the gap it eats before the one ahead is on
-	// the ground.
+	// runway, an arrival is slowed. A jet at 250 knots closes about a mile
+	// every half minute on one slowing to land at 140, so it uses up twenty
+	// miles before the one ahead is on the ground.
 	sequenceNM = 20.0
 	// resumeNM is how far behind the nearest arrival ahead an aircraft has to
 	// have fallen before a speed it was given is no longer needed: half as
 	// far again as sequenceNM, so a gap growing and shrinking around one line
 	// does not slow the aircraft, release it and slow it again.
 	resumeNM = 30.0
-	// spacingNM is how close behind the arrival ahead another can be turned
-	// on before its speed is held to five miles. Into Toronto AC21 was
-	// turned onto the 33L final 13.8 miles behind a B738 at 260 knots
-	// indicated, closing, and heard no speed, because this was eight (A20).
+	// spacingNM is how close behind the arrival ahead another can be turned on
+	// before its speed is held to five miles. A fast jet closes several miles
+	// on the final, so this is well above the separation minimum.
 	spacingNM = 15.0
 	// onFinalLateralNM and onFinalDeg are an aircraft on the final course:
 	// within a mile and a half of it and flying along it.
 	onFinalLateralNM = 1.5
 	onFinalDeg       = 30.0
-	// alreadySlowKts is how close to an assigned speed an aircraft already is
-	// before slowing it would be an instruction to do what it is doing.
+	// alreadySlowKts is how close to an assigned speed an aircraft may be and
+	// still count as already flying it.
 	alreadySlowKts = 5
 	// sequenceRadiusNM and sequenceCeilingFt are where another aircraft can be
 	// and still be an arrival in this runway's sequence.
@@ -132,21 +124,16 @@ const (
 	// the reciprocal of the final course, beside it.
 	downwindDeg       = 30.0
 	downwindLateralNM = 8.0
-	// downwindLeastLateralNM is the closest beside final a downwind is
-	// flown. Into Montreal on 22 November AC1978, an A319 climbing out at
-	// 2,000 feet a minute 1.5 miles beside the extended centreline, was taken
-	// for an arrival on a downwind, made the arrival ahead of ACA4096, and
-	// slowed it to two one zero; forty seconds later it had flown far enough
-	// away to be behind, and ACA4096 heard "resume normal speed" (A58). An
-	// aircraft flying away that close to the centreline is departing or
-	// going round.
+	// downwindLeastLateralNM is the closest beside final a downwind is flown.
+	// An aircraft flying away closer to the centreline than this is departing
+	// or going round.
 	downwindLeastLateralNM = 2.5
 	// departingFpm is a climb no arrival flies: a target climbing at least
 	// this fast is departing or going round.
 	departingFpm = 500.0
 	// speedStandsFor is the least time a speed given for the sequence stands
-	// before it is ended: adjustments that alternately slow and speed an
-	// aircraft up are what 5-7-1 says to avoid (A58).
+	// before it is ended: 5-7-1 says to avoid adjustments that alternately
+	// slow and speed an aircraft up.
 	speedStandsFor = 2 * time.Minute
 )
 
@@ -188,8 +175,7 @@ func (f *final) arriving(track contract.Track) bool {
 		return false
 	}
 	if track.VerticalSpeedFpm >= departingFpm {
-		// Climbing: departing or going round, never landing ahead of anybody
-		// (A58).
+		// Climbing: departing or going round, never landing ahead of anybody.
 		return false
 	}
 	threshold := geo.At(f.thresholdLat, f.thresholdLon)
@@ -342,11 +328,10 @@ func (m *Module) finalSpeed(ctx context.Context, input contract.Input, f final) 
 	return steps.final
 }
 
-// sequenceLeader is the arrival ahead in the sequence, leaving out every
-// aircraft the shared record says is climbing: one assigned a level above
-// it by more than a level change's slack, or assigned one by Departure.
-// The radar alone cannot tell a departure turning crosswind from an arrival
-// on a base; the level somebody gave it can.
+// sequenceLeader is the arrival ahead in the sequence. It leaves out every
+// aircraft the shared record says is climbing: one assigned a level more than
+// climbingFt above it, or assigned one by Departure. The radar alone cannot
+// tell a departure turning crosswind from an arrival on a base.
 func (m *Module) sequenceLeader(ctx context.Context, input contract.Input, f final) (contract.Track, float64, bool) {
 	if m.levels == nil {
 		return f.sequenceLeader(input)
@@ -380,16 +365,13 @@ func slowerThan(ownship contract.AircraftState, kts int) bool {
 
 // The speeds the arrival publishes.
 //
-// A published arrival carries speeds of its own: DEANS4 into Ottawa holds 250
-// or less at CYRIL and 210 at APMUP. A pilot flies them whatever the altitude
-// clearance, because "descend and maintain" cancels an arrival's altitudes and
-// leaves its speeds in force (FAA JO 7110.65 4-5-7). A vector off the arrival
-// cancels the speeds as well (5-7-1, 5-6-2), so the heading that takes the
-// aircraft off it says the speed to fly instead, "if necessary". It is
-// necessary when somebody is ahead in the sequence: the published speed was
-// holding the aircraft back for them, and letting it accelerate now only to
-// slow it again later is the pair of adjustments 5-7-1 says to avoid. With
-// nobody ahead the vector cancels the speeds and nothing is said.
+// A pilot flies a published arrival's speeds whatever the altitude clearance,
+// because "descend and maintain" cancels its altitudes and leaves its speeds
+// in force (FAA JO 7110.65 4-5-7). A vector off the arrival cancels the speeds
+// as well (5-7-1, 5-6-2), so the heading that takes the aircraft off it says
+// the speed to fly instead, "if necessary". It is necessary when somebody is
+// ahead in the sequence: letting the aircraft accelerate only to slow it again
+// later is what 5-7-1 says to avoid. With nobody ahead nothing is said.
 
 // speedCall is what to tell an aircraft about its speed.
 type speedCall struct {
@@ -403,8 +385,9 @@ type speedCall struct {
 
 // publishedSpeed is the lowest speed the arrival holds the aircraft to now:
 // the last one it passed, which a pilot keeps until it is changed, and the
-// next one ahead. Only limits count, "at" or "at or below"; a minimum holds
-// nobody back. Not flying where the aircraft is not on a published arrival.
+// next one ahead. Only "at" and "at or below" count; a minimum holds nobody
+// back. The first bool reports an "at or below" limit, and the second that the
+// aircraft is on a published arrival at all.
 func (m *Module) publishedSpeed(ctx context.Context, state State, input contract.Input, runway string) (int, bool, bool) {
 	field, issue := m.field(ctx, input)
 	if issue != "" {
@@ -567,17 +550,16 @@ func (m *Module) slowDown(ctx context.Context, rec *recorder, state State, input
 
 // speedNoLongerNeeded is an assigned speed whose reason has gone: nobody ahead
 // in the sequence within resumeNM, and the aircraft still outside the twenty
-// miles in which it would only be slowed again for the approach.
-// A speed that has not yet stood speedStandsFor is still needed, whatever the
-// picture says: the sequence it was given for can only have changed that fast
-// by a target that was never in it.
+// miles in which it would only be slowed again for the approach. A speed
+// stands for at least speedStandsFor, because a sequence that changes faster
+// than that was judged on a target that was never in it.
 func (m *Module) speedNoLongerNeeded(ctx context.Context, state State, input contract.Input, f final) bool {
 	if f.ownMiles(input.World.Ownship) <= terminalSpeedNM {
 		return false
 	}
 	if state.Vectoring != nil {
 		// On vectors the speed stands until the approach clearance: ended on
-		// the downwind, it leaves the aircraft too fast for its base (A66).
+		// the downwind, it leaves the aircraft too fast for its base.
 		return false
 	}
 	if !state.SpeedAt.IsZero() && input.Since().Sub(state.SpeedAt) < speedStandsFor {
@@ -589,18 +571,12 @@ func (m *Module) speedNoLongerNeeded(ctx context.Context, state State, input con
 
 // The speed for the turn.
 //
-// A55 slows an arrival only for the one ahead of it, and leaves one with
-// nobody ahead at whatever the pilot flies. Into Toronto on 26 November
-// ACA252, slowed to two one zero at 10,000 feet for an arrival ahead, heard
-// "resume normal speed" at 5,000 on the downwind once that arrival had pulled
-// away, and turned base and final at about 250 knots. The turn from a downwind
-// onto the intercept is a hundred and fifty degrees, and at 250 knots it moves
-// an airliner three and a half miles across, nearly all of the four the
-// downwind is flown beside final. A controller slows an arrival on the
-// downwind for that turn whether or not anybody is ahead (#1111): the
-// sequence's downwind speed, given once the aircraft is below the altitude
-// where that speed may be given and flying a downwind too fast to turn from,
-// and kept until the approach clearance.
+// The turn from a downwind onto the intercept is about 150 degrees, and at 250
+// knots it moves an airliner three and a half miles across, nearly all of the
+// four the downwind is flown beside final. An arrival is therefore slowed on
+// the downwind whether or not anybody is ahead: once it is below the altitude
+// where the downwind speed may be given and too fast to turn, and until the
+// approach clearance.
 
 // turnSpeed is the speed an arrival on its downwind is slowed to so the turn
 // onto final fits beside it; zero where it already fits, or the aircraft is
@@ -612,20 +588,11 @@ func (m *Module) turnSpeed(ctx context.Context, state State, input contract.Inpu
 	return m.speedForTheTurn(ctx, input, f)
 }
 
-// The speed goes with the vector.
-//
-// Into Toronto on 28 November ACA252 was turned onto its downwind, "turn right
-// heading zero seven five", at 250 knots and 5,000 feet, and given its base,
-// "turn left heading three two five", ninety seconds later at 270 knots over
-// the ground, 2.9 miles beside the ILS 23. turnSpeed had the speed, and nothing
-// said it: slowDown speaks only once a heading has been read back and flown,
-// and the downwind was a turn from start to finish. A turn from a downwind onto
-// the intercept at that speed is a radius of 2.3 miles, and moves an airliner
-// over four miles across. The aircraft swung through the localizer to 1.4 miles
-// the far side, which no timing of the turn in could have prevented. A
-// controller says the speed with the heading it is for ("turn left heading
-// three two five, reduce speed to two one zero"), so it is flown while the
-// aircraft turns rather than after (FAA JO 7110.65 5-7-1, 5-7-2).
+// The speed goes with the vector. slowDown speaks only once a heading has been
+// read back and flown, which on a short downwind is too late: the aircraft
+// would turn base still fast and swing through the localizer. Said with the
+// heading, the speed is flown while the aircraft turns (FAA JO 7110.65 5-7-1,
+// 5-7-2).
 
 // speedForTheTurn is the speed an arrival on vectors and not yet on its base
 // is slowed to so the turn from its downwind onto the intercept fits beside

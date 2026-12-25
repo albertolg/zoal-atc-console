@@ -11,11 +11,8 @@ import (
 )
 
 // Configured to vary, a sentence that carries no instruction is said one of the
-// ways the phrasebook allows, and the same transmission always the same way.
-// Off, which is how every other test here runs, it is said as written.
-//
-// Nothing a pilot acts on is in the book, so no level, no channel and no fix
-// ever comes back differently.
+// ways the phrasebook allows, and the same transmission is always said the same
+// way. Off, which is how every other test here runs, it is said as written.
 func TestASentenceThatInstructsNothingIsSaidTheWaysTheBookAllows(t *testing.T) {
 	allowed := map[string]bool{
 		"TEST123, readability five.":           true,
@@ -45,8 +42,7 @@ func TestASentenceThatInstructsNothingIsSaidTheWaysTheBookAllows(t *testing.T) {
 	}
 }
 
-// A level is not in the book, so varying the phrasing does not touch it. The
-// words a pilot acts on are said only in the state's own wording.
+// A level is not in the phrasebook, so varying the phrasing does not change it.
 func TestVariedPhrasingLeavesALevelAlone(t *testing.T) {
 	h, err := scenarioFor(oceanic.Dependencies{
 		VariedPhrasing: true,

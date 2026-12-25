@@ -13,8 +13,8 @@ import (
 )
 
 // Montreal's published area runs west to 80°W and Toronto's east to 78°W, so
-// between the two lines both contain the aircraft and Toronto's is the
-// smaller. A terminal area sits under both at the overlap, below 10,000 feet.
+// both contain an aircraft between the two lines, and Toronto's is the smaller.
+// A terminal area sits under both at the overlap, below 10,000 feet.
 var (
 	montreal = contract.StationView{
 		ID: "CZUL_CTR", Facility: "CZUL", Name: "MONTREAL",
@@ -70,9 +70,9 @@ func overlappingEnroute(t *testing.T) *scenario.Harness {
 }
 
 // Airspace is delegated to one controller at a time, and an aircraft is handed
-// off before it enters the next one's (FAA JO 7110.65 2-1-14, 5-4-5). Two
-// centres' published areas overlapping is not a boundary: the aircraft stays
-// with the one working it until its own area ends ahead.
+// off before it enters the next one's (FAA JO 7110.65 2-1-14, 5-4-5). An
+// overlap of two centres' published areas is not a boundary: the aircraft stays
+// with the one working it until that centre's own area ends ahead.
 func TestAnOverlappingCentreIsNotABoundary(t *testing.T) {
 	h := overlappingEnroute(t)
 
@@ -83,15 +83,15 @@ func TestAnOverlappingCentreIsNotABoundary(t *testing.T) {
 	}
 	assert.Empty(t, centerState(t, h).HandedTo)
 
-	// Under a minute from the end of its own area: handed on before it gets there.
+	// Under a minute from the end of its own area, the aircraft is handed on.
 	result, err = h.World(flying(-79.9, 34000, 270)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
 	assert.Contains(t, result.Transmission.Text, "contact Toronto")
 }
 
-// A terminal area under the centre is airspace delegated out of it, and is
-// still the terminal controller's.
+// A terminal area under the centre is airspace delegated out of it, and still
+// belongs to the terminal controller.
 func TestATerminalAreaUnderTheOverlapIsStillTheTerminals(t *testing.T) {
 	h := overlappingEnroute(t)
 
@@ -102,10 +102,9 @@ func TestATerminalAreaUnderTheOverlapIsStillTheTerminals(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "Toronto Center")
 }
 
-// The terminal area of the field the aircraft took off from handed it up; a
-// centre does not hand it back down while it climbs through the top of that
-// area. Out of Chengdu, Kunming said "radar contact, climb and maintain" and one
-// second later "contact Chengdu Approach" (C64).
+// The terminal area of the departure field has just handed the aircraft up, so
+// the centre does not hand it back while it climbs through the top of that
+// area.
 func TestTheTerminalAreaADepartureLeftDoesNotTakeItBack(t *testing.T) {
 	origin := contract.StationView{
 		ID: "CYOW_APP", Facility: "CYOW", Name: "OTTAWA",

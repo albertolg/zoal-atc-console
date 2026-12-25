@@ -8,8 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A runway the cycle renumbered answers to the number still on the simulator's
-// signs, and is only ever named by the one it has now.
+// A renumbered runway answers to the number still on the simulator's signs, and
+// is only ever named by its current one.
 func TestARunwayAnswersToTheNumberItHad(t *testing.T) {
 	surface := contract.Surface{AirportID: "MMTG", Runways: []contract.Runway{
 		{Ends: []contract.RunwayEnd{{Ident: "15", Former: "14"}, {Ident: "33", Former: "32"}}},

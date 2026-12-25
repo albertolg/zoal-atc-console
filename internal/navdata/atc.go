@@ -14,9 +14,7 @@ import (
 //
 // This is where enroute control comes from. apt.dat publishes frequencies at an
 // airport and says nothing about who works the sky between airports; atc.dat
-// names the centre and terminal controllers and draws their boundaries, which
-// is what lets a console decide who an aircraft nowhere near an airport is
-// talking to.
+// names the centre and terminal controllers and draws their boundaries.
 type Facility struct {
 	Name       string        `json:"name"`
 	FacilityID string        `json:"facility_id,omitempty"`
@@ -34,22 +32,20 @@ type Facility struct {
 	Frequencies     []contract.FrequencyHz `json:"frequencies,omitempty"`
 	// ClaimedElsewhere are the channels in that list which an airport inside
 	// this facility's own airspace publishes under a name identifying a
-	// different position. They are somebody else's, and `Channel` skips them.
+	// different position. `Channel` skips them.
 	//
-	// The enroute file lists a centre's channels and names none of them, so
-	// this is the only published evidence about which of twenty-eight belongs
-	// to the centre and which to a terminal position under it.
+	// The enroute file names none of a centre's channels, so this is the only
+	// published evidence about which belong to the centre and which to a
+	// terminal position under it.
 	ClaimedElsewhere []contract.FrequencyHz `json:"claimed_elsewhere,omitempty"`
 	// ClaimedBy is the airport that claimed each of those channels, so a call
 	// on one reaches that airport's position rather than this facility.
 	ClaimedBy map[contract.FrequencyHz]string `json:"claimed_by,omitempty"`
 	// Broadcast are the channels in that list which a field under this
-	// facility's boundary publishes as a recorded broadcast — ATIS, AWOS,
-	// ASOS. Nobody works them, so a call on one still reaches this facility,
-	// but `Channel` does not send a pilot there: the simulator plays the
-	// field's broadcast on it. Minneapolis Center lists 118.05, which
-	// Roscommon's ASOS is on, and above FL180 told every aircraft over
-	// northern Michigan to call it.
+	// facility's boundary publishes as a recorded broadcast (ATIS, AWOS, ASOS).
+	// Nobody works them, so a call on one still reaches this facility, but
+	// `Channel` does not send a pilot there: the simulator plays the field's
+	// broadcast on it.
 	Broadcast []contract.FrequencyHz `json:"broadcast,omitempty"`
 	// Sectors are the fields under a centre that publish one of its channels
 	// as the centre to call there. Each channel among them is a sector
@@ -195,19 +191,14 @@ func ParseFacilities(text string) []Facility {
 // centre boundary can carry a few hundred vertices.
 //
 // A boundary drawn across the 180th meridian is tested in longitudes that run
-// on past it. Oakland Oceanic is published from 179.99999 east to 179.99999
-// west, and read as plain longitudes its edge back across the date line spans
-// the whole planet the other way: the box covered every longitude and the
-// crossing count put Ottawa inside it. Only the smallest-volume rule hid that,
-// so anywhere no real centre was drawn the console answered "Oakland Oceanic".
+// on past it. Read as plain longitudes, its edge across the date line would
+// span the planet the other way, and the volume would seem to contain points on
+// the far side of the world.
 //
-// A floor is published as the foot above the limit it sits on: Vancouver's
-// shelves begin at 2,501 and 9,501 because they are "above 2,500" and "above
-// 9,500", and the tower's zone under them ends at 2,500. Read exactly, the foot
-// between belongs to nobody but the centre, and on 30 November a position
-// report at 2,500.25 feet put ACA252 in it: Vancouver Departure handed the
-// aircraft to Center at 3,000 feet off the runway. A floor counts from the foot
-// below it, as TerminalArea already stacks volumes.
+// A floor is published as the foot above the limit it sits on: a shelf "above
+// 2,500" begins at 2,501, over a zone that ends at 2,500. Read exactly, the
+// foot between would belong to neither, so a floor counts from the foot below
+// it, as TerminalArea stacks volumes.
 func (v *Volume) Contains(latitude, longitude, altitudeFt float64) bool {
 	if altitudeFt < v.FloorFt-publishedFloorFt || (v.CeilingFt > 0 && altitudeFt > v.CeilingFt) {
 		return false
@@ -267,8 +258,8 @@ func unwrapped(longitude float64, wraps bool) float64 {
 }
 
 // measure works out the box once, for a volume whose boundary is complete. A
-// build asks every volume about every field in the world, and working the box
-// out again for each question was most of the two minutes a build took.
+// build asks every volume about every field in the world, and repeating the
+// work for each question dominates the build time.
 func (v *Volume) measure() {
 	v.bounds = nil
 	box := v.box()
@@ -307,13 +298,10 @@ func (f *Facility) Covers(latitude, longitude, altitudeFt float64) bool {
 // Over reports whether a point lies under this facility's boundary, at any
 // of its levels.
 //
-// It is the question asked about a field, which is on the ground: whether
-// what the field publishes is evidence about this facility's channels. A
-// centre atc.dat files in two blocks, the surface to FL180 and FL180 up, is
-// over the same fields in both, and asked at the surface the upper block was
-// over none of them. Every channel it lists was then its own: Minneapolis
-// Center's above FL180 was 118.05, which Aitkin publishes as Minneapolis
-// Approach.
+// It is the question asked about a field, which is on the ground: whether what
+// the field publishes is evidence about this facility's channels. A centre's
+// upper block, from FL180 up, is over the same fields as its lower one, and
+// Covers at the surface would say it is over none.
 func (f *Facility) Over(latitude, longitude float64) bool {
 	if f.outside(latitude, longitude) {
 		return false
@@ -367,9 +355,7 @@ func atoi(value string) int {
 //
 // Ten kilohertz cannot say the last digit of a 25 kHz channel, so X-Plane
 // writes 124.025 as 12402 and 124.075 as 12407: a value ending in 2 or 7 is
-// five kilohertz higher than it reads. Taken literally, Toronto Centre was
-// sent as "one two four point zero two" — a channel no radio can tune — and a
-// pilot who tuned the real 124.025 would not have matched it.
+// five kilohertz higher than it reads.
 func tenKilohertz(raw float64) contract.FrequencyHz {
 	units := int64(math.Round(raw))
 	hz := contract.FrequencyHz(units * 10_000)

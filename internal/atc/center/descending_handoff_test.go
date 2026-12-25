@@ -17,8 +17,8 @@ const (
 	winnipegChannel    contract.FrequencyHz = 118_000_000
 )
 
-// stackedOverLakeSuperior is two centres one above the other: Winnipeg's sky
-// up to FL150, Minneapolis's above it.
+// stackedOverLakeSuperior is two centres one above the other: Winnipeg up to
+// FL150 and Minneapolis above it.
 func stackedOverLakeSuperior() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, _, _, altitudeFt float64) (contract.StationView, bool, error) {
 		if altitudeFt <= 15000 {
@@ -30,13 +30,10 @@ func stackedOverLakeSuperior() contract.Airspace {
 	})
 }
 
-// Into Thunder Bay on 14 November Minneapolis cleared ACA122 down and never
-// handed it to Winnipeg: between the two the boundary was a level, and the
-// look-ahead projected the aircraft at the level it was passing, so every
-// point ahead was still Minneapolis's. It left by descending, its observations
-// went to Winnipeg from then on, and the pilot changed frequency on their own
-// (C78). The aircraft is handed on before it descends out, toward the level
-// it was sent to.
+// Where the boundary between two centres is a level, looking ahead at the
+// aircraft's present altitude never crosses it. The look-ahead follows the
+// descent toward the assigned level, so the aircraft is handed on before it
+// leaves.
 func TestADescentOutOfTheSkyIsHandedOnBeforeItLeaves(t *testing.T) {
 	strip := contract.Strip{
 		FlightID: "flight-1", Facility: "CYYZ", Callsign: "TEST123", IFR: true,

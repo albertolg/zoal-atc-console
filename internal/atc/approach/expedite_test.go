@@ -6,10 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Into Tenerife South MML101 reached Approach at FL290 fifty miles out, never
-// given its descent by the centre: eighty miles of descent at three to the
-// thousand feet, with fifty to do it in. Its descent is to be expedited
-// (FAA JO 7110.65 4-5-7, A78, #1263).
+// An arrival handed over too high to come down at a normal rate in the distance
+// left is told to expedite its descent (FAA JO 7110.65 4-5-7).
 func TestAnArrivalHandedOverAboveTheProfileIsToldToExpedite(t *testing.T) {
 	h, said := expecting(t, judging("check_in", 0.95, nil), relativeTo(40, 6, 99, 29000))
 

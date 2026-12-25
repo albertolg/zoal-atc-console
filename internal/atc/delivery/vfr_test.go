@@ -13,12 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// What a VFR pilot asked for, and what became of it.
-//
-// Every VFR request produced the same three sentences and nothing was written
-// down about the flight. A later one was always a repeat, so a pilot who had
-// been flying circuits and now wanted to leave to the north was told they
-// already had what they were asking for.
+// What a VFR pilot asked for and what is recorded about it, so that a later,
+// different request is not taken for a repeat.
 
 // flyingVFR is Delivery at Ottawa hearing VFR requests.
 func flyingVFR(t *testing.T, turns ...judgementStub) (*scenario.Harness, *speaking) {
@@ -34,8 +30,7 @@ func vfrRequest(slots map[string]string) judgementStub {
 	return judgementStub{Intent: "vfr_request", Confidence: 0.95, Slots: slots}
 }
 
-// A pilot leaving the area gets the departure controller, which is what the
-// frequency is for.
+// A pilot leaving the area is given the departure frequency.
 func TestADepartingVFRFlightIsRecordedAndSentToDeparture(t *testing.T) {
 	h, _ := flyingVFR(t, vfrRequest(map[string]string{"vfr": "departing"}))
 
@@ -44,8 +39,8 @@ func TestADepartingVFRFlightIsRecordedAndSentToDeparture(t *testing.T) {
 	assert.Contains(t, text, "departure frequency one two eight point one seven five")
 }
 
-// An aircraft staying in the circuit is not going to Departure, and naming a
-// controller they will never call is one more thing to get wrong.
+// An aircraft staying in the circuit never calls Departure, so no departure
+// frequency is given.
 func TestALocalVFRFlightIsNotSentToDeparture(t *testing.T) {
 	h, _ := flyingVFR(t, vfrRequest(map[string]string{"vfr": "local"}))
 
@@ -56,8 +51,8 @@ func TestALocalVFRFlightIsNotSentToDeparture(t *testing.T) {
 	assert.Zero(t, clearance.DepartureFrequencyHz)
 }
 
-// A pilot who did not say gets the ordinary answer. Withholding the frequency
-// from everybody who did not answer a question nobody asked is worse.
+// A pilot who did not say whether they are staying or leaving is given the
+// frequency.
 func TestAVFRRequestThatSaysNeitherStillGetsTheOrdinaryAnswer(t *testing.T) {
 	h, _ := flyingVFR(t, vfrRequest(nil))
 
@@ -66,8 +61,8 @@ func TestAVFRRequestThatSaysNeitherStillGetsTheOrdinaryAnswer(t *testing.T) {
 	assert.Contains(t, text, "departure frequency")
 }
 
-// The finding: a pilot who was doing circuits and now wants to leave is not
-// repeating themselves.
+// A pilot who was flying circuits and now wants to leave is making a new
+// request.
 func TestChangingFromCircuitsToADepartureIsANewRequest(t *testing.T) {
 	h, model := flyingVFR(t, vfrRequest(map[string]string{"vfr": "local"}))
 	_, circuits := issuedClearance(t, h, "request squawk, staying in the circuit")
@@ -82,8 +77,7 @@ func TestChangingFromCircuitsToADepartureIsANewRequest(t *testing.T) {
 	assert.Contains(t, text, "departure frequency")
 }
 
-// The same request twice is still the same request, and answering it with a
-// second code would be worse than answering it with the first one again.
+// The same request twice is a repeat, and gets the same code.
 func TestTheSameVFRRequestTwiceIsStillARepeat(t *testing.T) {
 	h, model := flyingVFR(t, vfrRequest(map[string]string{"vfr": "local"}))
 	_, first := issuedClearance(t, h, "request squawk, staying in the circuit")
@@ -96,9 +90,8 @@ func TestTheSameVFRRequestTwiceIsStillARepeat(t *testing.T) {
 	assert.Equal(t, first.Squawk, again.Squawk)
 }
 
-// A VFR flight going somewhere is going somewhere, and the strip says so. It is
-// not a clearance limit — nobody is cleared anywhere VFR — but it is what the
-// flight is.
+// The strip records where a VFR flight is going. This is not a clearance limit,
+// since a VFR flight is not cleared anywhere.
 func TestADepartingVFRFlightRecordsWhereItIsGoing(t *testing.T) {
 	h, _ := flyingVFR(t, vfrRequest(map[string]string{
 		"vfr": "departing", "destination_icao": "CYYZ",
@@ -127,10 +120,8 @@ func TestAVFRFlightChangingWhereItIsGoingIsANewRequest(t *testing.T) {
 	assert.Equal(t, "CYND", changed.DestinationICAO)
 }
 
-// A field this dataset cannot place is not a reason to refuse a VFR pilot a
-// code. The destination is not a clearance limit and nothing downstream is
-// authorized by it, so the code goes out and the field is left unrecorded
-// rather than recorded wrongly.
+// A VFR destination authorizes nothing, so one the dataset cannot place does
+// not stop the code from being issued. The destination is left unrecorded.
 func TestAVFRDestinationThisDatasetCannotPlaceIsNotAnObstacle(t *testing.T) {
 	h, _ := flyingVFR(t, vfrRequest(map[string]string{
 		"vfr": "departing", "destination_icao": "ZZZZ",
@@ -143,7 +134,7 @@ func TestAVFRDestinationThisDatasetCannotPlaceIsNotAnObstacle(t *testing.T) {
 
 // Special VFR is authority to operate in a control zone below the visual
 // minima, and the control zone belongs to Tower. Answering with a squawk code
-// would look to the pilot exactly like being given what they asked for.
+// would look like approval.
 func TestSpecialVFRIsRefusedAndSentToTower(t *testing.T) {
 	h, _ := flyingVFR(t, vfrRequest(map[string]string{"vfr": "special"}))
 
@@ -155,8 +146,7 @@ func TestSpecialVFRIsRefusedAndSentToTower(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance, "no code, and nothing issued")
 }
 
-// A field with no published Tower gets the refusal without a channel rather
-// than a channel that does not exist.
+// A field with no published Tower gives the refusal without a channel.
 func TestSpecialVFRAtAFieldWithNoTowerIsStillRefused(t *testing.T) {
 	model := &speaking{turns: []judgementStub{vfrRequest(map[string]string{"vfr": "special"})}}
 	h := working(t, "CYND", "CYND_DEL", delivery.Dependencies{
@@ -171,9 +161,8 @@ func TestSpecialVFRAtAFieldWithNoTowerIsStillRefused(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// Giving up an IFR clearance to go VFR is the end of one thing and the start of
-// another. It used to be absorbed into an "amended clearance" that said nothing
-// about the clearance the pilot had just given back.
+// Going VFR while holding an IFR clearance cancels that clearance, and the
+// reply says so rather than calling it an amendment.
 func TestGoingVFRAfterAnIFRClearanceIsACancellation(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "clearance_request", Confidence: 0.95,
@@ -197,8 +186,8 @@ func TestGoingVFRAfterAnIFRClearanceIsACancellation(t *testing.T) {
 	assert.NotEqual(t, ifr.ID, vfr.ID)
 }
 
-// And the reverse: a VFR flight that decides to go IFR was never holding a
-// clearance, so nothing is cancelled and nothing is amended.
+// A VFR flight holds no clearance, so going IFR cancels nothing and amends
+// nothing.
 func TestGoingIFRAfterAVFRCodeIsNotAnAmendment(t *testing.T) {
 	h, model := flyingVFR(t, vfrRequest(map[string]string{"vfr": "departing"}))
 	_, code := issuedClearance(t, h, "VFR to the north, request squawk")

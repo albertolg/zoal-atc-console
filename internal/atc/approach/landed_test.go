@@ -37,8 +37,7 @@ func onTheRunway(knots float64) contract.WorldView {
 	return view
 }
 
-// vectoredIn is an arrival on vectors, with a heading it never read back:
-// N508SB as it came down to Tuxtla.
+// vectoredIn is an arrival on vectors, with a heading it never read back.
 func vectoredIn(t *testing.T, published contract.Stations, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	field := cyow
@@ -81,9 +80,8 @@ func report(t *testing.T, h *scenario.Harness, at contract.WorldView) contract.O
 
 var asksToTaxi = judgementStub{Intent: "off_procedure", Confidence: 0.9}
 
-// Into Tuxtla on 16 December N508SB was given four headings on the ground, and
-// "request taxi to gate 5" was answered "negative. turn right heading one four
-// five" (#1459).
+// An arrival that has landed is given no more headings, and what its pilot asks
+// for next is not checked as a readback of the last one.
 func TestAnArrivalThatLandedIsNotVectored(t *testing.T) {
 	h := vectoredIn(t, groundOn(groundChannel), asksToTaxi)
 
@@ -132,7 +130,7 @@ func TestACallBeforeTheLandingIsNoticedIsGroundsToo(t *testing.T) {
 	}
 }
 
-// Tuxtla has one controller and one channel for everything. There is nobody to
+// Where one controller works every position on one channel there is nobody to
 // send the pilot to, so the aircraft is passed to Ground as it slows and the
 // pilot's next call is Ground's.
 func TestWhereGroundSharesTheChannelTheAircraftIsPassedToItSilently(t *testing.T) {
@@ -146,10 +144,10 @@ func TestWhereGroundSharesTheChannelTheAircraftIsPassedToItSilently(t *testing.T
 	assert.Equal(t, "CYOW_GND", slowed.Coordination[0].StationID)
 	assert.Empty(t, report(t, h, onTheRunway(8)).Coordination, "once")
 
-	// A call that still reaches this seat, because routing keeps a shared
-	// channel with whoever is owed a readback for two minutes.
-	// The pilot has asked once: Ground is given the words, and nothing is said
-	// here, which is what ends that wait (#1460).
+	// Routing keeps a shared channel with whoever is owed a readback for two
+	// minutes, so a call can still reach this seat. The pilot has asked once:
+	// Ground is given the words, and nothing is said here, which is what ends
+	// that wait.
 	result, err := h.Pilot(context.Background(), "test one two three, request taxi to gate 5")
 	require.NoError(t, err)
 	assert.Nil(t, result.Transmission)
@@ -248,8 +246,8 @@ func TestAMaydayOnTheGroundIsAnsweredAndNotVectored(t *testing.T) {
 	assert.Equal(t, "TEST123, roger mayday, say intentions.", result.Transmission.Text)
 }
 
-// The simulator's replay put N508SB back on final for twelve seconds. It is
-// nobody's arrival until the pilot calls, and then it is worked afresh.
+// An aircraft seen airborne again after landing is nobody's arrival until the
+// pilot calls, and then it is worked afresh.
 func TestAirborneAgainItIsWorkedWhenThePilotCalls(t *testing.T) {
 	h := vectoredIn(t, groundOn(groundChannel), asksToTaxi, judgementStub{Intent: "check_in", Confidence: 0.95})
 	report(t, h, onTheRunway(0))

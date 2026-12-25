@@ -20,8 +20,7 @@ func assignedLevel(state State) (int, bool) {
 	return 0, false
 }
 
-// issueLevel assigns a level as this position assigns any: a climb, with its
-// own words, read back.
+// issueLevel assigns a level with the words given, to be read back.
 func (m *Module) issueLevel(ctx context.Context, rec *recorder, input contract.Input, level int, text contract.Words, also ...contract.Element) (contract.Outcome, error) {
 	climb := Climb{ID: input.TransmissionID(), AltitudeFt: level, Phrase: contract.PhraseOf(text), Issued: input.Since()}
 	rec.Add(eventClimbIssued, climbIssued{Climb: climb})

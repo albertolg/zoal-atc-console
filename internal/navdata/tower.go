@@ -8,34 +8,27 @@ import (
 )
 
 // towerZoneAGLFt is how far above its field a tower's sky reaches where no
-// control zone is published over it. A control zone is drawn to keep an
-// aircraft on an instrument approach inside controlled airspace down to the
-// runway, and its upper limit is commonly 2,000 to 5,000 feet above the field;
-// the top of that range keeps every honest zone whole.
+// control zone is published over it. A control zone keeps an aircraft on an
+// instrument approach inside controlled airspace down to the runway, and its
+// upper limit is commonly 2,000 to 5,000 feet above the field. The top of that
+// range keeps every real zone whole.
 const towerZoneAGLFt = 5000.0
 
 // SplitTowers keeps a tower's volume to the sky a tower works, and gives what
-// it filed above that to whoever works it (#1203).
+// atc.dat filed above that to whoever works it.
 //
-// atc.dat files whatever a publisher drew under a field's tower, and a tower's
-// volume is nearly always the smallest over its field, so ControllingFacility
-// answered with the tower wherever such a volume reached high. 332 of 2,738
-// towers reached more than 10,000 feet above their fields: Mexico City's ran
-// to 29,500 feet, and AMX949 at FL232 was the tower's. The part above the zone
-// is usually the terminal area filed under the tower that sits in it: the
-// Mexico City polygon from 11,500 to 29,500 is MEXICO TMA in the published
-// airspace file.
+// atc.dat files whatever a publisher drew under a field's tower, in places to
+// FL290, and a tower's volume is nearly always the smallest over its field, so
+// ControllingFacility would answer with the tower for aircraft at cruise. The
+// part above the zone is usually the field's terminal area.
 //
 // A tower whose every volume stays within towerZoneAGLFt of its field is left
 // alone. Anywhere else the tower keeps its zone, which is the control zone
-// published over the field or towerZoneAGLFt above it, whichever is lower:
-// the airspace file is no better bounded than atc.dat, and Pisa's CTR runs to
-// 21,500 feet and San Javier's to 34,000. Above that:
+// published over the field or towerZoneAGLFt above it, whichever is lower,
+// because some published control zones also run far too high. Above that:
 //
 //   - a field publishing an approach or departure position of its own is given
-//     the volume as that position's, because that is who works a terminal area,
-//     and Nadi's APP/DEP is who works the 2,500-to-25,000-foot sky filed under
-//     Nadi Tower;
+//     the volume as that position's, because that is who works a terminal area;
 //   - but never above the ceiling of a terminal area the field already has from
 //     another source, because that ceiling is where the terminal controller's
 //     sky ends and the centre's begins;
@@ -45,18 +38,15 @@ const towerZoneAGLFt = 5000.0
 //   - and everything else is dropped, so the smallest volume left there is the
 //     centre's.
 //
-// A tower at a real field keeps its zone however wide it is drawn: Mount
-// Pleasant's covers the Falklands, and taking it would leave the tower no sky
-// at all, which is a different finding from this one.
+// A tower at a real field keeps its zone however wide it is drawn, because
+// taking it would leave the tower no sky at all.
 //
 // It runs after TerminalFacilities, so the terminal areas a field has from the
-// airspace file are in hand, and it adds positions only where the field's own
-// apt.dat publishes them, as that join does. A tower whose field is not in
-// apt.dat keeps its volumes, because nothing says how high its field is,
-// except those reaching further than terminalReachNM from their own middle.
-// Those are not towers: DAAA is no airport, its "tower" is named ALGIERS
-// CENTER SECTOR and spans five hundred miles, and France's upper control
-// areas are filed as towers named LTA. Each stays the centre's.
+// airspace file are known, and it adds positions only where the field's own
+// apt.dat publishes them. A tower whose field is not in apt.dat keeps its
+// volumes, because nothing says how high its field is, except those reaching
+// further than terminalReachNM from their own middle. Those are control areas
+// filed as towers, and stay the centre's.
 func SplitTowers(facilities []Facility, airports map[string]*Airport, published []ControlledAirspace) []Facility {
 	// The terminal ceiling each field already has, from an atc.dat TRACON or
 	// the airspace file's column.

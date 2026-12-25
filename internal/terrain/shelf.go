@@ -15,7 +15,8 @@ import (
 
 const (
 	// shelfTiles is the most squares held in memory, 60 KB each with a tile in
-	// it. An aircraft needs six to nine, and those near each other the same.
+	// it. An aircraft needs six to nine, and aircraft near each other share
+	// them.
 	shelfTiles = 512
 	// shelfReaders is how many tiles are read from the scenery at once. Each
 	// takes half a second of one processor and some forty megabytes.
@@ -138,8 +139,8 @@ func (s *shelf) fill(at square, into, before *sheet) {
 // read is the tile for a square, off the cache or reduced from the scenery, or
 // nothing where the scenery has none.
 func (s *shelf) read(at square) (read *tile, err error) {
-	// A damaged file is somebody else's decoder's to refuse, and one that
-	// panics instead would take the console with it.
+	// The decoder should refuse a damaged file, but one that makes it panic
+	// must not take the console down.
 	defer func() {
 		if failure := recover(); failure != nil {
 			read, err = nil, fmt.Errorf("reading it panicked: %v", failure)

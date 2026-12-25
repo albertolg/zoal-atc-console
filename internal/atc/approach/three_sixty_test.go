@@ -30,8 +30,8 @@ func extendedTwice(t *testing.T, traffic ...contract.Track) (*scenario.Harness, 
 	return h, high
 }
 
-// Extended twice and still too high, it is given a three-sixty where it is
-// when nobody else is there (A23), and left to fly it.
+// Extended twice and still too high, it is given a three-sixty where it is when
+// nobody else is there, and left to fly it.
 func TestAnArrivalStillTooHighIsGivenAThreeSixty(t *testing.T) {
 	h, high := extendedTwice(t)
 
@@ -50,7 +50,7 @@ func TestAnArrivalStillTooHighIsGivenAThreeSixty(t *testing.T) {
 }
 
 // With traffic where the circle would be flown, there is no three-sixty, and
-// the arrival is turned in as before.
+// the arrival is turned in.
 func TestNoThreeSixtyWithTrafficThere(t *testing.T) {
 	// Four miles out and twelve hundred feet above: separated, and inside
 	// the room a circle needs.

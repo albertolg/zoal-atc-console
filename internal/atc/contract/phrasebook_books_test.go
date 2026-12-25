@@ -13,10 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A role's phrasebook varies only sentences the role actually says. A sentence
-// in the book that no code writes varies nothing, and is a book that has
-// drifted from its role: each one must appear, up to its first placeholder,
-// as a string the role's own Go source writes.
+// A phrasebook may vary only sentences its role says, so each must appear, up
+// to its first placeholder, as a string in the role's own Go source or its
+// English messages.
 func TestEveryPhrasebookSentenceIsOneItsRoleSays(t *testing.T) {
 	_, current, _, ok := runtime.Caller(0)
 	require.True(t, ok)
@@ -41,9 +40,8 @@ func TestEveryPhrasebookSentenceIsOneItsRoleSays(t *testing.T) {
 				require.NoError(t, err)
 				source.Write(body)
 			}
-			// A role that keeps its sentences in messages says them from
-			// there: each English sentence is written as the role's source
-			// would quote it.
+			// Sentences kept in messages are added as the role's source would
+			// quote them.
 			if english, err := os.ReadFile(filepath.Join(atcRoot, role, "messages", "en.txt")); err == nil {
 				messages, err := contract.ParseMessages(string(english))
 				require.NoError(t, err)

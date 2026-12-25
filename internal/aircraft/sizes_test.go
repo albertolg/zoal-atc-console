@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/aircraft"
 )
 
-// The stand an aircraft fits is decided by its wingspan, and the code letters
-// come out where the published types put them.
+// The code letters, which a wingspan decides, come out where the published
+// types put them.
 func TestTypesFallInTheirPublishedCodeLetters(t *testing.T) {
 	sizes := aircraft.FAACharacteristics()
 	require.Contains(t, sizes.Version, "sha256")

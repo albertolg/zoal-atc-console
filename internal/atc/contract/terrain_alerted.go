@@ -5,11 +5,11 @@ import (
 	"time"
 )
 
-// Keeping one alert for the ground to one saying.
+// Saying an alert for the ground once.
 //
-// It is said once, until the aircraft is clear of the ground again, and once
-// more where the cockpit reports it never played. What it says and what it
-// tells the aircraft to do are the role's.
+// It is not repeated until the aircraft is clear of the ground again, except
+// where the cockpit reports it never played. What it says and what it tells the
+// aircraft to do are the role's.
 
 // TerrainAlert is the alert this aircraft was given and has not yet flown clear
 // of.

@@ -10,10 +10,8 @@ import (
 
 var simEpoch = time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
 
-// The live finding (#1129): frames are read with jitter and in bursts, and a
-// cockpit interpolating on the arrival drew each burst as a jump. Stamped on
-// the simulator's clock, five-a-second frames are five a second apart again,
-// whatever the network did to them.
+// Frames are read with jitter and in bursts. Stamped on the simulator's clock,
+// five-a-second frames are 200 ms apart again.
 func TestJitteredFramesAreStampedWhenTheyWereTrue(t *testing.T) {
 	var c simClock
 	rng := rand.New(rand.NewSource(1))
@@ -29,8 +27,7 @@ func TestJitteredFramesAreStampedWhenTheyWereTrue(t *testing.T) {
 		stamps = append(stamps, c.stamp(sim, arrived))
 	}
 	// Within the slew: as the least delay in the window changes, the offset
-	// moves at most simClockSlew, 2 ms on a 200 ms gap. Arrival stamps were
-	// off by the whole jitter, up to 400 ms here.
+	// moves at most simClockSlew, 2 ms on a 200 ms gap.
 	for i := 100; i < len(stamps); i++ {
 		gap := stamps[i].Sub(stamps[i-1])
 		assert.InDelta(t, 200, gap.Seconds()*1000, 200*simClockSlew+0.01, "frame %d: %v after the last", i, gap)
@@ -40,8 +37,8 @@ func TestJitteredFramesAreStampedWhenTheyWereTrue(t *testing.T) {
 	assert.InDelta(t, 0, stamps[599].Sub(simEpoch.Add(time.Duration((100+599*0.2)*float64(time.Second))+latency)).Seconds(), 0.002)
 }
 
-// The simulator's clock is not the wall's: one recorded flight drifted 7 ms
-// a second. The mapping follows without stepping.
+// The simulator's clock drifts against the wall clock. The mapping follows
+// without stepping.
 func TestADriftingSimulatorClockIsFollowedSmoothly(t *testing.T) {
 	var c simClock
 	const drift = 0.007 // wall seconds gained per simulator second
@@ -64,9 +61,9 @@ func TestADriftingSimulatorClockIsFollowedSmoothly(t *testing.T) {
 	assert.InDelta(t, drift*simClockWindow.Seconds(), behind.Seconds(), 0.005, "kept up with the drift")
 }
 
-// A pause stops the simulator's clock and a reload starts it again; either
-// way the old offset is no longer this timeline's, and it is taken afresh
-// rather than slewed toward for minutes.
+// A pause stops the simulator's clock and a reload starts it again. Either way
+// the old offset is wrong, and a new one is taken at once instead of slewed
+// toward.
 func TestAPauseOrAReloadStartsTheMappingAgain(t *testing.T) {
 	var c simClock
 	at := func(sim, wall float64) time.Time {

@@ -22,10 +22,8 @@ func ControllerInputStream(role contract.Role) string {
 // (docs/architecture/pilot-priority.md).
 //
 // A console reads a role's stream in order and holds a bounded number of its
-// inputs. With one stream, AI aircraft waiting on a slow model filled that
-// claim, and on 6 December a real pilot's "ready for departure" at Bristol was
-// decided 588 seconds after it was pressed. On a stream and a claim of their
-// own, real pilots wait behind nobody the console flies.
+// inputs, so AI aircraft waiting on a slow model can fill that claim. On a
+// stream and a claim of their own, real pilots never wait behind them.
 func ControllerPilotStream(role contract.Role) string {
 	return ControllerInputStream(role) + "-pilot"
 }

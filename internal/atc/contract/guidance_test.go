@@ -29,10 +29,9 @@ func route() *contract.Guidance {
 	return guidance
 }
 
-// A route the cockpit cannot light is worse than none: it lights the places that
-// do resolve and leaves the aircraft taxiing toward a gap in the greens. And an
-// empty guidance is not an error but the way a position takes down what it lit
-// before, so it has to pass.
+// A route the cockpit can light only in part would leave a gap in the lights,
+// so it is refused whole. An empty guidance is valid: it takes down what was
+// lit before.
 func TestAGuidanceIsRefusedUnlessEveryPlaceCouldBeLit(t *testing.T) {
 	assert.NoError(t, route().Validate())
 
@@ -46,14 +45,12 @@ func TestAGuidanceIsRefusedUnlessEveryPlaceCouldBeLit(t *testing.T) {
 			break_: func(guidance *contract.Guidance) { guidance.ID = "   " },
 			want:   "atc contract: guidance needs the instruction it lights",
 		}, {
-			// One point is a light with nothing to go to. The aircraft is told
-			// where it is, not where to go.
+			// One point is not a route.
 			name:   "a single place",
 			break_: func(guidance *contract.Guidance) { guidance.Points = guidance.Points[:1] },
 			want:   "atc contract: guidance turn-1 needs two points",
 		}, {
-			// A point off the diagram is a place the scenery has no light at,
-			// so the cockpit lights what it can and the rest is grass.
+			// A point off the diagram has no light in the scenery.
 			name:   "a place off the end of the diagram",
 			break_: func(guidance *contract.Guidance) { guidance.Points[1] = point("B", 91, -79.6) },
 			want:   "atc contract: guidance turn-1 runs through nowhere",
@@ -71,8 +68,7 @@ func TestAGuidanceIsRefusedUnlessEveryPlaceCouldBeLit(t *testing.T) {
 	}
 }
 
-// Nothing cleared is the position saying so, not a broken projection: the next
-// one takes the greens down.
+// Nothing cleared is a valid guidance, and takes the lights down.
 func TestNothingClearedIsGuidanceThatTakesTheLightsDown(t *testing.T) {
 	var nothing contract.Guidance
 	assert.True(t, nothing.IsZero())

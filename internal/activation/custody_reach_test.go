@@ -12,8 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// fields is a directory of two airports: the one the aircraft left hours ago
-// and the one it is on. Only the second is within reach.
+// fields is a directory of two airports: the one the aircraft left and the one
+// it is on. Only the second is within reach.
 type fields struct {
 	byField map[string][]contract.StationView
 	here    string
@@ -61,11 +61,9 @@ func (f *fields) Reaches(_ context.Context, stationID string, channel contract.F
 	return contract.StationView{}, false, nil
 }
 
-// Into Sydney on 10 November, Ground's last position was Queenstown's, four
-// hours and a sea earlier. Tower's arrival handoff and every position report
-// went there, and Sydney Ground never heard of the aircraft it was talking to.
-// Custody is the position working the aircraft while the aircraft is where it
-// works.
+// Custody ends where the position's reach does, so an aircraft that has flown
+// to another field is worked by that field's position and not by the one it
+// left.
 func TestCustodyEndsWhereThePositionsReachDoes(t *testing.T) {
 	ground := contract.StationView{ID: "CYOW_GND", Facility: "CYOW", Role: contract.RoleGround, FrequencyHz: groundChannel}
 	landed := flights{"flight-a": {
@@ -92,9 +90,8 @@ func TestCustodyEndsWhereThePositionsReachDoes(t *testing.T) {
 }
 
 // A deadline set by a position the aircraft has left fires there, on no
-// channel: the position keeps its record and speaks to nobody. Into LaGuardia
-// on 1 December Toronto City's Ground/Delivery reminder fired 300 miles away
-// on the 121.7 both fields publish, and its menu reached JZA536 (#1295).
+// channel: the position keeps its record and speaks to nobody. Both fields
+// publish the same frequency here, so the channel alone would match.
 func TestATimerAtAPositionOutOfReachReachesNobody(t *testing.T) {
 	far := contract.StationView{ID: "CYTZ_GND_DEL", Facility: "CYTZ", Role: contract.RoleDelivery, FrequencyHz: groundChannel}
 	here := contract.StationView{ID: "KLGA_DEL", Facility: "KLGA", Role: contract.RoleDelivery, FrequencyHz: groundChannel}

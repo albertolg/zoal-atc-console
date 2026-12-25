@@ -12,7 +12,7 @@ import (
 )
 
 // A departure the pilot asked to take from an intersection is said with it, and
-// the handoff tells Tower so the takeoff clearance names it too (T36).
+// the handoff carries it so Tower's takeoff clearance names it too.
 func TestAnIntersectionAskedForTravelsWithTheHandoff(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 07 at alpha"}},
@@ -35,7 +35,6 @@ func TestAnIntersectionAskedForTravelsWithTheHandoff(t *testing.T) {
 	assert.Equal(t, "A", payload["intersection"])
 }
 
-// A full-length departure carries none.
 func TestAFullLengthHandoffCarriesNoIntersection(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 07"}},

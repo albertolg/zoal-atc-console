@@ -8,13 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A role that has worked through turn four and is told the console has captured
-// five is a role whose reminder would land on somebody mid-sentence, or on
-// somebody who finished speaking while the model was still reading them. The
-// count is taken where the audio is captured rather than where it is
-// understood, which is the whole reason it exists: a pilot who read a taxi
-// instruction back twelve seconds into a twenty-six second window was reminded
-// to read it back at fourteen, because their answer was still being transcribed.
+// A turn is counted when the audio is captured, not when it is understood, so a
+// role can tell that the pilot is already answering while the words are still
+// being transcribed, and does not remind them.
 func TestAPilotIsAnsweringOnlyOnceTheyHaveSpokenAgain(t *testing.T) {
 	for _, test := range []struct {
 		name          string
@@ -28,29 +24,26 @@ func TestAPilotIsAnsweringOnlyOnceTheyHaveSpokenAgain(t *testing.T) {
 			workedThrough: 0,
 			answering:     false,
 		}, {
-			// The turn this role worked is the last one it has heard. Nothing
-			// has come in since.
+			// Nothing has come in since the turn this role worked.
 			name:          "the same turn the role last worked",
 			captured:      4,
 			workedThrough: 4,
 			answering:     false,
 		}, {
-			// The pilot keyed up again. Their words are somewhere between
-			// captured and understood.
+			// The pilot keyed up again, and the words are not understood yet.
 			name:          "the pilot keyed up again",
 			captured:      5,
 			workedThrough: 4,
 			answering:     true,
 		}, {
-			// Several turns since: the role is badly behind, and still the
-			// pilot has been talking.
+			// The role is several turns behind.
 			name:          "several turns since",
 			captured:      9,
 			workedThrough: 4,
 			answering:     true,
 		}, {
-			// A console that was overtaken and replayed an older turn. Its
-			// count going backwards does not make the pilot stop talking.
+			// A count behind the role's own comes from an older turn replayed,
+			// and is not a pilot answering.
 			name:          "a count behind the turn the role worked",
 			captured:      3,
 			workedThrough: 4,
@@ -65,9 +58,8 @@ func TestAPilotIsAnsweringOnlyOnceTheyHaveSpokenAgain(t *testing.T) {
 	}
 }
 
-// spoke is one complete activation: one fact, named by its kind, about one
-// aircraft, at one position. Every refusal below is that activation with one
-// thing taken out or put in that should not have been.
+// spoke is one complete, valid activation. Each refusal below breaks one thing
+// in it.
 func spoke() *contract.Input {
 	return &contract.Input{
 		EventID:    "turn-1",
@@ -78,11 +70,8 @@ func spoke() *contract.Input {
 	}
 }
 
-// One activation carries one fact. A turn that arrived with two of them is a
-// turn the runtime stitched together out of two different moments, and a role
-// deciding from it would be deciding from something that never happened. The
-// payload also has to be the one its kind names: a pilot's words arriving as a
-// timer is a timer that fired because a pilot spoke.
+// One activation carries exactly one fact, and the payload has to be the one
+// its kind names.
 func TestAnActivationCarriesExactlyTheOneFactItsKindNames(t *testing.T) {
 	for _, test := range []struct {
 		name  string
@@ -102,9 +91,7 @@ func TestAnActivationCarriesExactlyTheOneFactItsKindNames(t *testing.T) {
 			wrong: func(input *contract.Input) { input.Flight.ID = "" },
 			want:  `atc contract: flight id is required`,
 		}, {
-			// The station says which seat this is for, and a role that could
-			// not name its own seat could not tell whether a frequency was
-			// addressable.
+			// The station says which seat this is for.
 			name:  "an activation from no position",
 			wrong: func(input *contract.Input) { input.Station.Role = "area 51" },
 			want:  `atc contract: unknown controller role "area 51"`,
@@ -116,15 +103,14 @@ func TestAnActivationCarriesExactlyTheOneFactItsKindNames(t *testing.T) {
 			},
 			want: `atc contract: input turn-1 has 0 payloads, want exactly one`,
 		}, {
-			// Two facts is one turn stitched out of two moments.
+			// Two facts belong in two activations.
 			name: "two facts at once",
 			wrong: func(input *contract.Input) {
 				input.Delivery = &contract.DeliveryResult{TransmissionID: "turn-1:tx", Delivered: true}
 			},
 			want: `atc contract: input turn-1 has 2 payloads, want exactly one`,
 		}, {
-			// The right number of the wrong fact: a timer that fired because a
-			// pilot spoke.
+			// One payload, but of another kind.
 			name:  "the right number of the wrong fact",
 			wrong: func(input *contract.Input) { input.Kind = contract.InputTimerFired },
 			want:  `atc contract: input turn-1 payload does not match kind timer_fired`,
@@ -138,8 +124,7 @@ func TestAnActivationCarriesExactlyTheOneFactItsKindNames(t *testing.T) {
 	}
 }
 
-// Every kind in the family carries its own payload, and each is accepted on its
-// own. A seat declares the ones it wants; the runtime refuses none of them.
+// Every kind is accepted with its own payload.
 func TestEveryKindItsOwnFactIsAccepted(t *testing.T) {
 	for _, test := range []struct {
 		name string

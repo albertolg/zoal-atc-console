@@ -74,7 +74,7 @@ func TestAnOperatorIsNamedByItsTelephonyOrItsCompany(t *testing.T) {
 		{"ANZ1551", "Air New Zealand 1551", "anz 1551"},
 		{"ANZ1551", "newzealand 1551", "anz 1551"},
 		{"BAW12", "British Airways 12", "baw 12"},
-		// One word of a name, or another operator, is nobody's.
+		// Part of a name, or another operator's, is not a match.
 		{"CCA858", "China 858", "China 858"},
 		{"CCA858", "chinaeastern 858", "chinaeastern 858"},
 		{"ANZ1551", "Air 1551", "Air 1551"},
@@ -98,9 +98,8 @@ func TestACallsignIsReducedToWhatItSays(t *testing.T) {
 	}
 }
 
-// Sharing this is safe only while it holds nothing a position decides. Code two
-// seats share collects the policy of whichever seat needed something last, so
-// naming one of them here is where that would start.
+// The shared reading of callsigns must hold no role's policy, so it may not
+// name a position.
 func TestHearingACallsignNamesNoPosition(t *testing.T) {
 	source, err := os.ReadFile("callsign_heard.go")
 	require.NoError(t, err)

@@ -20,11 +20,9 @@ func (h *handedOn) HandedContact(context.Context, string) (string, contract.Freq
 	return h.handed, h.channel, nil
 }
 
-// Out of Wuhan, "contact Kunming Center one one eight point niner five" was read
-// back on Wuhan's 118.90, which the next centre publishes too, and the next
-// centre answered "radar contact". A pilot is with the position they were
-// handed to once they call on the channel they were given; until then they are
-// with whoever has been working them.
+// A pilot is with the position they were handed to once they call on the
+// channel they were given; until then they are with whoever has been working
+// them, even on a channel the next centre publishes too.
 func TestAPilotIsWithTheHandedPositionOnlyOnTheChannelTheyWereGiven(t *testing.T) {
 	d := seoul(t)
 	inbound := at(37.372, 127.422, 22514)

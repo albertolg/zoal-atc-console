@@ -9,12 +9,11 @@ import (
 
 // What Ground tells a pilot to do instead of "unable" alone.
 //
-// "Unable, Ground has no information on that" is true and leaves a pilot
-// where they were. When the answer places a request on nothing this position
-// holds, Ground asks a second question — of these next steps, which fits — with
-// the aircraft's state, its plan and the last exchanges in front of the model,
-// and says its own sentence for the step chosen. Every frequency in it is the
-// published one, looked up here; none of it authorizes anything.
+// When a request matches nothing this position holds, Ground asks the model a
+// second question: which of these next steps fits, given the aircraft's state,
+// its plan and the last exchanges. It then says its own sentence for the step
+// chosen. Every frequency is the published one, looked up here, and none of it
+// authorizes anything.
 
 // The next steps Ground can name, as keys.
 const (
@@ -49,9 +48,9 @@ func (m *Module) options(ctx context.Context, state State, input contract.Input)
 		Detail: "nothing at this console covers the request, and no other position has it either"})
 }
 
-// otherChannel reports whether a role is somebody else on another channel. A
-// role worked on this channel is this person, and telling a pilot to take it
-// up with them is telling them to ask again.
+// otherChannel reports whether a role is on another channel, or on none that is
+// known. A role worked on this channel is the same controller, and sending a
+// pilot to it would only have them ask again.
 func (m *Module) otherChannel(ctx context.Context, input contract.Input, role contract.Role) bool {
 	channel := m.channelFor(ctx, input, role)
 	return channel == 0 || channel != input.Station.FrequencyHz
@@ -81,8 +80,8 @@ func (m *Module) elsewhereOn(ctx context.Context, input contract.Input, owner st
 	return line("instead_owner", "position", line(owner))
 }
 
-// heldElsewhere is the reply to a request Ground holds nothing for: the next step, or
-// the sentence it always said.
+// heldElsewhere is the reply to a request Ground holds nothing for: the next
+// step, or the plain "not mine" sentence where none fits.
 func (m *Module) heldElsewhere(ctx context.Context, state State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) answer.Reply {
 

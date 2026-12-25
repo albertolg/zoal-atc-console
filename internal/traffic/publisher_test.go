@@ -273,10 +273,9 @@ func TestTargetsCarryWhereTheyFiledTo(t *testing.T) {
 	assert.Empty(t, alpha["participant:plain"].Destination)
 }
 
-// A pilot is drawn at when their report was true (#1129): the simulator's
-// clock as the gateway mapped it, not the moment the gateway read the frame.
-// Freshness is still the read: a report sampled long ago but read now is
-// current.
+// A pilot is drawn at when their report was true: the simulator's clock as the
+// gateway mapped it, not the moment the gateway read the frame. Freshness is
+// still the read: a report sampled long ago but read now is current.
 func TestAPilotIsDrawnAtWhenTheReportWasTrue(t *testing.T) {
 	ctx := t.Context()
 	r := newRelayToBravo(t)
@@ -299,9 +298,9 @@ func TestAPilotIsDrawnAtWhenTheReportWasTrue(t *testing.T) {
 	assert.Len(t, pilots, 2, "fresh by when it was read")
 }
 
-// Two consoles read one telemetry stream, so a pilot's reports land on each
-// in turn. Sharing one ledger, together they send what one console would:
-// each AI sample once, and a frame at most once each interval (#1334).
+// Two consoles read one telemetry stream, so a pilot's reports land on each in
+// turn. Sharing one ledger, together they send what one console would: each AI
+// sample once, and a frame at most once each interval.
 func TestConsolesSharingALedgerSendEachSampleOnce(t *testing.T) {
 	ctx := t.Context()
 	s := streams(t)

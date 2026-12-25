@@ -30,11 +30,8 @@ const (
 )
 
 // otherAircraft is another aircraft as separation sees it, with the level it
-// has been assigned where any position recorded one.
-//
-// Every aircraft is a participant: a real pilot or one the console flies
-// (docs/architecture/traffic.md, decided 26 November), so every pair gets the
-// terminal minima and each aircraft is projected along its own track.
+// has been assigned where any position recorded one. Pilots' aircraft and the
+// ones the console flies are treated alike (docs/architecture/traffic.md).
 type otherAircraft = contract.OtherAircraft
 
 func (m *Module) others(ctx context.Context, input contract.Input) []otherAircraft {
@@ -67,12 +64,8 @@ func (m *Module) conflict(ctx context.Context, input contract.Input, targetFt in
 }
 
 // partWayMarginFt is how far beyond the aircraft a part-way level has to be.
-// A level a few hundred feet from an aircraft climbing or descending at two
-// thousand feet a minute is one it goes through while the instruction is
-// still being spoken. Into Punta Cana Center gave ACA252 flight level three
-// seven zero passing three seven two, and then asked it to verify the level it
-// had been through before it heard it (Center C89). A level inside the margin
-// is no level, and the whole of it is owed.
+// An aircraft climbing or descending at two thousand feet a minute passes a
+// closer one while the instruction is still being spoken.
 const partWayMarginFt = 1000
 
 // clearLevel is the level this position can give: the one wanted if it is
@@ -104,9 +97,8 @@ func (m *Module) clearLevel(ctx context.Context, input contract.Input, wantedFt 
 
 // alertsEnded closes every encounter this aircraft was alerted about that is
 // over: the other aircraft gone from the picture, or no longer predicted to
-// lose separation over twice the alert horizon. Without it an encounter was
-// remembered for the rest of the flight, and the same aircraft converging
-// again later was never alerted on.
+// lose separation over twice the alert horizon. The same aircraft converging
+// again later is then alerted on again.
 func alertsEnded(rec *recorder, state State, ahead foreseen, others []otherAircraft) {
 	for _, trackID := range state.AlertedTracks {
 		over := true
@@ -152,9 +144,9 @@ func (m *Module) resolution(ctx context.Context, input contract.Input, found enc
 	for tries := 0; tries < 4 && level > 0; tries++ {
 		if m.mayResolveTo(ctx, input, level, climbing) {
 			if _, lost := m.conflict(ctx, input, level); !lost {
-				// Said as a climb or a descent from where the aircraft is, not
-				// from the traffic: an aircraft climbing in trail is stopped
-				// below its leader with a climb, not told to descend.
+				// Climb or descent is relative to this aircraft, not the
+				// traffic: one climbing in trail may be stopped below its
+				// leader and is still climbing.
 				return level, float64(level) > ownship.AltitudeFtMSL
 			}
 		}
@@ -195,8 +187,8 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 				continue
 			}
 			if alerted(state, other.Track.ID) {
-				// Already worked: stopped short of it, or told about it. Inside
-				// a minute, and only once, it is climbed over.
+				// Already worked: stopped short of it, or told about it.
+				// Inside a minute it is climbed over.
 				if outcome, said, err := m.climbOver(ctx, rec, state, input, other, found, where); said || err != nil {
 					return outcome, true, err
 				}
@@ -218,7 +210,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			level = 0
 		}
 		if assigned, known := assignedLevel(state); known && level < assigned && state.sinceTerrainAlert(input.Since()) {
-			// Climbing for the ground, and not stopped short of it.
+			// It is climbing for the ground, and is not stopped short of that.
 			level = 0
 		}
 		cancelling := state.Approach != nil && level > 0
@@ -228,21 +220,21 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			return outcome, true, err
 		}
 		if cancelling {
-			// Nobody climbs and flies an approach down at once. The approach
-			// is over, and the vectors to another give the levels back
-			// (breakingOff, startVectors).
+			// An aircraft cannot climb and fly an approach down at once. The
+			// approach is over, and the vectors to another give the levels
+			// back (breakingOff, startVectors).
 			rec.Add(eventMissedApproach, missedApproach{Runway: state.Approach.Runway, Cancelled: true})
 			outcome, err := m.issueAlertLevel(ctx, rec, input, contract.CategorySafetyAlert, level, climbing, text, cancelOutstanding(state)...)
 			if err == nil && outcome.Transmission != nil {
-				// Before the level: the aircraft leaves the approach to take it.
+				// Goes before the level: the aircraft leaves the approach to
+				// take it.
 				outcome.Transmission.Elements = append(
 					[]contract.Element{contract.Actionless(contract.ElementCancelApproach)}, outcome.Transmission.Elements...)
 			}
 			return outcome, true, err
 		}
-		// The level the aircraft was going to is owed to it once the traffic
-		// is clear. A resolution is for one encounter; without this it became
-		// the aircraft's level for good, and nobody gave the old one back.
+		// A resolution is for one encounter. The level it replaces is owed to
+		// the aircraft once the traffic is clear.
 		oweReplacedLevel(rec, state, previousLevel(state), level)
 		// What is read back, reminded and corrected is the instruction, not the
 		// alert, whose traffic position is out of date a few seconds later.
@@ -253,33 +245,27 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 }
 
 // breakOffWindow is how long an aircraft whose approach was cancelled has to
-// reach the level it was given before it is worked again regardless: an alert
-// the cockpit never heard must not leave it with nobody working it.
+// reach the level it was given before it is worked again regardless, so an
+// alert the cockpit never heard does not leave it unworked.
 const breakOffWindow = 90 * time.Second
 
-// breakingOff is an aircraft still on its way to the level its approach
-// was cancelled for. Nothing is given it until it is there: cleared again on
-// the next report, it would be turned back down into the same traffic.
+// breakingOff is an aircraft still on its way to the level its approach was
+// cancelled for. Nothing is given it until it is there: cleared again on the
+// next report, it would be turned back down into the same traffic.
 func breakingOff(state State, input contract.Input) bool {
 	assigned, known := assignedLevel(state)
 	return state.BrokenOff && known && input.Since().Sub(state.Assigned.At) < breakOffWindow &&
 		math.Abs(input.World.Ownship.AltitudeFtMSL-float64(assigned)) > maintainWithinFt
 }
 
-// A predicted loss of separation is planned around, not alerted.
+// imminentHorizon is how close a loss that no level short of the traffic
+// avoids has to be before it is climbed over.
 //
-// 2-1-6's safety alert is for an aircraft the controller sees in unsafe
-// proximity, and it is the one transmission that comes before everything
-// else. Every encounter predicted inside two minutes was said that way —
-// "traffic alert … advise you descend and maintain one five thousand
-// immediately" for a B712 four miles away and 3,100 feet below a descent
-// (A62) — and after that every one inside a minute, which on one final at
-// Washington was thirty in twenty-five minutes (A86). A controller does what
-// they do with any level that is not separated: they stop the descent short
-// of the traffic, say why, and give the rest when it is clear (5-5-4), or
-// climb the aircraft over it, or call it. "Traffic alert" and "immediately" are
-// kept for contract.Proximity. Inside imminentHorizon a loss nothing
-// short of the traffic avoids is climbed over.
+// 2-1-6's safety alert is only for unsafe proximity (contract.Proximity), and
+// only it says "traffic alert" and "immediately". Any other predicted loss is
+// planned around with ordinary instructions: stop the climb or descent short
+// of the traffic, say why, and give the rest when it is clear (5-5-4), climb
+// over it, or call it.
 const imminentHorizon = time.Minute
 
 const (
@@ -293,9 +279,9 @@ const (
 )
 
 // climbOver takes an aircraft up out of a loss less than a minute away, as an
-// ordinary instruction with the traffic it is for. Never one cleared for its
-// approach, whose levels are the approach's, and never twice in a minute: the
-// first climb is given the time to work.
+// ordinary instruction with the traffic it is for. It leaves alone an aircraft
+// cleared for its approach, whose levels are the approach's, and does not
+// climb one again until the first climb has had time to work.
 func (m *Module) climbOver(ctx context.Context, rec *recorder, state State, input contract.Input, other otherAircraft,
 	found encounter, where relative) (contract.Outcome, bool, error) {
 
@@ -338,7 +324,7 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 		}
 	}
 	if soon, _ := m.wayAhead(ctx, state, input); level > 0 && float64(level) > ownship.AltitudeFtMSL && !m.clears(ctx, input, level, m.lowestAhead(ctx, state, input, soon)) {
-		// The climb is for the ground ahead, and is not stopped below it (A91).
+		// The climb is for the ground ahead, and is not stopped below it.
 		level = 0
 	}
 	event := safetyAlert{
@@ -350,8 +336,8 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 			return outcome, said, err
 		}
 		if state.Called(other.Track.ID) {
-			// Called already, and nothing to give: the encounter is open and
-			// quiet until it is over or inside a minute.
+			// Called already, and nothing to give: the encounter stays open
+			// and quiet until it is over or inside a minute.
 			rec.Add(eventSafetyAlert, event)
 			return contract.Outcome{}, false, nil
 		}
@@ -421,9 +407,8 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 	return outcome, true, err
 }
 
-// Steps down over ground that falls away, at a field in mountains. Into Salzburg from the west five were
-// given in a minute, each as the mountain before it was passed, and the last for
-// a hundred feet (A96).
+// Steps down over ground that falls away, at a field in mountains. They keep
+// an arrival from being given a string of small descents.
 const (
 	// stepWithinFt is how near its level an aircraft is given the next of them.
 	// The whole of what is owed is given as soon as it can be.
@@ -433,9 +418,9 @@ const (
 	leastStepFt = 300
 )
 
-// worthStepping reports a level with a heading that goes all the way to where
-// final is joined, or far enough toward it over the ground to be worth saying. A
-// step of two hundred feet into Kelowna was taken back half a minute later.
+// worthStepping reports a level given with a heading that goes all the way to
+// where final is joined, or far enough toward it over the ground to be worth
+// saying.
 func (f *final) worthStepping(state State, join, level int) bool {
 	assigned, known := assignedLevel(state)
 	return !f.measured || !known || level <= join || assigned-level >= partWayMarginFt
@@ -444,15 +429,11 @@ func (f *final) worthStepping(state State, join, level int) bool {
 // stepTowardOwed brings an aircraft down from an alert's level as far as the
 // traffic allows while the encounter is still open.
 //
-// Into Toronto Approach climbed AC21 from three thousand one hundred to six
-// thousand for a B738 converging at four thousand, and then held it there in
-// silence: the B738 settled 0.4 miles away on nearly the same track at 3,168
-// feet, the level owed was its level, and the encounter could not end while
-// the two flew on together. Waiting for the owed level was right; saying
-// nothing and keeping the aircraft 2,800 feet above the traffic was not. The
-// nearest separated level below is given now, with "expect lower" (FAA JO
-// 7110.65 5-5-4), once the aircraft has reached the alert's level and has
-// nothing waiting to be read back; the rest when the traffic is clear (A19).
+// Two aircraft on nearly the same track can keep an encounter open
+// indefinitely, so waiting for the owed level alone could hold the aircraft
+// high for good. The nearest separated level is given with "expect lower" (FAA
+// JO 7110.65 5-5-4), once the aircraft has reached the alert's level and has
+// nothing waiting to be read back. The rest follows when the traffic is clear.
 func (m *Module) stepTowardOwed(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	wanted := state.WantedFt
 	assigned, known := assignedLevel(state)
@@ -463,8 +444,8 @@ func (m *Module) stepTowardOwed(ctx context.Context, rec *recorder, state State,
 		return contract.Outcome{}, false, nil
 	}
 	if math.Abs(input.World.Ownship.AltitudeFtMSL-float64(assigned)) >= 300 {
-		// Still getting to the level the alert gave; reversing it now is the
-		// one thing a resolution must not do.
+		// Still getting to the level the alert gave, which must not be
+		// reversed.
 		return contract.Outcome{}, false, nil
 	}
 	floor := m.descentFloor(ctx, state, input)
@@ -493,7 +474,7 @@ func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome
 // to it.
 type levelOwed struct {
 	AltitudeFt int `json:"altitudeFt"`
-	// Ground is one only the ground on the way keeps from it (A91).
+	// Ground is set when only terrain on the way keeps the level from it.
 	Ground bool `json:"ground,omitempty"`
 }
 
@@ -510,23 +491,19 @@ type safetyAlert struct {
 	TrackID    string    `json:"trackId"`
 	InSeconds  int       `json:"inSeconds"`
 	DistanceNM float64   `json:"distanceNm"`
-	// Kind is how it was worked: urgent (2-1-6, and what an event without
-	// one was), stopped short, or advised.
+	// Kind is how it was worked: one of the alert constants. An event without
+	// one is urgent.
 	Kind string `json:"kind,omitempty"`
 }
 
 // flownAs is the aircraft as it will be flown for the next few minutes, which
-// is what a conflict is predicted from.
+// is what unsafe proximity is predicted from.
 //
-// An aircraft cleared for the approach and intercepting is not going to keep
-// its intercept heading: it turns onto the final course and flies down it.
-// Into Chengdu AC21, cleared for the ILS 20R and turning on at heading 228,
-// was projected across the final toward MU5470, an A321 coming the other way
-// three miles east of it, to a closest point of 2.97 miles, and told "traffic
-// alert, climb and maintain seven thousand immediately". It joined the
-// localizer and passed MU5470 3.4 miles apart (A38). Cleared and within the
-// intercept area, it is projected from the point on final abeam it, along the
-// final course. Anything else is projected as it is flying.
+// An aircraft cleared for the approach and intercepting will not keep its
+// intercept heading: it turns onto the final course and flies down it. Within
+// the intercept area it is projected from the point on final abeam it, along
+// the final course, so traffic on the far side of the final is not a false
+// conflict. Anything else is projected as it is flying.
 func (m *Module) flownAs(ctx context.Context, state State, input contract.Input) contract.AircraftState {
 	ownship := input.World.Ownship
 	cleared := state.Approach

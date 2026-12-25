@@ -2,17 +2,14 @@ package motion
 
 import "math"
 
-// How an aircraft looks while it flies: its attitude and configuration
-// (#1127). Motion decides nothing about where the aircraft goes from these;
-// they are what a cockpit draws, computed here because only the flight knows
-// the phase it is in. A cockpit sees an aircraft roll into the turn it is
-// flying, rotate, flare and put its gear down on the final, instead of
-// yawing round wings level and landing nose level and clean.
+// How an aircraft looks while it flies: its attitude and configuration. These
+// never affect where the aircraft goes; they are what a cockpit draws, computed
+// here because only the flight knows the phase it is in.
 //
-// Every one of them moves at a rate, as its turn rate and vertical speed do
-// (#1126), so no sample carries a step.
+// Each moves at a rate, as turn rate and vertical speed do, so no sample
+// carries a step.
 
-// Rates and settings of the dressing, named so a test and a reader agree.
+// Rates and settings of the attitude and configuration.
 const (
 	// PitchRateDegPerSec is how fast the nose moves: a rotation to the climb
 	// attitude takes about three seconds.
@@ -72,7 +69,7 @@ func (f *Flight) settle() {
 }
 
 // dressing is the attitude and configuration the aircraft is moving toward.
-// Roll follows the turn rate, which already rolls in and out (#1126).
+// Roll follows the turn rate, which already rolls in and out.
 func (f *Flight) dressing() State {
 	s := f.State
 	var t State

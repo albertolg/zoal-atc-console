@@ -7,31 +7,25 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// What this position says of its own accord is true for a while.
+// What this position says of its own accord is true only for a while.
 //
-// Into Washington on 13 December the channel fell six minutes behind, and
-// everything decided went on being said in turn: a base for where an aircraft
-// had been six miles before, traffic that had long passed. Each was believed
-// given the moment it was decided, so nothing better was worked out while it
-// waited (A86). A controller who cannot get a word in does not save up a turn;
-// they look again when the frequency is free and say what is right then.
-//
-// So a vector, a level, a speed and a traffic call decided from the radar
-// carry the moment they stop being true (Transmission.StaleAt). One still
-// waiting then is never said, and what this record believed because of it is
-// put back as it was, so the next report decides again from where the aircraft
-// is, in the place in line the first one had. An answer to a pilot, a handoff
-// and a change of runway stay true, and are said however late.
+// When the channel is busy, words decided from the radar can wait until they
+// no longer fit where the aircraft is. So a vector, a level, a speed and a
+// traffic call carry the moment they stop being true (Transmission.StaleAt).
+// One still waiting then is never said, and the record is put back as it was
+// before it, so the next report decides again from where the aircraft is,
+// keeping the first one's place in line. An answer to a pilot, a handoff and a
+// change of runway stay true, and are said however late.
 
 const (
-	// calledFor is how long traffic, an alert or the field stays where it was
-	// called: at two hundred and fifty knots, three miles.
+	// calledFor is how long traffic, an alert or the field stays roughly where
+	// it was called: at 250 knots, three miles.
 	calledFor = 45 * time.Second
 	// vectoredFor is how long a heading, or the turn onto final, is right from
 	// where the aircraft has got to.
 	vectoredFor = 60 * time.Second
-	// levelledFor is how long a level or a speed is, which depends less on
-	// where the aircraft is.
+	// levelledFor is how long a level or a speed is right, which depends less
+	// on where the aircraft is.
 	levelledFor = 90 * time.Second
 	// unheardWindow is how long past its life an instruction waits for word of
 	// what became of it before this position works the aircraft without it.
@@ -50,7 +44,8 @@ type radarDecision struct {
 	At time.Time `json:"at"`
 	// Since is when the first of the run it belongs to was decided. Instructs
 	// is whether it told the aircraft to do anything, and Calls whether it
-	// called traffic: what is put back is what it changed.
+	// called traffic; together they say which parts of the record are put
+	// back.
 	Since     time.Time `json:"since"`
 	Instructs bool      `json:"instructs,omitempty"`
 	Calls     bool      `json:"calls,omitempty"`
@@ -90,18 +85,17 @@ func (s *State) worked() worked {
 }
 
 // maxUnplayed is how many instructions in a row are worked out again for a
-// cockpit that did not hear them. After that its radio is not working, or the
-// pilot is on another channel, and this position gives no more of its own
-// accord until something has played there: the answer to the pilot's next call,
-// or traffic (A88).
+// cockpit that did not hear them. After that its radio is taken not to be
+// working, or the pilot to be on another channel, and this position gives no
+// more of its own accord until something has played there: the answer to the
+// pilot's next call, or traffic.
 const maxUnplayed = 2
 
-// goneBackOn reports a decision put back as it was because it was not heard.
-// One dropped as out of date always is. One the cockpit did not play, or that
-// was not sent to it, is where it told the aircraft to do something: a turn
-// nobody heard was never given, and an aircraft left on its downwind with its
-// base on record was never turned in (A88). An alert is not: what becomes of
-// the traffic is looked at again by every report.
+// goneBackOn reports a decision to put back as it was because it was not
+// heard. One dropped as out of date always is. One that was not sent or not
+// played is only where it instructed the aircraft, which would otherwise be
+// left with an instruction on record it never got. An alert is not: every
+// report looks at the traffic again.
 func goneBackOn(decision radarDecision, reason string) bool {
 	return reason == contract.DeliveryStale || decision.Instructs && !decision.Calls
 }
@@ -111,13 +105,13 @@ func goneBackOn(decision radarDecision, reason string) bool {
 type unsaid struct {
 	ID         string `json:"id"`
 	AltitudeFt int    `json:"altitudeFt,omitempty"`
-	// Unplayed is one that went out and was not heard: its turn on the channel
-	// is spent, and what replaces it waits its own.
+	// Unplayed is one that went out and was not heard. Its turn on the channel
+	// is spent, and what replaces it does not keep its place in line.
 	Unplayed bool `json:"unplayed,omitempty"`
 }
 
-// perishable gives what observe decided to say the life its words have, and
-// keeps the record as it was, to go back to if they are never said.
+// perishable gives what observe decided to say its lifetime, and records the
+// state before it, to go back to if it is never said.
 func perishable(state State, input contract.Input, outcome contract.Outcome) (contract.Outcome, error) {
 	life, instructs := lifeOf(state, outcome)
 	if life == 0 {
@@ -158,8 +152,8 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 			return 0, false
 		case eventApproachCleared:
 			if state.Vectoring == nil {
-				// A clearance with no turn in it: true wherever the aircraft
-				// has got to.
+				// A clearance with no turn in it is true wherever the aircraft
+				// is.
 				return 0, false
 			}
 			life, instructs = vectoredFor, true
@@ -179,8 +173,9 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 	return life, instructs
 }
 
-// waitingToBeSaid reports the last instruction given of this position's own accord
-// still neither played nor dropped, inside the time it takes to be one of them.
+// waitingToBeSaid reports that the last instruction given of this position's
+// own accord has neither played nor been dropped, within the time either
+// takes.
 func waitingToBeSaid(state State, input contract.Input) bool {
 	return state.Assigned != nil && !state.Assigned.Heard && !state.Assigned.ReadBack &&
 		slices.ContainsFunc(state.Unheard, func(d radarDecision) bool { return d.ID == state.Assigned.ID }) &&
@@ -197,7 +192,7 @@ const (
 // decided keeps a decision to go back to until word of it comes.
 func (s *State) decided(decision radarDecision) {
 	s.Unheard = slices.DeleteFunc(slices.Clone(s.Unheard), func(d radarDecision) bool {
-		// No word ever came of it, and none will.
+		// No word came of it, and none will.
 		return decision.At.Sub(d.At) > longestUnheard
 	})
 	if len(s.Unheard) >= mostUnheard {
@@ -232,11 +227,11 @@ func (s *State) unsay(gone unsaid) {
 	before := decision.Before
 	s.AltimeterGiven = before.Altimeter
 	stands := func(now, then string) bool { return now == id || now == then }
-	// The turn onto final ends the heading it was given from, so there is none
-	// on record while its clearance is (eventApproachCleared).
+	// The approach clearance removes the heading it was given from, so there
+	// is no assignment on record to compare (eventApproachCleared).
 	heading := stands(assignmentID(s.Assigned), assignmentID(before.Assigned)) || s.Assigned == nil && clearanceID(s.Approach) == id
-	// And a climb that ended the approach leaves none: the pilot who never heard
-	// it is still flying the one it had.
+	// A climb that ended the approach leaves no clearance on record, but a
+	// pilot who never heard it is still flying the approach.
 	cancelled := s.Approach == nil && assignmentID(s.Assigned) == id
 	if decision.Instructs && heading && (cancelled || stands(clearanceID(s.Approach), clearanceID(before.Approach))) {
 		s.Assigned, s.Approach, s.Vectoring = before.Assigned, before.Approach, before.Vectoring
@@ -244,7 +239,7 @@ func (s *State) unsay(gone unsaid) {
 		s.WantedFt, s.WantedOverGround = before.WantedFt, before.OverGround
 		s.SpeedKts, s.SpeedAt = before.SpeedKts, before.SpeedAt
 		s.BrokenOff, s.MissedPending = before.BrokenOff, before.MissedPending
-		// The field reported while it waited is still in sight.
+		// The pilot may have reported the field while the decision waited.
 		s.FieldInSight = s.FieldInSight || before.FieldInSight
 		if !gone.Unplayed {
 			s.OwedSince = decision.Since

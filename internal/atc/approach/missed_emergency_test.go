@@ -33,8 +33,8 @@ func missesTheILS(t *testing.T, h *scenario.Harness) string {
 	return missed.Transmission.Text
 }
 
-// Cleared for the ILS, and then the missed approach. Into Chicago it was
-// answered with the clearance just missed, three times (A28).
+// A pilot who goes missed is vectored for the approach again, not answered with
+// the clearance just missed.
 func TestAMissedApproachIsSequencedAgain(t *testing.T) {
 	h := vectoring(t, saying(judgementStub{Intent: "missed_approach", Confidence: 0.95}), relativeTo(17, -3, 99, 4000))
 	text := missesTheILS(t, h)
@@ -69,8 +69,8 @@ func TestAnArrivalTheTowerGivesBackIsSequencedOnItsCall(t *testing.T) {
 	assert.False(t, approachState(t, h).MissedPending)
 }
 
-// Mayday with nothing more: the nature and the intentions (10-2-1). Into
-// Chicago it was "stand by" and "no information" (A29).
+// A mayday with nothing more is asked for the nature of the emergency and the
+// pilot's intentions (10-2-1).
 func TestAMaydayIsAnsweredWithWhatIsNeededToHelp(t *testing.T) {
 	h := vectoring(t, &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -131,11 +131,10 @@ func TestAnEmergencySquawkIsAskedAboutOnce(t *testing.T) {
 	}
 }
 
-// Handed to Tower, sent around and given back: the aircraft is this
-// position's again, and Tower's channel is no longer the one to tune. Kept,
-// the cockpit was offered it before anybody had handed the arrival over
-// again, and a pilot who took it reached a Tower with nothing to land them
-// with (#1048).
+// Handed to Tower, sent around and given back, the aircraft is this position's
+// again, and Tower's channel is not offered until the arrival is handed over
+// again. A pilot who took it early would reach a Tower with nothing to land
+// them with.
 func TestAnArrivalGivenBackIsNotOfferedTheTowerItLeft(t *testing.T) {
 	ctx := context.Background()
 	model := requestingTheILS()
@@ -165,11 +164,9 @@ func TestAnArrivalGivenBackIsNotOfferedTheTowerItLeft(t *testing.T) {
 	assert.Zero(t, menu.NextFrequencyHz, "nobody has handed the arrival to Tower again")
 }
 
-// Handed back by the tower after a go-around, an arrival already identified
-// is offered no check-in, and was offered nothing else it was expected to
-// say: an AI arrival flew the runway heading on this frequency in silence.
-// The missed approach is the call expected, and pressing it sequences the
-// aircraft again.
+// Handed back by the tower after a go-around, an arrival already identified is
+// offered no check-in. The missed approach is the call expected instead, and
+// pressing it sequences the aircraft again.
 func TestTheMissedApproachIsTheCallExpectedAfterTheTowerGivesItBack(t *testing.T) {
 	ctx := context.Background()
 	h := vectoring(t, saying(), relativeTo(17, -3, 99, 4000))

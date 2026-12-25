@@ -39,10 +39,9 @@ func behindAt(view contract.WorldView, altitudeFt float64) contract.WorldView {
 	return view
 }
 
-// A safety alert's level is for one encounter. Every role used to make it the
-// aircraft's level for good: once the traffic had passed nobody gave back the
-// level it had been climbing to, and the pilot sat at the resolution until
-// they asked.
+// A safety alert's level is for one encounter: once the traffic has passed, the
+// level the aircraft had been climbing to is given back without being asked
+// for.
 func TestTheLevelAnAlertReplacedIsGivenBackWhenTheTrafficHasPassed(t *testing.T) {
 	h := separatedDeparture(t, bookWith("ac22", 6000),
 		judgementStub{Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"}},
@@ -71,9 +70,7 @@ func TestTheLevelAnAlertReplacedIsGivenBackWhenTheTrafficHasPassed(t *testing.T)
 }
 
 // A climbing aircraft whose level nobody assigned is projected as if it stopped
-// where it is, which is a guess; a level is not built on it. Out of Miami two
-// such departures had AC21 told four thousand, five thousand and four thousand
-// again in a minute.
+// where it is, which is a guess; a level is not built on it.
 func TestNoLevelIsGivenAgainstTrafficWhoseLevelIsAGuess(t *testing.T) {
 	h := separatedDeparture(t, &levelBook{levels: map[string]contract.LevelAssignment{}})
 	alert, err := h.World(behindAt(out(6, 45, 5000), 5000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -107,10 +104,9 @@ func TestASecondEncounterWithTheSameAircraftIsAlertedAgain(t *testing.T) {
 	assert.Contains(t, again.Transmission.Text, "traffic alert")
 }
 
-// A turn an alert gave is one plan for one encounter: it stays while the
-// traffic is still close, and ends with the aircraft given its navigation back
-// once the traffic is past — not on the next report, and not with a second
-// resolution in between.
+// A turn an alert gave stays while the traffic is still close, and ends with
+// the aircraft given its navigation back once the traffic is past, with no
+// second resolution in between.
 func TestAnAlertTurnHoldsUntilTheTrafficIsPastThenEnds(t *testing.T) {
 	h := separatedDeparture(t, &levelBook{levels: map[string]contract.LevelAssignment{}},
 		judgementStub{Intent: "readback", Confidence: 0.95})

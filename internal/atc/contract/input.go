@@ -54,11 +54,10 @@ type WorldView struct {
 type WorldEvent struct {
 	Kind   string `json:"kind"`
 	Detail string `json:"detail,omitempty"`
-	// Announce, on a runway change, marks the one aircraft per position
-	// through which that position tells everybody on its frequency (#1237).
-	// Every aircraft tuned there hears what is said to it, so saying it once,
-	// to one, is saying it to all; a position told about every aircraft it
-	// works would otherwise say it once each.
+	// Announce, on a runway change, marks the one aircraft per position through
+	// which that position tells everybody on its frequency. Every aircraft
+	// tuned there hears it, so a position that is told about each aircraft it
+	// works must say it only once.
 	Announce bool `json:"announce,omitempty"`
 }
 
@@ -69,20 +68,18 @@ type WorldEvent struct {
 const (
 	// WorldPositionReport is the ordinary one: this aircraft has moved.
 	WorldPositionReport = "position_report"
-	// WorldSessionEnded is the pilot saying the flight they were on is over,
-	// and that whatever a controller remembers about them is about a different
-	// journey. A console identifies a flight by the plugin installation, so
-	// flying again tomorrow otherwise looks like the same aeroplane still
-	// parked where it was.
+	// WorldSessionEnded is the pilot saying the flight they were on is over, so
+	// whatever a controller remembers about them belongs to a different
+	// journey. A flight is identified by the plugin installation, so without
+	// this the next flight looks like the same one continuing.
 	//
-	// A role is free to ignore it. What it must not do is treat it as an
-	// aircraft that moved.
+	// A role may ignore it, but must not treat it as an aircraft that moved.
 	WorldSessionEnded = "session_ended"
-	// WorldRunwayChanged is the field the aircraft is at turning its runways
-	// round, recorded once for every position there (#1230). It carries the
-	// world as an ordinary report does, so a role rechecks the runway it gave
-	// the aircraft at once rather than at its next report; Detail is the
-	// change, "CYOW 25 to 07", for a log.
+	// WorldRunwayChanged is the field the aircraft is at changing its runway in
+	// use, recorded once for every position there. It carries the world as an
+	// ordinary report does, so a role can recheck the runway it gave the
+	// aircraft at once rather than at its next report. Detail is the change,
+	// "CYOW 25 to 07", for a log.
 	WorldRunwayChanged = "runway_changed"
 )
 
@@ -121,13 +118,12 @@ type Input struct {
 	OccurredAt time.Time `json:"occurred_at"`
 	// ReceivedAt is when this input reached the controller, which is not when
 	// it happened. A pilot's turn is stamped when they spoke; transcription,
-	// ordering behind an earlier turn and the model's own latency all sit
-	// between that and the moment a controller decides anything, and on a busy
-	// console that gap has been observed at forty seconds.
+	// ordering behind an earlier turn and the model's latency all sit between
+	// that and the decision, and can add up to many seconds.
 	//
 	// It is set by the runtime rather than by whoever published the input, so
-	// it means "when the decision was taken" rather than "when the work was
-	// queued". Deadlines this controller sets are measured from it; see Since.
+	// it is when the decision was taken and not when the work was queued.
+	// Deadlines this controller sets are measured from it; see Since.
 	ReceivedAt time.Time   `json:"received_at"`
 	Flight     FlightView  `json:"flight"`
 	Station    StationView `json:"station"`
@@ -213,14 +209,10 @@ func (i *Input) Validate() error {
 // this role last worked, so a transmission of theirs is somewhere between
 // captured and understood.
 //
-// It is the question a deadline about the pilot has to ask before it fires. A
-// role that has worked through turn four and is told the console has captured
-// five is a role whose reminder would land on somebody mid-sentence, or on
-// somebody who finished speaking while the model was still reading them.
-//
-// The comparison lives here because the vocabulary is shared and the decision
-// is not: what a role does about a turn in flight — wait, re-arm, give up — is
-// its own, and nothing here says.
+// A deadline about the pilot asks this before it fires, so that a reminder does
+// not land on somebody who is speaking or whose words are still being read.
+// What a role does about a turn in flight, whether it waits, re-arms or gives
+// up, is its own.
 func (i *Input) PilotIsAnswering(workedThrough uint64) bool {
 	return i.Flight.TurnsCaptured > workedThrough
 }
@@ -232,9 +224,8 @@ func (i *Input) PilotIsAnswering(workedThrough uint64) bool {
 // Readback deadlines have a later boundary still: Delivery creates those from
 // the successful delivery result, after synthesis and playback have finished.
 //
-// Falls back to OccurredAt for an input published by an older console, which
-// restores the old behaviour rather than producing a zero deadline that fires
-// immediately for every flight at once.
+// It falls back to OccurredAt for an input published by an older console,
+// because a zero time would make every deadline fire immediately.
 func (i *Input) Since() time.Time {
 	if !i.ReceivedAt.IsZero() {
 		return i.ReceivedAt

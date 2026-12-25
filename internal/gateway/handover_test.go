@@ -27,11 +27,9 @@ func twoConsoles(t *testing.T, cfg gateway.Config) (*facility, *facility) {
 	return newFacilityOn(t, shared, a, ""), newFacilityOn(t, shared, b, "")
 }
 
-// A console stopped for a rollout closes its aircraft's sockets and gives
-// their flights up before it goes. An upgraded socket is not the HTTP
-// server's, so nothing else ever closed one, and on 2 December ACA252's
-// redial into the replacing console found its flight still leased to the
-// stopped one.
+// A console stopped for a rollout closes its aircraft's sockets and gives their
+// flights up before it goes. The HTTP server's own shutdown does not reach an
+// upgraded socket.
 func TestShutdownGivesEveryFlightUp(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{})
@@ -80,10 +78,10 @@ func (a *aircraft) closed(within time.Duration) bool {
 	}
 }
 
-// A console killed outright gives nothing up, and a console can hear only the
-// sockets it holds. What the holder last wrote down is enough: a reconnect
-// finding its flight held elsewhere by a socket quiet for longer than a live
-// one ever is takes the flight, rather than becoming "#2".
+// A console killed outright gives nothing up, and another cannot hear its
+// sockets. What the holder last wrote down is enough: a reconnect whose flight
+// is held by a socket quiet for longer than a live one ever is takes the
+// flight.
 func TestAReconnectTakesItsFlightFromASilentSocketOnAnotherConsole(t *testing.T) {
 	t.Parallel()
 	cfg := gateway.Config{ReconnectQuiet: 300 * time.Millisecond, LeaseRenew: 100 * time.Millisecond}
@@ -139,13 +137,10 @@ func TestAReconnectLeavesAFlightAnotherConsoleIsStillHearing(t *testing.T) {
 	assert.Equal(t, "console-old", console)
 }
 
-// A console whose flight was taken over from it learns so only at its next
-// renewal, and until then its connection's egress pump is still reading the
-// flight's queue, in the same group as the new connection's. Each entry goes
-// to one of them, so the old pump took the new connection's greeting and its
-// transmissions, refused them on the epoch fence, and acknowledged them: the
-// pilot never heard them. A pump hands back what it reads once its lease is
-// not the flight's, and stops.
+// A console whose flight was taken over learns so only at its next renewal, and
+// until then its egress pump reads the flight's queue in the same group as the
+// new connection's. The old pump must hand back what it reads and stop, or the
+// new connection's frames are acknowledged unsent.
 func TestATakenOverConsoleLeavesTheNewConnectionsFramesAlone(t *testing.T) {
 	t.Parallel()
 	// The old console renews slowly, so its pump outlives the takeover by

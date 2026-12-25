@@ -12,25 +12,23 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
 )
 
-// An aircraft on this frequency about to come too close to the ground (A92).
+// An aircraft on this frequency about to come too close to the ground.
 //
-// The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6), so a position
-// report is looked at for it before anything else, and where it is said it is
-// said alone. Traffic due an alert on the same report is called on the next,
-// two seconds later: the ground does not move out of the way. What counts as
-// too close is the contract's (contract.TerrainWatch). Said is once, until the
-// aircraft is clear of the ground again.
+// The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6), so each
+// position report is checked for it before anything else, and it is said
+// alone. Traffic due an alert on the same report is called on the next. What
+// counts as too close is decided by contract.TerrainWatch. It is said once,
+// until the aircraft is clear of the ground again.
 //
 // What it says depends on who is navigating (ICAO Doc 4444 15.7.4.2). An
-// aircraft on this position's heading, or direct to a fix off its route, is told
-// to climb at once to the minimum on the way it is going, and that is its
-// assigned level from then on. It keeps its heading: the climb clears that way,
-// and no other is known to be clear. Any other aircraft is told of the warning
-// and to check its altitude. So is one in an emergency: it may have no engines
-// to climb with, and the pilot has the say.
+// aircraft on this position's heading, or direct to a fix off its route, is
+// told to climb at once to the minimum on the way it is going, and that
+// becomes its assigned level. It keeps its heading: the climb clears that way,
+// and no other is known to be clear. Any other aircraft is warned and told to
+// check its altitude. So is one in an emergency, which may be unable to climb.
 //
-// Nobody climbs and flies an approach down at once, so a climb on the way to
-// final ends the approach, as it does for traffic (safetyAlert).
+// A climb on the way to final ends the approach, as it does for traffic
+// (safetyAlert).
 
 const (
 	// maxTerrainAlertAttempts is how often one alert is sent where the cockpit
@@ -41,9 +39,8 @@ const (
 	// taken as the answer to it, and how long nothing here sends the aircraft
 	// down.
 	terrainAnswerWithin = time.Minute
-	// nearRunwayNM is how near a field an aircraft is taken to be landing there
-	// or taking off, where nobody here cleared it to: past it the ground is the
-	// ground.
+	// nearRunwayNM is how near a field an aircraft nobody here cleared to it
+	// is taken to be landing there or taking off.
 	nearRunwayNM = 5.0
 )
 
@@ -105,8 +102,8 @@ func (m *Module) terrainAlert(ctx context.Context, rec *recorder, state *State, 
 }
 
 // handedOnHere reports an aircraft sent on to a position on this same channel.
-// It is still heard here and it is that position's to warn, or it is warned
-// twice on one frequency.
+// It is still heard here, but that position warns it, so it is not warned
+// twice.
 func handedOnHere(state State, input contract.Input) bool {
 	return state.HandedTo != "" && state.HandedFrequencyHz != 0 && state.HandedFrequencyHz == input.Station.FrequencyHz
 }
@@ -189,10 +186,9 @@ func (m *Module) climbTo(ctx context.Context, input contract.Input, minimumFt in
 	return max(level, roundUpHundred(int(math.Ceil(reads))))
 }
 
-// groundAhead is this aircraft against the ground ahead of it.
-//
-// Looked at first as if it were nowhere near a runway, which only ever sees
-// more: where it is landing is found out for the few that something is close to.
+// groundAhead checks this aircraft against the ground ahead of it. The first
+// check ignores runways, which can only find more; where the aircraft is
+// landing is worked out only when something is close.
 func (m *Module) groundAhead(ctx context.Context, state State, input contract.Input) contract.TerrainFound {
 	watch := contract.TerrainWatch{Aircraft: input.World.Ownship, Path: turningPath(state, input)}
 	if assigned, known := assignedLevel(state); known && (state.Approach == nil || !m.onClearedFinal(ctx, state, input)) {
@@ -214,7 +210,7 @@ func (m *Module) groundAhead(ctx context.Context, state State, input contract.In
 		if looked.Verdict != contract.TerrainUnsafe {
 			return looked
 		}
-		// It may be landing on another than the one it was given: the parallel.
+		// It may be landing on a parallel to the runway it was given.
 		over, lined, _ := m.terrainRunway(ctx, input, input.Station.Facility, "")
 		if !lined {
 			return looked
@@ -233,8 +229,8 @@ func (m *Module) groundAhead(ctx context.Context, state State, input contract.In
 		if !placed {
 			return contract.TerrainFound{}
 		}
-		// This near the field and lined up with a runway of it, it is landing,
-		// whether or not anybody here cleared it to, and until it is down.
+		// This near the field and lined up with one of its runways it is
+		// landing, whether or not anybody here cleared it to.
 		watch.Runway, watch.Landing = &on, !here || lined
 		looked := watch.Look(ctx, m.terrain)
 		if looked.Verdict != contract.TerrainUnsafe {
@@ -326,11 +322,10 @@ func (m *Module) fieldsBeside(ctx context.Context, input contract.Input) []strin
 	return out
 }
 
-// terrainRunway is a runway of a field as the contract looks at one: the one
-// named, or with none named the one the aircraft is lined up with, and otherwise
-// the one with the end nearest it.
-//
-// Of two parallels it is the one whose centreline is nearer (A98).
+// terrainRunway is a runway of a field in the shape the terrain watch reads:
+// the one named, or with none named the one the aircraft is lined up with, and
+// otherwise the one with the end nearest it. Of two parallels it is the one
+// whose centreline is nearer.
 func (m *Module) terrainRunway(ctx context.Context, input contract.Input, icao, named string) (runway contract.TerrainRunway, lined, placed bool) {
 	if m.surfaces == nil || m.airports == nil {
 		return contract.TerrainRunway{}, false, false
@@ -395,8 +390,8 @@ func terrainAlertWords(callsign string, field contract.Airport, minimumFt, climb
 			parts = []contract.Words{line("low_altitude_warning"), altimeter}
 		}
 	default:
-		// FAA JO 7110.65 2-1-6, which has no altimeter in it, and no climb
-		// either: the level is this position's instruction on top of it.
+		// FAA JO 7110.65 2-1-6 has neither an altimeter nor a climb in it; the
+		// level is this position's instruction on top of it.
 		parts = []contract.Words{line("low_altitude_alert")}
 		if minimumFt > 0 {
 			parts = append(parts, line("minimum_vectoring_altitude_area", "level", spokenAltitude(minimumFt)))
@@ -411,11 +406,11 @@ func terrainAlertWords(callsign string, field contract.Airport, minimumFt, climb
 	return address(callsign, then(joined(", ", parts...), "."))
 }
 
-// alertAltimeter is the field's own setting from a fresh report, in the unit it
-// reported, or nothing where there is none: "Ottawa altimeter three zero one
-// two" in Canada, "QNH is one zero one three" under Doc 4444 and "QNH one zero
-// one three" in the UK and with a climb. Nor is it said to an aircraft at the
-// flight levels, or told to climb to one, which has the standard setting.
+// alertAltimeter is the field's own setting from a fresh report, in the unit
+// it reported, or nothing where there is none: "Ottawa altimeter three zero
+// one two" in Canada, "QNH is one zero one three" under Doc 4444 and "QNH one
+// zero one three" in the UK and with a climb. An aircraft at the flight
+// levels, or told to climb to one, has the standard setting and gets none.
 func (m *Module) alertAltimeter(ctx context.Context, input contract.Input, climbFt int) contract.Words {
 	field := m.airportFor(ctx, input)
 	if field.FlightLevel(max(float64(climbFt), input.World.Ownship.AltitudeFtMSL)) {
@@ -439,12 +434,12 @@ func (m *Module) alertAltimeter(ctx context.Context, input contract.Input, climb
 	return words
 }
 
-// terrainAnswered is the pilot's answer to the alert: "checking altitude",
-// "climbing". It owes this position nothing more (2-1-6: once the pilot says
-// action is being taken, no further alerts), and it is not a readback of
-// whatever instruction is still waiting for one, unless it turns out to be. The
-// climb is an instruction like any other, and its readback is checked as one.
-// taken is false where what was said is something else altogether.
+// terrainAnswered handles the pilot's answer to the alert: "checking
+// altitude", "climbing". Once the pilot says action is being taken no further
+// alert is due (2-1-6). The answer is not taken for a wrong readback of an
+// instruction still waiting for one, but does count where it reads one back
+// correctly. The climb's own readback is checked like any other. taken is
+// false where the transmission still has to be handled as usual.
 func (m *Module) terrainAnswered(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input,
 	interpreted intent) (outcome contract.Outcome, taken bool, err error) {
 	alert := state.TerrainAlert

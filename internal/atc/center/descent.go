@@ -16,48 +16,36 @@ const (
 
 // descend starts an arrival down without being asked.
 //
-// An enroute controller plans the descent: it is the one position that knows
-// where the aircraft is going and how far it has to lose, and a pilot left to
-// ask for every thousand feet is flying the controller's job. Flown into
-// Montreal, the pilot asked "when are we expecting lower?" three times and was
-// told Center had no information; the descent came only a level at a time, on
-// request.
+// An enroute controller plans the descent: this is the one position that knows
+// where the aircraft is going and how far it has to lose.
 //
 // The level is the lowest this position owns over the aircraft, not below ten
-// thousand feet, and it is where the aircraft has to be when the terminal
-// controller takes it — not at the airport. Into Chicago the three-to-one
-// profile was measured to O'Hare itself: "descend and maintain one zero
-// thousand" came at ninety miles from FL351, the aircraft was handed to
-// Approach at FL245 fifty miles out at 325 knots, and Approach had nowhere to
-// put the height (C52). The descent is now planned to reach the level at the
-// handoff, along the track the aircraft will fly, with the miles it needs to
+// thousand feet. The descent is planned to reach it at the handoff, not at the
+// airport, along the track the aircraft will fly, with the miles it needs to
 // slow to 250 knots before it goes through ten thousand feet.
 //
-// And it is said as a crossing restriction where the arrival gives a fix to
-// cross: "cross PAITN at and maintain one zero thousand" (FAA JO 7110.65
-// 4-5-7c). That makes the descent the pilot's to plan and meet, which is what
-// a restriction is for; "expedite" is not to be used in lieu of one (4-5-7,
-// note 4), and is not this position's tool for an aircraft that started down
-// late. An arrival with published restrictions is not descended here: it is
-// cleared to descend via them (descend_via.go). Once: an assignment already at
-// or below the target is the descent already given, whether this position
-// planned it or the pilot asked for it.
+// It is said as a crossing restriction where the arrival gives a fix to cross:
+// "cross PAITN at and maintain one zero thousand" (FAA JO 7110.65 4-5-7c). That
+// makes the descent the pilot's to plan and meet; "expedite" is not to be used
+// in lieu of one (4-5-7, note 4).
+//
+// An arrival with published restrictions is not descended here: it is cleared
+// to descend via them (descend_via.go). An assignment already at or below the
+// target is the descent already given, whether this position planned it or the
+// pilot asked for it.
 func (m *Module) descend(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	plan, planned := m.profileDescent(ctx, state, input)
 	if !planned || plan.dueInNM > 0 {
 		return contract.Outcome{}, false, nil
 	}
 	if state.handedOnBy(input.Station.ID) {
-		// Sent on: the descent is the next position's to give (C55).
+		// Sent on: the descent is the next position's to give.
 		return contract.Outcome{}, false, nil
 	}
 	if state.ViaSuspended || len(state.AlertedTracks) > 0 {
-		// A safety alert's level stands until the traffic is no factor, and
-		// an arrival it suspended is given back by descendVia, not replaced by
-		// a plain level. Out of Wuhan the alert said "descend and maintain
-		// flight level three two zero immediately" for an A20N at FL304, and
-		// two seconds later this said "descend and maintain one zero
-		// thousand" — down through it (C59).
+		// A safety alert's level stands until the traffic is no factor, and an
+		// arrival it suspended is given back by descendVia. A plain level here
+		// could send the aircraft down through that traffic.
 		return contract.Outcome{}, false, nil
 	}
 	if _, lost := m.conflict(ctx, input, plan.targetFt); lost {
@@ -104,18 +92,13 @@ const (
 	// where the centre's descent ends: inside it the terminal controller is
 	// already working the aircraft.
 	crossingInsideNM = 25.0
-	// steepestMilesPerThousandFt is the steepest descent a crossing
-	// restriction may ask of a jet: two miles to the thousand feet, about
-	// 5,000 feet a minute at 450 knots, with the speedbrakes out.
+	// steepestMilesPerThousandFt is the steepest descent a crossing restriction
+	// may ask of a jet: two miles to the thousand feet, about 5,000 feet a
+	// minute at 450 knots, with the speedbrakes out.
 	//
-	// Into Chicago on 28 November ACA252 reached Chicago Center at FL379 about
-	// eighteen miles from WYNDE, and was told "cross WYNDE at and maintain one
-	// zero thousand": 28,000 feet in eighteen miles. A restriction is the
-	// pilot's to plan and meet (FAA JO 7110.65 4-5-7c), and one nobody can
-	// meet is a pilot saying "unable" or flying whatever it takes. A
-	// controller who has the aircraft too late for it gives the descent
-	// plainly and hands the aircraft over high (C93). Late but still able, at
-	// up to this, the restriction stands: the pilot plans it.
+	// A restriction is the pilot's to plan and meet (FAA JO 7110.65 4-5-7c), so
+	// one that needs more than this is not given: the descent is said plainly
+	// and the aircraft is handed over high.
 	steepestMilesPerThousandFt = 2.0
 )
 
@@ -128,11 +111,9 @@ func (m *Module) profileDescent(ctx context.Context, state State, input contract
 		return descentPlan{}, false
 	}
 	if _, via := m.planArrival(ctx, input); via {
-		// An arrival with published altitudes is descended via them, when
-		// they are due, and not first given a level of this position's own.
-		// Into Chengdu on AKDK6K this said "descend and maintain one zero
-		// thousand" two minutes before "descend via the AKDK6K arrival",
-		// because the two plans start the descent at different points (C59).
+		// An arrival with published altitudes is descended via them, when they
+		// are due. The two plans start the descent at different points, so
+		// giving a level here as well would have the aircraft cleared twice.
 		return descentPlan{}, false
 	}
 	_, field, _ := m.arrival(ctx, input)
@@ -143,8 +124,8 @@ func (m *Module) profileDescent(ctx context.Context, state State, input contract
 	ownshipPosition := ownship.Position()
 	distanceNM := ownshipPosition.DistanceNM(field.Position())
 	if distanceNM <= handoffNM {
-		// Inside the handoff the arrival is the terminal controller's to bring
-		// down, and handing it over is what this position owes it.
+		// Inside the handoff ring the terminal controller brings the arrival
+		// down, and this position hands it over instead.
 		return descentPlan{}, false
 	}
 	target, owned := m.descentTarget(ctx, input, descentFloorFt)

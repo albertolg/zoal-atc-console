@@ -10,16 +10,14 @@ import (
 
 // LevelAssignment is the altitude a controller has assigned one aircraft.
 //
-// It is shared for the same reason a runway hold is: the level one position
-// gives an aircraft is what another position has to keep its own aircraft clear
-// of, and the radar picture cannot show it. An aircraft cleared to FL400 and
-// climbing through FL360 shows FL360; the controller working the aircraft four
-// miles behind it needs to know that FL400 is taken. At CYYZ on 7 October Toronto
-// Centre cleared AC21 and then DAL114, four miles in trail, both to FL400, and
-// they levelled off together.
+// It is shared because the level one position gives an aircraft is what another
+// position has to keep its own aircraft clear of, and the radar picture cannot
+// show it. An aircraft cleared to FL400 and climbing through FL360 shows FL360,
+// and the controller working the aircraft behind it needs to know that FL400 is
+// taken.
 //
-// FAA JO 7110.65 4-5-1 and 5-5-4 are the rules it serves: separation is applied
-// between what aircraft are cleared to do, not only where they happen to be.
+// It serves FAA JO 7110.65 4-5-1 and 5-5-4: separation is applied between what
+// aircraft are cleared to do, not only where they happen to be.
 type LevelAssignment struct {
 	FlightID   string `json:"flight_id"`
 	AltitudeFt int    `json:"altitude_ft"`
@@ -45,8 +43,8 @@ func (a *LevelAssignment) Validate() error {
 		return fmt.Errorf("atc contract: level assignment needs an altitude, got %d", a.AltitudeFt)
 	}
 	if a.At.IsZero() || !a.Until.After(a.At) {
-		// A record with no expiry is a level nothing can ever give back. The
-		// console that wrote it may be killed before the flight ends.
+		// A record with no expiry could never be given back if the console that
+		// wrote it were killed before the flight ended.
 		return fmt.Errorf("atc contract: level assignment needs a time and an expiry after it")
 	}
 	return nil

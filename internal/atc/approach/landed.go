@@ -6,16 +6,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An arrival that has landed (A93).
+// An arrival that has landed.
 //
-// Into Tuxtla on 16 December N508SB touched down on 32 with the visual never
-// cleared, because the pilot had never reported the field, and the vectors for
-// it were still on record. It was given headings all the way to its stand, and
-// "request taxi to gate 5" was answered "negative. turn right heading one four
-// five". A vector is for an aircraft in the air, and moving on the surface is
-// the tower's and Ground's (FAA JO 7110.65 3-1-1, 3-7-1), so on the ground this
-// position has nothing left to say of its own accord, and a pilot who calls it
-// is told who does.
+// A vector is for an aircraft in the air, and moving on the surface is the
+// tower's and Ground's (FAA JO 7110.65 3-1-1, 3-7-1). On the ground this
+// position says nothing of its own accord, even where vectors or an approach
+// are still on record, and a pilot who calls it is told who to call.
 
 const (
 	// taxiSpeedKts is slow enough that the aircraft is staying down. Faster, it
@@ -29,7 +25,7 @@ const (
 const eventLanded = "approach.landed"
 
 // coordinationCallForGround is a call Ground answers, where Ground is worked on
-// this position's own channel (A94, #1460).
+// this position's own channel.
 const coordinationCallForGround = "approach.call_for_ground"
 
 // groundCall is the transmission Ground answers: the words as Approach heard
@@ -69,10 +65,10 @@ func (m *Module) groundHere(ctx context.Context, input contract.Input) (contract
 // onTheGround ends the arrival once the aircraft has slowed to a taxi, and says
 // nothing.
 //
-// Where Ground is worked on this channel too, as at Tuxtla where one controller
-// is every position on 118.6, the aircraft is passed to it here, so the pilot's
-// next call reaches the seat that can answer it. On a channel of its own Ground
-// is named when the pilot calls: most have been told by Tower, or know.
+// Where Ground is worked on this channel too, the aircraft is passed to it
+// here, so the pilot's next call reaches the seat that can answer it. On a
+// channel of its own Ground is named when the pilot calls: most have been told
+// by Tower, or know.
 func (m *Module) onTheGround(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.HandedTo != "" || !landed(input) {
 		return rec.Silent("approach_aircraft_on_the_ground")
@@ -130,9 +126,10 @@ func (m *Module) calledFromTheGround(ctx context.Context, rec *recorder, state S
 			outcome, err := rec.Silent("approach_read_back_after_landing", timers...)
 			return outcome, true, err
 		}
-		// The pilot has asked, and one controller does not ask them to ask
-		// again. Ground answers the words they said, and taking them here in
-		// silence is what sends their next call straight to Ground.
+		// The pilot has asked, and a controller working both seats does not ask
+		// them to ask again. Ground answers the words they said, and taking
+		// them here in silence is what sends their next call straight to
+		// Ground.
 		rec.Tell(contract.CoordinationEffect{
 			Kind: coordinationCallForGround, From: contract.RoleApproach, To: contract.RoleGround,
 		}, groundCall{

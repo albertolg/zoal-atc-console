@@ -62,13 +62,9 @@ func flyVectors(t *testing.T, h *scenario.Harness, world contract.WorldView, min
 	return said
 }
 
-// Into Punta Cana ACA252 came off the POKE2B twenty-one miles out and thirteen
-// north of the final to runway 09, at 10,800 feet and converging. "Turn right
-// heading one five zero" sent it in toward the point the downwind turns in at,
-// twelve miles out, which took away the miles it needed to come down in. A
-// minute later it was positioned and too high, and was turned back out with
-// "turn right heading two niner zero" (A60). Already further out than the
-// downwind, it is given a base, and a three-sixty for the height.
+// An arrival already further out than the downwind is given a base, and a
+// three-sixty for the height. Sent in toward the point the downwind turns in
+// at, it would lose the miles it needs to come down in.
 func TestAnArrivalPastTheDownwindIsGivenABaseNotSentIn(t *testing.T) {
 	start := relativeTo(21, 13, trueCourse08R+33, 11100)
 	start.Ownship.GroundspeedKts = 320
@@ -80,17 +76,15 @@ func TestAnArrivalPastTheDownwindIsGivenABaseNotSentIn(t *testing.T) {
 	require.Greater(t, len(said), 1)
 	assert.Contains(t, said[1], "three-sixty", "the height lost where it is, not by turning it back out: %q", said)
 	assert.Contains(t, said[len(said)-1], "cleared ILS runway zero eight right approach", "%q", said)
-	// Five, and the speed for the turn at 320 knots (#1111).
+	// Five, and the speed for the turn at 320 knots.
 	assert.LessOrEqual(t, len(said), 6, "%q", said)
 }
 
-// An extension begun with no room to lose the height in before the last base
-// is a turn away and a turn back. In simulation the same aircraft was turned
-// out at twenty-two miles, back in, and out again every thirty seconds, and
-// was cleared at four thousand feet twenty-seven miles out (A60). Where the
-// room is not there, the three-sixty is. Where the descent on the way to the
-// join leaves little enough that one extension does cover it (A83), it is
-// flown once: out, a base, and the turn in, never out again.
+// An extension begun with no room to lose the height in before the last base is
+// only a turn away and a turn back, so the three-sixty is given instead. Where
+// the descent on the way to the join leaves little enough that one extension
+// does cover it, it is flown once: out, a base, and the turn in, never out
+// again.
 func TestNoExtensionWithoutTheRoomToComeDownIn(t *testing.T) {
 	for _, start := range []contract.WorldView{
 		relativeTo(30, 15, trueCourse08R+33, 13000),

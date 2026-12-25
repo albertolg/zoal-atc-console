@@ -2,20 +2,18 @@ package contract
 
 import "encoding/json"
 
-// The landline: one position asking another one closed question about a
-// flight (docs/architecture/lookups.md).
+// The landline: one position asking another one closed question about a flight
+// (docs/architecture/lookups.md).
 //
-// A centre controller asked "what approach are they running into Ottawa?" does
-// not know. Ottawa Arrival does, because it decides it, so the centre picks up
-// the landline and asks. This is that call, carried the way every exchange
-// between positions already is: a coordination addressed to a position, and an
-// answer addressed back to the one that asked. Neither role imports the other.
+// Some facts are decided by another position: a centre controller asked which
+// approach an arrival will get has to ask the approach position. The question
+// is a coordination addressed to a position, and the answer is one addressed
+// back to it, so neither role imports the other.
 //
 // What can be asked is a closed list of topics, and the answer is facts rather
 // than a sentence: the asking position says it in its own words, and the
-// answering one decides what is true from its own policy, exactly as it would
-// for a pilot it was working. Nothing is authorized by answering — "runway two
-// five" is information, not a clearance.
+// answering one decides what is true from its own policy, as it would for a
+// pilot it was working. Answering authorizes nothing.
 
 const (
 	// CoordinationInquiry is a position asking another one a question.
@@ -54,8 +52,8 @@ type Inquiry struct {
 	Question string `json:"question,omitempty"`
 }
 
-// InquiryAnswer is what the asked position knows. Known false is an honest
-// "I don't know": a field whose configuration nobody can read.
+// InquiryAnswer is what the asked position knows. Known is false where it does
+// not know, such as a field whose configuration cannot be read.
 type InquiryAnswer struct {
 	ID    string       `json:"id"`
 	Topic InquiryTopic `json:"topic"`

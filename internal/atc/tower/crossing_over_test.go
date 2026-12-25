@@ -33,13 +33,9 @@ func clearedToDepart25(t *testing.T, h *scenario.Harness) {
 	require.Contains(t, cleared.Transmission.Text, "cleared for takeoff")
 }
 
-// At CYYZ the aircraft was crossed over 33R, reported across, was sent back to
-// Ground, taxied to 33L, and was cleared for takeoff on it. Its readback,
-// "cleared for takeoff, runway 33L", was answered "negative, cross runway three
-// three right": the crossing it had finished minutes before was still on
-// record, unread back, and a readback is checked against an open crossing
-// first. A crossing is over when the aircraft is handed back, and a clearance
-// onto a runway is not a crossing.
+// A readback is checked against an open crossing first, so a crossing must be
+// over once the aircraft is handed back. Otherwise a later takeoff readback is
+// answered with it.
 func TestAFinishedCrossingIsNotWhatATakeoffReadbackIsCheckedAgainst(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "contact", Confidence: 0.95},
@@ -71,10 +67,8 @@ func TestAFinishedCrossingIsNotWhatATakeoffReadbackIsCheckedAgainst(t *testing.T
 	}
 }
 
-// And the runway Departure is told the aircraft left is the one it took off
-// from. The same stale crossing named 33R in Tower's handoff after a takeoff
-// off 33L, and Departure turned the aircraft on DEDKI5's 33R vector leg,
-// heading 340, where 33L publishes 345.
+// The runway Departure is told the aircraft left is the one it took off from,
+// not the one it crossed earlier.
 func TestTheHandoffToDepartureNamesTheRunwayTakenOffFrom(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "contact", Confidence: 0.95},

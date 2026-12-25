@@ -9,17 +9,15 @@ import (
 )
 
 // At a flight level every aircraft is set to 29.92, so the Mode C readout is
-// the level and the geometric altitude is not. Below them the display corrects
-// the readout with the local altimeter. Comparing the two is the mistake this
-// is for: at FL380 on a cold day with high pressure an aircraft on standard was
-// 37,692 feet above the sea, Center saw it 308 feet low, and asked it to verify
-// its altimeter and climb to the level it was already at, over and over.
+// the level and the geometric altitude is not: on a high-pressure day the two
+// can differ by hundreds of feet. Below the transition the display corrects the
+// readout with the local altimeter.
 func TestAFlightLevelIsTheReadoutAndAnAltitudeIsNot(t *testing.T) {
 	for _, test := range []struct {
 		name  string
 		state contract.AircraftState
-		// atFlightLevel is whether the controller assigned a level or an
-		// altitude, which is the question the aircraft cannot answer.
+		// atFlightLevel is whether the controller assigned a level rather than
+		// an altitude.
 		atFlightLevel bool
 		want          float64
 	}{
@@ -37,16 +35,14 @@ func TestAFlightLevelIsTheReadoutAndAnAltitudeIsNot(t *testing.T) {
 			atFlightLevel: false,
 			want:          8200,
 		}, {
-			// No pressure altitude reported, so the old reading is the only
-			// one there is.
+			// Without a pressure altitude the geometric one is all there is.
 			name:          "a level with no pressure altitude reported",
 			state:         contract.AircraftState{AltitudeFtMSL: 37692},
 			atFlightLevel: true,
 			want:          37692,
 		}, {
-			// A pressure altitude of zero near sea level on a high-pressure day
-			// is real, and PressureAltitudeKnown is what says the aircraft sent
-			// one rather than the simulator sending none.
+			// Zero can be a real pressure altitude near sea level, so
+			// PressureAltitudeKnown says whether one was sent.
 			name:          "a pressure altitude of zero that the aircraft really sent",
 			state:         contract.AircraftState{AltitudeFtMSL: 40, PressureAltitudeFt: 0, PressureAltitudeKnown: true},
 			atFlightLevel: true,

@@ -11,16 +11,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// What the first answer is asked beside the transmission, and whether it helps.
+// What the answer is asked beside the transmission, and whether it helps.
 //
-// A pilot on a real frequency refers back far more than they name things: "what
-// was their frequency", "confirm the last two digits", "what you just gave us,
-// we only got the approach". Each points at an exchange the answer has never
-// been shown. These cases are the measurement that decides how much of the
-// flight to put beside the question — nothing, the last exchanges, or those
-// with the aircraft and its plan — and the existing corpus is asked again over
-// a backdrop like the one it would have in a real flight, so a context that
-// helps the new cases and drags the old ones is seen doing both.
+// Pilots often refer back instead of naming things: "what was their frequency",
+// "confirm the last two digits". These cases compare how much of the flight to
+// put beside the question: nothing, the last exchanges, or those with the
+// aircraft and its plan. The main corpus is asked again over a realistic
+// backdrop, so a context that helps the new cases but harms the old ones shows
+// both.
 //
 // The run is in context_measure_test.go behind the `model` tag.
 
@@ -72,9 +70,9 @@ var (
 	filedToLAXHigh = &contract.FlightPlan{Origin: "CYYZ", Destination: "KLAX",
 		Route: "HABBS7 DUNKS J16 BAE ANJLL4", CruiseAltitudeFt: 36000, AircraftICAO: "B38M"}
 
-	// Backdrops are what a real flight would have shown the answer for the
-	// existing corpus: the exchange just before, the aircraft where it would be
-	// and the plan it filed.
+	// Backdrops are a realistic situation for each sheet of the main corpus:
+	// the exchange just before, the aircraft where it would be and the plan it
+	// filed.
 	backdrops = map[string]answer.Situation{
 		"delivery": {Ownship: ottawaGate, Plan: filedToToronto, Recent: []contract.Exchange{
 			{Pilot: "delivery, november one two three, IFR to Toronto with bravo",
@@ -248,9 +246,8 @@ func TestTheContextCorpusIsWellFormed(t *testing.T) {
 	assert.Equal(t, backdrops["oceanic"].Recent, backdropFor(oceanicSheet).Recent)
 }
 
-// No situation is the question exactly as it was asked before situations
-// existed, under its old version, so a console not using them serves the
-// answers it already cached.
+// Without a situation the prompt and its version are unchanged, so answers
+// already cached stay valid.
 func TestAnAnswerWithoutASituationIsTheOldQuestion(t *testing.T) {
 	var seen contract.ModelRequest
 	_, err := answer.Ask(context.Background(), answer.Request{

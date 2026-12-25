@@ -11,9 +11,8 @@ import (
 )
 
 // Where routing binds the field's Approach to this centre's own channel, the
-// centre is the approach controller: the arrival goes to that seat, which
-// vectors it and clears the approach, and the pilot is not told to call the
-// frequency they are already on.
+// centre is the approach controller. The arrival goes to that seat, and the
+// pilot is not told to call the frequency they are already on.
 func TestAnArrivalGoesToTheCentresOwnApproachSeatSilently(t *testing.T) {
 	seat := contract.StationsFunc(func(_ context.Context, airportID string) ([]contract.StationView, error) {
 		return []contract.StationView{
@@ -37,8 +36,8 @@ func TestAnArrivalGoesToTheCentresOwnApproachSeatSilently(t *testing.T) {
 	assert.Equal(t, "approach", centerState(t, h).HandedTo)
 }
 
-// The other way: a departure handed up from the centre's own Departure seat
-// is the same controller's aircraft, already identified off the runway.
+// In the other direction, a departure handed up from the centre's own Departure
+// seat is the same controller's aircraft and is already identified.
 func TestADepartureFromTheCentresOwnSeatIsIdentified(t *testing.T) {
 	h := arrivingWith(t, filedTo("DCT ILUSI TICAT1"), near(40, 9000), published())
 	_, err := h.Coordination(context.Background(), contract.CoordinationEvent{

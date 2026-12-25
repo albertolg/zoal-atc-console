@@ -8,10 +8,6 @@ import (
 )
 
 // Runway is one strip of pavement, described by its two ends.
-//
-// A ground controller never assigns a runway. It holds aircraft short of them
-// and asks whoever owns the surface before letting anybody on, so what a runway
-// has to answer here is what a pilot would call it and where the pavement runs.
 type Runway struct {
 	Ends    []RunwayEnd `json:"ends"`
 	WidthFt float64     `json:"width_ft,omitempty"`
@@ -47,8 +43,8 @@ func (r *Runway) Designates(name string) bool {
 }
 
 // End is the end a name means: the one called that now, or the one the
-// simulator's scenery still calls that. No runway at a field is called what
-// another used to be, so the two never disagree.
+// simulator's scenery still calls that. No runway's current name is another's
+// former one, so the two never disagree.
 func (r *Runway) End(name string) (RunwayEnd, bool) {
 	for _, end := range r.Ends {
 		if sameEnd(end.Ident, name) {
@@ -70,32 +66,26 @@ func sameEnd(ident, name string) bool {
 
 // RunwayHold is one aircraft's authority to be on one piece of pavement.
 //
-// It exists because a runway is the one thing an aircraft-facing controller
-// gives away that another aircraft's controller must not give away at the same
-// moment, and because surveillance cannot see it. A clearance is authority that
-// spans time: from the moment it is issued the runway belongs to that aircraft
-// until it is airborne, has vacated, or never heard it. The console's own
-// clearance never appears in its own traffic picture, so between "cleared for
-// takeoff" and the aircraft rolling the runway still reads clear, and a second
-// aircraft could be cleared onto it with every component self-consistent.
+// Surveillance cannot show a clearance: between "cleared for takeoff" and the
+// aircraft rolling, the runway still looks clear, and a second aircraft could
+// be cleared onto it. So the hold lasts from the moment the clearance is issued
+// until the aircraft is airborne, has vacated, or is known not to have heard
+// it.
 //
-// FAA JO 7110.65 3-9-6 and 3-10-3 are the rules behind it: what separates an
-// aircraft from the one before it on the same runway is the controller's record
-// of what was issued, not the radar return.
+// FAA JO 7110.65 3-9-6 and 3-10-3 are the rules behind it: same-runway
+// separation rests on what the controller has issued, not on the radar return.
 type RunwayHold struct {
 	// Facility is the airport the pavement belongs to. A hold on 07 at one
 	// field says nothing about 07 at another.
 	Facility string `json:"facility"`
 	// Runway names the whole pavement rather than the direction in use, because
-	// both ends are one runway: an aircraft departing 07 and an aircraft
-	// landing 25 are on the same concrete. Only the field's diagram knows which
-	// ends pair up, so the controller resolves what the pilot said against it
-	// and passes the pavement, "07/25".
+	// an aircraft departing 07 and one landing 25 are on the same runway. Only
+	// the field's diagram knows which ends pair up, so the controller resolves
+	// the spoken name against it and passes "07/25".
 	Runway   string `json:"runway"`
 	FlightID string `json:"flight_id"`
-	// Purpose is why the controller took it, in that controller's own words.
-	// Nothing here reads it; it travels so a refusal can say what the runway is
-	// busy with and an operator can see why it was held.
+	// Purpose is why the controller took it, in that controller's own words. It
+	// is for operators and refusal messages; nothing here reads it.
 	Purpose string    `json:"purpose,omitempty"`
 	Until   time.Time `json:"until"`
 }
@@ -105,12 +95,10 @@ func (h *RunwayHold) Key() string {
 	return strings.ToUpper(strings.TrimSpace(h.Facility)) + ":" + PavementName(h.Runway)
 }
 
-// PavementName is the comparable identity of a whole runway.
-//
-// It is NormalizeRunway with the two ends put in a fixed order, because which
-// end a field writes first is a detail of the source data: a console holding
-// "07/25" and one holding "25/07" are holding the same concrete, and a key that
-// told them apart would let both clear an aircraft onto it.
+// PavementName is the comparable identity of a whole runway: NormalizeRunway
+// with the two ends in a fixed order. Sources differ in which end they write
+// first, and "07/25" and "25/07" must give one key or two aircraft could hold
+// the same runway.
 func PavementName(runway string) string {
 	if end, spot := strings.CutPrefix(strings.TrimSpace(runway), lineUpMark); spot {
 		if normalized := NormalizeRunway(end); normalized != "" {
@@ -133,16 +121,12 @@ func PavementName(runway string) string {
 const lineUpMark = "@"
 
 // LineUpSpot names the place on a runway where a departure told "line up and
-// wait" waits, at the end it departs from (#1229).
+// wait" waits, at the end it departs from.
 //
-// It is held separately from the pavement, because it is a different
-// question. The pavement goes to the aircraft cleared to use it, and the one
-// lined up behind a departure on its roll is on the same concrete without
-// using it. The spot is that waiting place, and only one aircraft can be
-// there: at KLAX two departures nose to tail at one hold line were each told
-// "line up and wait" within a second, by two decisions for two flights that
-// could not see each other. Held under its own key in the same authority, it
-// is taken, extended and released like any runway hold.
+// It is held separately from the pavement: an aircraft may line up behind a
+// departure that still holds the runway, but only one aircraft can be on the
+// spot. Under its own key in the same authority, it is taken, extended and
+// released like any runway hold.
 func LineUpSpot(end string) string {
 	normalized := NormalizeRunway(end)
 	if normalized == "" {
@@ -162,16 +146,16 @@ func (h *RunwayHold) Validate() error {
 		return fmt.Errorf("atc contract: runway hold needs a flight")
 	}
 	if h.Until.IsZero() {
-		// A hold with no expiry is a runway nothing can ever give back. The
-		// console that took it may be killed between taking it and using it.
+		// A hold with no expiry could never be given back if the console that
+		// took it died.
 		return fmt.Errorf("atc contract: runway hold needs an expiry")
 	}
 	return nil
 }
 
-// Runways is the runway-authority port. It is deliberately not part of any
-// controller's private state: private state is per flight, and the question
-// this answers is whether somebody else already has the pavement.
+// Runways is the runway-authority port. It is not part of a controller's
+// private state, which is per flight: whether somebody else already has the
+// pavement is a question across flights.
 type Runways interface {
 	// Hold gives the runway to one flight until the stated time. It reports the
 	// hold that stands afterwards and whether this caller has it.

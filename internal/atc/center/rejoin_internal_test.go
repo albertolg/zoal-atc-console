@@ -8,9 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// AC21 was 33 miles south of ELALO, the last point of a route that ended
-// there, and was sent back to it (C70). Past the last point, nothing on the
-// route is ahead.
+// Past the last point of the route nothing is ahead, so the aircraft is not
+// sent back to that point.
 func TestNothingIsAheadOfAnAircraftPastTheLastPoint(t *testing.T) {
 	route := []placedLeg{
 		{leg: contract.ProcedureLeg{Fix: "ESPOB"}, latitude: 7, longitude: 105.555},
@@ -24,8 +23,8 @@ func TestNothingIsAheadOfAnAircraftPastTheLastPoint(t *testing.T) {
 	assert.Equal(t, 2, notYetPassed(between, route), "between ESBUM and ELALO, ELALO is next")
 }
 
-// Singapore's ELAL1B is published only for runway 20: asked for another runway
-// it has no path, and the route it is part of stopped at its first fix (C70).
+// An arrival published only for one runway has no path for another. Its fixes
+// are still part of the route, whichever runway is asked for.
 func TestAnArrivalPublishedForOneRunwayIsStillItsRoute(t *testing.T) {
 	star := contract.Procedure{Kind: contract.ProcedureSTAR, Ident: "ELAL1B", Runways: []string{"20L", "20R"},
 		Segments: []contract.ProcedureSegment{{Kind: contract.SegmentRunway, Transition: "RW20B", Runways: []string{"20L", "20R"},

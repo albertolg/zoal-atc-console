@@ -9,10 +9,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A strip is the clearance an aircraft is actually flying under, and the first
-// question every position after the one that issued it asks is whether this is
-// a clearance at all: an IFR flight to somewhere, which is the only kind that
-// authorizes a route and a level.
+// Only an IFR strip with a destination authorizes a route and a level.
 func TestOnlyAnIFRClearanceToSomewhereIsAClearance(t *testing.T) {
 	for _, test := range []struct {
 		name  string
@@ -28,15 +25,14 @@ func TestOnlyAnIFRClearanceToSomewhereIsAClearance(t *testing.T) {
 			want: true,
 		}, {
 			// A VFR departure carries a code and a channel and no clearance
-			// limit, so a position reading this has no route or level to enforce.
+			// limit.
 			name: "a VFR flight has a code and a channel and no clearance",
 			strip: contract.Strip{
 				IFR: false, VFR: "departing", DepartureFrequencyHz: 121_100_000,
 			},
 			want: false,
 		}, {
-			// An IFR flight with no destination was not cleared anywhere, even
-			// though the rules it was issued under were IFR.
+			// IFR alone is not enough without a destination.
 			name:  "an IFR flight with nowhere to go",
 			strip: contract.Strip{IFR: true, Route: "BEDEY4 BEDEY"},
 			want:  false,
@@ -53,10 +49,8 @@ func TestOnlyAnIFRClearanceToSomewhereIsAClearance(t *testing.T) {
 	}
 }
 
-// A clearance out of one field is not authority at another, so a position
-// reads the facility off the strip before it reads anything else on it. The
-// comparison is the way a callsign is said, and a strip with no field on it is
-// not authority anywhere.
+// A clearance out of one field is not authority at another, and a strip with no
+// field on it is not authority anywhere. Case and padding do not matter.
 func TestAClearanceOnlyMeansAnythingAtTheFieldThatIssuedIt(t *testing.T) {
 	strip := &contract.Strip{FlightID: "f-1", Facility: "  CYYZ  "}
 
@@ -67,9 +61,8 @@ func TestAClearanceOnlyMeansAnythingAtTheFieldThatIssuedIt(t *testing.T) {
 	assert.False(t, strip.IssuedFrom("   "))
 }
 
-// A strip with a hole in it cannot be read as authority: no flight to attach
-// it to, no field it came out of, no clearance it records so a withdrawal could
-// name it, and no time on it so it would replace anything.
+// A strip needs a flight, the field it came from, the clearance it records so a
+// withdrawal can name it, and a time so that it cannot replace a newer one.
 func TestAClearanceIsRefusedUnlessEveryPositionCouldReadIt(t *testing.T) {
 	issued := time.Date(2026, 12, 21, 17, 53, 0, 0, time.UTC)
 

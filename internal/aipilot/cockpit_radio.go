@@ -88,13 +88,11 @@ func (c *Cockpit) Squawk(flightID, code string) bool {
 // listen reads the flight's egress through the group the gateway would use,
 // because the stream has one legitimate reader and this cockpit is it.
 //
-// It starts with what the console that flew the aircraft before took off the
-// radio and never acknowledged. A cockpit holds a reply unacknowledged while it
-// waits out the time the words take to say, and a fleet handed over in that
-// window left the reply pending under the old console's name, where reading
-// only new entries never found it: the controller waited on a readback for a
-// transmission the aircraft never heard. Heard here under this lease, an older
-// lease's frame is reported as not played, so the controller says it again.
+// It starts with what the console that flew the aircraft before read and never
+// acknowledged. A reply stays unacknowledged while its words are being said, so
+// a handover in that window leaves it pending under the old console's name,
+// where ReadNew never returns it. An older lease's frame is reported as not
+// played, so the controller says it again.
 func (c *Cockpit) listen(ctx context.Context, b *boarded) {
 	stream := gateway.EgressStream(b.aircraft.FlightID)
 	left, err := c.stream.ClaimStale(ctx, stream, gateway.EgressGroup, c.cfg.Consumer, 0, 64)
@@ -147,14 +145,15 @@ func (c *Cockpit) hear(ctx context.Context, b *boarded, envelope event.Envelope)
 	}
 	played := egress.Epoch == 0 || egress.Epoch == b.lease.Epoch
 	if played && reply.Speak && !egress.Unheard {
-		// Said: acknowledged once it has been. Shown (datalink), or said
-		// where no real pilot can hear it: at once.
+		// A spoken reply is acknowledged once it has been said. One shown
+		// (datalink), or said where no real pilot can hear it, is acknowledged
+		// at once.
 		started := c.cfg.Now()
 		if err := c.cfg.Sleep(ctx, contract.SayingFor(reply.Text)); err != nil {
 			return
 		}
-		// And heard by every real pilot on the channel, whose cockpit may be
-		// saying the transmissions before it still (#1135).
+		// Every real pilot on the channel must hear it too, and their cockpits
+		// may still be saying the transmissions before it.
 		if err := c.awaitHearing(ctx, egress.Hearing, contract.FrequencyHz(reply.FrequencyHz), started); err != nil {
 			if ctx.Err() != nil {
 				return
@@ -233,11 +232,10 @@ func (c *Cockpit) Press(ctx context.Context, flightID string, item panel.PilotMe
 }
 
 // announce says a call on the air and makes it once the real pilots on the
-// channel have heard it (#1135): a controller hears a call as it ends, and on
-// a busy channel a real pilot's cockpit is still saying what came before it.
-// The call is made at once where nobody real is listening, or where it could
-// not be said to them; otherwise it waits in the background, so one pilot's
-// wait holds up no other's press.
+// channel have heard it: on a busy channel a real pilot's cockpit may still be
+// saying what came before it. The call is made at once where nobody real is
+// listening, or where it could not be said to them; otherwise it waits in the
+// background, so one pilot's wait holds up no other's press.
 func (c *Cockpit) announce(ctx context.Context, b *boarded, item panel.PilotMenuItem, args map[string]any) error {
 	said := strings.TrimSpace(item.Sentence)
 	if said == "" {

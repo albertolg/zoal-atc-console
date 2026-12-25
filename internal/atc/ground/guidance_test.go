@@ -11,8 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Follow the greens (#1041): the taxi route Ground cleared, lit in the cockpit
-// from the moment it is read back, to the hold short and no further.
+// Taxi guidance lights the route Ground cleared from the moment it is read
+// back, as far as the hold short.
 
 // readBackTaxi is a taxi to the runway given by button and read back.
 func readBackTaxi(t *testing.T, runway string) *scenario.Harness {
@@ -63,8 +63,7 @@ func TestAReadBackTaxiIsLitToItsHoldShort(t *testing.T) {
 	}
 }
 
-// Handed to Tower at the hold, the route is Tower's to continue in words, and
-// Ground's lights go out.
+// Once the aircraft is Tower's at the hold, Ground's guidance ends.
 func TestTheLightsGoOutWhenTowerHasTheAircraft(t *testing.T) {
 	ctx := context.Background()
 	h := readBackTaxi(t, "14")
@@ -83,9 +82,8 @@ func TestTheLightsGoOutWhenTowerHasTheAircraft(t *testing.T) {
 	assert.True(t, guidance.IsZero())
 }
 
-// A route that crosses a runway on the way is lit only to that runway: the
-// crossing is Tower's, and the rest of the taxi is lit when it is said again
-// and read back.
+// A route that crosses a runway is lit only as far as that runway. The rest is
+// lit once it has been issued again and read back.
 func TestARouteCrossingARunwayIsLitOnlyToIt(t *testing.T) {
 	ctx := context.Background()
 	h := readBackTaxi(t, "25")

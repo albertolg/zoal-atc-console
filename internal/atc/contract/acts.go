@@ -30,10 +30,8 @@ func (a *Act[I]) Slot(names ...string) string { return a.Slots.First(names...) }
 // seat will deal with them. Only Act is answered in this turn; the rest are
 // recorded rather than lost.
 //
-// It exists because the schema used to return exactly one intent, and real
-// turns are not one thing: whichever act the model happened to pick made the
-// others disappear, and Delivery, Ground and Tower found the one that
-// disappeared was as likely to be the emergency as the pleasantry.
+// One transmission can hold several acts, and any of them may be the emergency,
+// so every act read confidently is kept.
 type Heard[I ~string] struct {
 	Act    Act[I]
 	Others []Act[I]
@@ -43,8 +41,8 @@ type Heard[I ~string] struct {
 	// It is separate from the intent because discarding one turns it into the
 	// seat's unknown, and from there it is indistinguishable from the model
 	// being certain the pilot said something this seat has no act for. Those
-	// are opposite facts: one is a transmission in doubt, which is a say again,
-	// and the other is a pilot who was perfectly clear.
+	// are opposite facts: a transmission in doubt is answered "say again", and
+	// a clear one the seat has no act for is not.
 	Doubted bool
 	// Unsure is what a first act discarded below the gate scored, for the
 	// record.
@@ -94,13 +92,12 @@ type ActRules[I ~string] struct {
 	Answerable func(Act[I]) bool
 	// Salvage keeps the first act of a reply whose acts behind it are broken,
 	// when the first reads cleanly on its own. The model server cannot hold
-	// every model to JSON: into Chicago a taxi request came back with a
-	// second act written `"slots:{}`, and the whole turn was answered "say
-	// again" (Ground's G61).
+	// every model to valid JSON, and one malformed later act would otherwise
+	// turn a clear request into "say again".
 	Salvage bool
 	// NeverDropped are the intents a broken tail must not lose. With one of
-	// them named in it, nothing is salvaged: a mayday is never lost without a
-	// word.
+	// them named in it, nothing is salvaged, so a mayday is never lost
+	// silently.
 	NeverDropped []I
 }
 
@@ -135,9 +132,8 @@ func ReadActs[I ~string](object string, rules ActRules[I]) (Heard[I], error) {
 	// act nobody is answering.
 	discarded := false
 	if result.Confidence < rules.MinimumConfidence {
-		// Below the gate the reading is discarded rather than acted on weakly,
-		// and its slots go with it: half-heard words are how an aircraft is
-		// cleared somewhere nobody asked for.
+		// Below the gate the reading is discarded with its slots, so an
+		// aircraft is never cleared on half-heard words.
 		heard.Act = Act[I]{Intent: rules.Unknown, Slots: Slots{}}
 		heard.Unsure = result.Confidence
 		discarded = true
@@ -178,11 +174,11 @@ func (r *ActRules[I]) gate(act Act[I]) error {
 	return nil
 }
 
-// DealWithFirst puts the act the seat ranks highest in front, as ReadActs
-// does; a seat that changes the acts afterwards calls it again. Which act comes
-// first is not a judgement about language — an aircraft in distress has the
-// right of way over all other air traffic (7110.65BB 2-1-4 a) — so it is
-// decided here rather than in the prompt.
+// DealWithFirst puts the act the seat ranks highest in front, as ReadActs does;
+// a seat that changes the acts afterwards calls it again. The order is policy
+// rather than a judgement about language, so code decides it and not the
+// prompt: an aircraft in distress has the right of way over all other air
+// traffic (7110.65BB 2-1-4 a).
 func (r *ActRules[I]) DealWithFirst(h *Heard[I]) {
 	best := -1
 	for index, other := range h.Others {
@@ -245,10 +241,9 @@ func decodeActs[I ~string](object string) (acts[I], error) {
 // Gather gives the act answered the named values said with other acts of the
 // same transmission, for the intents given, where it has none of its own.
 //
-// Over Pueblo DAL1561 said "Mayday, Mayday, Mayday, requesting direct KPUB,
-// engine fire both engines". Center's judge filed the mayday as one act and the
-// airport as another, only the first was read, and the pilot was asked their
-// intentions (C101).
+// A model may file one request as two acts, a mayday and the airport it asks
+// for, and only the first is answered; without this the pilot is asked for what
+// they have already said.
 func (h *Heard[I]) Gather(names []string, from ...I) {
 	for _, other := range h.Others {
 		if !slices.Contains(from, other.Intent) {

@@ -10,14 +10,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// An element is what a transmission instructed, as data, for a pilot that has
-// to act on it rather than hear it. A kind with a value missing is an
-// instruction a machine cannot fly, so Validate is the last place it can be
-// caught before it reaches one.
+// An element is what a transmission instructed, as data. One missing a value
+// cannot be flown, and Validate catches it before it is sent.
 
-// Every kind the package declares, so a kind added to the list of constants
-// and forgotten in ElementKinds fails here rather than being refused by
-// Validate on the radio.
+// everyKind is every kind the package declares, so that one missing from
+// ElementKinds fails here.
 var everyKind = []contract.ElementKind{
 	contract.ElementClearedAsFiled,
 	contract.ElementPushback, contract.ElementTaxi, contract.ElementHoldShort, contract.ElementCrossRunway,
@@ -35,13 +32,10 @@ var everyKind = []contract.ElementKind{
 }
 
 func TestEveryKindIsOneThisConsoleSays(t *testing.T) {
-	// The list is closed on purpose: a kind is added here, in the role that
-	// says it, and in every pilot that flies it. One missing from ElementKinds
-	// is a transmission a machine refuses to read.
+	// The list is closed: a kind is added here, in the role that says it, and
+	// in every pilot that flies it.
 	assert.ElementsMatch(t, everyKind, contract.ElementKinds)
-	// Every listed kind is one this console recognises. A kind the list does
-	// not hold is refused as unknown rather than as missing a value, which is
-	// how a role that invented one finds out.
+	// Every listed kind is recognised, and any other is refused as unknown.
 	for _, kind := range everyKind {
 		element := contract.Element{Kind: kind}
 		err := element.Validate()
@@ -55,24 +49,23 @@ func TestEveryKindIsOneThisConsoleSays(t *testing.T) {
 
 func TestAFlightLevelAndAnAltitudeAreDifferentInstructionsAtTheSameHeight(t *testing.T) {
 	// FL110 is flown on standard pressure and 11,000 feet on the local
-	// altimeter. They are the same number and a different instruction, so the
-	// element says which it is rather than letting a pilot guess.
+	// altimeter, so the element says which it is.
 	flightLevel, altitude := contract.FlightLevelOf(110), contract.FeetOf(11_000)
 	assert.Equal(t, "FL110", flightLevel.String())
 	assert.Equal(t, "11000 ft", altitude.String())
 	assert.True(t, flightLevel.FlightLevel)
 	assert.False(t, altitude.FlightLevel)
 
-	// A flight level below one hundred keeps its three digits, and a hundred
-	// thousand is not truncated.
+	// A level below one hundred keeps three digits, and one above 999 is not
+	// truncated.
 	low, high := contract.FlightLevelOf(70), contract.FlightLevelOf(1100)
 	assert.Equal(t, "FL070", low.String())
 	assert.Equal(t, "FL1100", high.String())
 }
 
 func TestAnElementCarriesWhatItsKindNeeds(t *testing.T) {
-	// The values beside each kind in uplink.go are what it may carry; these
-	// are the ones it cannot be read without.
+	// uplink.go lists what each kind may carry; these are the values it
+	// requires.
 	tests := []struct {
 		name    string
 		element contract.Element
@@ -133,8 +126,7 @@ func TestAnElementCarriesWhatItsKindNeeds(t *testing.T) {
 			want:    "climb needs an altitude",
 		},
 		{
-			// Sea level is not a level to climb to, and a negative one is a
-			// mistake rather than a descent.
+			// A zero altitude is an unfilled one.
 			name:    "a climb to nothing",
 			element: contract.Element{Kind: contract.ElementClimb, Altitude: &contract.Altitude{}},
 			want:    "climb needs an altitude",
@@ -181,8 +173,7 @@ func TestAnElementCarriesWhatItsKindNeeds(t *testing.T) {
 			want:    "hold needs a fix",
 		},
 		{
-			// An approach is cleared by name or by runway; either is enough,
-			// because a visual approach has a runway and no procedure.
+			// An approach may be named by procedure, by runway or by both.
 			name:    "an approach with neither",
 			element: contract.Element{Kind: contract.ElementClearedApproach},
 			want:    "cleared_approach needs an approach or a runway",
@@ -213,7 +204,7 @@ func TestAnElementCarriesWhatItsKindNeeds(t *testing.T) {
 			want:    "squawk needs a four-digit octal code",
 		},
 		{
-			// The code is four octal digits and nothing else; 8 is not one.
+			// A code is four octal digits.
 			name:    "a squawk that is not octal",
 			element: contract.Element{Kind: contract.ElementSquawk, Squawk: "1287"},
 			want:    "squawk needs a four-digit octal code",
@@ -233,8 +224,7 @@ func TestAnElementCarriesWhatItsKindNeeds(t *testing.T) {
 			element: contract.Element{Kind: contract.ElementSquawk, Squawk: "1200"},
 		},
 		{
-			// Everything else asks nothing: these are the elements that mark
-			// a transmission rather than instruct anything.
+			// Elements that only mark a transmission need no values.
 			name:    "radar contact",
 			element: contract.Element{Kind: contract.ElementIdentified},
 		},
@@ -270,9 +260,7 @@ func TestAnElementCarriesWhatItsKindNeeds(t *testing.T) {
 }
 
 func TestAConstructsElementIsOneItsKindWillAccept(t *testing.T) {
-	// The constructors exist so a role writes what it said rather than a
-	// struct. One that builds an element its own Validate refuses would be a
-	// role that cannot transmit.
+	// Every constructor has to build an element that Validate accepts.
 	elements := []contract.Element{
 		contract.Climb(contract.FlightLevelOf(110)),
 		contract.Descend(contract.FeetOf(4000)),
@@ -290,8 +278,8 @@ func TestAConstructsElementIsOneItsKindWillAccept(t *testing.T) {
 		assert.NoError(t, element.Validate(), element.Kind)
 	}
 
-	// The heading is magnetic and the turn says which way; either direction
-	// or none is a heading the pilot may turn however they like.
+	// The heading is magnetic, and TurnEither leaves the direction to the
+	// pilot.
 	heading := contract.FlyHeading(90, contract.TurnEither)
 	require.NotNil(t, heading.Heading)
 	assert.Equal(t, 90, *heading.Heading)
@@ -299,9 +287,8 @@ func TestAConstructsElementIsOneItsKindWillAccept(t *testing.T) {
 }
 
 func TestTheFirstElementThatCannotBeFlownStopsTheTransmission(t *testing.T) {
-	// A transmission carries its whole list or none of it: a machine that
-	// flies the first four elements of a five and cannot read the fifth is
-	// worse off than one given nothing.
+	// A transmission carries its whole list or none of it, because flying only
+	// part of one could be unsafe.
 	good := []contract.Element{contract.Climb(contract.FlightLevelOf(110)), contract.DirectTo("TUKIR")}
 	assert.NoError(t, contract.ValidateElements(good))
 	assert.NoError(t, contract.ValidateElements(nil))
@@ -317,13 +304,11 @@ func TestInstructingAddsToTheTransmissionItIsGiven(t *testing.T) {
 
 	returned := contract.Instructing(&transmission, contract.Climb(contract.FlightLevelOf(110)))
 	require.NotNil(t, returned)
-	// It returns the transmission so a role can write it inline, and it adds
-	// rather than replaces: a transmission may say several things.
+	// It returns the transmission so a role can write it inline.
 	assert.Same(t, &transmission, returned)
 	require.Len(t, transmission.Elements, 1)
 
-	// Instructing with nothing adds nothing, and a role with no transmission
-	// to instruct is not a panic.
+	// No elements adds nothing, and no transmission is not a panic.
 	assert.Same(t, &transmission, contract.Instructing(&transmission))
 	assert.Len(t, transmission.Elements, 1)
 	assert.Nil(t, contract.Instructing(nil, contract.Climb(contract.FlightLevelOf(110))))
@@ -349,8 +334,7 @@ func TestAContactIsOnlySaidWhereThereIsAnotherChannel(t *testing.T) {
 }
 
 func TestRadarContactOpensTheTransmissionThatSaysIt(t *testing.T) {
-	// Radar contact is the first thing a pilot is told and the rest follows
-	// it, so the element leads whether or not the role wrote it that way.
+	// The identified element always leads.
 	elements := contract.Identified(contract.Climb(contract.FlightLevelOf(110)))
 	require.Len(t, elements, 2)
 	assert.Equal(t, contract.ElementIdentified, elements[0].Kind)
@@ -359,8 +343,7 @@ func TestRadarContactOpensTheTransmissionThatSaysIt(t *testing.T) {
 	// Nothing else to say is a transmission that only identifies.
 	assert.Len(t, contract.Identified(), 1)
 
-	// The role's own list is not the one handed back, or a caller reusing a
-	// slice would find the previous transmission's elements in it.
+	// The caller's slice is left as it was.
 	also := []contract.Element{contract.DirectTo("TUKIR")}
 	contract.Identified(also...)
 	assert.Len(t, also, 1)

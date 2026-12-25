@@ -12,23 +12,14 @@ import (
 
 // A final that does not run down the runway.
 //
-// Into Washington National on 13 December every arrival on RNAV runway 19 was
-// given the wrong heading. The field's variation was read by taking the
-// approach's published course from the runway's true one, and there the two are
-// not the same line: runway 19 lies 173 true, and the RNAV's final segment is
-// flown on 150 magnetic, 38 degrees off it. The variation came out 25 degrees
-// east where it is 11 west, so every heading this position said was 36 degrees
-// from the one it meant. A base of 095 was said as "zero six zero" and flown as
-// said: the arrivals flew past their final, were told to "check heading" for
-// flying what they had been told, and circled until the frequency was full of
-// traffic alerts (A86).
-//
-// Of 29,871 approaches in that cycle 2,390, at 1,421 fields, publish a final
-// course more than ten degrees off their runway: offset RNAVs, and ones whose
-// final segment begins on a base leg. The variation is the field's, so it is
-// read from the runway only where the approach runs down it; and the final an
-// arrival is vectored to is the line the procedure publishes, through its
-// fixes, as an offset localizer's already was (alongLocalizer).
+// Some approaches publish a final course well off their runway: offset RNAVs,
+// and ones whose final segment begins on a base leg. The difference between
+// the published course and the runway's true course is then not the magnetic
+// variation, and using it as such makes every heading said wrong by the
+// offset. The variation is the field's, so it is read from the runway only
+// where the approach runs down it. The final an arrival is vectored to is the
+// line the procedure publishes through its fixes, as for an offset localizer
+// (alongLocalizer).
 
 const (
 	// sameCourseDeg is how far a variation read off a procedure may lie from

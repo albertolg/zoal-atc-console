@@ -17,8 +17,6 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The ground under the vectors (A91).
-
 // ground is the minimum over each point, and what it was read from.
 type ground func(at geo.Point) (int, contract.TerrainBasis)
 
@@ -190,9 +188,10 @@ func arrivals() []contract.WorldView {
 
 var requestLower = judgementStub{Intent: "descent_request", Confidence: 0.95}
 
-// At a flat field the ground is under every altitude given, and nothing said is
-// different: the descent, the downwind, the base and the turn onto final. Nor is
-// it where the port answers nothing, or fails.
+// At a flat field the ground is under every altitude given, so nothing said
+// differs from having no terrain source: the descent, the downwind, the base
+// and the turn onto final. Nor does it where the port answers nothing, or
+// fails.
 func TestTheGroundChangesNothingAtAFlatField(t *testing.T) {
 	flat := ground(func(at geo.Point) (int, contract.TerrainBasis) {
 		out, left := onFinal08R(at)
@@ -219,10 +218,9 @@ func TestTheGroundChangesNothingAtAFlatField(t *testing.T) {
 	}
 }
 
-// ANZ115 outside every circle, on a heading beside ground that needs 12,000:
-// 11,400 was the field's highest sector, and says nothing about the ground
-// there. It is kept at 12,000 until it is past, and then brought down to the
-// sector altitude it would have had.
+// Outside every published circle, the field's highest sector says nothing about
+// the ground. An aircraft on a heading beside ground that needs 12,000 is kept
+// at 12,000 until it is past, and then brought down to the sector altitude.
 func TestAnArrivalIsNotVectoredBelowTheGroundBesideIt(t *testing.T) {
 	field := geo.At(-45.021236, 168.739247)
 	start := field.Ahead(300, 45, time.Hour)
@@ -418,8 +416,8 @@ func TestALevelIsRaisedForGroundFurtherOn(t *testing.T) {
 	assert.Equal(t, 3000, after.WantedFt)
 }
 
-// Into Queenstown from the south: the nearest fix the approach begins at is
-// behind a mountain the aircraft cannot climb over, and the next is not.
+// Where the nearest fix the approach begins at is behind a mountain the
+// aircraft cannot climb over, it is headed for the next one.
 func TestTheStartingFixBehindTheGroundIsNotTheOneHeadedFor(t *testing.T) {
 	south := geo.At(-45.25, 168.80)
 	toward := func(terrain contract.Terrain) string {
@@ -502,8 +500,8 @@ func TestTheTurnOntoFinalIsNotIntoTheGround(t *testing.T) {
 	}
 }
 
-// The turn onto final given while still turning onto the base asks the ground
-// the same question (#1208).
+// The turn onto final given while still turning onto the base is checked
+// against the ground in the same way.
 func TestTheInterceptInTheBaseTurnIsNotIntoTheGround(t *testing.T) {
 	for name, tc := range map[string]struct {
 		over    func(out, left float64) bool
@@ -548,8 +546,8 @@ func TestNoVectorIntoGroundThatCannotBeClimbedOver(t *testing.T) {
 	assert.NotNil(t, approachState(t, h).Vectoring)
 }
 
-// A heading read back and not flown is said again (A83), and not where it has
-// come to be into ground above the level that went with it.
+// A heading read back and not flown is said again, but not where it now leads
+// into ground above the level that went with it.
 func TestAHeadingIsNotSaidAgainIntoTheGround(t *testing.T) {
 	for name, high := range map[string]bool{"low": false, "high": true} {
 		t.Run(name, func(t *testing.T) {

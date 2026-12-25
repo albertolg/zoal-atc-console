@@ -78,9 +78,8 @@ func TestAStaleInformationLetterIsCorrected(t *testing.T) {
 	assert.Contains(t, text, "advise you have information Charlie")
 }
 
-// The one a controller must never get wrong. A field this console cannot see an
-// ATIS for is not a field with no ATIS, and neither is one whose source failed.
-// Both say nothing at all rather than making a statement about the facility.
+// Not seeing an ATIS does not mean the field has none, and neither does a
+// source that failed. Delivery says nothing about it in either case.
 func TestNothingIsSaidAboutAnATISThisConsoleCannotSee(t *testing.T) {
 	for name, information := range map[string]contract.ATIS{
 		"no source configured": nil,

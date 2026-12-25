@@ -206,8 +206,8 @@ func TestRecordsWrittenAtOnceStayWholeAcrossARotation(t *testing.T) {
 	assert.ElementsMatch(t, want, kept)
 }
 
-// A log that cannot be moved aside once is not a console with no log for the
-// rest of the day: it goes on in the file it has, and rotates when it can.
+// A log that cannot be moved aside goes on in the file it has, and rotates when
+// it can.
 func TestARotationThatFailsLosesNoRecords(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "console.jsonl")
 	writer, err := OpenRotatingWriter(path, 10, 1)

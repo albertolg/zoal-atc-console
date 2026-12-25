@@ -19,20 +19,18 @@ import (
 // and has been delivered and not acknowledged: which consumer holds it, and
 // which flight it is about.
 //
-// It is how two consoles keep one flight's inputs in order. A consumer group
-// hands consecutive entries to whichever console reads next, so a pilot's
-// readback can reach one console while the reminder timer queued just before
-// it is still being decided on another; each console's lanes order only what
-// that console holds. The pending list is where the group writes down what
-// every console holds, so it is asked rather than a ledger of our own.
+// It lets two consoles keep one flight's inputs in order. A consumer group
+// hands consecutive entries to whichever console reads next, and each console
+// orders only the entries it holds, so an earlier input may still be being
+// decided elsewhere. The group's pending list already records what every
+// console holds.
 //
-// An entry's flight is read once and remembered: what is pending is mostly
-// the same few dozen entries from one question to the next, and a controller
-// input weighs up to 17 KB.
+// An entry's flight is read once and remembered, because successive calls see
+// mostly the same entries and a controller input can weigh many kilobytes.
 //
-// A count of zero or less is every such entry, read a page at a time: the
-// earlier input that matters is the newest of them, and a backlog left by a
-// console that crash-looped put 1,623 ahead of it.
+// A count of zero or less is every such entry, read a page at a time. The
+// earlier input that matters is the newest of them, and it can be behind a long
+// backlog left by a failed console.
 func (s *Streams) PendingBefore(ctx context.Context, stream, group, entryID string, count int64) ([]atcruntime.PendingInput, error) {
 	page := count
 	if page <= 0 || page > pendingPage {
@@ -85,7 +83,7 @@ func (s *Streams) PendingBefore(ctx context.Context, stream, group, entryID stri
 			if err != nil && !errors.Is(err, redisgo.Nil) {
 				return nil, fmt.Errorf("redis streams: read pending entry %s of %s: %w", id, stream, err)
 			}
-			// Trimmed away: pending in name only, and about nobody.
+			// Trimmed from the stream, so it is about no flight.
 			flight := ""
 			if len(messages) > 0 {
 				flight = flightOfMessage(messages[0])
@@ -102,9 +100,8 @@ func (s *Streams) PendingBefore(ctx context.Context, stream, group, entryID stri
 }
 
 // entryBefore and entryAfter are the stream IDs either side of one, for a range
-// that leaves it out. Redis writes such a range "(id", which the in-process
-// server refuses in XPENDING, so every input of a console with no Redis was
-// decided without asking (12 December).
+// that leaves it out. Redis's own exclusive form, "(id", is refused in XPENDING
+// by the in-process server.
 func entryBefore(id string) (string, error) {
 	ms, sequence, err := splitEntryID(id)
 	if err != nil {

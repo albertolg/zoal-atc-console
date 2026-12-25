@@ -33,10 +33,7 @@ func spokenDistance(miles float64) contract.Words {
 	return digits(strconv.Itoa(roundedMiles(miles)))
 }
 
-// spokenMiles is a distance with its unit on it, singular where it has to be.
-//
-// "One miles southeast of the field" is the console showing that it built the
-// sentence out of parts. A controller says one mile.
+// spokenMiles is a distance with its unit, singular for one mile.
 func spokenMiles(miles float64) contract.Words {
 	if rounded := roundedMiles(miles); rounded == 1 {
 		return line("mile", "distance", digits(strconv.Itoa(rounded)))
@@ -44,8 +41,7 @@ func spokenMiles(miles float64) contract.Words {
 	return line("miles", "distance", spokenDistance(miles))
 }
 
-// roundedMiles is a distance to the nearest whole mile, and never none: a
-// target half a mile away is a mile away, not zero miles away.
+// roundedMiles is a distance to the nearest whole mile, and at least one.
 func roundedMiles(miles float64) int {
 	rounded := max(int(miles+0.5), 1)
 	return rounded
@@ -112,8 +108,8 @@ func sayAltitudeWords(callsign string) contract.Words {
 	return address(callsign, line("say_requested_altitude"))
 }
 
-// radarContactWords is identification, with the position that makes it mean
-// something to the pilot.
+// radarContactWords is identification, with the aircraft's position from the
+// field where the field is known.
 func radarContactWords(callsign string, where relative, field string, standard contract.Standard) contract.Words {
 	// "Radar contact" is the FAA's (5-3-3); ICAO and the UK say "identified".
 	words := line("radar_contact")
@@ -134,25 +130,18 @@ func climbWords(callsign string, feet int, field contract.Airport) contract.Word
 // verifyAssignedAltitudeWords asks about an aircraft above the level this
 // position assigned it.
 //
-// It names the assignment and not only the readout, because the assignment is
-// the half the pilot may have lost: an aeroplane four thousand feet above its
-// clearance is one where somebody has the wrong number written down, and
-// saying which number this position holds is what resolves it. What is showing
-// is said too, so the pilot can tell at once whether the disagreement is about
-// the altimeter or about the clearance.
-//
-// It asks and never instructs. This position does not know why the aircraft is
-// where it is — a higher clearance from somebody else, a misread readback, a
-// levelling error — and "descend and maintain" issued on a guess would be this
-// controller inventing an amendment to a clearance it cannot see.
+// It says both the assignment, which the pilot may have wrong, and the altitude
+// showing, so the pilot can tell whether the disagreement is about the
+// clearance or the altimeter. It never instructs, because this position does
+// not know why the aircraft is there (verifyAltitude).
 func verifyAssignedAltitudeWords(callsign string, assignedFt, observedFt int, flightLevel bool) contract.Words {
 	return address(callsign, line("verify_assigned_altitude",
 		"level", spokenAltitude(assignedFt, flightLevel),
 		"showing", spokenAltitude(roundAltitude(observedFt), flightLevel)))
 }
 
-// roundAltitude is the readout said the way a controller says it, to the
-// hundred. The extra digits are the simulator's and mean nothing on a radio.
+// roundAltitude is the readout to the nearest hundred feet, as a controller
+// says it.
 func roundAltitude(feet int) int {
 	return int(math.Round(float64(feet)/100) * 100)
 }
@@ -188,8 +177,7 @@ func trafficWords(callsign string, where relative, track contract.Track) contrac
 	case track.AltitudeFtMSL > 0:
 		parts = append(parts, spokenAltitude(int(track.AltitudeFtMSL/100)*100, false))
 	default:
-		// A target with no height is a target with no height. Saying one would
-		// be inventing the number the pilot looks up or down for.
+		// No height is reported, and one must not be invented.
 		parts = append(parts, line("altitude_unknown"))
 	}
 	if strings.TrimSpace(track.AircraftType) != "" {
@@ -198,15 +186,9 @@ func trafficWords(callsign string, where relative, track contract.Track) contrac
 	return address(callsign, then(joined(", ", parts...), "."))
 }
 
-// vectorWords turns an aircraft on course.
-//
-// "Fly heading" and three digits, which is how a heading is said (FAA JO
-// 7110.65 5-6-2), and then what the heading is for. 5-6-2 wants the reason
-// given where there is one, and here there always is: this console assigns no
-// vector it cannot name a destination for, so "vectors to TUKIR" is both the
-// reason and the whole of this controller's justification for the turn. A crew
-// told only a heading has to guess whether they are being sequenced, moved off
-// traffic, or put on course, and those want different things of them.
+// vectorWords turns an aircraft on course: "fly heading" and three digits, then
+// what the vector is for, both as FAA JO 7110.65 5-6-2 asks. The reason tells a
+// crew whether they are being sequenced, moved off traffic or put on course.
 func vectorWords(callsign string, headingDeg int, toward string) contract.Words {
 	words := line("fly_heading", "heading", spokenHeading(headingDeg))
 	if toward = strings.TrimSpace(toward); toward != "" {
@@ -217,10 +199,8 @@ func vectorWords(callsign string, headingDeg int, toward string) contract.Words 
 
 // spokenFix is a point said the way a controller says it.
 //
-// A five-letter waypoint is a word and is pronounced as one: TUKIR is "TUKIR",
-// not "tango uniform kilo india romeo". A two- or three-letter navaid is not a
-// word and is spelled out in the phonetic alphabet, which is how "YOW" is said
-// and how a pilot expects to hear it, in every language.
+// A five-letter waypoint is pronounced as a word. A two- or three-letter navaid
+// is spelled out in the phonetic alphabet, in every language.
 func spokenFix(ident string) string {
 	ident = strings.ToUpper(strings.TrimSpace(ident))
 	if len(ident) > 3 {
@@ -240,8 +220,7 @@ func spokenFix(ident string) string {
 	return strings.Join(letters, " ")
 }
 
-// spokenHeading is a heading said the way it is flown: three digits, each one
-// on its own, and never a number.
+// spokenHeading is a heading said as three separate digits.
 func spokenHeading(headingDeg int) contract.Words {
 	return digits(fmt.Sprintf("%03d", headingDeg))
 }
@@ -250,8 +229,8 @@ func resumeNavigationWords(callsign string) contract.Words {
 	return address(callsign, line("resume_own_navigation"))
 }
 
-// unableVectorWords is what a controller says when it cannot work out where the
-// aircraft is going. It does not offer a heading anyway.
+// unableVectorWords is said when this controller cannot work out where the
+// aircraft is going. It offers no heading.
 func unableVectorWords(callsign string) contract.Words {
 	return address(callsign, line("unable_vectors"))
 }
@@ -272,19 +251,18 @@ func verifyReadbackWords(callsign string, instruction contract.Words) contract.W
 }
 
 // The two sentences for a transmission this controller heard and could not
-// place. Neither is "say again", which is the point: the words arrived.
+// place. Neither is "say again", because the words did arrive.
 
-// sayYourRequestWords is the floor — what a pilot gets when this console does
-// not know what they wanted, and when there was nothing to be asked about. It
-// asks for the request rather than for the words, because the words were heard.
+// sayYourRequestWords is said when this console does not know what the pilot
+// wanted, or had nothing to be asked about. It asks for the request rather than
+// a repeat, because the words were heard.
 func sayYourRequestWords(callsign string) contract.Words {
 	return address(callsign, line("say_request"))
 }
 
 // notMyFactWords answers a request this position understood and holds nothing
-// for. It names nobody else: this is for a question no position in this console
-// can answer, and sending a pilot somewhere else for it would be sending them
-// to somebody with no more of an answer.
+// for. It names nobody else, because no other position is known to have the
+// answer.
 func notMyFactWords(callsign string) contract.Words {
 	return address(callsign, line("no_information"))
 }
@@ -305,8 +283,8 @@ func directWords(callsign, fix, procedure string) contract.Words {
 	return address(callsign, then(joined(", ", words, line("resume_own_navigation_clause")), "."))
 }
 
-// spokenProcedure says a procedure's name the way a controller does: the
-// revision number on the end is a word — "DEDKI five", not "DEDKI 5".
+// spokenProcedure says a procedure's name the way a controller does, with the
+// revision number as a word: "DEDKI five", not "DEDKI 5".
 func spokenProcedure(ident string) contract.Words {
 	ident = strings.ToUpper(strings.TrimSpace(ident))
 	cut := len(ident)
@@ -342,15 +320,14 @@ func (v levelVerb) key() string {
 }
 
 // assignWords is a level assignment said the way this field's state says it
-// (docs/national-standards.md, NAT-P2).
+// (docs/national-standards.md).
 //
-// North America climbs "and maintains": "climb and maintain one two thousand".
-// ICAO climbs to a level, and an altitude carries its unit: "climb to flight
-// level one two zero", "descend to five thousand feet" (Doc 4444). The UK drops
-// "to" before a flight level, because "to" is "two" on a radio, and names an
-// altitude as one: "climb flight level eight zero", "descend to altitude three
-// thousand feet" (CAP 413). Above the field's transition altitude it is a
-// flight level everywhere.
+// North America: "climb and maintain one two thousand". ICAO climbs to a level,
+// and an altitude carries its unit: "climb to flight level one two zero",
+// "descend to five thousand feet" (Doc 4444). The UK drops "to" before a flight
+// level, because it sounds like "two", and names an altitude as one: "climb
+// flight level eight zero", "descend to altitude three thousand feet" (CAP
+// 413). Above the field's transition altitude it is a flight level everywhere.
 func assignWords(verb levelVerb, feet int, field contract.Airport) contract.Words {
 	flightLevel := field.FlightLevel(float64(feet))
 	level := spokenAltitude(feet, flightLevel)

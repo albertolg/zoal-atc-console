@@ -8,18 +8,11 @@ import (
 
 // The gap before the turn onto final.
 //
-// Speed control keeps an interval; it cannot make one. Into Toronto on 15
-// November AC122 was turned onto the 33L localizer with WS640, a B738 that was
-// not a participant, turning onto the same final two miles ahead at the same
-// altitude. WS640 was not yet on the course, so it was nobody's leader, and
-// the two flew the approach 2.2 to 3.2 miles apart. WS640 landed, was still
-// rolling when AC122 was at 860 feet, and Tower sent AC122 around.
-//
-// A controller does not turn an aircraft in until the one it will follow is
-// far enough ahead: the radar minimum of three miles (FAA JO 7110.65 5-5-4)
-// with the room it takes to clear the runway, which is what a mile more is at
-// approach speed. So an aircraft on or joining the final within that distance
-// either side of where this one would join it holds the turn: the arrival is
+// Speed control keeps an interval; it cannot make one. An aircraft is not
+// turned in until the one it will follow is far enough ahead: the radar minimum
+// of three miles (FAA JO 7110.65 5-5-4), and a mile more for the time it takes
+// to clear the runway. An aircraft on or joining the final within that distance
+// either side of where this one would join it holds the turn. The arrival is
 // extended, or orbited once, and turned in on a later tick when the gap is
 // there.
 
@@ -46,24 +39,18 @@ const (
 // as the radar can tell, and no higher than one could be there and still get
 // down.
 //
-// Height is no separation between two arrivals to one runway, because both
-// end at its threshold. Into Los Angeles on 8 December SKW5390 at 7,800 feet
-// and DAL996 at 3,000 were cleared onto the 06L final within a minute of each
-// other, both 26 miles out. Each was past joiningFt from the other, so neither
-// was in the other's gap, and they flew the final 0.4 miles apart to the
-// threshold (A84).
+// Height is no separation between two arrivals to one runway, because both end
+// at its threshold.
 func (f *final) descendingTo(track contract.Track, out float64) bool {
 	return f.arriving(track) && track.AltitudeFtMSL <= f.glidepathFt(out)+joiningFt
 }
 
 // gapAhead is the aircraft on or turning onto this final too close to where
 // this arrival would join it, and how far apart they are: along the final from
-// where each is now, or in flying miles still to go.
-//
-// The second is what they will be apart on the final. Flown into Washington,
-// an arrival still running out on its downwind was 4.6 miles along the final
-// from one already on its way in, and was cleared: by the time it had turned
-// round they were a mile apart (A86).
+// where each is now, or in flying miles still to go, whichever is less. The
+// second is what they will be apart on the final: an arrival still running out
+// on its downwind may be miles along the final from one on its way in and still
+// join it right beside that one.
 func (f *final) gapAhead(input contract.Input) (contract.Track, float64, bool) {
 	ownship := input.World.Ownship
 	ownOut, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
@@ -85,8 +72,8 @@ func (f *final) gapAhead(input contract.Input) (contract.Track, float64, bool) {
 }
 
 // turnsInClose reports a base that would bring this arrival onto final too
-// close behind one already turning onto it, or in front of one on it. A downwind carried on opens the
-// gap by two miles for every one.
+// close behind one already turning onto it, or in front of one on it. Carrying
+// the downwind on opens the gap by two miles for every one.
 func (f *final) turnsInClose(input contract.Input) bool {
 	for _, track := range input.World.Tracks {
 		if !f.joinsWith(input.World.Ownship, track) {

@@ -12,21 +12,19 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Which of a role's published positions are open (#1094,
-// docs/architecture/traffic-flow.md item 4).
+// Which of a role's published positions are open
+// (docs/architecture/traffic-flow.md item 4).
 //
-// A field publishing several positions for a role is a field that can split
-// the role, not one that always has. When it is quiet one controller works
-// every sector on the first published frequency; when that frequency is busy
-// the next position opens. This is the record of which are open, shared by
-// every console because the answer to "which frequency do I tell this pilot"
-// has to be the same wherever it is asked.
+// A field publishing several positions for a role can split the role, but does
+// not always. When it is quiet one controller works every sector on the first
+// published frequency; when that frequency is busy the next position opens. The
+// record of which are open is shared by every console, because the frequency a
+// pilot is told has to be the same wherever it is asked.
 //
-// It changes which frequency a controller names and nothing else. Routing
-// still sends a call to the role by whatever published frequency it was made
-// on, so an aircraft working a position that closes keeps talking to it, and
-// nobody already on a frequency is moved: only the next aircraft named into
-// the sector hears the change.
+// It changes which frequency a controller names and nothing else. Routing still
+// sends a call to the role by whatever published frequency it was made on, so
+// an aircraft working a position that closes keeps talking to it. Only the next
+// aircraft named into the sector hears the change.
 
 // Staffed is which positions are open at one field for one role.
 type Staffed struct {
@@ -56,17 +54,15 @@ type Staffing interface {
 	Replace(ctx context.Context, facility string, role contract.Role, revision int64, next Staffed) (bool, error)
 }
 
-// The thresholds the user chose on #1094 and #1103.
+// When a position opens and closes.
 const (
 	// A position opens when transmissions on an open channel waited more than
 	// splitWait for it at the 95th percentile over the last splitWindow, with
 	// at least splitWaits of them, and the newest open position has been open
-	// that long, so it is given a chance to take the load before another
-	// opens. It is the wait and not the load because the wait is what a pilot
-	// feels: at Toronto's busiest hour Ground was 54% busy, under the 60% the
-	// load was split at, and a pilot on it waited 17 s at p95 to hear a reply
-	// (#1103). splitWaits keeps one slow reply on a quiet channel from opening
-	// a position.
+	// that long, so it is given a chance to take the load before another opens.
+	// It is the wait and not the load because the wait is what a pilot feels,
+	// and a channel can keep pilots waiting well below full load. splitWaits
+	// keeps one slow reply on a quiet channel from opening a position.
 	splitWait   = 10 * time.Second
 	splitWaits  = 10
 	splitWindow = 5 * time.Minute
@@ -187,7 +183,7 @@ func maxOf(values []float64) float64 {
 // staffed is the role's open positions among candidates, in published order.
 // The record is checked against the load at most once a staffingCheck, by
 // whichever console asks first. A record that cannot be read leaves every
-// position open, which is what a controller named before this existed.
+// position open.
 func (d *Directory) staffed(ctx context.Context, facility string, role contract.Role,
 	candidates []contract.StationView) []contract.StationView {
 	if d.staffing == nil || d.load == nil || len(candidates) < 2 {
@@ -224,9 +220,9 @@ func (d *Directory) staffed(ctx context.Context, facility string, role contract.
 			return candidates
 		case replaced:
 			if before, after := openStations(record.Open, candidates[0].ID), openStations(next.Open, candidates[0].ID); before != after {
-				// The one place a staffing change is visible outside Redis
-				// (#1103): what opened or closed, and the waits and load it was
-				// read from.
+				// The one place a staffing change is visible outside Redis:
+				// what opened or closed, and the waits and load it was read
+				// from.
 				slog.Default().Info("staffing changed", "facility", facility, "role", string(role),
 					"open_before", before, "open", after, "positions", len(candidates), "busy", strings.Join(read, " "))
 			}
@@ -247,9 +243,9 @@ func (d *Directory) staffed(ctx context.Context, facility string, role contract.
 	return open
 }
 
-// fieldSite is where a field's channels are used, so another field on the same
-// frequency does not open its positions (#1384). A field that cannot be read is
-// a place not known, in range of everywhere.
+// fieldSite is where a field's channels are used, so traffic on the same
+// frequency at another field does not open its positions. A field that cannot
+// be read is a place not known, in range of everywhere.
 func (d *Directory) fieldSite(ctx context.Context, facility string) frequency.Site {
 	if d.fields == nil {
 		return frequency.Site{}

@@ -8,32 +8,26 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The transmission this controller heard perfectly and cannot place.
+// Answering a transmission this controller heard but has no procedural act for.
+// docs/delivery.md records the design.
 //
-// Tower's share of D49, which is recorded in docs/delivery.md where the
-// evidence and the measurement live. A pilot who is understood and whose
-// request is on no procedural list used to get "say again", which says the
-// words did not arrive — so they repeat themselves and hear it again. Most of
-// what a real frequency carries between the procedural exchanges is this.
+// "Say again" would tell the pilot the words did not arrive, so it is kept for
+// a failed provider, a reading below the confidence gate, and audio the
+// transcriber could barely read.
 //
-// The three doubts keep the answer they had. A provider that failed, a reading
-// below the confidence gate and audio the transcriber could barely read are
-// still "say again": nothing arrived, or what arrived is in doubt, and
-// reasoning over a reading nobody trusted produces a confident fiction.
+// Tower can report the field's configuration, its weather and what it has
+// already cleared this aircraft to do. Nothing here is runway authority: naming
+// the runway in use clears nobody onto it, and a clearance read back out is not
+// a second clearance.
 //
-// What Tower can report is the field's own configuration and its own
-// weather, plus whatever it has already cleared this aircraft to do. Nothing
-// here is runway authority: saying which runway is in use is not clearing
-// anybody onto it, and a clearance read back out is not a second clearance.
-//
-// What the model chooses is which question was asked. The values are looked up
+// The model only chooses which question was asked. The values are looked up
 // here afterwards, by key, so nothing it wrote reaches a radio.
 
-// timerAnswerDue is this controller going to find an answer it could not give
-// inside the turn that asked for it. Its deadline is already past when it is
-// set: the answering call reasons and takes tens of seconds where a judge takes
-// under three, and one activation produces at most one transmission, so the
-// wait is spent here rather than with a pilot listening to silence.
+// timerAnswerDue starts the work of answering a question the pilot was told to
+// stand by for. Its deadline is already past when it is set: the answering call
+// takes tens of seconds, and one activation produces at most one transmission,
+// so "stand by" is said first and the answer is worked out on the next
+// activation.
 const timerAnswerDue = "tower.answer_due"
 
 // answerTimerID is fixed, so a second unplaceable transmission replaces the
@@ -66,11 +60,9 @@ const (
 	factDepartureFreq   = "departure_frequency"
 )
 
-// sheet is everything this position can report, right now, for this flight.
-//
-// Only facts it actually has. A key offered with nothing behind it invites a
-// question that cannot be answered, so an element that was never issued and a
-// source this console cannot read are left off rather than offered empty.
+// sheet is everything this position can report, right now, for this flight. A
+// fact with no value is left off, because offering its key would invite a
+// question that cannot be answered.
 func (m *Module) sheet(ctx context.Context, state State, input contract.Input) []answer.Fact {
 	var facts []answer.Fact
 	offer := func(key, detail string) {
@@ -139,9 +131,9 @@ func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion ui
 
 // find is which of the facts here the stood-by question was about.
 func (m *Module) find(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) answer.Finding {
-	// What else is known about the flight, gathered once: the answer reads
-	// the exchanges before this one, and the explanation after "unable"
-	// reads those with the aircraft and its plan.
+	// The situation serves both the answer, which reads the earlier exchanges,
+	// and the explanation after "unable", which also reads the aircraft and its
+	// plan.
 	situation := answer.Situate(ctx, input, asked, m.plans, m.exchanges)
 	return questions.Find(ctx, m.model, m.sheet(ctx, state, input), nil, situation, input, asked, stateVersion)
 }
@@ -169,8 +161,8 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		if runway == "" {
 			return nil
 		}
-		// The field's runway, reported. It says which one is in use and never
-		// that this aircraft may use it.
+		// This says which runway is in use, never that this aircraft may use
+		// it.
 		return line("fact_runway_in_use", "runway", spokenRunway(runway))
 	case factExpectedRunway:
 		if strings.TrimSpace(state.ExpectedRunway) == "" {
@@ -178,16 +170,14 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		}
 		return line("fact_expecting", "runway", spokenRunway(state.ExpectedRunway))
 	case factSurfaceWind:
-		// The field's own report and only while it is current, which is the
-		// same rule a takeoff clearance uses: an old wind is the number a pilot
-		// sets their expectations by.
+		// Only a current report is read out, the same rule a takeoff clearance
+		// uses.
 		return m.wind(ctx, input)
 	case factClearanceIssued:
 		if state.Clearance == nil || strings.TrimSpace(state.Clearance.Text) == "" {
 			return nil
 		}
-		// The words that went out, said again. Not a new clearance: the same
-		// authority, reported, which is what a pilot asking has asked for.
+		// The clearance as issued, repeated. It is not a new clearance.
 		return line("fact_you_have", "clearance", state.Clearance.Words())
 	case factGroundFrequency:
 		channel, _ := m.channelFor(ctx, input, contract.RoleGround)
@@ -202,8 +192,8 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		}
 		return line("fact_departure", "frequency", frequency(channel, m.standard(ctx, input)))
 	default:
-		// A key this controller offered and cannot say is a bug in the sheet
-		// rather than in the answer, and saying nothing keeps it off the radio.
+		// A key that was offered and cannot be said is a bug in the sheet.
+		// Saying nothing keeps it off the radio.
 		return nil
 	}
 }

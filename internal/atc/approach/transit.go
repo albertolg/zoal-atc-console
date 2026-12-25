@@ -10,15 +10,12 @@ import (
 
 // An aircraft passing through.
 //
-// A terminal position's sky is crossed by aircraft that are not landing at its
-// field: departures climbing out of a neighbour, overflights under the centre.
-// They are worked the way a departure position works its own departures (FAA JO
-// 7110.65 5-4-5): identified, called traffic, kept separated, and handed to
-// whoever owns the sky they are flying into. They are never sequenced. Out of
-// Incheon on 1 November AC21, climbing southwest for Chengdu, was handed by
-// Seoul Departure to Osan Approach, whose published airspace runs from the
-// ground to 14,500 feet out over the Yellow Sea. Osan answered "expect ILS
-// runway zero niner left approach" (A34).
+// A terminal position's airspace is crossed by aircraft that are not landing
+// at its field: departures climbing out of a neighbour, overflights under the
+// centre. They are worked the way a departure position works its own
+// departures (FAA JO 7110.65 5-4-5): identified, called traffic, kept
+// separated, and handed to whoever owns the airspace they are flying into.
+// They are never sequenced or told to expect an approach.
 
 // eventPassingThrough is this position learning the aircraft is not its arrival.
 const eventPassingThrough = "approach.passing_through"
@@ -33,8 +30,7 @@ const departureHandoff = "departure.handoff"
 const satelliteNM = 40
 
 // handOnwardLead is how far ahead an aircraft passing through is looked for in
-// the next controller's sky, so it is handed over before it gets there rather
-// than once it is inside.
+// the next controller's airspace, so it is handed over before it gets there.
 const handOnwardLead = time.Minute
 
 type passingThrough struct {
@@ -49,11 +45,12 @@ func passing(state State, facility string) bool {
 }
 
 // landsElsewhere reports that the aircraft is going somewhere this position
-// does not work: not its field, and not a satellite under it.
+// does not work: not its field, and not a satellite under it. It returns the
+// destination and where that came from.
 //
-// The strip first, because it is the clearance the aircraft is flying and the
-// record every position after Delivery works from; then the plan the pilot
-// filed. A local VFR strip goes nowhere and is nobody's transit.
+// The strip comes first, because it is the clearance the aircraft is flying,
+// then the plan the pilot filed. A local VFR strip goes nowhere and is no
+// transit.
 func (m *Module) landsElsewhere(ctx context.Context, input contract.Input, field contract.Airport) (string, string, bool) {
 	destination, source := "", ""
 	if m.strips != nil {
@@ -85,9 +82,9 @@ func (m *Module) landsElsewhere(ctx context.Context, input contract.Input, field
 	return destination, source, true
 }
 
-// handOnward hands an aircraft passing through to whoever owns the sky it is
-// in or about to be in: one minute ahead along its track, and the level above
-// it while it still has a climb to make.
+// handOnward hands an aircraft passing through to its destination's approach
+// once close enough, and otherwise to whoever owns the airspace it is in or
+// about to be in (onward).
 func (m *Module) handOnward(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.HandedTo != "" || m.airspace == nil {
 		return contract.Outcome{}, false, nil
@@ -119,8 +116,9 @@ func (m *Module) transferOnward(ctx context.Context, rec *recorder, input contra
 }
 
 // onward is who an aircraft passing through would be handed to now: whoever
-// owns the sky it is in or about to be in. It is also the question an offer
-// made to this position is answered with (handoff_offer.go).
+// owns the airspace where it is, one minute ahead along its track, or a
+// thousand feet up while it still has a climb to make. An offer made to this
+// position is answered with it too (handoff_offer.go).
 func (m *Module) onward(ctx context.Context, input contract.Input) (contract.StationView, bool) {
 	ownship := input.World.Ownship
 	ownshipPosition := ownship.Position()
@@ -138,8 +136,8 @@ func (m *Module) onward(ctx context.Context, input contract.Input) (contract.Sta
 	}
 	for _, at := range probes {
 		if m.ownSkyAt(ctx, input, at.latitude, at.longitude, at.altitude) {
-			// Still this position's sky there, whoever else's volume overlaps
-			// it (FAA JO 7110.65 2-1-14, 5-4-5).
+			// Still this position's airspace there, whoever else's volume
+			// overlaps it (FAA JO 7110.65 2-1-14, 5-4-5).
 			continue
 		}
 		next, found, err := m.airspace.Controller(ctx, at.latitude, at.longitude, at.altitude)
@@ -159,13 +157,10 @@ func (m *Module) onward(ctx context.Context, input contract.Input) (contract.Sta
 }
 
 // wantedLevel is the level an aircraft passing through has further to climb
-// to: the cruise on its strip or its filed plan, and the level set in its
-// altitude window. This position gives a transit no climb, so an aircraft
-// that wants to go higher than its sky is the next controller's to climb.
-// Out of Seville on 30 November MML101, cleared to flight level two four zero
-// and filed for three five zero, levelled a hundred feet under the top of the
-// Seville TMA and stayed there: the level above was looked at only when this
-// position had assigned it, and nobody had.
+// to: the cruise on its strip or its filed plan, or the level set in its
+// altitude window. An aircraft that wants to go higher than this airspace is
+// the next controller's to climb, even where nobody has assigned the higher
+// level yet.
 func (m *Module) wantedLevel(ctx context.Context, input contract.Input) float64 {
 	wanted := 0.0
 	if m.strips != nil {
@@ -233,7 +228,7 @@ func stationWords(station contract.StationView) string {
 
 // ownSkyAt reports that some volume containing a point is this position's own:
 // this position, a position of its own facility, or one another field files
-// under this position's channel — the same controller listed twice.
+// under this position's channel, which is the same controller listed twice.
 func (m *Module) ownSkyAt(ctx context.Context, input contract.Input, latitude, longitude, altitudeFt float64) bool {
 	if m.covering == nil {
 		return false

@@ -1,25 +1,17 @@
 // Package atis is the terminal information a field broadcasts: what it says and
 // which letter it is saying it under.
 //
-// Almost none of it is this console's. The weather is the field's own real
-// observation — X-Plane downloads per-airport METARs in real-weather mode and
-// the plugin already sends the whole file — and the runway is the field's own
-// configuration, chosen from its authored flows and that same observation. Both
-// were here before this package was.
+// The weather is the field's own real observation, from the METAR files the
+// simulator uses, and the runway is the field's own configuration, chosen from
+// its authored flows and that same observation.
 //
-// What is not readable anywhere is the letter. X-Plane publishes an ATIS
-// frequency in apt.dat and no ATIS behind it: v1 checked the SDK weather
-// sources and the community dataref list and wrote the conclusion down, and the
-// shipped plugin reads nothing of the kind either. So the letter is maintained
-// here, and the whole design of this package is about maintaining it the way a
-// facility does rather than the way a counter does.
+// The letter is not published anywhere: X-Plane has an ATIS frequency in
+// apt.dat and no ATIS behind it. So the letter is maintained here.
 //
-// A letter means "the conditions I am broadcasting have not changed since you
-// last heard me". It is not a version number on the weather. Every METAR
-// carries a new observation time and most carry a degree of wind jitter, so a
-// letter that advanced whenever the report did would advance every time and
-// mean nothing — a pilot reporting information Bravo would be stale before they
-// finished saying it. It advances on a material change and on nothing else.
+// A letter means that the conditions being broadcast have not changed since the
+// pilot last heard them. Every METAR carries a new observation time and most
+// carry a little wind jitter, so a letter that advanced with every report would
+// mean nothing. It advances on a material change and on nothing else.
 package atis
 
 import (
@@ -34,21 +26,19 @@ import (
 // Material is the change-detection fingerprint: the categorised facts whose
 // change advances the letter. Jitter inside a category does not.
 //
-// The observation time is deliberately absent. Every new report carries a new
-// one, so treating it as material would roll the letter on every single METAR,
-// which is exactly the churn this exists to prevent.
+// The observation time is deliberately absent, because every report carries a
+// new one and would advance the letter.
 type Material struct {
 	Runway string
-	// WindDirDeg is rounded to ten degrees, and wind under three knots is
-	// reported calm and has no direction worth comparing.
+	// WindDirDeg is rounded to ten degrees, and zero where a calm or variable
+	// wind has no direction to compare.
 	WindDirDeg   int
 	WindSpeedKts int
 	// WindGustKts is carried because a gust starting or stopping is material
 	// even when the mean wind has not moved.
 	WindGustKts int
-	// Visibility and ceiling are compared by category rather than by value: the
-	// numbers that change what a pilot may do are the boundaries, and a ceiling
-	// wandering between 2,900 and 3,000 feet is one sky.
+	// Visibility and ceiling are compared by category rather than by value,
+	// because what changes what a pilot may do is crossing a boundary.
 	VisibilityCategory int
 	CeilingCategory    int
 	// AltimeterHundredths is the setting to two decimal places, which is the
@@ -80,11 +70,9 @@ func (m *Material) Fingerprint() string {
 		m.CeilingCategory, m.AltimeterHundredths)
 }
 
-// visibilityCategory is the bands that change what a pilot may fly.
-//
-// The boundaries are the ones that appear in minima rather than round numbers:
-// three statute miles is where VFR stops, one mile and a half where most
-// approaches do, and a half mile where the rest do.
+// visibilityCategory is the bands that change what a pilot may fly, in metres.
+// The boundaries are about a half mile, one mile, three miles and five miles;
+// three statute miles is the basic VFR minimum.
 func visibilityCategory(meters int) int {
 	switch {
 	case meters <= 0:
@@ -102,8 +90,8 @@ func visibilityCategory(meters int) int {
 	}
 }
 
-// ceilingCategory is the same idea for the sky: zero is no ceiling reported at
-// all, which is a category of its own and the commonest one.
+// ceilingCategory is the bands for the ceiling, in feet above the ground. Zero
+// is no ceiling reported, a category of its own.
 func ceilingCategory(ceilingFtAGL int) int {
 	switch {
 	case ceilingFtAGL <= 0:
@@ -121,12 +109,9 @@ func ceilingCategory(ceilingFtAGL int) int {
 	}
 }
 
-// Letters is where the information letter lives.
-//
-// Redis in production, for the reason every other piece of shared state is
-// there: a field has one ATIS and several consoles may be serving it, and two
-// of them broadcasting different letters over the same conditions is worse than
-// either of them broadcasting none.
+// Letters is where the information letter lives. It is shared state, Redis in
+// production, because a field has one ATIS and several consoles may serve it:
+// they must not broadcast different letters over the same conditions.
 type Letters interface {
 	// Letter is the current letter for a facility's conditions. The same
 	// fingerprint returns the same letter; a different one advances it and
@@ -159,7 +144,7 @@ type Service struct {
 	now   func() time.Time
 }
 
-// ServiceConfig is what a Service needs. Every port is required except the clock.
+// ServiceConfig is what a Service may be given besides its required ports.
 type ServiceConfig struct {
 	// Field is the runway in use, said in the broadcast. Optional.
 	Field contract.Configuration
@@ -169,12 +154,9 @@ type ServiceConfig struct {
 	Now   func() time.Time
 }
 
-// DefaultStale is ninety minutes.
-//
-// An ATIS is recorded hourly and amended on a material change, so an
-// observation older than about an hour and a half is not what the field is
-// putting out — it is what the field was putting out before this console lost
-// touch with it. The same bound the altimeter uses, for the same reason.
+// DefaultStale is ninety minutes. An ATIS is recorded hourly and amended on a
+// material change, so an older observation is not what the field is
+// broadcasting now.
 const DefaultStale = 90 * time.Minute
 
 // New is the broadcast of every field that publishes an ATIS channel, from
@@ -203,12 +185,12 @@ func New(channels Channels, weather contract.Weather, letters Letters, cfg Servi
 
 // Current is the broadcast a field is putting out.
 //
-// Four answers and they are all different. An error is this console being
-// unable to find out, which is never a statement about the field. Not found is
-// the field publishing no ATIS at all, which is the one case a controller may
-// say so in. Found with no letter is a field that broadcasts one and a console
-// with nothing current to put behind it. Found with a letter is the ordinary
-// case and the only one a pilot can report back.
+// There are four answers. An error is this console being unable to find out,
+// which says nothing about the field. Not found is the field publishing no ATIS
+// at all, the one case a controller may say so in. Found with no letter is a
+// field that broadcasts one and a console with nothing current to put behind
+// it. Found with a letter is the ordinary case and the only one a pilot can
+// report back.
 func (s *Service) Current(ctx context.Context, airportID string) (contract.Broadcast, bool, error) {
 	facility := strings.ToUpper(strings.TrimSpace(airportID))
 	if facility == "" {
@@ -229,9 +211,8 @@ func (s *Service) Current(ctx context.Context, airportID string) (contract.Broad
 	}
 	if !reported || s.now().Sub(observation.ObservedAt) > s.stale {
 		// The field broadcasts an ATIS and this console cannot say what is on
-		// it. Said as a broadcast with no letter rather than as no broadcast,
-		// because those are different facts and a controller acts differently
-		// on each.
+		// it: a broadcast with no letter, which a controller treats differently
+		// from no broadcast.
 		return broadcast, true, nil
 	}
 	broadcast.ObservedAt = observation.ObservedAt

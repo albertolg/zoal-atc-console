@@ -8,9 +8,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The labels and Navigraph call names are the installation's own, as they
-// were on 22 November: a pilot pressing the button for Ottawa's delivery was
-// heard to say "DLV".
+// The labels and Navigraph call names are the installation's own.
 func TestAPositionIsCalledByItsPlaceServiceAndQualifier(t *testing.T) {
 	ottawa := &Airport{ICAO: "CYOW", Name: "Ottawa MacDonald-Cartier Intl", City: "Ottawa", Country: "CAN Canada"}
 	toronto := &Airport{ICAO: "CYYZ", Name: "Toronto Lester B Pearson Intl", City: "Toronto", Country: "CAN Canada"}
@@ -66,8 +64,8 @@ func TestAPositionIsCalledByItsPlaceServiceAndQualifier(t *testing.T) {
 		// DEL is also "of": Del Rio's approach is not a delivery.
 		{kennedy, "1055", "DEL RIO APP", 125000000, "Del Rio Approach"},
 		{kennedy, "1055", "MAR DEL PLATA APP", 119900000, "Mar Del Plata Approach"},
-		// A field naming no country keeps the word it was flown with, and its
-		// own identifier is not a place.
+		// A field naming no country says Clearance, and its own identifier is
+		// not a place.
 		{nowhere, "1052", "XXXX CLD", 121000000, "Somewhere Field Clearance"},
 	}
 	for _, c := range cases {
@@ -86,14 +84,13 @@ func TestAnAdvisoryChannelHasNoSpokenName(t *testing.T) {
 	}
 }
 
-// CNTR and RDR used to fall through to the row code: a centre listed under
-// the approach code was taken for an approach position.
+// CNTR and RDR are read as services, so the row code does not decide them.
 func TestCNTRAndRDRAreClassified(t *testing.T) {
 	assert.Equal(t, ServiceCenter, classify("1055", "FORT WORTH CNTR"))
 	assert.Equal(t, ServiceApproach, classify("1056", "HONG KONG RDR"))
 	assert.Equal(t, ServiceDelivery, classify("1053", "INCHEON CLD"))
 	assert.Equal(t, ServiceDelivery, classify("1053", "CLR"))
-	// "DEL RIO APP" was a delivery position.
+	// DEL here is part of a place name.
 	assert.Equal(t, ServiceApproach, classify("1055", "DEL RIO APP"))
 	assert.Equal(t, ServiceDelivery, classify("1052", "CLNC DEL"))
 	assert.Equal(t, ServiceDelivery, classify("1052", "DEL"))

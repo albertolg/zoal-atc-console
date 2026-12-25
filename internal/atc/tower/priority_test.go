@@ -11,9 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A mayday on final to a runway another aircraft holds is told to continue,
-// and the position asks the aircraft holding it to make room: it tells itself,
-// about that flight (#1321, FAA JO 7110.65 2-1-4).
+// A mayday on final to a runway another aircraft holds is told to continue, and
+// the position sends itself a coordination asking the holder to make room (FAA
+// JO 7110.65 2-1-4).
 func TestAMaydayRefusedTheRunwayAsksTheHolderToMakeRoom(t *testing.T) {
 	h, runways := ottawa(t, &speaking{turns: []judgementStub{{
 		Intent: "distress", Confidence: 0.97,

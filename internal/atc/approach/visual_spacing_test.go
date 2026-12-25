@@ -11,12 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into San Diego on 30 November SWA352 and UAL1940 were each cleared for the
-// visual on reporting the field, with the other a mile away on the same
-// final, and Tower sent one or the other round five times in twenty minutes
-// (A79). A visual cleared on the field alone leaves the separation from the
-// arrival ahead with the controller (FAA JO 7110.65 7-4-3 c), so it waits for
-// the gap.
+// A visual cleared on the field alone leaves the separation from the arrival
+// ahead with the controller (FAA JO 7110.65 7-4-3 c), so it waits for the gap.
 func TestAVisualIsNotClearedOntoTheArrivalAhead(t *testing.T) {
 	start := relativeTo(8, 0.3, trueCourse08R, 3000)
 	start.Ownship.GroundspeedKts = 160
@@ -58,10 +54,10 @@ func TestAVisualIsClearedWithTheArrivalAheadFarEnoughAway(t *testing.T) {
 	assert.Contains(t, pilotSays(t, h, "field in sight"), "cleared visual approach runway zero eight right")
 }
 
-// Climbing out over the runway from a missed approach the field is in sight
-// and the aircraft is going away from it: the visual waits for the vectors
-// round, and the report from before the missed approach does not stand for
-// the next one (A79).
+// Climbing out over the runway from a missed approach the field is in sight and
+// the aircraft is going away from it: the visual waits for the vectors round,
+// and the report from before the missed approach does not stand for the next
+// one.
 func TestNoVisualIsClearedClimbingOutOfAMissedApproach(t *testing.T) {
 	start := relativeTo(4, 0, trueCourse08R, 2000)
 	start.Ownship.GroundspeedKts = 150

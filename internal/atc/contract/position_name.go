@@ -2,18 +2,14 @@ package contract
 
 import "strings"
 
-// A published position's name as it is said on the radio.
-//
-// Three seats that send aircraft to one another each carried this table and
-// the reading of it, word for word. It is a published fact and how it is
-// written: whether to append the role, and which roles a seat ever names, stay
-// with the seat.
+// A published position's name as it is said on the radio. Whether to append the
+// role, and which roles a seat ever names, stay with the seat.
 
 // positionWords are the words a published name uses when it already says what
 // kind of position it is, each with the word it is said as. "OTTAWA TERMINAL"
-// is called Ottawa Terminal on the radio; appending the role to it would name a
-// position nobody works. The abbreviations are how the source data writes the
-// same words, and a pilot hears "Montreal Arrival", never "Montreal Arr".
+// is called Ottawa Terminal, with no role appended. The abbreviations are how
+// the source data writes the same words: "Montreal Arr" is said "Montreal
+// Arrival".
 var positionWords = map[string]string{
 	"approach": "Approach", "app": "Approach", "apr": "Approach",
 	"arrival": "Arrival", "arrivals": "Arrival", "arr": "Arrival",
@@ -36,8 +32,8 @@ func PositionWord(word string) (string, bool) {
 // with the word given for its role added where the name does not already say
 // what it is. No name is the role alone, and an empty role adds nothing.
 //
-// A centre in the source data is often just a place — "MONTREAL" — and the role
-// is what makes it a controller a pilot can call.
+// A centre in the source data is often just a place, "MONTREAL", and needs the
+// role added to be a position a pilot can call.
 func (s *StationView) SpokenName(role string) string {
 	if strings.TrimSpace(s.Name) == "" {
 		return role

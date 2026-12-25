@@ -8,10 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A junction belongs to no one taxiway, and Atlanta's diagram has no names on
-// its nodes: DAL1237 was held twice with "hold position, traffic" because every
-// conflict was one. The taxiway the other aircraft is coming along is the one
-// the pilot should look down.
+// A junction belongs to no single taxiway and may have no name on the diagram.
+// The conflict is named by the taxiway the other aircraft is coming along,
+// which is where the pilot should look.
 func TestAJunctionIsNamedByTheTaxiwayTheTrafficIsOn(t *testing.T) {
 	field := newDiagram(contract.Surface{
 		AirportID: "JCT",

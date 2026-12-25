@@ -6,18 +6,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handlePilot is what Tower does when somebody talks to it.
-//
-// The model reads the transmission; everything after that is deterministic.
-// Nothing below takes a value from the judgement without resolving it against
-// the field diagram or against what Tower itself already said, and nothing
-// reaches a radio before the runway it names has actually been taken.
+// handlePilot is what Tower does when somebody talks to it. The model reads the
+// transmission; everything after that is deterministic. A value from the
+// judgement is resolved against the field diagram or against what Tower already
+// said before it is used, and no clearance reaches a radio before its runway
+// has been taken.
 func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	// The readback of a frequency change is not a call. This position has sent
-	// the aircraft on, and a transmission naming another channel is the pilot
-	// saying the new one back on their way out. A replay of a real flight
-	// answered "118.35 AC21" with "stand by" and "128.8 AC21" with "go ahead",
-	// holding a pilot on a frequency they had just been told to leave.
+	// the aircraft on, and answering it would hold the pilot on a frequency
+	// they were told to leave.
 	if (state.HandedTo != "") && input.Transcript != nil &&
 		contract.NamesAnotherFrequency(input.Transcript.Text, input.Station.FrequencyHz) {
 		return contract.Outcome{NoActionReason: "tower_handoff_read_back"}, nil
@@ -25,15 +22,13 @@ func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint
 	if !input.OnFrequency() {
 		return contract.Outcome{NoActionReason: "aircraft_not_on_tower_frequency"}, nil
 	}
-	// A question asked by button names its fact, so it is answered now,
-	// before anything is judged and whatever else this position is waiting
-	// for: a readback still owed is still owed afterwards.
-	// "Say again" for a runway clearance the pilot never heard is a request
-	// for the clearance, and it is decided again: the runway taken back when
-	// it did not play has to be held before anybody is cleared onto it (FAA JO
-	// 7110.65 3-9-6, 3-10-3), and it may be somebody else's by now. Recited
-	// from the conversation it cleared an aircraft for takeoff with the runway
-	// given away and this position believing nobody was on it (T-2).
+	// A question asked by button names its fact, so it is answered before
+	// anything is judged. A readback still owed is still owed afterwards.
+	//
+	// "Say again" for a runway clearance the pilot never heard is not answered
+	// here. Its runway was given back and may be somebody else's by now, so it
+	// is decided again and the runway taken before anybody is cleared onto it
+	// (FAA JO 7110.65 3-9-6, 3-10-3).
 	said, asked := m.pressedQuestion(ctx, state, input)
 	if _, unheard := requestedAgain(state, input); asked && !unheard {
 		return (&recorder{}).speak(input, contract.CategoryAdvisory, said)
@@ -41,16 +36,14 @@ func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint
 	return m.called(ctx, state, stateVersion, input)
 }
 
-// called is what Tower does with a call it has to understand: read, put on
-// record, and answered by what it was.
+// called judges a call, records what was heard, and answers it by its intent.
 func (m *Module) called(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	heard, judgeErr := m.hear(ctx, rec, state, stateVersion, input)
 	if judgeErr != nil {
 		// A model that failed, timed out or answered with something Tower
-		// cannot parse produces the one safe thing a controller can say. It
-		// never produces a guess at what the pilot wanted, and it never puts
-		// anybody on a runway.
+		// cannot parse is answered "say again", never with a guess at what the
+		// pilot wanted.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(input.Flight.Callsign))
 	}
 	judged := heard.primary()
@@ -67,36 +60,30 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	}
 	if state.HandedTo != "" && (heard.Doubted || interpreted == intentReadback ||
 		interpreted == intentOffProcedure || interpreted == intentUnknown) {
-		// Handed on, and what came back is a goodbye, a readback of the new
-		// frequency the matcher could not read ("1 2 4.0 2, 8 8 2 1"; "1 to
-		// 1.9 good day"), or nothing this position can place. Answering it
-		// kept the aircraft here: the CYYZ departure was told "negative" and
-		// its whole check-in again, and the CYUL arrival "stand by".
+		// Handed on, and what came back is a goodbye, a garbled readback of the
+		// new frequency, or nothing this position can place. Answering it would
+		// keep the aircraft here.
 		return rec.Silent("tower_handed_on")
 	}
 	if heard.Doubted {
-		// The model read something and was not sure enough of it to act on.
-		// That is a transmission in doubt rather than one this position has
-		// no act for, and the two must not share an answer: reasoning over a
-		// reading nobody trusted produces a confident fiction.
+		// The reading is in doubt, which is not the same as a clear
+		// transmission this position has no act for, so it is not passed to the
+		// answering model.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign))
 	}
 	if interpreted == intentDistress || interpreted == intentUrgency {
-		// Before anything about where the aircraft should be: a mayday is
-		// answered on whatever frequency it is called, including by a
-		// departure this position has already sent on (#1312).
+		// Checked before where the aircraft should be: a mayday is answered on
+		// whatever frequency it is called, including by a departure this
+		// position has already sent on.
 		return m.emergency(ctx, rec, state, input, judged)
 	}
 	if outcome, taken, err := m.terrainAnswered(ctx, rec, state, stateVersion, input, interpreted); taken || err != nil {
 		return outcome, err
 	}
 	if contract.Role(state.HandedTo).Radar() && !input.World.Ownship.OnGround {
-		// A departure this position sent to Departure, still calling here.
-		// It has the wrong frequency, and it is told the right one again —
-		// never read as an arrival. Out of Ottawa the pilot swapped to the
-		// tower's second channel instead of Departure's, called "Ottawa
-		// departure, AC21 with you" at a thousand feet, and was cleared to
-		// land on the runway they had just left, then sent around.
+		// Sent to a radar position and still calling here, so it has the wrong
+		// frequency and is told the right one again. It must not be read as an
+		// arrival.
 		if state.Handoff != "" {
 			return rec.instruct(input, contract.CategoryInstruction, kept(state.Handoff, state.HandoffSaid), state.handoffElements())
 		}
@@ -106,59 +93,48 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 			contract.ContactElements(string(contract.RoleDeparture), channel, input.Station.FrequencyHz))
 	}
 
-	// An aircraft Ground lent this position is here for one thing, and it does
-	// not have to ask twice. Checking in is enough, and so is asking; both mean
-	// the same thing from an aeroplane at a hold line for a runway this
-	// position owns.
+	// An aircraft Ground lent this position is here to cross, so checking in at
+	// the hold line is as good as asking.
 	if state.Crossing != nil && state.Crossing.Issued == "" && wantsToCross(interpreted) {
 		m.establishContact(rec, state, input)
 		return m.cross(ctx, rec, state, input, judged.Slot("runway"))
 	}
 	if crossing := state.Crossing; crossing != nil && crossing.Issued != "" {
-		// Put across and not yet heard saying so. What comes back is checked
-		// against the crossing first: "cross runway one five left" is the
-		// readback of it, and replaying AC21 at CYYZ answered both of those
-		// with "stand by" and then "unable", because the only readback this
-		// position knew about was a takeoff or landing clearance.
+		// Put across and not yet read back. What comes back is checked against
+		// the crossing first, because the readback path below only knows
+		// takeoff and landing clearances.
 		switch {
 		case !crossing.ReadBack && (interpreted == intentReadback || interpreted == intentOffProcedure):
 			return m.crossingReadback(ctx, rec, state, stateVersion, input)
 		case interpreted == intentCrossingRequest:
-			// Asked again, usually across the clearance itself. The answer
-			// is the crossing already given, not a stand-by.
+			// Asked again, usually across the clearance itself, so the crossing
+			// already given is repeated.
 			return rec.instruct(input, contract.CategoryClearance, crossing.Words(), crossing.elements())
 		}
 	}
 
 	if state.Continuing != nil && state.Clearance == nil && !input.World.Ownship.OnGround &&
 		(interpreted == intentReadback || interpreted == intentOffProcedure) {
-		// "Runway three three left, continue approach, traffic on runway":
-		// the pilot acknowledging the continue. Into Toronto it was judged a
-		// remark and stood by, and the reasoning answer held the model while
-		// the runway it was waiting for came free (T28). The clearance is
-		// coming; there is nothing to say until it does.
+		// The pilot is acknowledging the continue. The landing clearance
+		// follows when the runway is free, and there is nothing to say until
+		// then.
 		return rec.Silent("tower_continue_acknowledged")
 	}
 	if standing := state.Clearance; standing != nil && !standing.ReadBack &&
 		(standing.Kind == ClearanceTakeoff || standing.Kind == ClearanceLineUp) &&
 		interpreted == intentContact && input.World.Ownship.OnGround &&
 		sameRunwayOrNone(standing.Runway, judged.Slot("runway")) {
-		// The answer to a takeoff clearance, said back badly. Out of
-		// Cincinnati "runway two seven, cleared for takeoff" came back as
-		// "Air 4T, runway 27, Air Canada 21" — whisper's "cleared for takeoff"
-		// — and was answered "Tower, go ahead" as if the pilot had just called
-		// (T29). The readback check decides whether it was one.
+		// On the ground with a takeoff or line-up clearance not yet read back,
+		// a call naming that runway or none is most likely a garbled readback.
+		// The readback check decides whether it was one.
 		return m.readback(ctx, rec, state, stateVersion, input)
 	}
 	if standing := state.Clearance; standing != nil && !standing.ReadBack && standing.Kind.Arrival() &&
 		(interpreted == intentContact || interpreted == intentInboundReport) &&
 		!input.World.Ownship.OnGround && sameRunwayOrNone(standing.Runway, judged.Slot("runway")) {
-		// A clearance is waiting for its readback, and the pilot has said the
-		// runway back with their callsign. Into Miami, "CLNC, runway 09, Air
-		// Canada 21" after "runway zero niner, cleared to land" was judged an
-		// opening call three times, and each was answered by saying the whole
-		// clearance again (T23). It is the readback, and the readback check
-		// decides whether it was a good one.
+		// The same for an arrival: a call naming its runway or none while the
+		// clearance waits for a readback goes to the readback check, rather
+		// than being answered by repeating the clearance.
 		return m.readback(ctx, rec, state, stateVersion, input)
 	}
 
@@ -166,15 +142,11 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	case intentFrequencyChange:
 		if state.HandedTo == string(contract.RoleGround) && state.Handoff != "" {
 			// Already sent to Ground, and asking for it: the answer is the
-			// handoff again. Out of Cincinnati "request frequency change to
-			// ground", a few seconds after Tower had said "contact Ground one
-			// two one point seven", was stood by (T27).
+			// handoff again.
 			return rec.instruct(input, contract.CategoryInstruction, kept(state.Handoff, state.HandoffSaid), state.handoffElements())
 		}
 		if input.World.Ownship.OnGround && workedThisArrival(state) {
-			// Landed and asking for Ground: the answer is Ground (T24). Into
-			// Miami "requests frequency change to Miami Ground" was stood by
-			// and answered from the answer sheet.
+			// Landed and asking for Ground: the answer is Ground.
 			return m.vacated(ctx, rec, state, input, false)
 		}
 		return m.unplaced(ctx, rec, state, input)
@@ -187,11 +159,8 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		m.establishContact(rec, state, input)
 		if !input.World.Ownship.OnGround {
 			// Airborne on this frequency is an arrival, whatever the call
-			// opened with. "Montreal Tower, AC21, ILS 06L with you" at three
-			// thousand feet on the localizer was answered "go ahead", and the
-			// pilot had to ask again on short final to be cleared to land.
-			// This position's own departure is the exception, and arrival()
-			// sends it on instead.
+			// opened with. This position's own departure is the exception, and
+			// arrival sends it on.
 			return m.arrival(ctx, rec, state, input, judged)
 		}
 		m.noteRunway(ctx, rec, state, input, judged)
@@ -215,10 +184,9 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return m.readback(ctx, rec, state, stateVersion, input)
 
 	case intentOffProcedure, intentUnknown, intentCrossingRequest:
-		// Heard perfectly, and on no procedural list. "Say again" is false
-		// here rather than merely unhelpful — it tells the pilot the words did
-		// not arrive — so they are stood by and answered from what this
-		// position holds.
+		// Heard clearly, and on no procedural list. "Say again" would tell the
+		// pilot the words did not arrive, so they are stood by and answered
+		// from what this position holds.
 		return m.unplaced(ctx, rec, state, input)
 
 	default:

@@ -60,9 +60,8 @@ func TestMetricsReportQueueDepthAndWhoIsBehind(t *testing.T) {
 		"one input nobody has read yet")
 }
 
-// The one an operator alerts on is reported even when it is zero: a stream that
-// is empty because the console is keeping up and one that is empty because
-// nothing is watching look identical from a missing metric.
+// Dead letters are reported even at zero, because a missing metric cannot be
+// told from one that nothing is watching.
 func TestDeadLettersAreReportedAtZero(t *testing.T) {
 	body := view.Prometheus(operator(t).Metrics(t.Context()))
 	assert.Contains(t, body, `atc_dead_letter_entries{stream="routing-dead-letter"} 0`)
@@ -79,8 +78,7 @@ func TestAFailingComponentShowsInTheMetrics(t *testing.T) {
 }
 
 // Every stream in the system, not only the ones this instance reads: a queue
-// nobody on this console is taking work from is exactly where a fleet's work
-// goes missing.
+// with no reader is where work is lost.
 func TestEveryControllerStreamIsKnown(t *testing.T) {
 	known := model.KnownStreams()
 	for _, role := range contract.Roles {
@@ -94,8 +92,7 @@ func TestEveryControllerStreamIsKnown(t *testing.T) {
 	}
 }
 
-// The metric says how many were refused. This is what they were, which is the
-// half an operator can act on.
+// The metric says how many were refused; this says what they were.
 func TestDeadLettersAreShownNewestFirstWithTheirReason(t *testing.T) {
 	ops := operator(t)
 	streams := ops.Streams.(*redisstore.Streams)
@@ -130,8 +127,8 @@ func TestNothingRefusedIsAnEmptyListRatherThanNull(t *testing.T) {
 	assert.Empty(t, refused.Refused)
 }
 
-// A pilot keys up once and the console publishes to five streams. The question
-// an operator asks afterwards is about the turn, not about any of them.
+// One push-to-talk is published across several streams, and an operator follows
+// the turn, not the streams.
 func TestATurnIsFollowedAcrossEveryStreamItCrossed(t *testing.T) {
 	ops := operator(t)
 	streams := ops.Streams.(*redisstore.Streams)
@@ -158,7 +155,7 @@ func TestATurnIsFollowedAcrossEveryStreamItCrossed(t *testing.T) {
 		atcruntime.ControllerOutcomeStream(contract.RoleGround), decided)
 	require.NoError(t, err)
 
-	// Something else entirely, happening at the same time on the same console.
+	// Another turn at the same time on the same console.
 	other, err := event.New("turn-9:stt-completed", event.TypeTurnCompleted, start, map[string]string{"turn": "9"})
 	require.NoError(t, err)
 	other.CorrelationID = "turn-9"
@@ -177,8 +174,7 @@ func TestATurnIsFollowedAcrossEveryStreamItCrossed(t *testing.T) {
 	assert.Equal(t, "3s", trace.Elapsed, "how long the pilot waited, which is the usual question")
 }
 
-// The chain is only worth having if it is not built by hand at every hop. This
-// is the rule the workers use, checked once here.
+// The rule every worker uses to keep the chain.
 func TestAHopKeepsTheTurnAndNamesItsOwnParent(t *testing.T) {
 	first, err := event.New("turn-1:stt-completed", event.TypeTurnCompleted, time.Now(), map[string]string{})
 	require.NoError(t, err)
@@ -196,8 +192,8 @@ func TestAHopKeepsTheTurnAndNamesItsOwnParent(t *testing.T) {
 }
 
 // A message that started a chain has no correlation of its own, so it becomes
-// one. Otherwise a timer firing or an aircraft moving produces work nothing can
-// be traced back to.
+// one. Otherwise work caused by a timer or a moving aircraft could not be
+// traced.
 func TestAnEventWithNoChainBecomesTheStartOfOne(t *testing.T) {
 	fired, err := event.New("timer-1", event.TypeControllerInput, time.Now(), map[string]string{})
 	require.NoError(t, err)
@@ -218,9 +214,8 @@ func TestATurnThatIsNotThereIsNoHopsRatherThanAnError(t *testing.T) {
 	assert.Empty(t, trace.Hops)
 }
 
-// The gateway is the one leg that is not a stream hop: the egress envelope goes
-// to a socket. It still carries the turn, so what the pilot heard is in the
-// same trace as what they said.
+// The egress envelope goes to a socket, not to another worker. It still carries
+// the turn, so what the pilot heard is in the same trace as what they said.
 func TestWhatWentBackOnTheRadioIsInTheSameTrace(t *testing.T) {
 	ops := operator(t)
 	streams := ops.Streams.(*redisstore.Streams)

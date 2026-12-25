@@ -33,8 +33,8 @@ func reading(t *testing.T, cockpit *contract.Cockpit, named ...string) (*unplace
 	return model, scenario.AnswerNow(t, h, heard)
 }
 
-// "What altitude do you see selected in our window?" is the Mode S downlink a
-// centre's display shows, read as the aircraft reported it.
+// A centre's display shows settings downlinked by Mode S, and they are read as
+// the aircraft reported them.
 func TestCenterReadsWhatTheInstrumentsAreSetTo(t *testing.T) {
 	cases := map[string]string{
 		"aircraft_reading:selected_altitude":  "I show flight level three niner zero selected",
@@ -51,8 +51,8 @@ func TestCenterReadsWhatTheInstrumentsAreSetTo(t *testing.T) {
 	}
 }
 
-// An aircraft whose client reports no cockpit is never offered one: a
-// selected altitude of zero and none are different claims.
+// An aircraft whose client reports no cockpit is never offered its readings,
+// because a selected altitude of zero and none at all are different claims.
 func TestAReadingTheAircraftDidNotReportIsNotOffered(t *testing.T) {
 	model, answered := reading(t, nil, "aircraft_reading:selected_altitude")
 	assert.NotContains(t, answered.Text, "selected")

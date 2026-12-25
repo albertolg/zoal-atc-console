@@ -10,9 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// heldForUnknownTraffic is a departure whose taxi request was answered "hold
-// position" because something nobody can identify is on its route, and a model
-// that then hears the pilot read the hold back.
+// heldForUnknownTraffic is a departure told to hold position for an
+// unidentified target on its route, whose next transmission is a readback with
+// this verdict.
 func heldForUnknownTraffic(t *testing.T, verdict readbackVerdict) *scenario.Harness {
 	t.Helper()
 	model := &speaking{readback: verdict, turns: []judgementStub{
@@ -31,10 +31,7 @@ func heldForUnknownTraffic(t *testing.T, verdict readbackVerdict) *scenario.Harn
 	return h
 }
 
-// At CYYZ DAL114 was told to hold position for traffic and answered "Roger,
-// we'll hold position, Delta Alpha Lima 114" twice; both were answered "say
-// again", because the only readback Ground could check was a taxi
-// instruction's. A hold read back is a hold acknowledged, and needs no answer.
+// A hold position read back is acknowledged and needs no answer.
 func TestAHoldPositionReadBackIsAcknowledged(t *testing.T) {
 	h := heldForUnknownTraffic(t, readBackCorrectly())
 
@@ -43,9 +40,8 @@ func TestAHoldPositionReadBackIsAcknowledged(t *testing.T) {
 	assert.Nil(t, result.Transmission, "nothing to say to a pilot holding as told")
 }
 
-// What is read back is still checked against the hold. A pilot who reads back a
-// taxi route they were never given has not acknowledged holding, and hears the
-// hold again.
+// The readback is checked against the hold. A pilot who reads back a taxi route
+// they were not given has not acknowledged holding, and hears the hold again.
 func TestSomethingElseReadBackOverAHoldGetsTheHoldAgain(t *testing.T) {
 	h := heldForUnknownTraffic(t, readBackWrongly("instruction", "hold position", "taxi via alpha"))
 
@@ -55,10 +51,8 @@ func TestSomethingElseReadBackOverAHoldGetsTheHoldAgain(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "negative. hold position")
 }
 
-// Out of Toronto JZA838 was held for traffic and pressed "holding position,
-// traffic" every five seconds for as long as it was held: the readback was
-// accepted and stayed on the menu, and every press published a newer menu
-// that offered it again. Read back, the hold is owed no more.
+// Once a hold is read back it is no longer owed, so its readback button leaves
+// the menu.
 func TestAHoldReadBackLeavesTheMenu(t *testing.T) {
 	h := heldForUnknownTraffic(t, readBackCorrectly())
 	_, owed := h.ReadbackKey(t.Context())

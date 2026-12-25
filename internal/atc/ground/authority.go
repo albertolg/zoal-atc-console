@@ -11,30 +11,24 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Ground's own limits on shared surface authority. Every one is a controller
-// judgement about aircraft on a surface, so they live here rather than in
-// configuration somebody could tune from outside the role.
+// Ground's own limits on shared surface authority. They are controller
+// judgements about aircraft on a surface, so they live here rather than in
+// configuration.
 const (
 	// routeAuthority is how long a taxi route's pavement is held before it
-	// lapses on its own.
-	//
-	// It is crash recovery and nothing else. Pavement goes back when the
-	// aircraft is seen past it, because Ground cannot know how long a taxi
-	// takes; this only bounds what a console killed mid-instruction can keep.
-	// Generous on purpose: a taxi that outlives it is one whose controller has
-	// been dead for a quarter of an hour.
+	// lapses on its own. It is crash recovery only: pavement is released when
+	// the aircraft is seen past it, and a route still in use is renewed, so
+	// this bounds what a console killed mid-instruction can keep.
 	routeAuthority = 15 * time.Minute
 	// trafficFreshness is how old a surface target may be before Ground stops
-	// believing it is still where the picture says.
-	//
-	// An aeroplane taxiing at fifteen knots covers a hundred and fifty metres
-	// in twenty seconds, which is most of the way down a segment. A target
-	// older than that is not evidence of a clear taxiway or of a blocked one.
+	// believing its position. An aircraft taxiing at fifteen knots covers a
+	// hundred and fifty metres in twenty seconds, so an older target is
+	// evidence neither of a clear taxiway nor of a blocked one.
 	trafficFreshness = 20 * time.Second
-	// pavementMeters is how close to a segment or a point a target has to be
-	// to count as on it. A taxiway is some twenty-five metres wide and the
-	// positions here are somebody else's traffic feed, so this is deliberately
-	// wider than the concrete.
+	// pavementMeters is how close to a segment or a point a target has to be to
+	// count as on it. A taxiway is some twenty-five metres wide and traffic
+	// feed positions are imprecise, so this is deliberately wider than the
+	// pavement.
 	pavementMeters = 30
 	// surfaceCeilingFt is how far above the aircraft Ground still treats a
 	// target as being on the same surface, for a return that does not say
@@ -42,19 +36,14 @@ const (
 	surfaceCeilingFt = 100
 )
 
-// reserveRoute takes the pavement a planned route needs, all of it or none.
+// reserveRoute takes the pavement a planned route needs, all of it or none. The
+// second result reports whether shared authority was asked at all.
 //
-// The route the pilot is read and the authority behind it are different
-// objects. The route is the instruction — the ordered taxiways that were
-// spoken and that a later controller reads back. This is the lock, and it is
-// directional, so a line of aircraft going one way down a taxiway is a queue
-// and two sent at each other is refused.
+// The lock is directional: aircraft going one way down a taxiway queue on it,
+// and two sent at each other are refused.
 //
-// Without the port Ground still taxis aircraft. A console assembled with no
-// shared authority is one console, and one console's Ground already sees every
-// route it has issued; what it cannot do is coordinate with a second one. The
-// alternative — refusing to move anybody — would make the port mandatory by
-// stealth.
+// Without the port Ground still taxis aircraft. A single console sees every
+// route it has issued; what it cannot do is coordinate with a second one.
 func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []string) (contract.SurfaceReservation, bool) {
 	if m.zones == nil || len(path) < 2 {
 		return contract.SurfaceReservation{Granted: true}, false
@@ -64,36 +53,28 @@ func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []
 		input.Since().Add(routeAuthority), path)
 	reservation, err := m.zones.Reserve(ctx, zones)
 	if err != nil {
-		// Shared authority this console cannot reach is not permission to
-		// issue movement authority anyway: the whole reason it exists is that
-		// another console may have given this pavement away already.
+		// Another console may already have given this pavement away, so an
+		// unreachable authority refuses the route.
 		return contract.SurfaceReservation{}, true
 	}
 	return reservation, true
 }
 
-// releaseRoute gives back every piece of pavement this flight holds.
-//
-// A cancelled taxi, an instruction the aircraft never heard, a route replaced
-// by a new one and a flight session that ended all need the same thing, and
-// none of them can be trusted to remember what the old route was.
+// releaseRoute gives back every piece of pavement this flight holds, so the
+// caller need not know what the old route was.
 func (m *Module) releaseRoute(ctx context.Context, input contract.Input) {
 	if m.zones == nil {
 		return
 	}
-	// A failure here is a taxiway that stays held until it lapses, which is
-	// what the expiry is for. It is never a reason to fail the turn: the pilot
-	// has already been answered.
+	// A failed release leaves the pavement held until it lapses. That is never
+	// a reason to fail the turn.
 	_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID)
 }
 
-// releasePassed gives back the pavement the aircraft is demonstrably past.
-//
+// releasePassed gives back the pavement behind the aircraft on its own route.
 // Release follows observed progress rather than a predicted time, because
-// Ground cannot know how long a taxi takes and pavement handed on a timer
-// would go to somebody else underneath a still-moving aeroplane. What is given
-// back is only what is behind the aircraft on its own route: everything before
-// the place it is nearest to now.
+// Ground cannot know how long a taxi takes and a timer could give away pavement
+// still in use.
 func (m *Module) releasePassed(ctx context.Context, input contract.Input, field *diagram, path []string) {
 	if m.zones == nil || field == nil || len(path) < 2 {
 		return
@@ -102,11 +83,9 @@ func (m *Module) releasePassed(ctx context.Context, input contract.Input, field 
 	if !ok || here < 2 {
 		return
 	}
-	// Nearest to a place is not past it. An aircraft more than halfway down
-	// a segment is nearest the place at its far end and still on the
-	// segment, and giving that back gave the concrete under it to anybody
-	// asking for the other direction. What is behind is everything up to the
-	// place before the nearest one.
+	// An aircraft more than halfway down a segment is nearest the place at its
+	// far end and still on the segment, so only what lies before the place
+	// preceding the nearest one is behind it.
 	behind := contract.ZonesAlong(
 		input.Station.Facility, input.Flight.ID, "taxi",
 		input.Since().Add(routeAuthority), path[:here])
@@ -121,12 +100,9 @@ func (m *Module) releasePassed(ctx context.Context, input contract.Input, field 
 }
 
 // releaseSuperseded gives back the pavement an old route held and a new one
-// does not need.
-//
-// It runs after the new route has been granted rather than before it is asked
-// for. A refused amendment must not cost an aircraft the authority it already
-// had: it is still on that concrete, and the answer to "the new way is blocked"
-// is that it keeps the old one, not that it holds nothing.
+// does not need. It runs after the new route has been granted, because an
+// aircraft whose amendment is refused is still on the old route and must keep
+// its authority.
 func (m *Module) releaseSuperseded(ctx context.Context, input contract.Input, previous, current []string) {
 	if m.zones == nil || len(previous) < 2 {
 		return
@@ -155,20 +131,14 @@ func (m *Module) releaseSuperseded(ctx context.Context, input contract.Input, pr
 // lapse.
 const routeRenewal = routeAuthority / 3
 
-// renewRoute keeps a route's pavement held while its aircraft is still on it.
+// renewRoute keeps a route's pavement held while its aircraft is still on it,
+// so a taxi that outlasts routeAuthority does not lose the pavement to an
+// aircraft coming the other way.
 //
-// The expiry on a zone is crash recovery: it gives back pavement a dead
-// console can no longer release. It was also giving back pavement a live one
-// had not finished with. Into Toronto on 2 December aircraft held on the
-// ramp for twenty minutes outlived their routes' fifteen, and the lane they
-// stood in was free to be given to an aircraft taxiing the other way; nothing
-// reserved for longer than a quarter of an hour was safe from a head-on.
-//
-// What is ahead of the aircraft is taken again, from the place before the
-// one it is nearest, as the instruction took it. Where that is refused,
-// because somebody was given a piece of it while it lapsed, what the flight
-// still holds is extended on its own, and the head-on is left to the watch
-// that sees two aircraft standing nose to nose (breakHeadOn).
+// It reserves again what is ahead of the aircraft, from the place before the
+// one it is nearest. Where that is refused, because somebody was given a piece
+// of it after it lapsed, what the flight still holds is extended on its own,
+// and a head-on is left to breakHeadOn.
 func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.Input, field *diagram, instruction TaxiInstruction) {
 	if m.zones == nil || field == nil || len(instruction.Path) < 2 {
 		return
@@ -209,12 +179,9 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 }
 
 // progressAlong is how far down its own route the aircraft has got, as the
-// index of the place it is nearest to.
-//
-// It never runs backwards past what the aircraft is nearest to, and it wants
-// the aircraft to actually be near a place before it believes anything: an
-// aeroplane halfway between two points is still on the segment joining them,
-// and giving that segment away would be giving away the concrete it is on.
+// index of the place it is nearest to. It reports false when the aircraft is
+// not within pavementMeters of any place on the route, because between two
+// places it is still on the segment joining them.
 func progressAlong(field *diagram, position contract.AircraftState, path []string) (int, bool) {
 	at := position.Position()
 	if !at.Usable() {
@@ -247,11 +214,6 @@ type blocker struct {
 }
 
 // What Ground does about somebody already on a route it is about to issue.
-//
-// Three answers, because there are three situations and they are not the same
-// instruction. The console used to have two, and the missing one was the
-// ordinary case: an identified aircraft taxiing the same way as the aircraft
-// being routed is a queue, and a queue is what an airport is most of the time.
 const (
 	// trafficClear is nobody on the route worth saying anything about.
 	trafficClear = iota
@@ -264,56 +226,37 @@ const (
 )
 
 // taxiTrafficMeters is how near traffic on the route has to be to stop a taxi
-// being issued at all. Farther than this the aircraft is sent, and stopped
-// short of the traffic if it ever closes on it. TS106, the A321 AC21 was held
-// for at Montreal, was 1,080 metres away taxiing at seven knots: two aircraft
-// closing at taxi speed take most of a minute to cover 800.
+// being issued. Farther than this the aircraft is sent, and watchSpacing stops
+// it short of the traffic if it closes. Two aircraft closing at taxi speed take
+// most of a minute to cover 800 metres.
 const taxiTrafficMeters = 800.0
 
 // opposingKts is how fast a target has to be taxiing before the direction it
-// reports says it is coming the other way. Surveillance calls a target moving
-// from one knot, deliberately, so a creep toward a hold line still counts; but
-// at one knot a reported track is mostly the position wandering, and the
-// question here is whether two aeroplanes are about to meet nose to nose. At
-// Hanoi KJ512 was on V at 1.2 knots, "tracking" 108, and AC21 was told to
-// hold at its stand 360 metres away with nothing coming at it (G66). Slower
-// than this, a target is traffic ahead to taxi up behind, which is what it is.
+// reports counts as coming the other way. Surveillance calls a target moving
+// from one knot, where its reported track is mostly position noise. Slower than
+// this, it is traffic ahead to taxi up behind.
 const opposingKts = 3.0
 
 // blockingTraffic reads the traffic already on a route Ground is about to
-// issue, and says which of the three answers it is.
+// issue, and says whether to go, hold or follow.
 //
-// What has no safe answer is a target this console cannot name — it may be a
-// vehicle, it may be stopped, it may be anything — and one old enough to have
-// taxied somewhere else since. "Something is there and I cannot say what" does
-// not read as "nothing is there", and both hold.
+// A target that is unidentified, stale or not an aircraft holds the taxi,
+// because it cannot be ruled out as an obstruction. So does an identified
+// aircraft coming the other way on the same pavement. One going the same way is
+// a leader to follow. Direction is only asked of a moving target, because
+// GroundTrackDeg means nothing otherwise.
 //
-// An identified aircraft seen a moment ago is different, and it splits on which
-// way it is pointing. Going the same way, it is a leader and the aircraft
-// follows it; refusing that would stop a busy field working. Coming the other
-// way on the same pavement, it is two aeroplanes nose to nose, which is the
-// first thing in G2's list and produced nothing at all until now.
+// A stopped aircraft is a leader only if it is going where this one is going;
+// otherwise the follower stops behind an aircraft that may never move. Ground
+// cannot read another flight's instructions, but it can read the pavement each
+// flight holds: a flight with no taxi route is not taxiing anywhere, and one
+// holding this route's pavement the other way is nose to nose with this one.
+// With a nil taxiing there is nothing to ask, and every stopped aircraft is a
+// leader.
 //
-// Direction is only asked of a target that is moving, because GroundTrackDeg
-// means nothing otherwise — a stopped aeroplane ahead is one to taxi up behind,
-// whatever heading its last report carried.
-//
-// A stopped aircraft is a leader only if it is going where this one is going.
-// Into Toronto on 2 December ACA1039 was told "follow the B38M" for UAL2603,
-// which Ground itself had told to hold position half an hour before, and
-// ACA105 "follow the A321" for ROU1642, held the same way: the followers
-// stopped behind aircraft that were never going to move, and so did everything
-// behind them. Ground cannot read another flight's instructions, but it can
-// read the pavement each flight holds: an aircraft holding no taxi route is
-// not taxiing anywhere, and one holding this route's pavement the other way is
-// nose to nose with this one, as ACA763 and JZA780 were in the lane to Gate
-// A3. Only one holding some of it the same way is a queue. Nil, with no shared
-// authority, asks nothing, and every stopped aircraft is a leader as before.
-//
-// An aircraft parked on a stand beside the route is not on it at all: a
-// taxilane runs along a row of gates, and a nose within a wingspan of the
-// lane is not traffic to follow or to hold for. The stand the route leads
-// to is the exception, because an aircraft on it is in the way.
+// An aircraft parked on a stand beside the route is ignored, except on the
+// stand the route leads to or from. One in the queue at the runway the route
+// ends at is always a leader.
 func blockingTraffic(field *diagram, input contract.Input, path []string, at time.Time, taxiing taxiAuthority) (blocker, int) {
 	if field == nil || len(path) < 2 {
 		return blocker{}, trafficClear
@@ -325,13 +268,9 @@ func blockingTraffic(field *diagram, input contract.Input, path []string, at tim
 		if track.FlightID == input.Flight.ID || !onSurfaceWith(track, ownship) {
 			continue
 		}
-		// Traffic at the far end of a long taxi is not a reason to keep the
-		// aircraft at its gate. Out of Montreal AC21 asked to taxi and was told
-		// "hold position, traffic on E" for an A321 more than a kilometre away,
-		// and was never told to taxi after it. Ground watches
-		// an aircraft it has sent as it goes, and stops it within 120 metres
-		// of anything ahead (watchSpacing), so what the clearance itself has
-		// to answer for is only what is near enough to meet before then.
+		// Distant traffic is no reason to keep the aircraft where it is.
+		// watchSpacing stops an aircraft that closes on anything ahead, so the
+		// clearance only answers for what is near enough to meet before then.
 		ownshipPosition := ownship.Position()
 		if ownshipPosition.Usable() &&
 			ownshipPosition.SurfaceMeters(track.Position()) > taxiTrafficMeters {
@@ -351,10 +290,8 @@ func blockingTraffic(field *diagram, input contract.Input, path []string, at tim
 		case !track.Fresh(at, trafficFreshness):
 			return blocker{track: track, where: where, why: "stale"}, trafficHold
 		case track.Actor != contract.ActorAircraft:
-			// Named, current, and not an aeroplane. It is on the pavement and
-			// a pilot cannot be told to follow something this console can only
-			// describe as a target, so the aircraft holds and is told there is
-			// traffic.
+			// A pilot cannot be told to follow something this console can only
+			// describe as a target.
 			return blocker{track: track, where: where, why: "not_an_aircraft"}, trafficHold
 		case track.Motion == contract.MotionMoving && track.GroundspeedKts >= opposingKts &&
 			opposed(track.GroundTrackDeg, heading):
@@ -455,13 +392,10 @@ func queuedAtEnd(field *diagram, track contract.Track, path []string) bool {
 	return endPosition.SurfaceMeters(track.Position()) <= atRunwayMeters
 }
 
-// opposed reports two things travelling along one piece of pavement in
-// opposite directions.
-//
-// A right angle is the boundary and it is deliberately generous: a taxiway is
-// not straight, a target's reported track wanders, and the question being asked
-// is "is this coming at me" rather than "what is its heading". Anything within
-// ninety degrees of the way the route runs is going the same way.
+// opposed reports two things travelling along one piece of pavement in opposite
+// directions. Anything within ninety degrees of the way the route runs is going
+// the same way: the limit is generous because taxiways bend and reported tracks
+// wander.
 func opposed(trackDeg, routeDeg float64) bool {
 	difference := math.Mod(math.Abs(trackDeg-routeDeg), 360)
 	if difference > 180 {
@@ -471,12 +405,8 @@ func opposed(trackDeg, routeDeg float64) bool {
 }
 
 // onSurfaceWith reports whether a target is on the same surface as the aircraft
-// being taxied.
-//
-// Weight on wheels is the answer where the return carries it. Where it does not
-// — an older console's track, a feed that reports no such thing — a target at
-// this aircraft's own altitude is on this aircraft's own airport, and one well
-// above it is flying.
+// being taxied. Where the return does not say it has weight on its wheels, a
+// target near this aircraft's own altitude counts as on the ground.
 func onSurfaceWith(track contract.Track, ownship contract.AircraftState) bool {
 	if track.OnGround {
 		return true
@@ -488,9 +418,7 @@ func onSurfaceWith(track contract.Track, ownship contract.AircraftState) bool {
 }
 
 // placeOnRoute is where on a planned route a target is standing, named the way
-// a controller would say it.
-// It also answers which way the route runs there, so a target's own direction
-// can be compared with the direction the aircraft will be going.
+// a controller would say it, and the true direction the route runs there.
 func placeOnRoute(field *diagram, track contract.Track, path []string) (string, float64, bool) {
 	for i := 0; i+1 < len(path); i++ {
 		from, fromKnown := field.nodes[path[i]]
@@ -522,12 +450,10 @@ func bearingBetween(from, to contract.SurfaceNode) float64 {
 	return degrees
 }
 
-// placeName is what a pilot would call a place on the field, or nothing.
-//
-// Never the node's identifier. That is the diagram's key for a point and means
-// nothing on the radio: at CYYZ DAL114 was told "hold position, traffic on
-// n448". A place the field never named is said as the taxiway it lies on, when
-// every segment through it is one taxiway, and otherwise is not said at all.
+// placeName is what a pilot would call a place on the field, or "". It never
+// returns the node's identifier, which means nothing on the radio. An unnamed
+// place is called by the taxiway it lies on when every segment through it is
+// that one taxiway.
 func placeName(field *diagram, node contract.SurfaceNode) string {
 	if node.Name != "" {
 		return node.Name
@@ -557,9 +483,9 @@ func placeName(field *diagram, node contract.SurfaceNode) string {
 // two places, rather than from either end of it. An aircraft stopped in the
 // middle of a segment is on it, and is no distance at all from either node.
 func metersToSegment(latitudeDeg, longitudeDeg float64, from, to contract.SurfaceNode) float64 {
-	// Flat-earth projection over a taxiway segment: a few hundred metres, where
-	// the error is centimetres and the alternative is a great-circle solve per
-	// track per segment on every turn.
+	// Flat-earth projection: over a taxiway segment of a few hundred metres the
+	// error is centimetres, and it avoids a great-circle solve per track per
+	// segment.
 	scale := math.Cos(from.LatitudeDeg * math.Pi / 180)
 	ax, ay := 0.0, 0.0
 	bx := (to.LongitudeDeg - from.LongitudeDeg) * scale
@@ -572,9 +498,8 @@ func metersToSegment(latitudeDeg, longitudeDeg float64, from, to contract.Surfac
 		point := geo.At(latitudeDeg, longitudeDeg)
 		return point.SurfaceMeters(from.Position())
 	}
-	// How far along the segment the nearest point is, clamped to its ends so a
-	// target beyond one end is measured from that end rather than from the line
-	// the segment happens to lie on.
+	// How far along the segment the nearest point is, clamped so that a target
+	// beyond one end is measured from that end.
 	along := ((px-ax)*bx + (py-ay)*by) / length
 	along = math.Min(1, math.Max(0, along))
 
@@ -608,15 +533,12 @@ func conflictsPlace(field *diagram, conflicts []contract.SurfaceZone) string {
 }
 
 // conflictPlace is what a refused reservation was refused by, named the way a
-// controller would say it. The conflict carries node identifiers because that
-// is what pavement is keyed by; this is the only place that turns one back into
-// something a pilot would recognise.
+// controller would say it. A conflict carries node identifiers, because that is
+// what pavement is keyed by.
 //
-// An intersection joining two taxiways is on neither by name, so it is named
-// by the taxiway the other aircraft is coming along it, which is the one the
-// pilot should look down, and failing that the one it is leaving by. Into
-// Atlanta DAL1237 was held twice with "hold position, traffic" because every
-// conflict was a junction.
+// An intersection joining two taxiways is on neither by name, so it is named by
+// the taxiway the other aircraft is coming along, which is where the pilot
+// should look, and failing that by the one it is leaving on.
 func conflictPlace(field *diagram, zone contract.SurfaceZone) string {
 	if field == nil {
 		return ""

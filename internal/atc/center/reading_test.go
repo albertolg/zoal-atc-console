@@ -31,9 +31,9 @@ func askedTheAircraft(t *testing.T, model *unplacedModel) (*scenario.Harness, co
 	return h, asked.Queries[0], asked
 }
 
-// Anything the simulator holds about the aircraft that telemetry does not
-// carry is read from it: the query goes out, the reading comes back, and the
-// sentence is checked against it.
+// Anything the simulator holds about the aircraft that telemetry does not carry
+// is read from it: the query goes out, the reading comes back, and the sentence
+// is checked against it.
 func TestTheOpenTierReadsADatarefFromTheAircraft(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "selected vertical speed", explain: "look_it_up",
 		lookup: readingTurns("sim/cockpit2/autopilot/vvi_dial_fpm")}
@@ -69,8 +69,8 @@ func TestAStaleReadingIsNotSaid(t *testing.T) {
 	assert.Equal(t, "center_reading_not_awaited", stale.NoActionReason)
 }
 
-// Something that is not a dataref path never reaches the aircraft: the
-// conversation is told there was no answer at once.
+// A path that is not a dataref never reaches the aircraft, and the conversation
+// is told at once that there was no answer.
 func TestAPathThatIsNoDatarefIsNeverSent(t *testing.T) {
 	model := &unplacedModel{intent: "off_procedure", unable: "selected vertical speed", explain: "look_it_up",
 		lookup: readingTurns("rm -rf /")}

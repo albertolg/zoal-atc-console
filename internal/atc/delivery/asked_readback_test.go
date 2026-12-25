@@ -8,10 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Flown out of Montreal: a full, correct readback came back incorrect because
-// the model took the altimeter for a missing altitude. Under the Canadian
-// order only the code has to come back, so an absent level is not an
-// incomplete readback, whatever the verdict calls it.
+// Under the Canadian order only the code has to come back, so an absent level
+// does not make a readback incomplete, whatever the model's verdict calls it.
 func TestAMissingElementThatNeedNotComeBackCompletesTheReadback(t *testing.T) {
 	h, clearance, model := readingBack(t)
 
@@ -22,10 +20,8 @@ func TestAMissingElementThatNeedNotComeBackCompletesTheReadback(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.ReadBack)
 }
 
-// The answer to "read back squawk" is held against the squawk alone. Flown out
-// of Montreal, the answer to "read back altitude" was held against the whole
-// clearance, found no squawk in it, and asked for one the pilot had already
-// read back.
+// The answer to "read back squawk" is checked against the squawk alone, not the
+// whole clearance.
 func TestTheAnswerToAnAskIsCheckedAgainstWhatWasAsked(t *testing.T) {
 	h, clearance, model := readingBack(t)
 
@@ -44,9 +40,8 @@ func TestTheAnswerToAnAskIsCheckedAgainstWhatWasAsked(t *testing.T) {
 	assert.Contains(t, last, `"must_be_read_back":"squawk"`)
 }
 
-// "Squawk 1426" in answer to "read back squawk" is the readback. Flown out of
-// Montreal it was heard as a report of the code and answered "roger", and the
-// clearance was read to the pilot in full a minute later.
+// "Squawk 1426" in answer to "read back squawk" completes the readback, even
+// when the model classifies it as a report of the code.
 func TestTheCodeSaidAfterAnAskCompletesTheReadback(t *testing.T) {
 	h, clearance, model := readingBack(t)
 	saysWith(t, h, model, leftOut("squawk", clearance.Squawk), nil)
@@ -63,8 +58,8 @@ func TestTheCodeSaidAfterAnAskCompletesTheReadback(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.ReadBack)
 }
 
-// A pilot who owes one element is reminded of that element, not read the
-// whole clearance again from the top.
+// A pilot who owes one element is reminded of that element, not read the whole
+// clearance again.
 func TestAReminderAfterAnAskAsksForTheElement(t *testing.T) {
 	h, clearance, model := readingBack(t)
 	delivered(t, h, clearance.ID)

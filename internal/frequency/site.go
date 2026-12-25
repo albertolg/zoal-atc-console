@@ -23,8 +23,8 @@ const (
 
 // Site is where on the earth something is said on a channel.
 //
-// A VHF channel is reused all over the world, so a channel in use at Memphis is
-// not in use at Ottawa (#1384). It is the aircraft's own position, for the
+// A VHF channel is reused all over the world, so a channel in use at one field
+// may be free at another. The site is the aircraft's own position, for the
 // controller's half of the exchange too: the transmitter a controller speaks
 // through is the one near the aircraft it is speaking to.
 //
@@ -38,8 +38,8 @@ type Site struct {
 	Station string
 }
 
-// SiteOf is where an aircraft is. On the ground its antenna is the mast's
-// height and not the field's elevation: Denver's ramp is not a mile up.
+// SiteOf is where an aircraft is. On the ground its antenna is at the mast's
+// height above the surface, not at the field's elevation.
 func SiteOf(state contract.AircraftState) Site {
 	site := Site{Point: state.Position(), HeightFt: antennaFt}
 	if !state.OnGround {

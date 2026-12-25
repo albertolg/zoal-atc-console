@@ -16,10 +16,9 @@ import (
 )
 
 const (
-	// DefaultLeaseTTL is how long ownership survives without a heartbeat. Long
-	// enough to ride out a slow moment, short enough that a console which died
-	// holding flights releases them before a pilot gives up redialling — the
-	// client retries every second, forever.
+	// DefaultLeaseTTL is how long ownership survives without a heartbeat: long
+	// enough to ride out a slow moment, short enough that the flights of a
+	// console which died are released while their clients are still redialling.
 	DefaultLeaseTTL = 15 * time.Second
 	// epochTTL must outlive any lease by a wide margin. If the counter expired
 	// while a flight was away, epochs would restart at one and a transmission
@@ -28,8 +27,8 @@ const (
 )
 
 // claimFlight takes ownership only if nobody holds it, and stamps the claim
-// with a fresh epoch. Both keys share a hash tag so the script is one slot's
-// work on a cluster, and the epoch is only spent on a claim that succeeds.
+// with a fresh epoch. Both keys share a hash tag so the script stays in one
+// cluster slot, and an epoch is only spent on a claim that succeeds.
 var claimFlight = redisgo.NewScript(`
 local holder = redis.call('GET', KEYS[1])
 if holder then
@@ -41,9 +40,8 @@ redis.call('SET', KEYS[1], ARGV[1] .. ':' .. epoch, 'PX', ARGV[2])
 return {1, tostring(epoch)}
 `)
 
-// renewFlight is compare-and-set, and so is giving the lease up (dropIfHolder):
-// a lease may only be refreshed or released by the console and epoch that took
-// it. Anything else is a stale writer whose claim has already moved on.
+// renewFlight is compare-and-set, as is giving the lease up (dropIfHolder):
+// only the console and epoch that took a lease may refresh or release it.
 var renewFlight = redisgo.NewScript(`
 if redis.call('GET', KEYS[1]) == ARGV[1] then
   return redis.call('PEXPIRE', KEYS[1], ARGV[2])
@@ -68,10 +66,9 @@ return {1, tostring(epoch)}
 
 // OwnershipStore fences each flight's socket to one console instance.
 //
-// Ownership is a lease and not a stored flag on purpose. A flag is only as good
-// as the instance that set it getting the chance to unset it, and an instance
-// killed outright never does: its flights would show as connected to a console
-// that no longer exists. A lease is held by something alive or it is not there.
+// Ownership is a lease rather than a stored flag because an instance killed
+// outright never clears a flag, and its flights would show as connected to a
+// console that no longer exists.
 type OwnershipStore struct {
 	redis   *Client
 	console string
@@ -152,13 +149,13 @@ func (s *OwnershipStore) Claim(ctx context.Context, flightID string) (gateway.Le
 // Renew refreshes every lease this instance holds and reports the ones it has
 // lost.
 //
-// A lost lease is not an error: it means another console legitimately took the
-// flight over. It is still urgent, because the caller is holding a socket it is
-// no longer allowed to speak on.
+// A lost lease is not an error: another console legitimately took the flight
+// over. The caller must act on it at once, because it holds a socket it is no
+// longer allowed to write to.
 func (s *OwnershipStore) Renew(ctx context.Context, leases ...gateway.Lease) ([]gateway.Lease, error) {
 	if len(leases) == 0 {
-		// Still worth a round trip: this is also how the gateway finds out that
-		// shared state came back, and it must not report health it has not seen.
+		// Ping even with no leases: the gateway judges Redis's health from this
+		// call, and must not report health it has not seen.
 		if err := s.redis.Raw().Ping(ctx).Err(); err != nil {
 			return nil, fmt.Errorf("redis ownership: %w", err)
 		}
@@ -170,9 +167,9 @@ func (s *OwnershipStore) Renew(ctx context.Context, leases ...gateway.Lease) ([]
 		return lost, err
 	}
 	// A pipelined script cannot fall back from EVALSHA to EVAL on its own,
-	// because nothing has an error to react to until the whole pipeline
-	// executes. Redis forgets its script cache on restart and on SCRIPT FLUSH,
-	// so this is a normal event rather than a startup-only one.
+	// because no error is seen until the whole pipeline executes. Redis forgets
+	// its script cache on restart and on SCRIPT FLUSH, so this can happen at
+	// any time.
 	if loadErr := renewFlight.Load(ctx, s.redis.Raw()).Err(); loadErr != nil {
 		return nil, fmt.Errorf("redis ownership: load renew script: %w", loadErr)
 	}
@@ -203,8 +200,8 @@ func (s *OwnershipStore) renewOnce(ctx context.Context, leases []gateway.Lease) 
 	return lost, nil
 }
 
-// Release gives up a lease, so a rolling restart hands the flight over in a
-// second rather than in a lease TTL.
+// Release gives up a lease, so a rolling restart hands the flight over at once
+// rather than after the lease TTL.
 func (s *OwnershipStore) Release(ctx context.Context, lease gateway.Lease) error {
 	if err := dropIfHolder.Run(ctx, s.redis.Raw(),
 		[]string{s.leaseKey(lease.FlightID)}, s.value(lease.Epoch)).Err(); err != nil && !errors.Is(err, redisgo.Nil) {
@@ -213,9 +210,8 @@ func (s *OwnershipStore) Release(ctx context.Context, lease gateway.Lease) error
 	return nil
 }
 
-// Holder reports which console holds a flight, and at what epoch. It is how a
-// component that is not the gateway answers "is this pilot connected, and
-// where" without anything having to store a flag that can go stale.
+// Holder reports which console holds a flight, and at what epoch. Components
+// other than the gateway use it to tell whether and where a pilot is connected.
 func (s *OwnershipStore) Holder(ctx context.Context, flightID string) (console string, epoch uint64, held bool) {
 	value, err := s.redis.Raw().Get(ctx, s.leaseKey(flightID)).Result()
 	if err != nil {
@@ -232,8 +228,8 @@ func (s *OwnershipStore) Holder(ctx context.Context, flightID string) (console s
 	return id, parsed, true
 }
 
-// RecordHeard writes down when this console last heard each flight's aircraft,
-// against the lease it holds the flight by, for a console that cannot hear it
+// RecordHeard stores when this console last heard each flight's aircraft, under
+// the lease it holds the flight by, for other consoles to read
 // (gateway.Handover). It lives as long as a lease does without renewal.
 func (s *OwnershipStore) RecordHeard(ctx context.Context, heard ...gateway.Heard) error {
 	if len(heard) == 0 {
@@ -250,9 +246,9 @@ func (s *OwnershipStore) RecordHeard(ctx context.Context, heard ...gateway.Heard
 	return nil
 }
 
-// LastHeard is a flight's lease and when its holder last heard the aircraft.
-// It is unknown where the flight is not held, or its holder has written
-// nothing down under the lease it holds now.
+// LastHeard is a flight's lease and when its holder last heard the aircraft. It
+// is unknown when the flight is not held, or when its holder has recorded
+// nothing under its current lease.
 func (s *OwnershipStore) LastHeard(ctx context.Context, flightID string) (gateway.Heard, bool, error) {
 	values, err := s.redis.Raw().MGet(ctx, s.leaseKey(flightID), s.heardKey(flightID)).Result()
 	if err != nil {

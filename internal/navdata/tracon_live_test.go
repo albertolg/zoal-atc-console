@@ -1,6 +1,6 @@
 //go:build xplane
 
-// The TRACON bound against the simulator's own files (#1261).
+// The TRACON bound against the simulator's own files.
 package navdata_test
 
 import (
@@ -12,8 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// MML101 at FL340 past TERTO, under the "TRACON" atc.dat files for Gran
-// Canaria over the whole Canaries centre. The sky there is Canarias Centre's.
+// atc.dat files a "TRACON" for Gran Canaria over the whole Canaries centre. The
+// sky there at cruise is Canarias Centre's.
 func TestTheCanariesAtCruiseAreTheCentresNotGranCanariaApproach(t *testing.T) {
 	facilities, _ := liveTowerSplit(t)
 
@@ -23,9 +23,9 @@ func TestTheCanariesAtCruiseAreTheCentresNotGranCanariaApproach(t *testing.T) {
 	assert.Equal(t, "GCCC", owner.FacilityID)
 }
 
-// The reach bound is lateral only: TRACON volumes inside it that still rise to
-// cruise levels — Athens to FL460, Tripoli to 66,000 — are #1265. Listed, not
-// asserted, until that is decided.
+// TODO(#1265): the reach bound is lateral only, so TRACON volumes inside it can
+// still rise to cruise levels (Athens to FL460, Tripoli to 66,000 feet). They
+// are listed, not asserted, until that is decided.
 func TestTraconsStillFiledToCruiseLevels(t *testing.T) {
 	facilities, _ := liveTowerSplit(t)
 	for _, facility := range facilities {

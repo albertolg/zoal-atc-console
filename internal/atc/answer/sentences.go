@@ -25,23 +25,20 @@ func (d *Desk) Place(rec *contract.Recorder, input contract.Input, sentences Sen
 	standing, due := d.Unplaceable(rec, input, offered)
 	switch standing {
 	case InDoubt:
-		// The transcriber looping, not a pilot asking: the words are in doubt.
 		return contract.CategorySayAgain, sentences.SayAgain(callsign), nil
 	case NothingToOffer:
-		// Nothing to look through is nothing to wait for.
 		return contract.CategoryAdvisory, sentences.SayRequest(callsign), nil
 	default:
 		return contract.CategoryAdvisory, sentences.StandBy(callsign), []contract.TimerChange{due}
 	}
 }
 
-// Report is the reply to a question that is not somebody else's: reported,
-// what the role says about the facts found, or the role asking for the pilot's
-// request. Every way of not knowing asks for the request, a fact the role has
-// no words for among them.
+// Report is the reply to a question that this seat should answer. reported is
+// what the role says about the facts found. Every way of not knowing asks for
+// the pilot's request instead, including a fact the role has no words for.
 //
-// It is advisory and never a readback. Everything reported is something the
-// role already decided or read; none of it decides anything.
+// It is advisory and never a readback: everything reported is something the
+// role already decided or read.
 func (d *Desk) Report(sentences Sentences, input contract.Input, found Finding, reported contract.Words) Reply {
 	callsign := input.Flight.Callsign
 	if found.Answered() && reported != nil {

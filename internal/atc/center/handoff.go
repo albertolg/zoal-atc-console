@@ -10,7 +10,7 @@ import (
 // coordinationHandoff is Center passing an aircraft on. What arrives from
 // Departure, Approach and the centres beside this one is recorded rather than
 // answered: an aircraft is this position's because it is in this position's
-// airspace, not because a message said it was coming.
+// airspace.
 const coordinationHandoff = "center.handoff"
 
 type handoff struct {
@@ -24,12 +24,11 @@ type handoff struct {
 	Problem   string `json:"problem,omitempty"`
 	// EmergencyAirport is where it is going to land, once known.
 	EmergencyAirport string `json:"emergencyAirport,omitempty"`
-	// What the next centre has to be told, because it is a different person
-	// with its own memory of the flight (docs/architecture/positions.md): who
-	// is handing it over, the arrival it is on and whether it was told to
-	// descend via it, the direct it was given, and the vector it is on. All
-	// additive; a receiver that reads none of them is where every centre was
-	// before.
+	// What the next centre has to be told, because it keeps its own memory of
+	// the flight (docs/architecture/positions.md): who is handing it over, the
+	// arrival it is on and whether it was told to descend via it, the direct it
+	// was given, and the vector it is on. All are additive and optional to a
+	// receiver.
 	FromStation string `json:"fromStation,omitempty"`
 	// SameChannel is a handoff between positions that share a channel and a
 	// controller, so the receiver has the aircraft identified already.
@@ -70,16 +69,14 @@ func handoffOf(state State, input contract.Input, altitudeFt int) handoff {
 // the coordination telling the receiver it is theirs, and "contact" said with
 // the element a cockpit tunes from.
 //
-// All of it, every time. A check-in once recorded the handoff and said the
-// words without the other two, and POE2259 stayed on Toronto's channel and
-// circled Ottawa at its cruising level.
+// All three are needed every time: without the coordination the receiver does
+// not know, and without the element a console-flown aircraft stays on the old
+// channel.
 //
-// Two transfers are written out where they are made, because they are not this
-// one: to this centre's own approach seat, which says nothing (toApproach), and
-// of an aircraft in an emergency, whose contact is part of a longer
-// transmission in its own category, which owes no readback (emergency.go). That
-// one still sends all three: the record, handoffOf's coordination with the
-// field it is landing at, and the contact element (#1436).
+// Two transfers are written out where they are made. One is to this centre's
+// own approach seat, which says nothing (toApproach). The other is of an
+// aircraft in an emergency, whose contact is part of a longer transmission that
+// owes no readback (emergency.go); it still sends all three.
 func (m *Module) handOver(ctx context.Context, rec *recorder, state State, input contract.Input,
 	to contract.StationView, contact contract.Phrase) (contract.Outcome, error) {
 
@@ -119,21 +116,21 @@ func (m *Module) nextOwner(ctx context.Context, state State, input contract.Inpu
 		return contract.StationView{}, false
 	}
 	if known && m.climbingOut(ctx, input, next) {
-		// The terminal area this aircraft is climbing out of: the check-in
-		// already kept it, and the radar must not then hand it back (C64).
+		// The terminal area this aircraft is climbing out of: it handed the
+		// aircraft up, so the radar must not hand it back.
 		known = false
 	}
 	if known && m.notThisArrivals(ctx, input, next) {
 		// Another field's approach, from the centre's own levels: the arrival
-		// stays here until its own approach takes it (C72).
+		// stays here until its own approach takes it.
 		known = false
 	}
 	if !known || mine(next, input) || next.FrequencyHz == 0 {
 		next, known = m.ahead(ctx, state, input)
 	}
 	if !known {
-		// Handed up rather than along: the track never leaves this
-		// position's sky at the level it was given, which is the point.
+		// Handed up rather than along: at the level it was given, the track
+		// never leaves this position's sky.
 		return m.handingUp(ctx, state, input)
 	}
 	if m.backSoon(ctx, state, input, next) {
@@ -146,26 +143,19 @@ func (m *Module) nextOwner(ctx context.Context, state State, input contract.Inpu
 // aircraft before it gets there.
 //
 // A transfer of communications is completed prior to the aircraft entering the
-// receiving controller's airspace (FAA JO 7110.65 5-4-5). Waiting for the
-// aircraft to be inside it is not only late, it is never: once it is over the
-// line, every observation of it is addressed to the centre that owns that sky,
-// on a frequency the pilot is not on, so this position is never asked again.
-// Replaying AC21 from Toronto to Montreal found exactly that — Toronto Centre
-// kept the aircraft to the boundary, lost it there, and nobody spoke to it for
-// the rest of the cruise.
+// receiving controller's airspace (FAA JO 7110.65 5-4-5). Waiting until it is
+// inside would mean no transfer at all: from then on every observation of it is
+// addressed to the centre that owns that sky, and this position is never asked
+// again.
 //
 // Two points along the track have to agree, so a thin slice of somebody else's
-// sky the aircraft is climbing through — a sector whose ceiling it is about to
-// leave — is not a handoff. Only a centre-to-centre transfer is anticipated; the
-// terminal area is still handed over when the aircraft descends into it.
+// sky the aircraft is climbing through is not a handoff. Only a
+// centre-to-centre transfer is anticipated; the terminal area is still handed
+// over when the aircraft descends into it.
 //
-// Ahead is ahead in height too. Each point is where the aircraft will be on the
-// level it was sent to, not where it is now: into Thunder Bay on 14 November
-// Minneapolis cleared ACA122 down the NOTER4, and between Minneapolis's sky and
-// Winnipeg's the boundary there is a level rather than a line. Projected at the
-// level it was passing, the aircraft stayed in Minneapolis's sky at every point
-// ahead; it left by descending, every observation after that went to Winnipeg,
-// and Minneapolis never handed it on (C78).
+// Each point is taken at the altitude the aircraft will have reached on the way
+// to the level it was sent to, because the boundary between two centres can be
+// a level rather than a line.
 func (m *Module) ahead(ctx context.Context, state State, input contract.Input) (contract.StationView, bool) {
 	ownship := input.World.Ownship
 	ownshipPosition := ownship.Position()
@@ -195,10 +185,7 @@ var handoffLead = []time.Duration{time.Minute, 2 * time.Minute}
 // handed it to this one, and whose track takes it into this one's.
 //
 // That is a transfer made before the boundary, as it should be (FAA JO 7110.65
-// 5-4-5), and handing it back is a loop. Every aircraft of a convoy across the
-// Montreal/Toronto line was told "contact Toronto Center" and twenty seconds
-// later "contact Montreal Center" — first by the radar, and once that was
-// fixed, by the check-in.
+// 5-4-5), and handing it back would loop.
 func (m *Module) handedHereEarly(ctx context.Context, state State, input contract.Input, owner contract.StationView) bool {
 	return owner.ID != "" && owner.ID == state.HandedFrom &&
 		(m.entering(ctx, state, input) || m.climbsIntoMine(ctx, state, input))
@@ -225,12 +212,9 @@ func (m *Module) entering(ctx context.Context, state State, input contract.Input
 // backSoon is an aircraft whose track brings it back into this position's
 // sky within returnHorizon of where it is, out of another centre's.
 //
-// A centre does not transfer an aircraft for a few minutes across a corner
-// of its neighbour's sky; it keeps it and the corner is coordinated. Out of
-// Toronto on 1 December ROU7167, at FL400 for Vancouver along the border
-// over Lake Superior, was handed to Minneapolis and back six times in an
-// hour, with excursions of two to eight minutes (#1294). Only a transfer to
-// another centre or oceanic position is kept from; a terminal area the
+// A centre does not transfer an aircraft for a few minutes across a corner of
+// its neighbour's sky; it keeps it and the corner is coordinated. This applies
+// only to a transfer to another centre or oceanic position. A terminal area the
 // aircraft descends into is still handed over.
 func (m *Module) backSoon(ctx context.Context, state State, input contract.Input, next contract.StationView) bool {
 	if next.Role != contract.RoleCenter && next.Role != contract.RoleOceanic {
@@ -273,17 +257,11 @@ func (m *Module) levelAfter(ctx context.Context, state State, input contract.Inp
 // assignedAltitude is what this controller last put the aircraft at, falling
 // back to the clearance it is flying under, and then to what the pilot said.
 //
-// The order is how sure each one is. A level this controller assigned is its own
-// decision. The strip is the record the position that cleared the aircraft wrote
-// down. What the pilot reported is hearsay about that record — usually right,
-// and the only one of the three that has been through a radio and a transcriber
-// — so it answers only when nothing better does, and only while the aircraft is
-// flying to it (standing_level.go). Zero is not knowing, and is said as that: a
-// level nobody assigned is worse than none (C106).
-//
-// A handoff that carries no level at all is the version this replaced: the
-// receiving controller got a callsign and nothing else, which is not a handoff,
-// it is an introduction.
+// The order is how sure each one is. A level this controller assigned is its
+// own decision, and the strip is the record of the position that cleared the
+// aircraft. What the pilot reported has been through a radio and a transcriber,
+// so it is used only when nothing better is known, and only while the aircraft
+// is flying to it (standing_level.go). Zero means not known.
 func (m *Module) assignedAltitude(ctx context.Context, state State, input contract.Input) int {
 	if state.DescendVia && state.DescendViaFt > 0 {
 		// Descending via the arrival: the lowest altitude it publishes is
@@ -305,10 +283,9 @@ func (m *Module) assignedAltitude(ctx context.Context, state State, input contra
 // toApproach hands an arrival to the terminal facility its destination
 // publishes.
 //
-// Not to whoever owns the volume the aircraft is in. See the note at the top of
-// arrival.go: over Hamilton nobody does, between the tower's zone and the top of
-// the sky, and an arrival handed on that basis would skip the approach
-// controller entirely.
+// It does not go by who owns the volume the aircraft is in: some fields have no
+// terminal volume, and the arrival would skip its approach controller (see the
+// note at the top of arrival.go).
 func (m *Module) toApproach(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.handedOnBy(input.Station.ID) || m.stations == nil || awaitingOwnReadback(state, input) {
 		return contract.Outcome{}, false, nil
@@ -324,9 +301,8 @@ func (m *Module) toApproach(ctx context.Context, rec *recorder, state State, inp
 	}
 	if approach.FrequencyHz == input.Station.FrequencyHz {
 		// This centre's own approach seat for the field: one controller on one
-		// channel. The aircraft goes to the approach role, which vectors it to
-		// final, clears the approach and hands it to the tower, and the pilot
-		// hears nothing until it does.
+		// channel. The aircraft goes to the approach role, and nothing is said
+		// to the pilot.
 		rec.Add(eventHandedOff, handedOff{
 			To: approach.Role, Station: approach.ID, From: input.Station.ID,
 			FrequencyHz: approach.FrequencyHz, At: input.Since(),
@@ -363,12 +339,9 @@ func (m *Module) arrivalPosition(ctx context.Context, input contract.Input, fiel
 	if published && approach.FrequencyHz != 0 && approach.ID != input.Station.ID {
 		return approach, true
 	}
-	// No approach control: this centre is the approach controller, and
-	// the arrival goes to the tower on final. The tower's own zone is too
-	// small to wait for. Into Thunder Bay on 14 November ACA122 was level
-	// at 5,500 on the NOTER4, above CYQT's zone, asked Winnipeg for the
-	// tower twice and was told "remain this frequency", and changed
-	// itself on final.
+	// No approach control: this centre is the approach controller, and the
+	// arrival goes to the tower on final. The tower's own zone is too small to
+	// wait for.
 	tower, found := m.published(ctx, field.ICAO, contract.RoleTower, input.World.Ownship)
 	if !found || tower.FrequencyHz == 0 || !within(input.World.Ownship, field, towerRangeNM) {
 		return contract.StationView{}, false
@@ -376,13 +349,11 @@ func (m *Module) arrivalPosition(ctx context.Context, input contract.Input, fiel
 	return tower, true
 }
 
-// frequencyChange is a pilot asking to be handed on, which is asking whether
-// the handoff is due. It is answered by the same decisions the radar makes —
-// the arrival's approach control, then whoever owns the sky ahead — so the
-// pilot is sent exactly where this position would have sent them, and nowhere
-// sooner. A pilot who was already told and asks again hears it again, and one
-// asking early is told to stay: at CYUL "request frequency change to Montreal
-// Approach" was stood by and then told Center had no information on that.
+// frequencyChange is a pilot asking to be handed on. It is answered by the same
+// decisions the radar makes, the arrival's approach control and then whoever
+// owns the sky ahead, so the pilot is sent where this position would have sent
+// them and no sooner. A pilot already told hears it again, and one asking early
+// is told to stay.
 func (m *Module) frequencyChange(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.handedOnBy(input.Station.ID) && state.Handoff != "" {
 		return m.sayHandoffAgain(ctx, rec, state, input, false)
@@ -398,20 +369,15 @@ func (m *Module) frequencyChange(ctx context.Context, rec *recorder, state State
 
 // published is the position this console will answer on for a role at a field.
 //
-// The first one, because routing resolves an inbound call to the first position
-// published for a role: the console staffs exactly one frequency per role per
-// field, and every other one the field publishes is silence. Hamilton publishes
-// two approach positions and Toronto publishes one; a rule that refused to name
-// any where there were several would send an arrival at a large airport to
-// nowhere, which is worse than the ambiguity it was guarding against.
+// Where the field does not say which position works the aircraft, it is the
+// first one published, because routing resolves an inbound call to that one:
+// the console staffs exactly one frequency per role per field.
 func (m *Module) published(ctx context.Context, airportID string, role contract.Role,
 	arriving contract.AircraftState) (contract.StationView, bool) {
 
 	// The field's own answer first. A large destination splits approach across
 	// several positions and publishes which part of its airspace each one
-	// works; an arrival belongs to the one it is arriving into, and naming the
-	// first in the file sends half of them to a frequency nobody there is
-	// expecting them on.
+	// works.
 	if station, found := contract.WorkingPosition(ctx, m.sectors, airportID, role, arriving); found {
 		return station, true
 	}
@@ -424,13 +390,11 @@ func (m *Module) published(ctx context.Context, airportID string, role contract.
 
 // calledAs is a position with the name a pilot calls it by.
 //
-// A field publishes its positions under names that are the facility's own:
-// Vancouver's 133.1 is "Arrival Low Inner", which is which sector of the
-// arrival airspace it works and not where it is. Read out as published, an
-// aircraft was told "contact Arrival Low Inner one three three point one". A
-// controller says "contact Vancouver Arrival": the field's city, then the kind
-// of position, which is how the frequency is called and how a pilot finds it.
-// A name that already says where — "Toronto Terminal", "MONTREAL" — is kept.
+// A field may publish a position under a name that says which sector it works
+// and not where it is: Vancouver's 133.1 is "Arrival Low Inner". A controller
+// says "contact Vancouver Arrival": the field's city, then the kind of
+// position. A name that already says where, such as "Toronto Terminal" or
+// "MONTREAL", is kept.
 func (m *Module) calledAs(ctx context.Context, station contract.StationView) contract.StationView {
 	if m.airports == nil || !placeless(station.Name) || station.Facility == "" {
 		return station
@@ -448,14 +412,9 @@ func (m *Module) calledAs(ctx context.Context, station contract.StationView) con
 // Two centres, one record.
 //
 // Every centre works the same state for a flight, so each has to know which
-// instructions are its own. Into Chicago Cleveland said "cleared via the WYNDE
-// three arrival" and "contact Chicago Center" two seconds apart; reminded the
-// pilot of the arrival after handing them on; issued "cross WYNDE at and
-// maintain one zero thousand" after that; and Chicago, before it had even
-// identified the aircraft, reminded the pilot to read back Cleveland's
-// crossing (C55). A position hands an aircraft on only once what it has just
-// said is read back, says nothing new once it has handed it on, and chases
-// only its own instructions.
+// instructions are its own. A position hands an aircraft on only once what it
+// has just said is read back, says nothing new once it has handed it on, and
+// chases only its own instructions.
 
 // readbackHoldsHandoff bounds how long an unread instruction holds a handoff.
 const readbackHoldsHandoff = 45 * time.Second

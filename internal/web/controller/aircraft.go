@@ -21,21 +21,18 @@ type Aircraft struct {
 
 // Connect upgrades the request to a WebSocket and serves it until it closes.
 func (a *Aircraft) Connect(c *gin.Context) {
-	// An instance that cannot see shared state must not take on a new
-	// aircraft: it could not tell whether another console already owns it,
-	// and two consoles answering one pilot is worse than one turning them
-	// away. Flights already connected keep being served — dropping a pilot
-	// mid-flight over a blip is the worse trade.
+	// An instance that cannot see shared state cannot tell whether another
+	// console already owns this aircraft, and two consoles answering one pilot
+	// is worse than refusing one. Flights already connected keep being served.
 	if !a.Gateway.Healthy() {
 		a.Log.Warn("upgrade refused", "remote_addr", c.Request.RemoteAddr, "reason", "shared state is unreachable")
 		view.Text(c, http.StatusServiceUnavailable, "console is not ready")
 		return
 	}
 
-	// The client offers no Origin, no User-Agent, no subprotocol and no
-	// extensions, so nothing may be required of it. Compression in particular
-	// must stay off: it neither offers permessage-deflate nor could inflate a
-	// reply that used it.
+	// The client offers no Origin, User-Agent, subprotocol or extensions, so
+	// none may be required. Compression must stay off, because the client
+	// cannot inflate a compressed reply.
 	conn, err := websocket.Accept(c.Writer, c.Request, &websocket.AcceptOptions{
 		CompressionMode: websocket.CompressionDisabled,
 	})

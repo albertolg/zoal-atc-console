@@ -9,8 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// JZA837 read back its route word for word and was told "negative" eighty
-// times: "runway zero six right" ended the route at "six" (G89).
+// A runway's side is part of its name in a spoken route: "runway zero six
+// right" is one leg and does not end at "six".
 func TestARunwaysSideIsPartOfTheRouteReadBack(t *testing.T) {
 	route := []string{"D4", "06R", "D1", "D2", "24R", "C4", "F", "FA"}
 	heard, dropped := droppedTaxiways(route, "traffic ahead, new route, taxi to Gate 531 via Delta four, runway zero six right, "+
@@ -22,7 +22,7 @@ func TestARunwaysSideIsPartOfTheRouteReadBack(t *testing.T) {
 	assert.True(t, dropped, "a taxiway really left out is still caught")
 }
 
-// A route round traffic never runs along a runway (G89).
+// A route round traffic never runs along a runway.
 func TestARouteRoundTrafficIsOnTaxiwaysOrNone(t *testing.T) {
 	node := func(id string, lat, lon float64) contract.SurfaceNode {
 		return contract.SurfaceNode{ID: id, Kind: contract.SurfaceTaxiway, LatitudeDeg: lat, LongitudeDeg: lon}
@@ -57,8 +57,8 @@ func TestARouteRoundTrafficIsOnTaxiwaysOrNone(t *testing.T) {
 	assert.Len(t, open, 3)
 }
 
-// Whatever the letters make of it, a route read back word for word has no
-// taxiway missing (G89).
+// A route read back word for word has no taxiway missing, however its letters
+// parse.
 func TestARouteReadBackWordForWordIsNeverADroppedTaxiway(t *testing.T) {
 	said := "JZA837, negative. traffic ahead, new route, taxi to Gate 531 via Delta four, runway zero six right, Delta one, hold short of runway two four right."
 	assert.True(t, repeatsRoute(said, "via Delta four, runway zero six right, Delta one, holding short of runway two four right, Jazz eight thirty-seven"))

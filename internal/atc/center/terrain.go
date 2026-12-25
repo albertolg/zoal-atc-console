@@ -12,12 +12,9 @@ import (
 
 // The ground under an aircraft this position took off its published route.
 //
-// While an IFR aircraft flies a heading or a direct it was given, the controller
-// and not the pilot keeps it clear of the ground (Doc 4444 8.6.5.2; FAA JO
-// 7110.65 4-5-6, 5-6-1). Center planned every arrival down to ten thousand feet
-// and stepped an aircraft down from traffic a thousand feet at a time, and read
-// no minimum for either. Queenstown's hills stand at 9,900 feet thirty-seven
-// miles out (docs/architecture/terrain.md).
+// While an IFR aircraft flies a heading or a direct it was given, the
+// controller and not the pilot keeps it clear of the ground (Doc 4444 8.6.5.2;
+// FAA JO 7110.65 4-5-6, 5-6-1). See docs/architecture/terrain.md.
 //
 // Three things are this position's to keep clear: an aircraft on a heading, one
 // cleared direct, and one deviating around weather. Which of them an aircraft is
@@ -62,7 +59,7 @@ const (
 	deviationDeg = 20.0
 	// anotherStepFt is the least further descent worth a transmission while the
 	// rest is still owed. The minimum ahead falls a thousand feet at a time as
-	// high ground passes, and saying each one is a frequency full of steps.
+	// high ground passes, and each step would otherwise be said.
 	anotherStepFt = 3000
 )
 
@@ -148,8 +145,8 @@ func (m *Module) wayDirect(ctx context.Context, input contract.Input, fix string
 }
 
 // straightTo is the turn toward a point, the line to it, and on along any
-// others. The turn counts: at 440 knots turning back the way it came takes an
-// airliner twelve miles to the side.
+// others. The turn counts: at 440 knots, reversing course takes an airliner
+// twelve miles to the side.
 func straightTo(ownship contract.AircraftState, to ...geo.Point) way {
 	ownshipPosition := ownship.Position()
 	bearing := ownshipPosition.BearingTo(to[0])
@@ -192,9 +189,9 @@ func trackOf(ownship contract.AircraftState) float64 {
 }
 
 // trueHeading is an assigned heading, which is magnetic, made true. With no
-// variation installed it is the way the aircraft is already going: it is on the
-// heading by the time this position has it, and thirteen degrees at Ottawa is
-// further out than its track.
+// variation installed it is the aircraft's track: it is on the heading by the
+// time this position has it, and the uncorrected heading could be further out
+// than that.
 func (m *Module) trueHeading(ctx context.Context, ownship contract.AircraftState, magneticDeg int) float64 {
 	if m.magnetic != nil {
 		if variation, found, err := m.magnetic.Variation(ctx, ownship.LatitudeDeg, ownship.LongitudeDeg); err == nil && found {
@@ -374,8 +371,9 @@ func (m *Module) givable(ctx context.Context, input contract.Input, levelFt int)
 }
 
 // climbsOver reports an aircraft climbing to a level above the ground under it
-// all the way, at the gradient every departure is held to. A level that clears
-// the ridge is no use to an aircraft that reaches the ridge first.
+// all the way, at the gradient every departure is held to. The level alone is
+// not enough, because the aircraft may reach the ridge before it reaches the
+// level.
 func (m *Module) climbsOver(ctx context.Context, input contract.Input, levelFt float64, ways ...way) bool {
 	ownship := input.World.Ownship
 	for _, flown := range ways {

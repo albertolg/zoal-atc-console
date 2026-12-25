@@ -2,14 +2,11 @@
 // transcript to the reply, the same way for every console that runs them.
 //
 // There are two such consoles: cmd/console, which flies aircraft, and the
-// replay of a recorded flight, which flies one again to see what this console
-// would say now. The replay's whole value is being the same console, and
-// written out twice it was not: its controllers were handed fewer ports than
-// production's, and each fix that reached one startup had to be remembered for
-// the other. So the shape is here once, and what genuinely differs — the
-// clock, the consumer name, how fast a quiet stream is read, how a stopped
-// component is restarted, and what production layers onto a radio — is
-// passed in.
+// replay of a recorded flight, which must behave as the same console for its
+// result to mean anything. So the startup is here once, and what genuinely
+// differs is passed in: the clock, the consumer name, how fast a quiet stream
+// is read, how a stopped component is restarted, and what production layers
+// onto a radio.
 //
 // cmd/console stays the composition root. It opens the dataset, the model and
 // the aircraft leg, starts this, and then hosts what only a live console has:
@@ -45,7 +42,7 @@ type Config struct {
 	Directory *routing.Directory
 	Flights   *flight.Flights
 	// Airports files the field the simulator names under the dataset's
-	// identifier for it, which a renamed field changes (#1302). Nil records
+	// identifier for it, which differs where a field was renamed. Nil records
 	// the simulator's own.
 	Airports flight.Airports
 	// Dependencies are what the seven controllers are handed.

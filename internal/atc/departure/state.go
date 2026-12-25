@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Departure's private vocabulary. Every one of these is namespaced to this role
-// because no other controller may decode this state.
+// Departure's private vocabulary, namespaced to this role because no other
+// controller may decode this state. Recorded flights carry these names.
 const (
 	eventSafetyAlert = "departure.safety_alert"
 	eventLevelOwed   = "departure.level_owed"
@@ -68,14 +68,13 @@ type Climb struct {
 	contract.Phrase
 	// Own is the climb's words alone, where Text also carries the vector it
 	// went out with. When that vector ends or is replaced before the pilot has
-	// read the climb back, Text becomes this: a reminder of "fly heading two
-	// eight zero" after "proceed direct BOBKI" tells the pilot to turn back.
+	// read the climb back, Text becomes this, so a reminder does not repeat the
+	// old heading.
 	Own string `json:"own,omitempty"`
 	// OwnSaid is Own in every other language.
 	OwnSaid map[contract.Language]string `json:"ownSaid,omitempty"`
-	// Issued is when it went out, so a pilot reading something back is checked
-	// against the most recent thing this position told them rather than against
-	// whichever outstanding instruction the code looked at first.
+	// Issued is when it went out. The most recently issued instruction is the
+	// one a readback is checked against.
 	Issued    time.Time `json:"issued"`
 	Heard     bool      `json:"heard,omitempty"`
 	ReadBack  bool      `json:"readBack,omitempty"`
@@ -110,8 +109,7 @@ type State struct {
 	// Emergency is the emergency this aircraft is in, once declared.
 	Emergency *Emergency `json:"emergency,omitempty"`
 	// Facility is the airport this record is about. A flight keeps one ID for
-	// the whole journey, so this position at the field it left and at the
-	// field it lands at share this record unless it says which it belongs to.
+	// the whole journey, so the same record is met again at the next field.
 	Facility string `json:"facility,omitempty"`
 	// WantedFt is a level traffic kept the aircraft from. It is owed, and given
 	// without the pilot asking once the traffic is clear.
@@ -124,10 +122,9 @@ type State struct {
 	// alerted about, once, if that did not do it.
 	UrgentTracks  []string `json:"urgentTracks,omitempty"`
 	SchemaVersion uint16   `json:"schemaVersion"`
-	// Asking is the transmission this controller heard, could not place,
-	// and stood the pilot by about. The words are kept because the
-	// activation that answers them is not the one that heard them:
-	// answering reasons, and that takes tens of seconds.
+	// Asking is the transmission this controller heard, could not place, and
+	// told the pilot to stand by about. It is kept because a later activation
+	// answers it.
 	Asking     *answer.Question `json:"asking,omitempty"`
 	PilotTurns uint64           `json:"pilotTurns"`
 	LastIntent string           `json:"lastIntent,omitempty"`
@@ -135,33 +132,24 @@ type State struct {
 	// answered.
 	AlsoHeard []string `json:"alsoHeard,omitempty"`
 
-	// Identified is radar contact: this controller has said so, and until it
-	// has, nothing it does is radar control.
+	// Identified is radar contact, said by this controller. Until then nothing
+	// it does is radar control.
 	Identified bool `json:"identified,omitempty"`
 	// ReportedAltitudeFt is the altitude the pilot said they were climbing to
-	// when they checked in. It is what somebody else cleared them to, not
-	// something this controller assigned, and it is kept apart from Climb for
-	// exactly that reason.
+	// when they checked in. It is hearsay about another position's clearance,
+	// so it is kept apart from Climb.
 	ReportedAltitudeFt int `json:"reportedAltitudeFt,omitempty"`
-	// RequestedAltitudeFt is the last level the pilot asked this position
-	// for. A request is not a clearance; it is where the pilot says the flight
-	// is going, which is what the top of the climb hands on for when no strip
-	// says so (P52).
+	// RequestedAltitudeFt is the last level the pilot asked this position for.
+	// A request is not a clearance, but it says how high the flight is going
+	// when no strip does (goingTo).
 	RequestedAltitudeFt int `json:"requestedAltitudeFt,omitempty"`
-	// ClearedAltitudeFt is that same level as the position that issued it wrote
-	// it down. Three facts and three certainties: what this controller assigned,
-	// what the clearance says, and what the pilot said the clearance says. They
-	// are separate because they can disagree, and which one an operator is
-	// looking at matters.
+	// ClearedAltitudeFt is the cleared level as the strip carries it. It is
+	// kept apart from Climb and ReportedAltitudeFt because the three can
+	// disagree.
 	ClearedAltitudeFt int `json:"clearedAltitudeFt,omitempty"`
-	// QueriedAboveFt is the assigned level this position has already asked about
-	// once, because the aircraft was above it.
-	//
-	// The level and not a flag, so a new assignment is a new question. An
-	// aircraft queried at twelve thousand and then cleared to sixteen has been
-	// asked about a number that is no longer the one it is supposed to be at,
-	// and going above the new one is worth asking again. Asking twice about the
-	// same number is nagging.
+	// QueriedAboveFt is the assigned level this position has already asked
+	// about once, because the aircraft was above it. It is the level and not a
+	// flag, so a new assignment can be asked about again.
 	QueriedAboveFt int `json:"queriedAboveFt,omitempty"`
 	// IdentifiedByCode records that identification came from the target
 	// displaying the discrete code the clearance assigned (7110.65 5-3-1 b)
@@ -169,9 +157,8 @@ type State struct {
 	IdentifiedByCode bool `json:"identifiedByCode,omitempty"`
 
 	Climb *Climb `json:"climb,omitempty"`
-	// Vector is the heading this position has the aircraft on, when it has
-	// turned it off its own navigation. Nil is the ordinary case: an aeroplane
-	// flying its own route is not being vectored.
+	// Vector is the heading or direct this position last gave. Nil means the
+	// aircraft is on its own navigation.
 	Vector *Vector `json:"vector,omitempty"`
 	// VectorHeld is a turn the aircraft is owed that the ground ahead kept
 	// back. It is given once the aircraft is high enough for it (terrain.go).
@@ -188,9 +175,9 @@ type State struct {
 
 	DepartureRunway string `json:"departureRunway,omitempty"`
 	HandedTo        string `json:"handedTo,omitempty"`
-	// LeftFrequency is an aircraft handed on and seen off this frequency. Back
-	// on it, it is arriving and another position's: where Departure and Approach
-	// share a channel, only Approach watches it against the ground.
+	// LeftFrequency is an aircraft handed on and seen off this frequency. If it
+	// is heard here again it is arriving: where Departure and Approach share a
+	// channel, only Approach watches it against the ground.
 	LeftFrequency bool `json:"leftFrequency,omitempty"`
 	// HandedFrequencyHz is the channel the handoff named, which the cockpit
 	// offers as one press to tune.
@@ -236,8 +223,8 @@ type pilotTurnObserved = contract.TurnObserved
 type radarContact struct {
 	// ClearedAltitudeFt is the level on the public strip and ByCode that the
 	// target was identified by the code it is squawking. Both travel on the
-	// event rather than being re-derived, so the journal says what this
-	// controller knew at the moment it said "radar contact".
+	// event, so the journal says what this controller knew when it said "radar
+	// contact".
 	ClearedAltitudeFt int     `json:"clearedAltitudeFt,omitempty"`
 	ByCode            bool    `json:"byCode,omitempty"`
 	DistanceNM        float64 `json:"distanceNm"`
@@ -296,14 +283,14 @@ type handedOff struct {
 	To          contract.Role        `json:"to"`
 	Station     string               `json:"station,omitempty"`
 	FrequencyHz contract.FrequencyHz `json:"frequencyHz,omitempty"`
-	// Words are the instruction as it was said, so a pilot still asking this
-	// position for things hears where to go again.
+	// Words are the instruction as it was said, so it can be repeated to a
+	// pilot who still calls this position.
 	Words string                       `json:"words,omitempty"`
 	Said  map[contract.Language]string `json:"said,omitempty"`
 }
 
 // newDeparture is Tower handing up an aircraft whose last departure this
-// position had already handed on: everything remembered was about that one.
+// position had already handed on. Everything remembered was about that one.
 type newDeparture struct{}
 
 type expectedFrom struct {
@@ -319,8 +306,7 @@ type coordinationSeen struct {
 }
 type deliveryRecorded = contract.DeliveryRecorded
 
-// flightSessionEnded carries nothing: which session ended is the input's own
-// business, and everything about it is forgotten.
+// flightSessionEnded carries nothing: all state is forgotten with the session.
 type flightSessionEnded struct{}
 
 func (s *State) apply(event contract.DomainEvent) error {
@@ -344,10 +330,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleDeparture, event); err != nil {
 			return err
 		}
-		// A new session in the same airframe is a different journey. All of
-		// it goes rather than chosen fields, because the failures this fixes
-		// were fields nobody thought to choose (Ground's G39 was the same
-		// shape).
+		// A new session is a different journey, so the whole state goes and no
+		// field can be left behind.
 		*s = State{SchemaVersion: s.SchemaVersion}
 
 	case eventPilotTurnObserved:
@@ -537,7 +521,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Climb != nil && s.Climb.ID == payload.ID {
 			// The pilot never heard it, so they are still at the altitude they
-			// had, and this controller must believe the same thing they do.
+			// had.
 			s.Climb = nil
 		}
 

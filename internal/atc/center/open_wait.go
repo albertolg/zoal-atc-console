@@ -13,12 +13,11 @@ import (
 
 // The open tier waiting on another position (docs/architecture/lookups.md).
 //
-// "Is Ottawa expecting any holding?" is nothing Center holds and nothing a
-// topic covers, so the open tier phones Ottawa Arrival and asks it in words.
-// The conversation stops there: it is kept with the question, the call goes
-// out as a coordination, and the reply — the facts Arrival chose from its own
-// sheet, as values — carries the conversation on, on whichever activation it
-// arrives. Forty-five seconds without a reply carries it on without one.
+// A question about the destination that no inquiry topic covers is put to its
+// approach position in words. The conversation is kept with the question, the
+// call goes out as a coordination, and the reply (the facts Approach chose from
+// its own sheet, as values) carries it on, on whichever activation it arrives.
+// Forty-five seconds without a reply carries it on without one.
 
 const (
 	toolAsk = "ask_position"
@@ -36,9 +35,8 @@ var datarefPath = regexp.MustCompile(`^sim/[A-Za-z0-9_]+(/[A-Za-z0-9_\[\]]+){1,8
 func datarefTool() answer.Tool {
 	return answer.Tool{Name: toolDataref, Async: true,
 		Params: []answer.Param{{Name: "path", Detail: "an X-Plane dataref path, e.g. sim/cockpit2/autopilot/vvi_dial_fpm"}},
-		// The paths it can count on are named: asked about fuel and landing
-		// lights with none, the model guessed paths from memory that do not
-		// exist, and a path that does not exist reads nothing.
+		// The usable paths are named because the model otherwise guesses paths
+		// that do not exist, and those read nothing.
 		Detail: datarefDetail}
 }
 

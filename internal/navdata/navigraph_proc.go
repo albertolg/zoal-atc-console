@@ -119,10 +119,9 @@ func navigraphProcedureRows(ctx context.Context, db *sql.DB) (map[int64]*navigra
 		fix = strings.ToUpper(strings.TrimSpace(fix))
 		kind = strings.ToUpper(strings.TrimSpace(kind))
 		// A departure and an arrival are both typed GPS and told apart by the
-		// suffix; an approach's suffix is the letter that distinguishes it from
-		// another of its type, which can also be A or D, so the identifier
-		// decides: a GPS approach is named P06 or GPSA, a departure's row by its
-		// runway transition.
+		// suffix. An approach's suffix is a letter that can also be A or D, so
+		// the identifier decides: a GPS approach is named P06 or GPSA, a
+		// departure's row by its runway transition.
 		terminal := kind == "GPS" && (suffix == "D" || suffix == "A") &&
 			!strings.HasPrefix(arinc, "GPS") && !(len(arinc) > 1 && arinc[0] == 'P' && arinc[1] >= '0' && arinc[1] <= '9')
 		switch {
@@ -179,8 +178,8 @@ func scanNavigraphLeg(scan func(...any) error, owner *int64, extra ...any) (cont
 	leg.Path = strings.ToUpper(strings.TrimSpace(leg.Path))
 	leg.Fix = strings.ToUpper(strings.TrimSpace(leg.Fix))
 	// A course published true is left out rather than said as magnetic, as
-	// ParseProcedures does: a heading said true is a turn by the variation.
-	// An arc has no one course, and CIFP publishes none on it.
+	// ParseProcedures does. An arc has no one course, and CIFP publishes none
+	// on it.
 	if trueCourse == 0 && course > 0 && leg.Path != "RF" {
 		if degrees := int(math.Round(course)); degrees <= 360 {
 			leg.CourseDeg = degrees
@@ -441,9 +440,8 @@ func sharedLegs(kind contract.ProcedureKind, rows []*navigraphProcedureRow) int 
 			break
 		}
 	}
-	// Leave each runway at least one leg of its own: a row that is nothing but
-	// the common route has said nothing about its runway, and the path
-	// through it must still exist.
+	// Leave each runway at least one leg of its own, so the path through its
+	// transition still exists.
 	if n >= shortest {
 		n = shortest - 1
 	}

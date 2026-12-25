@@ -49,7 +49,7 @@ func (c *connection) keyed(channel contract.FrequencyHz, now time.Time) {
 		frequency.PilotHolder(c.identity.FlightID), now.Add(longestTurn)); err != nil {
 		c.server.log.Debug("channel not marked in use", "flight_id", c.identity.FlightID, "error", err)
 	}
-	// Keyed up: the window kept for this pilot's readback is used (#1143).
+	// Keyed up: the window kept for this pilot's readback is used.
 	_ = c.server.cfg.Occupancy.Release(context.Background(), channel, frequency.ReadbackHolder(c.identity.FlightID))
 }
 
@@ -76,10 +76,9 @@ func (c *connection) unkeyed() {
 }
 
 // refuseAudio closes a turn an older client recorded and uploaded instead of
-// transcribing. Nothing in the console transcribes, so the turn is cancelled —
-// it never takes an ordinal, and the pilot's next transmission is not held
-// behind it — and refused where an operator looks, saying why it went
-// unanswered.
+// transcribing. Nothing in the console transcribes, so the turn is cancelled
+// and takes no ordinal, which keeps the pilot's next transmission from waiting
+// behind it. It is also reported as refused, with the reason, for the operator.
 func (c *connection) refuseAudio(ctx context.Context, v *wire.AudioEnd, now time.Time) {
 	s := c.server
 	turnID, ok := c.turns[v.Sequence]
@@ -109,10 +108,9 @@ func (c *connection) refuseAudio(ctx context.Context, v *wire.AudioEnd, now time
 
 // transcribedTurn closes a turn the aircraft transcribed itself.
 //
-// It enters where every transcript enters, as one stt.completed carrying the
-// per-flight ordinal and the radio frozen when the button went down, so routing,
-// the frequency gate and every controller see one shape of transcript. The
-// gateway decides nothing about them: it carries what the aircraft heard.
+// It publishes one stt.completed carrying the per-flight ordinal and the radio
+// frozen when the button went down, so routing, the frequency gate and every
+// controller see one shape of transcript.
 func (c *connection) transcribedTurn(ctx context.Context, v *wire.Transcript, now time.Time) {
 	s := c.server
 	turnID, ok := c.turns[v.Sequence]

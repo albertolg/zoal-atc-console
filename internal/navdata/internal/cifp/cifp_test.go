@@ -10,8 +10,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata/internal/cifp"
 )
 
-// Rows taken verbatim from a current installation's CYOW.dat, cut down to the
-// ones that decide something.
+// Rows from a CIFP file, cut down to the ones that decide something.
 const ottawaProcedures = `SID:010,1,CYOW4,RW04, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,0390,    ,+,00780,     ,18000, ,   ,    ,   , , , , , , , , ;
 SID:020,1,CYOW4,RW04, , , , , E  , ,   ,VM, , , , , ,      ,    ,    ,0390,    , ,     ,     ,     , ,   ,    ,   , , , , , , , , ;
 SID:010,1,CYOW4,RW07, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,0710,    ,+,00780,     ,18000, ,   ,    ,   , , , , , , , , ;
@@ -56,10 +55,8 @@ func TestProceduresAreGroupedByWhatAControllerWouldName(t *testing.T) {
 		"and the enroute transition is not")
 }
 
-// ARINC's B designator means both parallel runway ends. Toronto publishes its
-// 15 departures as RW15B while the runway selector quite correctly chooses
-// either 15L or 15R; collapsing B to the bare number made the procedure serve
-// neither end and stripped the SID from a live clearance.
+// ARINC's B designator means both parallel runway ends, so a procedure
+// published as RW15B serves 15L and 15R rather than a bare 15.
 func TestBothParallelRunwaysAreExpandedIntoTheEndsTheyServe(t *testing.T) {
 	procedures := cifp.Parse(
 		`SID:010,4,DEDKI5,RW15B, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,1470,    ,+,01000,     ,18000, ,   ,    ,   , , , , , , , , ;
@@ -72,8 +69,8 @@ SID:020,4,DEDKI5,RW15B, , , , ,    , ,   ,VM, , , , , ,      ,    ,    ,1470,   
 		"a request for an unspecified end is not one of the published ends")
 }
 
-// The type of an approach is spelled in its identifier, which is what makes an
-// approach clearance sayable: an I07 is the ILS to runway 07.
+// The type of an approach is what makes a clearance sayable: I07 is the ILS to
+// runway 07.
 func TestAnApproachKnowsWhatKindItIsAndWhereItGoes(t *testing.T) {
 	procedures := cifp.Parse(ottawaProcedures)
 
@@ -98,15 +95,13 @@ func TestADepartureCarriesTheAltitudeItPublishes(t *testing.T) {
 	assert.Equal(t, 780, departure.ClimbToFt)
 }
 
-// A "below" constraint is a ceiling, not something to climb to, and the arrival
-// that carries one is not carrying a climb.
+// A "below" constraint is a ceiling, not something to climb to.
 func TestACeilingIsNotAnAltitudeToClimbTo(t *testing.T) {
 	arrival := procedure(t, cifp.Parse(ottawaProcedures), "CAPTL5")
 	assert.Zero(t, arrival.ClimbToFt)
 }
 
-// Both ways an installation writes a procedure variant, in one test because
-// both appear in the same installation: Ottawa hyphenates and New York does not.
+// A variant letter may be hyphenated or not.
 func TestARunwayIsReadOutOfEitherWayAVariantIsWritten(t *testing.T) {
 	procedures := cifp.Parse(
 		`APPCH:010,R,R22LX,DPK,DPK,K6,D, ,E  A, ,   ,IF, , , , , ,      ,    ,    ,    ,    ,+,03000,     ,18000, ,   ,    ,   , , , , , ,0,N,S;
@@ -118,8 +113,6 @@ APPCH:010,R,R07-Y,KEMLU,KEMLU,CY,P,C,E  A, ,   ,IF, , , , , ,      ,    ,    ,  
 }
 
 // A circling approach lines up with no runway and says so by naming a letter.
-// Reading a runway out of one would offer a pilot an approach that does not
-// exist.
 func TestACirclingApproachNamesNoRunway(t *testing.T) {
 	procedures := cifp.Parse(
 		`APPCH:010,D,VDMA,ZUKID,ZUKID,K6,D, ,E  A, ,   ,IF, , , , , ,      ,    ,    ,    ,    ,+,03000,     ,18000, ,   ,    ,   , , , , , ,0,N,S;
@@ -145,9 +138,8 @@ func TestAProcedureForEveryRunwaySaysSo(t *testing.T) {
 	assert.Empty(t, procedures[0].Transitions, "ALL is not the name of a fix")
 }
 
-// An approach type this console does not recognise is still a named approach.
-// What it must not be is a guess at a kind, because a controller saying the
-// wrong kind of approach is worse than saying none.
+// An approach type this console does not recognise is still a named approach,
+// but its kind is not guessed.
 func TestAnUnknownApproachTypeIsNamedRatherThanGuessed(t *testing.T) {
 	procedures := cifp.Parse(
 		`APPCH:010,C,C07,FIXER,FIXER,K6,D, ,E  A, ,   ,IF, , , , , ,      ,    ,    ,    ,    ,+,03000,     ,18000, ,   ,    ,   , , , , , ,0,N,S;

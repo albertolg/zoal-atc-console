@@ -1,16 +1,13 @@
 //go:build plugin
 
-// What this package encodes, read by the parser that will actually read it.
+// Tests that read what this package encodes with the plugin's own JSON parser.
 //
-// Every other test in this package asserts this repository's understanding of
-// the aircraft's hand-written JSON parser: that a \uXXXX escape becomes a
-// literal '?', that a field is found by searching the document from the start.
-// Those are the right assertions to have, and they are all secondhand. These
-// compile the plugin's own source and ask it.
+// The other tests in this package assert this repository's understanding of
+// that parser. These compile the plugin's own source and check it.
 //
-// They are behind a build tag for the same reason the transcriber is: they need
-// a C++ toolchain and a source tree that is not this one. `make gate` is the
-// untagged build and stays green without either; `make test-plugin` runs these.
+// They are behind a build tag because they need a C++ toolchain and the
+// plugin's source tree. `make gate` is the untagged build and needs neither;
+// `make test-plugin` runs these.
 package wire
 
 import (
@@ -36,9 +33,9 @@ const absent = "\x00absent"
 // probe is the compiled harness, built once for the package.
 var probe string
 
-// pluginSources are the translation units a console frame's journey actually
-// passes through. ownship_identity.cpp is here only because
-// telemetry_frame.cpp does not link without it.
+// pluginSources are the translation units a console frame passes through.
+// ownship_identity.cpp is here only because telemetry_frame.cpp does not link
+// without it.
 var pluginSources = []string{
 	"src/transport/json_util.cpp",
 	"src/telemetry/telemetry_frame.cpp",
@@ -63,9 +60,8 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// pluginTree is where the aircraft's source lives. It is somewhere on the
-// operator's disk rather than vendored here on purpose: a copy would drift, and
-// the parser these tests are about is the one that is actually shipping.
+// pluginTree is where the aircraft's source lives on this machine. It is not
+// vendored, because a copy would drift from the parser that ships.
 func pluginTree() (string, error) {
 	tree := os.Getenv("ZOAL_ATC_PLUGIN")
 	if strings.TrimSpace(tree) == "" {
@@ -143,8 +139,7 @@ func number(t *testing.T, value string) float64 {
 	return parsed
 }
 
-// The whole point of Encode, checked where it matters: an ampersand, an angle
-// bracket and an accent reach the pilot as themselves.
+// An ampersand, an angle bracket and an accent reach the pilot as themselves.
 func TestTheAircraftReadsTheClearanceTheConsoleSent(t *testing.T) {
 	spoken := "Montréal Ground, taxi via A & B <hold short> runway 07"
 	frame, err := Encode(&ATCReply{
@@ -164,7 +159,7 @@ func TestTheAircraftReadsTheClearanceTheConsoleSent(t *testing.T) {
 }
 
 // Something overheard that an AI aircraft waits on carries its hearing, read by
-// the cockpit as the console wrote it, behind prose that names the key (#1135).
+// the cockpit as the console wrote it even though the prose names the same key.
 func TestTheAircraftReadsTheHearingAnOverheardReplyAsksAbout(t *testing.T) {
 	frame, err := Encode(&ATCReply{
 		Type: TypeATCReply, Speak: true, Speaker: SpeakerPilot, HeardID: "ai:op:JZA450:1#1:call-3",
@@ -179,9 +174,8 @@ func TestTheAircraftReadsTheHearingAnOverheardReplyAsksAbout(t *testing.T) {
 	assert.Equal(t, "ai:op:JZA450:1#1:call-3", fields["heard_id"])
 }
 
-// The gotcha that made Encode exist, demonstrated rather than described: the
-// same reply through encoding/json's default marshaller loses its ampersand and
-// its angle brackets to question marks.
+// Why Encode exists: the same reply through encoding/json's default marshaller
+// loses its ampersand and its angle brackets to question marks.
 func TestTheDefaultMarshallerWouldSendThePilotQuestionMarks(t *testing.T) {
 	reply := &ATCReply{Type: TypeATCReply, Generation: 1,
 		Text: "taxi via A & B <hold short> runway 07"}
@@ -200,9 +194,8 @@ func TestTheDefaultMarshallerWouldSendThePilotQuestionMarks(t *testing.T) {
 }
 
 // The parser drops a whole field on an escape it does not know, and a reply
-// with no text is dropped with it. Nothing the encoder produces is such an
-// escape: the ones it emits are understood, and the \u escapes it emits for
-// control characters degrade to '?' rather than to silence.
+// with no text is dropped with it. The encoder produces no such escape: the \u
+// escapes it emits for control characters degrade to '?'.
 func TestEveryEscapeTheEncoderProducesIsOneTheAircraftKnows(t *testing.T) {
 	awkward := "say \"again\"\n\ttab\\slash \x01 and  "
 	frame, err := Encode(&ATCReply{Type: TypeATCReply, Generation: 1, Text: awkward})
@@ -215,18 +208,9 @@ func TestEveryEscapeTheEncoderProducesIsOneTheAircraftKnows(t *testing.T) {
 		"quotes, newlines, tabs and backslashes survive; control characters become '?'")
 }
 
-// What can shadow a key, asked of the parser rather than assumed.
-//
-// This repository has said since the gateway landed that free text must come
-// last because the parser's search ignores string boundaries. The first half of
-// that is right and the second half is not, and the aircraft is the one that
-// settles it: the needle is a bare `"key"`, and JSON puts a backslash before
-// every quote inside a value, so a clearance that quotes a key at a pilot
-// cannot produce one. What can is a nested object, whose keys are bare.
-//
-// Both are checked here, because the rule that follows from them — a flat frame
-// that leads with its type — is the same rule either way, and the reason for it
-// should be the true one.
+// What can shadow a key. The parser searches for a bare `"key"`, and JSON puts
+// a backslash before every quote inside a value, so prose that quotes a key
+// cannot match. A nested object can, because its keys are bare.
 func TestOnlyANestedKeyCanAnswerForTheEnvelopes(t *testing.T) {
 	prose := `unable, your last said "type": "telemetry"`
 	frame, err := Encode(&ATCReply{Type: TypeATCReply, Generation: 1, Text: prose})
@@ -235,24 +219,22 @@ func TestOnlyANestedKeyCanAnswerForTheEnvelopes(t *testing.T) {
 	assert.Equal(t, "atc_reply", fields["type"])
 	assert.Equal(t, prose, fields["text"], "and the pilot still hears what was said")
 
-	// The same prose ahead of the real key, which is the arrangement the
-	// ordering rule is supposed to protect against.
+	// The same prose ahead of the real key.
 	quoted, err := Encode(prose)
 	require.NoError(t, err)
 	textFirst := []byte(`{"generation":1,"text":` + string(quoted) + `,"type":"atc_reply"}`)
 	assert.Equal(t, "atc_reply", read(t, "atc_reply", textFirst)["type"],
 		"an escaped quote is not the bare one the search looks for")
 
-	// A nested object is a different matter: its keys are bare, and the first
-	// one found answers for the envelope.
+	// A nested object's keys are bare, and the first one found answers for the
+	// envelope.
 	nested := []byte(`{"payload":{"type":"telemetry"},"type":"atc_reply","text":"roger"}`)
 	assert.Equal(t, "telemetry", read(t, "atc_reply", nested)["type"],
 		"which is why every frame the console sends is flat")
 }
 
-// Every frame this package can send, read back as itself. It is the flatness
-// and the leading type that make that true, so it is asserted about all of them
-// rather than about the one that carries prose.
+// Every frame this package can send is read back as itself, which depends on
+// the frame being flat and leading with its type.
 func TestEveryOutboundFrameIsReadAsTheFrameItIs(t *testing.T) {
 	frames := map[string]Frame{
 		TypeATCReply:         &ATCReply{Type: TypeATCReply, Generation: 1, Text: "roger"},
@@ -321,8 +303,8 @@ func TestTheAircraftReadsEveryDatarefAQueryAsksFor(t *testing.T) {
 	assert.Equal(t, "sim/flightmodel/position/y_agl", fields["dataref.2"])
 }
 
-// The console leaves com out to mean "whichever radio is selected", which is a
-// zero the encoder omits and the aircraft reads as zero either way.
+// The console leaves com out to mean "whichever radio is selected": the encoder
+// omits the zero, and the aircraft reads an absent com as zero.
 func TestOmittingTheRadioMeansTheOneTheAircraftHasSelected(t *testing.T) {
 	frame, err := Encode(&RadioTune{
 		Type: TypeRadioTune, FrequencyMHz: 121.9, Target: "standby",
@@ -346,14 +328,12 @@ func TestOmittingTheRadioMeansTheOneTheAircraftHasSelected(t *testing.T) {
 	assert.InDelta(t, 118.8, number(t, fields["frequency_mhz"]), 1e-9)
 }
 
-// The GUI frames are the only ones the console may nest, and the exception is
-// in the client rather than in this repository's opinion of it. These prove it
-// against the plugin's own reader.
+// The client reads the GUI frames with a different reader, which allows
+// nesting. These check it against that reader.
 
 func TestAPanelAnswerSurvivesStructureInsideIt(t *testing.T) {
-	// A comm log: an array of objects, with prose in every one of them. This is
-	// the shape the chat window is, and under the reader every other frame uses
-	// it would be unparseable.
+	// A comm log: an array of objects, each carrying prose. The reader used for
+	// the other frames could not parse it.
 	payload := []map[string]any{
 		{"kind": "pilot", "text": `say "ok": true and {"error":"nope"} on the radio`},
 		{"kind": "atc", "text": "Ottawa Ground, taxi runway two five via alpha", "spokenBy": "ground"},
@@ -375,8 +355,8 @@ func TestAPanelAnswerSurvivesStructureInsideIt(t *testing.T) {
 		"the payload is forwarded whole, structure and prose intact")
 }
 
-// The reason a refused action reaches the pilot. A panel that shows nothing
-// happening is indistinguishable from a console that is not there.
+// The reason a refused action reaches the pilot, who could not otherwise tell a
+// refusal from a console that is not there.
 func TestARefusalCarriesItsReason(t *testing.T) {
 	frame, err := Encode(NewGUIRefusal(7, "no flight plan: SimBrief pilot ID is required"))
 	require.NoError(t, err)
@@ -402,8 +382,8 @@ func TestAnEmptyAnswerIsStillAnAnswer(t *testing.T) {
 	assert.Equal(t, "true", got["ok"])
 }
 
-// A push nobody asked for by id. The name is the panel's cache key, so it is
-// the field that must survive whatever is in the payload.
+// A pushed event has no request ID. Its name is the panel's cache key, so it
+// must survive whatever is in the payload.
 func TestAPushedUpdateKeepsItsNameThroughItsPayload(t *testing.T) {
 	body, err := json.Marshal(map[string]any{
 		"kind": "atc", "text": `and then he said "event": "status", honestly`,
@@ -419,9 +399,8 @@ func TestAPushedUpdateKeepsItsNameThroughItsPayload(t *testing.T) {
 	assert.JSONEq(t, string(body), got["payload"])
 }
 
-// Non-ASCII in a payload is the pilot's callsign or a controller's degree sign,
-// and it goes through as UTF-8 bytes rather than as \uXXXX, which this reader
-// would turn into a question mark.
+// Non-ASCII in a payload goes through as UTF-8 bytes, not as \uXXXX, which this
+// reader would turn into a question mark.
 func TestNonASCIIInAPayloadIsNotMangled(t *testing.T) {
 	body, err := json.Marshal(map[string]any{"text": "wind two five zero at ten, altimeter 29.92 °"})
 	require.NoError(t, err)

@@ -130,10 +130,8 @@ func pendingControllerInputs(client *redisstore.Client, role contract.Role) int6
 	return pending.Count
 }
 
-// A radio is a broadcast. Every pilot on the frequency hears every word, and
-// the callsign in front of a clearance is the only thing that says whose it is.
-// With one aircraft connected the omission is invisible; with two it is
-// somebody taking a runway that was given to somebody else.
+// Every pilot on the frequency hears every transmission, and only the callsign
+// says whose it is.
 func TestATransmissionMustNameTheAircraftItIsFor(t *testing.T) {
 	runner := atcruntime.NewRunner(atcruntime.NewMemoryStateStore(), atcruntime.RunnerConfig{})
 
@@ -154,9 +152,8 @@ func TestATransmissionMustNameTheAircraftItIsFor(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// A flight the console has no name for is a different problem. Refusing to
-// speak to an aircraft whose simulator never said what it was called would mute
-// a pilot rather than protect one.
+// A flight whose simulator sent no callsign is still answered; refusing would
+// leave its pilot in silence.
 func TestAnUnnamedFlightIsStillAnswered(t *testing.T) {
 	runner := atcruntime.NewRunner(atcruntime.NewMemoryStateStore(), atcruntime.RunnerConfig{})
 
@@ -193,10 +190,8 @@ func (speaking) Reduce(state json.RawMessage, _ []contract.DomainEvent) (json.Ra
 	return state, nil
 }
 
-// A decision the runtime will not commit is refused for that input, not for
-// the role. It names nobody now and it will name nobody on every retry, so the
-// worker dead-letters it and goes on deciding: XFL550's check-in, refused 197
-// times, restarted Center on each and every other pilot waited behind it.
+// A refused decision would be refused on every retry, so the worker
+// dead-letters that input and goes on deciding the role's others.
 func TestWorkerDeadLettersARefusedOutcomeAndKeepsDeciding(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	registry, err := atcruntime.NewRegistry(speaking("Readability five."))

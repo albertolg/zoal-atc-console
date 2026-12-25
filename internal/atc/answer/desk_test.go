@@ -148,8 +148,8 @@ func TestEveryWayOfNotKnowingIsOneFindingWithAReason(t *testing.T) {
 	assert.NotEmpty(t, unasked.Reason, "a question that cannot be asked is still not an answer")
 }
 
-// The answer reads the exchanges and never the aircraft or its plan: the
-// measurement that chose this is on Desk.Find.
+// The answer is shown the exchanges and never the aircraft or its plan;
+// Desk.Find says why.
 func TestTheAnswerIsAskedWithTheExchangesAlone(t *testing.T) {
 	var seen contract.ModelRequest
 	towerQuestions.Find(context.Background(),

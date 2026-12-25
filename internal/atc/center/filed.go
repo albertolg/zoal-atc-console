@@ -11,12 +11,8 @@ import (
 // Delivery wrote when it cleared the aircraft, and where there is none, the
 // plan the pilot filed.
 //
-// A centre has the filed flight plan whether or not it was ever handed a strip.
-// Into Toronto the console's shared store was lost mid-flight, the strip with
-// it, and "request descend via the NUBER6 arrival" was answered "say requested
-// altitude" because nothing here knew where the aircraft was going — while the
-// plan the pilot had filed, KCVG to CYYZ, had been fetched again a minute
-// before (C50).
+// A centre has the filed flight plan whether or not it was ever handed a strip,
+// and the strip can be lost with the shared store.
 func (m *Module) filed(ctx context.Context, input contract.Input) (destination, route string, ok bool) {
 	var stripped, planned contract.FlightPlan
 	if m.strips != nil {
@@ -32,12 +28,9 @@ func (m *Module) filed(ctx context.Context, input contract.Input) (destination, 
 		}
 	}
 	// A destination and a route, from the strip and then from the plan; then a
-	// destination alone, the same way round. A plan with no route still says
-	// where the aircraft is going, and where it is going is all the descent is
-	// planned to: the route only says which arrival or crossing fix applies,
-	// and without one the descent is planned on distance from the field. The
-	// console's own flights file no route, because the timetable records none,
-	// and they stayed at cruise until the pilot asked for lower (#1049).
+	// destination alone, the same way round. A destination without a route is
+	// enough to plan a descent on distance from the field, and the console's
+	// own flights file no route because the timetable records none.
 	for _, wanted := range []bool{true, false} {
 		for _, candidate := range []contract.FlightPlan{stripped, planned} {
 			destination := strings.ToUpper(strings.TrimSpace(candidate.Destination))

@@ -10,17 +10,15 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// squawk is the code a flight caught aloft is squawking. It flew from
-// somewhere, and an instrument flight is given a discrete code before it
-// leaves: nobody in this console cleared it, so nobody here would ever give it
-// one, and every airborne capture used to squawk 1200 for its whole flight.
+// squawk is the discrete code a flight caught aloft is squawking. An
+// instrument flight is given one before it leaves, and no controller here
+// cleared this one, so the spawner assigns it.
 //
-// The code comes from the same pool Delivery takes from, under the flight's
-// ID, so it is unique among every aircraft on the console's screens and a
-// Delivery asking for this flight is handed the same one. The cockpit gives
-// it back when the session ends. A pool that cannot be reached falls back to
-// a code derived from the flight, as Delivery does, and one with nothing left
-// leaves the aircraft on 1200.
+// The code comes from the pool Delivery takes from, under the flight's ID, so
+// it is unique on the console and Delivery is given the same one for this
+// flight. It is released when the session ends. A pool that cannot be reached
+// falls back to a code derived from the flight, as Delivery does; one with
+// nothing left leaves the aircraft on 1200.
 func (s *spawner) squawk(ctx context.Context, flightID string) int {
 	preferred := derivedSquawk(flightID)
 	if s.codes == nil {

@@ -8,9 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Above the field's transition altitude an approach descent is a flight level,
-// which this position used to say in feet whatever the level (NAT-A3): at
-// Frankfurt's 5,000 feet, FL120 was "one two thousand".
+// Above the field's transition altitude an approach descent is a flight level:
+// with a transition altitude of 5,000 feet, 12,000 is FL120.
 func TestAnApproachSaysAFlightLevelAboveTheTransitionAltitude(t *testing.T) {
 	frankfurt := contract.Airport{Country: "DEU Germany", TransitionAltitudeFt: 5000}
 	assert.Equal(t, "descend to flight level one two zero", assignWords(verbDescend, 12000, frankfurt).In(contract.LanguageEnglish))
@@ -35,7 +34,7 @@ func TestTheInterceptIsSaidTheWayTheStateSaysIt(t *testing.T) {
 }
 
 // Visibility is statute miles in North America and metres or kilometres
-// elsewhere, as the field's own report gives it (NAT-A4).
+// elsewhere, as the field's own report gives it.
 func TestVisibilityIsSaidInTheStatesUnit(t *testing.T) {
 	assert.Equal(t, "less than one mile", spokenVisibility(800, contract.StandardFAA).In(contract.LanguageEnglish))
 	assert.Equal(t, "eight hundred metres", spokenVisibility(800, contract.StandardICAO).In(contract.LanguageEnglish))
@@ -44,15 +43,15 @@ func TestVisibilityIsSaidInTheStatesUnit(t *testing.T) {
 	assert.Equal(t, "one zero kilometres", spokenVisibility(9999, contract.StandardICAO).In(contract.LanguageEnglish))
 }
 
-// Approach's wind, as Tower says it (NAT-T1).
+// Approach says the wind as Tower does.
 func TestApproachSaysTheWindTheStatesWay(t *testing.T) {
 	wind := contract.Wind{DirectionDeg: 70, SpeedKts: 8}
 	assert.Equal(t, "wind zero seven zero at eight", windWords(wind, contract.StandardCanada).In(contract.LanguageEnglish))
 	assert.Equal(t, "wind zero seven zero degrees eight knots", windWords(wind, contract.StandardICAO).In(contract.LanguageEnglish))
 }
 
-// Every kind of wind report, in the words Approach had for it before the walk
-// over a wind was shared.
+// Every kind of wind report has its words: gusting, variable and calm among
+// them.
 func TestApproachSaysEveryKindOfWind(t *testing.T) {
 	gusting := contract.Wind{DirectionDeg: 270, SpeedKts: 15, GustKts: 25}
 	variable := contract.Wind{Variable: true, SpeedKts: 3}

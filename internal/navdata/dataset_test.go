@@ -58,8 +58,8 @@ func TestBuildProducesAReadableDataset(t *testing.T) {
 	assert.NoError(t, surface.Validate())
 }
 
-// The identity is the point: the same installation must not be parsed twice,
-// and a changed installation must not be mistaken for the old one.
+// The same installation must not be parsed twice, and a changed installation
+// must not be mistaken for the old one.
 func TestDatasetIdentityFollowsTheSources(t *testing.T) {
 	store := newMemoryStore()
 	root := installation(t, smallField)
@@ -112,8 +112,7 @@ func TestActivationKeepsThePreviousDatasetForRollback(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, second.Manifest.DatasetID, active)
 
-	// The dataset it replaced is still readable, which is what makes a
-	// rollback possible rather than theoretical.
+	// The dataset it replaced is still readable, so a rollback is possible.
 	rolled, err := navdata.OpenDataset(context.Background(), store, first.Manifest.DatasetID)
 	require.NoError(t, err)
 	surface, found, err := rolled.Surface(context.Background(), "CTST")

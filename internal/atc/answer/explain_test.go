@@ -40,8 +40,8 @@ func TestTheExplanationIsAKeyTheRoleOffered(t *testing.T) {
 	assert.Equal(t, "turn-1:ground:explain:3", seen.ID)
 }
 
-// Every way of not knowing is no explanation, and the role says what it said
-// before this existed.
+// Every way of not knowing gives no key, and the role falls back to its fixed
+// sentence.
 func TestEveryWayOfNotExplainingIsNoKey(t *testing.T) {
 	for name, model := range map[string]contract.LanguageModel{
 		"an invented key": replies(`{"option":"cleared_for_takeoff","confidence":0.95}`, nil),

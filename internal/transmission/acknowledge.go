@@ -24,9 +24,8 @@ const AcknowledgeGroup = "transmission-acknowledgements"
 // Acknowledge follows the aircraft's delivery reports back to the controller
 // that spoke.
 //
-// This is what lets semantic state commit on the pilot having heard something
-// rather than on the console having said it. A controller that assumes delivery
-// is a controller that believes it issued a clearance nobody received.
+// This lets a controller commit semantic state on the pilot having heard
+// something rather than on the console having said it.
 func (w *Worker) Acknowledge(ctx context.Context, deliveries []event.Delivery) error {
 	for _, delivery := range deliveries {
 		if err := w.acknowledge(ctx, delivery); err != nil {
@@ -66,17 +65,16 @@ func (w *Worker) acknowledge(ctx context.Context, delivery event.Delivery) error
 		return nil
 	}
 	if result.HeardID != "" {
-		// Something overheard played in this cockpit, which an AI aircraft
-		// on the channel is waiting on (#1135).
+		// Something overheard played in this cockpit, which an AI aircraft on
+		// the channel is waiting on.
 		if w.hearings == nil {
 			return nil
 		}
 		return w.hearings.Heard(ctx, result.HeardID, result.FlightID)
 	}
 	if result.Generation == 0 {
-		// The client suppresses the acknowledgement entirely for generation
-		// zero, so this should not exist. If it does, there is nothing it can
-		// be attributed to.
+		// The client sends no acknowledgement for generation zero, so there is
+		// nothing this could be attributed to.
 		return nil
 	}
 
@@ -85,27 +83,25 @@ func (w *Worker) acknowledge(ctx context.Context, delivery event.Delivery) error
 		return err
 	}
 	if !found {
-		// The ledger entry aged out, or another console queued it long enough
-		// ago that nothing remembers. Not worth failing over: the controller
-		// simply does not learn the fate of that one transmission.
+		// The ledger entry aged out. The controller does not learn the fate of
+		// that one transmission.
 		w.log.Debug("delivery result has no queued transmission",
 			"flight_id", result.FlightID, "generation", result.Generation)
 		return nil
 	}
 	if w.hearings != nil {
-		// The pilot it was for has heard it, or will not: they no longer
-		// hold the frequency (#1138).
+		// The pilot it was for has heard it, or never will.
 		if err := w.hearings.Heard(ctx, record.TransmissionID, result.FlightID); err != nil {
 			return err
 		}
 	}
 	if result.OK && record.Readback && w.occupancy != nil && record.Station.FrequencyHz != 0 &&
 		(!flight.Simulated(result.FlightID) || w.audible(ctx, result.FlightID, record.Station.FrequencyHz, w.config.Now())) {
-		// Kept only where somebody is listening: between the console's own
-		// aircraft the readback comes when it is decided.
-		// Heard, and owed back: the next voice on the channel is theirs
-		// (#1143). Everybody else waits out the window, the controller
-		// included; the aircraft's own call ends it.
+		// Heard, and owed back: everybody else, the controller included, leaves
+		// the channel to the readback until the window ends or the aircraft
+		// calls. Kept only where a real pilot can hear the channel, since
+		// between the console's own aircraft the readback comes when it is
+		// decided.
 		if err := w.occupancy.Occupy(ctx, record.Station.FrequencyHz,
 			w.siteOf(ctx, result.FlightID, record.Station.ID), frequency.ReadbackHolder(result.FlightID),
 			w.config.Now().Add(frequency.ReadbackWindow)); err != nil {
@@ -156,11 +152,9 @@ func (w *Worker) acknowledge(ctx context.Context, delivery event.Delivery) error
 //
 // A transmission this worker would not send is a delivery that failed, and the
 // controller is owed the same answer the aircraft gives when it could not play
-// one. Logging it and nothing else left Approach into Minneapolis waiting for
-// the readback of a visual clearance the pilot never heard, re-arming its
-// reminder every twenty seconds until the aircraft had landed, and never
-// handing it to Tower. Every role already undoes what it said on a failed
-// delivery and says nothing, so this cannot start a conversation.
+// one. Without it a role waits for a readback of words the pilot never heard.
+// Every role undoes what it said on a failed delivery and says nothing, so this
+// cannot start a conversation.
 func (w *Worker) undelivered(ctx context.Context, decided event.Envelope, outcome atcruntime.OutcomeEvent, transmission contract.Transmission, record flight.Record, reason string) error {
 	input := contract.Input{
 		EventID:    transmission.ID + ":undelivered",
@@ -240,11 +234,9 @@ func reasonFor(result gateway.DeliveryResult) string {
 }
 
 // flightOf is the flight a delivery result is about, as a controller sees it:
-// its callsign and the language its pilot chose, where the flight record can
-// be read. The menu a controller publishes after this input — the readback
-// button among it — is said to that pilot, in that language: built from the
-// flight ID alone it named nobody and spoke English ("Toronto Clearance, ,
-// request the ANCOL5 departure").
+// its callsign and the language its pilot chose, where the flight record can be
+// read. The menu a controller publishes after this input, the readback button
+// included, is worded with both.
 func (w *Worker) flightOf(ctx context.Context, flightID string, channel contract.FrequencyHz) contract.FlightView {
 	view := contract.FlightView{ID: flightID, ActiveFrequencyHz: channel}
 	if record, found, err := w.flights.Get(ctx, flightID); err == nil && found {

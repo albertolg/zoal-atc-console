@@ -12,13 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// The loop a pilot with no filed plan actually got.
-//
-// Delivery needs two things it cannot supply — where they are going and how
-// high — and a pilot rarely says both at once. Each answer used to satisfy the
-// question just asked and discard the one before it, so the console asked for a
-// destination, was told one, asked for an altitude, was told one, and asked for
-// the destination again. Forever.
+// Delivery needs a destination and an altitude, and a pilot rarely says both at
+// once. Each answer is kept across transmissions, so no question is asked
+// twice.
 func TestAClearanceIsAssembledOverSeveralTransmissions(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95},
@@ -56,8 +52,7 @@ func TestAClearanceIsAssembledOverSeveralTransmissions(t *testing.T) {
 	assert.Nil(t, state.Requested, "issuing the clearance ends the request that produced it")
 }
 
-// The same conversation the other way round. Which question is asked first is
-// whichever the pilot has not answered, not a fixed order.
+// Delivery asks for whichever element is missing, in no fixed order.
 func TestTheAltitudeCanBeAnsweredBeforeTheDestination(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "8000"}},
@@ -80,8 +75,8 @@ func TestTheAltitudeCanBeAnsweredBeforeTheDestination(t *testing.T) {
 	assert.Contains(t, cleared.Transmission.Text, "climb and maintain eight thousand")
 }
 
-// An identifier this dataset does not have costs the pilot the answer to that
-// question and nothing else. The altitude they gave in the same breath stands.
+// An unknown destination is asked for again without discarding the altitude
+// given with it.
 func TestAnUnplaceableDestinationDoesNotCostThemTheAltitude(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95, Slots: map[string]string{
@@ -107,8 +102,7 @@ func TestAnUnplaceableDestinationDoesNotCostThemTheAltitude(t *testing.T) {
 		"the level was said once and should not have to be said again")
 }
 
-// What they say now still beats what they said a moment ago. A pilot who
-// changes their mind mid-negotiation gets the clearance they asked for last.
+// A later answer replaces an earlier one.
 func TestANewAnswerReplacesTheOneBeforeIt(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95, Slots: map[string]string{"destination_icao": "CYYZ"}},
@@ -129,9 +123,8 @@ func TestANewAnswerReplacesTheOneBeforeIt(t *testing.T) {
 	assert.Equal(t, 8000, clearance.AltitudeFt)
 }
 
-// A request the pilot stopped answering is not an answer to a question asked
-// now. Delivery asks again rather than clearing them somewhere they named
-// before they went away.
+// An unfinished request goes stale, so Delivery asks again rather than using a
+// destination named long before.
 func TestARequestNobodyFinishedGoesStale(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95, Slots: map[string]string{"destination_icao": "CYYZ"}},
@@ -159,9 +152,8 @@ func TestARequestNobodyFinishedGoesStale(t *testing.T) {
 	assert.Nil(t, state.Clearance, "nobody was cleared anywhere off a stale request")
 }
 
-// An answer with no question behind it is a fragment of something this
-// controller never heard the start of. Guessing which clearance it belongs to
-// is how an aircraft is cleared somewhere nobody asked for.
+// A detail with no question behind it is not treated as a clearance request,
+// because nothing says which clearance it belongs to.
 func TestAnAnswerToNothingIsNotAClearanceRequest(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("clearance_detail", 0.95, map[string]string{"destination_icao": "CYYZ", "altitude_ft": "23000"}),
@@ -180,9 +172,9 @@ func TestAnAnswerToNothingIsNotAClearanceRequest(t *testing.T) {
 	assert.Nil(t, state.Requested, "nothing was negotiated, so there is nothing to remember")
 }
 
-// The strip is not something the pilot said. A destination that came off a
-// filed plan is read again on every turn rather than written into the request,
-// so the clearance still records that the limit was filed rather than spoken.
+// A destination from a filed plan is read again on every turn rather than
+// written into the request, so the clearance records that it was filed rather
+// than spoken.
 func TestAFiledElementIsNotRememberedAsSomethingThePilotSaid(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95},

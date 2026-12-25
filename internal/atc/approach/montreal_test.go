@@ -13,11 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Montreal on 22 November ACA4096 flew its downwind 4.8 miles beside the
-// 24R final rather than 4, and in the last three miles before the base was
-// turned 075, 080 and 085, each said as the last was read back, because the
-// bearing to the turn-in point swings faster the closer it is (A57). A downwind
-// a few tenths of a mile wide is flown on to the base and turned there.
+// A downwind a few tenths of a mile wide is flown on to the base and turned
+// there. The bearing to the turn-in point swings faster the closer it is, so
+// correcting against it near the base would give one heading after another.
 func TestADownwindALittleWideIsFlownToTheBaseWithoutCorrections(t *testing.T) {
 	h := vectorsReadBack(t, relativeTo(-10, 4, 250, 8000), 1)
 
@@ -41,10 +39,10 @@ func TestADownwindALittleWideIsFlownToTheBaseWithoutCorrections(t *testing.T) {
 }
 
 // A heading just given is judged by where it takes the aircraft, not by the
-// heading it is still turning from: a downwind flown down the centreline, four
+// heading it is still turning from. A downwind flown down the centreline, four
 // miles inside its line and far from the turn-in point, is corrected once, and
 // the correction is not itself corrected while the aircraft turns to it, though
-// the bearing to the point has swung past the next five degrees (A57).
+// the bearing to the point has swung past the next five degrees.
 func TestACorrectedDownwindIsNotCorrectedAgainWhileItTurns(t *testing.T) {
 	h := vectorsReadBack(t, relativeTo(-10, 4, 250, 8000), 2)
 
@@ -76,10 +74,8 @@ func departing(view contract.WorldView, id string, outboundNM, leftNM, trackDeg,
 	return view
 }
 
-// Into Montreal AC1978, an A319 departing at 2,000 feet a minute, flew out 1.5
-// miles beside the extended centreline and was taken for the arrival ahead of
-// ACA4096 on its downwind, which was slowed to two one zero for it (A58).
-// Climbing, it is not landing ahead of anybody.
+// A departure climbing out beside the extended centreline is not landing ahead
+// of anybody, so nobody is slowed for it.
 func TestAClimbingDepartureIsNotTheArrivalAhead(t *testing.T) {
 	downwind := math.Mod(trueCourse08R+180, 360)
 	h := vectoringWith(t, requestingTheILS(),
@@ -93,9 +89,9 @@ func TestAClimbingDepartureIsNotTheArrivalAhead(t *testing.T) {
 	assert.Zero(t, approachState(t, h).SpeedKts)
 }
 
-// And with no climb rate reported, an aircraft flying away a mile and a half
-// beside the extended centreline is departing or going round: a downwind is
-// flown further out than that (A58).
+// With no climb rate reported, an aircraft flying away a mile and a half beside
+// the extended centreline is departing or going round: a downwind is flown
+// further out than that.
 func TestAnAircraftFlyingAwayOnTheCentrelineIsNotOnADownwind(t *testing.T) {
 	downwind := math.Mod(trueCourse08R+180, 360)
 	h := vectoringWith(t, requestingTheILS(),
@@ -109,10 +105,9 @@ func TestAnAircraftFlyingAwayOnTheCentrelineIsNotOnADownwind(t *testing.T) {
 	assert.Zero(t, approachState(t, h).SpeedKts)
 }
 
-// A speed given for the sequence stands: forty seconds after "reduce speed to
-// two one zero" ACA4096 heard "resume normal speed", because the aircraft it
-// had been slowed for had dropped out of the picture of the sequence (A58,
-// 5-7-1). On vectors it is not ended at all before the approach clearance.
+// A speed given for the sequence stands when the aircraft it was given for
+// drops out of the picture (5-7-1). On vectors it is not ended at all before
+// the approach clearance.
 func TestASequenceSpeedIsNotEndedTheMomentItWasGiven(t *testing.T) {
 	downwind := math.Mod(trueCourse08R+180, 360)
 	ownship := func() contract.WorldView { return flying(relativeTo(5, 4, downwind, 3000), "A319", 210) }
@@ -137,8 +132,8 @@ func TestASequenceSpeedIsNotEndedTheMomentItWasGiven(t *testing.T) {
 	}
 	assert.Equal(t, 210, approachState(t, h).SpeedKts)
 
-	// And on vectors it stands after that too: ended on the downwind, it
-	// leaves the aircraft too fast for its base (#1111).
+	// On vectors it stands after that too: ended on the downwind, it leaves the
+	// aircraft too fast for its base.
 	later, err := h.Advance(2*time.Minute).World(ownship()).
 		WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)

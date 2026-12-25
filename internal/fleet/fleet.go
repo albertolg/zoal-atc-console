@@ -50,8 +50,8 @@ type Config struct {
 	// way a real aircraft's socket does.
 	Ownership gateway.Ownership
 	Flights   *flight.Flights
-	// Calls says an AI pilot's call to the real pilots on its channel before
-	// it is made, and Hearings is who still owes hearing it (#1135).
+	// Calls announces an AI pilot's call to the real pilots on its channel
+	// before it is made, and Hearings is who has still to hear it.
 	Calls    *transmission.Calls
 	Hearings frequency.Hearings
 	// Field is the runway in use, which a departure is spawned onto.
@@ -95,10 +95,9 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	}
 	data := published{dataset: cfg.Dataset, directory: cfg.Directory}
 	own, flights, day, calls, hearings, field := cfg.Ownership, cfg.Flights, cfg.Timetable, cfg.Calls, cfg.Hearings, cfg.Field
-	// The pilots fly the radio: they read back, tune and make the call each
-	// position expects (aipilot.Decide), through the cockpit.
-	// The fleet flies them: each aircraft's motion, stepped, obeying what its
-	// pilot read back.
+	// The pilots work the radio through the cockpit: they read back, tune and
+	// make the call each position expects (aipilot.Decide). The fleet moves
+	// each aircraft, obeying what its pilot read back.
 	var drawn traffic.Store
 	if cfg.Traffic {
 		drawn = redisstore.NewTrafficStore(cfg.Shared)
@@ -109,7 +108,8 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	cfg.Run("ai fleet: real pilots on the ground", watchPilots(flights, flying))
 	piloting := aipilot.PilotsConfig{Fly: flying.obey, Arrived: flying.arrived,
 		Occupancy: redisstore.NewOccupancyStore(cfg.Shared),
-		// A pilot keys up once the channel has been heard out (#1138).
+		// A pilot keys up only once everything said on the channel has been
+		// heard.
 		Hearings: hearings, Listeners: flights,
 		// Where only the console's own aircraft are, nobody waits for a voice.
 		Audible: func(ctx context.Context, flightID string, channel contract.FrequencyHz, now time.Time) bool {
@@ -120,8 +120,8 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 			return flight.Audible(records, flightID, channel, flight.DefaultFreshness, now)
 		}}
 	// Which console flies each day's timetable flight, and which ends the
-	// session of a flight whose console died: both are questions about every
-	// console, so both are answered in Redis (#1079).
+	// session of a flight whose console died, are decided across every
+	// console, so both claims are kept in Redis.
 	flown, err := redisstore.NewClaimStore(cfg.Shared, "traffic-flown", flownFor)
 	if err != nil {
 		return nil, err
@@ -140,37 +140,36 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Transponder codes are one pool for the whole console, the one Delivery
-	// clears from (controllers.go), so a code an AI flight squawks is nobody
-	// else's.
+	// Transponder codes come from the one pool Delivery clears from, so a code
+	// an AI flight squawks is nobody else's.
 	codes := redisstore.NewBeaconStore(cfg.Shared)
-	// The clearance a flight caught aloft is flying goes on the board every
-	// position reads (controllers.go), and comes down when it ends.
+	// The clearance of a flight caught aloft goes on the board every position
+	// reads, and comes down when the flight ends.
 	strips := redisstore.NewStripStore(cfg.Shared)
 	pilots, cockpit, err := aipilot.NewPilots(own, cfg.Streams, aipilot.CockpitConfig{
 		Consumer: cfg.Consumer, Ends: ends, Flights: flights, Kept: store.Kept, KeepOnStop: true,
 		// Nothing it is told or says counts until the real pilots on its
-		// channel have heard it (#1135).
+		// channel have heard it.
 		Hearings: hearings, Listeners: flights,
 		Announce: func(ctx context.Context, flightID, id string, channel contract.FrequencyHz, said string) (aipilot.Announcement, error) {
 			announced, err := calls.Announce(ctx, flightID, id, channel, said)
 			return aipilot.Announcement{Listeners: announced.Listeners, Hearing: announced.Hearing}, err
 		},
 		Ended: func(ctx context.Context, flightID, reason string) {
-			// A flight whose console went is nobody's fault: the next
-			// console to look flies it again from the timetable.
+			// A flight whose console stopped or died can be flown again from
+			// the timetable by the next console to look.
 			if givesBackFlown(reason) {
 				if err := flown.Unclaim(context.WithoutCancel(ctx), flightID); err != nil {
 					log.Warn("traffic flight not given back", "flight_id", flightID, "error", err)
 				}
 			}
-			// The code it was squawking goes back to the pool, whoever gave
-			// it: the spawner to a flight caught aloft, or Delivery, which
-			// gives its own back too and finds nothing left here.
+			// The code goes back to the pool, whoever assigned it. Delivery
+			// also releases its own, and then there is nothing left to release
+			// here.
 			releaseCode(context.WithoutCancel(ctx), codes, flightID, log)
-			// And the clearance the spawner put up for it, if it was caught
-			// aloft. One a controller issued is named differently and stays
-			// for that controller to take down.
+			// Only the clearance the spawner put up for a flight caught aloft
+			// is withdrawn. One a controller issued has another ID and is that
+			// controller's to take down.
 			if err := strips.Withdraw(context.WithoutCancel(ctx), flightID, caughtAloftClearance(flightID)); err != nil {
 				log.Warn("ai flight's clearance not taken down", "flight_id", flightID, "error", err)
 			}

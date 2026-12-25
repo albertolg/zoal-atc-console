@@ -8,14 +8,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// Stand spacing. A stand is somewhere to park only where the aircraft's wing
-// clears every wing already parked: half of each span and a margin between
-// the tips (ICAO Annex 14 3.13.6 asks 7.5 m between an aircraft on a stand
-// and another for code C and above). The field publishes alternatives on one
-// spot — at Toronto Ramp H16 for a heavy and H16A and H16B for two
-// narrow-bodies in its place — and taking them in the order the file lists
-// them parked a 777, a 737 and two regional jets through one another (#1065,
-// #1068).
+// Stand spacing. An aircraft may park only where its wing clears every wing
+// already parked: half of each span, plus a margin between the tips of 7.5 m,
+// the largest ICAO Annex 14 3.13.6 asks for at a stand. A field may publish
+// overlapping stands on one spot, such as H16 for a heavy and H16A and H16B
+// for two narrow-bodies in its place, so a free name is not enough.
 const (
 	wingtipClearM = 7.5
 	// defaultSpanM is the span assumed of a type nobody publishes: a
@@ -38,15 +35,12 @@ type parkedAircraft struct {
 
 // freeStand is the stand a departure is put on, nil where none will do.
 //
-// It has to fit: wide enough for the code letter, for the kind of aircraft
-// where the field says which, and with its wing clear of every aircraft on
-// the ground there and every stand already given. Of those it prefers what an
-// airliner would be given — a gate over a ramp, a tie-down or a hangar, and
-// the smallest gate it fits so a heavy's gate is not spent on a regional jet
-// — and among equals it picks by the flight, so the day's departures are
-// spread across the terminal rather than parked in the order the file lists
-// its stands. In file order every departure went to the first ramp, side by
-// side (#1068).
+// It must be wide enough for the code letter, take the kind of aircraft where
+// the field says which, and leave the wing clear of every aircraft on the
+// ground and every stand already given. Of those it prefers an airline gate,
+// then the smallest that fits, so a heavy's gate is not spent on a regional
+// jet. Equals are ordered by a hash of seed, which spreads the day's
+// departures across the terminal instead of filling it in file order.
 func freeStand(stands []navdata.Stand, taken map[string]bool, parked []parkedAircraft, need standNeed, seed string) *navdata.Stand {
 	if need.spanM <= 0 {
 		need.spanM = defaultSpanM
@@ -139,8 +133,7 @@ func widthRank(letter string) int {
 }
 
 // spanOfWidth is the widest span a stand of the code letter takes (Annex 14
-// Table 1-1), the defaultSpanM where none is published: the room the stand is
-// kept for, whether or not its aircraft has arrived.
+// Table 1-1), or defaultSpanM where none is published.
 func spanOfWidth(letter string) float64 {
 	switch widthRank(letter) {
 	case 1:

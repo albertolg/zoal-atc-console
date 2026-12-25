@@ -14,11 +14,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
-// Two seats offer a menu on one channel: a terminal still holding the
-// aircraft, and the centre it has flown into, which expects it to check in.
-// Each publishes again on every position report. Kept as one menu per channel
-// they replaced each other, the pilot's clock restarted on every swap, and
-// ROU2003 never checked in with Winnipeg in five hours.
+// Two seats offer a menu on one channel: a terminal still holding the aircraft,
+// and the centre it has flown into, which expects it to check in. Each
+// publishes again on every position report, and neither restarts the pilot's
+// clock for the other's call.
 func TestTwoSeatsOnOneChannelDoNotStopTheCall(t *testing.T) {
 	ctx := t.Context()
 	pilots, streams := quietPilot(t, nil)
@@ -38,7 +37,8 @@ func TestTwoSeatsOnOneChannelDoNotStopTheCall(t *testing.T) {
 	}, 5*time.Second, 50*time.Millisecond, "the call the centre expects is made")
 }
 
-// A pilot saved before seats were kept resumes with the menu it had.
+// A snapshot with one menu per channel and no seats resumes with the menu it
+// had.
 func TestAPilotSavedWithOneMenuPerChannelResumes(t *testing.T) {
 	pilots, _, err := aipilot.NewPilots(struct{ gateway.Ownership }{}, struct{ event.Stream }{},
 		aipilot.CockpitConfig{Consumer: "console-a"}, aipilot.PilotsConfig{}, nil)

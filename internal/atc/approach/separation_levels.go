@@ -7,9 +7,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// levelIsMine is every level Approach considers: it assigns only on the way
-// down toward the field, inside the terminal area it was handed the aircraft
-// into.
+// levelIsMine reports whether Approach may assign a level. It always may: it
+// only assigns levels inside the terminal area.
 func (m *Module) levelIsMine() bool { return true }
 
 // previousLevel is the level a resolution would replace, or zero.
@@ -88,7 +87,8 @@ func levelsIssued(outcome contract.Outcome) []int {
 	var out []int
 	for _, event := range outcome.Events {
 		if event.Kind == eventUnsaid {
-			// The level a decision nobody heard would have replaced.
+			// The level the aircraft is left with once an unheard decision is
+			// put back.
 			if payload, err := contract.DecodeEvent[unsaid](contract.RoleApproach, event); err == nil {
 				out = append(out, payload.AltitudeFt)
 			}
@@ -104,9 +104,8 @@ func levelsIssued(outcome contract.Outcome) []int {
 	return out
 }
 
-// mayResolveTo is a level a safety alert may give. Only up: nothing in this
-// console holds a minimum vectoring altitude, so a descent is not this
-// position's to give in a hurry any more than at leisure, and an alert about
+// mayResolveTo reports whether a safety alert may give a level. Only a climb
+// may be: no minimum vectoring altitude is checked here, so an alert about
 // traffic above is given without a level.
 func (m *Module) mayResolveTo(_ context.Context, _ contract.Input, _ int, climbing bool) bool {
 	return climbing

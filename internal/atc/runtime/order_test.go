@@ -16,11 +16,10 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// Two consoles share one role's consumer group, and the group hands a
-// flight's consecutive inputs to whichever reads next. The second must not
-// be decided while the first is still being decided on the other console:
-// a compare-and-set keeps neither from losing the other's write, but it does
-// not say which went first.
+// Two consoles share one role's consumer group, and the group hands a flight's
+// consecutive inputs to whichever reads next. The second must not be decided
+// while the first is still being decided on the other console: compare-and-set
+// prevents a lost write but does not say which went first.
 func TestTwoConsolesDecideOneFlightsInputsInOrder(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	release := make(chan struct{})
@@ -157,12 +156,9 @@ func TestAStoppingConsoleHandsItsUnfinishedInputsOver(t *testing.T) {
 	assert.NoError(t, <-replacement)
 }
 
-// A console that stopped released the earlier input of a flight, and the
-// console waiting behind it has no room to claim anything: everything it
-// holds is waiting too. It takes the input it is waiting on itself rather
-// than wait for a reclaim its full claim never runs. On 2 December a rollout
-// left two consoles holding 64 inputs each behind two the stopped console
-// had released, and Approach and Center stopped for ten minutes.
+// A stopped console has released the earlier input of a flight, and the console
+// waiting behind it has a full claim, so it never runs the reclaim that would
+// end the wait. It takes the input it is waiting on itself.
 func TestAConsoleWithNoRoomTakesTheReleasedInputItWaitsOn(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	model := contract.LanguageModelFunc(func(ctx context.Context, request contract.ModelRequest) (contract.ModelResponse, error) {

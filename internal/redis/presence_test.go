@@ -13,10 +13,8 @@ import (
 )
 
 // A pilot whose socket went quiet reconnects to another console, which takes
-// the flight with a newer epoch; the old socket is closed after that. With two
-// consoles projecting presence the old connection's close, and its
-// capabilities, can be read after the new connection's open, and must not
-// overwrite it.
+// the flight with a newer epoch. The old connection's close and capabilities
+// can be read after the new connection's open, and must not overwrite it.
 func TestAnOlderConnectionsPresenceDoesNotOverwriteTheNewerOne(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{
 		Addr: redistest.Addr(), Prefix: redistest.Prefix(t),

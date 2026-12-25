@@ -8,8 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A centre says its words under the state of the station it is, which routing
-// carries from navdata (NAT-C1, NAT-C2).
+// A centre's wording follows the country of its station, which routing carries
+// from navdata.
 func TestACentreSaysItsLevelsTheStatesWay(t *testing.T) {
 	cases := []struct {
 		standard contract.Standard
@@ -40,8 +40,8 @@ func TestACentreIdentifiesAndHandsOffTheStatesWay(t *testing.T) {
 		contactWords("DLH4", "Toronto Center", 132_800_000, contract.StandardCanada).In(contract.LanguageEnglish))
 }
 
-// A crossing restriction and the altimeter check have no FAA wording outside
-// North America (NAT-C2, NAT-C3).
+// A crossing restriction and the altimeter check are worded by each country's
+// own standard outside North America, not the FAA's.
 func TestACrossingAndTheAltimeterCheckAreTheStates(t *testing.T) {
 	assert.Equal(t, "DLH4, cross PAITN at and maintain flight level two four zero.",
 		crossingWords("DLH4", "PAITN", 24000, contract.StandardFAA).In(contract.LanguageEnglish))

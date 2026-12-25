@@ -76,8 +76,8 @@ func TestTheSameFrequencyAtTwoAirportsReachesTheRightOne(t *testing.T) {
 	assert.Equal(t, "CYYZ_GND", toronto.ID)
 }
 
-// An aircraft the world picture cannot place is genuinely ambiguous, and
-// putting its words in front of a guess is worse than silence.
+// A frequency without an airport is ambiguous, so the call is dropped rather
+// than put in front of a guess.
 func TestAnAircraftWithNoAirportReachesNobody(t *testing.T) {
 	d := directory(t, canada())
 	_, found, err := d.Addressee(context.Background(), "", 121900000)
@@ -126,13 +126,9 @@ func TestPositionsAreListedPerAirport(t *testing.T) {
 	assert.Equal(t, 2, published, "airport identifiers are matched without case")
 }
 
-// Toronto, which is where this was found.
-//
-// CYYZ publishes Ground South on 121.900, Ground North on 121.650 and Ground
-// Center on 119.100, in that order. A pilot on any but the first used to be
-// resolved to the first, and a controller may address a flight only where the
-// radio fact matches its staffed frequency — so the role decided correctly and
-// then refused to transmit.
+// CYYZ publishes three Ground positions. A controller may address a flight only
+// where the radio fact matches its staffed frequency, so a pilot on any but the
+// first must not be resolved to the first.
 func TestResolveAnswersWithThePositionTheAircraftIsTunedTo(t *testing.T) {
 	d := directory(t, dataset(
 		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121900000, Name: "Ground South"},
@@ -161,9 +157,8 @@ func TestResolveAnswersWithThePositionTheAircraftIsTunedTo(t *testing.T) {
 }
 
 // A frequency this role does not publish is still worked by the position the
-// console staffs. Answering "no such station" would stop the role being told
-// anything at all, and a role that cannot address a pilot already says so for
-// itself — which is a different and recoverable outcome from silence.
+// console staffs. A role that cannot address a pilot says so for itself, which
+// is recoverable where "no such station" is not.
 func TestResolveFallsBackToTheFirstPublishedPosition(t *testing.T) {
 	d := directory(t, dataset(
 		navdata.PublishedStation{Airport: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121900000, Name: "Ground South"},
@@ -213,10 +208,7 @@ func (w *withSky) EnrouteStations(context.Context, float64, float64, float64) ([
 }
 
 // A channel a field under a centre publishes as its own position reaches that
-// position, not the centre. Flown into Montreal: the pilot called Montreal
-// Arrival on 118.9 from over a small field, Montreal Centre lists 118.9 among
-// its channels, and the centre answered — "radar contact", "stand by" to an
-// ILS request, and never a runway.
+// position, not the centre that lists it too.
 func TestAChannelAFieldClaimsReachesThatFieldsPosition(t *testing.T) {
 	d, err := routing.NewDirectory(&withSky{
 		published: dataset(navdata.PublishedStation{
@@ -253,9 +245,7 @@ func (w *withFields) Airports(context.Context) ([]navdata.AirportSummary, error)
 }
 
 // A call on a channel a nearby controlled field publishes reaches that field,
-// even when the simulator's nearest airport is another one. On final to CYUL
-// the nearest airport was a small field, and "Montreal Tower, AC21, ILS 06L,
-// with you" on 119.3 reached nobody.
+// even when the simulator's nearest airport is another one.
 func TestACallReachesTheControlledFieldItIsNear(t *testing.T) {
 	cyul := navdata.AirportSummary{ICAO: "CYUL", LatitudeDeg: 45.4706, LongitudeDeg: -73.7408,
 		Frequencies: []navdata.Frequency{{Hz: 119300000, Service: navdata.ServiceTower, Name: "MONTREAL TWR"}}}
@@ -281,10 +271,8 @@ func TestACallReachesTheControlledFieldItIsNear(t *testing.T) {
 }
 
 // A satellite field lists its terminal controller's frequency, and a call on it
-// reaches that controller — the primary airport's approach control (AIM 3-2-4).
-// Near Gatineau, 128.175 is Ottawa Departure; Gatineau publishes it as OTTAWA
-// TRML, and as the simulator's nearest airport it was answered by an approach
-// position nobody works.
+// reaches the primary airport's approach control (AIM 3-2-4). Gatineau
+// publishes Ottawa Departure's 128.175 as OTTAWA TRML.
 func TestASatellitesTerminalChannelReachesThePrimary(t *testing.T) {
 	cyow := navdata.AirportSummary{ICAO: "CYOW", LatitudeDeg: 45.3225, LongitudeDeg: -75.6692,
 		Frequencies: []navdata.Frequency{
@@ -343,9 +331,8 @@ func westbound(longitude float64) contract.AircraftState {
 	}
 }
 
-// Edmonton handed AC21 to Vancouver a minute short of the line, as a handoff
-// should be, and the check-in was keyed up still in Edmonton's sky. It reached
-// nobody, because only the centre over the aircraft was asked.
+// A handoff is made before the line, so the check-in is keyed up still in the
+// last centre's sky.
 func TestACheckInBeforeTheBoundaryReachesTheCentreAhead(t *testing.T) {
 	d, err := routing.NewDirectory(&boundarySky{published: dataset(), boundaryLon: -115.15}, routing.DirectoryConfig{})
 	require.NoError(t, err)
@@ -390,10 +377,9 @@ func TestACentreFarFromTheAircraftIsNotWhoWasCalled(t *testing.T) {
 }
 
 // Center hands an arrival to the terminal controller at fifty miles, so the
-// check-in has to reach it from there. Into Vancouver, "Vancouver Approach,
-// AC21 with you" on 133.1 from thirty-four miles at 13,266 feet — above the
-// terminal volume — reached nobody. A tower's channel still reaches only as
-// far as its own zone and the approach to it.
+// check-in has to reach it from there, above the terminal volume or not. A
+// tower's channel still reaches only as far as its own zone and the approach to
+// it.
 func TestAnApproachChannelReachesAsFarAsTheArrivalIsHandedOver(t *testing.T) {
 	cyvr := navdata.AirportSummary{ICAO: "CYVR", LatitudeDeg: 49.1947, LongitudeDeg: -123.1825,
 		Frequencies: []navdata.Frequency{
@@ -409,7 +395,7 @@ func TestAnApproachChannelReachesAsFarAsTheArrivalIsHandedOver(t *testing.T) {
 	}, routing.DirectoryConfig{})
 	require.NoError(t, err)
 
-	// Where AC21 was: over CBQ2, thirty-four miles east-northeast.
+	// Over CBQ2, thirty-four miles east-northeast.
 	arrival, found, err := d.AddresseeAloft(context.Background(), "CBQ2", 133100000, at(49.3908, -122.3739, 13266))
 	require.NoError(t, err)
 	require.True(t, found)
@@ -462,9 +448,8 @@ func noiBai() published {
 }
 
 // A towered field that publishes no Ground is one whose tower works ground
-// control itself (FAA JO 7210.3 combined positions). Into Hanoi, Tower sent a
-// landed aircraft to "contact Ground." with no number because there was none
-// (T38). Ground is still its own controller, bound to the tower's position.
+// control itself (FAA JO 7210.3 combined positions). Ground is still its own
+// controller, bound to the tower's position.
 func TestATowerWorksGroundWhereTheFieldPublishesNone(t *testing.T) {
 	d := directory(t, noiBai())
 
@@ -502,10 +487,9 @@ func TestAnUntoweredFieldGetsNoGround(t *testing.T) {
 	require.Len(t, stations, 1)
 }
 
-// The same claim decides who reaches the aircraft from the other side. After
-// Montreal Centre handed AC4552 to Montreal Arrival on 118.9, every radar
-// update asked whether the centre still reached the pilot on 118.9, was told
-// yes because its list includes it, and the centre transmitted over Approach.
+// The same claim decides who reaches the aircraft from the other side. After a
+// centre hands an aircraft to a field's approach on a channel the centre also
+// lists, the centre must not be told it still reaches the pilot there.
 func TestACentreDoesNotReachAnAircraftOnAChannelAFieldClaims(t *testing.T) {
 	d, err := routing.NewDirectory(&withSky{
 		published: dataset(navdata.PublishedStation{

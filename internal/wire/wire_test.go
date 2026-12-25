@@ -10,9 +10,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// Gotcha 1. The aircraft's JSON parser turns every \uXXXX escape into a literal
-// '?'. encoding/json escapes <, > and & that way by default, so an ATC reply
-// containing an ampersand would reach the pilot as "?" unless Encode disables it.
+// The aircraft's JSON parser turns every \uXXXX escape into a literal '?'.
+// encoding/json escapes <, > and & that way by default, so Encode disables it.
 func TestEncodeDoesNotUnicodeEscape(t *testing.T) {
 	reply := &ATCReply{
 		Type:       TypeATCReply,
@@ -26,18 +25,17 @@ func TestEncodeDoesNotUnicodeEscape(t *testing.T) {
 		"a \\uXXXX escape reaches the pilot as a literal '?'")
 	assert.Contains(t, string(out), "<after> landing & vacating")
 
-	// The same value through the standard marshaller, to show the bug is real
-	// and that Encode is what avoids it.
+	// The standard marshaller does escape the same value.
 	std, err := json.Marshal(reply)
 	require.NoError(t, err)
 	assert.Contains(t, string(std), `\u0026`,
 		"json.Marshal still escapes; this is why Encode exists")
 }
 
-// Gotcha 2. The aircraft finds a field by searching for a bare `"key"` followed
-// by a colon, from the start of the document, taking the first hit and ignoring
-// nesting. Every frame must therefore be flat and lead with "type", so that
-// nothing inside it can answer for the envelope.
+// The aircraft finds a field by searching for a bare `"key"` followed by a
+// colon, from the start of the document, taking the first hit and ignoring
+// nesting. Every frame must therefore lead with "type", so that nothing inside
+// it can answer for the envelope.
 func TestTypeIsFirstKey(t *testing.T) {
 	frames := []Frame{
 		&ATCReply{Type: TypeATCReply, Text: "roger"},
@@ -53,10 +51,9 @@ func TestTypeIsFirstKey(t *testing.T) {
 	}
 }
 
-// Prose that mimics a key still goes last. It cannot actually shadow one — the
-// quotes around it are escaped, and the search wants bare ones, which
-// TestOnlyANestedKeyCanAnswerForTheEnvelopes checks against the parser itself —
-// but one ordering rule is easier to keep than two.
+// Prose that mimics a key goes last. Its quotes are escaped, so it cannot
+// shadow a key (TestOnlyANestedKeyCanAnswerForTheEnvelopes checks that against
+// the parser), but one ordering rule is easier to keep than two.
 func TestFreeTextCannotShadowRealKeys(t *testing.T) {
 	reply := &ATCReply{
 		Type:       TypeATCReply,
@@ -109,8 +106,8 @@ func TestDecodeTelemetry(t *testing.T) {
 	assert.Equal(t, "SWA123", tel.State.Traffic[0].Callsign)
 	assert.False(t, tel.State.Traffic[0].OnGround)
 
-	// The census is the point: one target reported that this frame does not
-	// carry is a bound doing its job, not a broken feed.
+	// The census shows that a reported target missing from this frame was
+	// dropped by a bound, not lost by a broken feed.
 	assert.Equal(t, 2, tel.State.TrafficReported)
 	assert.Equal(t, 1, tel.State.TrafficSeen)
 	assert.Nil(t, tel.State.SelectedAltitudeFt, "a plugin that predates the readings sends none")
@@ -167,8 +164,8 @@ func TestDecodeRejectsFrameWithoutType(t *testing.T) {
 }
 
 func TestRadioTuneValidatesTheVHFBand(t *testing.T) {
-	// The aircraft discards an out-of-band tune silently, so the console has to
-	// be the one that notices.
+	// The aircraft discards an out-of-band tune silently, so the console checks
+	// it.
 	assert.NoError(t, (&RadioTune{FrequencyMHz: 118.8}).Validate())
 	assert.Error(t, (&RadioTune{FrequencyMHz: math.NaN()}).Validate())
 	assert.NoError(t, (&RadioTune{FrequencyMHz: VHFMaxMHz}).Validate())
@@ -202,8 +199,8 @@ func TestTheLocalTranscriptionFramesDecode(t *testing.T) {
 	require.Len(t, transcript.Words, 1)
 }
 
-// A station's voice goes before the words and is left out when the console
-// has none to give, so a client that predates it reads exactly what it did.
+// A station's voice goes before the words and is left out when there is none,
+// so the frame a client that predates it reads is unchanged.
 func TestVoiceIsAdditiveAndPrecedesTheText(t *testing.T) {
 	voiced, err := Encode(&ATCReply{Type: TypeATCReply, Generation: 3, Voice: 4, Text: "voice 9 is not a voice"})
 	require.NoError(t, err)

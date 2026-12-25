@@ -15,11 +15,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A field with a country on it, the way the dataset publishes one, and the
-// positions to go with it.
-// The field is placed where the harness places the aircraft when it knows the
-// identifier, so a scenario about jurisdiction is not also a scenario about an
-// aeroplane standing forty miles from the airport it is asking to leave.
+// fieldIn is a field with a country on it, as the dataset publishes one. A
+// field in the fixtures keeps its coordinates, so the aircraft the harness
+// places there passes the position check.
 func fieldIn(icao, name, country string) contract.Airports {
 	latitude, longitude := 43.0, -79.0
 	if known, found := fields[strings.ToUpper(strings.TrimSpace(icao))]; found {
@@ -86,8 +84,8 @@ func profileWasRecognised(t *testing.T, result atcruntime.Result) bool {
 	return false
 }
 
-// The country is the field's own. CYYZ is a NAV CANADA field and the dataset
-// says so; nothing reads the C out of the identifier to work it out.
+// The country comes from the dataset, not from the first letter of the
+// identifier.
 func TestTheFieldsOwnCountryChoosesWhoseRulesApply(t *testing.T) {
 	canada := worked(t, "CYYZ", "Toronto Lester B Pearson Intl", "CAN Canada",
 		&speaking{turns: []judgementStub{requesting("CYYZ")}})
@@ -102,9 +100,9 @@ func TestTheFieldsOwnCountryChoosesWhoseRulesApply(t *testing.T) {
 	assert.Equal(t, "faa/controlled", deliveryState(t, faa).Profile)
 }
 
-// A field the dataset says nothing usable about is still worked, under a
-// profile that is recorded rather than assumed in silence. Scenery authors do
-// type this field by hand, and "U.S." is not a country code.
+// A field whose country cannot be read is worked under a default that is
+// recorded. Scenery authors type this field by hand, so values such as "U.S."
+// occur.
 func TestAnUnreadableCountryIsWorkedUnderARecordedDefault(t *testing.T) {
 	for _, country := range []string{"", "U.S.", "UnitedStates", "ZW", "Sanaa"} {
 		h := worked(t, "CYYZ", "Somewhere", country,
@@ -116,9 +114,8 @@ func TestAnUnreadableCountryIsWorkedUnderARecordedDefault(t *testing.T) {
 	}
 }
 
-// The record says whether the field actually named a jurisdiction this
-// controller knows. A pilot worked to the wrong order is invisible otherwise,
-// because the clearance itself sounds exactly the same.
+// The record says whether the field named a known jurisdiction. The clearance
+// sounds the same either way, so nothing else would show it.
 func TestTheRecordSaysWhetherTheJurisdictionWasRecognised(t *testing.T) {
 	known := worked(t, "CYYZ", "Toronto", "CAN Canada",
 		&speaking{turns: []judgementStub{requesting("CYYZ")}})
@@ -158,10 +155,9 @@ func TestWhatCountsAsAReadbackFollowsTheProfile(t *testing.T) {
 		"the code is the acknowledgement under the Canadian order")
 
 	faa := &speaking{turns: []judgementStub{requesting("KSFO")}}
-	// Under the FAA order the level is on the must-come-back list, so a
-	// code-only readback leaves one out. Under the Canadian one it is not, and
-	// the same words are a complete readback — which is what Delivery tells the
-	// shared check through Instruction.Must.
+	// The FAA order requires the level back, so a code-only readback leaves one
+	// out. The Canadian one does not. Delivery tells the shared check which
+	// through Instruction.Must.
 	faa.readback = leftOut("altitude", "23000")
 	k := worked(t, "KSFO", "San Francisco Intl", "USA United States", faa)
 	_, american := issuedClearance(t, k, "delivery, test one two three, IFR, flight level two three zero")

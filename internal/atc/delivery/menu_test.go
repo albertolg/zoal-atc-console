@@ -13,8 +13,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// noModel is a console started with no language model: every call fails, and
-// a test that reaches one has a press that was not understood on its own.
+// noModel fails the test if a pressed call reaches the language model.
 func noModel(t *testing.T) contract.LanguageModel {
 	return contract.LanguageModelFunc(func(context.Context, contract.ModelRequest) (contract.ModelResponse, error) {
 		t.Helper()
@@ -61,9 +60,8 @@ func TestAClearanceIsFlownByButtonWithNoModel(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "cleared to Toronto Lester B Pearson Intl airport")
 	assert.True(t, result.Transmission.RequiresReadback)
 
-	// Not before the pilot has heard it. Out of Ottawa the cockpit's
-	// auto-readback read clearances back the moment the button appeared,
-	// twenty seconds before they played.
+	// No readback is offered before the clearance has played, or a cockpit that
+	// reads back automatically would answer it early.
 	menu, _, err = h.Menu(ctx)
 	require.NoError(t, err)
 	_, owed := h.ReadbackKey(ctx)
@@ -93,8 +91,7 @@ func TestAClearanceIsFlownByButtonWithNoModel(t *testing.T) {
 	assert.Equal(t, []string{"radio_check"}, keys(menu))
 }
 
-// A readback button left over from a clearance since amended reads back
-// nothing: the pilot is asked again rather than confirmed on the old one.
+// A readback button left over from a clearance since amended confirms nothing.
 func TestAStaleReadbackIsNotAReadback(t *testing.T) {
 	ctx := context.Background()
 	// A key it no longer offers is judged by its words, and this console has

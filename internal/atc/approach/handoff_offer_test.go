@@ -18,10 +18,8 @@ func offerFromMontreal() contract.CoordinationEvent {
 	}
 }
 
-// Toronto Center offered ACA122, climbing out of Pearson for Thunder Bay, to
-// Billy Bishop Approach, which handed it straight back to Toronto Center. An
-// aircraft passing through that this position would hand straight back to the
-// one offering it is refused, and the pilot is never moved.
+// An aircraft passing through that this position would hand straight back to
+// the controller offering it is refused, and the pilot is never moved.
 func TestAnAircraftPassingThroughThatWouldGoStraightBackIsRefused(t *testing.T) {
 	h := working(t, approach.Dependencies{
 		Model: judging("check_in", 0.95, nil), Airports: airports(), Stations: stations(),

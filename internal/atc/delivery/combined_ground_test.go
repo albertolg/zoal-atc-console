@@ -14,8 +14,8 @@ import (
 
 const adamsGround contract.FrequencyHz = 121900000
 
-// groundWorksDelivery is a field that publishes no Delivery: its Ground works
-// clearance delivery on 121.9, as routing binds it. TBPB is one.
+// groundWorksDelivery is a field that publishes no Delivery, so its Ground
+// works clearance delivery on 121.9, as routing binds it.
 func groundWorksDelivery() contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, icao string) ([]contract.StationView, error) {
 		if icao != "CYOW" {
@@ -29,10 +29,8 @@ func groundWorksDelivery() contract.Stations {
 	})
 }
 
-// At TBPB, Adams Ground on 121.9 works Delivery too, and AA1123 asking it to
-// taxi was answered three times by the Delivery half: "unable, request taxi on
-// this frequency". It is one controller; the call is Ground's to answer, and
-// Delivery hands it over without a word.
+// When one position works Ground and Delivery, a taxi request is Ground's to
+// answer. Delivery hands it over without saying anything.
 func TestATaxiRequestOnACombinedGroundIsGroundsToAnswer(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_GND_DEL", delivery.Dependencies{
 		Model:    judging("other_role", 0.93, nil),

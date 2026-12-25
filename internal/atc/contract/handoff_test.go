@@ -60,10 +60,8 @@ func TestAnAnswerGoesBackToThePositionThatOffered(t *testing.T) {
 	assert.Equal(t, "would_hand_back", event.HandoffAnswer().Reason)
 }
 
-// Two centres at one facility are two people on two sectors, and only the ID
-// says which. Matching on the facility would hand an aircraft to the neighbour,
-// and the pilot would be told to contact a controller who has never heard of
-// them.
+// Two centres at one facility work two sectors, and only the ID says which.
+// Matching on the facility would hand the aircraft to the wrong one.
 func TestTwoCentresAtOneFacilityAreOnlyToldApartByID(t *testing.T) {
 	east := contract.StationView{ID: "CYYZ_CTR_E", Role: contract.RoleCenter}
 	west := contract.StationView{ID: "CYYZ_CTR_W", Role: contract.RoleCenter}
@@ -72,8 +70,8 @@ func TestTwoCentresAtOneFacilityAreOnlyToldApartByID(t *testing.T) {
 	assert.False(t, west.Is("CYYZ_CTR_E", contract.RoleCenter))
 	assert.True(t, east.Is("CYYZ_CTR_E", contract.RoleCenter), "the ID is enough on its own")
 
-	// Everywhere else the facility says it: a role asked for by name is that
-	// field's, whatever its own ID.
+	// For every other role the facility is enough, whatever the station's own
+	// ID.
 	tower := contract.StationView{ID: "CYYZ_TWR", Role: contract.RoleTower}
 	assert.True(t, tower.Is("CYYZ_GND", contract.RoleTower))
 	assert.False(t, tower.Is("CYTZ_APP", contract.RoleApproach), "another field")

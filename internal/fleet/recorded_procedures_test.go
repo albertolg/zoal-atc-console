@@ -12,7 +12,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
-// Recorded out of Toronto off 06L and into Chicago on 28C.
+// recordedFlight was recorded out of Toronto off 06L and into Chicago on 28C.
 func recordedFlight() timetable.Flight {
 	return timetable.Flight{Origin: "CYYZ", Destination: "KORD", DepartureRunway: "06L", ArrivalRunway: "28C",
 		SID: "GOPUP4", STAR: "WYNDE2", Route: "GOPUP4 HOCKE DCT WYNDE WYNDE2"}
@@ -72,8 +72,8 @@ func (f configurationFunc) InUse(_ context.Context, _ string, q contract.RunwayQ
 }
 
 // The spawner asks for the runway with the plan the flight files, as every
-// controller does, so a field using the recorded runway gives it: Toronto
-// departing 05 and 06L keeps a departure recorded off 06L.
+// controller does, so a field departing 05 and 06L keeps a departure recorded
+// off 06L.
 func TestTheRunwayIsAskedWithTheRecordedPlan(t *testing.T) {
 	var asked []contract.RunwayQuery
 	toronto := configurationFunc(func(q contract.RunwayQuery) contract.RunwayInUse {

@@ -14,14 +14,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Washington National on 17 December, as X-Plane draws it. Positions are where
-// the aircraft were.
+// national is points on Washington National as X-Plane draws it.
 var national = map[string][2]float64{
 	"juliett line for 15": {38.856109, -77.039617},
 	"on 15":               {38.857527, -77.039759},
-	// N87ME, 37 metres past 15's centreline, where it stopped for half an hour.
+	// 37 metres past 15's centreline.
 	"stopped on 15": {38.858126, -77.039813},
-	// AAL601 behind AAL909: past the pavement and short of the far line.
+	// Past the pavement and short of the far line.
 	"short of the far line": {38.858715, -77.039862},
 	"past the far line":     {38.859029, -77.039648},
 	"19 line":               {38.859185, -77.039373},
@@ -63,10 +62,9 @@ func standing(view contract.WorldView, where, callsign string) contract.WorldVie
 	return view
 }
 
-// AAL909 crossed 15 for 19 and stopped at the 19 hold line, 138 metres from
-// 15's centreline. Off a runway meant 150, so it was crossing for half an hour
-// and never offered "ready for departure" (T61). Now the crossing ends past the
-// far hold line and the aircraft is this position's to depart.
+// The 19 hold line is 138 metres from 15's centreline, inside vacatedMeters.
+// The crossing still ends past that line, and the aircraft is this position's
+// to depart.
 func TestACrossingEndsAtTheHoldLineOfAnIntersectingDepartureRunway(t *testing.T) {
 	h, runways := washingtonTower(t, judging("contact", 0.95, nil))
 	_, err := h.Coordination(context.Background(), lentToCross("15", "19"))
@@ -121,9 +119,9 @@ func TestACrossingIsOverWhenTheAircraftIsSeenOnTheOtherSide(t *testing.T) {
 	assert.False(t, held)
 }
 
-// N87ME was cleared across 15 with AAL601 stopped just past the runway, and
-// stopped on it (T62). It is held until there is room, and cleared without
-// asking again when there is.
+// Traffic standing just past the runway would leave a crossing aircraft stopped
+// on it. The crossing is held until there is room, and then given without the
+// pilot asking again.
 func TestACrossingWaitsForRoomOnTheFarSide(t *testing.T) {
 	for _, where := range []string{"short of the far line", "past the far line", "19 line"} {
 		t.Run(where, func(t *testing.T) {
@@ -164,7 +162,8 @@ func TestTrafficNotOnTheWayAcrossDoesNotHoldACrossing(t *testing.T) {
 	}
 }
 
-// An aircraft stopped on the runway is the reason it always was.
+// An aircraft stopped on the runway is refused as traffic on the runway, not as
+// no room beyond it.
 func TestAnAircraftOnTheRunwayIsStillTrafficOnTheRunway(t *testing.T) {
 	h, _ := washingtonTower(t, judging("contact", 0.95, nil))
 	_, err := h.Coordination(context.Background(), lentToCross("15", "19"))

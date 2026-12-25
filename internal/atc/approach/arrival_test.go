@@ -19,8 +19,8 @@ func pointAt(ident string, outboundNM, leftNM float64) contract.Fix {
 	return contract.Fix{Ident: ident, LatitudeDeg: own.LatitudeDeg, LongitudeDeg: own.LongitudeDeg}
 }
 
-// An arrival whose 08R branch ends at JOINX, and the ILS 08R with a
-// transition that begins there: the shape of Chengdu's AKDK2E and ILS 20R.
+// joiningArrival is an arrival whose 08R branch ends at JOINX, and the ILS 08R
+// with a transition that begins there.
 func joiningArrival() (contract.Procedure, contract.Procedure, contract.Fixes) {
 	fixes := map[string]contract.Fix{
 		"ENTRY": pointAt("ENTRY", 35, 8),
@@ -81,10 +81,8 @@ func arrivingOn(t *testing.T, route string, world contract.WorldView) *scenario.
 	return h
 }
 
-// Into Chengdu on AKDK2E, whose 20R branch flows into the ILS 20R's UU923
-// transition, Approach vectored the aircraft at the sector altitude and turned
-// it away from the field and back (A35). On an arrival that joins the
-// approach, the approach is cleared from the arrival.
+// On an arrival that joins the approach, the approach is cleared from the
+// arrival, with no vectors.
 func TestAnArrivalThatJoinsTheApproachIsClearedFromIt(t *testing.T) {
 	h := arrivingOn(t, "DCT ENTRY TEST1A", relativeTo(28, 8, 99, 9000))
 
@@ -98,7 +96,7 @@ func TestAnArrivalThatJoinsTheApproachIsClearedFromIt(t *testing.T) {
 	assert.Nil(t, state.Vectoring, "nobody is vectored")
 }
 
-// Off the arrival's path, or filed on none, it is vectors as before.
+// Off the arrival's path, or filed on none, the aircraft is vectored.
 func TestAnAircraftOffItsArrivalIsVectored(t *testing.T) {
 	h := arrivingOn(t, "DCT ENTRY TEST1A", relativeTo(-10, 4, 250, 8000))
 	result, err := h.Pilot(context.Background(), "request the ILS runway zero eight right")
@@ -113,10 +111,8 @@ func TestAnAircraftOffItsArrivalIsVectored(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "until JOINX")
 }
 
-// The arrival the centre cleared, where it is not the one filed: a centre
-// assigns the arrival that serves the runway in use (C61), and into Chengdu
-// the filed AKDK6K served 02 while the centre amended it to AKDK2E for 20L.
-// Approach works from the arrival the aircraft is actually on.
+// Approach works from the arrival the aircraft is on. The centre assigns the
+// one that serves the runway in use, which may not be the one filed.
 func TestTheArrivalTheCentreClearedIsTheOneJoined(t *testing.T) {
 	h := arrivingOn(t, "DCT ENTRY OTHER1B", relativeTo(28, 8, 99, 9000))
 	_, err := h.Coordination(context.Background(), contract.CoordinationEvent{

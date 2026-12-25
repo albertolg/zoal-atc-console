@@ -6,15 +6,13 @@ import (
 )
 
 // Telephony answers how an aircraft operator is called on the radio: the
-// telephony designator ICAO assigns to its three-letter designator — DELTA for
-// DAL, SPEEDBIRD for BAW, AIR CANADA for ACA.
+// telephony designator ICAO assigns to its three-letter designator, such as
+// SPEEDBIRD for BAW.
 //
-// It is a published fact about an operator rather than a decision, and no
-// controller holds it. A written callsign is the designator and the flight
-// number, "DAL141"; the one a controller says and a pilot answers to is the
-// telephony and the number, "Delta one forty-one" (FAA JO 7110.65 2-4-20). A
-// designator with no published telephony, and a callsign that is not a
-// designator at all, answer false, and are spelled.
+// A written callsign is the designator and the flight number, "DAL141"; the
+// spoken one is the telephony and the number, "Delta one forty-one" (FAA JO
+// 7110.65 2-4-20). A designator with no published telephony, and a callsign
+// that has no designator, answer false and are spelled.
 type Telephony interface {
 	Telephony(designator string) (string, bool)
 }
@@ -34,20 +32,18 @@ type TelephonyFunc func(designator string) (string, bool)
 
 func (f TelephonyFunc) Telephony(designator string) (string, bool) { return f(designator) }
 
-// Operators answers which designators publish a name, as their telephony or
-// as their company: UAL for "United" and for "United Airlines", CCA for "Air
-// China" and for "airchina". The name is compared as OperatorKey reads it. It
-// is optional on a Telephony, and the reverse of it: what it is for is telling
-// a name a pilot said cleanly, which is somebody's, from words the transcriber
-// garbled, which are nobody's.
+// Operators answers which designators publish a name, as their telephony or as
+// their company: UAL for "United" and for "United Airlines". The name is
+// compared as OperatorKey reads it. It is optional on a Telephony, and is used
+// to tell a real operator's name from words the transcriber garbled.
 type Operators interface {
 	Operators(name string) []string
 }
 
 // NamedOperators is the designators that publish words as their telephony or
-// company name, or none where the table does not answer the question or
-// nobody publishes them. It names operators and nothing more: whether one of
-// them is the aircraft a controller is working is the controller's question.
+// company name, or none where the table does not answer the question or nobody
+// publishes them. Whether one of them is the aircraft a controller is working
+// is the controller's question.
 func NamedOperators(telephony Telephony, words string) []string {
 	operators, ok := telephony.(Operators)
 	if !ok || OperatorKey(words) == "" {

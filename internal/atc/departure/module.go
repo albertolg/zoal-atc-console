@@ -9,13 +9,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// stateSchema is 2 rather than 1 because a Departure that decided nothing
-// shipped first, and its private state was also version 1.
+// stateSchema is 2 because version 1 belongs to an earlier, incompatible state.
 const stateSchema uint16 = 2
 
-// Departure's own operating limits. Every one of them is a judgement about a
-// radar picture, so they are constants in this package rather than
-// configuration somebody could tune from outside the role.
+// Departure's own operating limits. They are judgements about a radar picture,
+// so they are constants in this package rather than configuration.
 const (
 	// readbackWindow is how long a pilot has to read back a climb before
 	// Departure asks again.
@@ -25,30 +23,26 @@ const (
 	maxReadbackReminders = 2
 
 	// identifiedNM is how far from the field an aircraft may be and still be
-	// identified by having just departed it. FAA JO 7110.65 5-3-1 identifies a
-	// departure by watching its target leave the runway, and this console has
-	// watched it continuously since the gate; beyond this distance that story
-	// is no longer what is happening, and the aircraft is asked where it is.
+	// identified by having just departed it (FAA JO 7110.65 5-3-1). Beyond this
+	// it is asked where it is.
 	identifiedNM = 30
-	// staleObservation is how old a weather report may be and still be read
-	// out: an altimeter setting from before that is one nobody is flying on.
+	// staleObservation is how old a weather report may be and still have its
+	// altimeter setting read out.
 	staleObservation = 90 * time.Minute
 	// maxTrafficCalls bounds how often one aircraft is told about traffic
 	// before Departure stops filling the frequency.
 	maxTrafficCalls = 3
 	// trafficSpacing is how long an advisory waits after this position last
-	// spoke to the aircraft. One activation is one transmission, and the
-	// position reports that queue behind a slow judgement each become one: out
-	// of CYUL the check-in answer went out with four traffic calls behind it in
-	// sixteen milliseconds. An advisory is the one transmission here that can
-	// wait (FAA JO 7110.65 2-1-1: first priority to separation, then safety
-	// alerts, then everything else), and twenty seconds is an instruction and
-	// its readback.
+	// spoke to the aircraft, which leaves time for an instruction and its
+	// readback. Position reports queued behind a slow judgement would otherwise
+	// each produce an advisory at once. An advisory can wait (FAA JO 7110.65
+	// 2-1-1: first priority to separation, then safety alerts, then everything
+	// else).
 	trafficSpacing = 20 * time.Second
 
 	// altitudeFloorFt and altitudeCeilingFt bound what this controller will
-	// accept as a requested altitude. Anything outside them is a transcription,
-	// not a request.
+	// accept as a requested altitude. Anything outside them is a transcription
+	// error.
 	altitudeFloorFt   = 1000
 	altitudeCeilingFt = 60000
 	// levelStepFt is the granularity a level is assigned at, and the step the
@@ -58,21 +52,16 @@ const (
 	// aboveAssignedFt is how far above its assigned level an aircraft has to be
 	// before this position says anything about it.
 	//
-	// Seven hundred, which is Oceanic's verifyToleranceFt for the same reason
-	// and worth stating again here: this console sees an altitude and never a
-	// vertical rate, so one sample above the assignment could be a level-off
-	// overshoot rather than a level nobody is holding. Seven hundred is past
-	// where an overshoot settles, and well short of the four thousand a live
-	// flight was actually at.
+	// The console sees an altitude and no vertical rate, so one sample above
+	// the assignment could be a level-off overshoot. Seven hundred feet is past
+	// where an overshoot settles; Oceanic's verifyToleranceFt is the same.
 	//
-	// It is asked in one direction only. An aircraft below its assigned level is
-	// climbing to it, which is what a departure does for most of the time this
-	// position works it; an aircraft above it has gone past what it was cleared
-	// to.
+	// It applies in one direction only: an aircraft below its assigned level is
+	// still climbing to it.
 	aboveAssignedFt = 700
-	// maxCeilingProbes bounds that walk. Thirty thousand feet of it is more
-	// than any terminal area is tall, and the walk stops at the level the
-	// aircraft is already cleared to long before this in every real case.
+	// maxCeilingProbes bounds that walk. Thirty thousand feet is taller than
+	// any terminal area, and the walk normally stops well before it, at the
+	// level the aircraft is cleared to.
 	maxCeilingProbes = 30
 )
 
@@ -90,8 +79,7 @@ const (
 type handoff struct {
 	Callsign string `json:"callsign,omitempty"`
 	Runway   string `json:"runway,omitempty"`
-	// AltitudeFt is what the aircraft was last cleared to by this controller,
-	// so whoever takes it knows what it is doing rather than only where it is.
+	// AltitudeFt is what the aircraft was last cleared to by this controller.
 	AltitudeFt int `json:"altitudeFt,omitempty"`
 	// Emergency is "distress" or "urgency" for an aircraft in one, and
 	// Problem what the pilot said is wrong, so the position taking it gives it
@@ -100,9 +88,9 @@ type handoff struct {
 	Problem   string `json:"problem,omitempty"`
 	// EmergencyAirport is where it is going to land, once known.
 	EmergencyAirport string `json:"emergencyAirport,omitempty"`
-	// HeadingDeg is the magnetic heading the aircraft is on, where it is
-	// handed over on a vector, and Toward the fix the vector was for: the
-	// position taking it owns getting it back to its route (C54).
+	// HeadingDeg is the magnetic heading of an aircraft handed over on a
+	// vector, and Toward the fix the vector was for: the position taking it
+	// owns getting it back to its route.
 	HeadingDeg int    `json:"headingDeg,omitempty"`
 	Toward     string `json:"toward,omitempty"`
 	// SameChannel is a handoff to the position this one shares a channel and
@@ -144,8 +132,7 @@ type Dependencies struct {
 	// what a vector on a radar-vectored SID is aimed at. Without it this
 	// position can still vector, but only toward the destination airport.
 	Fixes contract.Fixes
-	// Telephony is each operator's published radio name, FAA JO 7340.2's, so a
-	// callsign is said the way it is said rather than the way it is written.
+	// Telephony is each operator's published radio name (FAA JO 7340.2).
 	// Without it a callsign is spoken as written.
 	Telephony contract.Telephony
 	// Levels is every aircraft's assigned level, shared between positions, so
@@ -161,15 +148,15 @@ type Dependencies struct {
 	// behind the aircraft. Without it a vector ends toward the fix it was
 	// turned for.
 	Plans contract.FlightPlans
-	// Terminal is whether a point is inside this airport's own terminal
-	// airspace, which is what decides that an aircraft is still this
-	// position's. Without it, a volume is this position's when it is filed
-	// under this airport.
 	// Jurisdictions is every position whose airspace contains a point. Where
-	// the published volumes overlap, the sky is still this position's while
-	// any of them is its own, and it hands the aircraft on only once none is
-	// (FAA JO 7110.65 2-1-14, 5-4-5). Optional: without it the smallest
-	// volume decides.
+	// the published volumes overlap, the sky is still this position's while any
+	// of them is its own (FAA JO 7110.65 2-1-14, 5-4-5). Optional: without it
+	// the smallest volume decides.
+	//
+	// Terminal is whether a point is inside this airport's own terminal
+	// airspace, which decides that an aircraft is still this position's.
+	// Without it, a volume is this position's when it is filed under this
+	// airport.
 	Jurisdictions contract.Jurisdictions
 	Terminal      contract.TerminalAreas
 	// Nearby is the fields around a point, and Surfaces and Wake whether one
@@ -243,7 +230,7 @@ func (*Module) Definition() contract.Definition {
 
 func (*Module) InitialState() json.RawMessage { return encodeState(initialState()) }
 
-// Handle decides, and then says the callsign the way it is said on the radio.
+// Handle decides what to do, then puts the callsign in its radio form.
 func (m *Module) Handle(ctx context.Context, turn contract.Turn) (contract.Outcome, error) {
 	outcome, err := m.handle(ctx, turn)
 	if err != nil {
@@ -269,13 +256,11 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 // event that started it again where what it remembered was about another
 // airport.
 //
-// A record about another airport is not this one's. Departure's record of a
-// flight out of Ottawa (its climb, its vector, the runway it left) would
-// otherwise meet the same aircraft leaving Toronto on the next leg. A flight
-// keeps one ID for its whole journey, so the record now says which field it is
-// about, and an aircraft on this position's frequency at another field starts
-// from nothing. Only on the frequency: position reports are filed under
-// whichever airport is nearest, and passing one is not working it.
+// A flight keeps one ID for its whole journey, so the record says which field
+// it is about, and an aircraft on this position's frequency at another field
+// starts from nothing. Position reports off the frequency do not reset it: they
+// are filed under whichever airport is nearest, and passing one is not working
+// it.
 func currentRecord(turn contract.Turn) (State, []contract.DomainEvent, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -291,13 +276,9 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 		return m.handlePilot(ctx, state, turn.StateVersion, turn.Input)
 	case contract.InputWorldChanged:
 		if ended := turn.Input.WorldEvent; ended != nil && ended.Kind == contract.WorldSessionEnded {
-			// The pilot pressed "new flight". A console knows a flight by its
-			// plugin installation, so the next journey arrives under the same
-			// flight ID, and everything this position remembers is about the
-			// last one. Out of Ottawa, Departure answered a check-in with
-			// "contact Toronto Center one two four point zero two five": the
-			// handoff it had given the same aircraft leaving Toronto an hour
-			// before.
+			// The pilot pressed "new flight". A flight ID comes from the plugin
+			// installation, so the next journey arrives under the same ID and
+			// must not inherit this record.
 			rec := &recorder{}
 			rec.Add(eventFlightSessionEnded, flightSessionEnded{})
 			return rec.Silent("departure_flight_session_ended")
@@ -350,9 +331,9 @@ func (r *recorder) coordinate(kind string, to contract.Role, station string, pay
 	r.Tell(contract.CoordinationEffect{Kind: kind, From: contract.RoleDeparture, To: to, StationID: station}, payload)
 }
 
-// The words are said twice: in English, which is the transmission's Text and
-// what every check reads, and in the pilot's language where this position
-// speaks it, which is what they hear.
+// speak sends one transmission in English, which is its Text and what every
+// check reads, and in the pilot's language where this position speaks it, which
+// is what they hear.
 func (r *recorder) speak(input contract.Input, category contract.TransmissionCategory, words contract.Words, timers ...contract.TimerChange) (contract.Outcome, error) {
 	return r.instruct(input, category, words, nil, timers...)
 }

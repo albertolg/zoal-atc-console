@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Tower tells its frequency the field has turned, through the one aircraft
-// chosen for it (#1237).
+// Tower tells its frequency the runway in use has changed, through the one
+// aircraft chosen to carry it.
 func TestTowerTellsItsFrequencyTheFieldHasTurned(t *testing.T) {
 	h := turnedTo07(t, nil)
 	h.World(at("holdshort25", true))

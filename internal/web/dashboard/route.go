@@ -12,9 +12,8 @@ import (
 
 // The route view: for one flight, what it filed, where it has actually been,
 // what it was last told to fly on the way out and on the way in, and where on
-// its track each instruction was given. It is there to put the console's
-// vectors and descents beside the aircraft that flew them, which is how a bad
-// heading or a late descent is seen rather than inferred from a transcript.
+// its track each instruction was given. Drawn together, they show a bad heading
+// or a late descent.
 
 // Trails is where each flight has been.
 type Trails interface {
@@ -48,9 +47,9 @@ type RouteView struct {
 	// Instructions are what the console said to this flight, each placed at
 	// where the aircraft was when it was said.
 	Instructions []InstructionView `json:"instructions,omitempty"`
-	// Plans are what each position working the flight intends next — a top
-	// of descent, the downwind it will turn base from, where a vector ends —
-	// in that position's own geometry.
+	// Plans are what each position working the flight intends next, in that
+	// position's own geometry: a top of descent, the downwind it will turn
+	// base from, where a vector ends.
 	Plans []PlanView `json:"plans,omitempty"`
 	// Conversation is everything said to and by this flight on every
 	// position it has talked to, oldest first, with what other aircraft said
@@ -262,8 +261,8 @@ func (d *Dashboard) Route(ctx context.Context, flightID string) (RouteView, erro
 			approach.Points = d.placeLegs(ctx, procedure.Path(approach.Runway, ""), destination.LatitudeDeg, destination.LongitudeDeg)
 		}
 		if len(approach.Points) == 0 && approach.Runway != "" {
-			// A visual is published nowhere; the final it is flown onto is
-			// the runway's own, drawn off the localizer where there is one.
+			// A visual has no published procedure; the final it is flown onto
+			// is the runway's own, drawn off the localizer where there is one.
 			if localizer, ok := destination.LocalizerFor(approach.Runway); ok {
 				antenna := localizer.Position()
 				final := antenna.Destination(localizer.CourseTrueDeg+180, 12)

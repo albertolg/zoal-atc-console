@@ -8,9 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An assignment carries the level the cockpit is to fly, and the fix it is to
-// be reached at where it was given as a crossing restriction. A cockpit that
-// flies nothing carries nothing.
+// An assignment carries the level to fly and, for a crossing restriction, the
+// fix to reach it at. An assignment with no level carries nothing.
 
 func TestAnAssignmentCarriesItsLevelAndWhereItIsReached(t *testing.T) {
 	input := contract.Input{Flight: contract.FlightView{Callsign: "TEST123"}}

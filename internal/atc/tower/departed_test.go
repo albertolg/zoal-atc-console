@@ -43,16 +43,9 @@ func lineUpBehindAHeavy(t *testing.T, next judgementStub) (*scenario.Harness, *a
 	return h, runways
 }
 
-// In the convoy replay AC23 was lined up behind a departing A330 and took off
-// without a takeoff clearance. Climbing through 642 feet it said "128.175
-// AC23", the model read a call, and Tower — which reads anything airborne on
-// its frequency as an arrival — took the runway for a landing and said "AC23,
-// runway two five, wind two six zero at one one, cleared to land." to an
-// aircraft it had told to line up and wait a minute earlier.
-//
-// An aircraft this position is departing is not an arrival. Airborne, it is
-// Departure's (FAA JO 7110.65 3-9-9): the runway goes back and the pilot is
-// sent on.
+// An aircraft this position is departing is not an arrival. Airborne without
+// its takeoff clearance, whatever its call was judged to be, it is Departure's
+// (FAA JO 7110.65 3-9-9): the runway goes back and the pilot is sent on.
 func TestADepartureCallingAirborneIsNotClearedToLand(t *testing.T) {
 	for name, next := range map[string]judgementStub{
 		"a call":            {Intent: "contact", Confidence: 0.9},
@@ -77,8 +70,8 @@ func TestADepartureCallingAirborneIsNotClearedToLand(t *testing.T) {
 	}
 }
 
-// Nobody has to call for it: the next look at the aircraft finds it airborne
-// and hands it on, as a departure cleared for takeoff would have been.
+// It does not have to call: the next position report finds it airborne and
+// hands it on.
 func TestADepartureSeenAirborneWhileLinedUpIsHandedToDeparture(t *testing.T) {
 	h, _ := lineUpBehindAHeavy(t, judgementStub{Intent: "contact", Confidence: 0.9})
 	h.World(lifted())

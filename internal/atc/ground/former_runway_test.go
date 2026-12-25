@@ -12,8 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A taxi asked for by the number on the sign is a taxi to the runway, named as
-// the chart names it, and the report at its hold line is understood as well.
+// A taxi request or hold short report that uses the runway's former number,
+// which may still be on the signs, means the runway by its charted name.
 func TestATaxiToARunwaysOldNumberIsToItsNumberNow(t *testing.T) {
 	field := faaComplex()
 	field.Runways[1].Ends[0].Ident, field.Runways[1].Ends[0].Former = "15", "14"

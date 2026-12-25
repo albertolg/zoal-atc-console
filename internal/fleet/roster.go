@@ -24,9 +24,8 @@ type roster struct {
 	// who is each aircraft aboard, for saving it.
 	who map[string]aipilot.Aircraft
 	// records is what a spawner knew of each aircraft adopted by a console
-	// with no spawner of its own, carried through its saves unchanged. A
-	// console without a timetable that saved none stripped every aircraft of
-	// it, and the next console never let them go.
+	// with no spawner of its own. It is carried through this console's saves
+	// unchanged, because the next console needs it to let the aircraft go.
 	records map[string]spawnedAs
 }
 

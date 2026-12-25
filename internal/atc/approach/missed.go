@@ -10,15 +10,12 @@ import (
 // The missed approach.
 //
 // An approach clearance already authorises the published missed approach, and
-// "once an aircraft commences a missed approach, it may be radar vectored"
-// (FAA JO 7110.65 4-8-9). Into Chicago "declare missed approach" and "missed
-// approach, request vectors for runway two seven right" were each answered
-// with the approach clearance the aircraft had just missed, and "go around"
-// with "stand by" and then "Approach has no information on that" (A28). A
-// controller acknowledges the missed approach and sequences the aircraft for
-// another: a heading back toward the downwind, the altitude it climbs to — the
-// one the missed approach publishes, never below the altitude the approach is
-// joined at — and what the vectors are for, so the pilot can brief it again.
+// "once an aircraft commences a missed approach, it may be radar vectored" (FAA
+// JO 7110.65 4-8-9). A controller acknowledges it and sequences the aircraft
+// for another: a heading back toward the downwind; the altitude it climbs to,
+// which is the one the missed approach publishes and never below the altitude
+// the approach is joined at; and what the vectors are for, so the pilot can
+// brief it again.
 
 // missedApproach answers a pilot reporting a missed approach.
 func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
@@ -53,8 +50,9 @@ func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State,
 	missed.Climbing = ground.refused || final.walledIn
 	rec.Add(eventMissedApproach, missed)
 	if missed.Climbing {
-		// Low, and the turn is into rising ground: the missed approach the
-		// clearance was also for, until it is high enough to be turned (A91).
+		// Low, and the turn is into rising ground: the published missed
+		// approach the clearance was also for, until it is high enough to be
+		// turned.
 		return m.publishedMissed(ctx, rec, state, input, procedure, runway, timers)
 	}
 	altitude = m.raisedOver(ctx, input, altitude, ground.needFt)

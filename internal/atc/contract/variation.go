@@ -11,20 +11,14 @@ import (
 //
 // A runway's number is its magnetic bearing rounded to the nearest ten degrees,
 // and its two thresholds are published positions, so the difference between the
-// bearing the concrete actually runs and the bearing painted on it is the local
-// variation. That is the field's own answer rather than a model of the earth's
-// field, which is the right kind of answer for this console: it is what the
-// people who painted the numbers measured.
+// true bearing of the runway and the one painted on it is the local variation.
 //
-// The price is precision. An ident is rounded to ten degrees, so one runway end
-// pins the variation only to within five, and every end of every runway is
-// averaged to bring that down. It is accurate enough for a heading, which is
-// issued and flown to about that, and it is not accurate enough for anything
-// that needs a bearing to the degree. Nothing here should be used for one.
+// One runway end pins the variation only to within five degrees, so every end
+// of every runway is averaged. The result is good enough for a heading, and
+// must not be used for anything that needs a bearing to the degree.
 //
-// The second return is false for a field with no runway this can be read from,
-// and a caller with no variation must say so rather than treat true as
-// magnetic: at Ottawa that is thirteen degrees of turn.
+// The second return is false for a field with no runway this can be read from.
+// A caller with no variation must not treat true as magnetic.
 func MagneticVariation(runways []Runway) (float64, bool) {
 	total, samples := 0.0, 0
 	for _, runway := range runways {
@@ -66,9 +60,8 @@ func paintedBearing(ident string) (float64, bool) {
 	return float64(number) * 10, true
 }
 
-// normalizeBearing folds a difference of two bearings into -180..180, so a
-// variation either side of north averages as the small number it is rather than
-// as three hundred and something.
+// normalizeBearing folds a difference of two bearings into -180..180, so that
+// variations either side of north average correctly.
 func normalizeBearing(degrees float64) float64 {
 	for degrees > 180 {
 		degrees -= 360

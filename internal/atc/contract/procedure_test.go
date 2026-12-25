@@ -9,13 +9,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A published procedure is read for the questions its identifier cannot
-// answer. These are the ways the segments are put together into the path an
-// aircraft flies, which is where a console can quietly lose fixes.
+// How the segments of a published procedure are put together into the path an
+// aircraft flies.
 
-// dedki5 is the shape the package's own comment describes: a runway
-// transition, a common route, an enroute transition, and a vectored leg with
-// published fixes after it.
+// dedki5 has a runway transition, a common route, an enroute transition, and a
+// vectored leg with published fixes after it.
 func dedki5() *contract.Procedure {
 	return &contract.Procedure{
 		Kind:          contract.ProcedureSID,
@@ -39,8 +37,7 @@ func dedki5() *contract.Procedure {
 	}
 }
 
-// beadey4 is the same procedure published in reverse: an arrival from its
-// enroute transition down onto the runway.
+// beadey4 is an arrival, flown from its enroute transition down to the runway.
 func beadey4() *contract.Procedure {
 	return &contract.Procedure{
 		Kind:  contract.ProcedureSTAR,
@@ -60,8 +57,8 @@ func beadey4() *contract.Procedure {
 	}
 }
 
-// fixesOf is every leg's fix in order, so a leg that ends on a heading rather
-// than on a fix shows as an empty one — which is how a vector reads.
+// fixesOf is every leg's fix in order. A leg that ends on a heading rather than
+// on a fix, such as a vector, shows as an empty one.
 func fixesOf(legs []contract.ProcedureLeg) []string {
 	fixes := make([]string, 0, len(legs))
 	for _, leg := range legs {
@@ -70,8 +67,7 @@ func fixesOf(legs []contract.ProcedureLeg) []string {
 	return fixes
 }
 
-// namedFixes are the fixes the path is flown to, the vectors set aside: they
-// are legs too, and what follows one is where it rejoins.
+// namedFixes are the fixes the path is flown to, without the vectors.
 func namedFixes(legs []contract.ProcedureLeg) []string {
 	var fixes []string
 	for _, leg := range legs {
@@ -84,18 +80,17 @@ func namedFixes(legs []contract.ProcedureLeg) []string {
 
 func TestADepartureIsFlownOffTheRunwayAndOutToItsTransition(t *testing.T) {
 	// Runway transition, then the common route, then the enroute transition.
-	// Naming neither gives the common route alone, and naming one the
-	// procedure does not publish contributes nothing rather than the wrong
-	// segment.
+	// Naming neither gives the common route alone, and naming one the procedure
+	// does not publish contributes nothing.
 	path := dedki5().Path("33L", "MIGLO")
 	assert.Equal(t, []string{"ROLLR", "VIVET", "DUVAK", "PUTON", "DEDKI"}, namedFixes(path))
 
 	nothing := dedki5().Path("", "")
 	assert.Equal(t, []string{"VIVET", "DUVAK"}, namedFixes(nothing))
 
-	// A runway written the way the file writes it, or in lower case with
-	// padding, is the same runway. One the procedure is not published for
-	// drops the runway leg rather than taking the transition's fixes with it.
+	// The runway may be written as the file writes it, and case and padding do
+	// not matter. A runway the procedure is not published for drops only the
+	// runway leg.
 	abbreviated := dedki5().Path("RW33L", " miglo ")
 	assert.Equal(t, []string{"ROLLR", "VIVET", "DUVAK", "PUTON", "DEDKI"}, namedFixes(abbreviated))
 	other := dedki5().Path("15R", "MIGLO")
@@ -106,8 +101,7 @@ func TestADepartureIsFlownOffTheRunwayAndOutToItsTransition(t *testing.T) {
 
 func TestAnArrivalIsFlownTheOtherWayRound(t *testing.T) {
 	// An arrival is flown from its enroute transition, along the common route
-	// and down onto the runway. Read off a runway first it would take the
-	// aircraft away from the field it is landing at.
+	// and down to the runway.
 	assert.Equal(t,
 		[]string{"ARTON", "ODENN", "ROBBA", "BEDEY"},
 		fixesOf(beadey4().Path("23", "ARTON")))
@@ -115,10 +109,8 @@ func TestAnArrivalIsFlownTheOtherWayRound(t *testing.T) {
 }
 
 func TestAnApproachIsFlownToItsMissedApproachPointAndNoFurther(t *testing.T) {
-	// The approach transition, then the final segment, and the legs after the
-	// missed approach point belong to MissedApproach rather than to the path:
-	// a clearance to an approach is a clearance to land or to go around, and
-	// the way out is said separately when it is needed.
+	// The approach transition, then the final segment. Legs after the missed
+	// approach point belong to MissedApproach, not to the path.
 	approach := &contract.Procedure{
 		Kind:  contract.ProcedureApproach,
 		Ident: "I07",
@@ -145,8 +137,8 @@ func TestAnApproachIsFlownToItsMissedApproachPointAndNoFurther(t *testing.T) {
 }
 
 func TestTheFixWhereTwoSegmentsMeetIsFlownOnce(t *testing.T) {
-	// The joining fix is published at the end of one segment and again as the
-	// start of the next. Flown twice it is a turn the chart does not publish.
+	// The joining fix is published at the end of one segment and again at the
+	// start of the next, and must appear once.
 	procedure := &contract.Procedure{
 		Kind: contract.ProcedureApproach,
 		Segments: []contract.ProcedureSegment{
@@ -164,8 +156,8 @@ func TestTheFixWhereTwoSegmentsMeetIsFlownOnce(t *testing.T) {
 	require.Len(t, path, 2)
 	assert.Equal(t, []string{"PUBBU", "BAKAL"}, fixesOf(path))
 
-	// Where the first segment published no role for the fix, the joining one's
-	// is kept rather than the fix arriving with nothing said about it.
+	// Where the first segment published no role for the fix, the next one's is
+	// kept.
 	unnamed := &contract.Procedure{
 		Kind: contract.ProcedureApproach,
 		Segments: []contract.ProcedureSegment{
@@ -183,25 +175,21 @@ func TestTheFixWhereTwoSegmentsMeetIsFlownOnce(t *testing.T) {
 }
 
 func TestAVectorIsTheHeadingPublishedAndTheFixAfterIt(t *testing.T) {
-	// DEDKI5 off 33L is heading 327 to ROLLR, heading 345 on vectors, then
-	// VIVET, DUVAK, PUTON and DEDKI. A console that knew only the identifier
-	// turned the aircraft toward MIGLO and cut four published fixes out.
+	// DEDKI5 off 33L is heading 327 to ROLLR, then heading 345 on vectors, with
+	// published fixes after them that the aircraft rejoins at.
 	heading, rejoin, found := dedki5().VectorSegment("33L", "MIGLO")
 	require.True(t, found)
 	assert.Equal(t, 345, heading)
 	assert.Equal(t, "PUTON", rejoin)
 
-	// The vector leg is itself a leg of the path, with no fix of its own. It
-	// is not dropped for want of a name: what comes after it is where the
-	// aircraft rejoins, and VectorSegment has to be able to reach it.
+	// The vector is itself a leg of the path, with no fix of its own.
 	path := dedki5().Path("33L", "MIGLO")
 	require.Len(t, path, 6)
 	assert.True(t, path[3].Vectored())
 	assert.Empty(t, path[3].Fix)
 
-	// Ottawa's CYOW4 is vectors and nothing after them: the heading is what
-	// the file publishes and the rejoin is empty, not some later segment's fix
-	// the aircraft was never cleared to.
+	// CYOW4 is vectors with nothing after them: the heading is published and
+	// the rejoin is empty.
 	cyow4 := &contract.Procedure{
 		Kind:          contract.ProcedureSID,
 		Ident:         "CYOW4",
@@ -219,9 +207,7 @@ func TestAVectorIsTheHeadingPublishedAndTheFixAfterIt(t *testing.T) {
 }
 
 func TestAProcedureWithNoVectorSaysSoRatherThanGivingAHeading(t *testing.T) {
-	// A console handed found=false has no heading to turn to, and a zero
-	// heading read as north is a turn away from the field. Being told there is
-	// no vector is the difference between saying "stand by" and turning.
+	// Without found=false a zero heading could be read as north.
 	enrouteOnly := &contract.Procedure{
 		Kind: contract.ProcedureSID,
 		Segments: []contract.ProcedureSegment{
@@ -238,8 +224,7 @@ func TestAProcedureWithNoVectorSaysSoRatherThanGivingAHeading(t *testing.T) {
 	_, _, found = empty.VectorSegment("", "")
 	assert.False(t, found, "a procedure with no segments has no vector")
 
-	// A segment the console cannot place — no kind the reading knows — is not
-	// flown. Its vector is invisible rather than guessed at.
+	// The vector of a segment with no known kind is not reported.
 	unplaced := &contract.Procedure{
 		Kind: contract.ProcedureSID,
 		Segments: []contract.ProcedureSegment{
@@ -251,16 +236,15 @@ func TestAProcedureWithNoVectorSaysSoRatherThanGivingAHeading(t *testing.T) {
 }
 
 func TestAMissedApproachIsOnlyPublishedByAnApproach(t *testing.T) {
-	// A departure or an arrival has no missed approach point, and an approach
-	// that publishes none has none either. Either way the answer is nothing
-	// rather than the whole procedure, which would send the aircraft somewhere.
+	// Only an approach has a missed approach, and one that publishes none
+	// returns nothing rather than the whole procedure.
 	assert.Empty(t, dedki5().MissedApproach())
 
 	empty := &contract.Procedure{Ident: "I07"}
 	assert.Empty(t, empty.MissedApproach())
 
 	// The legs are found wherever the final segment sits in the list, and the
-	// first segment that publishes any is the one the aircraft is given.
+	// first segment that publishes any is the one used.
 	scattered := &contract.Procedure{
 		Kind: contract.ProcedureApproach,
 		Segments: []contract.ProcedureSegment{
@@ -279,15 +263,12 @@ func TestAMissedApproachIsOnlyPublishedByAnApproach(t *testing.T) {
 }
 
 func TestAProcedureIsPublishedForTheRunwaysItNames(t *testing.T) {
-	// A great many arrivals are published for every runway: the file says ALL
-	// in the runway transition column rather than naming them, and that is
-	// every runway the field has.
+	// Many arrivals are published for every runway: the file says ALL in the
+	// runway transition column rather than naming them.
 	all := &contract.Procedure{Ident: "BEDEY4", AllRunways: true}
 	assert.True(t, all.Serves("23"))
 	assert.True(t, all.Serves("rw 05 left"))
-	// Published for every runway is not published for a word that names no
-	// runway: "the active" reduces to nothing, and nothing is compared against
-	// nothing rather than matched.
+	// Words that name no runway match nothing, even here.
 	assert.False(t, all.Serves("anything"))
 	assert.False(t, all.Serves(""))
 
@@ -299,8 +280,7 @@ func TestAProcedureIsPublishedForTheRunwaysItNames(t *testing.T) {
 	assert.False(t, named.Serves("33R"), "the parallel is a different runway")
 	assert.False(t, named.Serves("23"))
 
-	// Nothing named is no runway, and a procedure that names no runway serves
-	// none: the transition column saying ALL is what publishes it for all.
+	// No runway asked for, or none published, serves nothing.
 	assert.False(t, named.Serves(""))
 	assert.False(t, named.Serves("  "))
 	unnamed := &contract.Procedure{Ident: "X"}
@@ -308,10 +288,8 @@ func TestAProcedureIsPublishedForTheRunwaysItNames(t *testing.T) {
 }
 
 func TestALegThatEndsWithoutAPublishedFixIsARadarVector(t *testing.T) {
-	// VM and FM are the paths that end at a manual termination or a fly-by
-	// with no fix, which is what "and then ATC will tell you" means on the
-	// chart. Which phraseology is legal turns on it, so it is read off the
-	// path and not guessed.
+	// VM and FM legs end at a manual termination, with no fix, and are flown on
+	// radar vectors.
 	for _, path := range []string{"VM", "FM"} {
 		leg := contract.ProcedureLeg{Path: path}
 		assert.True(t, leg.Vectored(), path)
@@ -324,8 +302,7 @@ func TestALegThatEndsWithoutAPublishedFixIsARadarVector(t *testing.T) {
 
 func TestTheRoleOfAFixIsReadOutOfItsDescriptionCode(t *testing.T) {
 	// ARINC 424 5.17: the fourth character of the waypoint description code
-	// says what the fix is to the approach. A fix the console cannot place in
-	// the approach names no role, which is not the same as naming one.
+	// says what the fix is to the approach. Any other code names no role.
 	tests := []struct {
 		code byte
 		want contract.FixRole
@@ -349,9 +326,8 @@ func TestTheRoleOfAFixIsReadOutOfItsDescriptionCode(t *testing.T) {
 }
 
 func TestARunwayTransitionPublishedForEveryRunwayIsTheOneAskedFor(t *testing.T) {
-	// A departure published for every runway names ALL rather than each end.
-	// It is still the runway asked for that flies it, and a caller that names
-	// no runway gets the common route rather than a runway chosen for it.
+	// A runway transition named ALL is flown from whichever runway is asked
+	// for, and a caller that names no runway gets the common route.
 	procedure := &contract.Procedure{
 		Kind: contract.ProcedureSID,
 		Segments: []contract.ProcedureSegment{

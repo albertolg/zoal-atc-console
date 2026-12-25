@@ -71,9 +71,8 @@ func TestTakeoffClearanceCarriesTheRunwayAndTheFieldsWind(t *testing.T) {
 	assert.Equal(t, "07/25", state.HoldsPavement)
 }
 
-// The whole reason the authority exists: surveillance shows a clear runway and
-// it has already been given to somebody who has not started rolling. The next
-// departure is not cleared for takeoff — it lines up behind them and waits
+// Surveillance shows a clear runway that has already been given to somebody who
+// has not started rolling. The next departure lines up behind them and waits
 // (FAA JO 7110.65 3-9-4), and the runway stays the other aircraft's.
 func TestARunwayAlreadyGivenToADepartureLinesTheNextAircraftUp(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
@@ -94,7 +93,7 @@ func TestARunwayAlreadyGivenToADepartureLinesTheNextAircraftUp(t *testing.T) {
 	assert.Equal(t, "another-flight", standing.FlightID)
 }
 
-// And the other end of it is the same concrete.
+// A hold on one end holds the other: they are the same pavement.
 func TestTheOppositeEndIsTheSameRunway(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "07"}))
 	runways.givenTo("landing-the-other-way", "25/07", "arrival")
@@ -321,8 +320,7 @@ func TestAPilotWhoNamesNoRunwayGetsTheOneInUse(t *testing.T) {
 	assert.Equal(t, "departure", standing.Purpose)
 }
 
-// What the pilot said still wins: the field's configuration answers a question
-// nobody asked, not one they did.
+// What the pilot said wins over the runway in use.
 func TestTheRunwayThePilotNamesBeatsTheOneInUse(t *testing.T) {
 	using := contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
 		return contract.RunwayInUse{Runway: "25"}, true, nil
@@ -338,7 +336,7 @@ func TestTheRunwayThePilotNamesBeatsTheOneInUse(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "runway zero seven, cleared for takeoff")
 }
 
-// And a field with nothing published to go on still asks.
+// A field with no configuration still asks.
 func TestAFieldWithNoConfigurationStillAsks(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
 		Model:    judging("departure_request", 0.95, nil),
@@ -355,9 +353,7 @@ func TestAFieldWithNoConfigurationStillAsks(t *testing.T) {
 }
 
 // An arrival checking in on the approach is asking to land, whatever the model
-// calls the opening. "Montreal Tower, AC21, ILS 06L with you" at three thousand
-// feet was answered "Tower, go ahead", and the pilot had to call again on short
-// final.
+// calls the opening.
 func TestAnAirborneCheckInIsClearedToLand(t *testing.T) {
 	h, _ := ottawa(t, judging("contact", 0.9, map[string]string{"runway": "25"}))
 	h.World(at("fivemile25", false))
@@ -370,7 +366,7 @@ func TestAnAirborneCheckInIsClearedToLand(t *testing.T) {
 		result.Transmission.Text)
 }
 
-// On the ground it is still an opening call, answered the way it was.
+// The same check-in on the ground is an opening call.
 func TestACheckInOnTheGroundIsStillGoAhead(t *testing.T) {
 	h, _ := ottawa(t, judging("contact", 0.9, map[string]string{"runway": "07"}))
 	h.World(at("holdshort07", true))
@@ -381,9 +377,8 @@ func TestACheckInOnTheGroundIsStillGoAhead(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "go ahead")
 }
 
-// Nobody in the air is asking for a takeoff. Into Ottawa, "Ottawa Tower, Air
-// Canada 21, ANF for runway 25" on final at 1,350 feet was judged a departure
-// request and told "line up and wait", then sent to Departure (T25).
+// An airborne aircraft is not asking for a takeoff, even when the model judges
+// its call a departure request.
 func TestAnAirborneDepartureRequestIsAnArrival(t *testing.T) {
 	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	h.World(at("fivemile25", false))
@@ -397,10 +392,8 @@ func TestAnAirborneDepartureRequestIsAnArrival(t *testing.T) {
 		result.Transmission.Text)
 }
 
-// Approach hands an arrival over cleared for an approach to a runway, and that
-// is the runway it lands on. Into Cincinnati the handoff named the ILS 18L,
-// nothing here read it, and "with you on final" was cleared to land on runway
-// two seven, the field's runway in use (T27).
+// The runway Approach cleared the arrival for is the one it lands on, not the
+// field's runway in use.
 func TestTheRunwayApproachHandedOverIsTheOneLandedOn(t *testing.T) {
 	h, _ := ottawa(t, judging("contact", 0.9, map[string]string{}))
 	h.World(at("fivemile25", false))
@@ -417,11 +410,8 @@ func TestTheRunwayApproachHandedOverIsTheOneLandedOn(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "cleared to land")
 }
 
-// "Continue" is a promise. Into Toronto AC21 was told "runway three three
-// left, continue, traffic on the runway" on a four-mile final, the traffic
-// turned off, and no landing clearance ever came (T28). The clearance follows
-// the moment the runway is free, and the pilot's acknowledgement of the
-// continue is not a call to answer.
+// The landing clearance follows a "continue" as soon as the runway is free, and
+// the pilot's acknowledgement of the continue is not a call to answer.
 func TestAContinuedArrivalIsClearedWhenTheRunwayIsFree(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "inbound_report", Confidence: 0.95, Slots: map[string]string{"runway": "25"}},
@@ -466,10 +456,8 @@ func TestAContinuedArrivalOnShortFinalWithTheRunwayOccupiedGoesAround(t *testing
 	assert.Contains(t, short.Transmission.Text, "go around")
 }
 
-// Out of Cincinnati "runway two seven, cleared for takeoff" came back as "Air
-// 4T, runway 27, Air Canada 21" and was answered "Tower, go ahead" as if the
-// pilot had just called (T29). On the ground, holding a takeoff clearance not
-// yet read back, the call is the readback.
+// On the ground, holding a takeoff clearance not yet read back, a call naming
+// the runway is the readback, even when the model judges it an opening call.
 func TestATakeoffClearanceReadBackAsACallIsTheReadback(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "departure_request", Confidence: 0.95, Slots: map[string]string{"runway": "25"}},

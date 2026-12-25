@@ -72,8 +72,7 @@ func (f *tiles) report(t *testing.T, state *wire.TelemetrySnapshot) map[string]j
 	return out
 }
 
-// The panel is fed by push and never polls, so a tile nothing is pushed at
-// shows a dash for the whole flight however much the console knows.
+// The panel never polls, so its tiles show only what is pushed.
 func TestTheAircraftsOwnNumbersReachItsPanel(t *testing.T) {
 	f := newTiles(t)
 
@@ -103,8 +102,7 @@ func TestTheActiveRadioIsTheOneShown(t *testing.T) {
 }
 
 // A feed that did not resolve is not an empty sky. The page shows a count only
-// for "current", so carrying the word through is what keeps the panel from
-// saying there is nobody there when it simply cannot see.
+// for "current", so the status word is carried through.
 func TestAnUnavailableFeedIsNotReportedAsClear(t *testing.T) {
 	f := newTiles(t)
 

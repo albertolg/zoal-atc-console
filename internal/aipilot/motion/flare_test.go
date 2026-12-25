@@ -7,13 +7,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A landing as a cockpit draws it: the flare. Into San Diego on 28 November
-// SWA3995 came down the glide path at 743 fpm, was at 530 fpm two seconds
-// later and on the runway two seconds after that: a level-off capture at the
-// fleet's eighth of a g began about eighteen feet up and was over in under
-// two and a half seconds, between two of the traffic samples a cockpit draws
-// from, so nothing on the screen flared. A jet flares from about forty feet
-// over five or six seconds, the sink coming off and the nose coming up.
+// A landing as a cockpit draws it: a jet flares from about forty feet over five
+// or six seconds, the sink coming off and the nose coming up, long enough to
+// show between traffic samples.
 func TestALandingFlaresFromAboutFortyFeetOverSeveralSeconds(t *testing.T) {
 	const dt = 0.25
 	start := Destination(runway25.Threshold, runway25.CourseDeg+180, 3)

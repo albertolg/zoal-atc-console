@@ -111,8 +111,8 @@ func TestWhatIsTooCloseToTheGround(t *testing.T) {
 			contract.TerrainWatch{Aircraft: flown(milesFrom(threshold, 0, 1.4), fieldFt+60, 0, 150, 1800), Runway: &northward}, plain(), contract.TerrainClear},
 		"lifting off, the rate not up yet": {
 			contract.TerrainWatch{Aircraft: flown(milesFrom(threshold, 0, 1), fieldFt+10, 0, 60, 50), Runway: &northward}, plain(), contract.TerrainClear},
-		// Each is how ANZ115 left Christchurch's 02 on 16 December, and was told
-		// to check its altitude.
+		// Just off the runway the reported rate does not show the climb yet,
+		// and must not raise an alert.
 		"a jet lifting off, the rate not up yet": {
 			contract.TerrainWatch{Aircraft: flown(milesFrom(threshold, 0, 1), fieldFt+2, 0, 146, -25), Runway: &northward}, plain(), contract.TerrainClose},
 		"the same a second later": {
@@ -167,9 +167,9 @@ func TestAnAircraftIsLinedUpUntilTheFarEnd(t *testing.T) {
 	assert.False(t, lined, "a field with no diagram has no runway to be lined up with")
 }
 
-// An approach flown as published is never an alert, at any point of it: three
-// degrees over a plain, and one of six and a half down a valley whose walls put
-// the top of the half-mile cell above the aircraft.
+// An approach flown as published is never an alert at any point: three degrees
+// over a plain, and a steep one down a valley whose walls put the top of the
+// half-mile cell above the aircraft.
 func TestAnApproachFlownCorrectlyIsNeverAnAlert(t *testing.T) {
 	for name, test := range map[string]struct {
 		ftPerNM float64
@@ -187,18 +187,18 @@ func TestAnApproachFlownCorrectlyIsNeverAnAlert(t *testing.T) {
 			}
 		})
 	}
-	// The same hill to an aircraft nobody has cleared to land is a hill.
+	// The same hill does alert for an aircraft not cleared to land.
 	watch := contract.TerrainWatch{Aircraft: onFinalAt(3, 318), Runway: &northward}
 	assert.Equal(t, contract.TerrainUnsafe, watch.Look(t.Context(), ridge(1.05, 2.8, 2400)).Verdict)
-	// And one landing but pointed at high ground four miles out is not on
-	// the final.
+	// One cleared to land but flying across toward high ground four miles out
+	// is not on the final.
 	across := flown(milesFrom(threshold, 180, 4), fieldFt+1300, 90, 140, 0)
 	watch = contract.TerrainWatch{Aircraft: across, Runway: &northward, Landing: true}
 	assert.Equal(t, contract.TerrainUnsafe, watch.Look(t.Context(), ridge(3, 5, 2300)).Verdict)
 }
 
-// The numbers are of the first moment too close: 750 feet above the ground and
-// going down 900 a minute, 300 is thirty seconds away.
+// The numbers are of the first moment too close: 755 feet above the ground and
+// descending 900 a minute, 300 is about thirty seconds away.
 func TestTheAlertSaysWhenAndHowHigh(t *testing.T) {
 	watch := contract.TerrainWatch{Aircraft: flown(milesFrom(threshold, 180, 22), fieldFt+755, 0, 210, -900)}
 	found := watch.Look(t.Context(), plain())
@@ -210,8 +210,8 @@ func TestTheAlertSaysWhenAndHowHigh(t *testing.T) {
 	assert.InDelta(t, 210.0*32/3600, aircraftPosition.DistanceNM(found.At), 0.05)
 }
 
-// Along the way it is going to fly, not the way it is pointed: the track where
-// the radar has one, and a turn the position knows is coming.
+// The path follows the track where the radar has one, and a turn the position
+// knows is coming.
 func TestTheAlertFollowsTheWayTheAircraftGoes(t *testing.T) {
 	hill := ridge(19, 20.5, 4000)
 	drifting := flown(milesFrom(threshold, 180, 22), 4000, 90, 210, 0)

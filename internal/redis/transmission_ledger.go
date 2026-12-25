@@ -14,9 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 )
 
-// ledgerTTL bounds a queued transmission waiting to be acknowledged. The
-// client defers its acknowledgement until the estimated playback window
-// elapses, so this has to outlast a long transmission comfortably.
+// ledgerTTL bounds a queued transmission waiting to be acknowledged. The client
+// defers its acknowledgement until the estimated playback window elapses, so
+// this has to outlast a long transmission comfortably.
 const ledgerTTL = 10 * time.Minute
 
 // TransmissionLedgerStore remembers what was queued, until the aircraft says what

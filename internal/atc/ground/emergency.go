@@ -18,18 +18,16 @@ func (*Module) emergency(rec *recorder, state State, input contract.Input, judge
 		Problem:  strings.TrimSpace(slot(judged, "problem")),
 	})
 
-	// Routine reminder traffic must not talk over the emergency. Existing
-	// movement instructions are not silently cancelled: the pilot may need to
-	// keep moving, and only their intentions and observed conditions can decide
-	// what replaces them.
+	// Routine reminders must not talk over the emergency. Existing movement
+	// instructions stand, because the pilot may need to keep moving until their
+	// intentions are known.
 	var timers []contract.TimerChange
 	if state.Taxi != nil && !state.Taxi.ReadBack {
 		timers = append(timers, cancelReadbackTimer(state.Taxi.ID))
 	}
 	if state.OfferedToTower != "" && state.AwayAtTower == "" {
-		// An offer Tower has not answered, taken back. The aeroplane is not
-		// going across a runway now, and an acceptance arriving afterwards
-		// would otherwise send somebody in trouble to another frequency.
+		// Withdraw an offer Tower has not answered: an acceptance arriving
+		// afterwards would send an aircraft in trouble to another frequency.
 		rec.Add(eventHandoffWithdrawn, handoffWithdrawn{
 			Runway: state.OfferedToTower, Reason: "emergency_declared",
 		})

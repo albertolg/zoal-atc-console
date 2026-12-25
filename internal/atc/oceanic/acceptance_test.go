@@ -12,9 +12,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// Oceanic's real-model suite is outside the hermetic gate, like the other roles'.
-// Running it is an explicit request to test the configured model, so an
-// unavailable provider is a failure rather than a skip.
+// oceanicAcceptanceRepeats is how many times each utterance is put to the
+// model. This suite is outside the hermetic gate, so running it is an explicit
+// request to test the configured model, and an unavailable provider is a
+// failure rather than a skip.
 const oceanicAcceptanceRepeats = 3
 
 // oceanicCorpusVersion identifies the exact words below for a recorded run.
@@ -27,8 +28,8 @@ type oceanicUtterance struct {
 }
 
 var oceanicCorpus = []*oceanicUtterance{
-	// One act each: what Oceanic heard before "also" existed, kept so the longer
-	// prompt is seen not to cost them.
+	// One act each. They check that the part of the prompt about "also" does
+	// not harm simple transmissions.
 	{Name: "position report", Says: "Gander, test one two three, position five one north four five west at one two three zero, flight level three five zero, estimating five two north four zero west at one three one five", Want: "position_report"},
 	{Name: "short report", Says: "Gander, test one two three, flight level three five zero, next DOGAL", Want: "position_report"},
 	{Name: "radio check", Says: "Gander, test one two three, how do you read", Want: "radio_check"},

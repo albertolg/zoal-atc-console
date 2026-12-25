@@ -13,10 +13,9 @@ import (
 )
 
 func TestTheDerivedCodeIsStableForOneFlight(t *testing.T) {
-	// The derivation is where the pool starts looking rather than the answer,
-	// and it still has to be stable: it is what returns a flight to a familiar
-	// code after a restart, and what keeps two consoles from contending on one
-	// candidate.
+	// The derived code is only where the pool starts looking, but it must be
+	// stable: it returns a flight to a familiar code after a restart and keeps
+	// two consoles from contending for one candidate.
 	first := derivedCode("aca123-session-7")
 	assert.Equal(t, first, derivedCode("aca123-session-7"),
 		"a reissued clearance must not start looking somewhere else")
@@ -34,8 +33,8 @@ func TestTheDerivedCodeIsFourOctalDigitsAndNeverReserved(t *testing.T) {
 	}
 }
 
-// A derivation that lands on a reserved code has to move off it, so this finds
-// a flight whose first hash is one of them and checks what it actually gets.
+// Finds a flight whose first hash is a reserved code and checks that it is
+// given another.
 func TestADerivationLandingOnAReservedCodeMovesOff(t *testing.T) {
 	seed, wanted := "", ""
 	for attempt := 0; attempt < 100000 && seed == ""; attempt++ {

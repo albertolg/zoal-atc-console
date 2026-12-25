@@ -7,17 +7,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handlePilot is what Ground does when somebody talks to it.
-//
-// The model reads the transmission; everything after that is deterministic.
-// Nothing below takes a value from the judgement without resolving it against
-// the airport diagram or against what Ground itself already said.
+// handlePilot is what Ground does when somebody talks to it. The model reads
+// the transmission and everything after that is deterministic: no value from
+// the judgement is used without resolving it against the airport diagram or
+// against what Ground already said.
 func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
-	// The readback of a frequency change is not a call. This position has sent
-	// the aircraft on, and a transmission naming another channel is the pilot
-	// saying the new one back on their way out. A replay of a real flight
-	// answered "118.35 AC21" with "stand by" and "128.8 AC21" with "go ahead",
-	// holding a pilot on a frequency they had just been told to leave.
+	// A transmission naming another channel, after this position has sent the
+	// aircraft on, is the readback of the frequency change and not a call.
+	// Answering it would hold the pilot on a frequency they were told to leave.
 	if (state.HandedToTower || state.AwayAtTower != "") && input.Transcript != nil &&
 		contract.NamesAnotherFrequency(input.Transcript.Text, input.Station.FrequencyHz) {
 		return contract.Outcome{NoActionReason: "ground_handoff_read_back"}, nil
@@ -25,15 +22,13 @@ func (m *Module) handlePilot(ctx context.Context, state State, stateVersion uint
 	if !input.OnFrequency() {
 		return contract.Outcome{NoActionReason: "aircraft_not_on_ground_frequency"}, nil
 	}
-	// A question asked by button names its fact, so it is answered now,
-	// before anything is judged and whatever else this position is waiting
-	// for: a readback still owed is still owed afterwards.
-	// "Say again" for a taxi the pilot never heard is a request for it, and
-	// it is decided again: the pavement given back when it did not play has
-	// to be taken before anybody is sent along it, and the hold short in it is
-	// one this position must be watching. Recited from the conversation, the
-	// pilot taxied with no instruction in force and nobody watching the
-	// runway they were told to hold short of (G-3).
+	// A question asked by button names its fact, so it is answered now, before
+	// anything is judged; a readback still owed is still owed afterwards.
+	//
+	// The exception is "say again" for a taxi the pilot never heard, which is
+	// decided again as a request. Its pavement was given back when it did not
+	// play, and reciting it from the conversation would leave the pilot taxiing
+	// with no instruction in force and no hold short watched.
 	said, asked := m.pressedQuestion(ctx, state, input)
 	if _, unheard := taxiAgain(state, input); asked && !unheard {
 		return (&recorder{}).speak(input, contract.CategoryAdvisory, said)
@@ -47,9 +42,8 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	rec := &recorder{}
 	heard, judgeErr := m.hear(ctx, rec, state, stateVersion, input)
 	if judgeErr != nil {
-		// A model that failed, timed out or answered with something Ground
-		// cannot parse produces the one safe thing a controller can say. It
-		// never produces a guess at what the pilot wanted.
+		// A model that failed, timed out or could not be parsed gives "say
+		// again", never a guess at what the pilot wanted.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(input.Flight.Callsign))
 	}
 	judged := heard.primary()
@@ -65,10 +59,8 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	}
 	callsign := input.Flight.Callsign
 	if heard.Doubted {
-		// The model read something and was not sure enough of it to act on.
-		// That is a transmission in doubt rather than one this position has no
-		// act for, and the two must not share an answer: reasoning over a
-		// reading nobody trusted produces a confident fiction.
+		// A reading below the confidence gate is a transmission in doubt,
+		// unlike one this position has no act for, so it is not reasoned over.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign))
 	}
 	if needsGoodCapture(interpreted) && !heardWellEnough(input) {
@@ -87,9 +79,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	if taxi := state.Taxi; taxi != nil && taxi.Unspoken && owedTheTaxi(interpreted) {
 		// Tower gave the aircraft back across a runway while the pilot was
 		// still on its frequency, so the rest of the taxi was decided and never
-		// said. At CYYZ the pilot then called "crossed runway 15L on Romeo" and
-		// "with you", and was stood by and told "go ahead" by a position that
-		// was holding their instruction. It is the answer to either.
+		// said. It is the answer to the pilot's first call here.
 		words := taxi.Words()
 		rec.Add(eventTaxiResumed, taxiResumed{
 			NextHoldShort: taxi.HoldShort, TransmissionID: input.TransmissionID(), Phrase: taxi.Phrase,
@@ -156,20 +146,17 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return m.acknowledged(rec)
 
 	case intentOffProcedure, intentUnknown:
-		// Heard perfectly, and on no procedural list. "Say again" is false
-		// here rather than merely unhelpful — it tells the pilot the words did
-		// not arrive — so they are stood by and answered from what this
-		// position holds. Audio the transcriber could barely read does not
-		// reach this: that is a transmission that genuinely did not arrive.
+		// Heard clearly, and on no procedural list. "Say again" would wrongly
+		// tell the pilot the words did not arrive, so they are stood by and
+		// answered from what this position holds. Audio barely read is the
+		// exception.
 		if !heardWellEnough(input) {
 			return rec.speak(input, contract.CategorySayAgain, notReadableWords(callsign))
 		}
 		m.establishContact(rec, state, input)
 		if anyGate(state, input) {
-			// Ground asked which gate, and the answer is that there is
-			// none. Into Chicago "Please assign your gate" was read as a
-			// remark, stood by, and answered "Ground has no information on
-			// that" — on the one turn Ground gives a gate for (G62).
+			// Ground asked which gate, and the model did not read "any gate" as
+			// an answer. It is one, so a gate is given.
 			judged.Slots = map[string]string{"destination": "gate"}
 			return m.taxiDetail(ctx, rec, state, input, judged)
 		}
@@ -203,18 +190,13 @@ func (m *Module) hear(ctx context.Context, rec *recorder, state State, stateVers
 }
 
 // clearanceElsewhere sends a pilot asking Ground for a clearance to the
-// position that issues it, by name and channel: "contact Clearance Delivery
-// one two one point three". Ground does not issue clearances. A field that
-// publishes no Delivery position has nowhere to send them, and the request is
-// worked like anything else this position has no act for.
+// position that issues it, by name and channel. At a field that publishes no
+// Delivery position the request is worked like anything else this position has
+// no act for.
 //
-// Except to an aircraft Ground is already taxiing to its departure runway. It
-// has whatever clearance it is going to get from Delivery, and the one it is
-// asking for is the runway, which is Tower's at the end of the taxi. Into Van
-// Nuys FB14, held behind traffic on its way to 16R, asked for "clearance for
-// takeoff" and was told to contact Clearance Delivery. It is told the
-// instruction it is working to instead, and Ground hands it to Tower at the
-// runway as it does every departure.
+// An aircraft already taxiing to its departure runway is told the instruction
+// it is working to instead. The clearance it wants is the runway, which is
+// Tower's at the end of the taxi.
 func (m *Module) clearanceElsewhere(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if taxi := state.Taxi; taxi != nil && taxi.DestinationRunway && state.AwayAtTower == "" {
 		words, held := heldForSpacing(state, input)
@@ -284,13 +266,10 @@ func (*Module) rememberReportedPosition(rec *recorder, state State, input contra
 	rec.Add(eventTaxiRequestNoted, taxiRequestNoted{Conversation: conversation})
 }
 
-// owedTheTaxi is a call that an instruction this position holds and has not
-// said answers: checking in, or saying where they are.
-//
-// A readback is one too. Nothing can be read back that was never said: into
-// Toronto, "Toronto Ground, Air Canada 21, with you, taxi on runway echo" came
-// back from the model as a readback, was checked against the continuation the
-// pilot had never heard, and was told "negative" (G60). It is a check-in.
+// owedTheTaxi is a call answered by an instruction this position holds and has
+// not said: checking in, or saying where they are. A readback counts too,
+// because nothing can be read back that was never said, so the model has
+// misread a check-in.
 func owedTheTaxi(said intent) bool {
 	switch said {
 	case intentContact, intentOffProcedure, intentUnknown, intentHoldShortReport, intentReadback:

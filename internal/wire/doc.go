@@ -3,34 +3,30 @@
 //
 // The aircraft on the other end is the zoal-atc X-Plane plugin, whose JSON
 // parser is hand-written (src/transport/json_util.cpp). Two of its behaviours
-// silently corrupt correct JSON, and both are handled here rather than left for
-// each call site to remember:
+// silently corrupt correct JSON, and both are handled here:
 //
 //  1. `\uXXXX` escapes are decoded to a literal '?', and any other unrecognised
 //     escape fails the whole string parse and drops the field. Go's
-//     encoding/json escapes <, > and & as <, > and & by default,
+//     encoding/json escapes <, > and & as \u003c, \u003e and \u0026 by default,
 //     so an ATC reply containing an ampersand would reach the pilot as "?".
 //     Encode disables that escaping.
 //
 //  2. Field lookup is a substring search for a bare `"key"` followed by a
 //     colon, from the start of the document, first match wins, and it does not
-//     respect nesting. So a frame carrying a nested object can have that
-//     object's key answer for the envelope's, and every frame here is flat and
-//     leads with the discriminating "type". Go emits struct fields in
-//     declaration order, which makes the struct layouts in outbound.go the wire
-//     order. TestTypeIsFirstKey pins it.
+//     respect nesting. A nested object's key can therefore answer for the
+//     envelope's, so frames are flat and lead with the discriminating "type".
+//     The GUI, traffic and taxi_route frames may nest, for the reasons beside
+//     them. Go emits struct fields in declaration order, which makes the struct
+//     layouts in outbound.go the wire order. TestTypeIsFirstKey pins it.
 //
-//     Free text cannot do this, which was worth finding out from the parser
-//     rather than assuming: JSON puts a backslash before every quote inside a
-//     value, so a clearance quoting a key at a pilot never produces the bare
-//     one the search is looking for. Text still goes last, because it costs
-//     nothing and the ordering rule is one rule rather than two.
+//     Free text cannot shadow a key: JSON puts a backslash before every quote
+//     inside a value, so it never produces the bare key the search looks for.
+//     Text still goes last, to keep one ordering rule.
 //
 // # What is deliberately missing
 //
 // There is no navigation data on this wire. The console builds its own dataset
-// from sources it can read (docs/design.md, M8). A plugin from before 25 October
-// offered apt.dat, CIFP and four more by content hash on every connection; such
-// an offer decodes as Unknown and is answered with silence, which is legal on
-// this protocol.
+// from sources it can read (docs/design.md, M8). An older plugin may offer
+// apt.dat, CIFP and other files by content hash on connecting; such an offer
+// decodes as Unknown and is not answered, which this protocol allows.
 package wire

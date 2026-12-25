@@ -2,7 +2,7 @@ package motion
 
 import "math"
 
-// Taxiing, named so a test and a reader agree.
+// Taxi speeds and distances.
 const (
 	// TaxiKts is a taxi on a straight.
 	TaxiKts = 15.0
@@ -33,17 +33,15 @@ const (
 	HoldShortStopM = 20.0
 )
 
-// Taxi follows a taxi route over the diagram and stops at each hold short
-// until released (contract ElementTaxi's Route and HoldShort, resolved to
-// points).
+// Taxi follows a taxi route over the diagram and stops at each hold short until
+// released (contract ElementTaxi's Route and HoldShort, resolved to points).
 //
-// It holds the centreline of each leg rather than aiming at the next point,
-// and takes a corner the way a pilot does: down to the corner's speed before
-// it, the turn begun where an arc at that speed meets the next taxiway
-// tangentially (R·tan(θ/2) before the point), and not back up to speed until
-// the aircraft is lined up with the new taxiway. Aiming at the point with a
-// fixed 15 m capture swung a 120° corner 27 m wide, off the pavement, and
-// the speed came back mid-turn and doubled the radius.
+// It holds the centreline of each leg rather than aiming at the next point. It
+// slows to a corner's speed before the corner, begins the turn where an arc at
+// that speed meets the next taxiway tangentially (R·tan(θ/2) before the point),
+// and speeds up again only once lined up with the new taxiway. Turning at the
+// point itself, or speeding up mid-turn, would swing a sharp corner wide of the
+// pavement.
 type Taxi struct {
 	// now is the route and how far along it the aircraft is.
 	now TaxiSnapshot
@@ -172,13 +170,9 @@ const joinOnRouteM = 30.0
 
 // join starts the taxi where the aircraft is on the route rather than at its
 // first point: from the nearest leg, with the hold shorts behind it already
-// passed. A route ahead of the aircraft is joined at its start as before.
-//
-// The live finding: at Ottawa on 28 November CFLDD reached the hold short of
-// 07 at the end of its route, then heard Ground's "continue taxi to runway
-// zero seven", which carries the whole route from the stand again. Starting
-// at the first point, it turned round and drove 800 m straight back across
-// the grass toward the gate.
+// passed. A repeated taxi instruction can carry the whole route from the stand
+// again, and starting at the first point would turn the aircraft back. An
+// aircraft further than joinOnRouteM from the route joins it at its start.
 func (t *Taxi) join(p Point) {
 	if len(t.now.Route) < 2 {
 		return
@@ -255,9 +249,8 @@ func (t *Taxi) track(p Point) float64 {
 	return Wrap360(BearingDeg(t.now.From, at) - deg(math.Atan2(off, TaxiLookaheadM)))
 }
 
-// Release lets the aircraft past the hold short it is at or coming to: the
-// crossing or the takeoff it was waiting for. hold++ and holding = false;
-// past the last hold it does nothing.
+// Release lets the aircraft past the hold short it is at or coming to. Past the
+// last hold it does nothing.
 func (t *Taxi) Release() {
 	if t.now.Hold < len(t.now.Holds) {
 		t.now.Hold++

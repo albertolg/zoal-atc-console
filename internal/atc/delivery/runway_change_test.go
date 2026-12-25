@@ -42,10 +42,9 @@ func turningDelivery(t *testing.T, runway *turningRunway, procedures []contract.
 	})
 }
 
-// A clearance on a departure procedure the field stopped departing is amended
-// onto the one for the runway now in use, while the pilot is still on the
-// frequency to hear it (#1230). Before, the aircraft kept a SID off a runway
-// nobody was using.
+// When the field stops departing the runway a clearance's procedure serves, the
+// clearance is amended onto one for the runway now in use, while the pilot is
+// still on the frequency to hear it.
 func TestADepartureOffARunwayNoLongerInUseIsAmended(t *testing.T) {
 	runway := &turningRunway{runway: "01L"}
 	h := turningDelivery(t, runway, []contract.Procedure{sstik5(), sahey4()},
@@ -95,8 +94,8 @@ func TestADepartureThatServesTheNewRunwayIsNotAmended(t *testing.T) {
 	assert.False(t, deliveryState(t, h).Clearance.Amended)
 }
 
-// With no filed plan, the clearance is amended from what it already held:
-// the pilot who did not call is not asked where they are going.
+// With no filed plan, the clearance is amended from what it already held. The
+// pilot did not call, so they are not asked where they are going.
 func TestAnAmendmentWithNoFiledPlanAsksNothing(t *testing.T) {
 	runway := &turningRunway{runway: "01L"}
 	h := turningDelivery(t, runway, []contract.Procedure{sstik5(), sahey4()},

@@ -16,17 +16,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// scene is an aircraft bound for Sherbrooke, with no tower there and nobody but
-// this centre to warn it.
+// scene is an aircraft bound for Sherbrooke, which has no tower, so only this
+// centre can warn it.
 type scene struct {
 	terrain contract.Terrain
 	country string
-	// weather is Sherbrooke's report, and runway whether its diagram is held.
+	// weather is Sherbrooke's report, and runway is whether its diagram is
+	// held.
 	weather *contract.Observation
 	runway  bool
 	levels  contract.Levels
-	// nearest is the field nearest the aircraft, where it is not its
-	// destination, and strip that one's diagram.
+	// nearest is the field nearest the aircraft, where that is not its
+	// destination, and strip is that field's diagram.
 	nearest string
 	strip   contract.Surface
 	turns   []judgementStub
@@ -111,8 +112,8 @@ func reported(hPa, inHg float64) *contract.Observation {
 	return observation
 }
 
-// An aircraft on its published route is told of the warning and to check its
-// altitude, in the words of the state the station is in.
+// An aircraft on its published route is warned and told to check its altitude,
+// in the wording of the country the station is in.
 func TestAnAircraftSinkingTowardTheGroundIsWarned(t *testing.T) {
 	for name, want := range map[string]struct {
 		country string
@@ -136,8 +137,8 @@ func TestAnAircraftSinkingTowardTheGroundIsWarned(t *testing.T) {
 	}
 }
 
-// An aircraft this position cleared direct is told to climb, to a level that
-// clears the way it is going. That is its level from then on.
+// An aircraft this position cleared direct is told to climb to a level that
+// clears the way it is going, which becomes its assigned level.
 func TestAnAircraftOnADirectIsToldToClimb(t *testing.T) {
 	for name, want := range map[string]struct {
 		country string
@@ -163,8 +164,8 @@ func TestAnAircraftOnADirectIsToldToClimb(t *testing.T) {
 	}
 }
 
-// Already under the minimum on somebody's heading, and level there, with the
-// ground coming up (the vector nothing used to look at again).
+// The aircraft is on another controller's heading, level below the minimum,
+// with higher ground ahead.
 func TestAnAircraftTooLowOnAVectorIsToldToClimb(t *testing.T) {
 	vectored := flying(-73, 5200, 270)
 	h := over(t, ridge(-73.3, -73.02, 6000), plainRoute, nil, vectored)
@@ -180,7 +181,8 @@ func TestTheClimbIsNeverToALevelBelowTheAircraft(t *testing.T) {
 	assert.Contains(t, said(t, h, sinking(-72.4, 7200, 4000)), "climb and maintain eight thousand.")
 }
 
-// An emergency has the say over its own altitude, and may have no engines.
+// An aircraft in an emergency decides its own altitude and may have no engines,
+// so it is warned but not told to climb.
 func TestAnEmergencyIsWarnedAndNotToldToClimb(t *testing.T) {
 	h := (&scene{terrain: peak(), country: "CAN Canada", turns: []judgementStub{{Intent: "distress", Confidence: 0.95,
 		Slots: map[string]string{"problem": "engine failure", "airport": "CYSC"}}}}).fly(t, flying(-71.5, 9000, 90))
@@ -196,8 +198,8 @@ func TestAnEmergencyIsWarnedAndNotToldToClimb(t *testing.T) {
 	assert.Empty(t, transmission.Elements)
 }
 
-// Said once, until the aircraft is clear of the ground, and once more where the
-// cockpit never played it.
+// The alert is said once until the aircraft is clear of the ground, and once
+// more if the cockpit never played it.
 func TestTheAlertIsSaidOnceUntilClear(t *testing.T) {
 	low, above := sinking(-71.4, 6000, 2000), flying(-71.4, 9000, 90)
 	h := (&scene{terrain: peak()}).fly(t, above)
@@ -223,14 +225,14 @@ func TestTheAlertIsSaidOnceUntilClear(t *testing.T) {
 	assert.NotContains(t, said(t, h, low), "altitude alert", "and no more than that")
 }
 
-// Only on this frequency.
+// The alert is said only to an aircraft on this frequency.
 func TestNoAlertToAnAircraftOffTheFrequency(t *testing.T) {
 	h := (&scene{terrain: peak()}).fly(t, flying(-71.4, 9000, 90))
 	h.Tune(terminalChannel)
 	assert.NotContains(t, said(t, h, sinking(-71.4, 6000, 2000)), "alert")
 }
 
-// What the pilot says next is the answer to the alert, and gets silence.
+// Whatever the pilot says next is the answer to the alert, and gets no reply.
 func TestTheAnswerToTheAlertIsTakenInSilence(t *testing.T) {
 	for _, intent := range []string{"readback", "off_procedure"} {
 		h := (&scene{terrain: peak(), turns: []judgementStub{{Intent: intent, Confidence: 0.95}}}).fly(t, flying(-71.4, 9000, 90))
@@ -260,15 +262,16 @@ func TestTheClimbIsReadBack(t *testing.T) {
 	assert.Equal(t, "TEST123, negative. climb and maintain six thousand.", asked(t, h, "climbing eight thousand").Text)
 }
 
-// A descent about to stop at its level is not one into the ground.
+// A descent about to level off at its assigned level is not one into the
+// ground.
 func TestADescentStoppingAboveTheGroundIsNotAlerted(t *testing.T) {
 	h := (&scene{terrain: peak(), turns: []judgementStub{requesting("7000")}}).fly(t, flying(-72.5, 9000, 90))
 	asked(t, h, "request seven thousand")
 	assert.Empty(t, said(t, h, sinking(-72.4, 7300, 4000)))
 }
 
-// Landing at a field with no tower, and taking off from one, with ground beside
-// the final a little above the runway.
+// Landing at a field with no tower, or taking off from one, with ground beside
+// the final a little above the runway, raises no alert.
 func TestLandingAndDepartingAFieldWithNoTowerIsNotAlerted(t *testing.T) {
 	// The cell on the final stands at 2,700 feet, and the runway at 2,000.
 	terrain := ridge(-70.2, -69.9, 3700)
@@ -289,17 +292,18 @@ func TestLandingAndDepartingAFieldWithNoTowerIsNotAlerted(t *testing.T) {
 		assert.NotContains(t, said(t, departing, climbing), "alert", "%.1f miles off", miles)
 	}
 
-	// Without the diagram nothing is said near the field at all.
+	// Without the diagram no alert is said near the field at all.
 	unmapped := (&scene{terrain: terrain}).fly(t, flying(-70.6, 5000, 90))
 	assert.NotContains(t, said(t, unmapped, final(2, 2636, 690)), "alert")
 
-	// Diving at the ground five miles short of the same runway is another matter.
+	// Diving at the ground five miles short of the same runway is still
+	// alerted.
 	short := (&scene{terrain: terrain, runway: true}).fly(t, flying(-70.6, 5000, 90))
 	assert.Contains(t, said(t, short, final(5, 3000, 2500)), "low altitude alert")
 }
 
-// A pilot lands where they did not file, or filed nothing, and the nearest field
-// to them is the one.
+// A pilot may land at a field they did not file, so the nearest field is
+// checked as well as the destination.
 func TestLandingAtAFieldNobodyFiledIsNotAlerted(t *testing.T) {
 	terrain := ridge(-72.2, -71.9, 3700)
 	strip := contract.Surface{AirportID: "CSTR", Runways: []contract.Runway{{Ends: []contract.RunwayEnd{
@@ -323,8 +327,9 @@ func TestLandingAtAFieldNobodyFiledIsNotAlerted(t *testing.T) {
 	assert.NotContains(t, said(t, fly(false), final(2)), "alert")
 }
 
-// One of two parallels, with the other listed first and its threshold further on:
-// the runway is the one the aircraft is lined up with (approach A98).
+// Of two parallel runways, the one that counts is the one the aircraft is lined
+// up with, even when the other is listed first and has its threshold further
+// on.
 func TestLandingOnOneOfTwoParallelsIsNotAlerted(t *testing.T) {
 	const mile = 1 / 42.06
 	strip := contract.Surface{AirportID: "CSTR", Runways: []contract.Runway{
@@ -340,7 +345,8 @@ func TestLandingOnOneOfTwoParallelsIsNotAlerted(t *testing.T) {
 	}
 }
 
-// Two alerts due on one report: the ground first, and the traffic on the next.
+// When two alerts are due on one report, the ground comes first and the traffic
+// on the next report.
 func TestTheGroundIsSaidBeforeTheTraffic(t *testing.T) {
 	h := (&scene{terrain: peak(), levels: newLevelBook()}).fly(t, flying(-71.5, 9000, 90))
 	low := participant(sinking(-71.4, 6000, 2000), "oncoming", 90, 8, 6000, 270, 450)
@@ -361,7 +367,7 @@ func TestNoDescentIsGivenRightAfterTheAlert(t *testing.T) {
 	assert.NotContains(t, said(t, h, low), "descend")
 }
 
-// Nor the rest of one traffic was holding.
+// Nor is the rest of a descent that traffic was holding up.
 func TestALevelOwedWaitsForTheAlert(t *testing.T) {
 	fly := func(terrain contract.Terrain) string {
 		h := over(t, terrain, plainRoute, newLevelBook(), flying(-73.6, 14000, 90), requesting("11000"))
@@ -376,8 +382,8 @@ func TestALevelOwedWaitsForTheAlert(t *testing.T) {
 	assert.Empty(t, fly(ridge(-74, -73, 12000)))
 }
 
-// A runway change is announced on its own report, and the ground is looked at on
-// the next one.
+// Terrain is checked only on position reports, so a runway change raises no
+// alert.
 func TestOnlyAPositionReportIsLookedAt(t *testing.T) {
 	h := (&scene{terrain: peak()}).fly(t, flying(-71.5, 9000, 90))
 	h.World(sinking(-71.4, 6000, 2000))
@@ -389,8 +395,8 @@ func TestOnlyAPositionReportIsLookedAt(t *testing.T) {
 	assert.Nil(t, centerState(t, h).TerrainAlert)
 }
 
-// A level said as a flight level is flown on the standard setting, and on a day
-// of low pressure it is nearer the ground than it reads.
+// A flight level is flown on the standard setting, so on a day of low pressure
+// the aircraft is nearer the ground than the level reads.
 func TestAFlightLevelIsMeasuredFromTheSea(t *testing.T) {
 	request := func(pressureFt float64) string {
 		world := flying(-73.6, 25000, 90)
@@ -403,8 +409,9 @@ func TestAFlightLevelIsMeasuredFromTheSea(t *testing.T) {
 	assert.Contains(t, request(25900), "descend and maintain flight level two three zero", "flight level two one zero is 20,100 feet up")
 }
 
-// "Unable, descend and maintain" moves an aircraft the console flies, whether it
-// is the ground or an aircraft that holds the rest.
+// A partial level given with "unable, descend and maintain" carries its
+// element, which is what moves an aircraft the console flies. This holds
+// whether terrain or traffic limits the descent.
 func TestALevelShortOfTheOneAskedForCarriesItsElement(t *testing.T) {
 	h := over(t, ridge(-73.2, -72.8, 13400), plainRoute, nil, flying(-73.6, 23000, 90), wanting("EASTC"), requesting("11000"))
 	asked(t, h, "request direct EASTC")
@@ -424,7 +431,7 @@ func TestALevelShortOfTheOneAskedForCarriesItsElement(t *testing.T) {
 	assert.Equal(t, []contract.Element{contract.Climb(contract.FlightLevelOf(380))}, short.Elements)
 }
 
-// The alert in the pilot's own language, with nothing left in English.
+// The alert is said wholly in the pilot's own language.
 func TestTheAlertIsSaidInThePilotsLanguage(t *testing.T) {
 	for language, words := range map[contract.Language]string{
 		"es": "terreno", "fr": "relief", "it": "terreno"} {
@@ -437,7 +444,7 @@ func TestTheAlertIsSaidInThePilotsLanguage(t *testing.T) {
 	}
 }
 
-// Nothing is asked at cruise.
+// Terrain is not queried for an aircraft at cruise.
 func TestNoGroundIsAskedAboutAtCruise(t *testing.T) {
 	terrain := ridge(-74, -71, 29000)
 	h := over(t, terrain, plainRoute, nil, flying(-73.6, 37000, 90))
@@ -445,8 +452,8 @@ func TestNoGroundIsAskedAboutAtCruise(t *testing.T) {
 	assert.Zero(t, terrain.asked+terrain.looked)
 }
 
-// With nothing known of the ground, and over flat ground, a flight with every
-// reason for the other alerts hears exactly what it did.
+// Over unknown or flat ground, a flight that triggers the other alerts hears
+// exactly what it would without terrain.
 func TestFlatAndUnknownGroundAlertNobody(t *testing.T) {
 	fly := func(terrain contract.Terrain) []*contract.Transmission {
 		h := (&scene{terrain: terrain, levels: newLevelBook(), runway: true, country: "CAN Canada", weather: reported(0, 30.12),

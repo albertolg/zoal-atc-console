@@ -16,7 +16,7 @@ func TestACallsignIsSaidTheWayItIsSaidOnTheRadio(t *testing.T) {
 		return spoken, found
 	})
 	for written, want := range map[string]string{
-		// FAA JO 7110.65 2-4-20's own examples, and the flights that asked.
+		// FAA JO 7110.65 2-4-20's own examples, and similar numbers.
 		"AAL52":   "American fifty-two",
 		"DAL100":  "Delta one hundred",
 		"UAL101":  "United one zero one",

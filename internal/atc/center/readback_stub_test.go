@@ -2,19 +2,16 @@ package center_test
 
 import "github.com/x-z7a/zoal-atc-console/test/scenario"
 
-// Scenarios in this package prove Center's policy, not a language model's
-// reading of English. The shared readback check is a model call like any other,
-// so these say what it concluded and let the scenario be about what Center did
-// next. Whether the model can actually reach that conclusion from real
-// transmissions is a different question, asked by the readback package's own
-// tests and by make test-model.
+// Scenarios in this package test Center's policy, not a model's reading of
+// English, so each states what the shared readback check concluded. Whether a
+// model reaches that conclusion from real transmissions is tested by the
+// readback package and by make test-model.
 
 // readbackVerdict is the shared readback check's answer, as a scenario states
 // it.
 type readbackVerdict = scenario.ReadbackVerdict
 
-// readBackCorrectly is the default. Most scenarios here are about what happens
-// after a good readback, so they do not have to say so.
+// readBackCorrectly is a readback with nothing wrong in it.
 func readBackCorrectly() readbackVerdict { return scenario.ReadBackCorrectly() }
 
 // readBackWrongly is a pilot who said an element as something it is not.

@@ -7,14 +7,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The approach a pilot asked for by name.
-//
-// Into Queenstown the pilot asked for "RNAV Zulu approach runway 23" and was
-// answered "vectors RNAV Yankee runway two three approach". Only the kind of
-// approach was read from the call, and the first of that kind was given; the
-// button that says "RNAV Zulu 23" gave the Yankee as well (A89). The letter
-// tells two approaches of one kind apart on the chart (AIM 5-4-5), and the
-// clearance names the one to be flown (FAA JO 7110.65 4-8-1).
+// The approach a pilot asked for by name. The letter tells two approaches of
+// one kind apart on the chart (AIM 5-4-5), and the clearance names the one to
+// be flown (FAA JO 7110.65 4-8-1), so the letter is read as well as the kind.
 
 // Requested is an approach the pilot named exactly, kept until they ask for
 // another.
@@ -31,8 +26,8 @@ type authorisationLacking struct {
 
 // pickNamed is the approach the pilot asked for: the one whose button was
 // pressed, or the one of the kind with the letter they said. A letter is
-// ignored where no approach of that kind to the runway has one, because there
-// is nothing it could tell apart.
+// ignored where no approach of that kind to the runway has one. Named reports
+// an exact request; not found with it means no approach has that letter.
 func pickNamed(published []contract.Procedure, wanted contract.ApproachKind, letter, ident string) (chosen contract.Procedure, found, named bool) {
 	lettered := false
 	for _, procedure := range published {

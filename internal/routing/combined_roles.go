@@ -11,11 +11,9 @@ import (
 //
 // A facility may combine positions on one controller and one frequency (FAA JO
 // 7210.3), and a towered field that publishes no Ground is one whose tower does
-// ground control itself. The simulator's data for Hanoi Noi Bai lists Tower,
-// Approach and Delivery and no Ground, and Tower sent a landed aircraft to
-// "contact Ground." with nothing to tune (T38). The role is still its own
-// controller; only the position and the channel are shared, which is what a
-// combined position already means here.
+// ground control itself. Without the binding, Tower would send a landed
+// aircraft to a Ground with no frequency. The role is still its own controller;
+// only the position and the channel are shared.
 var absorbed = []struct{ missing, by contract.Role }{
 	{contract.RoleGround, contract.RoleTower},
 	{contract.RoleDelivery, contract.RoleGround},

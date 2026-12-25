@@ -53,9 +53,8 @@ func vectoring(t *testing.T, board contract.Strips, next ...judgementStub) *scen
 	return h
 }
 
-// A vector is a heading, and a heading is magnetic. The course to the
-// destination is computed from the map and turned into a heading with the
-// destination field's own variation.
+// The course to the destination is computed from the map and turned into a
+// magnetic heading with the departure field's own variation.
 func TestAPilotAskingForVectorsIsTurnedOnCourse(t *testing.T) {
 	h := vectoring(t, cleared("4776", 5000),
 		judgementStub{Intent: "vector_request", Confidence: 0.95, Slots: map[string]string{}})
@@ -75,8 +74,7 @@ func TestAPilotAskingForVectorsIsTurnedOnCourse(t *testing.T) {
 	assert.Equal(t, "CYYZ", state.Vector.Toward, "toward what the clearance says, not what was heard")
 }
 
-// The vector lasts until somebody ends it. "Resume own navigation" is what
-// gives the aeroplane back its own route, and it is the pilot's to ask for.
+// The vector lasts until somebody ends it, and the pilot may ask for that.
 func TestResumingOwnNavigationEndsTheVector(t *testing.T) {
 	h := vectoring(t, cleared("4776", 5000),
 		judgementStub{Intent: "vector_request", Confidence: 0.95, Slots: map[string]string{}},
@@ -94,8 +92,7 @@ func TestResumingOwnNavigationEndsTheVector(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Vector, "the aeroplane has its route back")
 }
 
-// An aircraft that was never turned is not resumed from anything. Saying
-// "resume own navigation" to it announces a change that did not happen.
+// An aircraft that was never turned has nothing to resume from.
 func TestResumingWithNoVectorInForceJustAcknowledges(t *testing.T) {
 	h := vectoring(t, cleared("4776", 5000),
 		judgementStub{Intent: "resume_own_navigation", Confidence: 0.95, Slots: map[string]string{}})
@@ -106,8 +103,8 @@ func TestResumingWithNoVectorInForceJustAcknowledges(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "resume own navigation")
 }
 
-// A heading toward an aircraft's destination needs a destination. Without one
-// on the board this position says unable rather than turning it somewhere.
+// Without a destination on the strip this position says unable rather than
+// guessing a heading.
 func TestNoDestinationOnTheBoardMeansNoVector(t *testing.T) {
 	empty := cleared("4776", 5000)
 	empty.strip.DestinationICAO = ""
@@ -122,8 +119,7 @@ func TestNoDestinationOnTheBoardMeansNoVector(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Vector)
 }
 
-// A vector is radar control. A position that has not said it has the aircraft
-// on radar does not start flying it.
+// A vector is radar control, so an unidentified aircraft is not given one.
 func TestAnUnidentifiedAircraftIsNotVectored(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model:    judging("vector_request", 0.95, map[string]string{}),
@@ -138,14 +134,7 @@ func TestAnUnidentifiedAircraftIsNotVectored(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Vector)
 }
 
-// A vector is assigned in five-degree steps, because that is how one is given
-// and how one is flown.
-//
-// A live flight was told to fly heading two four niner. The great-circle course
-// to Hamilton really was 249 degrees, and saying it that way is the console
-// reading out its own arithmetic: no controller assigns 249, the crew winds an
-// odd number into the heading bug, and the pilot who reads back the 250 they
-// expected to hear has their readback called wrong over one degree.
+// A vector is assigned in five-degree steps, however exact the computed course.
 func TestAnAssignedHeadingIsAWholeFiveDegrees(t *testing.T) {
 	h := vectoring(t, cleared("4776", 5000),
 		judgementStub{Intent: "vector_request", Confidence: 0.95, Slots: map[string]string{}})
@@ -176,10 +165,7 @@ func vectoredOnCourse(t *testing.T, model *speaking) *scenario.Harness {
 	return h
 }
 
-// A pilot reading a heading back is a pilot reading something back. This
-// position checked every readback against the climb it had given and nothing
-// else, so a correct heading readback found no climb outstanding and was
-// answered "say again" — every time, for as long as the aircraft was vectored.
+// A heading readback is checked against the vector, with no climb outstanding.
 func TestAHeadingReadBackCorrectlyIsAccepted(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"passing_altitude_ft": "2000"}},
@@ -195,7 +181,7 @@ func TestAHeadingReadBackCorrectlyIsAccepted(t *testing.T) {
 	assert.True(t, departureState(t, h).Vector.ReadBack)
 }
 
-// And a heading read back wrongly is corrected with the heading this position
+// A heading read back wrongly is corrected with the heading this position
 // actually assigned, never with the model's idea of one.
 func TestAHeadingReadBackWronglyIsCorrected(t *testing.T) {
 	model := &speaking{
@@ -223,9 +209,8 @@ func TestAHeadingReadBackWronglyIsCorrected(t *testing.T) {
 	assert.False(t, state.Vector.ReadBack)
 }
 
-// A vector's readback timer is the vector's. It used to be answered out of the
-// climb this position may not even have given, so it came due, found nothing,
-// and said the readback was already complete.
+// A vector's readback timer is about the vector, whether or not there is a
+// climb.
 func TestAVectorNobodyReadBackIsAskedAbout(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"passing_altitude_ft": "2000"}},
@@ -245,14 +230,9 @@ func TestAVectorNobodyReadBackIsAskedAbout(t *testing.T) {
 }
 
 // A first call from an aircraft this position has never spoken to is a
-// check-in, whatever the model made of the words.
-//
-// "Ottawa departure AC21 climbing five thousand via three thousand" is judged a
-// readback by the configured model — a fair reading of the words, and not of
-// the situation: there is nothing outstanding to read back because this
-// controller has not said anything to this aircraft yet. Answering "say again"
-// left the aircraft unidentified, and an unidentified aircraft gets no climb,
-// no vector and no handoff. One misread word ended a flight's whole service.
+// check-in, whatever the model made of the words: there is nothing outstanding
+// to read back. "Climbing five thousand via three thousand" is easily judged a
+// readback, and "say again" would leave the aircraft unidentified.
 func TestAFirstCallJudgedAReadbackIsStillACheckIn(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model:    judging("readback", 0.95, map[string]string{"altitude_ft": "5000"}),
@@ -269,9 +249,7 @@ func TestAFirstCallJudgedAReadbackIsStillACheckIn(t *testing.T) {
 	assert.True(t, departureState(t, h).Identified)
 }
 
-// Once identified, a readback of nothing is still a readback of nothing. The
-// fallback is for the opening call and does not become a way to re-identify an
-// aircraft every time the model misreads a turn.
+// Once identified, a readback of nothing does not re-identify the aircraft.
 func TestAReadbackOfNothingAfterIdentificationIsStillSayAgain(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"passing_altitude_ft": "2000"}},
@@ -292,8 +270,7 @@ func TestAReadbackOfNothingAfterIdentificationIsStillSayAgain(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say again")
 }
 
-// fixes answers for the points on the live flight's route, nearest-first the
-// way the real port does.
+// fixes answers for the points on these tests' routes.
 func fixes() contract.Fixes {
 	known := map[string]contract.Fix{
 		"TUKIR": {Ident: "TUKIR", LatitudeDeg: 44.9019, LongitudeDeg: -76.3167},
@@ -306,9 +283,9 @@ func fixes() contract.Fixes {
 	})
 }
 
-// vectorSID is CYOW with its real departure procedure on it: radar vectored,
-// every runway, and no transitions at all. That combination is the file saying
-// the aeroplane flies the initial climb and then waits to be told where to go.
+// vectorSID is CYOW with a radar-vectored departure procedure: every runway,
+// and no transitions, so the aircraft flies the initial climb and waits to be
+// turned.
 func vectorSID() contract.Airports {
 	return contract.AirportsFunc(func(ctx context.Context, icao string) (contract.Airport, bool, error) {
 		airport, found, err := knownFields().Airport(ctx, icao)
@@ -339,13 +316,8 @@ func departing(t *testing.T, board contract.Strips, airports contract.Airports) 
 	return h, result.Transmission.Text
 }
 
-// A radar-vectored SID is an instruction to be turned, and this position is
-// what does the turning. The pilot does not have to ask for what the procedure
-// already says they are owed.
-//
-// CYOW4 is published radar_vectored with no transitions. A pilot who flies it
-// and hears only "radar contact" has been left on a runway heading with a route
-// they cannot join, which is what a live flight reported.
+// A radar-vectored SID owes the aircraft a turn, so this position gives it
+// without being asked.
 func TestAVectorSIDIsVectoredWithoutBeingAskedTo(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -357,9 +329,7 @@ func TestAVectorSIDIsVectoredWithoutBeingAskedTo(t *testing.T) {
 	assert.Contains(t, said, "fly heading")
 	assert.Contains(t, said, "vectors to TUKIR",
 		"toward the first point on its own route, and said so")
-	// One transmission, and the callsign opens it once. Out of Toronto it
-	// was "AC21, radar contact... AC21, climb and maintain... AC21, fly
-	// heading", three sentences that each thought they were the first.
+	// One transmission, and the callsign opens it once.
 	assert.Equal(t, 1, strings.Count(said, "TEST123"), said)
 	assert.Equal(t, "TEST123, radar contact, four miles northeast of Ottawa, "+
 		"climb and maintain five thousand, fly heading two four zero, vectors to TUKIR.", said)
@@ -374,8 +344,8 @@ func TestAVectorSIDIsVectoredWithoutBeingAskedTo(t *testing.T) {
 	assert.Less(t, state.Vector.HeadingDeg, 280)
 }
 
-// One transmission and one readback. The climb and the vector went out in the
-// same breath, so they share an identity and the pilot answers both at once.
+// The climb and the vector go out in one transmission, so they share an ID and
+// one readback answers both.
 func TestTheClimbAndTheVectorAreOneTransmission(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -394,13 +364,9 @@ func TestTheClimbAndTheVectorAreOneTransmission(t *testing.T) {
 	assert.Contains(t, said, "radar contact, four miles northeast of Ottawa, climb and maintain five thousand")
 }
 
-// Out of CYUL the pilot read "fly heading two eight zero" back as "FL280".
-// The correction re-keyed the heading and left the climb on the check-in's ID
-// with a clock of its own, and the rest followed from that: the climb's
-// reminder on top of the correction, two reminders at once, a correct readback
-// that confirmed only the heading, and every one of them opening with "radar
-// contact, one mile south of Montreal Trudeau". One transmission is corrected,
-// reminded and confirmed as one.
+// A check-in's climb and vector are one transmission, and are corrected,
+// reminded and confirmed as one. The correction repeats the instruction, not
+// the identification.
 func TestACorrectedCheckInStaysOneReadback(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -447,8 +413,7 @@ func TestACorrectedCheckInStaysOneReadback(t *testing.T) {
 	assert.True(t, state.Vector.ReadBack)
 }
 
-// A procedure that is not radar vectored is flown as published, and this
-// position does not turn anybody off it.
+// A procedure that is not radar vectored is flown as published.
 func TestAProcedureWithNoVectorSegmentIsNotVectored(t *testing.T) {
 	plain := contract.AirportsFunc(func(ctx context.Context, icao string) (contract.Airport, bool, error) {
 		airport, found, err := knownFields().Airport(ctx, icao)
@@ -507,9 +472,8 @@ func TestAVectorOnRequestGoesToTheRouteFixRatherThanTheDestination(t *testing.T)
 	assert.Equal(t, "TUKIR", departureState(t, h).Vector.Toward)
 }
 
-// With no fix port at all, or a route that resolves to nothing, the destination
-// is still an answer: a heading toward where the aircraft is going beats no
-// vector.
+// With no fix port at all, or a route that resolves to nothing, a requested
+// vector goes toward the destination.
 func TestWithoutAFixPortTheVectorStillGoesToTheDestination(t *testing.T) {
 	h := vectoring(t, cleared("4776", 5000),
 		judgementStub{Intent: "vector_request", Confidence: 0.95, Slots: map[string]string{}})
@@ -593,11 +557,8 @@ func departingOffWith(t *testing.T, runway string, airports contract.Airports) (
 	return h, result.Transmission.Text
 }
 
-// P13. The procedure publishes both halves of the vector: the heading its
-// vector leg flies, and the fix after it where the aircraft rejoins. Off CYYZ
-// 33L on DEDKI5 this position said "fly heading zero eight zero, vectors to
-// MIGLO" — its own course to the far end of the route — where the procedure
-// says heading 345 and VIVET.
+// The procedure publishes both halves of the vector: the heading its vector leg
+// flies, and the fix after it where the aircraft rejoins.
 func TestTheVectorIsTheOneTheProcedurePublishes(t *testing.T) {
 	h, said := departingOff(t, "25")
 
@@ -609,9 +570,7 @@ func TestTheVectorIsTheOneTheProcedurePublishes(t *testing.T) {
 	assert.Equal(t, "ILUSI", state.Vector.Toward)
 }
 
-// A published vector heading is still assigned in five-degree steps. Off CYYZ
-// 05 AVSEP7 publishes heading 047 to KEDSI, and the pilot heard "fly heading
-// zero four seven" (P41).
+// A published vector heading is still assigned in five-degree steps.
 func TestAPublishedHeadingIsAssignedInFives(t *testing.T) {
 	h, said := departingOffWith(t, "25", legsSIDTurning(267))
 
@@ -658,9 +617,8 @@ func vectorsOnlySID() contract.Airports {
 	})
 }
 
-// Out of Ottawa: "fly heading zero seven one, vectors to TUKIR", with TUKIR to
-// the southwest. A vector leg with nothing after it is flown on the runway
-// heading, and the vector the controller then gives is toward the route.
+// A vector leg with nothing after it is flown on the runway heading, and the
+// vector the controller then gives is toward the route.
 func TestAVectorsOnlySIDIsTurnedTowardTheRoute(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -684,11 +642,8 @@ func TestAVectorsOnlySIDIsTurnedTowardTheRoute(t *testing.T) {
 	assert.Less(t, state.Vector.HeadingDeg, 270)
 }
 
-// At CYOW AC21 checked in off CYOW4 with a B738 just ahead holding the level it
-// was cleared to. The climb was owed, so the answer was "radar contact" alone,
-// and the turn the SID owes rode on the climb and went nowhere: the climb came
-// a second later on its own, and the pilot had to ask for vectors two minutes
-// after that. The turn is about the route, not the traffic.
+// The turn a vector SID owes is about the route, not the traffic, so it is
+// given even when the climb waits for traffic.
 func TestAVectorSIDIsTurnedEvenWhenTheClimbWaitsForTraffic(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -711,8 +666,8 @@ func TestAVectorSIDIsTurnedEvenWhenTheClimbWaitsForTraffic(t *testing.T) {
 	require.NotNil(t, departureState(t, h).Vector)
 }
 
-// And a vector the check-in could not give goes with the climb when the traffic
-// clears, rather than waiting to be asked for.
+// A vector the check-in could not give goes with the climb once the traffic
+// clears.
 func TestTheOwedClimbCarriesTheVectorTheCheckInCouldNot(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -748,10 +703,8 @@ func TestTheOwedClimbCarriesTheVectorTheCheckInCouldNot(t *testing.T) {
 	require.NotNil(t, departureState(t, h).Vector)
 }
 
-// Off 33L at CYYZ the check-in was a vector alone, the climb held for traffic,
-// and its readback timer came due while the pilot was mid-transmission. The
-// clock was restarted out of the climb, which did not exist: a nil pointer
-// that crashed Departure, and crashed it again on every redelivery (P26).
+// A vector can be outstanding with no climb at all, and its readback clock
+// restarts without one.
 func TestAVectorsReadbackClockRestartsWithoutAClimb(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"
@@ -784,11 +737,8 @@ func TestAVectorsReadbackClockRestartsWithoutAClimb(t *testing.T) {
 	assert.Equal(t, armed.ID, fired.Timers[0].ID, "for the vector it was set for")
 }
 
-// Out of Montreal on 25 October AC21 was cleared "as filed" with no departure
-// procedure and heard "radar contact, climb and maintain one two thousand",
-// and nothing else, while it flew the runway heading away from its first fix.
-// With no procedure to fly, the turn toward the route is this position's to
-// give, and it is given on contact.
+// Cleared with no departure procedure, the aircraft is on runway heading with
+// nothing to join, so the turn toward its first fix is given on contact.
 func TestADepartureWithNoProcedureIsVectoredToItsFirstFix(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = ""
@@ -803,8 +753,8 @@ func TestADepartureWithNoProcedureIsVectoredToItsFirstFix(t *testing.T) {
 	assert.Equal(t, "TUKIR", state.Vector.Toward)
 }
 
-// A procedure this field does not publish is a clearance nobody here can read,
-// and the aircraft is not turned on the strength of it.
+// A clearance on a procedure this field does not publish cannot be read here,
+// so the aircraft is not turned on it.
 func TestAProcedureTheFieldDoesNotPublishIsNotVectored(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "NOSUCH1"
@@ -815,11 +765,9 @@ func TestAProcedureTheFieldDoesNotPublishIsNotVectored(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Vector)
 }
 
-// A check-in the pilot has not read back, whose vector then ends. The climb
-// went out with "fly heading two four zero" and is still owed its readback,
-// so its reminder must not tell the pilot to turn back onto a heading this
-// position has just cancelled; and ending the vector must not end the
-// climb's clock with it.
+// The check-in's climb is still owed its readback when the vector it went out
+// with ends. Its reminder must not repeat the cancelled heading, and ending the
+// vector must not end the climb's clock.
 func TestAClimbOutlivesTheVectorItWentOutWith(t *testing.T) {
 	board := cleared("4776", 5000)
 	board.strip.DepartureProcedure = "CYOW4"

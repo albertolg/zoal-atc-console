@@ -79,13 +79,13 @@ type need struct {
 }
 
 // minimum is what one circle needs, and what that was read from. It looks no
-// further than it must to know whether the circle needs more than the rest of
-// the path does, and answers with something no higher when it does not.
+// further than it must to know whether the circle needs more than most, the
+// highest need found so far on the path, and answers with something no higher
+// when it does not.
 //
-// The highest ground does not always need the most: a lower cell that is
-// mountainous needs 2,000 feet over it where a higher one beside it that is not
-// needs 1,000. So each cell is asked about that could still need more than the
-// most found.
+// The highest ground does not always need the most: a lower mountainous cell
+// can need 2,000 feet over it where a higher one beside it needs 1,000. So
+// every cell that could still need more than the most found is checked.
 func (s *survey) minimum(ctx context.Context, within circle, by rule, most float64) (need, error) {
 	found := need{feet: math.Inf(-1), basis: contract.TerrainUnknown}
 	var highest int16 = math.MinInt16
@@ -162,7 +162,8 @@ func (s *survey) offRoute(ctx context.Context, at square) (gridMinimum, error) {
 // mountainous is whether the ground within 10 miles of a cell changes by more
 // than 3,000 feet. A square the scenery does not have is taken as the sea,
 // which it nearly always is. One that could not be read may be a mountain, so
-// the cell is taken as mountainous, and that is not kept for after it has been.
+// the cell is taken as mountainous, and that result is not kept, because the
+// square may be read later.
 func (s *survey) mountainous(at square, cell int) bool {
 	own := s.sheets[at].tile
 	if found, judged := own.relief(cell); judged {

@@ -9,13 +9,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// "Unable" is only half an answer. A request Center holds nothing for is
-// answered with the next step the pilot can take, and each of those steps is a
-// sentence this position writes (docs/development/shared-questions.md).
+// A request Center holds nothing for is answered with the next step the pilot
+// can take, and not only with "unable". This position writes each of those
+// sentences (docs/development/shared-questions.md).
 
-// Every step the pilot can be sent to is said, and one with nothing behind it
-// — an ATIS the destination does not publish — says nothing rather than a
-// sentence pointing at nothing.
+// Every next step has a sentence. A step with nothing behind it, such as an
+// ATIS the destination does not publish, says nothing.
 func TestEveryNextStepIsSaid(t *testing.T) {
 	input := contract.Input{Station: contract.StationView{Country: "USA"}}
 	m := displays(nil, nil)
@@ -35,7 +34,7 @@ func TestEveryNextStepIsSaid(t *testing.T) {
 }
 
 // Where the request is the destination's weather and the field publishes an
-// ATIS, the pilot is sent to it with its channel rather than left with "unable".
+// ATIS, the pilot is sent to it with its channel.
 func TestWithoutWeatherThePilotIsSentToTheATIS(t *testing.T) {
 	input := overOttawa()
 	input.Station = contract.StationView{Country: "CAN"}

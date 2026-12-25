@@ -237,8 +237,7 @@ func TestALossIsPredictedInsideBothMinimaAndNotWhenMovingApart(t *testing.T) {
 	_, lost = terminal.LossWith(ownship, 5000, opposite, 7000, 5*time.Minute)
 	assert.False(t, lost, "two thousand feet apart is separated")
 
-	// Level with it now, and being taken away from it: not refused the level
-	// that separates them.
+	// Level with it now and climbing away: the separating level is not refused.
 	beside := contract.Track{LatitudeDeg: 45.01, LongitudeDeg: -75, AltitudeFtMSL: 5000, GroundTrackDeg: 0, GroundspeedKts: 240}
 	_, lost = terminal.LossWith(ownship, 9000, beside, 5000, 5*time.Minute)
 	assert.False(t, lost)
@@ -270,11 +269,9 @@ func TestAReadbackDeadlineIsNamedAfterItsTransmission(t *testing.T) {
 		clock.Cancel("evt-1:tx"))
 }
 
-// A branch records several things and checks once, at the end, so that the
-// first failure is the one it reports. Once anything has failed the recorder
-// is spent: later calls do nothing rather than half-record, and every way of
-// assembling an outcome hands back the same failure rather than an outcome
-// built from a branch that never finished.
+// A branch records several things and checks once, at the end. After the first
+// failure later calls do nothing, and every way of assembling an outcome
+// returns that failure.
 func TestARecorderIsSpentOnceAnythingHasFailed(t *testing.T) {
 	var rec contract.Recorder
 	rec.Tell(contract.CoordinationEffect{Kind: "role.handoff", From: contract.RoleTower}, make(chan int))
@@ -290,18 +287,15 @@ func TestARecorderIsSpentOnceAnythingHasFailed(t *testing.T) {
 	_, err = rec.Silent("anything")
 	assert.ErrorIs(t, err, rec.Err)
 
-	// A failure in an event leaves coordination just as spent, and a payload
-	// that cannot be encoded is the recorder's only way of knowing.
+	// A failure in an event stops coordination being recorded too.
 	var broken contract.Recorder
 	broken.Add("role.broken", make(chan int))
 	broken.Tell(contract.CoordinationEffect{Kind: "role.handoff"}, struct{}{})
 	assert.Empty(t, broken.Coordination)
 }
 
-// A role reduces its own events, so it reads its own payloads back. The error
-// names the seat and the event, because a payload that will not decode is a
-// schema the role has moved on from and the event that says so is the only
-// clue there is.
+// A payload that will not decode is usually from another schema, so the error
+// names the seat and the event.
 func TestAnEventASeatCannotReadBackSaysWhichSeatAndWhichEvent(t *testing.T) {
 	type groundContact struct {
 		Runway string `json:"runway"`
@@ -314,14 +308,13 @@ func TestAnEventASeatCannotReadBackSaysWhichSeatAndWhichEvent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "24R", got.Runway)
 
-	// A payload written by an older schema, or by another seat.
+	// A payload that is not whole JSON.
 	broken := contract.DomainEvent{Kind: "ground.contact_established", Payload: []byte(`{"runway":`)}
 	_, err = contract.DecodeEvent[groundContact](contract.RoleGround, broken)
 	assert.EqualError(t, err, `ground: reduce ground.contact_established: unexpected end of JSON input`)
 }
 
-// Nothing to say takes no time, and a seat with nothing to say leaves every
-// deadline where it put it rather than moving all of them by zero.
+// Nothing to say takes no time and moves no deadline.
 func TestNothingToSayMovesNoDeadline(t *testing.T) {
 	assert.Zero(t, contract.SayingFor(""))
 	assert.Zero(t, contract.SayingFor("   \t "))

@@ -9,11 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An arrival south of the aircraft, as a STAR publishes one: at or above
-// FL240 at the first fix, between FL160 and lower at the second, at 11,000 at
-// the third. UAL2177 read "descend via the COMIX two arrival" back into San
-// Diego and flew it at FL350 to the field, because the legs were flown and
-// their altitudes were not.
+// An arrival south of the aircraft, as a STAR publishes one: at or above FL240
+// at the first fix, between FL160 and lower at the second, at 11,000 at the
+// third.
 var (
 	starFrom = At(36.0, -118.0)
 	starA    = Destination(starFrom, 180, 60)
@@ -83,8 +81,8 @@ func TestADescendViaFliesOnTheSame(t *testing.T) {
 	assert.Less(t, f.State.AltitudeFt, 24000.0, "still descending via after the restore")
 }
 
-// runwayOnlyField publishes its arrival's legs only on a runway transition,
-// as BOXUM7 into Toronto does: no common route, so no legs without a runway.
+// runwayOnlyField publishes its arrival's legs only on a runway transition: no
+// common route, so no legs without a runway.
 type runwayOnlyField struct{ field }
 
 func (*runwayOnlyField) Procedure(_, name, runway string) ([]Leg, bool) {
@@ -100,8 +98,8 @@ func TestADescendViaFliesTheRunwayTransitionItWasClearedFor(t *testing.T) {
 	assert.InDelta(t, 11000, passing(t, f, starC), 50, "down the runway transition's altitudes")
 }
 
-// POE420 was climbing to its cruise level when it read "descend via the BOXUM
-// seven arrival" back into Toronto, found no legs, and climbed on to FL390.
+// A descend via read back during a climb stops the climb, even when no legs are
+// found for the arrival.
 func TestADescendViaNeverClimbs(t *testing.T) {
 	climbing := func() *Flight {
 		f := Airborne(State{Position: starFrom, AltitudeFt: 31000, HeadingDeg: 180, GroundspeedKts: 450, VerticalSpeedFPM: 2000}, a320)

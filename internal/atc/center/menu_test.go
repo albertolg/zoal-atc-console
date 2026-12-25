@@ -12,8 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// En route by button with no model: the check-in that identifies the aircraft,
-// a request for the level set in the cockpit, and its readback.
+// The en route phase is flown by button with no model: the check-in that
+// identifies the aircraft, a request for the level set in the cockpit, and its
+// readback.
 func TestEnRouteIsFlownByButtonWithNoModel(t *testing.T) {
 	ctx := context.Background()
 	h := working(t, &contract.AbsentModel{})
@@ -66,8 +67,8 @@ func TestQuestionsByButtonAreAnsweredAtOnce(t *testing.T) {
 	scenario.AskEveryQuestion(t, h)
 }
 
-// The levels offered are the ones Center would give: right for the direction
-// of flight, eastbound odd, and the one set in the cockpit first.
+// The levels offered are the ones Center would give, which eastbound are odd,
+// with the one set in the cockpit first.
 func TestTheLevelsOfferedAreRightForTheDirectionOfFlight(t *testing.T) {
 	ctx := context.Background()
 	h := working(t, &contract.AbsentModel{})

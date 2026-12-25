@@ -25,10 +25,9 @@ func TestAnOceanicCrossingHasNoDeadEnds(t *testing.T) {
 	require.Empty(t, report.DeadEnds)
 }
 
-// An aircraft that appears mid-track with nobody having handed it over — an
-// AI flight caught at the edge of the bubble, or a real pilot who started
-// aloft — and flies only what a normal pilot presses: its first call is the
-// position report Gander expects of an aircraft it has never heard from.
+// An aircraft that appears mid-track with no handoff, such as an AI flight or a
+// pilot who started aloft, making only the calls a normal pilot makes. Its
+// first call is a position report.
 func TestANormalPilotCalledColdOnOceanicHasNoDeadEnds(t *testing.T) {
 	report, err := exploration.Run(context.Background(), crossing("mid", true))
 	require.NoError(t, err)
@@ -39,8 +38,8 @@ func TestANormalPilotCalledColdOnOceanicHasNoDeadEnds(t *testing.T) {
 }
 
 // The crossing flown by the console's own pilot, with the session ended from
-// every state on the way: the AI aircraft left behind when the real pilots
-// fly away from it. Nothing may speak to it afterwards or wait on it.
+// every state on the way, as when an AI aircraft is left behind. Nothing may
+// speak to it or wait on it afterwards.
 func TestAnOceanicCrossingLeftBehindLeavesNothingWaiting(t *testing.T) {
 	console := crossing("west", true)
 	console.Ending = true

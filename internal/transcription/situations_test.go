@@ -187,9 +187,8 @@ func (s *sentTo) HandedContact(context.Context, string) (string, contract.Freque
 }
 func (*sentTo) WorkedStations(context.Context, string) ([]string, error) { return nil, nil }
 
-// Incheon and Gimpo publish Seoul Approach on one channel. After a handoff
-// into Incheon the prompt names Incheon, because that is who routing gives the
-// turn to; it used to name the field the simulator thought nearest.
+// Incheon and Gimpo publish Seoul Approach on one channel. After a handoff into
+// Incheon the prompt names Incheon, because routing gives it the turn.
 func TestThePromptNamesTheStationThePilotWasSentTo(t *testing.T) {
 	const approach contract.FrequencyHz = 119750000
 	seoul := &positions{
@@ -267,8 +266,7 @@ func TestALongNavlogIsCutShort(t *testing.T) {
 	assert.Equal(t, "FIXA", route[0])
 }
 
-// The plan AC21 filed from Toronto to Montreal, whose SID and STAR the generic
-// prompt heard as "Delta Echo Delta Kilo India 5" and "HA BBS7".
+// Procedures the fields publish are said as departures and arrivals.
 func TestTheFiledRouteIsSaidAsProcedures(t *testing.T) {
 	plan := flightplan.Plan{
 		Origin: "CYYZ", Destination: "CYUL", Route: "DEDKI5 MIGLO/N0450F330 DCT HABBS7",
@@ -297,8 +295,8 @@ func TestAChannelIsWrittenTheWayItIsHeard(t *testing.T) {
 	}
 }
 
-// KMIA publishes its delivery as "CLNC DEL", and in whisper's prompt that
-// turned "cleared to land" into "CLNC". Shorthand is said as the position is.
+// Some fields publish positions in shorthand, "CLNC DEL", which whisper would
+// write into the transcript. It is said as the position is.
 func TestAStationInShorthandIsPromptedAsItIsSaid(t *testing.T) {
 	for name, want := range map[string]struct {
 		station contract.StationView

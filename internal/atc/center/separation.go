@@ -53,16 +53,11 @@ func (m *Module) others(ctx context.Context, input contract.Input) []otherAircra
 // Mode C wanders by.
 const trendingFpm = 500.0
 
-// trending is where another aircraft is going, read from what it is doing.
-// A level recorded for it that lies the way it is moving stands; otherwise an
-// aircraft climbing or descending is taken to keep going for the alert
-// horizon, which is how far ahead a conflict alert reads a Mode C trend.
-//
-// Taken as level where it was, an E75L climbing through FL331 was 1,900 feet
-// below UAL2177 at FL350, so the alert kept UAL2177 at FL350; at FL340 it was
-// a thousand feet below and the encounter was over; just above FL340 it was a
-// loss again, and the alert climbed UAL2177 to FL370 through the level it had
-// just been told to stay above (#1266).
+// trending is where another aircraft is going, read from what it is doing. A
+// level recorded for it that lies the way it is moving stands. Otherwise an
+// aircraft climbing or descending is taken to keep going for the alert horizon.
+// Treating it as level at each report would make the predicted encounter come
+// and go as it passes each altitude, and the resolution with it.
 func trending(track contract.Track, targetFt float64) float64 {
 	rate := track.VerticalSpeedFpm
 	if math.Abs(rate) < trendingFpm {
@@ -94,9 +89,9 @@ var minima = contract.Separation{LateralNM: enrouteMinimumNM}
 //
 // Both fly straight at their present speed and track, and each changes level
 // toward the one it has been assigned. A moment where the two are inside both
-// minima is a loss — but only where they are not already moving apart
-// vertically, so an aircraft being taken away from a level it shares with
-// somebody is not refused the level that separates it.
+// minima is a loss, unless they are already moving apart vertically: an
+// aircraft leaving a level it shares with somebody is not refused the level
+// that separates it.
 func lossWith(ownship contract.AircraftState, targetFt float64, other otherAircraft, horizon time.Duration) (encounter, bool) {
 	return minima.With(ownship, targetFt, other, horizon)
 }
@@ -162,9 +157,9 @@ func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome
 	}
 }
 
-// owedLevel climbs, or descends, an aircraft to the level traffic or high ground
-// kept it from, once it is clear of either. The pilot was told to expect it and
-// should not have to ask again.
+// owedLevel climbs, or descends, an aircraft to the level traffic or high
+// ground kept it from, once it is clear of either, without the pilot having to
+// ask again.
 func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	wanted := state.WantedFt
 	if _, off := m.deviating(ctx, state, input); off {
@@ -207,12 +202,11 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 	return outcome, true, err
 }
 
-// safetyAlert keeps an aircraft this position is working from losing
-// separation inside two minutes, with a level that resolves it where there is
-// one. It is FAA JO 7110.65 2-1-6's "traffic alert … immediately" only for
-// unsafe proximity; any other loss is kept from happening with an ordinary
-// instruction to one of the pair, or the traffic is called (#1423). One of each
-// per encounter.
+// safetyAlert keeps an aircraft this position is working from losing separation
+// inside two minutes, with a level that resolves it where there is one. It is
+// FAA JO 7110.65 2-1-6's "traffic alert ... immediately" only for unsafe
+// proximity. Any other loss is prevented with an ordinary instruction to one of
+// the pair, or the traffic is called. One of each per encounter.
 func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	ownship := input.World.Ownship
 	if !ownship.InFlight() {
@@ -222,10 +216,8 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 	_, off := m.deviating(ctx, state, input)
 	switch {
 	case off:
-		// Off its level: where it is, not where this position thinks it is
-		// going. Replayed into Miami, an aircraft descending through flight
-		// level two four five was alerted with a climb, because Center still
-		// believed it was going back to three eight zero.
+		// Off its level: project it from where it is, not toward the level this
+		// position believes it is going to.
 	case state.DescendVia && state.DescendViaFt > 0:
 		// Descending via the arrival: where it is going is the bottom of it,
 		// not a level assigned before the arrival replaced it.
@@ -268,20 +260,18 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			text = address(input.Flight.Callsign, then(joined(", ", append(trafficParts(where, other.Track),
 				assignWords(verb, resolution, input.Station.Standard()))...), "."))
 		}
-		// The level the aircraft was going to is owed to it once the traffic
-		// is clear: a resolution is for one encounter, and without this it
-		// became the aircraft's level for good. An arrival descending via its
-		// procedure is given the procedure back instead (C39).
+		// The level the aircraft was going to is owed to it once the traffic is
+		// clear, because a resolution is for one encounter. An arrival
+		// descending via its procedure is given the procedure back instead.
 		if !state.DescendVia {
 			replaced := m.assignedAltitude(ctx, state, input)
 			if replaced > 0 && replaced != resolution && state.WantedFt == 0 {
 				rec.Add(eventLevelOwed, levelOwed{AltitudeFt: replaced})
 			}
 		}
-		// What is read back, reminded and corrected is the instruction, not the
-		// alert: replayed, "verify readback. traffic alert, six o'clock, one
-		// miles…" and "negative. traffic alert…" went out eight times with the
-		// traffic's position long out of date.
+		// What is read back, reminded and corrected is the instruction alone.
+		// Repeating the alert would repeat a traffic position that is out of
+		// date.
 		assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: resolution,
 			Phrase: contract.PhraseOf(address(input.Flight.Callsign, then(assignWords(verb, resolution, input.Station.Standard()), ".")))}
 		rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
@@ -294,9 +284,8 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 
 // alertsEnded closes every encounter this aircraft was alerted about that is
 // over: the other aircraft gone from the picture, or no longer predicted to
-// lose separation over twice the alert horizon. Without it an encounter was
-// remembered for the rest of the flight, and the same aircraft converging
-// again later was never alerted on.
+// lose separation over twice the alert horizon. The same aircraft converging
+// again later can then be alerted on.
 func alertsEnded(rec *recorder, state State, ownship contract.AircraftState, target float64, others []otherAircraft) {
 	for _, trackID := range state.AlertedTracks {
 		over := true
@@ -321,12 +310,11 @@ func alerted(state State, trackID string) bool {
 // it when the traffic is above or level, above it when it is below, the nearest
 // one that is separated from everybody and right for the direction of flight.
 // It comes with what the aircraft has to do to be there: climb, descend, or,
-// where it is there already, maintain it (FAA JO 7110.65 4-5-7). UAL2177 at
-// FL350 was told "descend and maintain flight level three five zero" (#1266).
+// where it is there already, maintain it (FAA JO 7110.65 4-5-7).
 //
-// Where the way down is into the ground it is above the traffic instead: an
-// aircraft off its published route has no minimum but this position's
-// (terrain.go).
+// Where the way down is into the ground it is above the traffic instead: this
+// position is responsible for the minimum altitude of an aircraft off its
+// published route (terrain.go).
 func (m *Module) resolution(ctx context.Context, state State, input contract.Input, found encounter) (int, levelVerb) {
 	ownship := input.World.Ownship
 	climbing := found.FeetAt < ownship.AltitudeFtMSL-100

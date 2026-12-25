@@ -11,8 +11,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The arrival into Chicago on 27 October, at Ottawa's 08R: the runway in use,
-// with 26L its reciprocal.
+// ils26L is the ILS to the reciprocal of 08R, the runway in use here.
 
 var ils26L = contract.Procedure{
 	Kind: contract.ProcedureApproach, Ident: "I26L", Approach: contract.ApproachILS,
@@ -32,8 +31,9 @@ func requesting(runway string) *speaking {
 	}}
 }
 
-// The other way from every arrival on the field is not given while anybody is
-// on it: "unable", the runway in use and the approach to expect (A21).
+// A runway opposite to every arrival on the field is not given while anybody is
+// on it: the pilot hears "unable", the runway in use and the approach to
+// expect.
 func TestARunwayAgainstTheFlowIsRefusedWhileTheFieldIsWorking(t *testing.T) {
 	h := vectoringWith(t, requesting("26L"), withLeader(relativeTo(-10, 4, 250, 8000), 6),
 		nil, nil, ils08R, ils26L)
@@ -64,9 +64,9 @@ func TestARunwayAgainstTheFlowIsGivenWithNobodyElseThere(t *testing.T) {
 		"what is read back is the instruction, not the advisory before it")
 }
 
-// Into Chicago the extension for being too high was given, and given again two
-// seconds later because the aircraft had not turned yet, and then the
-// extensions were spent and the aircraft was cleared at 13,000 feet (A22).
+// An extension given for being too high is given once, and the aircraft has
+// time to turn and fly it. Repeating it on the next report would spend the
+// extensions with none of them flown.
 func TestAnExtensionIsGivenOnceAndTheAircraftLeftToFlyIt(t *testing.T) {
 	h := vectoring(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000))
 	_, err := h.Pilot(context.Background(), "request vectors for the ILS runway zero eight right")
@@ -88,8 +88,7 @@ func TestAnExtensionIsGivenOnceAndTheAircraftLeftToFlyIt(t *testing.T) {
 }
 
 // A deadline set for an instruction since replaced reminds the pilot of
-// nothing: four reminders of one clearance in ten seconds was the replaced
-// instructions' timers (A24).
+// nothing.
 func TestAReplacedInstructionsDeadlineIsNotAReminder(t *testing.T) {
 	h := arriving(t, judgementStub{Intent: "field_in_sight", Confidence: 0.95})
 	_, err := h.Pilot(context.Background(), "field in sight")
@@ -102,9 +101,8 @@ func TestAReplacedInstructionsDeadlineIsNotAReminder(t *testing.T) {
 	assert.Equal(t, "approach_reminder_superseded", result.NoActionReason)
 }
 
-// A safety alert's resolution stands for a minute. Into Chicago the encounter
-// was called over four seconds after it was said and the descent it had
-// stopped was given straight back (A25).
+// A safety alert's resolution stands for a minute, so the descent it stopped is
+// not given straight back.
 func TestAnAlertIsNotOverTheMomentItIsSaid(t *testing.T) {
 	h := arriving(t)
 	first, err := h.World(converging(out(15, 45, 8000))).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -119,8 +117,7 @@ func TestAnAlertIsNotOverTheMomentItIsSaid(t *testing.T) {
 
 // Handed over high and fast with nobody ahead, the arrival is given no speed:
 // speed is for spacing (FAA JO 7110.65 5-7-1), and the 250-knot limit below
-// 10,000 feet is the pilot's own (14 CFR 91.117). A26 slowed it, which is not
-// what a controller does (A45).
+// 10,000 feet is the pilot's own (14 CFR 91.117).
 func TestAHighFastArrivalWithNobodyAheadIsGivenNoSpeed(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(), flying(relativeTo(-25, 6, 250, 22000), "A319", 320),
 		nil, characteristics(), ils08R)
@@ -139,8 +136,8 @@ func TestAHighFastArrivalWithNobodyAheadIsGivenNoSpeed(t *testing.T) {
 	assert.Zero(t, approachState(t, h).SpeedKts)
 }
 
-// Cut off by the transcriber while an instruction is waiting to be read back,
-// it is the readback in doubt, not a question to stand by for (A27).
+// Words that cannot be read while an instruction is waiting to be read back are
+// a readback in doubt, not a question to stand by for.
 func TestAGarbledReadbackIsNotStoodBy(t *testing.T) {
 	model := requestingTheILS()
 	model.turns = append(model.turns, judgementStub{Intent: "unknown", Confidence: 0.9})

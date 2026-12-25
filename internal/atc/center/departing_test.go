@@ -45,25 +45,22 @@ func checkingInClimbingOut(t *testing.T, departedFrom string) string {
 	return result.Transmission.Text
 }
 
-// A departure climbing out of a tower's zone that calls the centre belongs
-// with Departure, not the tower it just left. Out of Ottawa at 2,500 feet,
-// "Montreal Centre" was answered "contact Ottawa Tower one one eight point
-// eight".
+// A departure still climbing out of a tower's zone that calls the centre
+// belongs with Departure, not with the tower it just left.
 func TestADepartureCallingFromTheTowersZoneIsSentToDeparture(t *testing.T) {
 	said := checkingInClimbingOut(t, "CYHM")
 	assert.Contains(t, said, "contact Hamilton Departure one two eight point one seven five")
 	assert.NotContains(t, said, "Tower")
 }
 
-// An aircraft that departed somewhere else and is in this tower's zone is the
-// tower's.
+// An aircraft that departed somewhere else and is in this tower's zone belongs
+// to the tower.
 func TestAnAircraftFromElsewhereInTheTowersZoneIsSentToTheTower(t *testing.T) {
 	said := checkingInClimbingOut(t, "CYOW")
 	assert.Contains(t, said, "contact Hamilton Tower")
 }
 
-// hamiltonTowerOnly is Hamilton publishing a tower and nothing else, the way
-// Thunder Bay does.
+// hamiltonTowerOnly is Hamilton publishing a tower and no terminal position.
 func hamiltonTowerOnly() contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, airportID string) ([]contract.StationView, error) {
 		if airportID != "CYHM" {
@@ -75,10 +72,8 @@ func hamiltonTowerOnly() contract.Stations {
 	})
 }
 
-// Out of Thunder Bay on 14 November AC4418 called Winnipeg Center at 1,500
-// feet inside the tower's zone and was sent back to the tower three times. A
-// field with no terminal radar is worked by the centre above it, and the
-// centre takes its departure.
+// A field with no terminal radar is worked by the centre above it, so its
+// departure is the centre's even inside the tower's zone.
 func TestADepartureFromATowerOnlyFieldIsTheCentres(t *testing.T) {
 	strip := contract.Strip{
 		FlightID: "flight-1", Facility: "CYHM", Callsign: "TEST123", IFR: true,

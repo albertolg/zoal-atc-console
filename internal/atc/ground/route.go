@@ -13,12 +13,8 @@ import (
 
 // diagram indexes one airport surface for the two questions Ground asks of it:
 // where is this aircraft standing, and how does it get from there to the place
-// it asked for.
-//
-// The index is rebuilt per turn rather than cached. A turn is one pilot
-// transmission, an airport has a few hundred nodes, and a controller holding a
-// stale copy of the field it is taxiing aircraft across is not a trade worth
-// making for that.
+// it asked for. It is rebuilt per turn rather than cached: a field has a few
+// hundred nodes, and a stale copy is not worth the saving.
 type diagram struct {
 	surface contract.Surface
 	nodes   map[string]contract.SurfaceNode
@@ -28,22 +24,18 @@ type diagram struct {
 	obstacles []geo.Point
 }
 
-// avoiding is the same field with routes kept off the pavement some
-// aircraft are standing on. It is a copy: the field every other question is
-// asked of is untouched.
+// avoiding is a copy of the diagram whose routes keep off the pavement some
+// aircraft are standing on.
 func (d *diagram) avoiding(obstacles []geo.Point) *diagram {
 	copied := *d
 	copied.obstacles = append(append([]geo.Point{}, d.obstacles...), obstacles...)
 	return &copied
 }
 
-// obstructed reports a segment some obstacle is standing on, or at the end
-// of.
-//
-// One standing behind the start is not on it. Two aeroplanes nose to nose
-// are a few dozen metres apart, so the one being routed away starts from a
-// place the other is within a taxiway's width of; every way out of that place
-// would otherwise run "through" the aircraft it is turning its back on.
+// obstructed reports a segment some obstacle is standing on, or at the end of.
+// An obstacle behind the start does not count: two aircraft nose to nose are a
+// few dozen metres apart, so every way out of the place one starts from would
+// otherwise run through the other.
 func (d *diagram) obstructed(from, to string) bool {
 	a, b := d.nodes[from], d.nodes[to]
 	for _, obstacle := range d.obstacles {
@@ -84,9 +76,8 @@ func newDiagram(surface contract.Surface) *diagram {
 	return d
 }
 
-// nearest is where the console believes the aircraft is, from its own reported
-// position. Ground never takes the pilot's word for it when it has telemetry:
-// a position slot is what somebody said, and this is where the aircraft is.
+// nearest is the charted place closest to the aircraft's own reported position,
+// and how far away it is.
 func (d *diagram) nearest(position contract.AircraftState) (contract.SurfaceNode, float64, bool) {
 	at := position.Position()
 	if !at.Usable() {
@@ -131,13 +122,12 @@ func (d *diagram) destination(spoken string) (target, bool) {
 		holds := d.holdsFor(runway, runwayPart)
 		if at != "" {
 			// An intersection departure the pilot asked for: only the holds on
-			// that taxiway. The instruction names the intersection, so the
-			// pilot hears which runway they are being given.
+			// that taxiway.
 			holds = d.onTaxiway(holds, at)
 		}
 		if len(holds) == 0 {
-			// A runway this field has but nothing holds short of is a diagram
-			// Ground cannot taxi anybody to.
+			// Nothing holds short of this runway, so Ground cannot taxi anybody
+			// to it.
 			return target{}, false
 		}
 		var lengths []float64
@@ -218,54 +208,27 @@ func (d *diagram) taxiwayBetween(from, to string) (string, bool) {
 	return "", false
 }
 
-// route is the shortest taxi from one place to the best reachable candidate.
-// Shortest is distance: a straight taxiway drawn in many short pieces is still
-// one straight taxiway, and counting pieces sent AC21 round Lima at Singapore
-// for 6.7 km to a runway Tango reached in 4.0 (G68).
+// route is the best taxi from one place to one of the candidates: the fewest
+// runway crossings, then the shortest distance. Distance is metres and not
+// segments, because a straight taxiway may be drawn in many short pieces.
 //
-// Runway pavement is tried last and separately. On a real field a runway is a
-// legal taxi route and is often the shortest one, so a search that only counts
-// distance will send an aircraft down the active runway to save a turn. Ground
-// looks for a way round first and only taxis along a runway when the field
-// offers nothing else.
+// For a runway, a departure is full length unless the pilot asked for an
+// intersection. The holds within fullLengthSlackMeters of the one nearest the
+// threshold are the full-length entries, and only among those does the fewest
+// crossings win. Every crossing is a separate clearance (FAA JO 7110.65 3-7-2)
+// and an incursion exposure (AC 150/5300-13B).
 //
-// Among the holds that would satisfy the request, the one with the fewest runway
-// crossings wins — but only among those that give the same runway. A departure
-// is a full-length departure unless the pilot asked for an intersection, so the
-// candidates within fullLengthSlackMeters of the nearest reachable one to the
-// threshold are the field's full-length entries, and a hold further down is an
-// intersection the pilot never accepted. Every crossing is a separate
-// clearance (FAA JO 7110.65 3-7-2) and a runway-incursion exposure the FAA's
-// airport design guidance sets out to minimise (AC 150/5300-13B), so among the
-// full-length entries the fewest wins, and then the shortest to taxi to.
+// The search runs in passes: on taxiways leaving the way the aircraft points,
+// on taxiways leaving in any direction, then the same two with runway pavement
+// allowed. An airliner cannot readily turn round on a taxiway, so a first leg
+// more than reverseDeg from the heading is second choice. A runway is Tower's,
+// and distance alone would often send an aircraft along the active one, so it
+// comes last.
 //
-// And before any of that, the route leaves the way the aircraft is pointing.
-// An airliner cannot turn round on a taxiway: at Winnipeg AC1122 had pushed
-// back facing 076 on Echo, eight metres past the junction with Lima, and was
-// sent west along Echo — 258, straight behind it — because the junction it had
-// just rolled over was the nearest node and nothing here knew which way the
-// aircraft faced. The pilot turned the A319 round to fly it. So the first pass
-// takes only routes whose first leg goes within reverseDeg of the heading,
-// measured from where the aircraft is to the node the leg goes to; only a
-// field that offers no such route gets one that starts behind it.
-//
-// Both of those come before runway pavement. A turn onto the taxiway behind
-// is something a pilot asks for and Ground can give; a runway is Tower's, and
-// a route along one is a taxi through somebody else's movement area. At
-// Ottawa on 29 November POE2267, stopped on Echo facing 147 just past the
-// hold line for runway 25, was sent to Cargo Gate 40 south down Echo and 1,166
-// metres along runway 14/32 — 2,735 metres, ending with "hold short of runway
-// three two" for the runway it had just taxied the length of — because the
-// way ahead reached the gate only over a runway. Echo north and Bravo was 708
-// metres, and on taxiways all the way.
-//
-// Neither comes before a full-length departure. The holds ahead of an
-// aircraft can all be the far end of the runway: N88CH, taxiing east along
-// San Diego's Bravo to 27 at Bravo one when the field turned to 09 on
-// 1 December, was sent to 09 "via Bravo, Bravo one", the same hold, and took
-// off on 09 from the 27 threshold. So a pass that reaches only holds further
-// down than the full-length entries goes on to the next, and its answer is
-// taken only if no pass reaches a full-length entry at all.
+// A pass that reaches only holds further down than the full-length entries goes
+// on to the next, because the holds ahead of an aircraft may all be at the far
+// end of the runway. Its answer is used only if no pass reaches a full-length
+// entry.
 func (d *diagram) route(from string, facing facing, candidates []contract.SurfaceNode, fromThreshold []float64) ([]contract.SurfaceEdge, contract.SurfaceNode, bool) {
 	fullLength := math.Inf(1)
 	for _, length := range fromThreshold {
@@ -276,11 +239,9 @@ func (d *diagram) route(from string, facing facing, candidates []contract.Surfac
 	fellBack := false
 	for _, avoidRunways := range []bool{true, false} {
 		if !avoidRunways && len(d.obstacles) > 0 {
-			// A route round traffic is a taxiway route or none. Into Toronto
-			// on 2 December JZA837, held behind two aircraft at the 24R
-			// crossing, was sent round them along 06R, the runway arrivals
-			// were landing on, and then along 24R (G89). An aircraft that
-			// cannot be taxied round on taxiways waits where it is.
+			// A route round traffic is a taxiway route or none: an aircraft
+			// that cannot be taxied round on taxiways waits where it is, rather
+			// than being sent along a runway in use.
 			break
 		}
 		for _, ahead := range []bool{facing.known, false} {
@@ -355,9 +316,8 @@ func (d *diagram) routeOnce(from string, facing facing, ahead, avoidRunways bool
 	}
 	var options []option
 	for i, candidate := range candidates {
-		// Already there is an option like any other: a hold further down the
-		// runway than the full-length entries is not the departure because
-		// the aircraft happens to be holding short at it.
+		// Already there is an option like any other: an aircraft holding short
+		// at an intersection is not at a full-length entry.
 		var path []contract.SurfaceEdge
 		found := candidate.ID == from
 		if !found {
@@ -378,8 +338,8 @@ func (d *diagram) routeOnce(from string, facing facing, ahead, avoidRunways bool
 	best := options[0]
 	for _, option := range options[1:] {
 		if len(fromThreshold) > 0 && option.length > options[0].length+fullLengthSlackMeters {
-			// Further down the runway than a full-length entry: not this
-			// controller's to give unasked.
+			// Further down the runway than a full-length entry, which is not
+			// given unasked.
 			break
 		}
 		if option.crossings < best.crossings ||
@@ -506,11 +466,9 @@ func segmentsCross(aLat, aLon, bLat, bLon, pLat, pLon, qLat, qLon float64) bool 
 
 // shortest is the route with the fewest runway crossings, and among those the
 // shortest distance. Every crossing is a clearance and an exposure (FAA JO
-// 7110.65 3-7-2), so a walk round a runway beats a walk across it whatever
-// the length. Edges are taken in the order the diagram declares them and ties
-// keep the first found, so the same field and the same request always produce
-// the same route: a controller that says something different on a retry is a
-// controller a pilot cannot read back.
+// 7110.65 3-7-2), so the way round a runway is preferred at any length. Edges
+// are taken in the order the diagram declares them and ties keep the first
+// found, so the same field and request always produce the same route.
 func (d *diagram) shortest(from, to string, avoidRunways bool, facing facing, ahead bool) ([]contract.SurfaceEdge, bool) {
 	if _, known := d.nodes[from]; !known {
 		return nil, false
@@ -525,8 +483,8 @@ func (d *diagram) shortest(from, to string, avoidRunways bool, facing facing, ah
 	best := map[string]cost{from: {}}
 	previous := map[string]contract.SurfaceEdge{}
 	done := map[string]bool{}
-	// Crossings are few and segments short, so a plain scan for the cheapest
-	// open node is quicker to read than a heap and fast enough for a field.
+	// A field has few enough open nodes that a plain scan for the cheapest is
+	// fast enough without a heap.
 	open := []string{from}
 	for len(open) > 0 {
 		pick := 0
@@ -593,11 +551,8 @@ func nodeIDs(from string, path []contract.SurfaceEdge) []string {
 	return ids
 }
 
-// firstCrossing is the runway an aircraft meets on the way to somewhere else.
-//
-// It is the reason a taxi instruction ends in a hold short that is not the
-// destination: the route is legal all the way, but the aircraft may not cross
-// this pavement until whoever owns it says so.
+// firstCrossing is the hold line of the first runway a route meets on the way
+// to somewhere else, where the aircraft stops until Tower clears it across.
 func (d *diagram) firstCrossing(from string, path []contract.SurfaceEdge, destination string) (contract.SurfaceNode, bool) {
 	ids := nodeIDs(from, path)
 	for index, id := range ids {
@@ -613,10 +568,8 @@ func (d *diagram) firstCrossing(from string, path []contract.SurfaceEdge, destin
 	return contract.SurfaceNode{}, false
 }
 
-// taxiedAlong reports that the route has already been on this runway's
-// pavement before the hold line: the line is the way off it, not a runway
-// ahead. Out of Ottawa POE2267 was sent along 14/32 and told to hold short of
-// runway 32 at the far end of it, which is the line it was leaving by.
+// taxiedAlong reports that the route has already been on this runway's pavement
+// before the hold line, so the line is the way off it and not a runway ahead.
 func (d *diagram) taxiedAlong(passed []contract.SurfaceEdge, runwayName string) bool {
 	runway, known := d.surface.FindRunway(runwayName)
 	if !known {
@@ -631,10 +584,9 @@ func (d *diagram) taxiedAlong(passed []contract.SurfaceEdge, runwayName string) 
 }
 
 // routeLegs is the route as it is said: each taxiway once as it is joined,
-// except that runway pavement is named by the end the aircraft taxis toward,
-// and those names are listed again in alongRunways so they are said as
-// runways. Called by the name of its whole pavement, "14/32" is a taxiway to
-// anybody listening.
+// except that runway pavement is named by the end the aircraft taxis toward.
+// Those names are listed again in alongRunways so they are said as runways:
+// "14/32" would sound like a taxiway.
 func (d *diagram) routeLegs(from string, path []contract.SurfaceEdge) (names, alongRunways []string) {
 	at, known := d.nodes[from]
 	for i := range path {
@@ -681,16 +633,11 @@ func towardEnd(runway contract.Runway, from, to geo.Point) string {
 }
 
 // leaving reports that every node the route has passed so far is still inside
-// the protected area of this runway: the aircraft is coming off it, and its hold
-// line is behind rather than ahead. Taxiing in from 06L at CYUL, the first hold
-// line on the route was 24R's, the same pavement, and the pilot was told to hold
-// short of the runway they had just landed on.
+// the protected area of this runway: the aircraft is coming off it, and its
+// hold line is behind rather than ahead.
 //
 // A route that goes on from the line to the pavement is not coming off it,
-// however near it started. At Washington National NER12 was pushed back to 105
-// metres from 15/33 and taxied to 19 across it, and was told only "hold short
-// of runway one niner": the line for 15 was taken for one it was leaving by,
-// and it crossed with no clearance (G93).
+// however near it started, and needs the hold short.
 func (d *diagram) leaving(ids []string, index int, runwayName string) bool {
 	passed := ids[:index]
 	if len(passed) == 0 {
@@ -772,17 +719,15 @@ func (d *diagram) entersFrom(ids []string, index int, runway contract.Runway) bo
 	return false
 }
 
-// metersFromRunway reports how close the aircraft is to a piece of pavement,
-// measured from its centreline. Ground watches this for one reason: an aircraft
-// told to hold short that is on the runway anyway is the emergency this
-// controller exists to prevent.
+// metersFromRunway reports how close the aircraft is to a runway, measured from
+// its centreline.
 func metersFromRunway(runway contract.Runway, position contract.AircraftState) (float64, bool) {
 	return runway.MetersFrom(position)
 }
 
 // metersFromRoute is how far an aircraft is from the route it was given, along
-// the segments between its nodes. A route with nothing on it is infinitely far
-// away, so an instruction recorded without one is treated as it always was.
+// the segments between its nodes. It is infinite for a route with no known
+// place on it.
 func (d *diagram) metersFromRoute(path []string, ownship contract.AircraftState) float64 {
 	nearest, at := math.Inf(1), ownship.Position()
 	for i := range path {
@@ -819,9 +764,9 @@ func runwayLabel(runway contract.Runway, spoken string) string {
 // "the north ramp", "North Ramp" and "north ramp please" all mean one place.
 func normalizeParking(name string) string {
 	lower := strings.ToLower(strings.TrimSpace(name))
-	// A letter said as a word is the letter, and a digit said as a word is the
-	// digit: "gate foxtrot niner" is F9. On both sides, so a scenery stand
-	// written in words is still the stand a pilot names in letters.
+	// A letter or digit said as a word is that letter or digit: "gate foxtrot
+	// niner" is F9. Both sides are normalized, so a stand published in words
+	// matches too.
 	words := strings.Fields(lower)
 	for i, word := range words {
 		word = strings.Trim(word, ".,")
@@ -835,8 +780,8 @@ func normalizeParking(name string) string {
 	for _, word := range []string{"gate", "stand", "parking", "ramp", "apron", "spot", "the", "please"} {
 		lower = strings.ReplaceAll(lower, word, " ")
 	}
-	// A leading zero is how a chart writes a number, not part of it: "gate 8"
-	// is the stand published as "Gate 08".
+	// A leading zero is not significant: "gate 8" is the stand published as
+	// "Gate 08".
 	var compact strings.Builder
 	previous := rune(0)
 	for i, char := range lower {
@@ -872,8 +817,8 @@ func (d *diagram) standsLettered(spoken string) ([]contract.SurfaceNode, bool) {
 }
 
 // namesParking reports a destination that says it is a gate or a stand. Such a
-// place is never a runway, whatever number is in it: into Atlanta DAL1237,
-// just off runway 10, asked for "gate foxtrot 9" and was sent to runway 9R.
+// place is never a runway, whatever number is in it: "gate foxtrot 9" is not
+// runway 9.
 func namesParking(spoken string) bool {
 	lower := strings.ToLower(spoken)
 	if strings.Contains(lower, "runway") {
@@ -888,17 +833,12 @@ func namesParking(spoken string) bool {
 }
 
 // flowEnd is a runway named by the end the field's traffic is moving toward.
-//
-// A hold line sits on a strip with two names, and the diagram names each one by
-// the end nearest it, which for a crossing halfway down the pavement is an
-// accident of where the line was painted. A controller names the runway the
-// way the field is using it: at CYYZ, taxiing for 15L across 15R/33L, the
-// pilot was told to hold short of "33L", the far end of a parallel the whole
-// flow was using as 15R.
+// The diagram names a hold line by the end nearest it, but a controller names
+// the runway the way the field is using it: 15R, not 33L, while the field
+// departs 15L.
 //
 // The flow is the runway the aircraft is going to, or the one the field is
-// using. A runway that is not parallel to it, within thirty degrees, has no end
-// the flow points down and keeps the name it has.
+// using. A runway not within parallelFlowDeg of it keeps the name it has.
 func (d *diagram) flowEnd(name, flow string) string {
 	runway, known := d.surface.FindRunway(name)
 	if !known || len(runway.Ends) != 2 {
@@ -945,13 +885,9 @@ func headingDifference(left, right float64) float64 {
 	return difference
 }
 
-// samePavement reports whether two runway names mean the same strip.
-//
-// A runway has two names and a hold line sits between them, so a pilot reading
-// back "hold short of runway three two" has correctly read back an instruction
-// this console worded as runway one four. Comparing the words alone rejects a
-// correct readback and reissues an instruction the pilot already has, so the
-// field is asked which pavement each name refers to whenever it is available.
+// samePavement reports whether two runway names mean the same strip. A runway
+// has two names, so a pilot who reads back "hold short of runway three two" has
+// correctly read back "runway one four". A nil field compares the names alone.
 func samePavement(field *diagram, left, right string) bool {
 	if sameRunway(left, right) {
 		return true

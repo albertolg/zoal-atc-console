@@ -1,9 +1,9 @@
 //go:build model
 
-// The Miami transmissions of A53 put to the model that will hear them, through
-// the real prompt, schema and parser. Behind the model tag, as Delivery's
-// corpus is, because it needs a provider and its answer can change when
-// nothing here did.
+// Vector requests, localizer reports, a frequency change and a readback, put to
+// the model that will hear them, through the real prompt, schema and parser.
+// Behind the model tag, as Delivery's corpus is, because it needs a provider
+// and its answer can change when nothing here did.
 package approach
 
 import (

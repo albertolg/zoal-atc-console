@@ -10,7 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// "New flight" is a different journey: the aircraft is not identified any more.
+// "New flight" is a different journey, so the aircraft has to be identified
+// again.
 func TestANewFlightForgetsTheLastOne(t *testing.T) {
 	h := arriving(t)
 	require.True(t, approachState(t, h).Identified)

@@ -6,11 +6,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The words Ground actually says.
-//
-// Every value spoken on the radio is built here, from facts the deterministic
-// policy already validated. Nothing in this file decides anything, and nothing
-// outside this package writes Ground's phraseology.
+// The words Ground says. Every value spoken is built here from facts the
+// deterministic policy already validated; nothing in this file decides
+// anything.
 
 // spokenTaxiway turns a charted taxiway identifier into what a controller says.
 // "A" is Alpha, "A1" is Alpha One, and a taxiway with a real name keeps it.
@@ -25,9 +23,8 @@ func spokenTaxiway(ident string) contract.Words {
 			case language.DigitWord(char) != "":
 				words = append(words, language.DigitWord(char))
 			default:
-				// Anything that is not a letter or a digit is a name rather than an
-				// identifier. Saying it letter by letter would be worse than saying
-				// it as written.
+				// Anything that is not a letter or a digit is a name rather
+				// than an identifier, and is said as written.
 				return ident
 			}
 		}
@@ -170,10 +167,9 @@ func runwayChangeWords() contract.Words { return line("runway_change") }
 func routeAmendedWords() contract.Words { return line("route_amended") }
 
 // deviationWords is why an aircraft is given a route it did not ask for when it
-// is not on the one it had. Nothing is published to say (FAA JO 7110.65 3-7-2
-// gives the new route and no phrase for the wrong turn), so it is short and
-// names the taxiway, which is what the pilot needs to see where they are. Off
-// the named taxiways there is none to name.
+// is not on the one it had. FAA JO 7110.65 3-7-2 gives the new route and
+// publishes no phrase for the wrong turn, so this is short and names the
+// taxiway the aircraft is on, where it is on a named one.
 func deviationWords(why, taxiway string) contract.Words {
 	switch {
 	case taxiway == "":
@@ -185,8 +181,8 @@ func deviationWords(why, taxiway string) contract.Words {
 	}
 }
 
-// because puts a reason after the callsign and before what is said, in both of
-// the languages it is said in. No reason leaves the words alone.
+// because puts a reason after the callsign and before what is said, in
+// whichever language is asked for. A nil reason leaves the words alone.
 func because(callsign string, reason, words contract.Words) contract.Words {
 	if reason == nil {
 		return words
@@ -240,9 +236,8 @@ func taxiWords(callsign string, destination place, route, alongRunways []string,
 	if len(route) > 0 {
 		words = line("via", "instruction", words, "route", spokenRoute(route, alongRunways...))
 	}
-	// After the route and before the hold short, which is the order the
-	// instruction is flown in: this is the way, that is who is in front of you,
-	// and this is where you stop regardless.
+	// The follow goes after the route and before the hold short, which applies
+	// whatever the traffic does.
 	parts := []contract.Words{words, follow}
 	if holdShort != "" {
 		parts = append(parts, line("hold_short", "runway", spokenRunway(holdShort)))
@@ -251,12 +246,8 @@ func taxiWords(callsign string, destination place, route, alongRunways []string,
 }
 
 // continueTaxiWords picks a taxi up after Tower has put the aircraft across a
-// runway.
-//
-// "Continue taxi" and not "taxi to", because the pilot already has this
-// instruction and read it back: what changed is that a runway is behind them
-// and the next stop may be a different one. Saying "taxi to" again would be a
-// second instruction to somebody who is following the first.
+// runway. It says "continue taxi" and not "taxi to" because the pilot already
+// read this instruction back; only the next stop may differ.
 func continueTaxiWords(callsign string, instruction TaxiInstruction, holdShort string) contract.Words {
 	destination := place{Label: instruction.Destination, Runway: instruction.DestinationRunway, At: instruction.Intersection}
 	parts := []contract.Words{line("continue_taxi_to", "place", destination.spoken())}
@@ -267,9 +258,8 @@ func continueTaxiWords(callsign string, instruction TaxiInstruction, holdShort s
 }
 
 func correctionWords(callsign string, instruction contract.Words) contract.Words {
-	// The correction is the whole instruction again. A pilot who read back the
-	// wrong hold short needs the instruction, not an argument about which part
-	// of it they got wrong.
+	// The correction is the whole instruction again, not the element that was
+	// wrong.
 	return address(callsign, line("negative", "instruction", contract.Unaddressed(callsign, instruction)))
 }
 
@@ -282,27 +272,16 @@ func verifyReadbackWords(callsign string, instruction contract.Words) contract.W
 }
 
 // holdForTrafficWords stops an aircraft that asked to taxi somewhere Ground
-// cannot yet send it.
+// cannot yet send it, and names the traffic.
 //
-// "Hold position" and a traffic advisory. The aircraft is stopped, it is told
-// why, and it is told again when the pavement is free.
+// It is for traffic Ground cannot account for or cannot send anybody past:
+// something unidentified, stale or not an aircraft, and an aircraft coming the
+// other way. An aircraft going the same way is a queue and gets followWords
+// (FAA JO 7110.65 3-7-1). What 3-7-2 forbids is conditional runway authority,
+// which nothing here issues.
 //
-// This is for traffic Ground cannot account for or cannot send anybody past:
-// something it cannot name, something too old to place, something that is not
-// an aeroplane, and an aircraft coming the other way down the same pavement.
-// An aircraft going the same way is a queue and gets followWords instead —
-// FAA 3-7-1 issues a taxi instruction with FOLLOW, and an earlier version of
-// this comment had it that a follow was a forbidden conditional clearance.
-// What 3-7-2 forbids is conditional *runway* authority — "cross behind the
-// landing 737" — and nothing here issues any.
-//
-// Where the pavement has no name a pilot would recognise, the advisory is
-// dropped rather than invented: an instruction to hold is complete on its own,
-// and "traffic on" followed by a node identifier is worse than silence.
-//
-// The place is said the way the taxi instruction says it: V is Victor. At Hanoi
-// the hold went out as "traffic on V", which a pilot hears as a letter rather
-// than a taxiway (G66).
+// Where the pavement has no name a pilot would recognise, where is "" and the
+// place is left out: a hold is complete without it.
 func holdForTrafficWords(callsign, where string) contract.Words {
 	if where == "" {
 		return func(language contract.Language) string {
@@ -315,16 +294,9 @@ func holdForTrafficWords(callsign, where string) contract.Words {
 }
 
 // followWords names the aircraft in front, for a taxi instruction issued behind
-// one (FAA 3-7-1).
-//
-// It is a description and never an identity to act on: the pilot is being told
-// what to look for out of the window. The type is preferred over the callsign
-// because that is what a pilot can see — an A320 is an A320 from behind, and
-// its callsign is painted nowhere the aircraft following it can read.
-//
-// A target this console can name neither way produces no follow at all. "Follow
-// the traffic" with nothing to identify it is an instruction a pilot cannot
-// carry out, and the hold it would replace is the safe answer.
+// one (FAA JO 7110.65 3-7-1). The type is preferred over the callsign because
+// that is what a pilot can see. A target with neither gives no follow, because
+// a pilot cannot follow something unidentified; the caller holds instead.
 func followWords(track contract.Track) (contract.Words, bool) {
 	if described := strings.TrimSpace(track.AircraftType); described != "" {
 		return line("follow_the", "traffic", described), true
@@ -335,8 +307,8 @@ func followWords(track contract.Track) (contract.Words, bool) {
 	return nil, false
 }
 
-// giveWayWords is the order at a join: the aircraft that took it first goes
-// first, described the way a leader to follow is.
+// giveWayWords tells an aircraft to let another go first at a join, described
+// the way a leader to follow is.
 func giveWayWords(track contract.Track) (contract.Words, bool) {
 	if described := strings.TrimSpace(track.AircraftType); described != "" {
 		return line("give_way_the", "traffic", described), true
@@ -356,8 +328,8 @@ func rogerWords(callsign string) contract.Words {
 	return address(callsign, line("roger"))
 }
 
-// holdPositionWords is the only thing Ground shouts. An aircraft that is on a
-// runway it was told to hold short of gets the shortest sentence that stops it.
+// holdPositionWords is the alert to an aircraft on or near a runway it was told
+// to hold short of, kept as short as will stop it.
 func holdPositionWords(callsign, runway string) contract.Words {
 	return address(callsign, line("hold_position_hold_short", "runway", spokenRunway(runway)))
 }
@@ -374,9 +346,8 @@ func progressiveArrivalWords(callsign, taxiway string, destination place) contra
 	return address(callsign, line("continue_on_to", "taxiway", spokenTaxiway(taxiway), "place", destination.spoken()))
 }
 
-// contactDeliveryWords sends a pilot to the position that issues clearances.
-// The channel is left out where the field publishes several and nothing says
-// which, as a handoff to Tower does.
+// contactDeliveryWords sends a pilot to the position that issues clearances. A
+// zero channel leaves the frequency out.
 func contactDeliveryWords(callsign string, channel, own contract.FrequencyHz, standard contract.Standard) contract.Words {
 	if channel != 0 && channel == own {
 		return remainWords(callsign)
@@ -384,10 +355,9 @@ func contactDeliveryWords(callsign string, channel, own contract.FrequencyHz, st
 	return address(callsign, then(joined(" ", line("contact_delivery"), frequencyOr(channel, standard)), "."))
 }
 
-// contactTowerWords hands the aircraft to Tower, on the channel the field
-// publishes for it when the field publishes exactly one. A field working
-// several Tower positions gets the role and no number: "contact Tower" is
-// something a pilot with the chart can act on, and the wrong number is not.
+// contactTowerWords hands the aircraft to Tower. A zero channel leaves the
+// frequency out: a pilot with the chart can act on "contact Tower", and not on
+// a wrong number.
 func contactTowerWords(callsign string, channel, own contract.FrequencyHz, standard contract.Standard) contract.Words {
 	if channel != 0 && channel == own {
 		return remainWords(callsign)
@@ -404,29 +374,22 @@ func frequencyOr(channel contract.FrequencyHz, standard contract.Standard) contr
 }
 
 // The two sentences for a transmission this controller heard and could not
-// place. Neither is "say again", which is the point: the words arrived.
+// place. Neither is "say again", because the words arrived.
 
-// sayYourRequestWords is the floor — what a pilot gets when this console does
-// not know what they wanted, and when there was nothing to be asked about. It
-// asks for the request rather than for the words, because the words were
-// heard.
+// sayYourRequestWords is what a pilot gets when this console does not know what
+// they wanted. It asks for the request, not for the words again.
 func sayYourRequestWords(callsign string) contract.Words {
 	return address(callsign, line("say_request"))
 }
 
 // notMyFactWords answers a request this position understood and holds nothing
-// for. It names nobody else: this is for a question no position in this console
-// can answer, and sending a pilot to Tower for it would be sending them to
-// somebody with no more of an answer.
+// for. It names no other position, because none here has an answer either.
 func notMyFactWords(callsign string) contract.Words {
 	return address(callsign, line("no_information"))
 }
 
 // remainWords keeps the pilot where they are when the next position is on this
-// frequency, because one controller works both (FAA JO 7110.65 2-1-17). At a
-// field that publishes no Ground, Ground is the tower's own channel, and
-// "contact Tower one one eight point four" to a pilot already on 118.4 would
-// send them nowhere.
+// frequency, because one controller works both (FAA JO 7110.65 2-1-17).
 func remainWords(callsign string) contract.Words {
 	return address(callsign, line("remain_this_frequency"))
 }

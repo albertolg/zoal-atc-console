@@ -15,10 +15,9 @@ import (
 //
 // The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6), so a position
 // report is looked at for it before anything else, and where it is said it is
-// said alone. Traffic due an alert on the same report is called on the next,
-// two seconds later: the ground does not move out of the way. What counts as too
-// close is the contract's (contract.TerrainWatch). Said is once, until the
-// aircraft is clear of the ground again.
+// said alone. Traffic due an alert on the same report is called on the next
+// one. What counts as too close is the contract's (contract.TerrainWatch). It
+// is said once, until the aircraft is clear of the ground again.
 //
 // What it says depends on who is navigating (ICAO Doc 4444 15.7.4.2). An
 // aircraft this position took off its published route (ownWays) is told to climb
@@ -298,7 +297,8 @@ func (m *Module) alertAltimeter(ctx context.Context, input contract.Input, climb
 	return pressureWords(observation)
 }
 
-// nearestWeather is the freshest report near enough to set an altimeter by.
+// nearestWeather is the nearest field with a fresh pressure report near enough
+// to set an altimeter by.
 func (m *Module) nearestWeather(ctx context.Context, input contract.Input) (string, contract.Observation, bool) {
 	if m.weather == nil {
 		return "", contract.Observation{}, false

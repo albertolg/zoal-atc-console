@@ -9,11 +9,9 @@ import (
 
 // RunwayStore is the Redis implementation of runway authority.
 //
-// The hold is a lease and not a stored flag for the same reason ownership is: a
-// console killed while holding a runway never gets to give it back, and a
-// runway nothing can release is a field that stops working. Every hold carries
-// its own expiry, so the worst an abandoned turn can do is keep one runway busy
-// until the clearance it would have issued could not have been flown anyway.
+// Every hold is a lease with its own expiry, so a console killed while holding
+// a runway keeps it busy only until the clearance it was for could no longer be
+// flown.
 type RunwayStore struct {
 	redis *Client
 }

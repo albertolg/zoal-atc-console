@@ -7,21 +7,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An aircraft in an emergency (#1312).
+// An aircraft in an emergency.
 //
-// Tower had no emergency at all: a mayday on short final was judged as
-// whatever else the call said, or as nothing, and stood by. FAA JO 7110.65
-// 10-2-1 starts assistance as soon as there is enough to act on — who, the
-// nature, and the pilot's desires — and an aircraft in distress has priority
-// (2-1-4). For a tower the desire that can be acted on at once is the runway:
-// an arrival that names one, or already holds a landing clearance, is cleared
-// on it now, through the same runway authority as any arrival, so the hold is
-// taken before the words are said and a runway somebody else is on is still
-// refused. Anything else is asked for.
+// FAA JO 7110.65 10-2-1 starts assistance as soon as there is enough to act on
+// (who, the nature, and the pilot's desires), and an aircraft in distress has
+// priority (2-1-4). For a tower the desire that can be acted on at once is the
+// runway: an arrival that names one, or already holds a landing clearance, is
+// cleared on it now. It goes through the same runway authority as any arrival,
+// so a runway somebody else is on is still refused. Anything else is asked for.
 //
-// Nothing already issued is cancelled on the pilot's behalf. An aircraft that
-// may be on fire or unable to steer is not given an instruction this position
-// invented; only its intentions decide what replaces what it holds.
+// Nothing already issued is cancelled on the pilot's behalf. The pilot's
+// intentions decide what replaces it.
 
 // Emergency is an aircraft in distress or urgency (FAA JO 7110.65 10-2-1).
 type Emergency = contract.Emergency
@@ -39,7 +35,7 @@ func (m *Module) emergency(ctx context.Context, rec *recorder, state State, inpu
 	if landing(state, input, judged) {
 		// The desire is the runway, and it is acted on now (10-2-1a). An
 		// arrival already cleared that did not repeat its runway lands on the
-		// one it was given, rather than being asked which.
+		// one it was given.
 		if judged.Slot("runway") == "" {
 			slots := contract.Slots{}
 			maps.Copy(slots, judged.Slots)
@@ -48,8 +44,8 @@ func (m *Module) emergency(ctx context.Context, rec *recorder, state State, inpu
 		}
 		outcome, err := m.arrival(ctx, rec, state, input, judged)
 		if err == nil {
-			// Refused: the aircraft in the way is asked to make room. The
-			// coordination joins the outcome already decided.
+			// Where the runway was refused, the aircraft in the way is asked to
+			// make room. That coordination joins the outcome already decided.
 			m.makeRoom(rec, input, declared)
 			outcome.Coordination = rec.Coordination
 			outcome.Transmission.Preface(rogerClause(declared))

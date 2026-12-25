@@ -12,19 +12,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Several positions for one role is not the same fact as several frequencies
-// for it, and this controller was counting the wrong one.
+// A field may publish one role several times on one frequency, such as a tower
+// listed for each end of the field. That is one channel, so frequencies are
+// counted, not entries.
 //
-// A field routinely publishes a role more than once — a tower listed for each
-// end of the field, a ground position listed per terminal — with every entry
-// naming the same number. Counting the entries made one answer look like
-// several, so a pilot was sent to a named role with no number to protect them
-// from an ambiguity that did not exist. Ground found this at CYOW and fixed it
-// by counting channels; this is the same fix in the position that issues the
-// clearance.
-//
-// Where the numbers genuinely differ the first published is named: every
-// frequency a field publishes for a role reaches it, so there is no wrong one.
+// Where the frequencies differ the first published is named, since every
+// frequency a field publishes for a role reaches it.
 
 func duplicated(role contract.Role, channel contract.FrequencyHz, extra ...contract.StationView) contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, icao string) ([]contract.StationView, error) {
@@ -73,8 +66,7 @@ func clearedToOttawa(t *testing.T) (*scenario.Harness, *speaking, delivery.Clear
 	return h, model, clearance
 }
 
-// And the same for the position the pilot is sent to next, which is the half a
-// pilot acts on within the minute.
+// The same holds for the Ground position the pilot is sent to next.
 func TestAGroundPositionPublishedTwiceOnOneNumberIsNamed(t *testing.T) {
 	h, _, clearance := clearedToOttawa(t)
 
@@ -86,14 +78,10 @@ func TestAGroundPositionPublishedTwiceOnOneNumberIsNamed(t *testing.T) {
 	assert.True(t, deliveryState(t, h).HandedToGround)
 }
 
-// Genuinely different numbers are named too, and it is the first of them until
-// something says otherwise.
-//
-// Toronto publishes both departure sectors under the same word "Departures", so
-// the names carry no split for `contract.Sectors` to read and there is nothing
-// to choose with. Naming one is still right: routing assigns a transcript by
-// the frequency the pilot keyed up on, one Departure module answers on both, and
-// a pilot given neither is the only one who has to go and find it.
+// Different numbers are still named, the first published by default. Toronto
+// publishes both departure sectors under one name, so contract.Sectors has
+// nothing to choose by. Either number works, because one Departure module
+// answers on both.
 func TestTwoDepartureSectorsOnDifferentNumbersAreStillNamed(t *testing.T) {
 	fields, inUse := departing(t, "05", []contract.Procedure{
 		vectored("ANCOL5", []string{"05"}, nil),
@@ -116,8 +104,8 @@ func TestTwoDepartureSectorsOnDifferentNumbersAreStillNamed(t *testing.T) {
 	assert.Contains(t, text, "departure frequency one two eight point eight")
 }
 
-// And where the field's names do say which sector works the aircraft, that is
-// the one named rather than the first published.
+// Where the published names say which sector works the aircraft, that sector is
+// named rather than the first.
 func TestTheSectorThatWorksTheAircraftIsNamedOverTheFirstPublished(t *testing.T) {
 	fields, inUse := departing(t, "05", []contract.Procedure{
 		vectored("ANCOL5", []string{"05"}, nil),
@@ -158,9 +146,8 @@ func TestTheSectorThatWorksTheAircraftIsNamedOverTheFirstPublished(t *testing.T)
 		"the aircraft is on the north apron, and Ground South is what was published first")
 }
 
-// Out of Incheon on 2 November, a clearance readback naming the departure
-// frequency was taken for the pilot leaving for Ground and nothing answered
-// it. Only the Ground channel this position named is the pilot leaving.
+// Only the Ground channel this position named, said back, is the pilot leaving.
+// A readback of the departure frequency is not.
 func TestOnlyTheGroundChannelSaidBackIsThePilotLeaving(t *testing.T) {
 	h, model, clearance := clearedToOttawa(t)
 	_, err := h.Pilot(context.Background(), "cleared to CYOW, eight thousand, squawk "+clearance.Squawk)

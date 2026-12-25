@@ -29,8 +29,8 @@ func TestAnOceanicMaydayIsAnswered(t *testing.T) {
 	assert.Equal(t, "TEST123, roger, say intentions.", later.Transmission.Text)
 }
 
-// The next area is told of the emergency with the aircraft, so it has priority
-// there without the pilot declaring it again (O2).
+// The next area is told of the emergency with the aircraft, so the pilot does
+// not have to declare it again.
 func TestAnEmergencyCrossesIntoTheNextAreaWithTheAircraft(t *testing.T) {
 	for _, tc := range []struct{ intent, want string }{
 		{"distress", "distress"},
@@ -53,8 +53,8 @@ func TestAnEmergencyCrossesIntoTheNextAreaWithTheAircraft(t *testing.T) {
 	}
 }
 
-// A mayday made to the centre is still one when the aircraft is over the
-// ocean: the pilot is not asked to declare it again.
+// A mayday made to the centre still stands over the ocean, and the pilot is not
+// asked to declare it again.
 func TestAnEmergencyHandedToOceanicIsKept(t *testing.T) {
 	h := working(t, judging("unknown", 0.9, nil))
 	_, err := h.Coordination(context.Background(), contract.CoordinationEvent{
@@ -84,9 +84,8 @@ func TestAnOrdinaryHandoffDeclaresNoEmergency(t *testing.T) {
 	assert.Nil(t, oceanicState(t, h).Emergency)
 }
 
-// A mayday is one emergency, and a later word is not a second one: distress is
-// not downgraded by a pan-pan said afterwards, and what was wrong with the
-// aircraft is not forgotten because the pilot said something else next.
+// A pan-pan after a mayday does not downgrade it, and the problem already
+// reported is kept.
 func TestALaterWordDoesNotDowngradeAMayday(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "distress", Confidence: 0.96, Slots: map[string]string{"problem": "engine failure"}},
@@ -107,8 +106,8 @@ func TestALaterWordDoesNotDowngradeAMayday(t *testing.T) {
 	assert.Equal(t, "engine failure", held.Problem)
 }
 
-// Where the pilot says they are going is what the mayday wants, so nothing is
-// asked after it (C101).
+// A pilot who has said the problem and where they are going is asked nothing
+// more.
 func TestAMaydayThatSaysWhereItIsGoingIsNotAskedAgain(t *testing.T) {
 	h := working(t, judging("distress", 0.96,
 		map[string]string{"problem": "engine failure", "airport": "CYQX"}))
@@ -120,10 +119,9 @@ func TestAMaydayThatSaysWhereItIsGoingIsNotAskedAgain(t *testing.T) {
 	assert.Equal(t, "engine failure", oceanicState(t, h).Emergency.Problem)
 }
 
-// An emergency code is an emergency whether or not anything was said
-// (FAA JO 7110.65 10-2-5e), and the minimum is who, the nature of the
-// emergency and the pilot's desires. The aircraft is known, so the rest is
-// asked for — once.
+// An emergency code is an emergency whether or not anything was said (FAA JO
+// 7110.65 10-2-5e). The aircraft is known, so the pilot is asked once for the
+// nature of the emergency and their intentions.
 func TestASquawkThisPositionHasNotHeardOfIsAskedAbout(t *testing.T) {
 	h := working(t, judging("unknown", 0.9, nil))
 	h.Receiving(scenario.ReceiverSilent)

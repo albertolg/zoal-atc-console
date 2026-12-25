@@ -11,10 +11,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 )
 
-// What a controller is doing now is private to that controller. The dashboard
-// learns it the way an operator would — from the events each one committed to
-// its outcome stream — and reads only the handful of fields it draws, so a
-// role changing its event payload costs a line on this map and nothing else.
+// A controller's current state is private to it, so the dashboard reads the
+// events each one committed to its outcome stream, and only the few fields it
+// draws. A role changing its event payload can therefore only remove a line
+// from the map.
 
 // InstructionView is one transmission to this flight.
 type InstructionView struct {

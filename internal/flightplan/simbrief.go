@@ -24,15 +24,8 @@ type SimBriefConfig struct {
 	Now func() time.Time
 }
 
-// SimBrief fetches the plan the pilot actually filed.
-//
-// This and the weather service are what the console fetches from the public
-// internet, and it is worth being explicit about why that is acceptable here when transcription
-// deliberately is not. A transcript is the pilot's voice and there is a local
-// model that can do the work; a filed flight plan is a document the pilot
-// uploaded to a third party themselves, and no amount of local computation can
-// produce it. The identity sent is the pilot's own SimBrief ID and nothing else
-// — no callsign, no position, no transcript.
+// SimBrief fetches the plan the pilot filed. The request carries the pilot's
+// SimBrief ID and nothing else: no callsign, position or transcript.
 type SimBrief struct{ cfg SimBriefConfig }
 
 func NewSimBrief(cfg SimBriefConfig) *SimBrief {
@@ -50,17 +43,14 @@ func NewSimBrief(cfg SimBriefConfig) *SimBrief {
 
 // text is a string field in SimBrief's answer, decoded defensively.
 //
-// That JSON is converted from SimBrief's XML, and an element with no content
-// converts to an empty object rather than an empty string: a private flight
-// with no airline comes back as "icao_airline":{}. Decoding that into a Go
-// string fails, and because a decode failure fails the whole document, one
-// empty element costs the pilot their entire flight plan — which is exactly
-// what happened the first time this console asked for a real one.
+// That JSON is converted from XML, where an element with no content becomes an
+// empty object rather than an empty string: a flight with no airline has
+// "icao_airline":{}. Decoded into a Go string, one such element would fail the
+// whole document.
 //
-// So anything that is not a string reads as what it means rather than as an
-// error: an object, an array or a null is an element with nothing in it, and a
-// number or a boolean is carried through as written, because several of these
-// fields are numeric strings that this console parses itself.
+// An object, an array or a null therefore reads as empty, and a number or a
+// boolean is carried through as written, because several of these fields are
+// numeric strings parsed later.
 type text string
 
 func (t *text) UnmarshalJSON(data []byte) error {
@@ -84,11 +74,8 @@ func (t *text) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// ofp is the subset of SimBrief's answer this console reads. Everything else in
-// it is a flight-planning document rather than something ATC says.
-//
-// Every string here is a text and not a string, for the reason above. One field
-// that can be empty is enough to lose the document.
+// ofp is the subset of SimBrief's answer this console reads. Every string is a
+// text, because any of them can be empty.
 type ofp struct {
 	Fetch struct {
 		Status text `json:"status"`
@@ -148,9 +135,8 @@ func (s *SimBrief) Fetch(ctx context.Context, pilotID string) (Plan, error) {
 		return Plan{}, fmt.Errorf("simbrief: decode: %w", err)
 	}
 	if !strings.EqualFold(strings.TrimSpace(string(decoded.Fetch.Status)), "Success") {
-		// SimBrief answers 200 with a status of its own for "this pilot has no
-		// plan", which is the ordinary case for somebody who has not filed one
-		// today and must not read as a broken console.
+		// SimBrief answers 200 with a status of its own for a pilot who has no
+		// plan, which is an ordinary case and not a fault.
 		return Plan{}, fmt.Errorf("simbrief: %s", strings.TrimSpace(string(decoded.Fetch.Status)))
 	}
 
@@ -175,12 +161,9 @@ func (s *SimBrief) Fetch(ctx context.Context, pilotID string) (Plan, error) {
 	}, nil
 }
 
-// filedCallsign is what this flight will be called on the radio.
-//
-// SimBrief's own `atc.callsign` first, because that is the field a dispatcher
-// fills in for exactly this purpose. Failing that, the airline and the flight
-// number joined, which is how a callsign is built when nobody wrote one down.
-// Neither is a guess: both come from the plan the pilot filed.
+// filedCallsign is what this flight will be called on the radio: SimBrief's
+// atc.callsign, or the airline and flight number joined where that is blank.
+// Empty where the plan has neither.
 func filedCallsign(decoded ofp) string {
 	if filed := strings.ToUpper(strings.TrimSpace(string(decoded.ATC.Callsign))); filed != "" {
 		return filed
@@ -193,12 +176,10 @@ func filedCallsign(decoded ofp) string {
 	return airline + number
 }
 
-// realFixes keeps the navlog points that are places.
-//
-// SimBrief writes top-of-climb, top-of-descent and step-climb rows into the
-// navlog as latitude/longitude points of type "ltlg". They are arithmetic on a
-// fuel burn, not fixes, and clearing an aircraft direct to one would send it to
-// a position that exists in nobody's database — including the pilot's own FMS.
+// realFixes keeps the navlog points that are places. SimBrief writes
+// top-of-climb, top-of-descent and step-climb rows into the navlog as points
+// of type "ltlg". They are in no navigation database, so an aircraft cannot be
+// cleared direct to one.
 func realFixes(decoded ofp) []Fix {
 	fixes := make([]Fix, 0, len(decoded.Navlog.Fix))
 	for _, row := range decoded.Navlog.Fix {
@@ -210,8 +191,7 @@ func realFixes(decoded ofp) []Fix {
 			continue
 		}
 		if lat < -90 || lat > 90 || lon < -180 || lon > 180 || (lat == 0 && lon == 0) {
-			// The same rule surveillance applies to a position report. Null
-			// island is not a fix anybody filed.
+			// Zero and zero is a missing position, not a fix.
 			continue
 		}
 		fixes = append(fixes, Fix{Ident: ident, LatDeg: lat, LonDeg: lon, Kind: kind})

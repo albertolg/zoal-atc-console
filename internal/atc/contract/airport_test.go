@@ -9,10 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A field publishes what a controller says out loud or reasons from: the
-// approaches and departures at an end, and the altitudes that decide whether
-// a number is an altitude or a flight level. Both are answers about a runway
-// end, and both are read off whatever the pilot said.
+// Procedures are answered for the runway end the pilot named, however they said
+// it.
 func TestAFieldAnswersForTheEndThePilotNamed(t *testing.T) {
 	field := &contract.Airport{
 		ICAO: "CYYZ",
@@ -24,21 +22,18 @@ func TestAFieldAnswersForTheEndThePilotNamed(t *testing.T) {
 		},
 	}
 
-	// A runway named the way a pilot says it is the end the field published.
-	// Only the approaches are answered for: an arrival's BEDEY4 is flown to 05
-	// and is not something a controller clears an aircraft onto as an approach.
+	// A runway named the way a pilot says it is the end the field published. An
+	// arrival to the same runway is not an approach.
 	assert.Equal(t, []string{"I05", "I23"}, idents(field.Approaches("RWY 05")))
 	assert.Equal(t, []string{"DEDKI5"}, idents(field.Departures("05")))
 
-	// The parallel is another runway: an approach published for 05 is not
-	// published for 06R, and a departure published off 06L is not off 06R.
-	// Only the approach published for every runway answers.
+	// The parallel is another runway, so only the approach published for every
+	// runway answers.
 	assert.Equal(t, []string{"I23"}, idents(field.Approaches("06R")))
 	assert.Empty(t, field.Departures("06R"))
 
-	// Nothing named is no end. Not even an approach published for every runway
-	// answers to it, because a controller asked with no runway has not been
-	// told which one to fly and must not be handed a choice it cannot see.
+	// Nothing named is no end, and not even an approach published for every
+	// runway answers to it.
 	assert.Empty(t, field.Approaches(""))
 	assert.Empty(t, field.Departures(""))
 	assert.Empty(t, field.Approaches("anything"))
@@ -53,9 +48,8 @@ func idents(procedures []contract.Procedure) []string {
 }
 
 func TestALocalizerIsFoundByTheEndItServes(t *testing.T) {
-	// An LDA's course does not run down the centreline, so the console reads
-	// the localizer's own course rather than the runway's. Which localizer
-	// serves an end is asked by the end the pilot named.
+	// An LDA's course does not run down the centreline, so the localizer's own
+	// course is read rather than the runway's.
 	field := &contract.Airport{Localizers: []contract.Localizer{
 		{Runway: "05", Ident: "I-CYY", CourseTrueDeg: 54},
 		{Runway: "23", Ident: "I-CYZ", CourseTrueDeg: 234, GlideslopeDeg: 3},
@@ -77,10 +71,8 @@ func TestALocalizerIsFoundByTheEndItServes(t *testing.T) {
 }
 
 func TestAFlightLevelIsSaidOnlyWhereAFieldPublishesOne(t *testing.T) {
-	// Transition altitudes differ by country, and a field that publishes none
-	// gets feet rather than the eighteen thousand that happens to be true in
-	// one part of the world: a level nobody published is a level nobody can be
-	// assigned.
+	// Transition altitudes differ by country, so a field that publishes none
+	// gets feet rather than an assumed eighteen thousand.
 	published := &contract.Airport{TransitionAltitudeFt: 18_000, TransitionLevelFt: 19_000}
 	assert.False(t, published.FlightLevel(17_999))
 	assert.True(t, published.FlightLevel(18_000), "the transition altitude itself is a level")

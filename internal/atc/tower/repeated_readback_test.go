@@ -35,8 +35,8 @@ func takeoffReadBack(t *testing.T) (*speaking, func(string) contract.Outcome, *s
 	return model, say, h
 }
 
-// A pilot reading a clearance back again is asking whether it was heard; it
-// is answered rather than met with silence or a "say again" (Departure P54).
+// A pilot reading a clearance back again is asking whether it was heard, and is
+// told it was.
 func TestTowerAnswersARepeatedReadbackReadbackCorrect(t *testing.T) {
 	_, say, _ := takeoffReadBack(t)
 	again := say("runway two five cleared for takeoff, test one two three")

@@ -140,7 +140,8 @@ func TestDistanceFromASegmentIsFromItsNearestPoint(t *testing.T) {
 	}
 }
 
-// An aircraft flying over the date line is still somewhere on the earth.
+// A position projected over the date line has its longitude wrapped to the
+// other side.
 func TestAnAircraftAheadOfTheDateLineIsOnItsOtherSide(t *testing.T) {
 	for name, test := range map[string]struct{ from, track, want float64 }{
 		"eastbound": {179.5, 90, -179.5},

@@ -17,8 +17,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// spot is a place on the wrong-turn field, in metres east and north of where
-// Alpha begins.
+// spot is a place on the wrong-turn field, in metres east and north of the
+// start of Alpha.
 type spot struct{ east, north float64 }
 
 func (s *spot) point() geo.Point {
@@ -27,9 +27,9 @@ func (s *spot) point() geo.Point {
 		longitude+s.east/(perDegree*math.Cos(latitude*math.Pi/180)))
 }
 
-// The field the wrong turns are taken on. The way to runway 18 is Alpha, Delta,
-// Echo. Charlie is a turn too early, and twenty metres longer; Alpha goes on past
-// Delta to the runway.
+// wrongTurns are places on the field the wrong turns are taken on. The way to
+// runway 18 is Alpha, Delta, Echo. Charlie is a turn too early and twenty
+// metres longer. Alpha continues past Delta to the runway.
 //
 //	        c2 ---E--- d2 ---E--- h18 |
 //	        |          |              |
@@ -90,15 +90,15 @@ type driven struct {
 	t *testing.T
 }
 
-// driving is the aircraft at the gate, cleared to runway 18 and having heard
-// it.
+// driving is an aircraft at the gate that has been cleared to runway 18 and has
+// heard the instruction.
 func driving(t *testing.T, surface contract.Surface, zones contract.SurfaceZones) driven {
 	t.Helper()
 	return drivingSaying(t, surface, zones)
 }
 
-// drivingSaying is driving with what the pilot's later transmissions are heard
-// as, in order.
+// drivingSaying is driving with the judgements the pilot's later transmissions
+// get, in order.
 func drivingSaying(t *testing.T, surface contract.Surface, zones contract.SurfaceZones, later ...judgementStub) driven {
 	t.Helper()
 	heard := judging("taxi_request", 0.95, map[string]string{"destination": "runway 18"})
@@ -144,9 +144,9 @@ func (d *driven) report() atcruntime.Result {
 	return result
 }
 
-// along taxis from one place to another at fifteen knots and stops at the
-// first thing said, which it returns with how far along that was. Nothing said
-// is an empty result.
+// along taxis from one place to another at fifteen knots and stops at the first
+// thing said, which it returns with the distance taxied by then. An empty
+// result means nothing was said.
 func (d *driven) along(from, to spot) (atcruntime.Result, float64) {
 	d.t.Helper()
 	east, north := to.east-from.east, to.north-from.north
@@ -161,7 +161,7 @@ func (d *driven) along(from, to spot) (atcruntime.Result, float64) {
 	return atcruntime.Result{}, length
 }
 
-// taxied is along for a stretch nothing should be said on.
+// taxied is along for a stretch on which nothing should be said.
 func (d *driven) taxied(through ...string) {
 	d.t.Helper()
 	for i := 0; i+1 < len(through); i++ {
@@ -172,7 +172,8 @@ func (d *driven) taxied(through ...string) {
 	}
 }
 
-// stopped stands the aircraft still for a while and is the first thing said.
+// stopped keeps the aircraft still for this many reports and returns the first
+// thing said.
 func (d *driven) stopped(where spot, heading float64, reports int) atcruntime.Result {
 	d.t.Helper()
 	d.at(where, heading, 0)
@@ -188,8 +189,8 @@ func (d *driven) state() ground.State { d.t.Helper(); return groundState(d.t, d.
 
 const correctedOnCharlie = "TEST123, you are off your route on Charlie, taxi to runway one eight via Charlie, Echo, hold short of runway one eight."
 
-// A pilot who does what they were told hears nothing about it, all the way to
-// the hold line.
+// An aircraft following its route hears nothing about it, all the way to the
+// hold line.
 func TestAnAircraftOnItsRouteIsLeftAlone(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a2", "d2", "h18")
@@ -197,8 +198,8 @@ func TestAnAircraftOnItsRouteIsLeftAlone(t *testing.T) {
 	assert.Nil(t, d.state().Correction)
 }
 
-// A turn too early is told at once, with the taxiway they are on and a route
-// from there, and the aircraft is not stopped for it.
+// An aircraft that turns too early is told at once which taxiway it is on and
+// given a route from there, without being stopped.
 func TestAWrongTurnIsGivenANewRoute(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a1")
@@ -216,15 +217,15 @@ func TestAWrongTurnIsGivenANewRoute(t *testing.T) {
 	require.Len(t, result.Transmission.Elements, 1)
 	assert.Equal(t, []string{"C", "E"}, result.Transmission.Elements[0].Taxiways)
 
-	// Once. The rest of the way is the new route.
+	// It is told once, and the rest of the way is the new route.
 	require.NoError(t, d.Played(t.Context()))
 	rest, _ := d.along(spot{300, 100}, wrongTurns["c2"])
 	assert.Nil(t, rest.Transmission)
 	d.taxied("c2", "d2", "h18")
 }
 
-// The new route is an instruction like any other: read back, and lit once it
-// has been.
+// The new route is read back like any other instruction, and lit once it has
+// been.
 func TestACorrectedRouteIsReadBack(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a1")
@@ -246,8 +247,8 @@ func TestACorrectedRouteIsReadBack(t *testing.T) {
 	assert.Equal(t, []string{"C", "E"}, guidance.Taxiways)
 }
 
-// A pilot who stops on the wrong taxiway knows something is wrong, and is told
-// what without having to go further.
+// An aircraft that stops on the wrong taxiway is told without having to go
+// further.
 func TestAnAircraftThatStopsOnTheWrongTaxiwayIsTold(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a1")
@@ -258,7 +259,7 @@ func TestAnAircraftThatStopsOnTheWrongTaxiwayIsTold(t *testing.T) {
 	assert.Equal(t, correctedOnCharlie, result.Transmission.Text)
 }
 
-// Back along its own route is the other wrong way to go.
+// Going back along its own route is also the wrong way.
 func TestAnAircraftGoingBackAlongItsRouteIsTold(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a2", "d2")
@@ -269,8 +270,8 @@ func TestAnAircraftGoingBackAlongItsRouteIsTold(t *testing.T) {
 	assert.Less(t, gone, 100.0)
 }
 
-// With no way on ahead the route starts behind, and how the pilot turns round
-// is theirs: they are told once and not again for every sixty metres it takes.
+// With no way on ahead, the route starts behind the aircraft. The pilot is told
+// once, and not again while turning round.
 func TestARouteBehindTheAircraftIsSaidOnce(t *testing.T) {
 	d := driving(t, wrongTurnField(func(s *contract.Surface) {
 		// Charlie ends where it would have met Echo.
@@ -293,8 +294,7 @@ func TestARouteBehindTheAircraftIsSaidOnce(t *testing.T) {
 	d.taxied("a1", "a2", "d2", "h18")
 }
 
-// Wide corners, late joins, ramps and pavement nobody named are not wrong
-// turns.
+// Wide corners, late joins, ramps and unnamed pavement are not wrong turns.
 func TestWhatIsNotAWrongTurn(t *testing.T) {
 	t.Run("a wide corner", func(t *testing.T) {
 		d := driving(t, wrongTurnField(), nil)
@@ -340,8 +340,9 @@ func TestWhatIsNotAWrongTurn(t *testing.T) {
 	})
 }
 
-// A report after a long silence that finds the aircraft on another taxiway is
-// one report. It is told after the next shows it is going on.
+// A report after a long silence that finds the aircraft on another taxiway
+// counts as one report. The correction waits for the next to show it is going
+// on.
 func TestAGapInTheReportsIsNotDistanceTaxied(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a1")
@@ -352,14 +353,14 @@ func TestAGapInTheReportsIsNotDistanceTaxied(t *testing.T) {
 	require.NotNil(t, result.Transmission)
 }
 
-// twoDeltas makes the first turn a Delta too, so either way fits the words.
+// twoDeltas names the first turn Delta too, so either way fits the instruction.
 func twoDeltas(s *contract.Surface) {
 	for i, edge := range s.Edges {
 		if edge.Taxiway == "C" {
 			s.Edges[i].Taxiway = "D"
 		}
 	}
-	// And the shorter way there, so Ground planned the other.
+	// Moved further out, so Ground plans the route by the other Delta.
 	for i, node := range s.Nodes {
 		if node.ID == "c2" {
 			at := (&spot{300, 600}).point()
@@ -368,9 +369,9 @@ func twoDeltas(s *contract.Surface) {
 	}
 }
 
-// The pilot was given taxiways, not a path. One who reaches the same hold line
-// along the ones they were given, in order, has made no mistake, and Ground
-// follows them instead: the pavement and the lights move without a word.
+// The pilot is given taxiways, not a path. One who follows the named taxiways
+// in order to the same hold line has made no mistake, so Ground moves the
+// reserved pavement and the guidance to that way without a word.
 func TestAWayThatFitsTheWordsIsTaken(t *testing.T) {
 	zones := newAuthority()
 	d := driving(t, wrongTurnField(twoDeltas), zones)
@@ -389,8 +390,8 @@ func TestAWayThatFitsTheWordsIsTaken(t *testing.T) {
 	assert.NotContains(t, held, "segment:a1|a2", "the way it did not take goes back")
 }
 
-// And where somebody else has that pavement, it is held like anybody, and not
-// told it is off a route it is following.
+// Where another aircraft has that pavement, this one is held for traffic, not
+// told it is off its route.
 func TestAWayThatFitsTheWordsAndIsTakenIsHeld(t *testing.T) {
 	zones := newAuthority()
 	d := driving(t, wrongTurnField(twoDeltas), zones)
@@ -401,8 +402,8 @@ func TestAWayThatFitsTheWordsAndIsTakenIsHeld(t *testing.T) {
 	assert.Equal(t, "TEST123, hold position, traffic on Delta.", result.Transmission.Text)
 }
 
-// Traffic with the only way on holds the aircraft where it is, with the reason,
-// and the taxi follows by itself when the way clears.
+// Where traffic blocks the only way on, the aircraft is held with the reason,
+// and the taxi follows without a request when the way clears.
 func TestAWrongTurnBehindTrafficIsHeld(t *testing.T) {
 	zones := newAuthority()
 	d := driving(t, wrongTurnField(), zones)
@@ -420,7 +421,7 @@ func TestAWrongTurnBehindTrafficIsHeld(t *testing.T) {
 	assert.Contains(t, on.Transmission.Text, "taxi to runway one eight via Charlie, Echo")
 }
 
-// No way on at all is said once and left with the pilot.
+// Where there is no way on at all, the pilot is told once.
 func TestAWrongTurnWithNoWayOnIsUnable(t *testing.T) {
 	// A one-way taxiway that ends nowhere.
 	d := driving(t, wrongTurnField(func(s *contract.Surface) {
@@ -440,8 +441,8 @@ func TestAWrongTurnWithNoWayOnIsUnable(t *testing.T) {
 	assert.Nil(t, rest.Transmission)
 }
 
-// A pilot who keyed up since the turn is probably saying so. They are heard
-// first, for as long as that takes and no longer.
+// A pilot who has transmitted since the turn may be reporting it, so the
+// correction waits for that transmission, for a limited time.
 func TestACorrectionWaitsForAPilotWhoIsCalling(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a1")
@@ -455,8 +456,8 @@ func TestACorrectionWaitsForAPilotWhoIsCalling(t *testing.T) {
 	assert.Equal(t, correctedOnCharlie, result.Transmission.Text)
 }
 
-// A correction the pilot never heard leaves them where they were: on the
-// instruction they have, off it, and to be told again.
+// A correction that was not heard is undone: the original instruction and its
+// pavement stand, and the correction is made again.
 func TestACorrectionNotHeardIsMadeAgain(t *testing.T) {
 	zones := newAuthority()
 	d := driving(t, wrongTurnField(), zones)
@@ -481,7 +482,7 @@ func TestACorrectionNotHeardIsMadeAgain(t *testing.T) {
 	assert.False(t, again.Transmission.OwedSince.IsZero(), "in the place in line the first one had")
 }
 
-// The same for a hold: it was not heard, so it was not given.
+// A hold that was not heard was not given.
 func TestAHoldNotHeardIsNotAHold(t *testing.T) {
 	zones := newAuthority()
 	d := driving(t, wrongTurnField(), zones)
@@ -498,8 +499,8 @@ func TestAHoldNotHeardIsNotAHold(t *testing.T) {
 	assert.Equal(t, []string{"A", "D", "E"}, state.Taxi.Route)
 }
 
-// Past the turn with room before the runway, the aircraft is told where to go
-// and not to stop.
+// Past the turn with room before the runway, the aircraft is given a new route
+// and not stopped.
 func TestAMissedTurnWithRoomIsNotStopped(t *testing.T) {
 	d := driving(t, wrongTurnField(), nil)
 	d.taxied("gate", "a0", "a2")
@@ -509,7 +510,7 @@ func TestAMissedTurnWithRoomIsNotStopped(t *testing.T) {
 	assert.Less(t, gone, 90.0)
 }
 
-// With the runway close behind the turn there is no time for a route.
+// With the runway close beyond the turn, the stop comes before any new route.
 func TestTheGuardSpeaksBeforeTheCorrection(t *testing.T) {
 	d := driving(t, closeRunway(), nil)
 	d.taxied("gate", "a0", "a2")
@@ -520,8 +521,7 @@ func TestTheGuardSpeaksBeforeTheCorrection(t *testing.T) {
 	assert.Less(t, gone, 60.0)
 	require.NoError(t, d.Played(t.Context()))
 
-	// Still rolling, past the point of being told once: told again, and no
-	// more than that.
+	// Still rolling closer to the runway, it is told a second time and no more.
 	again, at := d.along(spot{600 + gone + 15, 0}, spot{800, 0})
 	require.NotNil(t, again.Transmission)
 	assert.Equal(t, result.Transmission.Text, again.Transmission.Text)
@@ -531,8 +531,9 @@ func TestTheGuardSpeaksBeforeTheCorrection(t *testing.T) {
 	assert.Nil(t, more.Transmission)
 }
 
-// Stopped, the aircraft is given its way on, and is not Tower's meanwhile: it
-// is at a hold line for its own runway that nobody sent it to.
+// Once stopped, the aircraft is given its way on. It is not offered to Tower,
+// although it is at a hold line for its own runway, because it was not sent to
+// that line.
 func TestTheWayOnFollowsTheStop(t *testing.T) {
 	d := driving(t, closeRunway(), nil)
 	d.taxied("gate", "a0", "a2")
@@ -552,7 +553,7 @@ func TestTheWayOnFollowsTheStop(t *testing.T) {
 	assert.Empty(t, d.state().OfferedToTower, "the hold line behind its new route is not where it is going")
 }
 
-// An alert the pilot did not hear was not given.
+// An alert the pilot did not hear is said again.
 func TestAnAlertNotHeardIsSaidAgain(t *testing.T) {
 	d := driving(t, closeRunway(), nil)
 	d.taxied("gate", "a0", "a2")
@@ -566,7 +567,7 @@ func TestAnAlertNotHeardIsSaidAgain(t *testing.T) {
 	assert.Less(t, further, 16.0, "on the next report")
 }
 
-// The readback of the stop is not a wrong readback of the taxi before it.
+// A readback of the stop is not checked against the earlier taxi.
 func TestTheStopReadBackIsNotCheckedAgainstTheTaxi(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 18"}},
@@ -652,14 +653,14 @@ func TestTheReasonIsSaidInThePilotsLanguage(t *testing.T) {
 	}
 }
 
-// heardAs is a later transmission the model reads as one act.
+// heardAs is a transmission the model reads as one act.
 func heardAs(kind string, slots map[string]string) judgementStub {
 	return judgementStub{Intent: kind, Confidence: 0.95, Slots: slots}
 }
 
-// A pilot who says they missed the turn is given a route from where they are,
-// before Ground has seen enough to say so itself, and without being told what
-// they have just said.
+// A pilot who reports missing the turn is given a route from where they are,
+// before Ground has seen enough to say so itself, and is not told they are off
+// their route.
 func TestAPilotWhoSaysTheyMissedTheTurnIsGivenARoute(t *testing.T) {
 	const onward = "TEST123, taxi to runway one eight via Charlie, Echo, hold short of runway one eight."
 	for name, said := range map[string]judgementStub{
@@ -693,8 +694,8 @@ func TestAPilotWhoSaysTheyMissedTheTurnIsGivenARoute(t *testing.T) {
 	}
 }
 
-// Just past the turn the aircraft is still within a few metres of its route,
-// and not on it.
+// Just past the turn the aircraft is within a few metres of its route but not
+// on it.
 func TestAPilotJustPastTheTurnIsNotToldToContinue(t *testing.T) {
 	d := drivingSaying(t, wrongTurnField(), nil, heardAs("off_route_report", nil))
 	d.taxied("gate", "a0", "a2")
@@ -708,7 +709,7 @@ func TestAPilotJustPastTheTurnIsNotToldToContinue(t *testing.T) {
 	assert.Nil(t, turning.Transmission, "and not told again while they look for somewhere to turn")
 }
 
-// One who is on the route after all is told the next piece of it, and the
+// A pilot who is on the route after all is told the next part of it, and the
 // instruction stands.
 func TestAPilotOnTheRouteWhoThinksOtherwiseIsToldToContinue(t *testing.T) {
 	d := drivingSaying(t, wrongTurnField(), nil, heardAs("off_route_report", nil))
@@ -732,10 +733,8 @@ func TestAPilotOffNoRouteIsAskedWhereTheyAreGoing(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say destination")
 }
 
-// Into Van Nuys on 17 December JTZ448 was stopped behind traffic on Alpha,
-// beside 34L, and given a new route that began behind it. It turned round over
-// the grass, as it had to, and was stopped twice and told twice it was off its
-// route. Ground knew the route was behind when it gave it.
+// Turning round to a route that Ground knowingly gave behind the aircraft is
+// not a wrong turn, and nothing is said while it takes the room it needs.
 func TestARouteGivenBehindTheAircraftIsTurnedToInPeace(t *testing.T) {
 	turning := func(t *testing.T, runwayEast float64) (driven, func(radius float64) []string) {
 		d := drivingSaying(t, wrongTurnField(func(s *contract.Surface) {

@@ -1,18 +1,15 @@
 // Package flight answers "who is flying right now, and what are they tuned to".
 //
-// It is a projection and not an authority. The gateway publishes what an
-// aircraft said; this reduces that stream into the small set of facts the rest
-// of the console has to look up rather than replay: the radio a pilot is
-// listening on, and where they were when they last spoke.
+// It is a projection and not an authority: it reduces what the gateway
+// publishes to the few facts the rest of the console looks up, such as the
+// radio a pilot is listening on and where they last reported.
 //
 // # Connectedness is not stored here
 //
-// Whether a flight has a socket, on which instance, at which epoch, is read
-// from the ownership lease every time it is asked for. A stored flag is only as
-// good as the console that set it getting the chance to unset it, and a console
-// killed outright never does — its flights would read as connected to an
-// instance that no longer exists, on every other instance, until somebody
-// noticed. A lease is held by something alive or it is not there at all.
+// Whether a flight has a socket, on which instance and at which epoch, is read
+// from the ownership lease every time it is asked for. A console killed
+// outright never clears a stored flag, so its flights would read as connected
+// to an instance that no longer exists. A lease lapses with its holder.
 package flight
 
 import (
@@ -27,10 +24,10 @@ import (
 // DefaultFreshness is how recently an aircraft must have reported a radio for
 // the console to treat it as addressable there.
 //
-// The client reports between one and five times a second while it is alive, so
-// silence for this long means the report is not evidence of anything current.
-// Transmitting to a frequency a pilot has left is worse than staying quiet:
-// they do not hear it, and the console believes they did.
+// The client reports between one and five times a second, so after this long
+// the last report says nothing about the present. Transmitting to a frequency
+// a pilot has left is worse than staying quiet: they do not hear it, and the
+// console believes they did.
 const DefaultFreshness = 10 * time.Second
 
 // Record is the projected picture of one flight, joined with live ownership.
@@ -54,15 +51,12 @@ type Record struct {
 	ConnectedAt    time.Time `json:"connected_at"`
 	DisconnectedAt time.Time `json:"disconnected_at"`
 
-	// TurnsCaptured is the highest turn ordinal this console has taken in from
-	// the aircraft. It advances where the audio is captured, which is minutes
-	// ahead of where it is understood on a long transmission, and it is what
-	// lets a controller tell a pilot who has not answered from one whose answer
-	// is still being transcribed.
+	// TurnsCaptured is the highest turn ordinal taken in from the aircraft. A
+	// controller compares it with what it has handled to tell a pilot who has
+	// not answered from one whose answer is still on its way.
 	//
-	// It only ever goes up. Turns are delivered at least once and out of order
-	// on recovery, so a later entry carrying a lower ordinal is an old one
-	// arriving late rather than the aircraft un-saying something.
+	// It only goes up. Turns are delivered at least once and can arrive out of
+	// order, so a lower ordinal is an old entry arriving late.
 	TurnsCaptured uint64 `json:"turns_captured,omitempty"`
 
 	// KeyedHz and KeyedAt are the channel the pilot last transmitted on and
@@ -89,16 +83,12 @@ func (r *Record) Can(capability string) bool {
 // now: it has a live socket somewhere, and it was recently observed listening
 // there.
 //
-// This is an addressability gate and not a surveillance filter. A flight that
-// fails it stays in the world picture and keeps affecting occupancy and
-// conflict decisions; it just cannot be told anything.
+// This gates who can be addressed and is not a surveillance filter. A flight
+// that fails it stays in the world picture and keeps affecting occupancy and
+// conflict decisions.
 //
-// The pilot's own call is evidence too. Into Minneapolis the telemetry stopped
-// for seventeen seconds and the pilot pressed "field in sight" on 119.3 in the
-// middle of it; the reply, "cleared visual approach runway one seven", was
-// dropped as not on the frequency the pilot had keyed up on a twentieth of a
-// second earlier, and the arrival was never handed to Tower. A call counts
-// only while no telemetry newer than it says otherwise.
+// The pilot's own call is evidence too, because telemetry can stall while a
+// pilot is still transmitting. It counts only until newer telemetry arrives.
 func (r *Record) Addressable(channel contract.FrequencyHz, freshness time.Duration, now time.Time) bool {
 	if !r.Connected || channel == 0 {
 		return false
@@ -113,12 +103,10 @@ func (r *Record) Addressable(channel contract.FrequencyHz, freshness time.Durati
 	return r.KeyedHz == channel && fresh(r.KeyedAt) && !r.ObservedAt.After(r.KeyedAt)
 }
 
-// Paused is a pilot still connected whose reports have stopped for longer
-// than freshness, but no longer than freshness and grace, and whose last
-// word on the radio was this channel. That is a simulator paused or a client
-// stalled, not a pilot who left. Into Ottawa on 27 November ACA252's
-// telemetry stopped for sixteen seconds while their "readback correct" waited
-// for the channel, and the reply was dropped as not on the frequency.
+// Paused is a pilot still connected whose reports have stopped for longer than
+// freshness, but no longer than freshness and grace, and whose last known
+// channel was this one. That is a simulator paused or a client stalled, not a
+// pilot who left, so a reply to them is worth holding.
 func (r *Record) Paused(channel contract.FrequencyHz, freshness, grace time.Duration, now time.Time) bool {
 	if !r.Connected || channel == 0 || r.Addressable(channel, freshness, now) {
 		return false
@@ -197,13 +185,9 @@ func (f FiledFunc) Callsign(ctx context.Context, flightID string) (string, bool,
 // FlightsConfig is what the read side may be given beside its store and
 // the ownership lease.
 type FlightsConfig struct {
-	// Filed resolves the callsign against the plan as well as the simulator.
-	//
-	// The strip outranks the sim. A callsign is what a controller and a pilot
-	// agreed on when the plan was filed, so an aircraft whose simulator
-	// reports its tail number while its plan says ACA123 is ACA123 on the
-	// radio — and on a frequency with several pilots on it, being called the
-	// wrong thing is the same as not being called at all.
+	// Filed resolves the callsign from the plan, which outranks the
+	// simulator's: a flight filed as ACA123 is ACA123 on the radio even when
+	// its simulator reports a tail number.
 	Filed Filed
 }
 
@@ -262,31 +246,24 @@ func (f *Flights) withOwnership(ctx context.Context, record Record) Record {
 	}
 	record.Console, record.Epoch = "", 0
 	if record.DisconnectedAt.IsZero() {
-		// The console holding it went without saying so, so the best available
-		// answer for when the flight went is when it was last heard from.
+		// The console holding it went without saying so, so the best answer
+		// for when is the last report.
 		record.DisconnectedAt = record.ObservedAt
 	}
 	return record
 }
 
-// SessionEndedStream carries the pilot saying the journey is over.
-//
-// It lives here rather than with whoever publishes it because it is a fact
-// about a flight and not about a panel: the panel is only the first thing that
-// can say it. A gateway that one day learns to tell one journey from another
-// would publish the same fact on the same stream, and everything reading it
-// would already be reading it.
+// SessionEndedStream carries the pilot saying the journey is over. It is
+// declared here rather than with its publisher because it is a fact about a
+// flight, and any component that learns of it may publish it.
 const (
 	SessionEndedStream = "flight-session-ended"
 	SessionEndedGroup  = "flight-session-readers"
 )
 
-// SessionEnded is that fact.
-//
-// Reason is for the record rather than for policy. A console identifies a
-// flight by the plugin installation, so how it came to know a journey was over
-// is the interesting part when somebody asks later why a clearance stopped
-// existing.
+// SessionEnded is that fact. Reason is for the record and drives no policy: it
+// says how the console came to know, for whoever later asks why a clearance
+// stopped existing.
 type SessionEnded struct {
 	FlightID string    `json:"flight_id"`
 	Reason   string    `json:"reason,omitempty"`
@@ -305,11 +282,9 @@ func Simulated(flightID string) bool { return strings.HasPrefix(flightID, Simula
 // flightID now: one of records that is not an aircraft the console flies and
 // hears it (Hears). flightID itself counts, where it is a real pilot.
 //
-// A channel only the console's own aircraft are on is worked as fast as its
-// controllers decide, because nobody is listening to the voice: the time a
-// sentence takes to say, the readback window and the wait for a quiet
-// channel are all for a person. The moment a real pilot tunes in they apply
-// again, and they stop when the last one leaves.
+// Speaking time, the readback window and the wait for a quiet channel are all
+// for a person listening, so a channel only the console's own aircraft are on
+// is worked without them.
 func Audible(records []Record, flightID string, channel contract.FrequencyHz, freshness time.Duration, now time.Time) bool {
 	speaker := find(records, flightID)
 	for _, record := range records {

@@ -12,24 +12,18 @@ import (
 
 // Deviations around weather.
 //
-// Into Miami the pilot asked for "radar vectors for arrival to avoid weather in
-// front", with a line of cells across the CSTAL three, and Center had no act
-// for it: stood by, reasoned, and answered "unable, Center has no information
-// on that" (C41). Weather is the commonest reason a pilot asks an enroute
-// controller to leave their route, and FAA JO 7110.65 2-6-4 is the answer:
-// approve the deviation, with whatever restriction traffic needs, and say where
-// the aircraft is to rejoin — "deviation left of course approved, when able
-// proceed direct RECEK".
+// FAA JO 7110.65 2-6-4: approve the deviation, with whatever restriction
+// traffic needs, and say where the aircraft is to rejoin, "deviation left of
+// course approved, when able proceed direct RECEK".
 //
-// A deviation and not a vector, because the pilot is the one with the weather
-// on a screen. This console receives the simulator's weather file and the
-// conditions at the aircraft, not a radar picture of the cells, so a heading it
-// chose around them would be a guess dressed as an instruction. What it does
-// hold is the traffic, and that is the controller's part of 2-6-4: a side with
-// an aircraft on it inside the vertical minimum is not approved, and where both
-// sides have one the deviation is refused with the reason (2-6-4 c). The ground
-// is the other: a side with high ground the aircraft cannot be kept over is
-// refused the same way (terrain.go).
+// It is a deviation and not a vector because the pilot has the weather on a
+// screen. This console receives the simulator's weather file and the conditions
+// at the aircraft, not a radar picture of the cells, so it cannot choose a
+// heading around them. What it does hold is the traffic: a side with an
+// aircraft on it inside the vertical minimum is not approved, and where both
+// sides have one the deviation is refused with the reason (2-6-4 c). A side
+// with high ground the aircraft cannot be kept over is refused the same way
+// (terrain.go).
 
 const (
 	// rejoinBeyondNM is how far ahead the fix the aircraft rejoins at has to
@@ -166,10 +160,8 @@ func (m *Module) deviationOver(ctx context.Context, state State, input contract.
 
 // deviationTraffic is the nearest aircraft on each side of this one's track
 // that a deviation that way would turn it toward: within deviationTrafficNM and
-// inside the vertical minimum of where the aircraft is now. Where it is going
-// is not the question — a deviation is minutes, not the descent — and asking
-// it refused a replayed Miami arrival a deviation over a B738 twenty-four miles
-// away and eight thousand feet below.
+// inside the vertical minimum of where the aircraft is now. The level it is
+// descending to is not considered, because a deviation lasts only minutes.
 func (m *Module) deviationTraffic(ctx context.Context, _ State, input contract.Input) (left, right *contract.Track) {
 	ownship := input.World.Ownship
 	radians := ownship.HeadingDeg * math.Pi / 180
@@ -277,16 +269,17 @@ func unableDeviationWords(callsign, direction string, held heldBy, traffic contr
 
 // Off the arrival.
 //
-// A descend-via clearance is a lateral path and a vertical one together, and
-// an aircraft deviating around weather has left the path the altitudes are
-// published along: it can no longer meet them, and the separation the
-// procedure was providing is now the controller's to provide by hand. So the
-// deviation cancels the descend-via and comes with an altitude to maintain
-// (FAA JO 7110.65 2-6-4, 4-5-7; AIM 5-4-1) — "deviations left and right of
-// course approved, maintain flight level two four zero". The arrival is not
-// given back on its own: the pilot is the one who knows when the weather is
-// behind them, and says so with a request to go direct to a fix on it, which
-// is answered "proceed direct RECEK, descend via the CSTAL three arrival".
+// A descend-via clearance is a lateral path and a vertical one together. An
+// aircraft deviating around weather has left the path the altitudes are
+// published along, so it can no longer meet them, and the controller has to
+// provide the separation the procedure was providing. So the deviation cancels
+// the descend-via and comes with an altitude to maintain (FAA JO 7110.65 2-6-4,
+// 4-5-7; AIM 5-4-1): "deviations left and right of course approved, maintain
+// flight level two four zero".
+//
+// The arrival is not given back on its own. The pilot knows when the weather is
+// behind them, and asks to go direct to a fix on it, which is answered "proceed
+// direct RECEK, descend via the CSTAL three arrival".
 
 // deviateOffArrival approves a deviation for an aircraft descending via its
 // arrival, with the altitude it now maintains.
@@ -308,19 +301,14 @@ func (m *Module) deviateOffArrival(ctx context.Context, rec *recorder, state Sta
 
 // deviationLevel is the altitude an aircraft leaving its arrival is given.
 //
-// It was descending via the arrival, and it keeps coming down: the level is
-// the descent this position plans for an arrival anyway (descentTarget), or
-// the nearest above it that is separated from everybody. Out of Miami into
-// Punta Cana, ACA252 was descending via the POKE2B at 2,400 feet a minute
-// through flight level three seven two and asked to deviate left; it was told
-// "descend to flight level three seven zero" — the thousand beneath it, which
-// it had passed before the words were spoken — and then "verify assigned
-// altitude" for continuing the descent it had been cleared for (C89).
+// It was descending via the arrival, and it keeps coming down: the level is the
+// descent this position plans for an arrival anyway (descentTarget), or the
+// nearest above it that is separated from everybody. The thousand just beneath
+// the aircraft would be passed before the words were spoken.
 //
-// An aircraft no level beneath it can be given to is stopped where it is,
-// which is the thousand at or below its readout, or the one above where the
-// ground needs it. owedFt is the rest of the descent where high ground stopped
-// it.
+// An aircraft no level beneath it can be given to is stopped where it is, which
+// is the thousand at or below its readout, or the one above where the ground
+// needs it. owedFt is the rest of the descent where high ground stopped it.
 func (m *Module) deviationLevel(ctx context.Context, input contract.Input, sides []float64) (levelFt int, verb levelVerb, owedFt int) {
 	ownship := input.World.Ownship
 	here := readout(ownship, int(ownship.AltitudeFtMSL))

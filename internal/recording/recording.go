@@ -3,16 +3,15 @@
 //
 // A replay needs what the aircraft sent and what the pilot said, in order: the
 // presence, the telemetry, the weather, the transcripts, the acknowledgements
-// and the plan they filed. All of it passes through Redis, and none of it stays
-// there — a pilot starting a new flight clears it — so a flight worth replaying
-// used to be one somebody remembered to copy out by hand before it was gone.
+// and the plan they filed. All of it passes through Redis and none of it stays
+// there, because a pilot starting a new flight clears it, so it is written out
+// as it arrives.
 //
-// This writes it out as it arrives instead. One directory per flight session,
-// named for when the session began, bounded by the pilot pressing "new flight"
-// in the panel. Each console writes its own files, because a fleet splits a
-// stream's entries between its instances and two processes appending to one
-// file is a race; the replay reads them together and puts them back in time
-// order.
+// There is one directory per flight session, named for when the session began
+// and bounded by the pilot pressing "new flight" in the panel. Each console
+// writes its own files, because a fleet splits a stream's entries between its
+// instances and two processes appending to one file would race; the replay
+// reads them together and puts them back in time order.
 package recording
 
 import (
@@ -143,18 +142,15 @@ func (w *Worker) Run(ctx context.Context) error {
 // Process writes one event into its flight's recording.
 //
 // An event naming no flight, or an aircraft the console flies itself, is
-// acknowledged and dropped. An event naming no flight has no journey to
-// put it in. A write that fails is left unacknowledged, so this console or
-// another writes it on the next pass rather than the recording silently losing
-// a transmission.
+// acknowledged and dropped. A write that fails is left unacknowledged, so this
+// console or another writes it on the next pass.
 func (w *Worker) Process(ctx context.Context, stream string, delivery event.Delivery) error {
 	envelope := delivery.Event
 	flightID := flightOf(envelope)
 	name, recorded := Recorded[stream]
-	// An aircraft the console flies is not recorded (#1064). It is the
-	// timetable flown again, and its sessions used to begin one per departure,
-	// share a directory named "ai:tt:" with every other one spawned that
-	// second, and push a real pilot's recordings out of the Keep.
+	// An aircraft the console flies follows the timetable, so there is nothing
+	// to record, and its sessions would push real pilots' recordings out of the
+	// Keep.
 	if flightID == "" || !recorded || flight.Simulated(flightID) {
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 	}
@@ -301,9 +297,8 @@ func flightOf(envelope event.Envelope) string {
 	if id := strings.TrimSpace(envelope.FlightID); id != "" {
 		return id
 	}
-	// Weather names it inside the identity of the connection that sent it;
-	// missed, every weather report was dropped and a replay started with no
-	// runway in use, so Delivery gave no SID and Ground asked where to go.
+	// Weather names it inside the identity of the connection that sent it.
+	// Without the weather a replay has no runway in use.
 	var payload struct {
 		FlightID string `json:"flight_id"`
 		Identity struct {

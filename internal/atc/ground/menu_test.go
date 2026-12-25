@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Gate to hold short by button, on a console with no model: the taxi request,
-// its readback, the report at the runway and the handoff to Tower.
+// From gate to hold short by button, on a console with no model: the taxi
+// request, its readback, the report at the runway and the handoff to Tower.
 func TestATaxiIsFlownByButtonWithNoModel(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -80,8 +80,8 @@ func TestRequestTaxiOffersRunwayChoicesWithoutAnActiveRunway(t *testing.T) {
 	assert.True(t, result.Transmission.RequiresReadback)
 }
 
-// Clear of the runway after landing, the pilot wants a gate, so that is the
-// first button rather than a taxi back out to a runway.
+// Clear of the runway after landing, taxi to the gate is the first button,
+// ahead of a taxi back out to a runway.
 func TestOffTheRunwayTheGateIsTheFirstCall(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -97,8 +97,8 @@ func TestOffTheRunwayTheGateIsTheFirstCall(t *testing.T) {
 	assert.True(t, out, "a runway is still offered")
 }
 
-// "Taxi to the gate" by button names no gate, and is given one the aircraft
-// fits: a pilot calling by button cannot answer "say gate".
+// "Taxi to the gate" by button names no gate, and a pilot using buttons cannot
+// answer "say gate", so Ground gives one the aircraft fits.
 func TestTaxiToTheGateByButtonIsGivenAGate(t *testing.T) {
 	ctx := context.Background()
 	book := &standBook{holds: map[string]contract.StandHold{}}
@@ -112,10 +112,9 @@ func TestTaxiToTheGateByButtonIsGivenAGate(t *testing.T) {
 	assert.NotEmpty(t, groundState(t, h).Stand)
 }
 
-// G-2 (docs/architecture/exploration.md). A taxi to the gate ends at the gate:
-// stopped on the stand it was sent to, the aircraft has no instruction in
-// force, and the next taxi is offered again. It used to stay in force for
-// good, and a pilot who had parked could never ask for a runway by button.
+// A taxi to the gate ends when the aircraft stops on the stand it was sent to.
+// No instruction is then in force and the next taxi is offered
+// (docs/architecture/exploration.md).
 func TestATaxiToTheGateEndsAtTheGate(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -150,11 +149,8 @@ func TestATaxiToTheGateEndsAtTheGate(t *testing.T) {
 	}
 }
 
-// A taxi to the gate has not ended because the aircraft stopped somewhere
-// near it. Into San Diego AAL2438 vacated 27 and waited, stopped, 112 metres
-// from Gate 7 across the apron and twice that by taxiway; Ground called the
-// taxi done before it had moved, offered it the gate again, and once a stop
-// on the lane put it beside Gate 6, a pushback and a taxi to the runway.
+// Stopping near the stand but short of it does not end the taxi, so the gate, a
+// pushback or a departure taxi is not offered.
 func TestATaxiToTheGateDoesNotEndStoppedShortOfTheStand(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -182,10 +178,9 @@ func TestATaxiToTheGateDoesNotEndStoppedShortOfTheStand(t *testing.T) {
 	assert.False(t, offered, "an arrival short of its gate is not offered a runway")
 }
 
-// G-3 (docs/architecture/exploration.md). A taxi instruction that did not play
-// is withdrawn with its pavement, and the pilot's "say again" is a request for
-// it: the taxi is issued again, in force and watched. Recited from the
-// conversation, it sent the pilot towards a hold short nobody was watching.
+// A taxi instruction that did not play is withdrawn with its pavement. "Say
+// again" then issues the taxi again, in force and watched, instead of repeating
+// the words of one that is not (docs/architecture/exploration.md).
 func TestSayAgainForAnUnheardTaxiIssuesItAgain(t *testing.T) {
 	ctx := context.Background()
 	var lastSaid string
@@ -215,11 +210,9 @@ func TestSayAgainForAnUnheardTaxiIssuesItAgain(t *testing.T) {
 	require.NotNil(t, groundState(t, h).Taxi, "the taxi is in force again")
 }
 
-// The readback is offered once the taxi has played, and a press of it is the
-// readback whenever it arrives. The cockpit reports the transmission played
-// and presses the readback tens of milliseconds later; the two reach Ground by
-// different paths, and the press arriving first is still the pilot reading back
-// what they heard, never a "say again".
+// The readback is offered once the taxi has played. The cockpit's delivery
+// report and the readback press reach Ground by different paths, so a press
+// that arrives first is still a readback and not a "say again".
 func TestTheReadbackIsOfferedOncePlayedAndTakenEitherWay(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -248,7 +241,7 @@ func TestQuestionsByButtonAreAnsweredAtOnce(t *testing.T) {
 	scenario.AskEveryQuestion(t, h)
 }
 
-// A runway other than the one in use is the pilot's to ask for.
+// The pilot may ask for a runway other than the one in use.
 func TestAnotherRunwayIsPickedByButton(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -271,10 +264,9 @@ func TestAnotherRunwayIsPickedByButton(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "taxi to runway")
 }
 
-// A departure handed back to Ground away from any stand is still a departure.
-// Out of Toronto WJA647, filed to Calgary, was given to a Ground with no taxi
-// for it after crossing 23, and offered the gate first; it asked for it. The
-// filed plan says which way it is going where the pavement cannot.
+// Where the aircraft is away from any stand and has no taxi, the filed plan
+// shows whether it is departing or arriving, so a departure is offered the taxi
+// out and not the gate.
 func TestADepartureAwayFromItsStandIsOfferedTheTaxiOut(t *testing.T) {
 	ctx := context.Background()
 	for name, plan := range map[string]struct {

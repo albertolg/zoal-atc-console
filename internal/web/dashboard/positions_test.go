@@ -167,8 +167,8 @@ func (t *tunedTo) Tuned(context.Context, flight.Record) (contract.StationView, b
 }
 
 // A connected pilot tuned to a position that has not spoken to them yet puts
-// that position on the board as listening: the controller who would hear
-// their call. At VVNB on 119.25 nothing was shown at all.
+// that position on the board as listening: the controller who would hear their
+// call.
 func TestThePositionAConnectedPilotIsTunedToIsListening(t *testing.T) {
 	pilots := flights{"flight-a": {ID: "flight-a", Callsign: "ACA21", Connected: true, AirportID: "VVNB",
 		ActiveFrequencyHz: 119250000, Ownship: contract.AircraftState{LatitudeDeg: 21.2, LongitudeDeg: 105.8, OnGround: true}}}
@@ -191,10 +191,9 @@ func TestThePositionAConnectedPilotIsTunedToIsListening(t *testing.T) {
 	assert.Equal(t, "ACA21", view.Positions[0].Flights[0].Callsign)
 }
 
-// A position is one strip however many ways it is on the board. At CYYZ,
-// Ground working the aircraft it had spoken to was sent again as listening
-// for one tuned to it that had not called, Delivery the same, and the browser
-// keyed both strips alike and left stale copies of them down the bay.
+// A position is one strip however many ways it is on the board, here working
+// one aircraft and listening for another. The browser keys strips by role and
+// station.
 func TestAPositionIsOneStripHoweverItIsOnTheBoard(t *testing.T) {
 	now := time.Now().UTC()
 	ground := atcruntime.ControllerOutcomeStream(contract.RoleGround)

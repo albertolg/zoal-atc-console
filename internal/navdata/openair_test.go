@@ -12,7 +12,7 @@ import (
 
 // Ottawa's own published airspace, transcribed from the shipped file: the
 // control zone the tower works, the Class C column above it, and the Class B
-// that is not Ottawa Terminal's however much it is named after the city.
+// named after the city that is not Ottawa Terminal's.
 const ottawaAirspace = `AC CTR
 AN OTTAWA/MACDONALD-CARTIER INTL
 AL GND
@@ -76,9 +76,9 @@ func TestPublishedAirspaceIsReadAsClassNameFloorCeilingAndBoundary(t *testing.T)
 		"west is negative, and the file names the hemisphere rather than signing it")
 }
 
-// The finding this exists for. A terminal area is the column that reaches the
-// ground, not the class letter: in the United States it is Class B off the
-// surface, and in Canada Class B is 12,500 to 18,000 and belongs to the centre.
+// A terminal area is the column that reaches the ground, whatever its class
+// letter: in the United States it can be Class B off the surface, and in Canada
+// Class B is 12,500 to 18,000 and belongs to the centre.
 func TestTheTerminalAreaStopsWhereTheColumnStops(t *testing.T) {
 	column, found := navdata.TerminalArea(
 		navdata.ParseControlledAirspace(ottawaAirspace), cyowLat, cyowLon)
@@ -96,9 +96,7 @@ func TestTheTerminalAreaStopsWhereTheColumnStops(t *testing.T) {
 	assert.Equal(t, 12500.0, ceiling, "Ottawa Terminal tops at twelve thousand five hundred")
 }
 
-// The same rule, the other jurisdiction: Class B off the surface is exactly the
-// terminal area, and refusing it because of the letter would lose every US
-// Class B field.
+// In the United States Class B off the surface is the terminal area.
 func TestClassBOffTheSurfaceIsATerminalArea(t *testing.T) {
 	published := navdata.ParseControlledAirspace(`AC B
 AN NEW YORK
@@ -116,8 +114,8 @@ DP 40:00:00 N 074:30:00 W
 	assert.Equal(t, 7000.0, column[0].CeilingFt)
 }
 
-// A gap is somebody else's sky. A column that stops has stopped, and whatever
-// is above it does not join on because it shares a name.
+// A gap is somebody else's sky. What is above it does not join the column
+// because it shares a name.
 func TestAirspaceAboveAGapIsNotThisFieldsTerminalArea(t *testing.T) {
 	published := navdata.ParseControlledAirspace(`AC C
 AN SOMEWHERE
@@ -145,8 +143,7 @@ DP 44:40:00 N 076:20:00 W
 }
 
 // A field with a published terminal position and no terminal area over it gets
-// nothing. Hamilton is the live case: its own control zone, under Toronto's
-// terminal area, and no volume of its own to be given.
+// nothing.
 func TestAFieldWithNoTerminalAreaOverItGetsNoAirspace(t *testing.T) {
 	_, found := navdata.TerminalArea(
 		navdata.ParseControlledAirspace(ottawaAirspace), 51.4775, -0.4614)
@@ -167,7 +164,7 @@ func TestTheJoinGivesAPublishedTerminalPositionItsAirspace(t *testing.T) {
 			},
 		},
 		// A field with terminal airspace over it and no terminal position of
-		// its own. Nothing is invented for it.
+		// its own is given none.
 		"CYRO": {
 			ICAO: "CYRO", Name: "Ottawa/Rockcliffe",
 			LatitudeDeg: cyowLat, LongitudeDeg: cyowLon,
@@ -192,13 +189,11 @@ func TestTheJoinGivesAPublishedTerminalPositionItsAirspace(t *testing.T) {
 		"a cruise level is not, and never was")
 }
 
-// Class C is designated around a primary airport with an operating tower and
-// a radar approach control, and that approach control works every satellite
-// under it (AIM 3-2-4). Gatineau is uncontrolled, inside Ottawa's Class C, and
-// publishes Ottawa Terminal's own frequencies as "OTTAWA TRML" so its pilots can
-// find them. Given Ottawa's terminal area as if it were its own approach
-// control, it answered for the sky over Ottawa: a departure out of CYOW was sent
-// by the centre "back to Ottawa/Gatineau Approach one two seven point seven".
+// Class C is designated around a primary airport with an operating tower and a
+// radar approach control, and that approach control works every satellite under
+// it (AIM 3-2-4). Gatineau is uncontrolled, inside Ottawa's Class C, and
+// publishes Ottawa Terminal's own frequencies so its pilots can find them. It
+// does not own the airspace.
 func TestASatelliteFieldDoesNotOwnThePrimarysTerminalArea(t *testing.T) {
 	airports := map[string]*navdata.Airport{
 		"CYOW": {
@@ -210,7 +205,7 @@ func TestASatelliteFieldDoesNotOwnThePrimarysTerminalArea(t *testing.T) {
 				{Hz: 135150000, Name: "ARR", Service: navdata.ServiceApproach},
 			},
 		},
-		// Alphabetically first, which is how it won the tie before.
+		// Alphabetically first, so a tie would go to it.
 		"CYND": {
 			ICAO: "CYND", Name: "Ottawa/Gatineau",
 			LatitudeDeg: 45.5217, LongitudeDeg: -75.5636,
@@ -229,13 +224,9 @@ func TestASatelliteFieldDoesNotOwnThePrimarysTerminalArea(t *testing.T) {
 	}
 }
 
-// Montreal's terminal column was drawn nearer to CSZ8, Sacre-Coeur hospital's
-// helipad, than to Trudeau. The helipad lists Montreal Tower's 119.9, so it read
-// as a towered field; it took the column and, publishing no departure or
-// approach position to give it to, left Montreal with no terminal area at all.
-// Departure at CYUL climbed nobody and handed a departure to the centre at
-// 3,000 feet. A field with no terminal position of its own is never the one
-// a terminal area belongs to.
+// A helipad can list the city tower's frequency and so read as towered, and lie
+// nearer the middle of the column than the primary airport. With no terminal
+// position of its own it is never the field a terminal area belongs to.
 func TestAFieldWithNoTerminalPositionDoesNotTakeTheColumn(t *testing.T) {
 	airports := map[string]*navdata.Airport{
 		"CYOW": {
@@ -262,10 +253,8 @@ func TestAFieldWithNoTerminalPositionDoesNotTakeTheColumn(t *testing.T) {
 	assert.True(t, facilities[0].Covers(cyowLat, cyowLon, 6000))
 }
 
-// A control area over a whole country is not a field's terminal area, however
-// it stacks. AUCKLAND CTA/C runs from 1,500 feet to FL600 over 380 miles, sat
-// on Gisborne's 2,500-foot tower zone, and made Gisborne Approach the owner of
-// the sky AC21 crossed 200 miles out of Auckland.
+// A control area over a whole country is not a field's terminal area, even
+// where it starts low enough to stack onto the field's tower zone.
 func TestAControlAreaOverACountryIsNotATerminalArea(t *testing.T) {
 	published := navdata.ParseControlledAirspace(`AC CTR
 AN GISBORNE CTR/D
@@ -349,12 +338,9 @@ DP 43:00:00 N 078:55:00 W
 DP 43:00:00 N 080:20:00 W
 `
 
-// A volume two towered fields both sit under is the one its rings are drawn
-// round. Billy Bishop stacked the low shelf over itself and Pearson did not,
-// so the two columns differed, both were primary, and both owned the ring from
-// 4,500 to 12,500 feet. Billy Bishop answered for it, and ACA122 climbing out
-// of Pearson was handed by Toronto Center to Billy Bishop Approach and back,
-// over and over.
+// A volume two towered fields both sit under is the one's its rings are drawn
+// round. Billy Bishop stacks the low shelf over itself and Pearson does not, so
+// the two columns differ, and the rings above still have one owner.
 func TestTwoTowersUnderOneTerminalAreaDoNotBothOwnIt(t *testing.T) {
 	airports := map[string]*navdata.Airport{
 		"CYYZ": {
@@ -377,7 +363,7 @@ func TestTwoTowersUnderOneTerminalAreaDoNotBothOwnIt(t *testing.T) {
 	facilities := navdata.TerminalFacilities(airports, navdata.ParseControlledAirspace(torontoAirspace))
 	require.NotEmpty(t, facilities)
 
-	// Where ACA122 was: 18 miles north-west of Pearson at 11,500 feet.
+	// 18 miles north-west of Pearson at 11,555 feet.
 	const lat, lon, alt = 43.9336, -79.9125, 11555
 	pearson, bishop := false, false
 	for _, facility := range facilities {
@@ -425,9 +411,7 @@ DP 48:30:00 N 122:00:00 W
 `
 
 // Boundary Bay publishes Vancouver's departure frequency, "VANCOUVER DEP"
-// 132.3, for its pilots to find; ACA252 climbing out of Vancouver was handed
-// to "Boundary Bay Departure" at 5,000 feet and on to Victoria. The shelf is
-// Vancouver's (AIM 3-2-4).
+// 132.3, for its pilots to find. The shelf is still Vancouver's (AIM 3-2-4).
 func TestATerminalAreaIsItsPrimaryAirportsAndNotASatellites(t *testing.T) {
 	airports := map[string]*navdata.Airport{
 		"CYVR": {
@@ -457,7 +441,7 @@ func TestATerminalAreaIsItsPrimaryAirportsAndNotASatellites(t *testing.T) {
 	}
 	facilities := navdata.TerminalFacilities(airports, navdata.ParseControlledAirspace(vancouverShelf))
 
-	// Where Center sent ACA252 to Boundary Bay Departure: 49.2351, -123.3846.
+	// Under the shelf, north-west of both fields.
 	owners := map[string]bool{}
 	for _, facility := range facilities {
 		if facility.Covers(49.2351, -123.3846, 5155) {
@@ -467,9 +451,8 @@ func TestATerminalAreaIsItsPrimaryAirportsAndNotASatellites(t *testing.T) {
 	assert.Equal(t, map[string]bool{"CYVR": true}, owners)
 }
 
-// A base beside a city is under the city's terminal area. Davis-Monthan's
-// runway is longer than Tucson Intl's and it sits nearer the area's middle;
-// "TUCSON" is still Tucson Intl's.
+// A base beside a city is under the city's terminal area, even with a longer
+// runway and nearer the area's middle.
 func TestAMilitaryFieldDoesNotTakeTheCitysTerminalArea(t *testing.T) {
 	const tucson = `AC C
 AN TUCSON

@@ -11,7 +11,7 @@ import (
 )
 
 // A pilot who chose French is refused a wrong-direction level and given the
-// right one in French, and the English every check reads is unchanged.
+// right one in French. The English that the checks read is unchanged.
 func TestAWrongDirectionLevelIsRefusedInThePilotsLanguage(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "34000"},

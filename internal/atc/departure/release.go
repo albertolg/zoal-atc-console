@@ -8,12 +8,10 @@ import (
 
 // The departure release, Departure's side (FAA JO 7110.65 4-3-4).
 //
-// A tower with no radar position of its own asks the seat the centre works
-// the field's Departure from before it lets an IFR departure go, and this is
-// that seat answering. It releases: nothing this position holds about the
-// aircraft it has not met yet says otherwise. Holding a departure for traffic
-// already airborne is a decision about two aircraft, and Departure's state is
-// one flight's, so it is not made here.
+// A tower with no radar position of its own asks the seat the centre works the
+// field's Departure from before it lets an IFR departure go. This seat always
+// releases: holding a departure for airborne traffic is a decision about two
+// aircraft, and Departure's state covers one flight.
 
 const (
 	coordinationReleaseRequest = "tower.release_request"

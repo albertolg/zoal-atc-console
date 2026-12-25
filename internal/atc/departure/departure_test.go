@@ -113,9 +113,8 @@ func TestAClimbInsideThisAirspaceIsIssued(t *testing.T) {
 	assert.Equal(t, 8000, state.Climb.AltitudeFt)
 }
 
-// A controller may not climb an aircraft into airspace it does not own, and the
-// published boundary is what decides that: it climbs it to the top of its own
-// and says who gives the rest (P51).
+// A controller may not climb an aircraft into airspace it does not own, so it
+// climbs it to the top of its own and says who gives the rest.
 func TestAClimbIntoTheCentresAirspaceStopsAtTheTopOfThisOne(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "23000"},
@@ -203,8 +202,8 @@ func TestOverdueReadbackIsAskedAboutTwiceAndThenLeftAlone(t *testing.T) {
 	_, err = h.Delivery(context.Background(), contract.DeliveryResult{TransmissionID: departureState(t, h).Climb.ID, Delivered: true})
 	require.NoError(t, err)
 
-	// By the timer's own ID, as the runtime fires it: a climb and a vector each
-	// set one, and which instruction a reminder is about is what the ID says.
+	// By the timer's own ID, as the runtime fires it: the ID says which
+	// instruction a reminder is about.
 	overdue := departureState(t, h).Climb.ID + ":readback"
 	for reminder := 1; reminder <= 2; reminder++ {
 		result, err := h.Advance(readbackWindow).
@@ -240,8 +239,8 @@ func TestAClimbTheAircraftNeverHeardIsWithdrawn(t *testing.T) {
 func TestTrafficIsCalledWithClockPositionAndDistance(t *testing.T) {
 	h := identified(t)
 	// Eleven miles ahead, four hundred feet above and in the way: inside the
-	// minima in a little over two minutes, which is the proximity 2-1-21 asks
-	// an advisory for, and not yet the two minutes of a safety alert.
+	// minima in a little over two minutes, near enough for an advisory (2-1-21)
+	// and not yet a safety alert.
 	world := alongside(out(6, 45, 3000), "track-a", 50, 11, 3400)
 
 	result, err := h.World(world).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -257,9 +256,8 @@ func TestTrafficIsCalledWithClockPositionAndDistance(t *testing.T) {
 	assert.True(t, state.Called("track-a"))
 }
 
-// Traffic that stays separated is not news (2-1-21). Out of Miami six calls
-// went out in under three minutes, among them a B738 a mile away, behind, and
-// passing; two miles off and twelve hundred feet above is the same.
+// Traffic that stays separated is not called (2-1-21): here it is two miles off
+// and twelve hundred feet above.
 func TestSeparatedTrafficIsNotCalled(t *testing.T) {
 	h := identified(t)
 	result, err := h.World(alongside(out(6, 45, 3000), "track-a", 75, 2, 4200)).
@@ -283,10 +281,9 @@ func TestTheSameTrafficIsNotCalledTwice(t *testing.T) {
 
 func TestTrafficWellClearIsNotCalledAtAll(t *testing.T) {
 	h := identified(t)
-	// Twelve miles away, and three thousand feet below. The ownship sits at the
-	// five thousand it was assigned rather than above it: an aircraft inside
-	// this airspace and above its clearance is asked about, and this case is
-	// about the traffic.
+	// Twelve miles away and three thousand feet below. The ownship sits at its
+	// assigned five thousand, because above it the altitude would be queried
+	// instead.
 	world := alongside(out(6, 45, 5000), "track-far", 90, 12, 2000)
 
 	result, err := h.World(world).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -329,9 +326,8 @@ func TestLeavingTheTerminalAreaHandsTheAircraftToTheCentre(t *testing.T) {
 func TestAnAircraftStillInTheTerminalAreaIsKept(t *testing.T) {
 	h := identified(t)
 
-	// At the level it was assigned, so the only question is the boundary. Nine
-	// thousand here would be four above its clearance and inside this
-	// airspace, which is a different case and has one of its own.
+	// At its assigned level, so the only question is the boundary: above it the
+	// altitude would be queried.
 	result, err := h.World(out(10, 45, 5000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	assert.Nil(t, result.Transmission)
@@ -397,9 +393,7 @@ type assertError struct{}
 
 func (*assertError) Error() string { return "model unavailable" }
 
-// An aircraft on the ground is not traffic to one climbing out. At CYYZ the
-// first three things Departure said after radar contact were a B737, a GL5T
-// and a BCS3 parked behind the pilot.
+// An aircraft on the ground is not traffic to one climbing out.
 func TestTrafficOnTheGroundIsNotCalledToADeparture(t *testing.T) {
 	h := identified(t)
 	world := alongside(out(6, 45, 1200), "parked", 75, 0.5, 0)
@@ -413,8 +407,7 @@ func TestTrafficOnTheGroundIsNotCalledToADeparture(t *testing.T) {
 }
 
 // The readback window opens after the transmission has been said, not when the
-// pilot keyed up. Out of Ottawa a twenty-eight-word radar contact and climb
-// was followed by "verify readback" before the cockpit had finished playing it.
+// pilot keyed up.
 func TestTheReadbackWindowAllowsForTheSaying(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"},

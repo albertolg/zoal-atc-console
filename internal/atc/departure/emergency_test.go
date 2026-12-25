@@ -14,8 +14,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Mayday on departure: what is wrong and what they want (FAA JO 7110.65
-// 10-2-1), and nothing they say afterwards stood by.
+// Mayday on departure is asked for what is wrong and what the pilot wants (FAA
+// JO 7110.65 10-2-1), and is never told to stand by.
 func TestADepartureMaydayIsAnswered(t *testing.T) {
 	h := identified(t,
 		judgementStub{Intent: "distress", Confidence: 0.96},
@@ -127,8 +127,7 @@ func inDistressHeardBy(t *testing.T, model contract.LanguageModel) *scenario.Har
 	return h
 }
 
-// A field named goes to that field's controller, never to this one's Approach
-// (#1389).
+// A field named goes to that field's controller, never to this one's Approach.
 func TestADepartureMaydayNamingAnotherFieldIsSentThere(t *testing.T) {
 	for _, airport := range []string{"CYND", "Gatineau"} {
 		h := inDistress(t, judgementStub{Intent: "distress", Confidence: 0.96,
@@ -155,7 +154,7 @@ func TestADepartureMaydayToAFieldItCannotPlaceAsksForIt(t *testing.T) {
 }
 
 // With no field named, the nearest that can take the aircraft is offered, and
-// taking it goes there (#1387).
+// taking it goes there.
 func TestADepartureMaydayIsOfferedTheNearestField(t *testing.T) {
 	h := inDistress(t,
 		judgementStub{Intent: "distress", Confidence: 0.96, Slots: map[string]string{"problem": "engine failure"}},

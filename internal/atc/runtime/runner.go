@@ -46,11 +46,10 @@ type RunnerConfig struct {
 type Runner struct {
 	store StateStore
 	// positional are the roles that keep memory per position rather than per
-	// role (docs/architecture/positions.md). Switched over one role at a time.
+	// role (docs/architecture/positions.md).
 	positional map[contract.Role]bool
-	// telephony is how an operator's callsign is said, so a transmission that
-	// names the aircraft the way a controller says it — "Delta one forty-one"
-	// for DAL141 — is recognised as naming it.
+	// telephony is how an operator's callsign is said, so that "Delta one
+	// forty-one" is recognised as naming DAL141.
 	telephony contract.Telephony
 }
 
@@ -101,14 +100,14 @@ func (r *Runner) Execute(ctx context.Context, module contract.Module, input cont
 
 	ref := StateRef{FlightID: input.Flight.ID, Role: definition.Role}
 	if r.positional[definition.Role] {
-		// This position's own memory. An input naming no position is the
-		// role-wide record, which a positional role only still has from
-		// before it was switched over.
+		// This position's own memory. An input naming no position reads the
+		// role-wide record, which a positional role has only if it kept one
+		// before it became positional.
 		ref.Station = input.Station.ID
 	}
-	// Check the durable inbox/outbox before invoking policy. This matters once a
-	// role calls an LLM: an acknowledged-but-replayed event must not repeat model
-	// work merely to discover at commit time that the outcome already exists.
+	// Check the durable inbox/outbox before invoking policy, so a replayed
+	// event does not repeat model work only to find at commit time that its
+	// outcome already exists.
 	prior, found, err := r.store.LoadTurn(ctx, ref, input.EventID)
 	if err != nil {
 		return Result{}, err
@@ -130,10 +129,9 @@ func (r *Runner) Execute(ctx context.Context, module contract.Module, input cont
 		return Result{}, fmt.Errorf("atc runtime: %s initial/private state is invalid JSON", definition.Role)
 	}
 
-	// A deadline is compared with the turns the role has worked since, not
-	// with the mark it was set at alone: a turn that has landed and was not
-	// the answer is the pilot having spoken, and the role should not wait a
-	// further window to find that out.
+	// A deadline is compared with the turns the role has worked since it was
+	// set. A turn that has been worked and was not the answer must not make the
+	// role wait a further window.
 	if input.Timer != nil && snapshot.WorkedThrough > input.Timer.ArmedAtTurn {
 		timer := *input.Timer
 		timer.ArmedAtTurn = snapshot.WorkedThrough
@@ -161,10 +159,8 @@ func (r *Runner) Execute(ctx context.Context, module contract.Module, input cont
 	}
 
 	// A turn that decided nothing does not consume a version. Both halves are
-	// required: the reducer must have returned the state it was given, and the
-	// outcome must have claimed no events. A controller that emits an event
-	// which reduces to identical state has a bug in one of the two, and this is
-	// not the place to paper over it.
+	// required: a controller that emits an event which reduces to identical
+	// state has a bug, which is not hidden here.
 	unchanged := len(outcome.Events) == 0 && bytes.Equal(next, snapshot.Body)
 	version := snapshot.Version + 1
 	if unchanged {
@@ -195,42 +191,33 @@ func (r *Runner) Execute(ctx context.Context, module contract.Module, input cont
 }
 
 // ErrOutcomeRefused marks a decision the runtime will not commit: an outcome
-// that fails its own validation, a transmission that names nobody, a reducer
-// that cannot take the role's own events. Each is a fact about what the role
-// decided from this input and this state, so deciding it again decides it
-// again: the worker dead-letters the input and goes on, rather than failing
-// the whole role and being handed the same input when it restarts. XFL550's
-// check-in was refused 197 times that way and Center answered nobody.
+// that fails its own validation, a transmission that names nobody, or a reducer
+// that cannot take the role's own events. Deciding the same input on the same
+// state would fail the same way, so the worker dead-letters the input and goes
+// on. Failing the worker instead would stop the whole role and hand it the same
+// input when it restarts.
 var ErrOutcomeRefused = errors.New("atc runtime: outcome refused")
 
 func refused(err error) error { return fmt.Errorf("%w: %w", ErrOutcomeRefused, err) }
 
 // addressed refuses a transmission that does not name the aircraft it is for.
 //
-// A radio is a broadcast. Every pilot on the frequency hears every word, and
-// the only thing that says who a clearance belongs to is the callsign in front
-// of it — which is why real phraseology puts it there and why a controller who
-// omits it has not issued a clearance, they have issued a hazard. With one
-// pilot connected the omission is invisible; with two it is somebody taking a
-// runway that was given to somebody else.
+// Every pilot on the frequency hears every transmission, and only the callsign
+// says whose it is; without it another aircraft may act on the clearance. It is
+// enforced here once because each controller builds its own phraseology and any
+// of them could omit it.
 //
-// Enforced here, once, rather than trusted to seven controllers. Each of them
-// builds its own phraseology and any of them could forget; this is the
-// framework's guarantee that none of them can.
-//
-// A flight the console has no callsign for is a different problem and not this
-// one: the check applies only when a callsign is known, because refusing to
-// speak to an aircraft whose simulator never told us its name would mute a
-// pilot rather than protect one. That gap is real and belongs to whatever
-// finally makes a callsign mandatory at the door.
+// The check applies only when the callsign is known. Refusing to speak to an
+// aircraft whose simulator sent no callsign would leave its pilot without
+// answers.
 func addressed(input contract.Input, outcome contract.Outcome, telephony contract.Telephony) error {
 	callsign := strings.TrimSpace(input.Flight.Callsign)
 	if callsign == "" || outcome.Transmission == nil {
 		return nil
 	}
 	if said := outcome.Transmission; said.Category == contract.CategoryBroadcast {
-		// Said to everybody on the frequency, so it names nobody (#1237).
-		// That is safe only while it gives nobody anything to do.
+		// A broadcast names nobody, which is safe only while it gives nobody
+		// anything to do.
 		if said.RequiresReadback || len(said.Elements) > 0 {
 			return fmt.Errorf("atc runtime: %s broadcast %s instructs, and names nobody: %q",
 				said.Role, said.ID, said.Text)
@@ -247,26 +234,17 @@ func addressed(input contract.Input, outcome contract.Outcome, telephony contrac
 }
 
 // stampTurn records on every timer a role sets how many of the pilot's turns
-// the role had worked through at the moment it was set.
+// the role had worked through when it was set, so that a due timer can tell
+// whether the pilot has spoken since. It is done here so that no role has to
+// remember to; what a role does with the number is its own.
 //
-// It is here rather than in the roles because it is bookkeeping about the input
-// and not a decision: seven controllers arming their own timers would each have
-// to remember to copy the same number off the same field, and the one that
-// forgot would have a reminder that fires at a pilot mid-sentence and no
-// obvious reason why. What a role does with the number when the timer comes due
-// is still entirely its own.
+// The count is the turns worked through, not the turns captured. A turn that is
+// captured but not yet finished is still the pilot answering. If the stamp
+// included it, a reminder could fire while the pilot's readback is being
+// judged. A role that has never worked a turn from this pilot has nothing to
+// measure from and uses the captured count.
 //
-// Worked through, not captured. Into Miami Center re-armed a readback reminder
-// in the second the pilot's readback was captured, stamped it with a count that
-// already included that readback, and when the clock ran out again — the model
-// took twenty seconds to judge and check it — the readback no longer counted as
-// the pilot answering. "Verify readback" went out on top of the answer to the
-// readback itself. A turn this role has not finished is still the pilot
-// answering. A role that has never worked a turn from this pilot has nothing to
-// measure from, and keeps the captured count it always had.
-//
-// A role that has filled it in itself is left alone, and a cancellation carries
-// nothing because there is no deadline left to compare against.
+// A stamp the role filled in itself is kept, and a cancellation carries none.
 func stampTurn(input contract.Input, snapshot Snapshot, outcome *contract.Outcome) {
 	mark := input.Flight.TurnsCaptured
 	switch {

@@ -8,9 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// apt.dat names most of a field and not all of it. At CYYZ the place traffic
-// held DAL114 at was a node with no name, and Ground said "hold position,
-// traffic on n448" — the diagram's key, which means nothing on the radio.
+// apt.dat leaves some nodes unnamed. A place is never spoken as its diagram
+// identifier, which means nothing to a pilot.
 func TestAPlaceIsNeverSaidAsItsIdentifier(t *testing.T) {
 	field := newDiagram(contract.Surface{
 		Nodes: []contract.SurfaceNode{
@@ -35,7 +34,7 @@ func TestAPlaceIsNeverSaidAsItsIdentifier(t *testing.T) {
 	assert.Empty(t, placeName(nil, contract.SurfaceNode{ID: "n448"}))
 }
 
-// A chart writes "Gate 08"; a pilot says "gate 8" (#1101).
+// A chart writes "Gate 08" where a pilot says "gate 8".
 func TestAStandsLeadingZeroIsNotPartOfItsNumber(t *testing.T) {
 	assert.Equal(t, normalizeParking("Gate 08"), normalizeParking("gate 8"))
 	assert.Equal(t, normalizeParking("Stand A01"), normalizeParking("stand a1"))

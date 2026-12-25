@@ -11,13 +11,11 @@ import (
 // Center asking the destination's approach position, on the pilot's behalf,
 // what an arrival should expect (docs/architecture/lookups.md, the landline).
 //
-// "What approach are they running into Ottawa?" is Ottawa Arrival's to know:
-// it decides the approach. A centre controller asked that picks up the
-// landline. Here that is a coordination addressed to the destination's
-// published approach position, which answers from its own policy; Center
-// says the answer when it comes, with whatever else the pilot asked, and
-// without it after twenty seconds. The pilot was stood by already, so the
-// call costs them nothing they can hear.
+// What approach and runway an arrival should expect is decided by the
+// destination's approach position. The question is a coordination addressed to
+// that position, which answers from its own policy. Center says the answer when
+// it comes, with whatever else the pilot asked, and answers without it after
+// twenty seconds. The pilot has already been told to stand by.
 
 const (
 	lookupAsk = "ask_position"

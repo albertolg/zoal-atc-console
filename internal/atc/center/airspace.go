@@ -34,19 +34,12 @@ func (m *Module) ownerAt(ctx context.Context, input contract.Input, latitude, lo
 // keptAt is the owner a centre works to: the smallest volume, unless that is
 // another enroute area overlapping one of this position's own, or another
 // field's terminal area at the centre's own levels.
-//
-// The second is C72's rule applied to the sky rather than to the handoff. An
-// arrival is not handed to a terminal position that works nothing of its
-// destination's from up in the centre's levels, and that sky is no more that
-// position's for anything else a centre decides there: where the boundary is,
-// and how low the centre can take its arrival. atc.dat files Gran Canaria's
-// "tracon" from 1,000 feet to FL460 and three hundred miles out, over the
-// whole of the Canaries' centre. Inbound to Tenerife South on 30 November,
-// 30893 crossed TERTO at FL340 into it; Casablanca looked past the boundary
-// for a centre, found an approach, and never handed the aircraft on; and
-// every level below it was Gran Canaria's, so no descent was ever planned
-// (C95). Under that volume is the centre's own, Canaries', and that is the
-// position working the aircraft there.
+// The second applies to the sky the rule that decides handoffs: an arrival is
+// not handed to a terminal position that does not serve its destination from up
+// in the centre's levels. atc.dat files some terminal areas up to FL460 over a
+// whole enroute centre. Taking such a volume as the owner would hide the next
+// centre at the boundary, and leave no level below that this centre could
+// descend the aircraft to.
 func (m *Module) keptAt(ctx context.Context, input contract.Input, smallest contract.StationView, latitude, longitude, altitudeFt float64) contract.StationView {
 	if m.covering == nil {
 		return smallest
@@ -80,19 +73,14 @@ func enroute(role contract.Role) bool {
 
 // mine reports whether a station the boundary named is this one.
 //
-// A centre published twice is still one position to a pilot on its frequency.
-// Out of Montreal for Miami, New York Center's 118.55 is listed both by the
-// centre and by State College airport, so the pilot's calls on it reached a
-// position named for KUNV while the boundary named New York's own record.
-// Center told the pilot "contact New York Center one one eight point five
-// five" four times on one eight point five five. A position of this role on
-// the channel the pilot is already talking on, published under this one's
-// name, is this one.
+// A centre can be published twice, once by the centre and once by an airport
+// under it, and a pilot's call may resolve to either record. So a position of
+// the same role, channel and place name is this one; otherwise the pilot would
+// be told to contact the frequency they are already on.
 //
-// Under the same name, because VHF is reused and two centres side by side can
-// publish one channel. Kunming and Guangzhou both list 118.95; read as one
-// position, AC21 crossed into Guangzhou's airspace without a word (C66). A
-// channel shared by two names is two controllers, and the pilot is told the
+// The name has to match because VHF channels are reused, and two neighbouring
+// centres can publish the same one. Those are two controllers, and the pilot is
+// told the second one's name even though the number does not change.
 // second one's name even if the number does not change.
 func mine(station contract.StationView, input contract.Input) bool {
 	if station.ID == input.Station.ID {
@@ -144,11 +132,9 @@ func placeName(name string) string {
 //
 // That terminal handed the aircraft up, and a centre hands an aircraft down to
 // a terminal facility only when it is arriving there (FAA JO 7110.65 5-4-5).
-// Out of Chengdu for Chongqing, Departure handed AC21 to Kunming at flight
-// level 190, still under the Chengdu terminal area. Kunming said "radar
-// contact, climb and maintain" and, one second later, "contact Chengdu
-// Approach" (C64). Any other terminal area is still handed over when the
-// aircraft enters it.
+// Without this, an aircraft handed up below the top of its departure terminal
+// area would be sent straight back to it. Any other terminal area is still
+// handed over when the aircraft enters it.
 func (m *Module) climbingOut(ctx context.Context, input contract.Input, owner contract.StationView) bool {
 	if owner.Role == contract.RoleTower {
 		return m.departingUnderUs(ctx, input, owner)
@@ -171,12 +157,9 @@ func (m *Module) climbingOut(ctx context.Context, input contract.Input, owner co
 // with no terminal radar position of its own, which makes this centre its
 // departure controller.
 //
-// Out of Thunder Bay on 14 November AC4418 called Winnipeg Center at 1,500
-// feet, still inside CYQT's tower zone, and was told "contact Thunder Bay
-// Tower" three times: CYQT publishes a tower and a ground and nothing else, so
-// the tower had nobody else to hand it to. A field like that is worked from
-// above by the centre, and an aircraft its tower has released is the centre's
-// as soon as it calls.
+// Such a tower has nobody else to hand a departure to, so an aircraft it has
+// released belongs to the centre as soon as it calls, even while still inside
+// the tower's zone.
 func (m *Module) departingUnderUs(ctx context.Context, input contract.Input, owner contract.StationView) bool {
 	if input.World.Ownship.OnGround || owner.Facility == "" || m.strips == nil || m.stations == nil {
 		return false

@@ -12,23 +12,20 @@ import (
 )
 
 // KindAirportFrequencies is the Navigraph (Jeppesen) airport communications
-// table Little Navmap exports: every field's published ground, tower,
-// clearance and terminal frequencies.
-//
-// X-Plane's own apt.dat often lacks some of them. Hanoi Noi Bai lists
-// Delivery, Tower and Approach and no Ground, so Tower covered ground control
-// and said "contact Ground." with nothing to tune; Navigraph publishes Noi Bai
-// Ground on 121.65 and 121.9.
+// table Little Navmap exports: every field's published ground, tower, clearance
+// and terminal frequencies. X-Plane's own apt.dat often lacks some of them,
+// which would leave a controller telling a pilot to contact a position with no
+// frequency to tune.
 const KindAirportFrequencies Kind = "airport_frequencies"
 
 // navigraphDatabase is where the operator keeps the export, under the X-Plane
 // installation's Custom Data like every other cycle file.
 var navigraphDatabase = []string{"Custom Data", "little_navmap_db", "little_navmap_navigraph.sqlite"}
 
-// navigraphServices are the communication types that are a controller
-// position at a field. Everything else in the table — ATIS, UNICOM, ramp,
-// flight service, weather broadcasts, a centre listed at the airport — is
-// either not a controller or comes from the enroute files.
+// navigraphServices are the communication types that are a controller position
+// at a field. Everything else in the table (ATIS, UNICOM, ramp, flight service,
+// weather broadcasts, a centre listed at the airport) is either not a
+// controller or comes from the enroute files.
 var navigraphServices = map[string]Service{
 	"G":   ServiceGround,
 	"T":   ServiceTower,
@@ -48,13 +45,13 @@ var navigraphSuffix = map[Service]string{
 	ServiceDeparture: "DEP",
 }
 
-// SupplementFrequencies adds, to every airport already parsed, the
-// controller services Navigraph publishes and its apt.dat does not.
+// SupplementFrequencies adds, to every airport already parsed, the controller
+// services Navigraph publishes and its apt.dat does not, and returns how many
+// frequencies were added.
 //
-// Only services the airport lacks entirely. A field that publishes Ground
-// keeps its own Ground positions — Toronto's Ground South, North and Center
-// are named sectors that a list of numbers would flatten — and gains only what
-// it has nothing of. It returns how many frequencies were added.
+// Only services the airport lacks entirely are added. A field that publishes
+// Ground keeps its own Ground positions, because they may be named sectors that
+// a list of numbers would flatten.
 func SupplementFrequencies(ctx context.Context, path string, airports map[string]*Airport) (int, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?mode=ro&immutable=1")
 	if err != nil {
@@ -163,10 +160,9 @@ func ReadCentreChannels(ctx context.Context, path string) (map[string][]contract
 	return published, nil
 }
 
-// navigraphHz is a frequency the table stores in whole kilohertz as the
-// channel a pilot tunes. The export drops the last digit of a 25 kHz channel:
-// Noi Bai's 126.575 is stored as 126570 and 125.225 as 125220. A channel
-// ending .x2 or .x7 is .x25 or .x75 again.
+// navigraphHz converts a frequency the table stores in whole kilohertz to the
+// channel a pilot tunes. The export drops the last digit of a 25 kHz channel,
+// so 126.575 is stored as 126570: a value ending 20 or 70 is .x25 or .x75.
 func navigraphHz(khz int64) contract.FrequencyHz {
 	if khz < 108000 || khz > 137000 {
 		return 0

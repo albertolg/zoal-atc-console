@@ -30,18 +30,18 @@ type MenuCarrierConfig struct {
 	Consumer string
 	event.Pace
 	Now func() time.Time
-	// Fence drops a menu decided before the last one sent to its slot, and
-	// one the cockpit already has. Two consoles carry menus side by side, and
-	// the cockpit takes any position's menu for a channel over another's
-	// whatever its revision (#1349). Without one every menu is sent.
+	// Fence drops a menu decided before the last one sent to its slot, and one
+	// the cockpit already has. Two consoles carry menus side by side, and the
+	// cockpit takes any position's menu for a channel over another's whatever
+	// its revision. Without a fence every menu is sent.
 	Fence MenuFence
 }
 
 // MenuCarrier sends every position's menu to the aircraft it is for.
 //
-// It decides nothing: the position chose what to offer and in what order.
-// Sent with no epoch, like the radio record, because a menu is not a
-// clearance and a pilot who reconnected wants the buttons back.
+// It decides nothing: the position chose what to offer and in what order. A
+// menu is sent with no epoch, because it is not a clearance and a pilot who
+// reconnected wants the buttons back.
 type MenuCarrier struct {
 	stream event.Stream
 	config MenuCarrierConfig
@@ -79,7 +79,6 @@ const MenuEvent = "pilot_menu"
 
 const MenuCarrierGroup = "panel-menus"
 
-// PilotMenu is the menu as the cockpit reads it.
 // PilotMenu is the pilot_menu frame's payload: one position's menu for one
 // flight, as the cockpit draws it and as the console's own cockpit reads it
 // (internal/aipilot).
@@ -141,8 +140,8 @@ func (c *MenuCarrier) Process(ctx context.Context, delivery event.Delivery) erro
 		send, err := c.config.Fence.Send(ctx, menu)
 		switch {
 		case err != nil:
-			// A menu is not a clearance: one sent out of order costs a
-			// button, one not sent costs every button.
+			// Sent anyway: a menu out of order may show a wrong button, but a
+			// menu not sent leaves none.
 			c.log.Warn("menu sent without its order checked", "flight_id", menu.FlightID, "error", err)
 		case !send:
 			// Not logged: an unchanged menu is withheld on most turns.
@@ -164,10 +163,9 @@ func (c *MenuCarrier) Process(ctx context.Context, delivery event.Delivery) erro
 	if _, err := c.stream.Publish(ctx, gateway.EgressStream(menu.FlightID), out); err != nil {
 		return err
 	}
-	// Which console sent which position's menu at which revision, for the
-	// flight log. The cockpit keeps one menu per role on a channel and takes
-	// a different position's whatever its revision, so a menu that flips
-	// between two (#1349) is read here: the instance is on the logger.
+	// Which console sent which position's menu at which revision. The cockpit
+	// takes a different position's menu for a channel whatever its revision, so
+	// this log is where a menu flipping between two positions can be diagnosed.
 	if !flight.Simulated(menu.FlightID) {
 		c.log.Debug("menu sent to the cockpit", "flight_id", menu.FlightID, "role", menu.Role,
 			"station", menu.StationID, "frequency_hz", int64(menu.FrequencyHz), "revision", menu.StateVersion,

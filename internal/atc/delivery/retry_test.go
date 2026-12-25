@@ -12,12 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// An answer that could not be read at all is a provider that did not answer.
-//
-// The configured model does this on roughly one call in seventy: not an error,
-// not a judgement, just text with no JSON object in it. Rare enough to look
-// like nothing, often enough to land on a mayday — and every unreadable turn
-// becomes "say again", so that is what a pilot with smoke in the cockpit gets.
+// Now and then the model returns text with no JSON object in it. That is
+// treated as a provider that did not answer, and is asked again, because an
+// unreadable turn otherwise becomes "say again" even when it was a mayday.
 
 // stumbling is a provider whose answers are given in order, however unreadable.
 type stumbling struct {
@@ -59,8 +56,8 @@ func TestAnUnreadableAnswerIsAskedAgain(t *testing.T) {
 			"hands back the same unreadable text")
 }
 
-// Twice is the bound. A second unreadable answer is a model that is not going
-// to produce one, and the safe outcome is what a controller says then.
+// A turn is asked twice at most. A second unreadable answer becomes "say
+// again".
 func TestTwoUnreadableAnswersBecomeSayAgain(t *testing.T) {
 	model := &stumbling{answers: []string{"nope", "still nope"}}
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -75,8 +72,8 @@ func TestTwoUnreadableAnswersBecomeSayAgain(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// A provider that errored is a timeout or an outage, which internal/llm
-// already bounds. Asking it again here would be retrying somebody else's retry.
+// A provider error is a timeout or an outage, which internal/llm already
+// retries within its own bounds.
 func TestAProviderErrorIsNotAskedAgain(t *testing.T) {
 	model := &stumbling{}
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -90,10 +87,9 @@ func TestAProviderErrorIsNotAskedAgain(t *testing.T) {
 	assert.Len(t, model.asked, 1)
 }
 
-// A model asked to reason about a hard case will occasionally think out loud:
-// prose, a candidate answer, a correction, a second candidate. Everything from
-// the first brace to the last is then several objects and some English, and
-// parses as nothing — so the first complete object is what is read.
+// A model may write prose, a candidate answer and a second candidate.
+// Everything from the first brace to the last then does not parse, so the first
+// complete object is what is read.
 func TestAJudgementWrappedInThinkingOutLoudIsStillRead(t *testing.T) {
 	model := &stumbling{answers: []string{
 		"```json\n{\"intent\":\"cancel\",\"confidence\":0.95,\"slots\":{}}\n```\n\n" +
@@ -112,8 +108,8 @@ func TestAJudgementWrappedInThinkingOutLoudIsStillRead(t *testing.T) {
 	assert.Len(t, model.asked, 1, "a readable answer is not asked again")
 }
 
-// Prose with a stray closing brace and no object in it is still not a
-// judgement. Nothing here repairs anything.
+// Prose with a stray closing brace and no object in it is not a judgement, and
+// is not repaired.
 func TestProseWithNoObjectIsStillUnreadable(t *testing.T) {
 	model := &stumbling{answers: []string{"I think} that is a readback", "also not json"}}
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{

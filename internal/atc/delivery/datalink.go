@@ -10,15 +10,11 @@ import (
 // Pre-departure clearance (docs/architecture/traffic-flow.md, 1).
 //
 // Airline departures at Canadian and US airline airports get their IFR
-// clearance by datalink (PDC over ACARS) and call Ground with it; Delivery's
-// voice frequency is general aviation and exceptions. Forty departures on one
-// clearance frequency is twenty-three minutes of airtime, which no real field
-// puts on the air. So a cockpit that takes datalink, flying an airline
-// callsign, at a field working to the FAA's or Canada's order, is offered the
-// clearance by datalink, and this position answers whatever it is asked by
-// datalink the same way: the clearance, and the "readback correct, contact
-// Ground" that answers its WILCO. The clearance and its readback policy are
-// unchanged; only the channel is.
+// clearance by datalink (PDC over ACARS), which keeps the voice frequency free
+// for general aviation and exceptions. It is offered to a cockpit that takes
+// datalink, flies an airline callsign and departs a field working to the FAA's
+// or Canada's order. Replies to a datalink turn also go by datalink. The
+// clearance and its readback policy are the same as on voice.
 
 // datalinkClearance is whether this flight is offered its clearance by
 // datalink here.

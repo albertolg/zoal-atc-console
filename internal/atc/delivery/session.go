@@ -12,25 +12,13 @@ import (
 // When this controller's memory of an aircraft stops being about that aircraft.
 //
 // A flight ID comes from the plugin installation, so the same simulator
-// reconnecting tomorrow is the same aggregate as far as the runtime is
-// concerned. Delivery would then load yesterday's clearance: a request answered
-// as a repeat of a clearance to a field this pilot is no longer going to, a
-// transponder checked against a code from another journey, a handoff already
-// believed to have happened. Reconnecting after a crash must still resume, so
-// the answer cannot be "forget everything on every disconnect".
-//
-// Three things say this is not the same flight any more, and Delivery can see
-// all three without anybody else's help. The pilot is called something else.
-// They have filed a different plan. Or nobody has said anything for long enough
-// that whatever was outstanding no longer is.
-//
-// What this cannot do is retire anything shared — a facility-wide code
-// reservation, a public strip, another role's belief about the same aircraft.
-// None of those exist yet, which is why this is sufficient today and will not
-// be once DEL-SQUAWK-002 and DEL-STRIP-001 land.
+// reconnecting for another journey loads the earlier one's state. Reconnecting
+// after a crash must still resume, so a disconnect alone does not end a
+// session. It ends when the pilot says so, the callsign changes, a different
+// plan is filed, or nothing has been decided for long enough.
 
-// endedBecause is why a session was retired, recorded rather than inferred so
-// an operator reading the journal sees which of the three fired.
+// Why a session was retired, recorded so an operator can see which rule
+// applied.
 const (
 	endedPilotSaidSo     = "pilot_ended"
 	endedCallsignChanged = "callsign_changed"
@@ -40,11 +28,8 @@ const (
 
 // retire decides whether the state loaded for this flight is still about the
 // flight in front of us, and returns the state the turn should be decided
-// against.
-//
-// The second return is the reason, empty when nothing was retired. Nothing is
-// retired from an empty state: a controller that has decided nothing has
-// nothing to be wrong about.
+// against. The second return is the reason, empty when nothing was retired. A
+// state that has decided nothing is never retired.
 func retire(state State, input contract.Input, filed contract.FlightPlan, hasPlan bool) (State, string) {
 	if state.decidedNothing() {
 		return state, ""
@@ -67,26 +52,18 @@ func (s *State) decidedNothing() bool {
 	return s.Clearance == nil && s.Requested == nil && !s.ContactEstablished
 }
 
-// pilotSaidSo is the person in the cockpit saying the journey is over.
-//
-// It is first because it is the only one of the four that is not an inference.
-// The other three are this controller working out from evidence that the flight
-// changed; this is being told. It needs no frequency check and no clearance in
-// force: a pilot who has finished flying is not addressing Delivery, they are
-// closing the aeroplane.
+// pilotSaidSo is the pilot ending the flight. It is checked first because it is
+// stated rather than inferred, and it needs no frequency check because it is
+// not addressed to Delivery.
 func pilotSaidSo(input contract.Input) bool {
 	return input.Kind == contract.InputWorldChanged &&
 		input.WorldEvent != nil &&
 		input.WorldEvent.Kind == contract.WorldSessionEnded
 }
 
-// callsignChanged is the pilot being called something else.
-//
-// Only a change between two known names counts. A callsign arriving where there
-// was none is the simulator finally reporting one, and a callsign going missing
-// is a fact this controller lost rather than a different aircraft — treating
-// either as a new flight would throw away a live clearance over a telemetry
-// gap. Which of those two is which is D34's problem, not this one's.
+// callsignChanged is the pilot being called something else. Only a change
+// between two known names counts: a callsign appearing or going missing is a
+// telemetry gap, and must not discard a live clearance.
 func callsignChanged(state State, input contract.Input) bool {
 	was := strings.TrimSpace(state.Callsign)
 	now := strings.TrimSpace(input.Flight.Callsign)
@@ -96,39 +73,22 @@ func callsignChanged(state State, input contract.Input) bool {
 	return !strings.EqualFold(was, now)
 }
 
-// planChanged is the pilot having filed something else since.
+// planChanged is the pilot having filed something else since. A plan appearing
+// where this session had none counts too.
 //
-// A pilot who loads a new plan has told the console where they are going next,
-// in writing, which is a clearer statement that the last journey is over than
-// anything they could say on the radio.
-// A plan appearing where this session had none counts. Filing is a statement
-// about the journey ahead, and a pilot who makes one after being worked without
-// it has said the last one is over.
-//
-// Only ever called with a plan actually in hand. A plan that has gone missing is
-// deliberately not a change: the fetch can fail, and losing a live clearance
-// because a web service was slow would be worse than carrying a stale
-// fingerprint until the plan comes back.
+// It is only called with a plan in hand. A missing plan is not a change,
+// because the lookup can fail and that must not discard a live clearance.
 func planChanged(state State, filed contract.FlightPlan) bool {
 	return strings.TrimSpace(state.PlanFingerprint) != planFingerprint(filed)
 }
 
-// goneQuiet is nobody having said anything for long enough that whatever was
-// outstanding is not outstanding any more.
+// goneQuiet is nothing having been decided for longer than sessionWindow. It
+// counts from the last decision rather than the last input, because a parked
+// aircraft still produces frequent world changes.
 //
-// Measured from the last turn that decided something rather than from any
-// input, because an aircraft parked at a gate produces a world change every
-// couple of seconds and none of them is somebody talking. That also keeps this
-// from making a declining turn take a state version.
-//
-// Silence is not evidence while the aircraft is flying the clearance. Delivery
-// hears nothing from a departure after handing it to Ground, and a long flight
-// is quiet on this frequency for its whole length: AC21, cleared at Toronto for
-// Los Angeles, was retired four hours later at FL400 over Nevada, and its strip
-// went with it, so Los Angeles Center had no arrival to clear it down on. A
-// flight plan stays active until the aircraft lands or the pilot ends the
-// flight. On the ground the silence counts again, which is where a pilot
-// reconnecting tomorrow will be.
+// An airborne aircraft with a clearance is never retired this way. Delivery
+// normally hears nothing from it for the whole flight, and later positions
+// still need its strip.
 func goneQuiet(state State, input contract.Input) bool {
 	if state.LastDecidedAt.IsZero() {
 		return false
@@ -140,20 +100,16 @@ func goneQuiet(state State, input contract.Input) bool {
 }
 
 // freshSession is what Delivery knows about an aircraft it has never worked.
-// The schema is kept because it is a fact about the record rather than about
-// the flight.
+// The schema version is kept because it describes the record, not the flight.
 func freshSession(state State) State {
 	next := initialState()
 	next.SchemaVersion = state.SchemaVersion
 	return next
 }
 
-// planFingerprint is the filed plan reduced to the parts that would make it a
-// different flight.
-//
-// Every field a clearance is composed from is in it, plus the two that identify
-// whose plan it is. A plan refetched unchanged fingerprints the same, so a
-// SimBrief refresh that changed nothing does not retire a live clearance.
+// planFingerprint is a hash of the parts of a filed plan that would make it a
+// different flight. A plan refetched unchanged has the same fingerprint, so it
+// does not retire a live clearance.
 func planFingerprint(plan contract.FlightPlan) string {
 	if plan.IsZero() {
 		return ""

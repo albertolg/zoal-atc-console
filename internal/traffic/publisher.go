@@ -26,10 +26,8 @@ type Flights interface {
 
 // Ledger is what each cockpit has been sent, shared by every console that
 // publishes traffic. Telemetry is split between the consoles reading it, so a
-// pilot's reports land on any of them in turn: a memory of what was sent kept
-// by each one sent every sample once per console, and a frame once per
-// console each interval (#1334). Kept once for all of them, adding a console
-// adds capacity and nothing to any cockpit.
+// pilot's reports land on any of them in turn. A ledger kept by each console
+// would send every sample and frame once per console.
 type Ledger interface {
 	// Frame claims pilot's next frame of the aircraft near them, unless one
 	// was claimed less than interval before now. near is every target in
@@ -74,11 +72,10 @@ type PublisherConfig struct {
 	// ParticipantMaxAge drops a pilot whose aircraft has gone quiet.
 	ParticipantMaxAge time.Duration
 	// RelayInterval is the fastest one pilot's reports are relayed to the
-	// others. Telemetry is 5 Hz on the ground for ATC's sake; drawn on the
-	// simulator's clock (#1129), a pilot sent about 2 Hz is drawn as well as
-	// one sent every report (docs/architecture/traffic.md, "How often:
-	// measured"), and the relay is the term that grows with the square of the
-	// pilots. Just under half a second, so a 2 Hz feed passes untouched.
+	// others. Telemetry is 5 Hz on the ground, which ATC needs and drawing
+	// does not: about 2 Hz draws as well (docs/architecture/traffic.md, "How
+	// often: measured"), and relays grow with the square of the pilots. Just
+	// under half a second, so a 2 Hz feed passes untouched.
 	RelayInterval time.Duration
 	// Destination is where a real pilot filed to, for the tag others see;
 	// nil, or "", draws them without one.
@@ -151,8 +148,8 @@ func (p *Publisher) Run(ctx context.Context) error {
 }
 
 // Process handles one telemetry delivery. A failure to publish is logged, not
-// returned: a frame is superseded by the next one a second later, and holding
-// the stream for it would only make every pilot's traffic late.
+// returned: the next frame supersedes this one, and holding the stream for it
+// would only make every pilot's traffic late.
 func (p *Publisher) Process(ctx context.Context, delivery event.Delivery) error {
 	ack := func() error {
 		return p.stream.Ack(ctx, gateway.TelemetryStream, PublisherGroup, delivery.EntryID)

@@ -11,22 +11,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Cleared from the arrival.
+// Clearing the approach from the arrival.
 //
-// Into Chengdu AC21 was on AKDK2E, whose runway 20R transition ends at UU923
-// at 3,940 feet; the ILS 20R publishes a transition that begins at UU923 and
-// runs to the final approach fix at the same altitude. The arrival flows into
-// the approach on a published path. Approach vectored the aircraft anyway — at
-// the 7,300-foot sector altitude it floors vectors at, from which final could
-// not be joined below the glideslope inside seventeen miles — and turned it
-// away from the field and back again (A35).
-//
-// An aircraft on a published route that joins the approach is cleared for the
-// approach from that route, with an altitude to maintain until it reaches a
-// segment that publishes one (FAA JO 7110.65 4-8-1): "maintain seven thousand
-// three hundred until UU922, cleared ILS runway two zero right approach". The
-// pilot flies the arrival, the approach transition and the approach; nobody
-// vectors anybody.
+// An arrival whose runway transition ends where a transition of the approach
+// begins flows into the approach on a published path, so it needs no vectors.
+// An aircraft on such a route is cleared for the approach from it, with an
+// altitude to maintain until it reaches a segment that publishes one (FAA JO
+// 7110.65 4-8-1): "maintain seven thousand three hundred until UU922, cleared
+// ILS runway two zero right approach".
 
 // arrivalLateralNM is how far from its arrival's path an aircraft can be and
 // still be flying it.
@@ -51,10 +43,9 @@ func (m *Module) joinsFromArrival(ctx context.Context, input contract.Input, fie
 	if m.fixes == nil {
 		return arrivalJoin{}, false
 	}
-	// The arrival the centre cleared the aircraft for, where it said, before
-	// the one the pilot filed: a centre assigns the arrival that serves the
-	// runway in use (C61), and into Chengdu the filed AKDK6K served 02 while
-	// the centre had amended it to AKDK2E for 20L.
+	// The arrival the centre cleared the aircraft for comes before the one the
+	// pilot filed, because a centre assigns the arrival that serves the runway
+	// in use.
 	arrival, filed := m.arrivalFor(ctx, input, field, cleared)
 	if !filed {
 		return arrivalJoin{}, false
@@ -221,8 +212,8 @@ func (m *Module) clearFromArrival(ctx context.Context, rec *recorder, input cont
 	ownship := input.World.Ownship
 	maintain := max(f.sectorAt(ownship.LatitudeDeg, ownship.LongitudeDeg), roundUpHundred(join.untilFt))
 	if current := int(math.Round(ownship.AltitudeFtMSL/100) * 100); maintain > current {
-		// Never a climb: an aircraft already below the floor here was put
-		// there by somebody with the minimum vectoring altitude this console
+		// Never a climb. An aircraft already below the floor here was put there
+		// by somebody with the minimum vectoring altitude, which this console
 		// does not have.
 		maintain = current
 	}

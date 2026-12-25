@@ -19,9 +19,7 @@ func sessionEnded(id, reason string) event.Delivery {
 	return event.Delivery{EntryID: "1-0", Event: envelope}
 }
 
-// The pilot has said the journey is over, and every role that has been working
-// them has to hear it. Which roles those are is a question this package already
-// answers for an aircraft that moved.
+// An ended session reaches every role that has been working the flight.
 func TestAnEndedSessionReachesEveryControllerWorkingTheFlight(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "", ""))
@@ -43,10 +41,8 @@ func TestAnEndedSessionReachesEveryControllerWorkingTheFlight(t *testing.T) {
 		"every role hears it: the record of who worked the flight can expire while their state does not")
 }
 
-// The interest record lingers two hours; a controller's state about the flight
-// does not expire. Out of Incheon the pilot pressed "new flight" three hours
-// after the last one, nobody was named, and Delivery kept the old clearance
-// and silently dropped the readback of the new one.
+// The interest record expires but a controller's state about the flight does
+// not, so an ended session reaches roles the record no longer names.
 func TestAnEndedSessionReachesControllersTheRecordHasForgotten(t *testing.T) {
 	worker, out, _, _ := console(t)
 
@@ -75,8 +71,8 @@ func TestAnEndedSessionIsNotAPositionReport(t *testing.T) {
 }
 
 // Two consoles carrying the same ended session produce one input per role. The
-// id is the fact's own rather than either console's, which is what the runtime
-// deduplicates on.
+// ID derives from the session event rather than from either console, and the
+// runtime deduplicates on it.
 func TestTwoConsolesCarryingOneEndedSessionAgreeOnTheEventID(t *testing.T) {
 	first, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "", ""))
@@ -105,10 +101,9 @@ func TestSomethingElseOnTheSessionStreamIsLetPast(t *testing.T) {
 	assert.Empty(t, out.inputs(t, contract.RoleGround))
 }
 
-// A role that cannot be placed right now still hears it. Pressed before the new
-// flight's first telemetry, the session ended with the record still where the
-// last flight left the aircraft, no role resolved a station there, and every
-// one of them kept the old flight.
+// A role that cannot be placed right now still hears it. The pilot may press
+// "new flight" before the new flight's first telemetry, while the record still
+// has the aircraft where the last one ended.
 func TestAnEndedSessionReachesARoleThatCannotBePlaced(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-nowhere", contract.RoleDeparture, "", ""))

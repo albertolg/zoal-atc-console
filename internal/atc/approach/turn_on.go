@@ -7,20 +7,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The turn onto final, in the turn onto the base.
+// The turn onto final, given during the turn onto the base.
 //
-// Into Toronto on 28 November ACA252 was given its base for the ILS 23,
-// "turn left heading three two five", and for the sixty-three seconds it took
-// to come within twenty degrees of it every report was held as the last
-// instruction settling. The intercept came on the first report after, 2.1
-// miles beside the localizer, with less room left than the turn needed
-// (#1208). A controller holds corrections while an aircraft turns, which is
-// what the settling is for (A22), but the turn onto final is timed by where
-// the aircraft is going, and is said in the turn when the geometry calls for
-// it. So the one instruction let through is the intercept, and only where
-// waiting for the roll-out would carry the aircraft onto final or through
-// it: an extension, a three-sixty and a gap behind traffic all wait as
-// before.
+// Instructions normally wait while an aircraft turns (settling), but the turn
+// onto final is timed by where the aircraft is going. The intercept alone is
+// let through, and only where waiting for the roll-out would carry the
+// aircraft onto final or through it. An extension, a three-sixty and a gap
+// behind traffic all wait as usual.
 
 // interceptInTheTurn turns an aircraft still turning onto the base it read
 // back onto final, where waiting for it to roll out would be too late.
@@ -59,8 +52,7 @@ func (m *Module) interceptInTheTurn(ctx context.Context, rec *recorder, state St
 
 // expectInsteadPreface is the change of approach said before the clearance to
 // an arrival vectored for the visual that has not reported the field and was
-// not told at its base to expect the instrument approach instead (4-7-10,
-// A61).
+// not told at its base to expect the instrument approach instead (4-7-10).
 func (m *Module) expectInsteadPreface(state State, vectoring Vectoring, procedure contract.Procedure) contract.Words {
 	if vectoring.Visual && !state.FieldInSight && !vectoring.InstrumentExpected {
 		return expectInsteadWords(procedure, vectoring.Runway)
@@ -68,8 +60,8 @@ func (m *Module) expectInsteadPreface(state State, vectoring Vectoring, procedur
 	return nil
 }
 
-// turnOntoFinal is the radar turning a vectored arrival onto final when it
-// reaches the downwind's end, and clearing it with the turn.
+// turnOntoFinal works a vectored arrival from its downwind through base and
+// onto final, clearing it for the approach with the last turn.
 func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	vectoring := state.Vectoring
 	if vectoring == nil || state.Approach != nil {
@@ -88,8 +80,8 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 	visualOnly := procedure.Ident == ""
 	if vectoring.Base && outbound > interceptMaxNM+baseOvershootNM {
 		// On a base given beyond where final is joined: it would cross the
-		// centreline with nowhere to be turned in, and nothing after it
-		// turns it back (#1292).
+		// centreline with nowhere to be turned in, and nothing later turns it
+		// back.
 		return m.towardWindow(ctx, rec, state, input, final)
 	}
 	if !final.converging(ownship) || final.headingForDownwind(ownship, *vectoring) {
@@ -124,9 +116,9 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 	}
 	if final.tooHigh(ownship) {
 		if vectoring.Extensions < maxExtensions && extensionCovers(outbound, final.excessFt(ownship)) {
-			// Out the other way, where there is the room to lose the height
-			// in. Where there is not, the extension is a turn away and a
-			// turn back, and the three-sixty is the room (A60).
+			// Send it out the other way, where there is room to lose the
+			// height in. Where there is not, an extension would only be a turn
+			// away and a turn back, and the three-sixty is used instead.
 			if outcome, said, err := m.assignHeading(ctx, rec, state, input, final, final.extendHeading(ownship),
 				vectorsAmended{Extended: true}); said || err != nil {
 				return outcome, true, err
@@ -137,9 +129,9 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		}
 	}
 	if !final.joinsInTimeOnceTurned(ownship) && final.betterLater(ownship) && !final.throughFinal(ownship) {
-		// On the base and still too far beside final: turned in now, it
-		// would meet the course inside the approach gate or above the
-		// glideslope (A33). The base carries it closer, and the join out.
+		// On the base and still too far beside final: turned in now, it would
+		// meet the course inside the approach gate or above the glideslope.
+		// The base carries it closer, and moves the join further out.
 		return contract.Outcome{}, false, nil
 	}
 	if _, _, crowded := final.gapAhead(input); crowded {
@@ -159,8 +151,8 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 	}
 	if !m.groundAllowsTurnOn(ctx, state, input, final, vectoring.Runway) {
 		// The ground on the intercept is above the aircraft, or above the
-		// glidepath where it meets the course: further out, where there is
-		// more room over it, and otherwise the approach as published (A91).
+		// glidepath where it meets the course. Go further out, where there is
+		// more room over it, and failing that take the approach as published.
 		if vectoring.Extensions < maxExtensions {
 			if outcome, said, err := m.assignHeading(ctx, rec, state, input, final, final.extendHeading(ownship),
 				vectorsAmended{Extended: true}); said || err != nil {
@@ -169,9 +161,8 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		}
 		return m.publishedInstead(ctx, rec, input, final, m.expectInsteadPreface(state, *vectoring, procedure))
 	}
-	// Vectored for the visual and still without the field, with no base to
-	// have said so on: the change of approach is said first, where it is
-	// heard before the clearance (4-7-10, A61).
+	// turnOntoVectoredFinal says any change of approach before the clearance
+	// (4-7-10).
 	outcome, err := m.turnOntoVectoredFinal(ctx, rec, state, input, final, procedure, vectoring.Runway)
 	return outcome, true, err
 }

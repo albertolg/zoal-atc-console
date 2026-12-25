@@ -7,17 +7,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An arrival at this position's field, on a channel an approach seat works
-// too, is that seat's.
+// An arrival at this position's field, on a channel an approach seat works too,
+// is that seat's.
 //
 // Where a field publishes one radar channel, routing binds Departure to it
-// beside Approach, and the cockpit is offered both roles' calls on it as one
-// menu with one button per label. Both offered "Check in", so the button
-// belonged to whichever role's menu arrived last: out of Seville on 30
-// November a departure's check-in reached Approach. An arrival's could reach
-// this position the same way, which works departures and sequences nobody.
-// So this position offers nothing to an aircraft that is landing here, has
-// not been handed here by the tower, and did not depart here.
+// beside Approach, and the cockpit shows both roles' calls as one menu with one
+// button per label. If both offered "Check in", the button would belong to
+// whichever menu arrived last. So this position offers nothing to an aircraft
+// that is landing here, has not been handed here by the tower, and did not
+// depart here.
 
 // arrivalForApproach reports that the aircraft is landing at this position's
 // field, is nothing this position is expecting or departed, and that an

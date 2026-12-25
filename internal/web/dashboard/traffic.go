@@ -91,9 +91,8 @@ func traffic(tracks []surveillance.Track, flights []FlightView, rangeNM float64,
 		if nearest > rangeNM {
 			continue
 		}
-		// Every aircraft is a participant now; the ink that told pilots from
-		// other traffic tells real pilots from the aircraft the console
-		// flies.
+		// Every aircraft is a participant; this flag marks only real pilots,
+		// not the aircraft the console flies.
 		participant := (track.Class == contract.TrackParticipant || track.Class == contract.TrackStaleParticipant) &&
 			!track.Simulated
 		out = append(out, TrafficView{
@@ -117,9 +116,8 @@ func everything(tracks []surveillance.Track, records map[string]flight.Record) [
 		if track.LatitudeDeg == 0 && track.LongitudeDeg == 0 {
 			continue
 		}
-		// Every aircraft is a participant now; the ink that told pilots from
-		// other traffic tells real pilots from the aircraft the console
-		// flies.
+		// Every aircraft is a participant; this flag marks only real pilots,
+		// not the aircraft the console flies.
 		participant := (track.Class == contract.TrackParticipant || track.Class == contract.TrackStaleParticipant) &&
 			!track.Simulated
 		callsign := track.Callsign

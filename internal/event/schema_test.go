@@ -11,18 +11,16 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/event"
 )
 
-// A rollout puts two versions of this code on the same streams for as long as
-// it takes to restart a fleet. These pin the two halves of the rule that makes
-// that safe.
+// During a rollout two versions of this code read the same streams. These tests
+// pin the two halves of the rule that makes that safe (envelope.go).
 
-// The additive half. A newer console adds a field; an older one has to keep
-// working, which means reading the message and ignoring the part it has no use
-// for rather than refusing it.
+// The additive half: when a newer console adds a field, an older one reads the
+// message and ignores the field rather than refusing the message.
 func TestAnOlderConsoleReadsANewerConsolesMessage(t *testing.T) {
 	published, err := event.New("turn-1", event.TypeTurnCompleted, time.Now(), map[string]any{
 		"text":       "ground, november one two three",
 		"confidence": 0.94,
-		// The field this build has never heard of.
+		// A field this build does not know.
 		"speaker_language": "en-CA",
 	})
 	require.NoError(t, err)
@@ -38,14 +36,14 @@ func TestAnOlderConsoleReadsANewerConsolesMessage(t *testing.T) {
 	assert.Equal(t, "ground, november one two three", read.Text)
 	assert.InDelta(t, 0.94, read.Confidence, 0.001)
 
-	// And what it passes on — a dead letter carries the payload through whole,
-	// so the field it could not use is still there for whoever can.
+	// A dead letter carries the payload through whole, so the field it could
+	// not use is still there for a console that can.
 	assert.Contains(t, string(published.Payload), "speaker_language")
 }
 
-// The other half. A version this build does not know is not guessed at, and the
-// refusal says which of the two things went wrong, because they call for
-// opposite responses: finish the rollout, or go and look at a corrupt message.
+// The other half: a version this build does not know is refused, and the error
+// says whether the console is behind or the message is corrupt, because they
+// call for opposite responses.
 func TestAMessageFromANewerFleetSaysSo(t *testing.T) {
 	assert.True(t, event.SchemaAhead(event.SchemaVersionV1+1))
 	assert.False(t, event.SchemaAhead(event.SchemaVersionV1))

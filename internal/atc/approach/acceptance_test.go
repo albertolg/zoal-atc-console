@@ -15,8 +15,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// Approach's real-model suite is outside the hermetic gate, like the other roles'.
-// Running it is an explicit request to test the configured model, so an
+// Approach's real-model suite is outside the hermetic gate, like the other
+// roles'. Running it is an explicit request to test the configured model, so an
 // unavailable provider is a failure rather than a skip.
 const approachAcceptanceRepeats = 3
 
@@ -33,8 +33,8 @@ type approachUtterance struct {
 }
 
 var approachCorpus = []*approachUtterance{
-	// One act each: what Approach heard before "also" existed, kept so the longer
-	// prompt is seen not to cost them.
+	// One act each, so that a prompt that also reads several acts is seen not
+	// to cost them.
 	{Name: "check in", Says: "Ottawa approach, test one two three, one five miles northeast, descending eight thousand, landing runway two five", Want: "check_in"},
 	{Name: "radio check", Says: "Ottawa approach, test one two three, how do you read", Want: "radio_check"},
 	{Name: "field in sight", Identified: true, Says: "test one two three, we have the field in sight", Want: "field_in_sight"},
@@ -52,7 +52,7 @@ var approachCorpus = []*approachUtterance{
 	{Name: "readback then going around", Identified: true, Says: "cleared visual approach runway two five, test one two three, uh, going around",
 		Want: "missed_approach", Also: []string{"readback"}},
 
-	// The approach by its letter (A89), and not a letter where none was said.
+	// The approach by its letter, and no letter where none was said.
 	{Name: "the Zulu", Identified: true, Says: "test one two three, RNAV Zulu approach runway 23, please",
 		Want: "approach_request", Slots: map[string]string{"approach": "rnav", "letter": "z", "runway": "23"}},
 	{Name: "the Yankee", Identified: true, Says: "test one two three, can we get the R-NAV Yankee for runway two three",

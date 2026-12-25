@@ -10,21 +10,18 @@ import (
 // memory is a Redis server inside this process, for a console given no Redis
 // address.
 //
-// Every store here is written against Redis semantics — compare-and-set in
-// Lua, consumer groups, pending entries, reclaim, keys that expire — so the
-// in-memory form is a Redis server rather than a second implementation of each
-// store: the code that runs is the code that runs against a real one. What it
-// gives up is everything Redis is here for beyond one process. Nothing survives
-// a restart, and a second console cannot share it.
+// The stores depend on Redis semantics (Lua scripts, consumer groups, pending
+// entries, reclaim, expiry), so running a server in process lets the same store
+// code run unchanged. Nothing survives a restart, and a second console cannot
+// share it.
 type memory struct {
 	server *miniredis.Miniredis
 	stop   chan struct{}
 	done   sync.WaitGroup
 }
 
-// expiryTick is how often the in-process server's clock is advanced. The
-// shortest lease anything here takes is seconds long, so a tenth of a second
-// late is well inside it.
+// expiryTick is how often the in-process server's clock is advanced. The leases
+// taken here last seconds, so expiring a tenth of a second late is harmless.
 const expiryTick = 100 * time.Millisecond
 
 func startMemory() (*memory, error) {

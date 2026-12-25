@@ -9,11 +9,10 @@ import (
 
 // What Oceanic tells a pilot to do instead of "unable" alone.
 //
-// When the answer places a request on nothing this position holds, Oceanic
-// asks which of its next steps fits — with the aircraft's state, its plan and
-// the last exchanges in front of the model — and says its own sentence for the
-// one chosen. There is no radar here, so there is no traffic or vector to send
-// anybody to; the steps are the two things an oceanic position works from.
+// When a request matches nothing this position holds, the model is asked which
+// of its next steps fits, given the aircraft's state, its plan and the last
+// exchanges. Oceanic then says its own sentence for that step. With no radar
+// there is no traffic or vector to offer.
 
 // The next steps Oceanic can name, as keys.
 const (
@@ -44,7 +43,7 @@ func (m *Module) instead(key string) contract.Words {
 }
 
 // heldElsewhere is the reply to a request Oceanic holds nothing for: the next
-// step, or the sentence it always said.
+// step, or the plain "unable" sentence when none fits.
 func (m *Module) heldElsewhere(ctx context.Context, _ State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) answer.Reply {
 

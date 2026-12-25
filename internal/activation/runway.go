@@ -23,20 +23,17 @@ func (w *Worker) followRunwayChanges(ctx context.Context) error {
 	}).Follow(ctx, w.stream, event.Each(w.Turned))
 }
 
-// Turned puts one runway change in front of every role working an aircraft
-// from that field: a world change of kind contract.WorldRunwayChanged, with
-// the world as it is, so the role weighs the runway it gave against the one
-// the field now uses on the spot.
+// Turned puts one runway change in front of every role working an aircraft from
+// that field, as a world change of kind contract.WorldRunwayChanged.
 //
-// The field decides once, and every role still decides for its aircraft: a
-// flow publishes several runways for an operation, and which one this
-// aircraft now gets is the role's own question, asked the way it asks it on
-// every report. So this changes when a role looks, never what it sees.
+// The field decides its runways once, and each role still decides which of them
+// its aircraft gets, as it does on every report. This changes when a role
+// looks, never what it sees.
 //
-// Only roles whose last facility for the flight is the field hear it; a
-// centre working an arrival into it finds out at the next report, as before.
-// The event ID is the change's and the flight's, so two consoles carrying one
-// change produce one input per role. On each channel one of them is marked to
+// Only roles whose last facility for the flight is the field hear it; a centre
+// working an arrival into it finds out at the next report. The event ID is
+// built from the change, the flight and the role, so two consoles carrying one
+// change produce one input per role. On each channel one input is marked to
 // tell everybody tuned there (chooseAnnouncers).
 func (w *Worker) Turned(ctx context.Context, delivery event.Delivery) error {
 	stream := runwayinuse.ChangedStream
@@ -96,19 +93,18 @@ func (w *Worker) Turned(ctx context.Context, delivery event.Delivery) error {
 	return ack()
 }
 
-// announcing is the positions that tell their frequency the field has turned
-// round (#1237): the ones whose words are about its runways. Delivery amends
-// a departure procedure aircraft by aircraft, and says nothing to everybody.
+// announcing is the positions that tell their frequency the field has changed
+// runways: the ones whose instructions are about its runways. Delivery amends
+// departure procedures aircraft by aircraft instead.
 var announcing = map[contract.Role]bool{
 	contract.RoleGround: true, contract.RoleTower: true, contract.RoleApproach: true,
 }
 
-// chooseAnnouncers marks, for each channel, the one input through which the
-// position working it tells everybody tuned there: the first aircraft, by
-// flight ID and then by role, that is tuned to it. Every aircraft on the
-// channel hears what is said to that one. A channel two seats share is one
-// channel and hears it once, and two consoles carrying one change choose the
-// same aircraft, because they choose from the same facts in the same order.
+// chooseAnnouncers marks, for each channel, the one input through which its
+// position tells everybody tuned there: the first by flight ID and then by role
+// order that is tuned to it. A channel two seats share is told once. Two
+// consoles carrying one change choose the same input, because they choose from
+// the same facts in the same order.
 func chooseAnnouncers(inputs []contract.Input) {
 	told := map[contract.FrequencyHz]bool{}
 	for index := range inputs {

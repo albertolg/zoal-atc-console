@@ -110,7 +110,7 @@ func saidButNotHeard(t *testing.T) *hearingRig {
 }
 
 // An AI aircraft acknowledges and acts on what it was told only once the real
-// pilot on its channel has heard it too (#1135).
+// pilot on its channel has heard it too.
 func TestAnAIAircraftActsOnlyOnceTheRealPilotHasHeard(t *testing.T) {
 	h := saidButNotHeard(t)
 	ctx := context.Background()
@@ -122,7 +122,7 @@ func TestAnAIAircraftActsOnlyOnceTheRealPilotHasHeard(t *testing.T) {
 	<-h.heard
 }
 
-// A real pilot who disconnects is nobody to wait for.
+// A real pilot who disconnects is not waited for.
 func TestADisconnectedPilotHoldsUpNobody(t *testing.T) {
 	h := saidButNotHeard(t)
 	ctx := context.Background()
@@ -138,7 +138,7 @@ func TestADisconnectedPilotHoldsUpNobody(t *testing.T) {
 var taxiCall = panel.PilotMenuItem{Key: "request_taxi", Sentence: "Ottawa Ground, ACA451, request taxi"}
 
 // An AI pilot's call reaches the controller only once the real pilot on the
-// channel has heard it said (#1135).
+// channel has heard it said.
 func TestAnAICallIsMadeOnlyOnceItHasBeenHeard(t *testing.T) {
 	h := newHearingRig(t)
 	ctx := context.Background()
@@ -157,7 +157,7 @@ func TestAnAICallIsMadeOnlyOnceItHasBeenHeard(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(121900000), request.Radio.FrequencyHz, "on the channel it was said on")
 }
 
-// With nobody real listening the call is made at once, as it always was.
+// With nobody real listening the call is made at once.
 func TestAnAICallWithNobodyListeningIsMadeAtOnce(t *testing.T) {
 	h := newHearingRig(t)
 	require.NoError(t, h.cockpit.Press(context.Background(), aircraft.FlightID, taxiCall, contract.RoleGround))

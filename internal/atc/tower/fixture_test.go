@@ -33,18 +33,16 @@ var places = map[string][2]float64{
 	"threshold25": {45.3283, -75.6489},
 	"onrunway":    {45.32075, -75.6651},
 	"holdshort25": {45.327551, -75.648194},
-	// A hold line for 07/25, a hundred metres from the centreline. That is
-	// where an aircraft correctly holding short actually stands — inside the
-	// margin that used to mean "on the runway", which is why a crossing that
-	// had not started could never be told from one in progress.
+	// A hold line for 07/25, a hundred metres from the centreline: inside
+	// vacatedMeters, as real hold lines can be, so distance alone does not show
+	// that a crossing has not started.
 	"holdshort07":  {45.321499, -75.665806},
 	"taxiwayclear": {45.3300, -75.6600},
 	// On the approach to 25, which comes in from the northeast: a mile out and
 	// five miles out along the extended centreline.
 	"shortfinal25": {45.332909, -75.63089},
 	"fivemile25":   {45.355952, -75.540838},
-	// Nine miles west of the field, on no final at all: where SKW3911 called
-	// Santa Ana Tower from (T47).
+	// Nine miles west of the field, on no final at all.
 	"ninemileswest": {45.3283, -75.8623},
 }
 
@@ -276,7 +274,7 @@ func coordinated(t *testing.T, effects []contract.CoordinationEffect, kind strin
 }
 
 // readyThenReadsBack is a pilot asking for a runway and then reading back the
-// line-up-and-wait they are given: a takeoff clearance waits for that (T34).
+// line-up-and-wait they are given, which a takeoff clearance waits for.
 func readyThenReadsBack(runway string) *speaking {
 	return &speaking{turns: []judgementStub{
 		{Intent: "departure_request", Confidence: 0.95, Slots: map[string]string{"runway": runway}},

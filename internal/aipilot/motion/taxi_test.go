@@ -66,9 +66,7 @@ func TestATaxiSlowsForATurn(t *testing.T) {
 
 // A corner is taken on the pavement: the aircraft comes off one taxiway onto
 // the next's centreline without swinging wide of it, and does not speed up
-// until it is lined up. Aiming at the corner point with a fixed capture swung
-// a 120° corner 27 m and a 150° one 45 m outside the new taxiway, which is
-// 23 m wide.
+// until it is lined up. The new taxiway is 23 m wide.
 func TestATaxiTakesACornerOnThePavement(t *testing.T) {
 	for _, turn := range []float64{45, 90, 120, 150, -90, -150} {
 		start := At(45.32, -75.66)
@@ -135,10 +133,8 @@ func TestAnEmptyTaxiIsDone(t *testing.T) {
 	assert.InDelta(t, 45, steer.TrackDeg, 1e-9)
 }
 
-// The live finding: CFLDD at the hold short of 07, at the end of its route,
-// was given the whole route again from the stand ("continue taxi to runway
-// zero seven") and drove straight back across the grass to its first point.
-// A route the aircraft is already on is joined where it is.
+// A route the aircraft is already on is joined where it is, even when the whole
+// route from the stand is given again at its last hold short.
 func TestATaxiRouteIsJoinedWhereTheAircraftIs(t *testing.T) {
 	start := At(45.32, -75.66)
 	route := []Point{start, Destination(start, 90, 0.2), Destination(Destination(start, 90, 0.2), 180, 0.2)}

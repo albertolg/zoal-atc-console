@@ -7,18 +7,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// arrival is an aircraft reporting itself inbound.
-//
-// The same two questions decide it, and the answer when the runway is not
-// available is "continue": an arrival that cannot be cleared is not refused,
-// it is told to keep coming while somebody else finishes with the pavement.
+// arrival is an aircraft reporting itself inbound. When the runway is not
+// available the answer is "continue": the arrival is not refused, and the
+// landing clearance follows once the runway is free.
 func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if departing(state) && !input.World.Ownship.OnGround {
-		// Airborne off this position's own runway. In the convoy replay AC23,
-		// lined up behind a heavy, left without its takeoff clearance and said
-		// "128.175 AC23" at 642 feet; read as a call, it was told "cleared to
-		// land" and the runway was taken for an arrival nobody was making.
+		// Airborne off this position's own runway. A departure's first call can
+		// be read as an inbound report, and must not be answered with a landing
+		// clearance.
 		return m.departed(ctx, rec, state, input)
 	}
 	surface, issue := m.field(ctx, input)
@@ -38,7 +35,7 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 
 	if _, meters, ahead := landingAhead(on, input); ahead && !input.World.Ownship.OnGround {
 		// Number two behind an arrival still in the air: continue, and the
-		// landing clearance follows once it has landed and vacated (T35).
+		// landing clearance follows once the one ahead has landed and vacated.
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "landing_traffic_ahead"})
 		rec.Add(eventArrivalContinuing, arrivalContinuing{Continuing: Continuing{
 			Runway: on.spoken, Pavement: on.name, Kind: kind,
@@ -47,9 +44,8 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 			continueWords(callsign, on.spoken, finalWords(meters)))
 	}
 	if tooFarToLand(on, input.World.Ownship) {
-		// Nine miles out and on no final, SKW3911 was cleared to land and
-		// given the runway (T47). Continue; the clearance follows inside
-		// landingClearanceMeters, unasked, as it does behind traffic.
+		// Continue. The clearance follows inside landingClearanceMeters without
+		// the pilot asking again.
 		rec.Add(eventArrivalContinuing, arrivalContinuing{Continuing: Continuing{
 			Runway: on.spoken, Pavement: on.name, Kind: kind,
 		}})
@@ -57,8 +53,8 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 	}
 	if outcome, refused, err := m.refuse(ctx, rec, input, on, purposeArrival, arrivalHold,
 		func(reason contract.Words) contract.Words {
-			// Owed: the landing clearance follows the moment the runway is
-			// free, without the pilot asking again (T28).
+			// Recorded as owed, so the landing clearance follows when the
+			// runway is free without the pilot asking again.
 			rec.Add(eventArrivalContinuing, arrivalContinuing{Continuing: Continuing{
 				Runway: on.spoken, Pavement: on.name, Kind: kind,
 			}})
@@ -86,7 +82,7 @@ func arrivalKind(request string, standard contract.Standard) ClearanceKind {
 			// The option is the FAA's (7110.65 3-8-1): a full stop, a touch and
 			// go, a stop and go or a low approach at the pilot's choice. ICAO
 			// and the UK have no such clearance, and the nearest one that
-			// authorizes no more than it is the touch and go (NAT-T2).
+			// authorizes no more than it is the touch and go.
 			return ClearanceTouchAndGo
 		}
 		return ClearanceOption
@@ -97,22 +93,14 @@ func arrivalKind(request string, standard contract.Standard) ClearanceKind {
 	}
 }
 
-// vacated is the pilot reporting they are off the runway. It is the report that
-// gives the pavement back, so it is the one Tower acts on fastest. More is a
-// report with a request behind it.
+// vacated is the pilot reporting they are off the runway, which gives the
+// pavement back. More is a report with a request behind it.
 func (m *Module) vacated(ctx context.Context, rec *recorder, state State, input contract.Input, more bool) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 
-	// Give the pavement back, where this position still has it. That is a
-	// different question from where the pilot goes next, and tying the two
-	// together is what left a live flight sitting on a taxiway at Toronto.
-	//
-	// The runway had already been released: the aircraft rolled out while it
-	// was off this frequency, and a release is not a transmission, so observe
-	// gave the pavement back in silence. That silence took HoldsPavement with
-	// it, and when the pilot came back and said they were clear of the runway
-	// this answered "roger" and stopped — the one word that tells a pilot
-	// nothing and leaves them nowhere.
+	// Giving the pavement back is separate from sending the pilot on. The
+	// runway may already have been released on observation, without a
+	// transmission, and the pilot still has to be told who to contact.
 	if state.HoldsPavement != "" {
 		if m.give(ctx, input, state.HoldsPavement) {
 			rec.Add(eventRunwayReleased, runwayReleased{
@@ -122,26 +110,22 @@ func (m *Module) vacated(ctx context.Context, rec *recorder, state State, input 
 	}
 
 	if !workedThisArrival(state) {
-		// Not an aircraft this position put on the runway. Saying "contact
-		// Ground" to somebody Tower never cleared would be sending a stranger
-		// somewhere on their own say-so.
+		// This position did not put the aircraft on the runway, so it has no
+		// business sending it to Ground.
 		return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
 	}
 
-	// The frequency where the field publishes exactly one, and the position's
-	// name alone where it publishes several. Toronto has three Ground positions
-	// — south, north and centre — and naming the wrong one of them is worse
-	// than naming none; saying nothing at all is worse than both, because a
-	// pilot told "contact Ground" looks the number up and a pilot told "roger"
-	// does not know they have been released.
+	// The channel may be zero, and the hand-on then names the position alone.
+	// Even that is better than "roger", which does not tell the pilot they have
+	// been released.
 	channel, _ := m.channelFor(ctx, input, contract.RoleGround)
 	rec.Add(eventHandedOff, handedOff{To: contract.RoleGround, FrequencyHz: channel})
 	rec.coordinateAt(coordinationHandoff, contract.RoleGround, contract.StationOn(ctx, m.stations, input.Station.Facility, contract.RoleGround, channel), runwayCoordination{
 		Runway: saidRunway(state), Callsign: callsign,
 	})
 	if more && channel != 0 && channel == input.Station.FrequencyHz {
-		// Ground is on this channel and has been asked already. "Remain this
-		// frequency" would have the pilot ask again.
+		// Ground is on this channel and is given the request directly. "Remain
+		// this frequency" would have the pilot ask again.
 		rec.callForGround(input)
 		return rec.Silent("tower_call_given_to_ground")
 	}
@@ -149,33 +133,25 @@ func (m *Module) vacated(ctx context.Context, rec *recorder, state State, input 
 		contract.ContactElements(string(contract.RoleGround), channel, input.Station.FrequencyHz))
 }
 
-// workedThisArrival reports that this position is the one that brought the
-// aircraft in, which is what makes a report of being clear of the runway this
-// controller's to answer.
-//
-// Either it still holds the pavement, or it has a landing clearance standing
-// for the aircraft. The second is the case that matters: the runway is given
-// back the moment the aeroplane is off it, which is usually before the pilot
-// gets round to saying so.
+// workedThisArrival reports that this position brought the aircraft in, which
+// makes a report of being clear of the runway this controller's to answer.
+// Either it still holds the pavement, or a landing clearance stands: the runway
+// is usually given back on observation before the pilot reports clear.
 func workedThisArrival(state State) bool {
 	if state.HoldsPavement != "" {
 		return true
 	}
 	if state.GoAroundIssued && state.HandedTo == "" {
-		// Sent around, and landed anyway. Into Chengdu the pilot touched
-		// down on 20L after the go-around, reported clear and asked for
-		// Ground, and was answered "roger" and then "stand by" (T37). The
-		// aircraft is on this position's runway because this position cleared
-		// it there; whether it should have landed is a conversation for later,
-		// and getting it off the frequency and to Ground is not.
+		// Sent around, and landed anyway. The aircraft is on this position's
+		// runway, so this position still sends it to Ground.
 		return true
 	}
 	return state.Clearance != nil && state.Clearance.Kind.Arrival()
 }
 
 // goingAround is the pilot deciding not to land. The runway they were cleared
-// onto is theirs no longer, and Tower says as little as possible while they fly
-// the aeroplane.
+// onto is released, their clearance is withdrawn, and an airborne aircraft is
+// given its missed approach.
 func (m *Module) goingAround(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.HoldsPavement != "" && m.give(ctx, input, state.HoldsPavement) {
 		rec.Add(eventRunwayReleased, runwayReleased{Pavement: state.HoldsPavement, Reason: "pilot_went_around"})
@@ -196,19 +172,16 @@ func (m *Module) goingAround(ctx context.Context, rec *recorder, state State, in
 
 // missedApproach is what an arrival going around flies and who it goes to.
 //
-// Into Chicago a go-around here was answered "roger", which tells the pilot
-// nothing about where to go or who to talk to (T30). An instrument approach
-// clearance already authorises its published missed approach (FAA JO 7110.65
-// 4-8-9), so that is what an aircraft that flew one is told to fly; one on a
-// visual approach has no published missed approach and is kept on the runway
-// heading, unless the ground ahead does not allow it and the runway has an
-// instrument approach whose missed approach it can be sent round instead
-// (T57). Then it goes back to Approach, which sequences it for another
-// approach — Approach is told by the handoff that the arrival did not land.
-// A field with no Approach keeps the aircraft here.
+// An instrument approach clearance already authorises its published missed
+// approach (FAA JO 7110.65 4-8-9), so an aircraft that flew one is told to fly
+// it. A visual approach has no published missed approach, so that aircraft is
+// kept on the runway heading, unless the ground ahead does not allow it and the
+// runway has an instrument approach whose missed approach it can fly instead.
+// It then goes back to Approach, which learns from the handoff that the arrival
+// did not land. A field with no Approach keeps the aircraft here.
 //
 // roger is whether the pilot said they were going around. One seen doing it
-// without a word is told the same, without a "roger" for a call nobody made.
+// without a word is told the same, without the "roger".
 func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State, input contract.Input, roger bool, timers []contract.TimerChange) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	fly := line("fly_missed_approach")
@@ -237,18 +210,15 @@ func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State,
 }
 
 // landingClearanceMeters is how near the runway an arrival is before Tower
-// clears it to land: six miles. A landing clearance is for an aircraft about
-// to use the runway, and it holds the runway against every departure until it
-// does. Into Santa Ana on 28 November SKW3911 called inbound nine miles west of
-// the field, heading 061 and on no final, and was cleared to land and given
-// the runway on the spot (T47). Farther out than this the arrival is told to
-// continue, and the clearance follows when it is close enough. Five-mile
-// finals are cleared on the call, as they always were.
+// clears it to land: six miles. A landing clearance holds the runway against
+// every departure until the aircraft has used it, so an arrival farther out is
+// told to continue and is cleared when it is close enough. Six miles leaves
+// room for the usual five-mile final to be cleared on the call.
 const landingClearanceMeters = 6 * 1852.0
 
 // tooFarToLand is an airborne arrival farther from the runway than
 // landingClearanceMeters. An aircraft whose position cannot be measured is not
-// held off: the clearance it would have had before is no worse than none.
+// held off.
 func tooFarToLand(on pavement, ownship contract.AircraftState) bool {
 	if ownship.OnGround {
 		return false

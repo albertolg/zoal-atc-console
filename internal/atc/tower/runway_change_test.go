@@ -26,8 +26,7 @@ func turnedTo07(t *testing.T, slots map[string]string) *scenario.Harness {
 }
 
 // A departure already at the 25 hold line when the field turns to 07 departs
-// from where it is, with the wind said (#1230). Naming no runway, it was
-// cleared on "runway zero seven", the far end.
+// from where it is, with the wind said, whether or not it names the runway.
 func TestADepartureAtTheOldEndDepartsFromWhereItIs(t *testing.T) {
 	for name, slots := range map[string]map[string]string{"named": {"runway": "25"}, "unnamed": nil} {
 		t.Run(name, func(t *testing.T) {

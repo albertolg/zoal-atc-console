@@ -16,10 +16,10 @@ const recordingTTL = 7 * 24 * time.Hour
 
 // RecordingSessionStore says which recording an event of a flight belongs to.
 //
-// A recording is one flight session, and a session is bounded by the pilot
-// pressing "new flight". Every console that records has to agree where an event
-// goes without talking to the others, so the boundaries are kept here: an
-// event belongs to the session that began most recently at or before it.
+// A recording is one flight session, bounded by the pilot pressing "new
+// flight". An event belongs to the session that began most recently at or
+// before it. The boundaries are kept in Redis so every console that records
+// agrees on them.
 type RecordingSessionStore struct {
 	redis *Client
 	ttl   time.Duration

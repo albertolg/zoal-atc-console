@@ -21,9 +21,8 @@ const (
 	ChangedStream = "world-track-changed"
 )
 
-// Freshness bounds. A picture is only as good as the reports behind it, and the
-// wrong failure is to keep showing an aircraft that stopped reporting as though
-// somebody could still see it.
+// Freshness bounds, so that an aircraft that stopped reporting is not shown as
+// though it were still seen.
 const (
 	// DefaultParticipantFreshness is how long an ownship report stands before
 	// the flight is shown as a stale participant. The client reports one to five
@@ -65,12 +64,11 @@ type WorkerConfig struct {
 	Consumer             string
 	ParticipantFreshness time.Duration
 	Coast                time.Duration
-	// Rebuild is the most often one area's picture is rebuilt. Every report
-	// is recorded as it arrives; the picture is assembled from them at most
-	// this often, because assembling it reads every aircraft in the area and
-	// writes them all back. Under sixty aircraft at Toronto, doing that for
-	// each of thirty reports a second left surveillance a thousand reports
-	// behind. Zero takes DefaultRebuild; negative rebuilds on every report.
+	// Rebuild is the most often one area's picture is rebuilt. Every report is
+	// recorded as it arrives, but assembling the picture reads every aircraft
+	// in the area and writes them all back, so doing it on every report falls
+	// behind in a busy area. Zero takes DefaultRebuild; negative rebuilds on
+	// every report.
 	Rebuild time.Duration
 	event.Pace
 	Now func() time.Time
@@ -143,9 +141,9 @@ func (w *Worker) Process(ctx context.Context, envelope event.Envelope) error {
 		return nil
 	}
 	if envelope.SchemaVersion != event.SchemaVersionV1 {
-		// One position report the picture will not have. Said out loud rather
-		// than dropped: an aircraft quietly missing from a controller's traffic
-		// is the worst way to learn a fleet is running two versions.
+		// Logged as a warning because the aircraft would otherwise be silently
+		// missing from a controller's traffic while consoles of two versions
+		// run.
 		w.log.Warn("position report not fused",
 			"event_id", envelope.ID, "flight_id", envelope.FlightID,
 			"error", event.UnsupportedSchema("telemetry", envelope.SchemaVersion))
@@ -228,7 +226,7 @@ func (w *Worker) file(ctx context.Context, envelope event.Envelope, report Repor
 
 // Changed says a facility's picture moved, and nothing about how. Consumers
 // read the canonical projection: a stream of deltas would be a second version
-// of the world, free to drift from the one everything else reads.
+// of the world, free to drift from it.
 type Changed struct {
 	FacilityID string    `json:"facility_id"`
 	Revision   uint64    `json:"revision"`
@@ -258,8 +256,8 @@ func reportFrom(telemetry gateway.TelemetryReport) (Report, bool) {
 			LongitudeDeg:  state.LongitudeDeg,
 			AltitudeFtMSL: state.AltitudeFtMSL,
 			// The sim reports the ownship's heading and no separate track. On
-			// the surface they are one fact; in the air the store replaces it
-			// with the track the reports make once a sweep has passed (#1116).
+			// the surface they are the same; in the air the store replaces it
+			// with the track derived from successive reports.
 			GroundTrackDeg:   state.HeadingTrueDeg,
 			GroundspeedKts:   state.GroundspeedKts,
 			VerticalSpeedFpm: state.VerticalSpeedFPM,

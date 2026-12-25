@@ -28,8 +28,9 @@ func converging(view contract.WorldView) contract.WorldView {
 	return view
 }
 
-// One alert per encounter, not one per aircraft for the whole flight: the
-// encounter over, the same aircraft converging again is alerted on again.
+// There is one alert per encounter, not one per aircraft for the whole flight:
+// once the encounter is over, the same aircraft converging again is alerted on
+// again.
 func TestASecondEncounterWithTheSameAircraftIsAlertedAgain(t *testing.T) {
 	h := arriving(t)
 	first, err := h.Advance(time.Minute).World(converging(out(15, 45, 8000))).WorldChanged(context.Background(), contract.WorldPositionReport, "")

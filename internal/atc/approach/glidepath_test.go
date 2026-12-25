@@ -10,10 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Cincinnati AC21 was turned onto the ILS seventeen and a half miles out
-// at 8,812 feet and told to maintain four thousand until established: two
-// thousand feet over the glideslope where it would meet the localizer (A18).
-// An arrival that high is sent out to come down, not cleared.
+// An arrival that would meet the localizer above the glidepath is sent out to
+// come down, not cleared.
 func TestAnArrivalAboveTheGlidepathIsNotTurnedOn(t *testing.T) {
 	h := vectoring(t, requestingTheILS(), relativeTo(17.5, -3, trueCourse08R, 8800))
 
@@ -21,8 +19,8 @@ func TestAnArrivalAboveTheGlidepathIsNotTurnedOn(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
 	assert.NotContains(t, result.Transmission.Text, "cleared")
-	// The descent came with the identification (A43); the vector does not
-	// say it again.
+	// The descent came with the identification; the vector does not say it
+	// again.
 	assert.NotContains(t, result.Transmission.Text, "descend")
 	assert.Equal(t, 3000, approachState(t, h).Assigned.AltitudeFt)
 	assert.Nil(t, approachState(t, h).Approach)
@@ -42,7 +40,7 @@ func TestAnArrivalAboveTheGlidepathIsNotTurnedOn(t *testing.T) {
 }
 
 // On vectors already, an aircraft that reaches the turn-in point too high is
-// extended, not turned in; one at the glidepath is turned in as before.
+// extended, not turned in; one at the glidepath is turned in.
 func TestATurnInTooHighIsAnExtension(t *testing.T) {
 	h := vectoring(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000))
 	_, err := h.Pilot(context.Background(), "request vectors for the ILS runway zero eight right")

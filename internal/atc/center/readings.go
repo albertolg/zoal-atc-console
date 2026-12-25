@@ -14,14 +14,10 @@ import (
 // (docs/architecture/lookups.md, the cockpit).
 //
 // Mode S Enhanced Surveillance downlinks the selected altitude, the barometric
-// setting and the selected heading to a centre's display, and controllers use
-// them: "check selected altitude" is said when the downlinked level is not the
-// cleared one. A pilot asking "what altitude do you see in our window?" or
-// "can you check what altimeter we have set?" is asking for exactly that. The
-// readings arrive with every telemetry frame, so the answer is read now, not
-// fetched. Every value said here is what the aircraft reported; none of it is
-// what the aircraft was told, which is the assigned level and stays its own
-// fact.
+// setting and the selected heading to a centre's display. The readings arrive
+// with every telemetry frame, so the answer is read now, not fetched. Every
+// value said here is what the aircraft reported; what it was told is the
+// assigned level, which is a separate fact.
 
 const lookupReading = "aircraft_reading"
 

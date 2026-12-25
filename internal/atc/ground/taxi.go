@@ -30,7 +30,8 @@ func (m *Module) taxiWith(ctx context.Context, rec *recorder, state State, input
 	return m.taxiAround(ctx, rec, state, input, judged, amendment{Reason: reason})
 }
 
-// amendment is what makes a taxi different from one the pilot asked for.
+// amendment is what makes a taxi planned by Ground differ from one the pilot
+// asked for.
 type amendment struct {
 	// Reason is said after the callsign and before the instruction.
 	Reason contract.Words
@@ -69,8 +70,8 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	destination, resolved := field.destination(said)
 
 	// A gate, for an arrival (gates.go). One the pilot named is checked against
-	// the aircraft and against everybody else; a request for "the gate" is
-	// asked which, and an answer that names none gets one named.
+	// the aircraft and against everybody else; a request that names none is
+	// given one.
 	askedGate := false
 	if pending := state.openTaxiConversation(input.Since()); pending != nil && pending.Needed == "gate" {
 		askedGate = true
@@ -95,10 +96,8 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		}
 	case !resolved && (genericParking(said) || (askedGate && strings.TrimSpace(said) == "")):
 		// A pilot who asks for a gate without naming one is given one the
-		// aircraft fits, rather than asked which: a pilot in a simulator has
-		// no company to ask, and one calling by button cannot answer "say
-		// gate" at all (docs/architecture/pilot-menu.md). A gate they do name
-		// is still the one they get, where it fits.
+		// aircraft fits rather than asked which
+		// (docs/architecture/pilot-menu.md).
 		chosen, found := m.suggestStand(ctx, rec, field, input, m.standNeeds(ctx, input), "", reach)
 		if !found {
 			return rec.speak(input, contract.CategoryAdvisory, noGateWords(callsign))
@@ -107,10 +106,9 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		resolved = true
 	case !resolved && numberedStand(said):
 		// A gate or stand the field does not publish. Asking "say destination"
-		// again gets the same answer: into VECC the pilot asked for gate 8 four
-		// times, and VECC's gates are 41 to 61 (#1101). They are told there is
-		// no such place and given one the aircraft fits, or "unable" with the
-		// place named where there is none to give.
+		// would only get the same answer, so the pilot is told there is no such
+		// place and given one the aircraft fits, or "unable" where there is
+		// none to give.
 		chosen, found := m.suggestStand(ctx, rec, field, input, m.standNeeds(ctx, input), "", reach)
 		if !found {
 			return rec.speak(input, contract.CategoryAdvisory, unableWords(callsign, place{Label: said}))
@@ -127,31 +125,21 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 
 	if !resolved && !namesAPlace(said) && state.Taxi != nil && state.Taxi.ReadBack {
 		// A pilot already taxiing on an instruction they have read back, who
-		// names nowhere, is not asking for a new one. Into Sydney ANZ1551 was
-		// taxiing to gate 112. It was held for an A333, told "continue taxi",
-		// and answered "continue to taxi". Ground read that as a request
-		// naming nowhere, gave the departure default, "taxi to runway three four
-		// left", and handed the arrival to Tower six seconds later. The
-		// instruction they hold stands, and a pilot who has lost it asks for it
-		// again (question), which is answered with it.
+		// names nowhere, is not asking for a new one. Treating "continue to
+		// taxi" as a request would give an arrival the departure default. The
+		// instruction stands, and a pilot who has lost it can ask for it again
+		// (question).
 		return rec.Silent("ground_taxi_continues")
 	}
 	if !resolved && !namesAPlace(said) {
-		// A departure that named nowhere is asking for the runway in use, which
-		// is a fact about the field rather than a choice Ground makes. Where the
-		// field has no answer, neither does this.
-		//
-		// "Named nowhere" is not the same as "left the slot empty". A pilot who
-		// says only "ready for taxi" has named nowhere, and the model has been
-		// seen returning those very words as the destination — at which point a
-		// controller that only checked for an empty slot asked a pilot who had
-		// made a complete and ordinary request to say where they were going.
+		// A departure that named nowhere is asking for the runway in use. The
+		// test is not an empty slot: the model may return words such as "ready
+		// for taxi" as the destination.
 		destination, resolved = field.destination(m.inUse(ctx, input))
 	}
 	if !resolved {
-		// The model may have heard a destination this field does not have, or
-		// none at all, and nothing published says which runway to offer. Either
-		// way Ground asks rather than picks one.
+		// The destination is not one this field has, or none was said and no
+		// runway is known to be in use. Ground asks rather than picks one.
 		request.Destination = ""
 		request.Needed = "destination"
 		rec.Add(eventTaxiRequestNoted, taxiRequestNoted{Conversation: request})
@@ -180,12 +168,9 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	}
 	places := nodeIDs(origin.ID, path)
 
-	// Somebody already on the route decides what happens next, and there are
-	// three answers rather than two. A target this position cannot account for
-	// — or one coming the other way — stops the aircraft before any authority
-	// is taken: that is not evidence of a clear taxiway and not something to
-	// route an aircraft through and find out. An aircraft going the same way is
-	// a queue, and the instruction goes out behind it.
+	// A target this position cannot account for, or one coming the other way,
+	// stops the aircraft before any authority is taken. An aircraft going the
+	// same way is a queue, and the instruction goes out behind it.
 	ahead, traffic := blockingTraffic(field, input, places, input.Since(), m.taxiing(ctx, input))
 	var follow contract.Words
 	switch traffic {
@@ -195,9 +180,8 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 			Traffic: ahead.track.Callsign, Conversation: request,
 		}, change.Reason)
 	case trafficFollow:
-		// A leader this console can describe. One it cannot is not a follow at
-		// all — the pilot would have nothing to look for — and it holds
-		// instead, which is where an unnameable target belongs anyway.
+		// A leader that cannot be described gives the pilot nothing to look
+		// for, so the aircraft holds instead.
 		described, sayable := followWords(ahead.track)
 		if !sayable {
 			return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
@@ -209,9 +193,9 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		// Nobody on the route to stop for or to follow.
 	}
 
-	// The pavement is taken before the instruction is spoken, for the same
-	// reason a runway is: between deciding and transmitting, another console
-	// can give the same taxiway to somebody coming the other way.
+	// The pavement is taken before the instruction is spoken, because another
+	// console could otherwise give it to somebody coming the other way in
+	// between.
 	reservation, authoritative := m.reserveRoute(ctx, input, places)
 	if authoritative && !reservation.Granted {
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
@@ -221,10 +205,9 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 
 	// A route joining another aircraft's at an intersection, taken after
 	// theirs, goes second: the pilot is told to give way to it. One already
-	// told to follow somebody has its order, and a joining aircraft that is
-	// not in the picture to be described is left to the spacing Ground keeps
-	// as it watches (watchSpacing) rather than held at the gate for minutes
-	// behind a leader that may be a long way from the join (#1081).
+	// told to follow somebody has its order. A joining aircraft that is not in
+	// the picture cannot be described, and is left to watchSpacing rather than
+	// held for a leader that may be a long way from the join.
 	var giveWay *taxiGivesWay
 	var giveWayAt *geo.Point
 	if follow == nil && reservation.Granted {
@@ -250,10 +233,9 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		}
 	}
 
-	// A new route replaces the old one. Whatever the previous instruction held
-	// and this one does not is given back now: reserving first and releasing
-	// after means a refused amendment never costs the aircraft the authority it
-	// already had.
+	// A new route replaces the old one. What the old one held and this one does
+	// not is released only now, after the reservation, so a refused amendment
+	// never costs the aircraft the authority it already had.
 	if state.Taxi != nil {
 		m.releaseSuperseded(ctx, input, state.Taxi.Path, places)
 	}
@@ -291,8 +273,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	instruction.IssuedAtTurn = input.Flight.TurnsCaptured
 	taxi := taxiElement(field, instruction, instruction.HoldShort)
 	// Where to give way, for an aircraft that flies the element rather than
-	// hears the words: UAL682 at San Diego was told to give way to QXE2088
-	// and pulled out in front of it at the join.
+	// hears the words.
 	taxi.GiveWayAt = giveWayAt
 	instruction.Taxi = &taxi
 	rec.Add(eventTaxiIssued, taxiIssued{Instruction: instruction})
@@ -322,9 +303,8 @@ func assembleTaxiConversation(state State, input contract.Input, judged judgemen
 	destination, origin := slot(judged, "destination", "runway"), slot(judged, "origin")
 	if destination == "" && origin != "" && request.Needed == "destination" {
 		// The answer to "say destination" is a destination, whichever slot the
-		// model put it in. Into VECC the pilot answered "Gate 8" and the model
-		// filed it as the origin, so the request still named nowhere and was
-		// given the departure runway: an arrival sent to runway 01L (#1101).
+		// model put it in. Left as an origin, the request would name nowhere
+		// and be given the departure runway.
 		destination, origin = origin, ""
 	}
 	if destination != "" {
@@ -354,11 +334,9 @@ func (m *Module) taxiDetail(ctx context.Context, rec *recorder, state State, inp
 // holdRequest tells a pilot whose taxi request cannot go yet to hold position,
 // and keeps the request to answer once the way is clear.
 //
-// "Hold position" replaces whatever instruction the aircraft was following.
-// Into Atlanta DAL1237, cleared to T1, asked for F9 instead and was held; the
-// T1 instruction stayed in force, so Ground watched it as a taxi underway and
-// never came back to the request it had held, and the pavement to T1 stayed
-// DAL1237's. The instruction goes, and so does its pavement.
+// "Hold position" replaces whatever instruction the aircraft was following, so
+// that instruction and its pavement both go. Left in force, it would be watched
+// as a taxi underway and the held request never resumed.
 //
 // Reason is why the aircraft is being told, where it did not ask.
 func (m *Module) holdRequest(ctx context.Context, rec *recorder, state State, input contract.Input, callsign string, held taxiHeldForTraffic, reason contract.Words) (contract.Outcome, error) {
@@ -394,15 +372,10 @@ func (m *Module) progressiveRequest(ctx context.Context, rec *recorder, state St
 	return rec.speak(input, contract.CategoryInstruction, words)
 }
 
-// holdShortFor is where the instruction stops.
-//
-// An aircraft can be sent all the way to its destination and still have to stop
-// on the way: the first runway the route meets is not Ground's to give away.
-// When the route meets none, a departure still stops at the runway it was sent
-// to, because Ground does not put anybody on pavement it does not own.
-//
-// An aircraft standing at a hold line, sent over the runway it protects, is
-// held at it (G93).
+// holdShortFor is where the instruction stops: at the first runway the route
+// meets, or at the destination runway, because neither is Ground's to give. It
+// is "" where the route meets none and ends elsewhere. An aircraft standing at
+// a hold line and sent over the runway it protects is held there.
 func holdShortFor(field *diagram, origin string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, flow string) string {
 	if at := field.nodes[origin]; at.Kind == contract.SurfaceRunwayHold && origin != arrival.ID {
 		if runway, known := field.surface.FindRunway(at.Runway); known && field.entersFrom(nodeIDs(origin, path), 0, runway) {
@@ -418,11 +391,9 @@ func holdShortFor(field *diagram, origin string, path []contract.SurfaceEdge, ar
 	return ""
 }
 
-// locate is where Ground believes the aircraft is standing.
-//
-// Telemetry first, because the console can see the aircraft and a position slot
-// is only what somebody said into a radio. The pilot's own words are the
-// fallback for an aircraft whose position is missing or nowhere near the field.
+// locate is where Ground believes the aircraft is standing. Telemetry comes
+// first; the pilot's own words are the fallback for an aircraft whose position
+// is missing or nowhere near the field.
 func (*Module) locate(field *diagram, input contract.Input, said string) (contract.SurfaceNode, bool) {
 	if node, meters, found := field.nearest(input.World.Ownship); found && meters <= locatedMeters {
 		return node, true
@@ -430,20 +401,15 @@ func (*Module) locate(field *diagram, input contract.Input, said string) (contra
 	return field.named(said)
 }
 
-// namesAPlace reports whether the pilot's words are about somewhere to go.
+// namesAPlace reports whether the pilot's words are about somewhere to go. A
+// pilot who named nowhere is assigned the runway in use, and one who named a
+// place this field does not have is asked, rather than sent to a runway instead
+// of a gate.
 //
-// It is the difference between a pilot who did not say where they are going and
-// a pilot who named a place this field does not have, and the two get opposite
-// answers: the first is assigned the runway in use, and the second is asked,
-// because sending an aircraft that asked for a gate to a runway instead would
-// be worse than any question.
-//
-// Every place a controller can be asked for is either a parking word or a
-// number — runways, gates and stands are all numbered — so words with neither
-// are not a destination at all. That is deliberately conservative in the
-// direction of asking: an unnumbered place this field does not have, said in
-// words this list does not know, still falls through to the runway in use, and
-// that residue is written down in docs/ground.md rather than guessed at here.
+// Runways, gates and stands are all numbered, so words with neither a parking
+// word nor a number are not a destination. An unnumbered place said in words
+// this list does not know therefore still gets the runway in use
+// (docs/ground.md).
 func namesAPlace(said string) bool {
 	said = strings.TrimSpace(said)
 	if said == "" {

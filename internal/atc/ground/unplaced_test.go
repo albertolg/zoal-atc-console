@@ -13,16 +13,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A transmission Ground heard and cannot place, which is G36.
-//
-// The distinction every test here turns on is between three things that used
-// to share one answer. A provider that failed and a reading the model was
-// unsure of are still "say again", because nothing arrived or what arrived is
-// in doubt. A transmission that is clear and has no procedural act is not: the
-// pilot is stood by and then answered from what this position holds.
+// A failed provider or an unsure reading gets "say again", because the words
+// are missing or in doubt. A clear transmission with no procedural act does
+// not: the pilot is told to stand by and then answered from what this position
+// holds.
 
-// A field whose configuration this console can read, so there is a runway in
-// use to be asked about.
+// answeringGround is a field with a runway in use to be asked about.
 func answeringGround(t *testing.T, model contract.LanguageModel) *scenario.Harness {
 	t.Helper()
 	return complexGroundWorking(t, model, "25")
@@ -58,7 +54,7 @@ func TestGroundReportsTheRunwayInUseWithoutClearingAnybodyOntoIt(t *testing.T) {
 	assert.NotContains(t, answered.Text, "taxi to")
 }
 
-// The model picks the question and this controller decides the answer.
+// The model picks the fact and Ground supplies its value.
 func TestGroundSpeaksItsOwnValueAndNotTheModels(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"runway_in_use: 33"}}
 	h := answeringGround(t, model)
@@ -129,8 +125,8 @@ func TestGroundAsksForTheRequestWheneverItDoesNotKnow(t *testing.T) {
 	}
 }
 
-// spokenSince is a pilot stood by who has transmitted again since, and what
-// this position does when the answer first falls due.
+// spokenSince is a pilot who was told to stand by and has transmitted again
+// since, with the result of the answer first falling due.
 func spokenSince(t *testing.T) (*scenario.Harness, atcruntime.Result) {
 	t.Helper()
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"runway_in_use"}}
@@ -154,8 +150,7 @@ func TestGroundWaitsOnceForANewerTransmission(t *testing.T) {
 	require.Len(t, fired.Timers, 1)
 }
 
-// If that newer transmission never reaches Ground, the pilot is still owed the
-// answer they were stood by for.
+// If that newer transmission never reaches Ground, the pilot is still answered.
 func TestGroundAnswersAPilotWhoseNewerTurnWentElsewhere(t *testing.T) {
 	h, deferred := spokenSince(t)
 	answered := scenario.AnswerNow(t, h, deferred)
@@ -176,9 +171,8 @@ func TestGroundAnswersOnlyOnce(t *testing.T) {
 	assert.Equal(t, "ground_no_question_outstanding", again.NoActionReason)
 }
 
-// Ground offers what it holds and nothing else. The runway is on the sheet
-// because the field publishes a configuration; a clearance element never is,
-// because that is another position's.
+// Ground offers only facts it holds. A clearance element is another position's
+// and is never on its sheet.
 func TestGroundsSheetIsItsOwnFacts(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"runway_in_use"}}
 	h := answeringGround(t, model)
@@ -188,9 +182,8 @@ func TestGroundsSheetIsItsOwnFacts(t *testing.T) {
 
 	prompt := model.Asked[contract.ModelTaskAnswer]
 	require.NotEmpty(t, prompt)
-	// The enumeration rather than the whole prompt: the shared question's own
-	// examples name other positions' keys on purpose, and what is under test
-	// is what Ground offered.
+	// Only the enumeration is checked, because the shared prompt's own examples
+	// name other positions' keys.
 	_, sheet, found := strings.Cut(prompt, "follow as JSON.")
 	require.True(t, found, "the sheet is appended to the shared prompt")
 	assert.Contains(t, sheet, "runway_in_use")
@@ -199,10 +192,8 @@ func TestGroundsSheetIsItsOwnFacts(t *testing.T) {
 	assert.NotContains(t, sheet, "assigned_squawk")
 }
 
-// Into Toronto the transcriber looped on "Arrivals", the model called it
-// unknown, and Ground stood the pilot by and reasoned about it for five
-// minutes while every other input it had waited. Nobody says a word three
-// times running.
+// A word repeated three times or more is a transcriber looping, so the pilot is
+// asked to say again rather than told to stand by.
 func TestGroundSaysAgainToATranscriberLooping(t *testing.T) {
 	model := &scenario.Answering{Intent: "unknown", Facts: []string{"runway_in_use"}}
 	h := answeringGround(t, model)
@@ -216,7 +207,7 @@ func TestGroundSaysAgainToATranscriberLooping(t *testing.T) {
 	assert.NotContains(t, model.Asked, contract.ModelTaskAnswer)
 }
 
-// A number said three times is a number, and stands the pilot by as before.
+// Repeated digits are a number, not a looping transcriber.
 func TestGroundStillStandsByForRepeatedDigits(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"runway_in_use"}}
 	h := answeringGround(t, model)
@@ -228,9 +219,8 @@ func TestGroundStillStandsByForRepeatedDigits(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "stand by")
 }
 
-// "Unable" alone leaves a pilot where they were. Asked which next step fits,
-// the model picks a key and Ground says its own sentence, with the published
-// frequency it looks up itself.
+// An "unable" explains the next step. The model picks a key, and Ground says
+// its own sentence with the published frequency it looks up itself.
 func TestGroundSaysWhoHasItWhenItIsUnable(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure",
 		Unable: "a takeoff clearance, which is Tower's", Explain: "tower_handles_it"}
@@ -249,8 +239,8 @@ func TestGroundSaysWhoHasItWhenItIsUnable(t *testing.T) {
 	assert.Contains(t, prompt, `"key":"tower_handles_it"`)
 }
 
-// A key Ground never offered, or no explanation at all, is the sentence Ground
-// always said.
+// With no explanation, or a key Ground never offered, the plain "unable" is
+// said.
 func TestGroundFallsBackWhenTheExplanationNamesNothingItOffered(t *testing.T) {
 	for _, explain := range []string{"", "cleared_for_takeoff"} {
 		model := &scenario.Answering{Intent: "off_procedure",

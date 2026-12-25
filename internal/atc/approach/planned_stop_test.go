@@ -10,12 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Kennedy every encounter predicted inside two minutes was said as a
-// safety alert, "advise you descend and maintain one five thousand
-// immediately", for traffic four miles away and 3,100 feet below (A62). A
-// loss a minute and a half away is planned around: the descent stops short of
-// the traffic, said as an instruction with the traffic it is for, and the rest
-// is owed.
+// A loss a minute and a half away is planned around rather than alerted: the
+// descent stops short of the traffic, said as an instruction with the traffic
+// it is for, and the rest is owed.
 func TestALossAMinuteAndAHalfAwayStopsTheDescent(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},

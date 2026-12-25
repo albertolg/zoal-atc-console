@@ -39,9 +39,8 @@ func (m *Module) question(ctx context.Context, rec *recorder, state State, input
 			words = holdShortWords(callsign, state.Taxi.HoldShort)
 		}
 	case "crossing":
-		// The crossing is not this position's any more, and repeating one it
-		// did not give would be inventing authority. What it can say is where
-		// the aircraft was sent for it.
+		// A crossing is Tower's to give, so this says only where the aircraft
+		// was sent for it.
 		if state.AwayAtTower != "" {
 			answered = true
 			words = contactTowerWords(callsign, m.offeredTower(ctx, state, input), input.Station.FrequencyHz, m.standard(ctx, input))
@@ -64,9 +63,9 @@ func (m *Module) question(ctx context.Context, rec *recorder, state State, input
 	return rec.speak(input, contract.CategoryAdvisory, words)
 }
 
-// acknowledged deliberately says nothing. In particular it does not mark a
-// taxi or crossing as read back: "roger" proves neither required element nor
-// the aircraft identification FAA readback rules require.
+// acknowledged says nothing, and does not mark a taxi or crossing as read back:
+// "roger" repeats neither the required elements nor the aircraft identification
+// FAA readback rules require.
 func (*Module) acknowledged(rec *recorder) (contract.Outcome, error) {
 	rec.Add(eventAcknowledged, acknowledged{})
 	return rec.Silent("ground_pilot_acknowledged")
@@ -88,13 +87,9 @@ func (*Module) unable(rec *recorder, state State, input contract.Input, judged j
 }
 
 // heldForSpacing is the instruction standing while Ground has stopped the
-// aircraft behind traffic on the taxiway: "hold position, E35L ahead".
-//
-// It is the answer to "what is the hold-up" ahead of the taxi it interrupted.
-// Into Van Nuys FB14 was held behind an E35L and asked for the status; Ground
-// answered with the hold short at the end of the taxi, "hold short of runway
-// one six left", and then the pilot's readback of it with "negative, hold
-// position". Both were Ground's; only one of them was the instruction.
+// aircraft behind traffic on the taxiway: "hold position, E35L ahead". It
+// answers "what is the hold-up" ahead of the hold short at the end of the
+// interrupted taxi.
 func heldForSpacing(state State, input contract.Input) (contract.Words, bool) {
 	if state.SpacingHeld == "" || state.Taxi == nil {
 		return nil, false

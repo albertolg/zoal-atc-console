@@ -28,9 +28,8 @@ type Plans interface {
 	Get(ctx context.Context, flightID string) (flightplan.Plan, bool, error)
 }
 
-// Filed retrieves a plan from wherever the pilot filed it. It is an interface
-// because the network is not something a test should need, and because
-// SimBrief is one answer to the question rather than the question itself.
+// Filed retrieves a plan from wherever the pilot filed it, such as SimBrief. It
+// is an interface so that tests need no network.
 type Filed interface {
 	Fetch(ctx context.Context, pilotID string) (flightplan.Plan, error)
 }
@@ -38,15 +37,14 @@ type Filed interface {
 type WorkerConfig struct {
 	Consumer string
 	event.Pace
-	// Occupancy is who is on each channel. A real pilot's pressed or typed
-	// call is a transmission like a spoken one, and holds the channel while
-	// the cockpit says it (#1143). Optional.
+	// Occupancy is who is on each channel. A real pilot's pressed or typed call
+	// is a transmission like a spoken one, and holds the channel while the
+	// cockpit says it. Optional.
 	Occupancy frequency.Occupancy
 	Now       func() time.Time
 
-	// What the panel reads from the rest of the console. Each is optional,
-	// and a request that needs one that is absent is refused with that as
-	// the reason rather than answered emptily.
+	// What the panel reads from the rest of the console. Each is optional; a
+	// request that needs an absent one is refused with that as the reason.
 
 	// Conversation is the record of what was said, which is the chat window.
 	Conversation conversation.Log
@@ -95,10 +93,8 @@ func (w *Worker) Run(ctx context.Context) error {
 // Process answers one request.
 //
 // Every path here ends in an answer, including every failure. A panel promise
-// is settled by a response carrying the request's own id and by nothing else,
-// so an action this console cannot serve produces a refusal rather than
-// silence: a pilot who typed something and saw nothing happen has no way to
-// tell a refusal from a console that is gone.
+// is settled only by a response carrying the request's own id, so an action
+// this console cannot serve produces a refusal, not silence.
 func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 	envelope := delivery.Event
 	if envelope.Type != event.TypePanelRequest || envelope.SchemaVersion != event.SchemaVersionV1 {
@@ -117,10 +113,9 @@ func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 		reply = wire.NewGUIRefusal(request.RequestID, answerErr.Error())
 	}
 
-	// Back through the egress stream like everything else bound for a pilot,
-	// including when this instance is the one holding the socket. The epoch
-	// travelled with the request so an answer cannot be written to a connection
-	// that has since been replaced by a newer one.
+	// Answers go through the egress stream like everything else bound for a
+	// pilot, including when this instance holds the socket. The epoch travelled
+	// with the request, so an answer cannot be written to a newer connection.
 	out, err := gateway.NewEgressEnvelope(
 		envelope.ID+":answered", w.config.Now(), request.FlightID, request.Epoch, reply)
 	if err != nil {
@@ -130,8 +125,8 @@ func (w *Worker) Process(ctx context.Context, delivery event.Delivery) error {
 	}
 	out.Trace(envelope)
 	if _, err := w.stream.Publish(ctx, gateway.EgressStream(request.FlightID), out); err != nil {
-		// Unacknowledged: the panel is still waiting, and another instance
-		// answering late is better than a promise nothing ever settles.
+		// Unacknowledged: the panel is still waiting, and another instance can
+		// answer late.
 		return err
 	}
 	return w.stream.Ack(ctx, gateway.PanelStream, ConsumerGroup, delivery.EntryID)
@@ -154,10 +149,9 @@ func (w *Worker) answer(ctx context.Context, request gateway.PanelRequest) (json
 	case ActionEndFlightSession:
 		return w.endFlightSession(ctx, request)
 	case ActionSubscribe:
-		// One answer, whatever the topics were. The panel treats this response
-		// as the whole of "the console is listening": a refusal here leaves it
-		// showing an unreachable console and deadening every control on it,
-		// however well the rest of this worker is running.
+		// One answer, whatever the topics were. The panel reads this response
+		// as "the console is listening"; a refusal would leave it showing an
+		// unreachable console with every control disabled.
 		return json.Marshal(map[string]any{"answers": Answered()})
 	default:
 		return nil, fmt.Errorf("%s", refusal(request.Action))
@@ -197,9 +191,9 @@ func (w *Worker) flightPlan(ctx context.Context, request gateway.PanelRequest) (
 
 // refreshFlightPlan files the plan the pilot already filed somewhere else.
 //
-// The pilot ID is the aircraft's, never the console's: a facility has as many
-// answers to "whose plan" as it has pilots connected, so a blank one falls back
-// to the identity this flight arrived with rather than to a console setting.
+// The pilot ID is the aircraft's, never the console's: a blank one falls back
+// to the identity this flight arrived with, because a facility serves many
+// pilots.
 func (w *Worker) refreshFlightPlan(ctx context.Context, request gateway.PanelRequest) (json.RawMessage, error) {
 	if w.config.Plans == nil || w.config.Filed == nil {
 		return nil, fmt.Errorf("this console cannot fetch flight plans")
@@ -210,9 +204,8 @@ func (w *Worker) refreshFlightPlan(ctx context.Context, request gateway.PanelReq
 	}
 	pilotID := strings.TrimSpace(args.PilotID)
 	if pilotID == "" {
-		// The identity the aircraft arrived with, which is the plugin's config
-		// file speaking. A pilot who changed it in the panel changed it there,
-		// and the panel sends it explicitly when it has one.
+		// The identity the aircraft arrived with, from the plugin's config
+		// file. The panel sends an ID explicitly when it has one.
 		pilotID = strings.TrimSpace(request.SimbriefID)
 	}
 	if pilotID == "" {
@@ -260,13 +253,11 @@ type filedView struct {
 	NewFlight bool `json:"newFlight"`
 }
 
-// announceFailure tells the cockpit a fetch for a pilot who has an identity
-// came back with nothing. Most fetches are not the pilot pressing a button —
-// the plugin reloads when the aircraft loads and when the airport changes — and
-// the answer to those goes to a request nobody is looking at, so without this a
-// pilot finds out their plan never arrived when Delivery asks where they are
-// going. A pilot with no identity at all is not told on every aircraft load:
-// they may simply not use SimBrief.
+// announceFailure tells the cockpit that a fetch for a pilot who has an
+// identity came back with nothing. The plugin usually fetches by itself, when
+// the aircraft loads or the airport changes, and nobody sees the answer to that
+// request. A pilot with no identity is not told, because they may not use
+// SimBrief.
 func (w *Worker) announceFailure(ctx context.Context, request gateway.PanelRequest, cause error) {
 	w.announce(ctx, request.FlightID,
 		request.FlightID+":flight-plan-failed:"+strconv.FormatUint(request.RequestID, 10)+
@@ -305,17 +296,14 @@ const newPlanGrace = 2 * time.Minute
 // from the one this console has been working, and the aircraft is on the
 // ground.
 //
-// A flight ID is the plugin installation, so every flight a pilot flies is
-// the same flight to this console until somebody says otherwise. Pressing
-// "new flight" is one way; loading a different plan is another, and a pilot
-// who did the second has every reason to think they did the first. Out of CYUL
-// on 22 October, LOWW's plan and then KMIA's were loaded at the gate, and
-// every position still held the flight before.
+// A flight ID is the plugin installation, so every flight a pilot flies looks
+// like the same one until somebody says otherwise. Loading a different plan is
+// one way of saying so; pressing "new flight" is the other.
 //
 // Only on the ground. A plan refiled in the air is a reroute or a diversion,
-// and wiping Center's record of an aircraft it is working would be far worse
-// than a stale one at the gate. A position this console does not have, or one
-// older than newPlanGrace, is not known to be on the ground.
+// and wiping the record of an aircraft being worked would be far worse than
+// keeping a stale one at the gate. A position that is missing, or older than
+// newPlanGrace, is not known to be on the ground.
 func (w *Worker) newFlight(ctx context.Context, request gateway.PanelRequest, plan flightplan.Plan) (bool, error) {
 	if w.config.Flights == nil {
 		return false, nil
@@ -340,9 +328,9 @@ func (w *Worker) newFlight(ctx context.Context, request gateway.PanelRequest, pl
 	}
 	envelope.FlightID = request.FlightID
 	envelope.CorrelationID = id
-	// Before the plan is saved: a save that fails is retried and finds the old
-	// plan still there, where an end that failed after the save would never be
-	// tried again.
+	// Before the plan is saved: if the save fails, the retry still finds the
+	// old plan and ends the session again under the same ID. An end that failed
+	// after the save would never be retried.
 	if _, err := w.stream.Publish(ctx, flight.SessionEndedStream, envelope); err != nil {
 		return false, fmt.Errorf("the console could not start the new flight")
 	}
@@ -364,12 +352,11 @@ func sameFlight(a, b flightplan.Plan) bool {
 
 // submitText is a pilot speaking with a keyboard.
 //
-// It enters where a transcript enters and nowhere else: the same per-flight
-// ordinal, so a typed turn and a spoken one are released to a controller in the
-// order the pilot produced them; the same radio fact the gateway stamped when
-// the request arrived, so it is gated on the frequency they were on when they
-// pressed send; and the same event, so routing, the frequency check and every
-// controller are unchanged and unaware.
+// It enters where a transcript enters. The same per-flight ordinal releases
+// typed and spoken turns to a controller in the order the pilot produced them.
+// The radio the gateway stamped on arrival gates it on the frequency tuned when
+// the pilot pressed send. The event is the same, so routing and controllers
+// treat both alike.
 func (w *Worker) submitText(ctx context.Context, request gateway.PanelRequest) (json.RawMessage, error) {
 	var args submitTextArgs
 	if err := decode(request.Payload, &args); err != nil {
@@ -380,9 +367,8 @@ func (w *Worker) submitText(ctx context.Context, request gateway.PanelRequest) (
 		return nil, fmt.Errorf("there is nothing here to say")
 	}
 	if len(text) > MaxTypedTurn {
-		// A transmission has a length, and a pilot who pastes a page into the
-		// box is not making one. Refused with the limit rather than truncated:
-		// a clearance request cut in half is worse than one not sent.
+		// Refused with the limit, not truncated: a clearance request cut in
+		// half is worse than one not sent.
 		return nil, fmt.Errorf("that is %d characters; a transmission is at most %d", len(text), MaxTypedTurn)
 	}
 
@@ -401,9 +387,9 @@ func (w *Worker) submitText(ctx context.Context, request gateway.PanelRequest) (
 		Ordinal: ordinal, Radio: args.capture(request.Radio, at), CompletedAt: at,
 		Transcript: turn.Transcript{
 			Text: text,
-			// Certain, and honestly so: these are the pilot's own characters.
-			// Nothing transcribed them, so there is no transcription to doubt —
-			// which is not the same as the controller being sure what they meant.
+			// Certain, because these are the pilot's own characters and nothing
+			// transcribed them. It says nothing about whether their meaning is
+			// clear.
 			Confidence: 1, Provider: "pilot", Model: "typed",
 		},
 	}
@@ -428,11 +414,10 @@ func (w *Worker) submitText(ctx context.Context, request gateway.PanelRequest) (
 // the console took.
 const synthesis = time.Second
 
-// onTheAir holds a channel for a real pilot's pressed or typed call for as
-// long as their cockpit takes to say it, the way a push-to-talk holds it
-// (#1102): nobody, the controller answering included, talks over a pilot
-// still saying their call (#1143). It is the window kept for their readback
-// used, too. An AI pilot claims its own channel when it presses.
+// onTheAir holds a channel for a real pilot's pressed or typed call for as long
+// as their cockpit takes to say it, as a push-to-talk does, so that nobody, the
+// controller answering included, talks over it. It also uses up the window kept
+// for their readback. An AI pilot claims its own channel when it presses.
 func (w *Worker) onTheAir(ctx context.Context, flightID string, channel contract.FrequencyHz, said string, at time.Time) {
 	if w.config.Occupancy == nil || channel == 0 || flight.Simulated(flightID) {
 		return
@@ -460,36 +445,24 @@ func (w *Worker) siteOf(ctx context.Context, flightID string) frequency.Site {
 // endFlightSession is the pilot saying the journey a console has been working
 // is over.
 //
-// A flight ID comes from the plugin installation, so nothing else distinguishes
-// flying again tomorrow from still sitting at the gate: a controller would load
-// yesterday's clearance and work from it. Some of that a role notices itself —
-// a different callsign, a different filed plan, a long enough silence — but
-// only the person in the cockpit knows for certain, and only they can say so
-// before a controller has worked it out.
+// A flight ID comes from the plugin installation, so a controller would
+// otherwise work the next flight from the last one's clearance. Roles notice
+// some of this themselves (a different callsign, a different filed plan, a long
+// silence), but only the pilot knows for certain.
 //
-// One fact is published and nothing here decides what it costs anybody. Which
-// roles hear it is the activation carrier's answer, because it already knows
-// which of them have worked this flight, and what each of them throws away is
-// its own.
-//
-// The response is deliberately not "your clearance is gone". The panel is told
-// the console took the message, which is all this has actually done: a role
-// retiring its state is a turn that has not happened yet.
+// One fact is published. The activation carrier decides which roles hear it,
+// and each role decides what it forgets. The response therefore says only that
+// the console took the message, not that a clearance is gone.
 func (w *Worker) endFlightSession(ctx context.Context, request gateway.PanelRequest) (json.RawMessage, error) {
 	at := request.At
 	if at.IsZero() {
 		at = w.config.Now()
 	}
 	ended := flight.SessionEnded{FlightID: request.FlightID, Reason: "pilot_ended", At: at}
-	// Stable in the request, so a panel that retried a promise it never saw
-	// settle ends one session rather than two — and in the connection too,
-	// because the panel numbers its requests from one again every time it
-	// connects. Keyed on the request alone, the pilot pressing "new flight" at
-	// 16:32, 18:00 and 21:09 on 22 October was the same fact three times:
-	// "session-ended:3". Every controller had already processed that input
-	// once and dropped the next two as duplicates, so Departure answered the
-	// KMIA departure with the LOWW departure's handoff. The epoch is the
-	// connection's fence, and it only ever goes up.
+	// Stable in the request, so a panel that retries ends one session, not two.
+	// The epoch is part of it because the panel numbers its requests from one
+	// again on every connection: keyed on the request alone, a press on a later
+	// connection would be dropped by every controller as a duplicate.
 	id := request.FlightID + ":session-ended:" + strconv.FormatUint(request.Epoch, 10) +
 		":" + strconv.FormatUint(request.RequestID, 10)
 	envelope, err := event.New(id, event.TypeFlightSessionEnded, at, ended)

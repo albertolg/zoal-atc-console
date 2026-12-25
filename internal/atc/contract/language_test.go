@@ -14,8 +14,7 @@ func TestALanguageIsReadFromWhateverTheClientWrote(t *testing.T) {
 	assert.Equal(t, contract.LanguageFrench, contract.LanguageOf("fr"))
 	assert.Equal(t, contract.LanguageFrench, contract.LanguageOf("FR-ca"))
 	assert.Equal(t, contract.LanguageSpanish, contract.LanguageOf("es_MX"))
-	// Nobody wrote German yet, and a pilot who asks for it is not answered
-	// in silence.
+	// A language this console has no words for falls back to English.
 	assert.Equal(t, contract.LanguageEnglish, contract.LanguageOf("de"))
 	assert.Equal(t, contract.LanguageEnglish, contract.LanguageOf(""))
 	assert.True(t, contract.Language("").English())
@@ -38,9 +37,8 @@ func TestNumbersAreSaidInTheLanguageAskedFor(t *testing.T) {
 	assert.Empty(t, contract.LanguageFrench.Frequency(0, contract.StandardICAO))
 }
 
-// A channel with no fraction is said with a zero after the separator, in every
-// language: 118.000 is "un un huit décimal zéro", not a separator with nothing
-// after it, which is how a French pilot hears a partial.
+// A channel with no fraction is said with a zero after the separator in every
+// language, because a bare separator sounds like a cut-off frequency.
 func TestAChannelWithNoFractionIsSaidWithItsZero(t *testing.T) {
 	assert.Equal(t, "one one eight point zero",
 		contract.LanguageEnglish.Frequency(118_000_000, contract.StandardFAA))
@@ -52,9 +50,7 @@ func TestAChannelWithNoFractionIsSaidWithItsZero(t *testing.T) {
 		contract.LanguageItalian.Frequency(118_000_000, contract.StandardICAO))
 }
 
-// With no published telephony table there is nothing to say a designator from,
-// so the callsign is said exactly as written rather than guessed at; and an
-// aircraft with no callsign is not spelled out of nothing.
+// With no telephony table the callsign is said exactly as written.
 func TestACallsignIsSaidAsWrittenWhenThereIsNothingToSayItFrom(t *testing.T) {
 	assert.Equal(t, "DAL141", contract.LanguageFrench.Callsign(nil, "DAL141"))
 	assert.Empty(t, contract.LanguageFrench.Callsign(nil, ""))

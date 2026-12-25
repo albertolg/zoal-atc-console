@@ -12,8 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 )
 
-// The aircraft acknowledges by generation and knows nothing else, so whichever
-// console hears it has to find the whole transmission by flight and generation.
+// The aircraft acknowledges by generation alone, so whichever console hears it
+// has to find the whole transmission by flight and generation.
 func TestAnAcknowledgementFindsTheTransmissionItIsFor(t *testing.T) {
 	first, second := redisClients(t)
 	sender, receiver := redisstore.NewTransmissionLedgerStore(first, 0), redisstore.NewTransmissionLedgerStore(second, 0)

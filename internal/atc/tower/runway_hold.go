@@ -8,8 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// refuse runs both gates and, when either closes, produces the transmission the
-// caller words for it. The second return says whether the runway was refused.
+// refuse asks for the runway and, when it is not available, produces the
+// transmission the caller words for it. The second return says whether the
+// runway was refused.
 func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input, on pavement, purpose string, holdFor time.Duration, words func(reason contract.Words) contract.Words) (contract.Outcome, bool, error) {
 	track, busy := m.occupant(ctx, on.runway, input)
 	if purpose == purposeArrival {
@@ -47,8 +48,9 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 		rec.blocker, rec.blockedOn = standing.FlightID, on.name
 		var spoken contract.Words
 		if standing.FlightID != "" {
-			// Somebody has it, and the pilot is told what for. A runway this
-			// console merely could not reserve gets no invented traffic.
+			// Somebody has it, and the pilot is told what for. A runway that
+			// could not be reserved for another reason gets no invented
+			// traffic.
 			spoken = spokenReason(standing.Purpose)
 		}
 		outcome, err := rec.speak(input, contract.CategoryInstruction, words(spoken))
@@ -58,17 +60,13 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 	return contract.Outcome{}, false, nil
 }
 
-// take asks for the runway.
-//
-// This is the whole of Tower's authority over a piece of pavement, and it is
-// asked before anything is said rather than after: a clearance is authority
-// that spans time, and between issuing one and the aircraft moving, the runway
-// still reads clear to everybody watching. FAA JO 7110.65 3-9-6 and 3-10-3
-// separate aircraft on one runway by what the controller issued, not by what
-// the radar returns, so the record of it has to exist before the transmission.
+// take asks for the runway. It is called before a clearance is said, not after:
+// between the clearance and the aircraft moving, the runway still looks clear.
+// FAA JO 7110.65 3-9-6 and 3-10-3 separate aircraft on one runway by what the
+// controller issued, so the record must exist before the transmission.
 func (m *Module) take(ctx context.Context, input contract.Input, on pavement, purpose string, holdFor time.Duration) (contract.RunwayHold, bool, string) {
 	if m.runways == nil {
-		// A runway this console cannot reserve is a runway it cannot separate
+		// A runway this console cannot reserve is one it cannot separate
 		// anybody on.
 		return contract.RunwayHold{}, false, "no_runway_authority"
 	}
@@ -86,13 +84,12 @@ func (m *Module) take(ctx context.Context, input contract.Input, on pavement, pu
 	return standing, true, ""
 }
 
-// give hands the runway back. A release that fails is not worth telling a pilot
-// about: the hold carries its own expiry, so the pavement frees itself.
+// give hands the runway back. A release that fails needs no transmission: the
+// hold carries its own expiry, so the pavement frees itself.
 //
 // The line-up spots at both its ends go back with it, where this flight holds
-// one: an arrival keeps the spot at its landing end while it holds the
-// pavement, and however it lets the runway go — vacated, sent around, its
-// session ended — it is no longer in front of anybody waiting there.
+// one. An arrival keeps the spot at its landing end while it holds the
+// pavement, and is no longer in front of anybody once it lets the runway go.
 func (m *Module) give(ctx context.Context, input contract.Input, pavementName string) bool {
 	if m.runways == nil || pavementName == "" {
 		return false
@@ -110,8 +107,8 @@ func (m *Module) give(ctx context.Context, input contract.Input, pavementName st
 const lineUpSpotHold = 3 * time.Minute
 
 // takeSpot reserves the place on the runway at end for this departure to line
-// up and wait in. Without an authority there is nothing to reserve, and
-// line up and wait is given as it always was.
+// up and wait in. Without an authority there is nothing to reserve, and it
+// always succeeds.
 func (m *Module) takeSpot(ctx context.Context, input contract.Input, end string) (contract.RunwayHold, bool) {
 	return m.claimSpot(ctx, input, end, purposeLineUp, lineUpSpotHold)
 }
@@ -122,11 +119,8 @@ func (m *Module) takeSpot(ctx context.Context, input contract.Input, end string)
 // lined up there has the runway next, so everybody else who would use the
 // pavement takes the spot first: a departure cleared from a hold line rolls
 // through it, and an arrival cleared to land holds it until it is on the
-// ground, so nobody is lined up in front of it. Into Van Nuys KOW513 was told
-// to line up and wait on 16R and waited eleven and a half minutes while Tower
-// cleared N168SW and EJA984 to land and PFT318 for takeoff from another
-// hold line: each took the pavement the moment it came free, and the
-// aircraft on the runway, which only held its spot, never did.
+// ground. Without that, other aircraft could keep taking the pavement as it
+// came free while the one lined up, which holds only its spot, waited.
 func (m *Module) claimSpot(ctx context.Context, input contract.Input, end, purpose string, holdFor time.Duration) (contract.RunwayHold, bool) {
 	spot := contract.LineUpSpot(end)
 	if m.runways == nil || spot == "" {
@@ -138,8 +132,8 @@ func (m *Module) claimSpot(ctx context.Context, input contract.Input, end, purpo
 		Until: input.Since().Add(holdFor),
 	})
 	if err != nil {
-		// An authority that cannot answer is not a second aircraft: the
-		// geometry still holds a departure short of one it can see.
+		// An authority that cannot answer is not a second aircraft. The traffic
+		// checks still hold a departure short of one Tower can see.
 		return contract.RunwayHold{}, true
 	}
 	return standing, taken

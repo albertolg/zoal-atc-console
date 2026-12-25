@@ -30,8 +30,8 @@ func ordinals(released []routing.Released) []uint64 {
 	return out
 }
 
-// Transcription of different turns finishes concurrently and out of order. What
-// a controller hears has to be what the pilot said, in the order they said it.
+// Transcription of different turns finishes concurrently and out of order. A
+// controller must still hear them in the order they were spoken.
 func TestTurnsReachTheControllerInTheOrderTheyWereSpoken(t *testing.T) {
 	s := sequencer(t)
 	patient := time.Now().Add(time.Hour)
@@ -60,15 +60,15 @@ func TestAReplayedTurnIsNotReleasedTwice(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []uint64{1}, ordinals(released))
 
-	// At-least-once delivery means the same turn arrives again. A controller
-	// hearing a pilot twice would act on it twice.
+	// The same turn delivered again releases nothing, or a controller would act
+	// on it twice.
 	released, err = s.Offer(t.Context(), "flight-1", 1, []byte("hello"), patient, time.Now())
 	require.NoError(t, err)
 	assert.Empty(t, released)
 }
 
-// A turn that never transcribes must not mute the pilot for the rest of the
-// flight. Waiting is right; waiting forever is not.
+// A turn that never transcribes must not block the pilot's later turns for the
+// rest of the flight.
 func TestAMissingTurnStopsBlockingTheOnesBehindIt(t *testing.T) {
 	s := sequencer(t)
 	expired := time.Now().Add(-time.Minute)
@@ -92,15 +92,14 @@ func TestAMissingTurnStopsBlockingTheOnesBehindIt(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, released)
 
-	// And ordering resumes from there rather than starting over.
+	// Ordering resumes from there rather than starting over.
 	released, err = s.Offer(t.Context(), "flight-1", 3, []byte("third"), time.Now().Add(time.Hour), time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, []uint64{3}, ordinals(released))
 }
 
-// A console that is handed a turn and fails before publishing it — a crash,
-// or one refused write — must not lose it. The transcript is redelivered, and
-// it used to find its ordinal already released and nothing left to release.
+// A console that is handed a turn and fails before publishing it must not lose
+// it: the turn is released again once its carrier has run out of time.
 func TestATurnReleasedAndNeverAssignedIsReleasedAgain(t *testing.T) {
 	s := sequencer(t)
 	clock := time.Now()
@@ -139,8 +138,8 @@ func TestATurnReleasedAndNeverAssignedIsReleasedAgain(t *testing.T) {
 	assert.Empty(t, released, "assigned, and never released again")
 }
 
-// Two consoles releasing one flight's turns publish them to a controller in
-// the order they were spoken: the turn after a run another console is still
+// Two consoles releasing one flight's turns publish them to a controller in the
+// order they were spoken: a turn behind a run another console is still
 // publishing waits for that console to finish, and goes to it.
 func TestATurnBehindARunBeingPublishedWaitsForIt(t *testing.T) {
 	s := sequencer(t)
@@ -175,8 +174,8 @@ func TestOneFlightsGapDoesNotHoldUpAnother(t *testing.T) {
 	assert.Equal(t, []uint64{1}, ordinals(released))
 }
 
-// Nothing is left indexed once a flight is caught up, or every sweep would
-// walk every flight that had ever spoken.
+// A flight that is caught up leaves the index, or every sweep would walk every
+// flight that had ever spoken.
 func TestACaughtUpFlightIsNotSweptAgain(t *testing.T) {
 	s := sequencer(t)
 
@@ -189,12 +188,8 @@ func TestACaughtUpFlightIsNotSweptAgain(t *testing.T) {
 	assert.Empty(t, released)
 }
 
-// A turn that will never be transcribed must stop holding up the one behind it.
-//
-// Observed in the sim: a pilot typed, the turn took ordinal 8, and ordinals
-// below it never produced a transcript — so the typed words waited out the full
-// gap tolerance before anybody heard them. Thirty-five seconds, for a failure
-// the console already knew about.
+// A turn that will never be transcribed releases the one behind it at once,
+// without waiting out the gap tolerance.
 func TestAnAbandonedTurnReleasesWhatWasBehindIt(t *testing.T) {
 	store := sequencer(t)
 
@@ -212,8 +207,8 @@ func TestAnAbandonedTurnReleasesWhatWasBehindIt(t *testing.T) {
 	assert.JSONEq(t, `{"turn":"two"}`, string(released[0].Payload))
 }
 
-// Abandoning out of order must not release the turns before it, which may still
-// be in flight. The mark is passed over when the run reaches it, not before.
+// Abandoning a turn must not release past an earlier one still in flight. The
+// mark takes effect when the run reaches it.
 func TestAbandoningOutOfOrderDoesNotSkipAheadOfALiveTurn(t *testing.T) {
 	store := sequencer(t)
 
@@ -233,7 +228,7 @@ func TestAbandoningOutOfOrderDoesNotSkipAheadOfALiveTurn(t *testing.T) {
 	assert.Equal(t, uint64(3), released[1].Ordinal, "past the one that will never come")
 }
 
-// A refusal that loses a race with the turn it was about changes nothing. The
+// A refusal that loses a race with the turn it was about changes nothing: the
 // turn itself outranks a report that it failed.
 func TestATurnThatArrivedAnywayOutranksItsRefusal(t *testing.T) {
 	store := sequencer(t)

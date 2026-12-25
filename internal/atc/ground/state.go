@@ -11,9 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Ground's private vocabulary. Every one of these is namespaced to this role
-// because no other controller may decode this state, and the runtime refuses an
-// outcome carrying somebody else's event.
+// Ground's private event kinds, namespaced to this role: the runtime refuses an
+// outcome carrying another role's event.
 const (
 	eventContactEstablished    = "ground.contact_established"
 	eventPilotTurnObserved     = "ground.pilot_turn_observed"
@@ -68,12 +67,11 @@ const (
 )
 
 // TaxiInstruction is what Ground told one aircraft to do on the surface, and
-// how sure it is that the aircraft actually received it.
+// how sure it is that the aircraft received it.
 //
-// Heard and ReadBack are separate on purpose. Heard is the aircraft's own
-// delivery report, or a readback arriving as proof. ReadBack is the pilot
-// saying the instruction back correctly. A console that conflates the two comes
-// to believe it issued instructions nobody was ever given.
+// Heard and ReadBack are separate. Heard is the aircraft's own delivery report,
+// or evidence that it complied. ReadBack is the pilot saying the instruction
+// back correctly.
 type TaxiInstruction struct {
 	ID string `json:"id"`
 	// IssuedAtTurn is how many transmissions the aircraft had made when this
@@ -105,13 +103,12 @@ type TaxiInstruction struct {
 	// Intersection is the taxiway of an intersection departure the pilot asked
 	// for. Empty is a full-length departure.
 	Intersection string `json:"intersection,omitempty"`
-	// FieldRunway is the runway the field was departing when this was
-	// issued. A taxi to it is a taxi to the runway in use, and when the field
-	// turns round Ground sends the aircraft to the new one (#1225); a runway
-	// the pilot asked for that was not it is theirs and stays.
+	// FieldRunway is the runway in use when this was issued. A taxi to it
+	// follows the field when the runway in use changes; one to a different
+	// runway the pilot asked for does not.
 	FieldRunway string `json:"fieldRunway,omitempty"`
-	// Text is exactly what went out, so a correction or a repeat is the same
-	// instruction rather than a second one built from state that has moved.
+	// The phrase is exactly what went out, so a correction or a repeat is the
+	// same instruction rather than one rebuilt from state that has moved.
 	contract.Phrase
 	Heard     bool  `json:"heard,omitempty"`
 	ReadBack  bool  `json:"readBack,omitempty"`
@@ -121,9 +118,8 @@ type TaxiInstruction struct {
 	// path resolved to points when it was issued, so a repeat or a resumed
 	// taxi carries it without the diagram.
 	Taxi *contract.Element `json:"taxi,omitempty"`
-	// Reserved is when the pavement this route holds was last taken or
-	// renewed. A route is held while its aircraft is on it, however long
-	// that takes, and Ground renews it from here (renewRoute).
+	// Reserved is when the pavement this route holds was last taken or renewed
+	// (renewRoute).
 	Reserved time.Time `json:"reserved"`
 }
 
@@ -176,8 +172,8 @@ type TaxiConversation struct {
 	UpdatedAt   time.Time `json:"updatedAt"`
 }
 
-// DeferredAct preserves the grounded evidence behind the one act Ground works
-// first. It is deliberately inert: retained slots never execute themselves.
+// DeferredAct is an act heard alongside the one Ground worked first. It is a
+// record only: retained slots never execute themselves.
 type DeferredAct struct {
 	Intent string            `json:"intent"`
 	Slots  map[string]string `json:"slots,omitempty"`
@@ -209,16 +205,14 @@ type State struct {
 	// Unheard is where the last taxi instruction sent the aircraft, when it
 	// never played in the cockpit and was withdrawn with its pavement. The
 	// pilot's "say again" is a request for it, decided again rather than
-	// recited (G-3, docs/architecture/exploration.md).
+	// recited.
 	Unheard *UnheardTaxi `json:"unheard,omitempty"`
 	// Stand is the gate held for this aircraft in the shared stand authority,
 	// so a change of gate gives the old one back.
 	Stand string `json:"stand,omitempty"`
-	// Parked is an aircraft that taxied in to the stand it was sent to.
-	// Ground expects nothing more of it: a pilot who has just parked calls
-	// when they want to go, and offering the pushback as the call expected
-	// sent RPA3569 from Ottawa's Gate 28 two minutes after it arrived (#1293).
-	// The next push or taxi ends it.
+	// Parked is an aircraft that taxied in to the stand it was sent to. Ground
+	// expects no call from it, so none is offered as the expected one, until
+	// the next push or taxi.
 	Parked           bool              `json:"parked,omitempty"`
 	TaxiConversation *TaxiConversation `json:"taxiConversation,omitempty"`
 
@@ -229,71 +223,55 @@ type State struct {
 	// SpacingHeld is the aircraft this one was stopped behind on the taxiway,
 	// until there is room to continue.
 	SpacingHeld string `json:"spacingHeld,omitempty"`
-	// SpacingHeldAt is when it was stopped there. A hold behind an aircraft
-	// that never moves is one Ground ends itself, by routing round it
-	// (breakHeadOn), and this is how long it has waited. Zero, in a state
-	// from before it was kept, is a hold of unknown age, and old enough.
+	// SpacingHeldAt is when it was stopped there, which decides when Ground
+	// routes it round an aircraft that never moves (breakHeadOn). Zero is a
+	// hold of unknown age and counts as old enough.
 	SpacingHeldAt time.Time `json:"spacingHeldAt"`
 	// RampHeld is the aircraft an arrival was stopped short of the stand for:
 	// a departure coming out of the lane it is going into, or standing on
 	// the stand it was sent to (watchRamp). RampHeldAt is since when.
 	RampHeld   string    `json:"rampHeld,omitempty"`
 	RampHeldAt time.Time `json:"rampHeldAt"`
-	// HeardCallsign is the callsign the pilot calls themselves, kept only
-	// while the flight reports none, so this position still addresses them
-	// (G71).
+	// HeardCallsign is the callsign the pilot calls themselves, kept only while
+	// the flight reports none, so this position can still address them.
 	HeardCallsign string `json:"heardCallsign,omitempty"`
 	// OfferedToTower is the runway Ground has asked Tower to take this aircraft
-	// for, and has not yet been answered about. A transfer is coordinated and
-	// then spoken, so between the two there is a moment where the aircraft
-	// belongs to neither, and this is it.
+	// for and has not yet been answered about.
 	OfferedToTower string `json:"offeredToTower,omitempty"`
-	// OfferedPurpose is why, carried from the offer to the transfer because
-	// only one of them expects the aeroplane back and the acceptance does not
-	// say which it is answering.
+	// OfferedPurpose is why, carried from the offer to the transfer because the
+	// acceptance does not say which kind it is answering, and only a crossing
+	// brings the aircraft back.
 	OfferedPurpose string `json:"offeredPurpose,omitempty"`
-	// TowerChannel is the channel of the Tower position the last offer was
-	// made to, and the one the pilot is sent to: the position that agreed to
-	// take the aircraft is the only one that knows why it is coming. Zero
-	// where the offer found no channel, and on state from before it was kept.
+	// TowerChannel is the channel of the Tower position the last offer was made
+	// to, and the one the pilot is sent to, because only that position knows
+	// why the aircraft is coming. Zero where the offer found no channel or the
+	// state does not record it.
 	TowerChannel contract.FrequencyHz `json:"towerChannel,omitempty"`
 
 	// AwayAtTower is the runway this aircraft was lent to Tower to cross, and
-	// it is empty whenever the aeroplane is Ground's.
-	//
-	// A departure handoff is a transfer and ends this position's interest. A
-	// crossing is a loan: the taxi is unfinished, the aircraft comes back on
-	// the far side, and Ground has to be expecting it — otherwise Tower's
-	// hand-back is a coordination about an aircraft this controller believes it
-	// already gave away, and the taxi stops in the middle of the airport.
+	// empty whenever the aircraft is Ground's. A crossing is a loan: the taxi
+	// is unfinished, and Ground accepts the hand-back only because this is set.
 	AwayAtTower string `json:"awayAtTower,omitempty"`
 
 	// HeldForTraffic is the pavement the last taxi request was stopped by, kept
-	// so a controller repeating itself says the same thing, an operator can see
-	// why an aircraft is not moving, and the pilot's readback of the hold has
-	// something to be checked against. A taxi instruction ends it.
+	// so that the hold can be repeated, shown to an operator and checked
+	// against the pilot's readback. A taxi instruction ends it.
 	HeldForTraffic string `json:"heldForTraffic,omitempty"`
-	// Held is that hold standing, whether or not the pavement has a name.
-	// HeldForTraffic alone was both, and a route refused for a conflict on an
-	// unnamed connector held the aircraft with nothing written down: Ground
-	// stopped resuming it and offered the taxi call again, and out of Toronto
-	// ROU1958 asked and was told "hold position, traffic" for nine minutes.
+	// Held is that hold standing, whether or not the pavement has a name. A
+	// conflict on an unnamed connector leaves HeldForTraffic empty.
 	Held bool `json:"held,omitempty"`
-	// HoldReadBack is the "hold position" standing now — for traffic before a
-	// taxi, or behind traffic on the way — read back. Without it the readback
-	// stayed on the menu after it was accepted, every press published a newer
-	// menu, and out of Toronto JZA838 said "holding position, traffic" every
-	// five seconds for as long as it was held. A hold said again owes it again.
+	// HoldReadBack is the "hold position" standing now, for traffic before a
+	// taxi or behind traffic on the way, read back. It takes the readback off
+	// the menu. A hold said again clears it.
 	HoldReadBack bool `json:"holdReadBack,omitempty"`
 
 	// Asking is the transmission this controller heard, could not place, and
-	// stood the pilot by about. The words are kept because the activation that
-	// answers them is not the one that heard them: answering reasons, and that
-	// takes tens of seconds.
+	// stood the pilot by about. The words are kept because a later activation
+	// answers them.
 	Asking *answer.Question `json:"asking,omitempty"`
 
 	// RouteWatch is the aircraft against the route it was given, and Correction
-	// the last time it was told it is off it, until that is heard (G92).
+	// the last time it was told it is off it, until that is heard.
 	RouteWatch RouteWatch       `json:"routeWatch,omitzero"`
 	Correction *RouteCorrection `json:"correction,omitempty"`
 
@@ -312,18 +290,12 @@ func decodeState(raw json.RawMessage) (State, error) {
 	return contract.DecodeState(contract.RoleGround, raw, stateSchema, func(s *State) uint16 { return s.SchemaVersion })
 }
 
-// openTaxiConversation returns a copy only while the exchange is fresh.
-// Expiry is checked at use time so a stale fragment cannot attach to a new
-// request even if no timer fired while the frequency was quiet.
+// openTaxiConversation returns a copy only while the exchange is fresh. Expiry
+// is checked at use time so a stale fragment cannot attach to a new request
+// even if no timer fired while the frequency was quiet.
 //
-// A request held for traffic is the exception: it stays open until the taxi
-// goes out. "Hold position, traffic" is a promise that the taxi follows, and
-// the window is for a request the pilot has not finished, not one Ground has
-// not finished answering. Into Toronto on 2 December ROU1642 and UAL2603
-// were held for traffic, the window closed five minutes later with both still
-// holding, and from then on every report was "held request expired": neither
-// was ever sent, and the departures told to follow them sat behind them for
-// most of an hour.
+// A request held for traffic stays open until the taxi goes out: the window is
+// for a request the pilot has not finished, not one Ground has yet to answer.
 func (s *State) openTaxiConversation(at time.Time) *TaxiConversation {
 	if s.TaxiConversation == nil {
 		return nil
@@ -373,9 +345,8 @@ type taxiIssued struct {
 	Instruction TaxiInstruction `json:"instruction"`
 }
 
-// pushbackRefused is a push asked for and not given: before #1068 every one,
-// as the ramp's business; now one from somewhere that is not a stand to push
-// off, or a stand the aircraft taxis out of forward.
+// pushbackRefused is a push asked for and not given: from somewhere that is not
+// a stand, or a stand the aircraft taxis out of forward.
 type pushbackRefused struct {
 	Reason string `json:"reason"`
 }
@@ -404,11 +375,9 @@ type pushbackWithdrawn struct {
 // to Clearance Delivery for it.
 type clearanceReferred struct{}
 
-// taxiFollowsTraffic is a taxi instruction issued behind somebody.
-//
-// It records what the pilot was told to look for and nothing about what happens
-// next: a follow is a description, not a clearance, and this position keeps no
-// authority over the aircraft in front.
+// taxiFollowsTraffic is a taxi instruction issued behind somebody. It records
+// what the pilot was told to look for; it gives this position no authority over
+// the aircraft in front.
 type taxiFollowsTraffic struct {
 	Where        string `json:"where,omitempty"`
 	Traffic      string `json:"traffic,omitempty"`
@@ -424,13 +393,10 @@ type taxiGivesWay struct {
 }
 
 // taxiHeldForTraffic is a route Ground planned and did not issue, because
-// something was already on it.
-//
-// It carries why rather than only that. "Reserved" is another aircraft this
-// console has already routed over that pavement; "unidentified" and "stale" are
-// surveillance saying something is there that Ground cannot name or cannot
-// place any more. The pilot hears the same hold either way, and an operator
-// reading the journal should not have to guess which happened.
+// something was already on it. Why is for whoever reads the journal, since the
+// pilot hears the same hold either way: "reserved" is pavement another flight
+// holds, and "unidentified" and "stale" are targets Ground cannot name or
+// place.
 type taxiHeldForTraffic struct {
 	Where        string           `json:"where,omitempty"`
 	Why          string           `json:"why"`
@@ -483,9 +449,8 @@ type taxiResumed struct {
 	// Crossed is the runway it has been put across, so a hand-back about a
 	// different one is an answer to something this position did not ask.
 	Crossed string `json:"crossed"`
-	// NextHoldShort is where the rest of the route stops, which is another
-	// runway at a field with two on one taxiway, and nothing at a field with
-	// one.
+	// NextHoldShort is where the rest of the route stops: another runway the
+	// route meets, the destination runway, or nothing.
 	NextHoldShort  string `json:"nextHoldShort,omitempty"`
 	Unspoken       bool   `json:"unspoken,omitempty"`
 	IssuedAtTurn   uint64 `json:"issuedAtTurn,omitempty"`
@@ -520,7 +485,7 @@ type handoffOffered struct {
 }
 
 // handoffWithdrawn is this position taking back an offer Tower has not
-// answered. Nobody refused it; the reason to make it stopped being true.
+// answered, because the reason to make it no longer holds.
 type handoffWithdrawn struct {
 	Runway string `json:"runway"`
 	Reason string `json:"reason,omitempty"`
@@ -539,9 +504,8 @@ type coordinationSeen struct {
 	Kind string `json:"kind"`
 }
 
-// flightSessionEnded carries nothing. Which session ended is the input's own
-// business and Ground keeps no history of them; the event exists so the reset
-// is a recorded decision in the journal rather than an invisible one.
+// flightSessionEnded carries nothing. It exists so the reset is recorded in the
+// journal.
 type flightSessionEnded struct{}
 
 type deliveryRecorded = contract.DeliveryRecorded
@@ -557,7 +521,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Facility != "" && s.Facility != payload.Facility {
-			// Another airport's position. Everything remembered was about the
+			// Another airport's position: everything remembered was about the
 			// field the aircraft left.
 			*s = State{SchemaVersion: s.SchemaVersion}
 		}
@@ -576,17 +540,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleGround, event); err != nil {
 			return err
 		}
-		// A new session in the same airframe is a different journey, and none
-		// of what Ground knew about the last one is true of it. Everything
-		// goes rather than a chosen few fields, because the failure this fixes
-		// was one field nobody thought to choose: a handoff completed at the
-		// end of one flight left HandedToTower set, and the next flight's
-		// handoff was answered "the aircraft has already gone" every time
-		// Tower accepted it. The pilot reported holding short twice, Tower
-		// agreed to take them twice, and nobody ever said "contact Tower".
-		//
-		// A reset that names the fields it clears would have missed that one
-		// exactly as the original code did, so this names none of them.
+		// A new session in the same airframe is a different journey. The whole
+		// state is discarded rather than named fields, so no field can be
+		// missed.
 		*s = State{SchemaVersion: s.SchemaVersion}
 
 	case eventContactEstablished:
@@ -675,9 +631,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		// The request stays open. A pilot held for traffic has not been
-		// answered, and the destination they already gave must still be there
-		// when the taxiway clears rather than having to be asked for again.
+		// The request stays open, so the destination the pilot already gave is
+		// still there when the taxiway clears.
 		conversation := payload.Conversation
 		s.TaxiConversation = &conversation
 		s.HeldForTraffic, s.Held = payload.Where, true
@@ -742,14 +697,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.AlertedRunway = ""
 		s.ProgressiveStep = 0
 		// Issuing a taxi is this position taking the aircraft, so everything
-		// about having given it away stops being true.
-		//
-		// HandedToTower is the one that matters and it used to survive here.
-		// It means "transferred for departure, Ground is finished", and
-		// nothing cleared it — so an aeroplane that departed and was taxied
-		// again, for any reason, carried it for the rest of the session and
-		// every later crossing offer was refused by handoffAccepted. A live
-		// flight sat at a hold line because of it.
+		// about having given it away is cleared. A stale HandedToTower would
+		// otherwise stop Ground handing it over again.
 		s.HandedToTower = false
 		s.AwayAtTower = ""
 		s.OfferedToTower = ""
@@ -981,8 +930,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if payload.Purpose == handoffForCrossing {
-			// Lent, not given. The aeroplane is Tower's for as long as the
-			// pavement is, and this position is expecting it back with the
+			// Lent, not given: this position expects the aircraft back with the
 			// taxi unfinished.
 			s.AwayAtTower = payload.Runway
 			s.OfferedToTower = ""
@@ -1007,9 +955,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// taxiway than the route's.
 		s.RouteWatch = RouteWatch{}
 		// The instruction is the same one; what changed is where it stops and
-		// that the remainder has been spoken again. It is unread until the
-		// pilot reads it, because the words are new even though the clearance
-		// is not.
+		// that the remainder has been spoken again, so it needs a new readback.
 		s.Taxi.HoldShort = payload.NextHoldShort
 		s.Taxi.Holding = false
 		if payload.TransmissionID != "" {
@@ -1081,8 +1027,8 @@ type standHeld struct {
 	Issue string `json:"issue,omitempty"`
 }
 
-// heldForTraffic is whether a taxi request is being held for traffic. A state
-// written before Held existed says so by the pavement alone.
+// heldForTraffic is whether a taxi request is being held for traffic.
+// HeldForTraffic is checked too because older stored state has no Held.
 func (s *State) heldForTraffic() bool { return s.Held || s.HeldForTraffic != "" }
 
 // taxiRouteRenewed is the pavement a taxi route holds taken again, so it does

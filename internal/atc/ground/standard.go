@@ -8,7 +8,7 @@ import (
 
 // standard is whose air traffic order this field works to, read from the
 // country it publishes (docs/national-standards.md). A field this position
-// cannot look up is unknown, and keeps the wording Ground has always used.
+// cannot look up is contract.StandardUnknown.
 func (m *Module) standard(ctx context.Context, input contract.Input) contract.Standard {
 	if m.airports == nil || input.Station.Facility == "" {
 		return contract.StandardUnknown

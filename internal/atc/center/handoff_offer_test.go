@@ -25,8 +25,8 @@ func offered(t *testing.T, coordination []contract.CoordinationEffect) contract.
 	return contract.CoordinationEffect{}
 }
 
-// The pilot is not told to go anywhere until the next position has been asked
-// (docs/architecture/handoffs.md). The offer goes out on its own, silently.
+// The next position is asked before the pilot is told to go anywhere, so the
+// offer goes out with nothing said (docs/architecture/handoffs.md).
 func TestAHandoffIsOfferedBeforeThePilotIsTold(t *testing.T) {
 	h := identified(t)
 	h.Receiving(scenario.ReceiverSilent)
@@ -43,8 +43,8 @@ func TestAHandoffIsOfferedBeforeThePilotIsTold(t *testing.T) {
 	require.NotNil(t, state.Offers.Pending)
 	require.Len(t, result.Timers, 1)
 
-	// An offer nobody answers is not a refusal: the aircraft is about to leave
-	// this position's sky either way.
+	// An unanswered offer is not a refusal, because the aircraft is about to
+	// leave this position's airspace either way.
 	transferred, err := h.Advance(contract.HandoffAnswerWindow).Fire(context.Background(), result.Timers[0])
 	require.NoError(t, err)
 	require.NotNil(t, transferred.Transmission)
@@ -52,8 +52,8 @@ func TestAHandoffIsOfferedBeforeThePilotIsTold(t *testing.T) {
 	assert.Equal(t, string(contract.RoleCenter), centerState(t, h).HandedTo)
 }
 
-// A refused offer leaves the aircraft where it is, and is not made again to
-// the same position straight away.
+// A refused offer leaves the aircraft where it is, and is not made again to the
+// same position straight away.
 func TestARefusedHandoffKeepsTheAircraft(t *testing.T) {
 	h := identified(t)
 	h.Receiving(scenario.ReceiverRefuses)
@@ -77,9 +77,8 @@ func TestARefusedHandoffKeepsTheAircraft(t *testing.T) {
 	assert.Equal(t, "CZYZ_CTR", offered(t, later.Coordination).StationID, "asked again once the hold is over")
 }
 
-// A pilot whose first call reaches a position whose sky they are not in is
-// stood by while the next position is asked. Toronto Center answered ACA122's
-// check-in "contact Montreal Center", and Montreal had just handed it over.
+// A pilot whose first call reaches a position whose airspace they are not in is
+// stood by while the next position is asked.
 func TestACheckInIsStoodByWhileTheNextPositionIsAsked(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"altitude_ft": "23000"}))
 	h.Receiving(scenario.ReceiverSilent)
@@ -91,13 +90,10 @@ func TestACheckInIsStoodByWhileTheNextPositionIsAsked(t *testing.T) {
 	assert.Equal(t, "CZYZ_CTR", offered(t, result.Coordination).StationID)
 }
 
-// Accepted while the pilot could not be reached, the transfer is made when
-// they call again, and it is the whole transfer: the "contact" as an element a
-// cockpit can tune, and the handoff that tells the receiver the aircraft is
-// theirs. Into Ottawa Toronto Center told POE2259 "contact Montreal Center
-// one three four point six seven five" with neither; the console's own pilot
-// tunes from the element, stayed on Toronto's channel, and circled the field
-// at the level it had been caught at.
+// An offer accepted while the pilot cannot be reached is completed when they
+// call again. The transfer then carries everything any other does: the contact
+// element a cockpit tunes from, and the handoff that tells the receiver the
+// aircraft is theirs.
 func TestACheckInAcceptedOffFrequencyIsTransferredWhole(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"altitude_ft": "23000"}))
 	h.Receiving(scenario.ReceiverSilent)
@@ -131,8 +127,8 @@ func TestACheckInAcceptedOffFrequencyIsTransferredWhole(t *testing.T) {
 	assert.True(t, handed, "the receiver is told the aircraft is theirs: %+v", result.Coordination)
 }
 
-// Refused, the aircraft that called is this position's, and the check-in is
-// answered.
+// If the next position refuses, the aircraft that called is this position's and
+// its check-in is answered.
 func TestACheckInTheNextPositionRefusesIsIdentifiedHere(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, map[string]string{"altitude_ft": "23000"}))
 	h.Receiving(scenario.ReceiverRefuses)
@@ -144,9 +140,8 @@ func TestACheckInTheNextPositionRefusesIsIdentifiedHere(t *testing.T) {
 	assert.True(t, centerState(t, h).Identified)
 }
 
-// The receiving side. Offered an aircraft deep in the offering centre's sky
-// and flying away from this one, this position would hand it straight back,
-// so it refuses.
+// The receiving side refuses an aircraft it would hand straight back: one deep
+// in the offering centre's airspace and flying away from this one.
 func TestAnOfferThisPositionWouldHandStraightBackIsRefused(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, nil))
 
@@ -163,9 +158,9 @@ func TestAnOfferThisPositionWouldHandStraightBackIsRefused(t *testing.T) {
 	assert.Equal(t, "offer-1", answer.Offer)
 }
 
-// An offer made before the boundary, as it should be (FAA JO 7110.65 5-4-5),
-// is taken: the aircraft is still in the offering centre's sky and its track
-// takes it into this one's within the minute.
+// An offer made before the boundary is accepted (FAA JO 7110.65 5-4-5): the
+// aircraft is still in the offering centre's airspace, and its track enters
+// this one's within the minute.
 func TestAnOfferMadeBeforeTheBoundaryIsAccepted(t *testing.T) {
 	h := working(t, judging("check_in", 0.95, nil))
 

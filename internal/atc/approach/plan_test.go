@@ -79,9 +79,8 @@ func approachPlanAt(t *testing.T, h *scenario.Harness, world contract.WorldView)
 	return plan
 }
 
-// A turn with no position for the aircraft plans nothing, rather than a
-// pattern from 0,0 the runtime refuses: into Toronto on 29 November every
-// such turn logged "plan line pattern runs through nowhere".
+// A turn with no position for the aircraft plans nothing, rather than a pattern
+// from 0,0 that the runtime refuses.
 func TestApproachPlansNothingWithoutAPosition(t *testing.T) {
 	h := vectoring(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000))
 	_, err := h.Pilot(context.Background(), "request vectors for the ILS runway zero eight right")

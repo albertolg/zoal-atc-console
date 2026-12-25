@@ -12,13 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// One centre hands an aircraft to the next, which is most of what an enroute
-// flight is: the sky is divided, an aeroplane crosses the line, and the
-// position that owns the next piece takes it.
-//
-// The boundary is the published one and nothing here reads distance or phase of
-// flight. The aircraft is identified over Montreal, it flies west, and Toronto
-// owns where it now is.
+// One centre hands an aircraft to the next when the aircraft crosses the
+// published boundary. Distance and phase of flight play no part.
 func TestOneCentreHandsTheAircraftToTheNext(t *testing.T) {
 	h := identified(t)
 	require.Empty(t, centerState(t, h).HandedTo, "still Montreal's")
@@ -35,9 +30,8 @@ func TestOneCentreHandsTheAircraftToTheNext(t *testing.T) {
 		"a centre gives the aircraft to a centre")
 }
 
-// Once given away, it is given away once. A centre that repeated the handoff on
-// every position report would be talking over the controller it just handed the
-// aircraft to.
+// A handoff is made once. Repeating it on every position report would talk over
+// the controller who now has the aircraft.
 func TestACentreHandsTheAircraftOverOnlyOnce(t *testing.T) {
 	h := identified(t)
 	h.World(flying(-81, 23000, 270))
@@ -51,9 +45,8 @@ func TestACentreHandsTheAircraftOverOnlyOnce(t *testing.T) {
 	assert.Nil(t, again.Transmission)
 }
 
-// Descending into the terminal area is the same rule with a different answer:
-// the smallest volume containing the aircraft is the approach controller's, and
-// that is who the arrival goes to.
+// The smallest volume containing a descending aircraft is the approach
+// controller's, so that is who it is handed to.
 func TestACentreHandsAnArrivalToTheTerminalController(t *testing.T) {
 	h := identified(t)
 
@@ -66,8 +59,8 @@ func TestACentreHandsAnArrivalToTheTerminalController(t *testing.T) {
 	assert.Equal(t, string(contract.RoleApproach), centerState(t, h).HandedTo)
 }
 
-// A centre does not hand an aircraft to itself, however the boundary is
-// published. Nothing in the sky changed, so nothing is said.
+// A centre never hands an aircraft to itself, however the boundary is
+// published.
 func TestACentreDoesNotHandTheAircraftToItself(t *testing.T) {
 	h := identified(t)
 
@@ -78,14 +71,13 @@ func TestACentreDoesNotHandTheAircraftToItself(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// The transfer is completed before the aircraft enters the next centre's sky
-// (7110.65 5-4-5), not after. Toronto's is west of eighty degrees; at 440 knots
-// a tenth of a degree east of the line is less than a minute from it.
+// The transfer is completed before the aircraft enters the next centre's
+// airspace (FAA JO 7110.65 5-4-5). Toronto's is west of eighty degrees, and at
+// 440 knots a tenth of a degree east of the line is less than a minute from it.
 //
-// It has to be. Once the aircraft is over the line every observation of it is
-// addressed to the centre that owns that sky, on a channel the pilot is not on,
-// and the one that had it is never asked again: AC21 crossed into Montreal's
-// sky from Toronto Centre and heard nothing for the rest of the cruise.
+// Once across, observations of the aircraft are addressed to the centre that
+// owns the airspace, on a channel the pilot is not on, and the previous centre
+// no longer gets a chance to hand it over.
 func TestACentreHandsTheAircraftOnBeforeTheBoundary(t *testing.T) {
 	h := identified(t)
 	h.World(flying(-79.9, 23000, 270))
@@ -99,7 +91,7 @@ func TestACentreHandsTheAircraftOnBeforeTheBoundary(t *testing.T) {
 	assert.Equal(t, contract.RoleCenter, result.Coordination[0].To)
 }
 
-// Close to the line and flying away from it is not leaving.
+// An aircraft close to the line but flying away from it is not leaving.
 func TestAnAircraftFlyingAwayFromTheBoundaryIsKept(t *testing.T) {
 	h := identified(t)
 	h.World(flying(-79.9, 23000, 90))
@@ -110,9 +102,9 @@ func TestAnAircraftFlyingAwayFromTheBoundaryIsKept(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// Two points along the track have to agree. A minute ahead is Toronto's and two
-// minutes ahead is Montreal's again: a sliver the aircraft will be through
-// before anybody could work it is not a handoff.
+// Two points along the track have to agree. Here a minute ahead is Toronto's
+// and two minutes ahead is Montreal's again, and a sliver the aircraft crosses
+// that quickly is not a handoff.
 func TestASliverOfAnotherCentresSkyIsNotAHandoff(t *testing.T) {
 	sliver := contract.AirspaceFunc(func(_ context.Context, _, longitude, _ float64) (contract.StationView, bool, error) {
 		if longitude < -80 && longitude > -80.15 {
@@ -145,10 +137,8 @@ func TestASliverOfAnotherCentresSkyIsNotAHandoff(t *testing.T) {
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// Handed over early, the aircraft is still in the sky of the centre that
-// handed it over, and the one that took it keeps it. Across the Montreal and
-// Toronto line every aircraft of a convoy was told "contact Toronto Center" and
-// twenty seconds later "contact Montreal Center" by Toronto.
+// An aircraft handed over early is still in the previous centre's airspace, and
+// the centre that took it keeps it rather than handing it back.
 func TestTheCentreThatTookAnAircraftEarlyDoesNotHandItBack(t *testing.T) {
 	h := identified(t)
 	h.World(flying(-79.9, 23000, 270))
@@ -157,7 +147,8 @@ func TestTheCentreThatTookAnAircraftEarlyDoesNotHandItBack(t *testing.T) {
 	require.NotNil(t, handed.Transmission)
 	require.Contains(t, handed.Transmission.Text, "contact Toronto Center")
 
-	// Toronto now, with the aircraft a few seconds on and still east of the line.
+	// Toronto now has the aircraft, a few seconds on and still east of the
+	// line.
 	h.Station(contract.StationView{
 		ID: "CZYZ_CTR", Facility: "CZYZ", Name: "TORONTO", FrequencyHz: 133400000,
 	})
@@ -169,12 +160,9 @@ func TestTheCentreThatTookAnAircraftEarlyDoesNotHandItBack(t *testing.T) {
 	}
 }
 
-// The same aircraft checking in, rather than being looked at. The convoy rerun
-// after the handoff fix still went round the loop on the radio: Montreal said
-// "contact Toronto Center", the pilot called "Toronto Centre, AC21 with you"
-// half a minute later still east of the line, and Toronto answered "contact
-// Montreal Center". A check-in from an aircraft handed here early is the
-// transfer completing, and the answer is radar contact.
+// A check-in from an aircraft handed here early completes the transfer, so it
+// is answered with radar contact even though the aircraft is still in the
+// previous centre's airspace.
 func TestACheckInHandedEarlyIsNotSentBack(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "23000"},
@@ -196,9 +184,8 @@ func TestACheckInHandedEarlyIsNotSentBack(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "radar contact")
 }
 
-// An aircraft that calls the wrong centre is still sent to the right one: the
-// exception is the position that handed it here, with the track carrying it
-// across the line, and nobody else.
+// An aircraft that calls the wrong centre is still sent to the right one. The
+// only exception is one handed here whose track carries it across the line.
 func TestACheckInFlyingAwayFromThisCentreIsStillSentOn(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "23000"},
@@ -210,7 +197,8 @@ func TestACheckInFlyingAwayFromThisCentreIsStillSentOn(t *testing.T) {
 	h.Station(contract.StationView{
 		ID: "CZYZ_CTR", Facility: "CZYZ", Name: "TORONTO", FrequencyHz: 133400000,
 	})
-	// Turned back east: it is not coming into Toronto's sky after all.
+	// The aircraft has turned back east, so it is not entering Toronto's
+	// airspace.
 	h.Tune(133400000).World(flying(-79.9, 23000, 90))
 	result, err := h.Pilot(context.Background(), "toronto centre, test one two three with you")
 	require.NoError(t, err)
@@ -218,11 +206,8 @@ func TestACheckInFlyingAwayFromThisCentreIsStillSentOn(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Montreal Center")
 }
 
-// A handoff to another centre does not stand once the aircraft is calling from
-// deep inside this position's own sky with no boundary ahead. Toronto Center
-// sent ACA122 back to Montreal on its first call, and then answered every call
-// for ten minutes with "contact Montreal Center" while the aircraft cruised
-// west through Toronto's own sky.
+// A handoff to another centre lapses once the aircraft calls from deep inside
+// this position's own airspace with no boundary ahead.
 func TestAHandoffIsWithdrawnWhenTheAircraftCallsFromThisCentresOwnSky(t *testing.T) {
 	checkIn := judgementStub{Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "23000"}}
 	h := identified(t, checkIn)
@@ -240,8 +225,8 @@ func TestAHandoffIsWithdrawnWhenTheAircraftCallsFromThisCentresOwnSky(t *testing
 	assert.Empty(t, centerState(t, h).HandedTo)
 }
 
-// The boundary just ahead, the handoff still stands: a pilot who called back
-// on the old frequency is told the new one again.
+// With the boundary just ahead the handoff still stands, and a pilot who calls
+// back on the old frequency is told the new one again.
 func TestAHandoffMadeBeforeTheBoundaryIsStillRepeated(t *testing.T) {
 	checkIn := judgementStub{Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "23000"}}
 	h := identified(t, checkIn)

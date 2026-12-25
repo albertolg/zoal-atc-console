@@ -9,22 +9,20 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Pushback (#1068).
+// Pushback.
 //
-// Ground used to refuse a pushback as the ramp's business (FAA JO 7110.65
-// 3-7-2 puts it in the nonmovement area). Nothing here publishes a ramp
-// position, though, and once the console flew its own aircraft out of gates
-// nobody was deciding who pushed when: two aircraft at neighbouring stands
-// could push into one another, or into an aircraft taxiing past behind them.
-// So Ground approves the push, the way a combined ground and apron position
-// does at a field with no apron control (ICAO Doc 4444 12.3.4.6 "PUSH BACK
-// APPROVED"; Canadian practice adds the direction to face).
+// FAA JO 7110.65 3-7-2 leaves the nonmovement area to the ramp, but no ramp
+// position is published here, and somebody has to keep aircraft at neighbouring
+// stands from pushing into each other or into passing traffic. So Ground
+// approves the push, as a combined ground and apron position does at a field
+// with no apron control (ICAO Doc 4444 12.3.4.6 "PUSH BACK APPROVED"; Canadian
+// practice adds the direction to face).
 //
-// A push is movement authority over pavement like a taxi, and it takes the
-// pavement the same way: the lead-in it is pushed along and the junction it
-// is swung round on are reserved in the shared surface authority before it is
-// approved, and an aircraft on that pavement, or moving near the junction,
-// holds it. A held push is approved unasked when the pavement clears.
+// A push is movement authority over pavement like a taxi. The lead-in it is
+// pushed along and the junction it is swung round on are reserved in the shared
+// surface authority before it is approved, and an aircraft on that pavement, or
+// moving near the junction, holds it. A held push is approved unasked when the
+// pavement clears.
 
 const (
 	// atStandMeters is how close to a stand an aircraft is to be standing on
@@ -38,12 +36,11 @@ const (
 	// stop a push onto it: a taxiing aircraft covers this in under twenty
 	// seconds, less than a push takes.
 	pushClearMeters = 120.0
-	// pushStoppedMeters is how close to the end of its push an aircraft has
-	// to be to have finished it. A tug swings the tail out along the taxiway
-	// past the junction so the nose faces the way it will taxi, up to thirty
-	// metres where the push runs straight on (motion.PushSwingM): at 25,
-	// ACA465 stopped 29.8 metres past Ottawa's junction was taken for still
-	// being pushed, and was never expected to call for taxi.
+	// pushStoppedMeters is how close to the end of its push an aircraft has to
+	// be to have finished it. A tug swings the tail out along the taxiway past
+	// the junction so the nose faces the way it will taxi, up to thirty metres
+	// where the push runs straight on (motion.PushSwingM), so this has to be
+	// wider than that.
 	pushStoppedMeters = 45.0
 	// pushMovingKts is the speed at which a pushed aircraft is still moving.
 	pushMovingKts = 0.5
@@ -169,8 +166,8 @@ func (m *Module) pushOff(ctx context.Context, field *diagram, input contract.Inp
 	end, came := path[len(path)-1], path[len(path)-2]
 	facing := ""
 	if destination, found := field.destination(m.inUse(ctx, input)); found {
-		// The route to the runway in use from the end of the push, not
-		// starting back the way the aircraft came.
+		// The route to the runway in use from the end of the push, not starting
+		// back the way the aircraft came.
 		at := field.nodes[end]
 		away := facingFrom(field.nodes[came], at)
 		if route, _, routed := field.route(end, away, destination.candidates, destination.fromThreshold); routed && len(route) > 0 {
@@ -364,12 +361,9 @@ func pushing(field *diagram, approval PushbackApproval, ownship contract.Aircraf
 		return false
 	}
 	if stand, standing := field.standAt(ownship); standing && stand.Name == approval.Stand {
-		// Approved and not moved yet: the tug is still being connected.
-		// Only the stand it was pushed from says that. Out of Ottawa's Gate
-		// 28 Porter 277 was pushed back and stopped 34 metres from Gate 30's
-		// point, beside its own push's end, and was taken for an aircraft
-		// still waiting for its tug: Ground never expected its taxi call and
-		// it sat holding Gate 28's lead-in for twelve minutes.
+		// Approved and not moved yet: the tug is still being connected. Only
+		// the stand it was pushed from says that, because the end of the push
+		// may be within reach of a neighbouring stand.
 		return true
 	}
 	return ownshipPosition.SurfaceMeters(end.Position()) > pushStoppedMeters &&
@@ -401,14 +395,9 @@ func (m *Module) releasePushback(ctx context.Context, input contract.Input, stat
 }
 
 // pushZones is the pavement a push holds: the way it is pushed, and the
-// junction its nose is left pointing at.
-//
-// Into Toronto on 2 December FJO67M was pushed off Ramp 248 to face the
-// junction Gate 193's lead-in ends on, and sixteen seconds later ROU1701 was
-// pushed off Gate 193 onto it. The pushes held different segments, so neither
-// refused the other, and the two aircraft stood 40 metres apart, each in the
-// other's way, until nothing on the field could move them. The junction ahead
-// of the nose is where the aircraft goes next, and nobody is put there.
+// junction its nose is left pointing at. The junction is where the aircraft
+// goes next, and without it two pushes over different segments could leave
+// their aircraft blocking each other.
 func pushZones(facility, flightID string, until time.Time, path []string) []contract.SurfaceZone {
 	zones := contract.ZonesAlong(facility, flightID, "pushback", until, path)
 	if faced, found := facedJunction(facility, flightID, until, path); found {

@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// sanyaFixes are the entry points and fixes of Sanya's arrivals, where the
-// installation's earth_fix.dat puts them.
+// sanyaFixes are the entry points and fixes of Sanya's arrivals, at their
+// positions in earth_fix.dat.
 var sanyaFixes = map[string]contract.Fix{
 	"KAGUK": {Ident: "KAGUK", LatitudeDeg: 17.669722, LongitudeDeg: 109.165},
 	"AGEGI": {Ident: "AGEGI", LatitudeDeg: 17.912194, LongitudeDeg: 109.164722},
@@ -26,7 +26,7 @@ var sanyaFixes = map[string]contract.Fix{
 	"SY463": {Ident: "SY463", LatitudeDeg: 18.182694, LongitudeDeg: 109.19},
 }
 
-// starTo is an arrival published as one runway transition, the way Sanya's
+// starTo is an arrival published as a single runway transition, the way Sanya's
 // CIFP writes its arrivals.
 func starTo(ident, runway string, legs ...contract.ProcedureLeg) contract.Procedure {
 	return contract.Procedure{
@@ -63,8 +63,8 @@ var sanya = contract.Airport{
 	},
 }
 
-// fromLenko is CCA858 coming up from the south-east toward LENKO at FL380,
-// 140 miles from Sanya.
+// fromLenko is an aircraft approaching LENKO from the south-east at FL380, 140
+// miles from Sanya.
 var fromLenko = contract.WorldView{Ownship: contract.AircraftState{
 	LatitudeDeg: 16.6, LongitudeDeg: 111.1, AltitudeFtMSL: 38000, HeadingDeg: 315, GroundspeedKts: 470,
 }}
@@ -104,11 +104,9 @@ func intoSanya(t *testing.T, runway string, field contract.Airport, world contra
 	return h
 }
 
-// CCA858 filed "… DONDA DCT LENKO DCT" into Sanya, which publishes arrivals
-// from three entry points. Center said nothing about the route and handed the
-// aircraft to Approach pointed at the middle of the airport. A centre assigns
-// the arrival for the runway in use from the entry point nearest the line the
-// aircraft is on (FAA JO 7110.65 4-7-1), and routes it there.
+// A centre assigns an aircraft with no filed arrival the one for the runway in
+// use, from the entry point nearest the line the aircraft is on (FAA JO 7110.65
+// 4-7-1), and routes it there.
 func TestAnAircraftThatFiledNoArrivalIsRoutedOntoOne(t *testing.T) {
 	h := intoSanya(t, "08", sanya, fromLenko)
 	said := observed(t, h, fromLenko)
@@ -119,8 +117,7 @@ func TestAnAircraftThatFiledNoArrivalIsRoutedOntoOne(t *testing.T) {
 	assert.Equal(t, "KAGUK", state.ArrivalVia)
 }
 
-// The arrival is chosen for the runway: landing 26, the one from KAGUK that
-// serves 26.
+// Landing 26, the arrival chosen from KAGUK is the one that serves 26.
 func TestAnUnfiledArrivalServesTheRunwayInUse(t *testing.T) {
 	h := intoSanya(t, "26", sanya, fromLenko)
 	said := observed(t, h, fromLenko)
@@ -128,8 +125,7 @@ func TestAnUnfiledArrivalServesTheRunwayInUse(t *testing.T) {
 	assert.Equal(t, "TEST123, cleared direct KAGUK, KAGU7H arrival, landing west.", said.Text)
 }
 
-// An arrival is chosen for a runway, and with no runway known nothing is
-// chosen.
+// An arrival is chosen for a runway, so with no runway known none is chosen.
 func TestNoArrivalIsAssignedWithoutARunwayInUse(t *testing.T) {
 	h := intoSanya(t, "", sanya, fromLenko)
 	said := observed(t, h, fromLenko)
@@ -139,8 +135,8 @@ func TestNoArrivalIsAssignedWithoutARunwayInUse(t *testing.T) {
 	assert.Empty(t, centerState(t, h).Arrival)
 }
 
-// Every entry point a long way round: the terminal controller's vectors are
-// the shorter way in, and no arrival is assigned.
+// When every entry point is a long way round, the terminal controller's vectors
+// are the shorter way in and no arrival is assigned.
 func TestNoArrivalIsAssignedALongWayRound(t *testing.T) {
 	southOnly := sanya
 	southOnly.Procedures = sanya.Procedures[:2]
@@ -155,9 +151,9 @@ func TestNoArrivalIsAssignedALongWayRound(t *testing.T) {
 	assert.Empty(t, centerState(t, h).Arrival)
 }
 
-// An arrival the aircraft did not file is a route before it is a descent: met
-// first where its altitudes are already due, the route is said, and "descend
-// via" after it, naming the same arrival.
+// An arrival the aircraft did not file is given as a route before it is given
+// as a descent. Even where its altitudes are already due, the route is said
+// first and "descend via" the same arrival after it.
 func TestAnUnfiledArrivalIsRoutedBeforeItIsDescendedVia(t *testing.T) {
 	near := contract.WorldView{Ownship: contract.AircraftState{
 		LatitudeDeg: 17.2, LongitudeDeg: 110.1, AltitudeFtMSL: 38000, HeadingDeg: 290, GroundspeedKts: 470,

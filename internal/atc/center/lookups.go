@@ -13,12 +13,10 @@ import (
 
 // What Center can find out, beyond what it holds (docs/architecture/lookups.md).
 //
-// A centre controller asked about another field does not say "unable": they
-// read it off another display. These are the displays Center has. Each lookup
-// is a kind of question with an argument — any airport the dataset knows, any
-// fix near the aircraft, one of the services a field publishes — so a handful
-// of entries answer a great many questions. The model chooses which; the
-// value is read here, and said in Center's words, like every other fact.
+// Each lookup is a kind of question with an argument: any airport the dataset
+// knows, any fix near the aircraft, one of the services a field publishes. The
+// model chooses which; the value is read here and said in Center's words, like
+// every other fact.
 
 // The lookups Center offers, as keys.
 const (

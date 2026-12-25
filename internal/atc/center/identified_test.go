@@ -10,9 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Radar contact is said once. Replaying CYYZ-CYUL, Montreal Center answered
-// "Montreal Centre, AC21 with you" with "radar contact" three times in a
-// minute, and Toronto said it again five minutes after it first had.
+// Radar contact is said once, however often the pilot checks in with the same
+// centre.
 func TestCheckingInAgainIsNotIdentifiedAgain(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "check_in", Confidence: 0.95})
 
@@ -24,9 +23,8 @@ func TestCheckingInAgainIsNotIdentifiedAgain(t *testing.T) {
 	assert.True(t, centerState(t, h).Identified)
 }
 
-// Once per centre, not once per flight. Every centre a flight crosses shares
-// one state, and the next one along still says radar contact when the aircraft
-// checks in with it.
+// The limit is per centre, not per flight. Every centre a flight crosses shares
+// one state, and the next one still says radar contact at check-in.
 func TestTheNextCentreStillIdentifiesTheAircraft(t *testing.T) {
 	h := identified(t, judgementStub{Intent: "check_in", Confidence: 0.95})
 	h.World(flying(-81, 23000, 270))

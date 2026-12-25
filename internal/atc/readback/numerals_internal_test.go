@@ -25,9 +25,8 @@ func TestNumeralsWritesTheDigitsAVoiceSays(t *testing.T) {
 	}
 }
 
-// Out of Incheon at FL380 the model answered expected "3800", heard "380". The
-// controller never said 3800: that verdict compared something that was not
-// this instruction.
+// An "incorrect" whose expected value the controller never said compared
+// something other than this instruction, so it is not acted on.
 func TestAnIncorrectAboutAValueTheControllerNeverSaidIsNotActedOn(t *testing.T) {
 	instruction := numerals("ACA21, climb and maintain flight level three eight zero.")
 	assert.True(t, misquoted(Verdict{Result: Incorrect, Element: "altitude", Expected: "3800", Heard: "380"}, instruction))

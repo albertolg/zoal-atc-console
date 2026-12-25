@@ -37,12 +37,8 @@ func seoul(t *testing.T) *routing.Directory {
 	return d
 }
 
-// Incheon Control handed AC21, bound for Incheon, to "Seoul Approach one one
-// niner point seven five": Incheon's listing, RKSI_APP_2. The check-in on
-// 119.75 was resolved by distance from RK52, Gimpo was nearer, and Gimpo's
-// approach answered "radar contact, southeast of Gimpo" and refused an
-// approach to Incheon's runway (A32). The pilot was calling who they were
-// sent to.
+// Gimpo is nearer and publishes the same channel, but the pilot was handed to
+// Incheon's listing, so that is who they are calling.
 func TestACallOnTheHandedChannelReachesTheAirportPositionNamed(t *testing.T) {
 	d := seoul(t)
 	inbound := at(37.372, 127.422, 22514)
@@ -102,10 +98,9 @@ func (h *handoffs) WorkedStations(context.Context, string) ([]string, error) {
 	return h.worked, nil
 }
 
-// One question, custody first. A pilot calling Seoul Approach on 119.75 that
-// Incheon's approach has been working reaches Incheon's, with no handoff on
-// record and Gimpo nearer; a call nobody handed and nobody has worked is
-// placed by where the aircraft is.
+// A pilot calling Seoul Approach on 119.75 that Incheon's approach has been
+// working reaches Incheon's, with no handoff on record and Gimpo nearer. A call
+// nobody handed and nobody has worked is placed by where the aircraft is.
 func TestACallReachesWhoeverHasBeenWorkingThePilot(t *testing.T) {
 	d := seoul(t)
 	inbound := at(37.372, 127.422, 22514)
@@ -162,7 +157,7 @@ func parkedAtNoiBai(t *testing.T, stations ...navdata.PublishedStation) (*routin
 // Noi Bai publishes no Ground, so its tower works ground control on 118.4. A
 // landed pilot Tower told "remain this frequency" and handed to Ground is
 // talking to Ground on the next call, though Tower is the position they have
-// been working (T38).
+// been working.
 func TestALandedPilotOnACombinedChannelReachesTheRoleTheyWereSentTo(t *testing.T) {
 	d, parked := parkedAtNoiBai(t, noiBaiDelivery, noiBaiTower)
 
@@ -180,10 +175,9 @@ func TestALandedPilotOnACombinedChannelReachesTheRoleTheyWereSentTo(t *testing.T
 	assert.Equal(t, contract.FrequencyHz(118400000), ground.FrequencyHz)
 }
 
-// Queenstown, 10 November 2026: Ground on the tower's channel gave a taxi and
-// offered the aircraft to Tower a second later. The readback is Ground's,
-// whoever the aircraft was handed to since; a wait said on another channel
-// claims nothing here.
+// Ground on the tower's channel gives a taxi, and the aircraft is handed to
+// Tower before the readback. The readback is Ground's; a wait said on another
+// channel claims nothing here.
 func TestAReadbackOnACombinedChannelReachesTheSeatThatSaidIt(t *testing.T) {
 	d, parked := parkedAtNoiBai(t, noiBaiTower)
 

@@ -11,12 +11,10 @@ import (
 // An aircraft about to come too close to the ground.
 //
 // A safety alert for terrain is a first priority for whoever sees it (FAA JO
-// 7110.65 2-1-2, 2-1-6), and what there is to see is the same from every seat:
-// the aircraft flown on as it is going, and the ground under that path. So it
-// is worked out here, as unsafe proximity between two aircraft is
-// (separation.go), and what comes back is a verdict and its numbers. Whether
-// the aircraft is the position's to warn, the words, and whether it has been
-// told already are the role's.
+// 7110.65 2-1-2, 2-1-6). The prediction is the same from every seat, so it is
+// worked out here and returned as a verdict with its numbers. Whether the
+// aircraft is the position's to warn, the words, and whether it has been told
+// already are the role's.
 //
 // To use it, a role:
 //
@@ -31,15 +29,16 @@ import (
 //     TerrainClear it forgets that, and the next one is said. TerrainClose and
 //     TerrainUnwatched change nothing.
 //
-// Which words depends on who is navigating (ICAO Doc 4444 15.7.4.2). An
-// aircraft on a heading a radar position gave it is told to climb at once to a
-// safe level, which is Terrain.Minimum, with a new heading if it needs one. Any
+// The words depend on who is navigating (ICAO Doc 4444 15.7.4.2). An aircraft
+// on a heading a radar position gave it is told to climb at once to a safe
+// level, which is Terrain.Minimum, with a new heading if it needs one. Any
 // other is told of the warning and to check its altitude, which is all Tower
 // ever says. A role says only numbers it has.
 //
 // No order gives the figures: Doc 4444 15.7.4 leaves them to the state and the
 // FAA calls it a judgement. These are this console's, and they lean toward
-// saying nothing, because an alert on every landing is one nobody hears:
+// saying nothing, because crews stop listening to an alert given on every
+// landing:
 //
 //   - 40 seconds ahead, and 15 for an aircraft landing: New Zealand's (AIP ENR
 //     1.6). On an approach the descent is meant to go on, and 40 seconds of it
@@ -47,27 +46,22 @@ import (
 //   - 300 feet over the ground, and 100 landing: the clearance the cockpit's
 //     own warning has to leave an aircraft descending in a terminal area and on
 //     an approach (FAA TSO-C151b). The ground here is the highest in its
-//     half-mile cell. On ANZ115's way into Queenstown that read a median of 170
-//     feet above what was under the aircraft and 1,100 at the 95th percentile,
-//     so the real clearance is already larger than the figure.
+//     half-mile cell, so the real clearance is usually larger than the figure.
 //   - Nothing within a mile of the runway, where every landing and every
 //     takeoff is close to the ground.
 //   - Nothing for one landing and no lower than 200 feet a mile to the
 //     threshold, within three miles of it or on its final. Three degrees is 318,
 //     four reds on the PAPI about 265, and 179 is the slope an instrument
-//     approach's obstacles are kept under (34 to 1, FAA Order 8260.3), so an
-//     aircraft above it is where the approach or the circuit puts it, whatever
-//     the hill beside it does to the cell. ANZ115 came down Queenstown's
-//     approach on 15 December 240 feet below the top of the cell it was over,
-//     on the glidepath and 580 feet above the ground.
+//     approach's obstacles are kept under (34 to 1, FAA Order 8260.3). An
+//     aircraft above the floor is on a normal approach or circuit, even where a
+//     hill beside it raises the cell's height above the aircraft.
 //   - Nothing for one climbing at 300 feet a minute or more: it is doing what
 //     the alert would ask. A climb toward ground it will not clear is therefore
 //     not seen here; the heading it was given is what has to be right.
-//   - Nor for one just off the runway, which is about to climb and whose rate
-//     does not show it for a second or two: not landing, within that mile, under
-//     300 feet over the field and not sinking at 300 feet a minute. Flown on at
-//     the rate it lifts off with, every jet is at twenty feet a mile and a half
-//     past the runway, and ANZ115 was warned out of Christchurch on 16 December.
+//   - Nor for one just off the runway, whose rate does not show the climb for a
+//     second or two: not landing, within that mile, under 300 feet over the
+//     field and not sinking at 300 feet a minute. Projected at the rate it
+//     lifts off with, every departure would look too low past the runway.
 
 const (
 	terrainHorizon        = 40 * time.Second
@@ -184,7 +178,8 @@ func (w *TerrainWatch) Look(ctx context.Context, terrain Terrain) TerrainFound {
 		ahead = append(ahead, moment)
 		lowest = min(lowest, moment.altitudeFt)
 	}
-	// Nearly always there is nothing near, and one question says so.
+	// Usually there is no high ground near, and one query for the whole path
+	// settles it.
 	points := make([]geo.Point, 0, len(ahead))
 	for _, moment := range ahead {
 		points = append(points, moment.at)
@@ -205,7 +200,8 @@ func (w *TerrainWatch) Look(ctx context.Context, terrain Terrain) TerrainFound {
 			return TerrainFound{}
 		}
 		if !known {
-			// No alert from it, and no word that it is clear either.
+			// Unknown ground raises no alert, but the path cannot be called
+			// clear.
 			verdict = TerrainClose
 			continue
 		}

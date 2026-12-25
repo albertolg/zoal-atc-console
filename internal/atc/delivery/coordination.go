@@ -4,40 +4,29 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handleCoordination is another controller talking to Delivery.
-//
-// Delivery asks nobody for anything: every element of a clearance it issues is
-// its own, so there is no approval it is waiting on and nothing another
-// controller can say that moves an aircraft. What arrives is recorded and
-// nothing else, which is deliberate rather than unfinished.
+// handleCoordination records another controller's message to Delivery and does
+// nothing else. Every element of a clearance is Delivery's own, so it never
+// waits on an approval.
 func (*Module) handleCoordination(_ State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	rec.Add(eventCoordinationSeen, coordinationSeen{Kind: input.Coordination.Kind})
 	return rec.Silent("delivery_coordination_recorded")
 }
 
-// handleDelivery is Delivery learning what became of something it said.
+// handleDelivery is Delivery learning whether something it said reached the
+// aircraft.
 //
-// This is where semantic state stops being optimistic, and it used to stop for
-// one transmission out of five. A clearance the aircraft never received was
-// withdrawn; a handoff it never received still moved the aircraft to Ground, a
-// question it never heard still spent the one prompt this controller allows,
-// and a correction that never arrived withdrew a clearance the pilot already
-// had.
-//
-// So the result is matched against what was actually said. Every transmission
-// that changed something recorded what it meant when it went out, and the undo
-// is specific to that: a delivery result carries an ID and nothing else, and
-// two transmissions with the same words can mean different things.
+// Every transmission that changed state recorded what it was for when it went
+// out. A delivery result carries only an ID, so it is matched against those
+// records, and a failure undoes exactly what that transmission changed.
 func (*Module) handleDelivery(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
 
 	pending, waiting := state.pending(result.TransmissionID)
 	if !waiting {
-		// Nothing was riding on it. A result for a say-again, an advisory, or a
-		// transmission this controller has already settled — which is the
-		// ordinary case for a result that arrives twice.
+		// Nothing depended on it: an advisory, a say-again, or a transmission
+		// already settled, as when a result arrives twice.
 		return rec.Silent("delivery_result_recorded")
 	}
 	if result.Delivered {
@@ -45,16 +34,13 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		var timers []contract.TimerChange
 		switch pending.Kind {
 		case pendingClearance, pendingReplacement, pendingReminder, pendingReadbackPrompt:
-			// The pilot cannot respond while synthesis and playback are still in
-			// progress. A successful delivery result is the first trustworthy
-			// timestamp after the whole transmission has finished.
+			// The readback timer starts here rather than at issue, because the
+			// pilot cannot respond until playback has finished.
 			if state.Clearance != nil && !state.Clearance.ReadBack {
 				timers = append(timers, readbackTimer(state.Clearance.ID, input.Since()))
 			}
 		}
-		// Named for what arrived rather than for the fact that something did:
-		// an operator reading the journal wants to know which transmission the
-		// aircraft got, and every one of these is a different exchange.
+		// Named by kind so the journal shows which transmission the aircraft got.
 		return rec.Silent("delivery_"+string(pending.Kind)+"_delivered", timers...)
 	}
 
@@ -63,8 +49,8 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	})
 	switch pending.Kind {
 	case pendingClearance:
-		// They were never cleared. The clearance goes, and with it the code
-		// nobody read to them and the deadline nobody has to meet.
+		// They were never cleared, so the clearance, its code and its readback
+		// deadline all go.
 		rec.Add(eventClearanceWithdrawn, clearanceWithdrawn{
 			ID: result.TransmissionID, Reason: result.Reason,
 		})
@@ -72,16 +58,14 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 			cancelReadbackTimer(result.TransmissionID))
 
 	case pendingReplacement:
-		// The aircraft still holds what it held before, so nothing is withdrawn
-		// and the code stays theirs. What goes is the deadline set for a
-		// correction nobody heard; the clearance that is back in force was
-		// already read back or is waiting on its own timer.
+		// The aircraft still holds its earlier clearance and code. Only the
+		// replacement's readback deadline is cancelled.
 		return rec.Silent("delivery_replacement_not_delivered",
 			cancelReadbackTimer(result.TransmissionID))
 
 	default:
-		// A handoff, a query or a reminder. The reducer puts each one back; none
-		// of them has a deadline of its own to cancel.
+		// A handoff, a query or a reminder. The reducer restores each one, and
+		// none has a deadline to cancel.
 		return rec.Silent("delivery_transmission_not_delivered")
 	}
 }

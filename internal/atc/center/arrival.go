@@ -7,45 +7,28 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The arrival, which is the last thing an enroute controller does with an
-// aircraft before somebody else lands it.
+// Clearing an arrival, and which facility it goes to afterwards.
 //
-// Two halves and they are different decisions. The arrival procedure is a route
-// clearance: the pilot filed one, the destination publishes it, and clearing
-// them for it says the aircraft may fly the published track and altitudes down
-// to where the terminal controller takes over. The handoff after it is who works
-// the aircraft next.
+// The arrival procedure is a route clearance: the pilot filed it, the
+// destination publishes it, and it covers the published track and altitudes
+// down to where the terminal controller takes over.
 //
-// The second half does not come from the published boundary, and that is a
-// deliberate departure from how every other handoff here is decided. It has to
-// be: the airspace file has no terminal volume over Hamilton at all — the
-// column reads tower to four thousand and then Toronto Centre to the top — so a
-// boundary-driven handoff would send an IFR arrival from the centre straight to
-// the tower and skip the approach controller that actually sequences it. The
-// field publishes that controller (CYHM_APP, "Toronto Terminal") and the
-// facility serving a field is a fact about the facility rather than about a
-// volume somebody drew.
-//
-// So an arrival goes to the approach control its destination publishes. Which is
-// also the mirror of the departure side, where Tower hands to Departure by
-// coordination rather than by asking which volume the aeroplane is in.
+// The handoff that follows goes to the approach control the destination
+// publishes, unlike every other handoff here, which follows the published
+// boundary. The airspace file has no terminal volume over some fields, going
+// from the tower straight to the centre, and a boundary-driven handoff there
+// would skip the approach controller that sequences the arrival. This mirrors
+// departures, which Tower hands to Departure by coordination.
 
 // arrivalRangeNM is how close an aircraft has to be to its destination before
-// the arrival is the next thing that happens to it.
-//
-// A number, and it is worth being honest that it is one. Real facilities
-// transfer arrivals at a boundary or at a point in a letter of agreement, and
-// this dataset publishes neither. A hundred and fifty miles is about where a
-// jet begins a descent from the flight levels, which makes it the point at
-// which the arrival stops being something to expect and starts being something
-// to fly.
+// it is cleared for the arrival. Real facilities transfer arrivals at a
+// boundary or at a point in a letter of agreement, and this dataset publishes
+// neither. A hundred and fifty miles is about where a jet begins its descent
+// from the flight levels.
 const arrivalRangeNM = 150
 
-// approachRangeNM is where the terminal facility takes the aircraft.
-//
-// Inside this, an arrival is close enough that the approach controller is the
-// one working it. Outside it the centre keeps them, which is what the centre is
-// for.
+// approachRangeNM is how close to the field the terminal facility takes the
+// aircraft. Outside it the centre keeps them.
 const approachRangeNM = 50
 
 // towerRangeNM is where a centre that is also the approach controller hands an
@@ -56,9 +39,9 @@ const towerRangeNM = 20
 // destination itself.
 //
 // Both come from the strip, because the route on the strip is the one that was
-// cleared and the pilot's own words about where they are going are hearsay
-// about it. Nothing is matched by shape or guessed: the arrival is named in the
-// filed route and published at the field, or there is no arrival.
+// cleared. The arrival is one named in the filed route and published at the
+// field, or an unfiled one this position assigns (unfiled_arrival.go); nothing
+// is guessed.
 func (m *Module) arrival(ctx context.Context, input contract.Input) (contract.Procedure, contract.Airport, bool) {
 	procedure, field, filed, _ := m.assignedArrival(ctx, input)
 	return procedure, field, filed
@@ -70,13 +53,12 @@ func (m *Module) arrival(ctx context.Context, input contract.Input) (contract.Pr
 //
 // A centre assigns the arrival that serves the destination's runway
 // configuration, which it knows from the field's information and from the
-// terminal facility it hands arrivals to. Into Chengdu, AC21 filed AKDK6K,
-// which serves 02L and 02R only, and Chengdu was landing 20L: Kunming cleared
-// the filed arrival, and Approach turned the aircraft round onto 20L at the
-// bottom of it. AKDK2E starts at the same point and serves 20L and 20R. A STAR
-// is named for its entry point plus a number and a letter (ICAO Annex 11,
-// Appendix 3), so two arrivals from the same point share the name before them.
-// amended reports that the arrival is not the one filed.
+// terminal facility it hands arrivals to. An arrival to the wrong end would
+// leave Approach to turn the aircraft round at the bottom of it. A STAR is
+// named for its entry point plus a number and a letter (ICAO Annex 11, Appendix
+// 3), so two arrivals from the same point share the name before them.
+//
+// The last result reports that the arrival is not the one filed.
 func (m *Module) assignedArrival(ctx context.Context, input contract.Input) (contract.Procedure, contract.Airport, bool, bool) {
 	filed, field, found := m.filedArrival(ctx, input)
 	if !found {
@@ -89,12 +71,10 @@ func (m *Module) assignedArrival(ctx context.Context, input contract.Input) (con
 	}
 	if cleared, ok := clearedArrival(ctx, field, filed); ok {
 		// Already cleared via an arrival, by this position or by the centre
-		// that handed the aircraft over: that is the one it is flying, and
-		// every later word about it names the same one. Re-choosing from the
-		// runway in use each time, Kunming cleared AC21 "via the AKDK2E
-		// arrival, landing south" and three minutes later said "descend via
-		// the AKDK6K arrival" (C62). A change of runway is an amendment the
-		// controller says, not a different name in the next transmission.
+		// that handed the aircraft over. That is the one it is flying, and
+		// every later transmission names the same one even if the runway in use
+		// changes: a change of runway is an amendment the controller says
+		// (runway_change.go).
 		return cleared, field, true, cleared.Ident != filed.Ident
 	}
 	runway, known := m.runwayInUse(ctx, input, field)
@@ -189,8 +169,8 @@ func (m *Module) filedArrival(ctx context.Context, input contract.Input) (contra
 	return contract.Procedure{}, field, false
 }
 
-// routeNames is the filed route broken into the words it is made of. Nothing
-// here understands a route; it is looking for whether a name appears in one.
+// routeNames is the filed route broken into the words it is made of. It is used
+// only to test whether a name appears in the route.
 func routeNames(route string) map[string]bool {
 	fields := strings.FieldsFunc(strings.ToUpper(route), func(char rune) bool {
 		return char == ' ' || char == '.' || char == '/' || char == ',' ||
@@ -203,12 +183,8 @@ func routeNames(route string) map[string]bool {
 	return names
 }
 
-// clearArrival is the aircraft cleared for the arrival it filed.
-//
-// Once, and only where there is one to clear it for: a strip naming a procedure
-// the destination publishes, an aircraft close enough that the arrival is the
-// next thing it flies, and this position not having said it already. Everything
-// else is silence, which is what an enroute frequency mostly is.
+// clearArrival clears the aircraft for its arrival, once, when it is close
+// enough and this position has not already said it.
 func (m *Module) clearArrival(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Arrival != "" || state.handedOnBy(input.Station.ID) {
 		return contract.Outcome{}, false, nil
@@ -222,7 +198,7 @@ func (m *Module) clearArrival(ctx context.Context, rec *recorder, state State, i
 		runway, _ := m.runwayInUse(ctx, input, field)
 		level, clears := m.directOver(ctx, state, input, routed.entry, false)
 		if !clears {
-			// High ground between here and the way onto it: the aircraft stays
+			// High ground between here and the entry point: the aircraft stays
 			// on its own route, and the next report asks again (terrain.go).
 			return contract.Outcome{}, false, nil
 		}

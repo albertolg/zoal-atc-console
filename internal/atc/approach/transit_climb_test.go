@@ -42,11 +42,8 @@ func levelAt(altitudeFt float64) contract.WorldView {
 	return view
 }
 
-// #1257: an aircraft passing through, level at ten thousand inside a terminal
-// area that reaches flight level two four five, filed for three five zero, was
-// held at ten thousand until it flew out of the side. A terminal controller
-// climbs it to the top of its own sky and says who has the rest (FAA JO
-// 7110.65 2-1-14, 5-4-5).
+// A terminal controller climbs an aircraft passing through to the top of its
+// own sky, and says who has the rest (FAA JO 7110.65 2-1-14, 5-4-5).
 func TestATransitLevelBelowTheTopIsClimbedToIt(t *testing.T) {
 	h := passingThroughUnder(t, 24500, filedHigh())
 
@@ -84,8 +81,8 @@ func TestATransitFiledInsideThisSkyIsClimbedToItsCruise(t *testing.T) {
 	assert.Equal(t, "TEST123, climb and maintain one six thousand.", result.Transmission.Text)
 }
 
-// At the top of this sky with further to go, it is the next controller's
-// (A75), not climbed into somebody else's sky.
+// At the top of this sky with further to go, it is the next controller's, not
+// climbed into somebody else's sky.
 func TestATransitAtTheTopIsHandedOnNotClimbed(t *testing.T) {
 	board := filedHigh()
 	board.strip.AltitudeFt = 24000

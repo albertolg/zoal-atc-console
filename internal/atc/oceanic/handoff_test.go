@@ -15,13 +15,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The handoff protocol, Oceanic's side of it (docs/architecture/handoffs.md):
-// an aircraft leaving the area is offered to the next position before the pilot
-// is told to contact it, and an offer made to this position is refused only
-// where taking the aircraft would mean handing it straight back.
-//
-// The harness answers an offer the way the scenario says the next position
-// does. A scenario about the offer itself leaves it silent.
+// Oceanic's side of the handoff protocol (docs/architecture/handoffs.md). The
+// harness answers an offer the way the scenario says the next position does,
+// and a scenario about the offer itself leaves it silent.
 
 // overShanwick is an aircraft past Gander's half of the ocean and inside
 // Shanwick's, which is the boundary this package's areas() draws.
@@ -71,8 +67,8 @@ func TestAHandoffIsOfferedBeforeThePilotIsTold(t *testing.T) {
 	assert.Equal(t, "oceanic.handoff_answer_due", result.Timers[0].Kind)
 }
 
-// Silence is not refusal: an offer nobody answers transfers the aircraft
-// anyway, because it is leaving this position's sky either way.
+// An offer nobody answers transfers the aircraft anyway, because it is leaving
+// this position's airspace either way.
 func TestAnUnansweredOfferTransfersTheAircraftAnyway(t *testing.T) {
 	h := unansweredOceanic(t)
 	standBy, err := h.World(overShanwick()).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -87,8 +83,7 @@ func TestAnUnansweredOfferTransfersTheAircraftAnyway(t *testing.T) {
 	assert.Equal(t, string(contract.RoleOceanic), oceanicState(t, h).HandedTo)
 }
 
-// The deadline fires once. Firing it again after the offer is done with says
-// nothing and moves nothing.
+// A deadline that fires again after the offer is done with does nothing.
 func TestAnAnsweredOffersDeadlineSaysNothing(t *testing.T) {
 	h := unansweredOceanic(t)
 	standBy, err := h.World(overShanwick()).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -148,8 +143,8 @@ func TestAnOfferAlreadyOutstandingIsNotMadeAgain(t *testing.T) {
 	}
 }
 
-// An answer that is not about the offer outstanding changes nothing: the offer
-// still waits, and the aircraft is not moved on an answer to some other one.
+// An answer to some other offer changes nothing, and the outstanding one still
+// waits.
 func TestAnAnswerToAnotherOfferChangesNothing(t *testing.T) {
 	h := unansweredOceanic(t)
 	first, err := h.World(overShanwick()).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -187,9 +182,9 @@ func TestAnAircraftAlreadyHandedOnStaysHanded(t *testing.T) {
 	assert.Equal(t, "oceanic_already_handed_this_aircraft_on", again.NoActionReason)
 }
 
-// The receiving side (contract.HandoffDesk.Reply): an offer is taken unless
-// taking the aircraft would mean handing it straight back, which is only where
-// the sky it is in belongs to the position offering it and not to this one.
+// The receiving side (contract.HandoffDesk.Reply): an offer is taken unless the
+// airspace the aircraft is in belongs to the position offering it, which would
+// mean handing it straight back.
 func TestAnOfferMadeToThisPositionIsAnswered(t *testing.T) {
 	for _, one := range []struct {
 		name string
@@ -273,8 +268,8 @@ func handedOn(t *testing.T, effects []contract.CoordinationEffect) struct {
 	}{}
 }
 
-// transferredToShanwick is what is said and told once the aircraft has crossed
-// into Shanwick's sky and Shanwick has not answered the offer in time.
+// transferredToShanwick is the outcome once the aircraft has crossed into
+// Shanwick's airspace and Shanwick has not answered the offer in time.
 func transferredToShanwick(t *testing.T, h *scenario.Harness) atcruntime.Result {
 	t.Helper()
 	ctx := context.Background()
@@ -288,10 +283,8 @@ func transferredToShanwick(t *testing.T, h *scenario.Harness) atcruntime.Result 
 	return transferred
 }
 
-// The next position is told the level this position put the aircraft at, not
-// the one it happened to be flying when the boundary was crossed. A pilot
-// climbing through three five zero and cleared three seven zero is handed on at
-// three seven zero, and the position taking it does not ask again.
+// The next position is told the assigned level, not the altitude the aircraft
+// is passing when it crosses, so it does not ask again.
 func TestTheLevelHandedOnIsTheOneThisPositionGave(t *testing.T) {
 	h := unansweredOceanic(t, judging("level_request", 0.94, map[string]string{"altitude_ft": "37000"}))
 	ctx := context.Background()
@@ -306,8 +299,8 @@ func TestTheLevelHandedOnIsTheOneThisPositionGave(t *testing.T) {
 	assert.Equal(t, 37000, handed.AltitudeFt)
 }
 
-// Where this position assigned nothing, what the pilot reported is what is
-// handed on: it is the only level anyone here knows about.
+// Where this position assigned nothing, the level the pilot reported is handed
+// on.
 func TestTheReportedLevelIsHandedOnWhereNothingWasAssigned(t *testing.T) {
 	h := unansweredOceanic(t, judging("position_report", 0.95, map[string]string{"altitude_ft": "35000"}))
 	ctx := context.Background()
@@ -319,10 +312,8 @@ func TestTheReportedLevelIsHandedOnWhereNothingWasAssigned(t *testing.T) {
 	assert.Equal(t, 35000, handedOn(t, transferredToShanwick(t, h).Coordination).AltitudeFt)
 }
 
-// The protocol is between radar positions. A position taking the aircraft that
-// is not in it — the surface, say, where the published area puts the sky — is
-// told at once, because there is nobody on the other end to ask and an aircraft
-// leaving the area is not held for an answer that cannot come.
+// The protocol is between radar positions. A position outside it, such as a
+// tower, cannot answer an offer, so the aircraft is transferred at once.
 func TestAnAircraftHandedOutsideTheProtocolIsToldAtOnce(t *testing.T) {
 	tower := contract.StationView{ID: "CYYT_TWR", Facility: "CYYT", Name: "St John's Tower",
 		Role: contract.RoleTower, FrequencyHz: 118_100_000}

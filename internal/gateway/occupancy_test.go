@@ -20,9 +20,8 @@ import (
 )
 
 // channels records who the gateway says is on each channel. The Redis store
-// behind it is tested on its own; what is under test here is that a real
-// pilot's push-to-talk is on the record at all (#1102), so staffing counts
-// them and an AI pilot does not key up over them.
+// behind it is tested on its own; what is under test here is that a pilot's
+// push-to-talk is recorded at all.
 type channels struct {
 	mu      sync.Mutex
 	held    map[string]contract.FrequencyHz

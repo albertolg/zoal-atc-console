@@ -7,8 +7,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Off Vancouver Center cleared "proceed direct UQQ" and the voice said the
-// identifier as one word. A navaid is spelled; a five-letter waypoint is not.
+// A navaid identifier is spelled letter by letter, and a five-letter waypoint
+// is said as a word.
 func TestSpokenFixSpellsANavaidAndSaysAWaypoint(t *testing.T) {
 	for ident, want := range map[string]string{
 		"UQQ":   "Uniform Quebec Quebec",

@@ -16,8 +16,6 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The alert for the ground (A92).
-
 // relief is the height of the ground at a point. Its minimum is a thousand feet
 // above the highest.
 type relief func(at geo.Point) float64
@@ -422,7 +420,7 @@ func TestNoTurnOrApproachIsGivenRightAfterTheTerrainAlert(t *testing.T) {
 	})
 }
 
-// An aircraft with an engine out is still given its runway, with the heading and
+// An aircraft in an emergency is still given its runway, with the heading and
 // no descent for that minute.
 func TestAnEmergencyIsVectoredAndNotSentDownRightAfterTheTerrainAlert(t *testing.T) {
 	ctx := context.Background()
@@ -523,7 +521,7 @@ func TestACurvedApproachIsNotAlertedOnItsOwnPath(t *testing.T) {
 	valley := relief(func(at geo.Point) float64 {
 		out := at.DistanceNM(threshold)
 		if out <= 2.9 {
-			// 661 feet over the aircraft was the most measured on the mesh.
+			// The mesh here is up to 661 feet higher than the aircraft.
 			return 1171 + 300*out + 600
 		}
 		nearest, height := math.Inf(1), 0.0
@@ -560,9 +558,9 @@ func TestACurvedApproachIsNotAlertedOnItsOwnPath(t *testing.T) {
 	assert.Equal(t, 1, fly(1000))
 }
 
-// Over a short runway and about to touch down, with no clearance from here: it
-// looked like a descent into the ground past the far end, at 159 of 1,052 landings
-// flown (A98).
+// Over a short runway and about to touch down, with no clearance from here, an
+// aircraft is not alerted, although its descent projected past the far end goes
+// into the ground.
 func TestTouchingDownUnclearedIsNotAlerted(t *testing.T) {
 	ctx := context.Background()
 	threshold08RPosition := threshold08R.Position()
@@ -596,9 +594,9 @@ func TestTouchingDownUnclearedIsNotAlerted(t *testing.T) {
 	}
 }
 
-// Landing on one of two parallels under a mile apart, with the other's threshold
-// well past it. AC21 was told to verify its altitude 80 feet up as it crossed the
-// threshold of Montreal's 06L, because 06R was then the final it was on (A98).
+// An aircraft landing on one of two parallels under a mile apart is judged
+// against its own runway, though the other's threshold is well past it and so
+// the other's final still looks like the one it is on.
 func TestALandingOnOneOfTwoParallelsIsNotAlerted(t *testing.T) {
 	ctx := context.Background()
 	threshold, far := threshold08R, farEnd()

@@ -14,14 +14,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A departure checking in already has a level: the position that cleared it
-// wrote one on the strip. Until a radar controller says it out loud the
-// aircraft is climbing to an altitude nobody on frequency has confirmed, which
-// is why a real check-in is answered "radar contact, climb and maintain five
+// A departure checking in has a level on its strip, and this position confirms
+// it with the identification: "radar contact, climb and maintain five
 // thousand".
-//
-// This console said only the first half. A live flight noticed, and reported it
-// as Departure giving no initial altitude.
 func TestCheckingInIsAnsweredWithRadarContactAndTheLevelOnTheBoard(t *testing.T) {
 	h, said := checkingIn(t, cleared("4776", 5000), out(4, 45, 2500))
 
@@ -34,8 +29,7 @@ func TestCheckingInIsAnsweredWithRadarContactAndTheLevelOnTheBoard(t *testing.T)
 	assert.Equal(t, 5000, state.Climb.AltitudeFt)
 }
 
-// The level is the strip's and never an invention. A board with nothing on it
-// leaves the check-in exactly as it was.
+// With no level on the strip, none is invented.
 func TestCheckingInWithNoLevelOnTheBoardIsJustRadarContact(t *testing.T) {
 	h, said := checkingIn(t, cleared("4776", 0), out(4, 45, 2500))
 
@@ -44,10 +38,8 @@ func TestCheckingInWithNoLevelOnTheBoardIsJustRadarContact(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Climb)
 }
 
-// A climb-via clearance carries a cruise level rather than an assignment: the
-// initial climb belongs to the procedure, and this controller does not have the
-// procedure decoded. Saying the cruise level off the runway would be assigning
-// a climb nobody cleared.
+// A climb-via clearance carries a cruise level rather than an assignment. The
+// initial climb belongs to the procedure, so no level is given here.
 func TestAClimbViaClearanceGetsNoLevelFromThisPosition(t *testing.T) {
 	board := cleared("4776", 23000)
 	board.strip.ClimbVia = true
@@ -58,16 +50,9 @@ func TestAClimbViaClearanceGetsNoLevelFromThisPosition(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Climb)
 }
 
-// A level in somebody else's airspace is not confirmed here, by the same rule
-// that refuses one the pilot asks for — but the aircraft is not left without a
-// climb because of it. This position gives as much of the clearance as it owns
-// and the next one gives the rest, which is what a terminal controller does
-// with every departure going to the flight levels.
-//
-// A live flight reported this as Departure giving no initial altitude at all.
-// It had been cleared to FL340, the terminal area tops out at 12,500, and the
-// answer to a level this position could not give was silence: radar identified,
-// talking to one controller, and holding a level nobody on frequency had said.
+// A level in somebody else's airspace is not confirmed here. The aircraft is
+// climbed to the top of this position's airspace, and the next controller gives
+// the rest.
 func TestALevelBeyondThisAirspaceBecomesTheTopOfThisOne(t *testing.T) {
 	h, said := checkingIn(t, cleared("4776", 35000), out(4, 45, 2500))
 
@@ -80,9 +65,7 @@ func TestALevelBeyondThisAirspaceBecomesTheTopOfThisOne(t *testing.T) {
 	assert.Equal(t, 12000, state.Climb.AltitudeFt)
 }
 
-// The ceiling is never above what the aircraft is already cleared to. Climbing
-// somebody to the top of the airspace when their clearance stops below it is
-// this position assigning a level nobody gave them.
+// The ceiling is never above what the aircraft is already cleared to.
 func TestTheCeilingNeverExceedsTheClearance(t *testing.T) {
 	h, said := checkingIn(t, cleared("4776", 8000), out(4, 45, 2500))
 
@@ -90,8 +73,8 @@ func TestTheCeilingNeverExceedsTheClearance(t *testing.T) {
 	assert.Equal(t, 8000, departureState(t, h).Climb.AltitudeFt)
 }
 
-// An aircraft that checks in already above this airspace has no climb here to
-// be given. It is identified and left alone, and the handoff is what comes next.
+// An aircraft that checks in already above this airspace has no climb to be
+// given here. It is identified, and the handoff comes next.
 func TestNoCeilingAboveAnAircraftThatIsAlreadyOutOfThisAirspace(t *testing.T) {
 	h, said := checkingIn(t, cleared("4776", 35000), squawking(out(40, 45, 14000), 4776))
 
@@ -100,10 +83,8 @@ func TestNoCeilingAboveAnAircraftThatIsAlreadyOutOfThisAirspace(t *testing.T) {
 	assert.Nil(t, departureState(t, h).Climb)
 }
 
-// With no published boundary at all there is no ceiling to find, and the level
-// on the strip is this position's to confirm: a console that cannot see a
-// boundary has no basis to refuse one, which is the same answer the pilot's own
-// request gets.
+// With no published boundary there is no basis to refuse the strip's level, so
+// it is given whole.
 func TestWithNoAirspaceAtAllTheStripsLevelIsGivenWhole(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model: judging("check_in", 0.95,
@@ -119,8 +100,7 @@ func TestWithNoAirspaceAtAllTheStripsLevelIsGivenWhole(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "climb and maintain flight level three five zero")
 }
 
-// The level it gives is one the pilot has to read back, because half of what
-// was said is an instruction.
+// The level is an instruction, so it has to be read back.
 func TestTheInitialClimbHasToBeReadBack(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model: judging("check_in", 0.95,
@@ -140,20 +120,10 @@ func TestTheInitialClimbHasToBeReadBack(t *testing.T) {
 	assert.Equal(t, "departure.readback_overdue", result.Timers[0].Kind)
 }
 
-// The defect every departure met: a climb refused because the aircraft was
-// still inside the tower's control zone when it asked.
-//
-// A tower's surface area contains an aircraft climbing out of it, so at
-// check-in the volume the aeroplane is in is the tower's — the position that
-// handed it over seconds ago. Asking whether the requested level was somewhere
-// other than that made every level above the zone somebody else's, and the
-// position naming the somebody else was this one: "unable higher, expect higher
-// from Ottawa Terminal", said by Ottawa Terminal.
-//
-// This aircraft is at 2,500 feet, four miles out, inside a control zone that
-// goes to 3,000. Eight thousand is inside the terminal area either way, and
-// which volume the aeroplane happens to be sitting in while it asks is not
-// what decides it.
+// At check-in the smallest volume over the aircraft is the tower's control
+// zone: here it is at 2,500 feet, four miles out, inside a zone to 3,000. The
+// climb is decided by who owns the requested level, not by the volume the
+// aircraft is in while it asks.
 func TestAClimbIsNotRefusedForBeingAskedFromInsideTheControlZone(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"},
@@ -172,10 +142,9 @@ func TestAClimbIsNotRefusedForBeingAskedFromInsideTheControlZone(t *testing.T) {
 	assert.Equal(t, 8000, state.Climb.AltitudeFt)
 }
 
-// The terminal area is one volume worked by two positions, and atc.dat types a
-// TRACON as approach control. A departure climbing inside the airspace it was
-// handed into has not left anybody's, so the boundary being published under the
-// other role at the same facility is not a refusal.
+// A TRACON is one volume worked by two positions, and atc.dat types it as
+// approach control. A boundary published under the other role at the same
+// facility is not a refusal.
 func TestTheOtherHalfOfTheTerminalAreaIsNotSomebodyElse(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "12000"},
@@ -188,9 +157,8 @@ func TestTheOtherHalfOfTheTerminalAreaIsNotSomebodyElse(t *testing.T) {
 	assert.Equal(t, "TEST123, climb and maintain one two thousand.", result.Transmission.Text)
 }
 
-// And the boundary still holds where it is a real one. Above the terminal area
-// the level is the centre's, so this position gives as much as it owns and
-// says who gives the rest, rather than giving the centre's level (P51).
+// Above the terminal area the level is the centre's, so this position gives as
+// much as it owns and says who gives the rest.
 func TestALevelAboveTheTerminalAreaIsStillTheCentresToGive(t *testing.T) {
 	h := identified(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "16000"},
@@ -208,7 +176,7 @@ func TestALevelAboveTheTerminalAreaIsStillTheCentresToGive(t *testing.T) {
 }
 
 // An aircraft already holding the top of this airspace has nothing more to be
-// given here, and the refusal is still the answer.
+// given here, so the request is refused.
 func TestALevelAboveTheTerminalAreaIsRefusedAtTheTopOfIt(t *testing.T) {
 	h := identified(t,
 		judgementStub{Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "12000"}},
@@ -228,14 +196,9 @@ func TestALevelAboveTheTerminalAreaIsRefusedAtTheTopOfIt(t *testing.T) {
 	assert.Equal(t, 12000, departureState(t, h).Climb.AltitudeFt)
 }
 
-// P51, DAL1500 out of Atlanta: cleared "climb via SID, expect flight level
-// three five zero", so check-in gave no level, and the pilot's request for
-// FL350 at seven thousand feet was answered "unable higher, expect higher from
-// Atlanta Center" — no level and no frequency. The pilot left the frequency
-// inside the terminal area and flew to FL324 talking to nobody.
-//
-// The request is the climb this position can give, and the top of it is where
-// the aircraft is handed on with the centre's frequency.
+// A climb-via-SID strip gives no level at check-in. A request for a flight
+// level is then answered with the climb this position can give, and at the top
+// of it the aircraft is handed on with the centre's frequency.
 func TestAClimbViaSIDDepartureAskingForTheFlightLevelsIsClimbedAndHandedOn(t *testing.T) {
 	board := cleared("4776", 35000)
 	board.strip.ClimbVia = true
@@ -271,16 +234,9 @@ func TestAClimbViaSIDDepartureAskingForTheFlightLevelsIsClimbedAndHandedOn(t *te
 	assert.Equal(t, "center", departureState(t, h).HandedTo)
 }
 
-// One TRACON serves several fields, and the boundary file has to file its
-// volume under one of them. Ottawa's is filed under CYND — the executive
-// airport across the river — because Ottawa Terminal works both.
-//
-// This cost a live flight everything downstream of it. Requiring the volume to
-// carry this position's own airport identifier made every level over CYOW from
-// four thousand feet up somebody else's, so the aircraft was radar identified,
-// given no climb at all, and left to climb out of the zone on the clearance the
-// gate had read to it. The handoff below never asked about the identifier, so
-// the two halves of this controller disagreed about the same piece of sky.
+// neighbouringTRACON is Ottawa's sky with the terminal volume filed under CYND.
+// One TRACON may serve several fields while the boundary file names only one of
+// them.
 func neighbouringTRACON() contract.Airspace {
 	return contract.AirspaceFunc(func(_ context.Context, latitude, longitude, altitudeFt float64) (contract.StationView, bool, error) {
 		miles := milesFrom(cyow.LatitudeDeg, cyow.LongitudeDeg, latitude, longitude)
@@ -338,9 +294,9 @@ func checksInUnderANeighbour(t *testing.T, terminal contract.TerminalAreas) (*sc
 	return h, result
 }
 
-// Toronto's Class C is filed under Pearson and Billy Bishop alike, and over
-// Pearson the smallest owner is Billy Bishop's copy. The sky is still this
-// position's, because this airport's own terminal airspace contains it.
+// A terminal area may be filed under two fields, with the other field's copy
+// the smallest owner. The sky is still this position's, because this airport's
+// own terminal airspace contains it.
 func TestThisFieldsOwnTerminalAreaIsThisPositionsSkyWhoeverElseFilesIt(t *testing.T) {
 	h, result := checksInUnderANeighbour(t, ottawasOwn())
 
@@ -349,10 +305,8 @@ func TestThisFieldsOwnTerminalAreaIsThisPositionsSkyWhoeverElseFilesIt(t *testin
 	assert.Equal(t, 12000, departureState(t, h).Climb.AltitudeFt)
 }
 
-// Out of Haneda the sky over the departure was a volume X-Plane files under
-// Narita, and Departure counted it as its own because it too was an approach
-// control: no handoff, and climbs to 24,000 feet in another controller's
-// airspace (P44). Another airport's approach is another controller.
+// Another airport's approach is another controller, although the role is one
+// this position shares a terminal area with.
 func TestAnotherAirportsTerminalAreaIsNotThisPositionsSky(t *testing.T) {
 	h, result := checksInUnderANeighbour(t, noneOfOttawas())
 	assert.NotContains(t, result.Transmission.Text, "climb and maintain one two thousand",
@@ -365,8 +319,7 @@ func TestAnotherAirportsTerminalAreaIsNotThisPositionsSky(t *testing.T) {
 	assert.Equal(t, "approach", departureState(t, h).HandedTo)
 }
 
-// And the two answers that matter are still the two that matter: the tower it
-// left is below and the centre is above, and neither is this position's to give.
+// The tower below and the centre above are never this position's to give.
 func TestTheTowerBelowAndTheCentreAboveAreStillNotThisPositions(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model: judging("check_in", 0.95,
@@ -383,14 +336,9 @@ func TestTheTowerBelowAndTheCentreAboveAreStillNotThisPositions(t *testing.T) {
 	assert.Equal(t, 12000, departureState(t, h).Climb.AltitudeFt)
 }
 
-// An aircraft that flew exactly what it was told to must not be stranded there.
-//
-// The ceiling this position assigns is the top of its own airspace, and the
-// handoff asks whether the aircraft has left that airspace. Together those are
-// a trap: levelled at twelve thousand over Ottawa the aeroplane is at the top of
-// the terminal area and therefore still inside it, so it is never handed on and
-// sits there with FL320 on its strip and a controller who has nothing left to
-// give it. A live flight did exactly that.
+// An aircraft levelled at the top of this airspace is still inside it, so
+// leaving the airspace cannot be what hands it on. With a cruise above, it is
+// handed on from there.
 func TestAnAircraftAtTheTopOfThisAirspaceIsHandedOn(t *testing.T) {
 	board := cleared("4776", 12000)
 	board.strip.CruiseAltitudeFt = 32000
@@ -415,8 +363,7 @@ func TestAnAircraftAtTheTopOfThisAirspaceIsHandedOn(t *testing.T) {
 	assert.Contains(t, string(result.Coordination[0].Payload), `"altitudeFt":12000`)
 }
 
-// Still climbing to it is not there yet. Whoever takes the aircraft next should
-// take it at the top, not halfway up.
+// Still climbing to its level, the aircraft is not handed on yet.
 func TestAnAircraftStillClimbingIsNotHandedOnEarly(t *testing.T) {
 	board := cleared("4776", 12000)
 	board.strip.CruiseAltitudeFt = 32000
@@ -437,8 +384,8 @@ func TestAnAircraftStillClimbingIsNotHandedOnEarly(t *testing.T) {
 	assert.Empty(t, departureState(t, h).HandedTo)
 }
 
-// An aircraft with nothing outstanding stays. The level it has is the level it
-// is going to, and leaving this airspace laterally is what hands it on.
+// An aircraft at the level it is going to stays until it leaves this airspace
+// laterally.
 func TestAnAircraftWithNoHigherToGoIsNotHandedOnForIt(t *testing.T) {
 	// No cruise on the strip: the clearance's level was the whole of it.
 	h := working(t, departure.Dependencies{
@@ -476,12 +423,8 @@ func publishing(channels ...contract.FrequencyHz) contract.Stations {
 	})
 }
 
-// Out of Incheon on 125.15, Seoul Departure handed AC21 to Seoul Approach at
-// ten thousand feet: the volume overhead is filed under Gimpo, and Gimpo's
-// approach told a departure to expect the ILS 14L (P45). Incheon and Gimpo
-// publish the same Seoul Departure channels, 125.15 among them. A volume
-// filed under a field that publishes this position's own channel is this
-// position's sky: the same controller, listed by both.
+// A volume filed under a field that publishes this position's own channel is
+// this position's sky: the same controller, listed by both fields.
 func TestAVolumeFiledUnderAFieldPublishingThisChannelIsThisPositionsSky(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model: judging("check_in", 0.95,
@@ -506,7 +449,7 @@ func TestAVolumeFiledUnderAFieldPublishingThisChannelIsThisPositionsSky(t *testi
 	assert.Empty(t, departureState(t, h).HandedTo)
 }
 
-// A field listing other channels is another controller, as at Haneda.
+// A field listing other channels is another controller.
 func TestAVolumeFiledUnderAFieldWithOtherChannelsIsNot(t *testing.T) {
 	h := working(t, departure.Dependencies{
 		Model: judging("check_in", 0.95,
@@ -524,10 +467,9 @@ func TestAVolumeFiledUnderAFieldWithOtherChannelsIsNot(t *testing.T) {
 	assert.Contains(t, handed.Transmission.Text, "contact")
 }
 
-// The level Delivery cleared first, below the cruise it promised, is one the
-// aircraft holds. Out of Hanoi AC21 was cleared to FL160, the top of the NAH3A,
-// with FL380 to expect, and Departure — whose published sky stops at 15,500
-// feet — told it to climb and maintain FL150 (P47). The clearance stands.
+// The initial level Delivery cleared, below the cruise it promised, is one the
+// aircraft holds. This position does not lower it for being above its own
+// airspace.
 func TestAnInitialLevelAboveThisAirspaceIsNotTakenAway(t *testing.T) {
 	board := cleared("4776", 35000)
 	board.strip.AltitudeFt, board.strip.CruiseAltitudeFt = 16000, 38000

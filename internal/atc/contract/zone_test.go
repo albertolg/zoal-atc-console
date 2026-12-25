@@ -10,9 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A line of aircraft down one taxiway is what a queue is, and refusing it would
-// make a busy field unworkable. Two aircraft sent at each other down the same
-// taxiway is the thing this exists to prevent.
+// Aircraft going the same way down one taxiway are a queue; two going opposite
+// ways conflict.
 func TestOneTaxiwaySegmentQueuesOneWayAndExcludesTheOther(t *testing.T) {
 	leader := contract.Segment("CYYZ", "flight-a", "A1", "A2")
 	follower := contract.Segment("CYYZ", "flight-b", "A1", "A2")
@@ -26,8 +25,8 @@ func TestOneTaxiwaySegmentQueuesOneWayAndExcludesTheOther(t *testing.T) {
 	assert.False(t, oncoming.Compatible(follower))
 }
 
-// Two aircraft on taxiways that cross share no segment at all. Without a zone
-// on the point itself, both are cleared through it.
+// Two aircraft on taxiways that cross share no segment, so the crossing point
+// needs a zone of its own.
 func TestCrossingTrafficConflictsAtTheIntersectionItShares(t *testing.T) {
 	eastbound := contract.Intersection("CYYZ", "flight-a", "WEST", "X", "EAST")
 	northbound := contract.Intersection("CYYZ", "flight-b", "SOUTH", "X", "NORTH")
@@ -37,8 +36,8 @@ func TestCrossingTrafficConflictsAtTheIntersectionItShares(t *testing.T) {
 	assert.False(t, eastbound.Compatible(northbound), "their paths cross inside it")
 	assert.True(t, eastbound.Compatible(following), "straight through behind somebody is a queue")
 
-	// Arriving from another taxiway and leaving by the same one is a merge:
-	// the segment after the join is a queue, and so is the join (#1081).
+	// Arriving from another taxiway and leaving by the same one is a merge,
+	// which is allowed.
 	turning := contract.Intersection("CYYZ", "flight-d", "NORTH", "X", "EAST")
 	assert.True(t, eastbound.Compatible(turning))
 	assert.True(t, eastbound.Merges(turning))
@@ -53,7 +52,7 @@ func TestCrossingTrafficConflictsAtTheIntersectionItShares(t *testing.T) {
 	assert.False(t, eastbound.Diverges(following), "straight through behind is a queue, not a diverge")
 	assert.False(t, eastbound.Diverges(turning), "a merge is not a diverge")
 
-	// Crossing, or leaving by the way the other came in, is not.
+	// Crossing, or leaving by the way the other came in, conflicts.
 	assert.False(t, eastbound.Compatible(contract.Intersection("CYYZ", "flight-e", "NORTH", "X", "SOUTH")))
 	assert.False(t, eastbound.Compatible(contract.Intersection("CYYZ", "flight-f", "EAST", "X", "WEST")))
 	assert.False(t, eastbound.Compatible(contract.Intersection("CYYZ", "flight-g", "EAST", "X", "NORTH")))
@@ -73,7 +72,7 @@ func TestPavementAtOneAirportSaysNothingAboutAnother(t *testing.T) {
 
 	assert.NotEqual(t, here.Key(), there.Key())
 	assert.True(t, here.Compatible(there))
-	// The field's own name is not spelling-sensitive; the pavement is one key.
+	// Case and padding in the field's name do not change the key.
 	segment := contract.Segment(" cyyz ", "flight-c", "A1", "A2")
 	assert.Equal(t, here.Key(), segment.Key())
 }
@@ -112,8 +111,8 @@ func TestAZoneWithNoExpiryOrNoMovementIsRefused(t *testing.T) {
 	assert.ErrorContains(t, noExpiry.Validate(), "expiry",
 		"a zone nothing can give back is a taxiway that stops working")
 
-	// A zone with no movement would stand beside every other zone on its
-	// pavement, which is the opposite of what a conflict zone is for.
+	// A zone with no movement would be compatible with every other such zone on
+	// its pavement.
 	noMovement := valid
 	noMovement.Movement = ""
 	assert.ErrorContains(t, noMovement.Validate(), "movement")
@@ -123,10 +122,8 @@ func TestAZoneWithNoExpiryOrNoMovementIsRefused(t *testing.T) {
 	assert.ErrorContains(t, noFlight.Validate(), "flight")
 }
 
-// A refusal says what the pavement is busy with, and a controller holds a
-// spelling of a Place it never learned: "hold position, traffic on Bravo". So
-// the two ends come back out of the Place, rather than every role learning how
-// it is spelled.
+// A controller that says which pavement refused it gets the two ends from
+// Between, and never parses a Place itself.
 func TestASegmentSaysWhichTwoPlacesItRunsBetween(t *testing.T) {
 	// Taxiway A, both ways down it.
 	forward := contract.Segment("CYYZ", "flight-a", "A", "B")
@@ -137,15 +134,13 @@ func TestASegmentSaysWhichTwoPlacesItRunsBetween(t *testing.T) {
 	assert.Equal(t, "A", first)
 	assert.Equal(t, "B", second)
 
-	// One stretch of pavement, however it is taxied: the ends come back in the
-	// order the Place is written in, not the order the aircraft went.
+	// The ends come back in the order the Place is written in, not the order
+	// the aircraft went.
 	otherFirst, otherSecond, otherPaired := back.Between()
 	assert.True(t, otherPaired)
 	assert.Equal(t, []string{first, second}, []string{otherFirst, otherSecond})
 
-	// An intersection is a point, not a way between two, and has no ends to
-	// give back. A role reporting one has to say so rather than name a taxiway
-	// that is not there.
+	// An intersection is a point, and has no two ends.
 	node := contract.Intersection("CYYZ", "flight-c", "A", "X", "B")
 	first, second, paired = node.Between()
 	assert.False(t, paired)
@@ -158,16 +153,9 @@ func TestASegmentSaysWhichTwoPlacesItRunsBetween(t *testing.T) {
 	assert.False(t, paired, "a half-written Place is not two places")
 }
 
-// Refusing a diverge held DAL1237 at Atlanta on 4 December, taxiing in to F9
-// behind an arrival that would turn off into T1 a mile ahead, with "hold
-// position, traffic" and nothing in its way. They were a queue on the way in:
-// the one behind reaches the intersection only after the one ahead has turned
-// off, so neither is given an order, and the order is the one they are already
-// in.
-//
-// A merge is the same pavement read the other way: two taxiways arriving at one
-// intersection and leaving by the same one. They join, and the segment after
-// the join is a zone of its own that still has to agree on direction.
+// Two zones that share an entry to an intersection diverge: they are already in
+// order, so neither has to hold. Two that share an exit merge, and the segment
+// after the join still has to agree on direction.
 func TestTrafficThatWasAlreadyAQueueIsNotAnOrderToGive(t *testing.T) {
 	north := contract.Intersection("CYYZ", "flight-a", "NORTH", "X", "EAST")
 	south := contract.Intersection("CYYZ", "flight-b", "SOUTH", "X", "EAST")
@@ -178,29 +166,25 @@ func TestTrafficThatWasAlreadyAQueueIsNotAnOrderToGive(t *testing.T) {
 	assert.True(t, south.Merges(north), "it is one fact about two zones, not about which is which")
 	assert.True(t, north.Compatible(south))
 
-	// Same taxiway in, different ones out: the one ahead turns off and the one
-	// behind carries on. Nobody holds.
+	// Same taxiway in, different ones out: the one ahead turns off and neither
+	// holds.
 	assert.True(t, north.Diverges(west))
 	assert.True(t, west.Diverges(north))
 	assert.True(t, north.Compatible(west), "the DAL1237 case")
 
-	// Same taxiway both ways is a queue, and Compatible says so through the
-	// movement rather than through either of them.
+	// The same movement is a queue, which is neither a merge nor a diverge.
 	assert.False(t, north.Merges(north))
 	assert.False(t, north.Diverges(north))
 	assert.True(t, north.Compatible(north))
 
-	// Crossing, or in by one taxiway and out by another the other came from, is
-	// neither: two aircraft that have to take it in turns.
+	// Crossing traffic is neither, and has to take turns.
 	crossing := contract.Intersection("CYYZ", "flight-d", "EAST", "X", "NORTH")
 	assert.False(t, north.Merges(crossing))
 	assert.False(t, north.Diverges(crossing))
 	assert.False(t, north.Compatible(crossing))
 }
 
-// A zone with no field named would conflict at every field there is, and a zone
-// with no pavement named would conflict on all of one field's. Both are zones
-// the console could never give back.
+// A zone with no field or no pavement does not identify what it locks.
 func TestAZoneThatNamesNeitherTheFieldNorThePavementIsRefused(t *testing.T) {
 	valid := contract.Segment("CYYZ", "flight-a", "A1", "A2")
 	valid.Until = time.Now().Add(time.Minute)

@@ -7,18 +7,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// observe is Tower looking out of the window rather than answering a radio
-// call.
-//
-// Everything here is about one thing: the runway this aircraft has, and when it
-// stops needing it. Giving a runway back is not a transmission, so it happens
-// whether or not the pilot is still listening on this frequency — an aircraft
-// that has landed and switched to Ground must not leave the pavement held.
+// observe acts on a position report rather than on a radio call: it gives
+// runways back, works the aircraft that are waiting for one, and watches
+// arrivals. Giving a runway back is not a transmission, so it happens whether
+// or not the pilot is still on this frequency.
 func (m *Module) observe(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	if departing(state) && state.HoldsPavement == "" && !input.World.Ownship.OnGround && state.HandedTo == "" {
-		// Lined up or held short, and now flying: it left without the takeoff
-		// clearance this position was still waiting to give. It is a departure
-		// in the air all the same, and the one thing left to do is send it on.
+		// Lined up or held short, and now flying: it left without its takeoff
+		// clearance. It is still a departure, so it is sent on.
 		return m.departed(ctx, &recorder{}, state, input)
 	}
 	if out, seen, err := m.seenGoingAround(ctx, state, input); seen || err != nil {
@@ -34,8 +30,8 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		return m.workTheHeldDeparture(ctx, state, input, *held)
 	}
 	// Refused, or lent here and already talking to this position: either way
-	// the aircraft at the line is waiting for Tower, not the other way round.
-	// A record from before Held was kept has only the contact to go on.
+	// the aircraft at the line is waiting for Tower. A record without Held has
+	// only the contact to go on.
 	if crossing := state.Crossing; crossing != nil && (crossing.Held || state.ContactEstablished) &&
 		crossing.Issued == "" && state.HoldsPavement == "" && state.Clearance == nil {
 		return m.workTheHeldCrossing(ctx, input, *crossing)
@@ -52,10 +48,8 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		rec.Add(eventFieldUnavailable, fieldUnavailable{Airport: input.Station.Facility, Reason: issue})
 		return rec.Silent("tower_surface_unavailable")
 	}
-	// Placed by the end this position cleared, not by the pavement key. At a
-	// field with parallels "15/33" names two runways; resolving it found 15L,
-	// and an aircraft crossing 15R four metres from its centreline was never
-	// seen to start (T5).
+	// Placed by the end this position cleared, not by the pavement key: at a
+	// field with parallels "15/33" names two runways.
 	on, resolved := runwayFor(surface, State{ExpectedRunway: state.HoldsPavement}, saidRunway(state), "")
 	if !resolved {
 		return contract.Outcome{NoActionReason: "tower_cannot_place_the_runway_it_holds"}, nil
@@ -68,19 +62,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 
 	switch state.HoldPurpose {
 	case purposeCrossing:
-		// Getting on has to happen before getting off means anything.
-		//
-		// This used to be distance alone — inside the margin was "on the
-		// runway", outside it was "across" — and that cannot tell a crossing
-		// in progress from one that has not started. An aircraft correctly
-		// holding short of CYYZ 15L is 132 metres from the centreline and 101
-		// metres clear of the pavement, which is inside the margin, so it read
-		// as permanently mid-crossing: the release never fired, the runway was
-		// never given back, and a live aeroplane sat at the line while this
-		// committed the same no-op ninety-five times.
-		//
-		// So the aircraft is watched onto the pavement first. Until it has
-		// been there, being near the runway is what holding short looks like.
+		// Distance alone cannot tell an aircraft holding short from one that
+		// has finished crossing, because a hold line can be inside
+		// vacatedMeters. The aircraft must first be seen on the pavement.
 		if meters <= onTheRunwayMeters {
 			if state.Crossing == nil || state.Crossing.Started {
 				return rec.Silent("tower_crossing_still_on_the_runway")
@@ -90,9 +74,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 		if state.Crossing != nil && !state.Crossing.Started && !leftTheLine(*state.Crossing, meters) &&
 			!overTheRunway(*state.Crossing, on.runway, input.World.Ownship) {
-			// Near the runway and never on it. This is an aeroplane waiting at
-			// the line, which is where Ground put it and where it stays until
-			// this position clears it across.
+			// Near the runway and never on it: waiting at the hold line.
 			return rec.Silent("tower_crossing_not_started")
 		}
 		crossing := Crossing{}
@@ -103,28 +85,27 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return rec.Silent("tower_crossing_still_on_the_runway")
 		}
 		if state.Crossing != nil && state.Crossing.HoldShort != "" {
-			// Across, and at the hold line of the runway it is departing
-			// from: the pavement comes back, the aircraft stays (T32).
+			// Across, and at the hold line of the runway it is departing from:
+			// the pavement comes back and the aircraft stays.
 			return m.keptToDepart(ctx, rec, state, input, *state.Crossing)
 		}
-		// Across. The pavement comes back and so does the aircraft: Ground
-		// lent it for this and has a taxi to finish.
+		// Across. The pavement comes back, and the aircraft goes back to Ground
+		// to finish its taxi.
 		return m.released(ctx, rec, state, input, reasonCrossingComplete, contract.RoleGround)
 
 	case purposeDeparture:
 		if input.World.Ownship.OnGround {
 			return rec.Silent("tower_departure_still_on_the_ground")
 		}
-		// Airborne. The runway is free the moment it is, and the aircraft
-		// belongs to whoever works the airspace above the field.
+		// Airborne: the runway is free, and the aircraft goes to Departure.
 		return m.released(ctx, rec, state, input, "departure_airborne", contract.RoleDeparture)
 
 	case purposeArrival:
 		if !input.World.Ownship.OnGround {
 			return m.watchApproach(ctx, rec, state, input, on, meters)
 		}
-		// On the ground it is in front of nobody: the next departure may line
-		// up behind it as it rolls out (T26).
+		// Once it is on the ground, the next departure may line up behind it as
+		// it rolls out.
 		m.giveSpot(ctx, input, on.spoken)
 		if reason, rolling := rollingOut(rec, state, input.World.Ownship, meters); rolling {
 			return rec.Silent(reason)
@@ -140,19 +121,17 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 // across without ever being seen on the pavement: farther from the runway than
 // any hold line, and than it was when it was cleared.
 //
-// Being seen on the runway is how a crossing is known to have begun, and two
-// kinds never are. At Long Beach the taxi to 30 goes round the end of 26L, 280
-// metres past its threshold. At Burbank the only hold line for 26 on the way to
-// 15 is on the far side, and the aircraft was across before it was cleared.
-// Both held the runway for two hours, and everything behind them waited (T56,
-// #1402). An aircraft waiting at its line stays where it is, and one still
+// Some crossings are never seen on the runway: the taxi goes round the end of
+// it, or the only hold line is on the far side and the aircraft was across
+// before it was cleared. Without this they would hold the runway until the hold
+// expired. An aircraft waiting at its line stays where it is, and one still
 // taxiing up to it is getting closer.
 func leftTheLine(crossing Crossing, meters float64) bool {
 	return crossing.Issued != "" && meters > heldShortMeters && meters > crossing.IssuedMeters+vacatedMeters
 }
 
 // released gives the pavement back and sends the aircraft to whoever has it
-// next. The handoff is a transmission and the release is not, so an aircraft
+// next. The release does not depend on the handoff being heard, so an aircraft
 // that has left this frequency still frees the runway.
 func (m *Module) released(ctx context.Context, rec *recorder, state State, input contract.Input, reason string, next contract.Role) (contract.Outcome, error) {
 	if !m.give(ctx, input, state.HoldsPavement) {
@@ -190,9 +169,8 @@ func departing(state State) bool {
 }
 
 // departed is a departure found in the air, whatever brought this position to
-// look: the runway it holds goes back, and the aircraft goes to Departure
-// (FAA JO 7110.65 3-9-9) rather than being read as an arrival because it is
-// airborne on a tower frequency.
+// look: the runway it holds goes back, and the aircraft goes to Departure (FAA
+// JO 7110.65 3-9-9) rather than being read as an arrival.
 func (m *Module) departed(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.HoldsPavement != "" {
 		return m.released(ctx, rec, state, input, "departure_airborne", contract.RoleDeparture)
@@ -209,9 +187,8 @@ func (m *Module) handOn(ctx context.Context, rec *recorder, state State, input c
 	if next == "" || state.HandedTo != "" || !input.OnFrequency() {
 		return rec.Silent("tower_runway_released")
 	}
-	// The name alone where the field publishes several positions for the role.
-	// A pilot told "contact Ground" looks the number up; one told nothing does
-	// not know they have been released.
+	// The channel may be zero, and the position is then named alone. That still
+	// tells the pilot they have been released.
 	channel, _ := m.channelFor(ctx, input, next)
 	name, station := positionName(next), contract.StationOn(ctx, m.stations, input.Station.Facility, next, channel)
 	if lent, found := m.lender(ctx, state, input, next); found {
@@ -238,12 +215,10 @@ func (m *Module) handOn(ctx context.Context, rec *recorder, state State, input c
 	return rec.instruct(input, contract.CategoryInstruction, words, contract.ContactElements(string(next), channel, input.Station.FrequencyHz))
 }
 
-// watchApproach is the one thing on this frequency that cannot wait for the
-// pilot to call: an aircraft on short final to a runway that is not clear.
-//
-// It is deliberately narrow. A go-around is expensive and a spurious one is
-// worse than late, so it needs an aircraft close in, on the pavement's
-// centreline, and something else physically on that pavement.
+// watchApproach sends an arrival around when it is on short final to a runway
+// that is not clear. It is deliberately narrow, because a spurious go-around is
+// expensive: the aircraft must be within goAroundMeters and something else must
+// be on the pavement.
 func (m *Module) watchApproach(ctx context.Context, rec *recorder, state State, input contract.Input, on pavement, meters float64) (contract.Outcome, error) {
 	if state.GoAroundIssued || meters > goAroundMeters {
 		return rec.Silent("tower_arrival_still_inbound")
@@ -253,8 +228,7 @@ func (m *Module) watchApproach(ctx context.Context, rec *recorder, state State, 
 		return rec.Silent("tower_arrival_still_inbound")
 	}
 	if !input.OnFrequency() {
-		// The one transmission that matters, and the aircraft is not listening
-		// here. Nothing this controller can say reaches them.
+		// The aircraft is not listening here, so nothing said would reach it.
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 	}
 	rec.Add(eventGoAroundIssued, goAroundIssued{
@@ -268,11 +242,9 @@ func (m *Module) watchApproach(ctx context.Context, rec *recorder, state State, 
 }
 
 // landedAfterGoAround is an arrival this position sent around that landed
-// anyway. The runway went back when the go-around was issued, so nothing here
-// held it and nothing watched the aircraft roll out: into Chengdu it vacated
-// 20L and was never sent to Ground (T37). It is worked as any arrival is
-// once it is off — the runway it was sent around from is where it is — and
-// handed to Ground when clear of it.
+// anyway. Its runway went back when the go-around was issued, so the ordinary
+// arrival watch does not cover it. It is watched off the runway it was sent
+// around from, and then handed to Ground.
 func (m *Module) landedAfterGoAround(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	surface, issue := m.field(ctx, input)
@@ -294,12 +266,10 @@ func (m *Module) landedAfterGoAround(ctx context.Context, state State, input con
 }
 
 // saidRunway is the end this aircraft was given, rather than the name of the
-// whole pavement the authority is held under. A record of a go-around on 25
-// should not read as one on 07 because the field writes that end first.
+// whole pavement the authority is held under.
 func saidRunway(state State) string {
-	// A crossing names the end Ground asked about. It borrowed the aeroplane
-	// for "14" and is expecting "14" back; handing it the whole pavement name
-	// is an answer about a runway it does not think it lent out.
+	// A crossing names the end Ground asked about, which is the name Ground
+	// expects back.
 	if state.Crossing != nil && state.Crossing.Runway != "" {
 		return state.Crossing.Runway
 	}
@@ -309,9 +279,8 @@ func saidRunway(state State) string {
 	if state.HoldsPavement != "" {
 		return state.HoldsPavement
 	}
-	// The pavement has already been given back, which is the ordinary case by
-	// the time a pilot says they are clear of it. The clearance still knows
-	// which runway they were on.
+	// The pavement has already been given back, which is usual by the time a
+	// pilot reports clear of it. The clearance still has the runway.
 	if state.Clearance != nil {
 		return state.Clearance.Runway
 	}
@@ -329,8 +298,8 @@ func positionName(role contract.Role) contract.Words {
 	}
 }
 
-// handleTimer is Tower noticing that a clearance it issued has not been read
-// back.
+// handleTimer handles Tower's deadlines: a release not answered, an answer owed
+// to a pilot, and a clearance not read back.
 func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	switch input.Timer.Kind {
@@ -339,9 +308,8 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		return m.releaseGiven(ctx, rec, state, input, input.Timer.ID, "unanswered")
 
 	case timerAnswerDue:
-		// The one timer here that is not a deadline about the pilot. It is
-		// this controller's own note that it owes somebody an answer, and it
-		// comes due immediately: the waiting it exists for is the model's.
+		// Not a deadline about the pilot: this controller owes somebody an
+		// answer, and the timer comes due immediately (timerAnswerDue).
 		return m.answering(ctx, rec, state, stateVersion, input)
 
 	case timerReadbackOverdue:
@@ -350,29 +318,21 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		}
 		if id := input.Timer.ID; strings.HasSuffix(id, ":readback") &&
 			id != readbacks.Arm(state.Clearance.ID, input.Since()).ID {
-			// A deadline for a clearance since replaced. Out of Incheon the
-			// first line-up-and-wait's timer fired 0.6 seconds after the
-			// takeoff clearance that replaced it and said "verify readback"
-			// about the takeoff clearance, and the reissued line-up's fired
-			// four seconds after the takeoff was said again (T34). The
-			// clearance standing has a deadline of its own.
+			// A deadline for a clearance since replaced. The standing clearance
+			// has a deadline of its own.
 			return rec.Silent("tower_readback_timer_superseded")
 		}
-		// The cockpit has not said the words have played yet. The deadline set
-		// when this position decided was running while the model thought and
-		// the reply queued; at CYOW Ground's ran out two seconds before its
-		// instruction finished playing, and "verify" followed it at once.
-		// Nobody can be late reading back what they have not heard. The
-		// delivery result restarts the clock with the full window; this only
-		// keeps a lost result from leaving the instruction unwatched.
+		// The cockpit has not reported the words played, and nobody can be late
+		// reading back what they have not heard. The delivery result restarts
+		// the clock with the full window. Arming it again here keeps a lost
+		// result from leaving the clearance unwatched.
 		if !state.Clearance.Heard {
 			return rec.Silent("tower_clearance_not_yet_heard",
 				readbacks.Arm(state.Clearance.ID, input.Since()))
 		}
-		// The pilot is already answering: a transmission of theirs has been
-		// captured since this deadline was set and is still being transcribed
-		// or judged. Reminding them now would be answering somebody
-		// mid-sentence, so the clock is restarted and nothing is said.
+		// A transmission captured since this deadline was set is still being
+		// transcribed or judged, so the pilot may already be answering. The
+		// clock is restarted and nothing is said.
 		if input.PilotIsAnswering(input.Timer.ArmedAtTurn) {
 			return rec.Silent("tower_pilot_is_already_answering",
 				readbacks.Arm(state.Clearance.ID, input.Since()))
@@ -381,8 +341,8 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 		}
 		if state.Clearance.Reminders >= maxReadbackReminders {
-			// Bounded. The clearance stands and the runway stays theirs until
-			// it expires or they use it; saying it a third time helps nobody.
+			// The clearance stands and the runway stays theirs until it expires
+			// or they use it.
 			return rec.Silent("tower_readback_unacknowledged")
 		}
 		clearance := *state.Clearance
@@ -401,28 +361,20 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 const reasonCrossingComplete = "crossing_complete"
 
 // waitingOnTheRunway is an aircraft lined up and waiting, watched until the
-// runway is its to roll on.
-//
-// The takeoff clearance is this position's to give without being asked: the
-// pilot was told to wait, and a pilot told to wait is not the one who knows when
-// the aircraft ahead is gone. It is given when nothing else is on the pavement,
-// nothing is on final to it, and the authority lets this aircraft have it — the
-// same three questions a takeoff clearance asked for is answered by.
+// runway is its to roll on. Tower gives the takeoff clearance without being
+// asked, when the runway ahead is clear, nothing is on final, the spacing
+// behind the departure ahead is enough, and the authority gives this aircraft
+// the runway.
 func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input contract.Input, waiting Clearance) (contract.Outcome, error) {
 	rec := &recorder{}
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 	}
 	if !waiting.ReadBack && waiting.Reminders < maxReadbackReminders {
-		// One clearance at a time. Out of Incheon "line up and wait" was
-		// reissued for a readback with no runway in it, and the takeoff
-		// clearance followed sixteen seconds later with that still
-		// unanswered. The line-up readback then arrived after the takeoff
-		// clearance, was checked against it, and was told "negative" — four
-		// transmissions from Tower in twelve seconds (T34). The takeoff
-		// clearance waits for the line-up to be read back; a pilot who never
-		// answers it is cleared once the reminders are spent, rather than
-		// held on the runway forever.
+		// One clearance at a time. A line-up readback arriving after the
+		// takeoff clearance would be checked against the takeoff and rejected.
+		// A pilot who never reads it back is cleared once the reminders are
+		// spent, rather than held on the runway forever.
 		return rec.Silent("tower_line_up_not_read_back")
 	}
 	// Still waiting there: the spot stays this aircraft's.
@@ -456,16 +408,11 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 // the one waiting at its hold line.
 const heldShortMeters = 300
 
-// workTheHeldDeparture is a departure this position held short, worked as the
-// runway clears without the pilot having to call again.
-//
-// At Ottawa the departure was told "hold short of runway three two, traffic
-// two mile final", the DH8D landed and turned off, and nothing more was said
-// until the pilot asked again four minutes later. A tower works its departure
-// queue: it lines the aircraft up behind the landing traffic once that is on
-// the runway rolling out (FAA JO 7110.65 3-9-4), and clears it for takeoff when
-// the runway is free — the same three questions a takeoff clearance is asked
-// with, put on every position report instead of on the next call.
+// workTheHeldDeparture is a departure this position held short, worked on every
+// position report so the pilot does not have to call again. It is lined up
+// behind a departure on its roll (FAA JO 7110.65 3-9-4), and cleared for
+// takeoff when the runway is free, with the same checks as a takeoff clearance
+// that was asked for.
 func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input contract.Input, held HeldShort) (contract.Outcome, error) {
 	rec := &recorder{}
 	if !input.OnFrequency() {
@@ -483,7 +430,7 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 		return rec.Silent("tower_cannot_place_the_runway_it_held_short")
 	}
 	if meters, measurable := metersFromRunway(on.runway, input.World.Ownship); !measurable || meters > heldShortMeters {
-		// Taxied away from the line: not waiting for this runway any more.
+		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_departure_not_at_the_runway")
 	}
 	if _, queued := queuedBehind(on, input); queued {
@@ -519,15 +466,10 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	return m.clearForTakeoff(ctx, rec, state, input, on, initial)
 }
 
-// workTheContinuingArrival clears an arrival that was told to continue the
-// moment its runway is free, and sends it around if it reaches short final
-// with the runway still not.
-//
-// "Continue" is a promise that the landing clearance is coming (FAA JO 7110.65
-// 3-10-5). Into Toronto AC21 was told "runway three three left, continue,
-// traffic on the runway" on a four-mile final; the traffic turned off, and
-// nothing here was waiting for that: every look after it said "holds no runway
-// for this aircraft", and the pilot was never cleared to land (T28).
+// workTheContinuingArrival clears an arrival that was told to continue as soon
+// as its runway is free, and sends it around if it reaches short final with the
+// runway still not. "Continue" tells the pilot the landing clearance is coming
+// (FAA JO 7110.65 3-10-5), so they are not expected to ask again.
 func (m *Module) workTheContinuingArrival(ctx context.Context, state State, input contract.Input, continuing Continuing) (contract.Outcome, error) {
 	rec := &recorder{}
 	if !input.OnFrequency() {
@@ -563,11 +505,11 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 			goAroundWords(input.Flight.Callsign, reasonTrafficLanding), goAround())
 	}
 	if _, _, ahead := landingAhead(on, input); ahead {
-		// The arrival ahead has not landed yet (T35).
+		// The arrival ahead has not landed yet.
 		return rec.Silent("tower_continuing_arrival_traffic_ahead")
 	}
 	if tooFarToLand(on, input.World.Ownship) {
-		// Not near enough the runway to be cleared onto it yet (T47).
+		// Not near enough the runway to be cleared onto it yet.
 		return rec.Silent("tower_continuing_arrival_still_far_out")
 	}
 	if _, claimed := m.claimSpot(ctx, input, on.spoken, purposeArrival, arrivalHold); !claimed {
@@ -592,14 +534,11 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		readbacks.Arm(clearance.ID, input.Since()))
 }
 
-// rollingOut is whether a landed arrival is still this position's runway's:
-// on it, or not yet on it. Clear of a runway is having been on it and then
-// off it. Into Burbank SWA2304 touched down 160 metres before runway 08 began,
-// more than vacatedMeters from the pavement, and was sent to Ground at 130
-// knots before it had reached the runway it then rolled down; Ground gave it
-// a taxi from where it was, and it back-taxied the runway to get there. The
-// aircraft is watched onto the pavement first, as a crossing is. One stopped
-// off it is released all the same, so a runway is never held for an aircraft
+// rollingOut is whether a landed arrival still needs this position's runway: it
+// is on it, or has not reached it yet. An aircraft can touch down before the
+// runway begins, farther than vacatedMeters from it, so it must be seen on the
+// pavement before being away from it means it has vacated. One stopped off the
+// pavement is released all the same, so a runway is never held for an aircraft
 // that will not reach it.
 func rollingOut(rec *recorder, state State, ownship contract.AircraftState, meters float64) (string, bool) {
 	if stoppedOffThePavement(ownship, meters) {
@@ -619,11 +558,7 @@ func rollingOut(rec *recorder, state State, ownship contract.AircraftState, mete
 }
 
 // stoppedOffThePavement is an arrival that has turned off and stopped beside
-// the runway, short of vacatedMeters. Into Miami AC21 rolled out on 09, turned
-// off and stopped 73 metres from the centreline — off the pavement, and never
-// the 150 metres that counts as properly clear — and Tower said nothing for a
-// minute and a half until the pilot went to Ground on their own (T24). An
-// aircraft stopped there is waiting to be told where to go, not still landing.
+// the runway, short of vacatedMeters. It is waiting to be told where to go.
 func stoppedOffThePavement(ownship contract.AircraftState, meters float64) bool {
 	return ownship.OnGround && meters > onTheRunwayMeters && ownship.GroundspeedKts <= stoppedKts
 }
@@ -633,19 +568,13 @@ const stoppedKts = 3
 
 // seenGoingAround is an arrival this position was landing, or had told to
 // continue, flying over its threshold too high to be landing: going around
-// without a word. Tower sees that from the window, and an aircraft going
-// around is told what to fly and who to talk to whether or not it called.
+// without a word. It is told what to fly and who to talk to whether or not it
+// called.
 //
-// An AI arrival with no landing clearance by two hundred feet goes around on
-// its own and says nothing, and Tower, still holding it as continuing, cleared
-// it to land as it climbed away and never handed it to Approach. It climbed on
-// the runway heading waiting to be told something.
-//
-// The test is geometry because nothing else here is reliable: past the
-// landing threshold, airborne, and more than goneAroundAboveFieldFt up. An
-// aircraft landing crosses the threshold at fifty feet. A touch-and-go or the
-// option climbs away past the threshold on purpose, so only a full stop or an
-// arrival continuing for one is asked about.
+// The test is past the landing threshold, airborne, and more than
+// goneAroundAboveFieldFt up; a landing aircraft crosses the threshold at about
+// fifty feet. A touch-and-go or the option climbs away past the threshold on
+// purpose, so only a full stop, or an arrival continuing for one, is tested.
 func (m *Module) seenGoingAround(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
 	runway, pavementName := "", ""
 	switch {
@@ -709,17 +638,10 @@ const (
 	goneAroundWithinMeters = 1852
 )
 
-// workTheHeldCrossing gives a crossing it refused the moment the runway is
-// free.
-//
-// "Hold short, traffic on the runway" is a promise that the crossing is coming
-// (FAA JO 7110.65 3-7-2), and the aircraft at the line waits for it rather
-// than asking again. Into Toronto on 2 December ROU1962 asked to cross 24R
-// three times between 12:07 and 12:08, was told to hold short each time, and
-// then waited, as told: nothing here was watching for the runway to come
-// free, and at 15:26 it was still at the line with EDV5187 and JZA837 behind
-// it and nothing on 24R or its final. Every check is the one the pilot's own
-// call gets, made silently, so a runway still busy says nothing.
+// workTheHeldCrossing gives a crossing it refused as soon as the runway is
+// free. "Hold short, traffic on the runway" tells the pilot the crossing is
+// coming (FAA JO 7110.65 3-7-2), so they wait rather than ask again. The checks
+// are the ones the pilot's own call gets, and a runway still busy says nothing.
 func (m *Module) workTheHeldCrossing(ctx context.Context, input contract.Input, crossing Crossing) (contract.Outcome, error) {
 	rec := &recorder{}
 	if !input.OnFrequency() {
@@ -737,7 +659,7 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, input contract.Input, 
 		return rec.Silent("tower_cannot_place_the_runway_it_held_short")
 	}
 	if meters, measurable := metersFromRunway(on.runway, input.World.Ownship); !measurable || meters > heldShortMeters {
-		// Taxied away from the line: not waiting for this runway any more.
+		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_crossing_not_at_the_runway")
 	}
 	if _, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on); refused {

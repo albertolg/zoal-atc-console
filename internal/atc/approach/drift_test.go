@@ -31,10 +31,9 @@ func startingVectors(t *testing.T, world contract.WorldView) approachHeading {
 
 type approachHeading int
 
-// A radar controller gives the heading that makes good the track, the drift
-// taken off: an aircraft set ten degrees to the left of its heading by the
-// wind is given a heading ten degrees further right than one in still air
-// (#1112).
+// A radar controller gives the heading that makes good the track, with the
+// drift taken off: an aircraft set ten degrees to the left of its heading by
+// the wind is given a heading ten degrees further right than one in still air.
 func TestTheDownwindHeadingAllowsForTheDrift(t *testing.T) {
 	still := relativeTo(-10, -4, trueCourse08R+180, 8000)
 	calm := startingVectors(t, still)
@@ -42,9 +41,9 @@ func TestTheDownwindHeadingAllowsForTheDrift(t *testing.T) {
 	assert.Equal(t, int(calm)+10, int(drifting), "still air %03d, drifting %03d", calm, drifting)
 }
 
-// And a downwind on its line by heading, but carried in toward final by the
-// wind, is corrected: by heading it arrives where it should, by track two
-// miles inside (A65, #1112). Without the track there is nothing to correct.
+// A downwind on its line by heading, but carried in toward final by the wind,
+// is corrected: by heading it arrives where it should, by track two miles
+// inside. Without the track there is nothing to correct.
 func TestADownwindCarriedInByTheWindIsCorrected(t *testing.T) {
 	for _, radar := range []bool{false, true} {
 		h := vectorsReadBack(t, relativeTo(-10, -4, trueCourse08R+180, 8000), 1)

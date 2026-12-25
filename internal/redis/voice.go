@@ -11,21 +11,19 @@ import (
 	redisgo "github.com/redis/go-redis/v9"
 )
 
-// voiceTTL keeps a facility's voices for as long as anybody flies there. It is
-// refreshed on every assignment and every lookup, so only a field nobody has
-// called in a month forgets who sounded like whom.
+// voiceTTL is how long a facility's voices are kept after the last assignment
+// or lookup, which refreshes it.
 const voiceTTL = 30 * 24 * time.Hour
 
-// assignVoice gives a station the voice least used at its facility, from the
-// pool it may speak in, once.
+// assignVoice gives a station the least used voice at its facility, from the
+// pool it may speak in, and keeps it.
 //
 // The lookup and the choice are one script so two consoles hearing a station
-// for the first time at the same moment agree on its voice rather than each
-// picking one. A voice already held is kept only when it is in the pool: one
-// assigned before the pool was the field's accent is given up for one that is.
-// Ties go to the first voice at or after ARGV[2], an offset into the pool
-// derived from the station, so every field's first position is not the same
-// person.
+// for the first time at once agree on its voice. A voice already held is kept
+// only while it is in the pool, so a station whose accent changes gets a new
+// one. Ties go to the first voice at or after ARGV[2], an offset into the pool
+// derived from the station, so that the first position at every field does not
+// get the same voice.
 var assignVoice = redisgo.NewScript(`
 local pool = {}
 local inPool = {}
@@ -74,8 +72,8 @@ func (s *VoiceStore) Voice(ctx context.Context, facility, station string, pool [
 	if len(pool) == 0 {
 		return 0, errors.New("redis voice: no voices to assign")
 	}
-	// A centre or an oceanic area has no airport; the station is its own
-	// facility, and its voice is chosen among nobody else's.
+	// A centre or an oceanic area has no airport, so the station is its own
+	// facility and shares its voices with no other.
 	scope := strings.TrimSpace(facility)
 	if scope == "" {
 		scope = station

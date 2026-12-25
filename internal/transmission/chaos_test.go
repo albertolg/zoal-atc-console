@@ -12,11 +12,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// Nothing here fails cleanly in production. A console is killed by a deploy, an
-// autoscaler or a machine, and it is killed in the middle of whatever it was
-// doing — which, for this system, is somebody waiting for an answer on the
-// radio. What the design claims is that the work survives the instance holding
-// it: these are that claim, run against real Redis rather than argued for.
+// A console can be killed at any moment by a deploy, an autoscaler or a machine
+// failure. These tests check, against real Redis, that the work survives the
+// instance holding it.
 
 // The controller that was going to answer this pilot dies between reading the
 // transcript and acknowledging it. Another instance is already in the group.
@@ -24,8 +22,8 @@ func TestAPilotIsStillAnsweredWhenTheControllerWorkingThemDies(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
 
-	// A second controller in the same group, which is the production shape: the
-	// consumer name is the instance, and the group is the role.
+	// A second controller in the same group, as in production: the consumer
+	// name is the instance, and the group is the role.
 	standby, keepStandby := context.WithCancel(t.Context())
 	defer keepStandby()
 
@@ -34,10 +32,9 @@ func TestAPilotIsStillAnsweredWhenTheControllerWorkingThemDies(t *testing.T) {
 	a.say(tunedTo(groundChannelMHz))
 	requireTunedTo(t, f, "orphaned", groundChannelMHz)
 
-	// The instance that would have taken this turn stops existing the moment
-	// the pilot keys up, before anything of theirs has been acknowledged. The
-	// replacement joins the group afterwards, with nothing handed over: what it
-	// finds is a pending entry in Redis and nothing else.
+	// The first instance is killed the moment the pilot keys up, before
+	// anything of theirs has been acknowledged. The replacement joins the group
+	// afterwards and finds only a pending entry in Redis.
 	a.transmit(1)
 	f.kill()
 	f.controller(standby, "standby-instance")
@@ -48,18 +45,15 @@ func TestAPilotIsStillAnsweredWhenTheControllerWorkingThemDies(t *testing.T) {
 	require.True(t, ok, "expected an atc_reply, got %T", frame)
 	assert.Contains(t, strings.ToLower(reply.Text), "you are readable")
 
-	// Exactly one, not two. Both instances may have run the turn; the outcome
-	// is committed under one identity, so only one set of words reaches the
-	// radio however many consoles touched it.
+	// Exactly one reply. Both instances may have run the turn, but the outcome
+	// is committed under one identity.
 	second, again := a.hearRadio(2 * time.Second)
 	assert.False(t, again, "the pilot was answered twice: %#v", second)
 }
 
-// The aircraft leg is the one that cannot be recovered somewhere else, so what
-// it does when shared state is unreachable matters more than most. A pilot who
-// drops still leaves the facility consistent: the flight is released, the turn
-// they were mid-way through is abandoned rather than half-published, and the
-// console keeps working the pilots who are still there.
+// A pilot who drops leaves the facility consistent: the flight is released, the
+// turn they were mid-way through is abandoned rather than half-published, and
+// the console keeps working the pilots who are still there.
 func TestOnePilotDroppingDoesNotDisturbAnother(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")

@@ -8,14 +8,10 @@ import (
 	"unicode"
 )
 
-// How a written fact is said on a radio, where every seat says it the same
-// way.
-//
-// These are text mechanics with no role in them, the same kind of helper as
-// FrequenciesSaid going the other way: a digit is "niner" and a channel is
-// "one two four point six five" whoever is speaking. What a level, a runway or
-// a taxiway sounds like differs by seat and by country, so those stay in each
-// role's own phraseology.
+// How a written fact is said on a radio, where every seat says it the same way:
+// a digit is "niner" and a channel is "one two four point six five" whoever is
+// speaking. What a level, a runway or a taxiway sounds like differs by seat and
+// by country, so those stay in each role's own phraseology.
 
 var spokenDigitWords = [10]string{"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "niner"}
 
@@ -55,20 +51,14 @@ func (f FrequencyHz) Spoken() string {
 	return SpokenDigits(whole) + " point " + SpokenDigits(fraction)
 }
 
-// A readback clock armed with a transmission starts from the moment the pilot
-// keyed up, and the pilot cannot read anything back until they have heard the
-// whole of it. Out of Ottawa, Departure's "radar contact … climb and maintain
-// one two thousand, fly heading two seven five, vectors to TUKIR" took nine
-// seconds of model and eleven of voice; the twenty-second window closed at
-// 17:03:24.7, the cockpit finished playing it at 17:03:26.4, and "verify
-// readback" with the whole clearance again went out before the pilot could say
-// a word. How long the window is, and what happens when it closes, are each
-// role's own; how long this console's voice takes to say a sentence is one
-// fact.
+// A readback clock armed with a transmission starts when the pilot keyed up,
+// and the pilot cannot read anything back until they have heard the whole of
+// it. The deadline therefore has to allow for the time the voice takes, or a
+// long clearance uses up its own window. How long the window is, and what
+// happens when it closes, are each role's own.
 const (
 	// spokenWordsPerMinute is how fast this console's voice reads a
-	// transmission out. Radio delivery is deliberately unhurried — the FAA's
-	// own guidance is a rate a pilot can copy at.
+	// transmission out: a deliberate rate that a pilot can copy at.
 	spokenWordsPerMinute = 150
 	// maxSpokenAllowance caps that estimate against a pathological text.
 	maxSpokenAllowance = 30 * time.Second

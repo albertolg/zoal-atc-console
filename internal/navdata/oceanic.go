@@ -9,18 +9,17 @@ import (
 )
 
 // OceanicVersion changes when the table below changes. It is part of the
-// dataset identity because this data is not in any file the console hashes, so
-// nothing else would notice an edit.
+// dataset identity because this data is not in any file the console hashes.
 const OceanicVersion = "oceanic-v2"
 
-// Oceanic control is not in X-Plane. It has no apt.dat rows and no atc.dat
-// records, because there is no airport and no radar. There are only a handful
-// of these areas in the world and they change rarely, so they are written down
-// here rather than invented per flight.
+// oceanicFacilities is the table of oceanic control areas. X-Plane has no
+// apt.dat rows or atc.dat records for them, because there is no airport and no
+// radar. There are only a handful in the world and they change rarely, so they
+// are written down here.
 //
-// The frequencies are the datalink and voice channels these areas publish. An
-// oceanic clearance is not a thing to guess at, so a controller that cannot
-// place an aircraft in one of these areas works no oceanic position at all.
+// The frequencies are the datalink and voice channels these areas publish. A
+// controller that cannot place an aircraft in one of these areas works no
+// oceanic position at all rather than guessing.
 func oceanicFacilities() []Facility {
 	return []Facility{
 		oceanic("Gander Oceanic", "CZQX", "CAN", 60, -50, 30, 45, -30, 8831000, 8891000),
@@ -35,14 +34,13 @@ func oceanicFacilities() []Facility {
 }
 
 // oceanic builds one area as a rectangle of airspace from the surface up. The
-// real boundaries are more intricate than four corners; what this has to answer
-// is which oceanic controller an aircraft over open water is talking to, and a
-// rectangle answers that without pretending to a precision nobody published
-// here.
+// real boundaries are more intricate, but a rectangle is enough to say which
+// oceanic controller an aircraft over open water is talking to. Where the
+// Navigraph export is installed, applyRegions replaces it with the published
+// outline.
 //
-// The country is the state that provides the service — Shanwick is the UK's,
-// worked from Prestwick, and New York's is the FAA's — and it decides whose
-// order the controller works to.
+// The country is the state that provides the service, which decides whose order
+// the controller works to: Shanwick is the UK's, New York the FAA's.
 func oceanic(name, id, country string, northLat, westLon, southLat, midLat, eastLon float64, frequencies ...contract.FrequencyHz) Facility {
 	_ = midLat
 	return Facility{

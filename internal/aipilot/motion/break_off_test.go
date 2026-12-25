@@ -9,10 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Los Angeles on 8 December SKW5390 and DAL996 read back a climb away
-// from each other and flew on down the final (#1403). The level is 400 feet
-// below the aircraft in the second case, as a resolution above lower traffic
-// can be.
+// An aircraft told to climb off its final leaves the approach for the level
+// given. The level is 400 feet below the aircraft in the second case, as a
+// resolution above lower traffic can be.
 func TestACancelledApproachIsLeftForTheLevelGiven(t *testing.T) {
 	for _, level := range []int{5000, 3000} {
 		f := Airborne(State{Position: Destination(runway25.Threshold, 70, 11), AltitudeFt: 3400, HeadingDeg: 250, GroundspeedKts: 170}, a320)

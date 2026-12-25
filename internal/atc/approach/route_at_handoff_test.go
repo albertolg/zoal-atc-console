@@ -47,11 +47,8 @@ func handedOver(t *testing.T, route string, world contract.WorldView) *scenario.
 	return h
 }
 
-// Into Sanya, CCA858 filed no arrival and was handed over fifty miles out,
-// pointed at the middle of the airport. Approach identified it, descended it
-// and told it to expect the ILS, and then said nothing about where to fly for
-// twenty-five miles (A49). With no route to fly, the radar controller is the
-// route from the moment it has the aircraft.
+// An arrival that filed no published arrival has no route to fly, so Approach
+// gives it one from the moment it is identified, however far out that is.
 func TestAnArrivalFlyingNoProcedureIsRoutedOnceIdentified(t *testing.T) {
 	out := relativeTo(45, 12, 110, 10000)
 	h := handedOver(t, "DCT YOW", out)
@@ -64,8 +61,8 @@ func TestAnArrivalFlyingNoProcedureIsRoutedOnceIdentified(t *testing.T) {
 	assert.NotNil(t, approachState(t, h).Vectoring)
 }
 
-// An arrival on a published arrival flies it: vectors start where they
-// always did, inside twenty-five miles.
+// An arrival on a published arrival flies it: vectors start inside twenty-five
+// miles.
 func TestAnArrivalOnAProcedureFliesItToTheTerminal(t *testing.T) {
 	out := relativeTo(45, 12, 110, 10000)
 	h := handedOver(t, "DCT BOOTH BOOTH1", out)

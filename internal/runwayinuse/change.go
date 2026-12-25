@@ -39,10 +39,9 @@ func (c *Change) ID() string {
 // published on ChangedStream under its own ID, so two consoles noticing one
 // change put one event there.
 //
-// A change that cannot be published is logged and not retried. The decision
-// is already recorded, so every controller still reads the new runway the
-// next time it asks, which is its next report; what is lost is only the
-// moment's warning.
+// A change that cannot be published is logged and not retried. The decision is
+// already recorded, so every controller still reads the new runway the next
+// time it asks.
 func PublishChanges(stream Publisher, log *slog.Logger) func(context.Context, Change) {
 	if log == nil {
 		log = slog.Default()

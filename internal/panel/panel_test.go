@@ -59,7 +59,7 @@ func newFacility(t *testing.T, cfg panel.WorkerConfig) *facility {
 }
 
 // ask runs one request through the worker and reads the answer off the flight's
-// egress queue, which is the only road an answer takes.
+// egress queue.
 func (f *facility) ask(t *testing.T, request gateway.PanelRequest) wire.GUIResponse {
 	t.Helper()
 	if request.FlightID == "" {
@@ -111,9 +111,8 @@ func aPlan() flightplan.Plan {
 	}
 }
 
-// The pilot's own identity, not the console's. A facility has as many answers
-// to "whose plan" as it has pilots connected, so a refresh with no ID means the
-// one this aircraft arrived with.
+// A refresh with no ID uses the one this aircraft arrived with, not a console
+// setting.
 func TestARefreshWithNoIDUsesTheOneTheAircraftArrivedWith(t *testing.T) {
 	source := &filed{plan: aPlan()}
 	f := newFacility(t, panel.WorkerConfig{Filed: source})
@@ -129,8 +128,7 @@ func TestARefreshWithNoIDUsesTheOneTheAircraftArrivedWith(t *testing.T) {
 	assert.Contains(t, string(answer.Payload), `"firstFix":"PLYMH"`)
 }
 
-// What the panel names wins over what the aircraft arrived with: a pilot
-// correcting their ID in the settings box is telling the console something.
+// What the panel names wins over what the aircraft arrived with.
 func TestAPilotCanNameADifferentIdentity(t *testing.T) {
 	source := &filed{plan: aPlan()}
 	f := newFacility(t, panel.WorkerConfig{Filed: source})
@@ -143,8 +141,7 @@ func TestAPilotCanNameADifferentIdentity(t *testing.T) {
 	assert.Equal(t, "112233", source.asked)
 }
 
-// A refreshed plan is filed, so the next thing to ask gets the same answer.
-// That is the whole point: a controller reads it, not the panel.
+// A refreshed plan is filed, so controllers read it too.
 func TestARefreshedPlanIsFiledForWhoeverAsksNext(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{Filed: &filed{plan: aPlan()}})
 
@@ -163,8 +160,7 @@ func TestARefreshedPlanIsFiledForWhoeverAsksNext(t *testing.T) {
 	assert.Contains(t, string(answer.Payload), `"destination":"CYYZ"`)
 }
 
-// No plan is a plan-shaped answer saying there is none, not an error. A pilot
-// who has not filed today is the ordinary case.
+// No plan is an answer saying there is none, not an error.
 func TestNoPlanIsAnAnswer(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 
@@ -173,8 +169,8 @@ func TestNoPlanIsAnAnswer(t *testing.T) {
 	assert.Contains(t, string(answer.Payload), `"hasPlan":false`)
 }
 
-// An aircraft that sent no SimBrief identity, from a panel that named none.
-// Refused with the reason, because the pilot can fix this one themselves.
+// With no SimBrief identity from the aircraft or the panel, the request is
+// refused with the reason, because the pilot can fix it.
 func TestWithNobodyToFetchForTheReasonReachesThePilot(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{Filed: &filed{plan: aPlan()}})
 
@@ -226,9 +222,8 @@ func TestTypedWordsBecomeATranscriptWithATurnOfItsOwn(t *testing.T) {
 		"a typed turn is its own trace, exactly as a spoken one is")
 }
 
-// A pilot who pastes a page into the box is not making a transmission. Refused
-// with the limit rather than truncated: half a clearance request is worse than
-// none.
+// A page pasted into the box is refused with the limit, not truncated: half a
+// clearance request is worse than none.
 func TestAPastedPageIsNotATransmission(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 
@@ -266,9 +261,8 @@ func TestEveryRequestIsAnsweredIncludingTheRefusedOnes(t *testing.T) {
 }
 
 // The subscribe is the panel asking for everything at once, and it settles on
-// one answer. Refusing it — which is what treating its topics as action names
-// did — leaves the page showing an unreachable console and deadening every
-// control on it, however well the rest of this worker is running.
+// one answer. Refusing it would leave the page showing an unreachable console
+// with every control disabled.
 func TestSubscribingIsAnsweredOnceAndAffirmatively(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 
@@ -285,12 +279,9 @@ func TestSubscribingIsAnsweredOnceAndAffirmatively(t *testing.T) {
 	assert.Len(t, entries, 1, "one subscribe, one answer: a second would settle nothing")
 }
 
-// The console half of the action contract.
-//
-// Its counterpart is actions.test.ts in the plugin repository, which pins the
-// strings the panel will send. Both exist because a mismatch between them is
-// silent: the console refuses an unknown action, the panel shows nothing
-// happening, and nothing fails anywhere. They are meant to be diffed by eye.
+// The console half of the action contract. Its counterpart is actions.test.ts
+// in the plugin repository, which pins the strings the panel will send. A
+// mismatch is silent, so compare the two when changing either.
 func TestTheActionsThisConsoleAnswersAreTheOnesThePanelSends(t *testing.T) {
 	answered := append([]string(nil), panel.Answered()...)
 	sort.Strings(answered)
@@ -300,10 +291,8 @@ func TestTheActionsThisConsoleAnswersAreTheOnesThePanelSends(t *testing.T) {
 	}, answered)
 }
 
-// The pilot's radio is the cockpit's. The panel's Tune button has the plugin
-// write the COM dataref itself and answer at once, so tuning works while this
-// console is unreachable and is never a request a console could refuse. A
-// tune_radio arriving here means the plugin stopped answering it locally.
+// The panel's Tune button has the plugin write the COM dataref itself, so
+// tuning works while this console is unreachable and is never a request to it.
 func TestTheRadioIsTheCockpitsToTune(t *testing.T) {
 	assert.NotContains(t, panel.Answered(), "tune_radio")
 
@@ -312,12 +301,9 @@ func TestTheRadioIsTheCockpitsToTune(t *testing.T) {
 	assert.False(t, answer.OK, "tune_radio reached the console and was served")
 }
 
-// Two names that must never appear above. A pilot's SimBrief ID and how they
-// want to be notified belong to the person in the cockpit: the plugin's config
-// file already holds the ID and already sends it on the hello, so a copy here
-// would be a second answer to a question that has one, and the two would drift
-// the first time this pilot flew somewhere else. The plugin answers both
-// locally, which also keeps them working while this console is unreachable.
+// A pilot's SimBrief ID and notification settings belong to the pilot. The
+// plugin keeps them and answers both actions locally, which also works while
+// this console is unreachable.
 func TestPreferencesAreNotThisConsolesToKeep(t *testing.T) {
 	for _, theirs := range []string{"settings", "save_settings"} {
 		assert.NotContains(t, panel.Answered(), theirs)

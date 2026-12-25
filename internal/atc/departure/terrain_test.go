@@ -211,7 +211,7 @@ func TestAHeadingKeptBackIsNotAnsweredEither(t *testing.T) {
 	assert.NotContains(t, strings.Join(h.Questions(context.Background()), " "), "heading")
 }
 
-// Nothing known and an error both leave every decision as it was.
+// Unknown ground and an error both leave every decision unchanged.
 func TestGroundNobodyKnowsChangesNothing(t *testing.T) {
 	unknown, failing := ridge(westOfField, 4900), ridge(westOfField, 4900)
 	unknown.basis = contract.TerrainUnknown
@@ -430,7 +430,7 @@ func TestTheGroundIsAskedAboutUnderThisStateFromThisRadar(t *testing.T) {
 }
 
 // Over flat ground, with the minimum four hundred feet above the aircraft when
-// it checks in, every word is what it was without a terrain source.
+// it checks in, every word is the same as without a terrain source.
 func TestOverFlatGroundNothingIsSaidDifferently(t *testing.T) {
 	fly := func(ground contract.Terrain) []string {
 		h := working(t, departure.Dependencies{

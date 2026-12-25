@@ -37,11 +37,11 @@ type WatchConfig struct {
 }
 
 // Watch keeps the ground near every aircraft read, so a controller deciding
-// something does not wait for a tile, and writes down two things nobody would
-// otherwise see: an aircraft assigned a level below the minimum where it is,
-// and a simulator whose ground is not this one.
+// something does not wait for a tile. It also logs an aircraft assigned a level
+// below the minimum where it is, and a simulator whose ground differs from this
+// one.
 //
-// It reads the tail of the telemetry rather than consuming it. Every console
+// It reads the tail of the telemetry rather than consuming it: every console
 // needs the tiles, and a consumer group would share the aircraft out between
 // them.
 type Watch struct {
@@ -62,8 +62,8 @@ const (
 	// busy sky: each reports once to five times a second.
 	watchedReports = 600
 	// differentGroundFt is how far a simulator's own ground may be from this
-	// one before it is another scenery. Along ANZ115's flight into Queenstown
-	// the two differed by 43 feet in the middle and 492 at the most.
+	// one before it is taken for another scenery. Over mountains the two can
+	// differ by nearly this much with the same scenery.
 	differentGroundFt = 500.0
 )
 
@@ -157,10 +157,10 @@ func (w *Watch) forget(reporting map[string]gateway.TelemetryReport) {
 	}
 }
 
-// lowLevel writes down a level assigned below the minimum over the aircraft.
-// It is not always wrong, which is why it is a line in a log and not an alert:
-// a published arrival or approach has altitudes of its own, lower than these.
-// The position's country is not known here, so the widest distances are used.
+// lowLevel logs a level assigned below the minimum over the aircraft. It is
+// only logged because it is not always wrong: a published arrival or approach
+// has altitudes of its own, lower than these. The position's country is not
+// known here, so the widest distances are used.
 func (w *Watch) lowLevel(ctx context.Context, flightID string, at geo.Point) {
 	assigned, found, err := w.levels.Assigned(ctx, flightID)
 	if err != nil || !found {
@@ -181,9 +181,9 @@ func (w *Watch) lowLevel(ctx context.Context, flightID string, at geo.Point) {
 		"detail", "correct on a published route or approach, whose own altitudes apply")
 }
 
-// otherGround writes down a simulator whose ground is well away from this
-// one: a pilot flying other scenery, whose mountains the minima here were not
-// worked out from (docs/architecture/terrain.md).
+// otherGround logs a simulator whose ground is well away from this one: a pilot
+// flying other scenery, whose mountains the minima here were not worked out
+// from (docs/architecture/terrain.md).
 func (w *Watch) otherGround(ctx context.Context, flightID string, at geo.Point, report gateway.TelemetryReport) {
 	if w.differs[flightID] {
 		return

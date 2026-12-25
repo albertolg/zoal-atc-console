@@ -13,19 +13,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// Progress on this controller is tracked in two places, and they drifted.
+// Keeps two records of this controller in step. docs/delivery.md holds the
+// findings and the procedure each cites; use_cases.go holds what a pilot does
+// and does not get today.
 //
-// docs/delivery.md holds the findings, the procedure each cites and the
-// argument. use_cases.go holds what a pilot does and does not get today. Both are
-// worth having: one is the case for doing the work and the other is the state
-// of it. What is not worth having is two of them disagreeing — and they did.
-// The use cases named none of the audit's findings, called the altimeter
-// implemented while an hour-old observation is dropped in silence, and still
-// said Tower and Departure did not exist months after all seven landed.
-//
-// So the link is mechanical. A finding with nowhere to land fails here, a
-// use case pointing at a finding nobody wrote fails here, and unscheduled
-// work that nobody has deferred fails here.
+// These tests fail on a finding with no use case, a use case naming a finding
+// that is not written down, and unscheduled work that nobody has deferred.
 
 // findingsNotAboutThisController are the entries in the document that are not
 // statements about what Delivery does, with the reason each is exempt. Anything
@@ -125,8 +118,8 @@ func TestUnfinishedWorkIsEitherScheduledOrDeferred(t *testing.T) {
 	}
 }
 
-// A finished use case still says which milestone finished it, so the document
-// and the code agree about what has already been done.
+// A finished use case still names the milestone that finished it, so the
+// document and the code agree on what is done.
 func TestFinishedWorkNamesTheMilestoneThatFinishedIt(t *testing.T) {
 	milestones := documented(t, milestoneHeading)
 	for _, entry := range delivery.UseCases() {

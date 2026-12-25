@@ -245,7 +245,7 @@ func TestARoutingWorkerNeedsItsPorts(t *testing.T) {
 }
 
 // The pilot keyed up on Ground and had tuned Tower by the time the words were
-// ready. They said it to Ground.
+// ready.
 func TestATranscriptGoesToTheChannelItWasSaidOn(t *testing.T) {
 	a := atOttawa(t)
 	a.hear(spoken(1, ottawaGround, "ready to taxi"))

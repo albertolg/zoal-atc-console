@@ -8,11 +8,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// N88CH out of San Diego on 1 December was cleared "PADRZ two departure ...
-// climb via SID" with no level, lifted off and flew on at the field's
-// elevation, seventeen feet, for two minutes and 250 knots, until Departure
-// gave it a level. A climb via the SID is a climb to the top altitude the SID
-// publishes.
+// A climb via the SID with no level given is a climb to the top altitude the
+// SID publishes.
 func TestAClimbViaTheSIDWithNoLevelClimbsToTheSIDsTop(t *testing.T) {
 	f := Parked(Destination(runway25.Threshold, 340, 0.1), 160, 374, a320)
 	f.Obey([]contract.Element{{Kind: contract.ElementClearedAsFiled, Fix: "CYYZ", Procedure: "OTWA1"}}, "CYOW", &field{})
@@ -23,7 +20,8 @@ func TestAClimbViaTheSIDWithNoLevelClimbsToTheSIDsTop(t *testing.T) {
 }
 
 // With no SID and no level there is nothing published to climb to, and the
-// runway's elevation is never the answer.
+// aircraft climbs to a default height rather than fly at the runway's
+// elevation.
 func TestATakeoffWithNoLevelAtAllClimbsAwayFromTheGround(t *testing.T) {
 	f := Parked(Destination(runway25.Threshold, 340, 0.1), 160, 374, a320)
 	f.Obey([]contract.Element{contract.OnRunway(contract.ElementClearedTakeoff, "25")}, "CYOW", &field{})

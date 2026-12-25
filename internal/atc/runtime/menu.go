@@ -17,16 +17,16 @@ import (
 
 // ControllerMenuStream carries every position's menu, for every role: what a
 // pilot can say to it by pressing a button (docs/architecture/pilot-menu.md).
-// One stream rather than one per role, because the reader is one carrier that
-// sends each to the cockpit and nothing about a menu is a role's work queue.
+// All roles share one stream because one carrier reads it and it is not a
+// role's work queue.
 const ControllerMenuStream = "controller-menu"
 
 // MenuEvent is a position's menu for one flight, as it stands after a turn or
 // when the pilot tuned it.
 //
-// It is a projection and not an outcome. It commits nothing, it is not on the
-// outcome stream, and so it can never make activation believe a role holds
-// state about a flight it has only offered buttons to.
+// It is a projection and not an outcome. It commits nothing and is not on the
+// outcome stream, so activation cannot conclude that a role holds state about a
+// flight it has only offered buttons to.
 type MenuEvent struct {
 	Role        contract.Role        `json:"role"`
 	FlightID    string               `json:"flight_id"`
@@ -40,13 +40,11 @@ type MenuEvent struct {
 	At           time.Time     `json:"at"`
 	// Fingerprint is what the position offered, read before the pilot's words
 	// were varied by the input's ID: two menus with one fingerprint offer the
-	// same calls, worded differently or not at all. A carrier need not send
-	// the cockpit a menu it already has; a cruising aircraft's every position
-	// report republished an unchanged menu every second and a half.
+	// same calls, whatever their wording. A carrier uses it to avoid resending
+	// an unchanged menu after every position report.
 	Fingerprint string `json:"fingerprint,omitempty"`
 	// Wanted is a menu the cockpit asked for, by tuning, reconnecting or
-	// retrying: it is sent whatever it was last sent, because the cockpit
-	// asking may have none.
+	// retrying. It is always sent, because that cockpit may have none.
 	Wanted bool `json:"wanted,omitempty"`
 }
 
@@ -85,9 +83,9 @@ func (r *Runner) Menu(ctx context.Context, module contract.Module, input contrac
 		// to say; the English is still what is sent (pilot_language.go).
 		menu.Items = saidIn(language, menu.Items)
 	}
-	// Said the way they are said, as a transmission's are: the cockpit speaks
-	// the sentence aloud in the pilot's voice. The key is untouched, so the
-	// role still recognises what comes back.
+	// The cockpit speaks the sentence aloud, so the callsign is written as it
+	// is said. The key is untouched, so the role still recognises what comes
+	// back.
 	callsigned := func(sentence, _ string) string { return sentence }
 	if written != "" {
 		whole := regexp.MustCompile(`\b` + regexp.QuoteMeta(written) + `\b`)
@@ -131,10 +129,10 @@ func (h *Host) Menu(ctx context.Context, input contract.Input) (contract.Menu, u
 
 // publishMenu sends the position's menu as it stands after this input.
 //
-// Best effort for a turn: the turn is committed and its outcome published, and
-// a menu that did not go out is replaced by the next one or by the cockpit
-// asking again. For a menu request it is the whole of the work, so its error is
-// returned and the request retried.
+// After a turn it is best effort: the outcome is already published, and a menu
+// that did not go out is replaced by the next one or by the cockpit asking
+// again. For a menu request it is the whole of the work, so the caller returns
+// the error and the request is retried.
 func (w *Worker) publishMenu(ctx context.Context, envelope event.Envelope, input contract.Input) error {
 	if input.Flight.ID == "" || input.Station.FrequencyHz == 0 {
 		return nil
@@ -165,8 +163,8 @@ func (w *Worker) publishMenu(ctx context.Context, envelope event.Envelope, input
 		return err
 	}
 	if w.config.Menus != nil {
-		// Best effort: without it a press reaches the seat whose button it
-		// was, as it did before the record existed.
+		// Best effort: without the record a press only reaches the seat whose
+		// button it was.
 		if err := w.config.Menus.KeepMenu(ctx, payload); err != nil {
 			slog.Default().Debug("controller menu not kept", "role", input.Station.Role,
 				"flight_id", input.Flight.ID, "error", err)

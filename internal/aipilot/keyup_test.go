@@ -15,8 +15,8 @@ import (
 )
 
 // An AI pilot does not key up while a real pilot's cockpit on the channel is
-// still saying what came before, however quiet the channel's claims say it is
-// (#1138): it calls once that cockpit has played it, or has gone.
+// still saying what came before, even when no claim is on the channel: it calls
+// once that cockpit has played it, or has gone.
 func TestAPilotWaitsForTheChannelToBeHeardOut(t *testing.T) {
 	for _, settle := range []string{"heard", "gone"} {
 		t.Run(settle, func(t *testing.T) {
@@ -47,7 +47,7 @@ func TestAPilotWaitsForTheChannelToBeHeardOut(t *testing.T) {
 }
 
 // Nobody keys up into another aircraft's readback, and nobody waits on the
-// window kept for their own (#1143).
+// window kept for their own.
 func TestAPilotLeavesTheChannelToAnotherAircraftsReadback(t *testing.T) {
 	for _, whose := range []string{"another", "its own"} {
 		t.Run(whose, func(t *testing.T) {
@@ -106,8 +106,8 @@ func TestAPilotNobodyCanHearDoesNotWaitForTheChannel(t *testing.T) {
 }
 
 // An AI pilot does not key up ahead of an instruction to a real pilot waiting
-// for the channel (#1211), except to read back what it was just told: the
-// answer to the last instruction comes before the next one.
+// for the channel, except to read back what it was just told: the answer to the
+// last instruction comes before the next one.
 func TestAPilotWaitsBehindAnInstructionForARealPilot(t *testing.T) {
 	for _, call := range []string{"a call", "a readback"} {
 		t.Run(call, func(t *testing.T) {

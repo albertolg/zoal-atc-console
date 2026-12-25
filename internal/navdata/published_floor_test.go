@@ -9,8 +9,7 @@ import (
 )
 
 // Vancouver's terminal shelves are published from 2,501 feet, over a tower's
-// zone that ends at 2,500. On 30 November ACA252 reported 2,500.25 feet and was
-// in neither, and Vancouver Departure handed it to Center off the runway.
+// zone that ends at 2,500. An altitude between the two is the shelf's.
 func TestAPublishedFloorMeetsTheLimitBelowIt(t *testing.T) {
 	square := []navdata.Point{
 		{LatitudeDeg: 49, LongitudeDeg: -124}, {LatitudeDeg: 49, LongitudeDeg: -123},

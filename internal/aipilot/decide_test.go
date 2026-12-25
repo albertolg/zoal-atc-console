@@ -91,8 +91,8 @@ func TestDelaysAreSeededAndBounded(t *testing.T) {
 	assert.GreaterOrEqual(t, aipilot.ReactionMin, 1500*time.Millisecond, "never sooner than the simulation's lead")
 }
 
-// Each position counts its own revisions: having pressed on Delivery's
-// fifth menu says nothing about Ground's second.
+// Each position counts its own revisions: having pressed on Delivery's fifth
+// menu says nothing about Ground's second.
 func TestWaitingForAnAnswerIsPerPosition(t *testing.T) {
 	mind := aipilot.Mind{Tuned: 119400000, Menu: &panel.PilotMenu{FrequencyHz: 119400000, Role: contract.RoleDelivery, Revision: 5,
 		Items: []panel.PilotMenuItem{readback}}}
@@ -104,8 +104,7 @@ func TestWaitingForAnAnswerIsPerPosition(t *testing.T) {
 }
 
 // A position that took a readback without a word and still offers it, on a
-// newer menu, is not read back to again until it says something (#1080: at
-// CYYZ "hold position" was read back every four and a half seconds).
+// newer menu, is not read back to again until it says something.
 func TestAReadbackIsNotRepeatedIntoSilence(t *testing.T) {
 	mind := aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 3, readback)}
 	action, ok := aipilot.Decide(mind)

@@ -261,9 +261,9 @@ func (a *aircraft) transmit(sequence uint64) {
 	})
 }
 
-// TestPilotIsHeardAndAnswered is the whole point of the console, end to end: a
-// pilot keys up on a staffed frequency and hears the controller reply, with
-// every hop between them crossing Redis.
+// TestPilotIsHeardAndAnswered is the console end to end: a pilot keys up on a
+// staffed frequency and hears the controller reply, with every hop between them
+// crossing Redis.
 func TestPilotIsHeardAndAnswered(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
@@ -281,9 +281,9 @@ func TestPilotIsHeardAndAnswered(t *testing.T) {
 	require.True(t, spoke, "the pilot was never answered")
 	reply, ok := frame.(*wire.ATCReply)
 	require.True(t, ok, "expected an atc_reply, got %T", frame)
-	// No callsign, because the shipped protocol carries none and nothing yet
+	// No callsign, because the shipped protocol carries none and nothing
 	// derives one from what the pilot said. Ground's phraseology handles that
-	// case on purpose, and the reply is still the controller's own words.
+	// case.
 	assert.Contains(t, strings.ToLower(reply.Text), "you are readable")
 	assert.True(t, reply.Speak)
 	assert.NotZero(t, reply.Generation, "a zero generation suppresses the delivery ack entirely")
@@ -303,14 +303,12 @@ func TestPilotIsHeardAndAnswered(t *testing.T) {
 	// this acknowledgement, and a strip without a facility is refused.
 	assert.NotEmpty(t, delivered.Station.Facility, "the acknowledgement names the facility")
 	// And with the pilot's language, read from the flight: the menu the
-	// controller publishes on this acknowledgement — its readback button
-	// above all — is said in it.
+	// controller publishes on this acknowledgement is worded in it.
 	assert.Equal(t, contract.LanguageEnglish, delivered.Flight.Language,
 		"the acknowledgement carries the language the flight record holds")
 
-	// And all of it is one turn. Six streams and, in a split deployment, six
-	// processes; an operator asked about this call has one identifier to ask
-	// with rather than a join across six logs.
+	// All of it is one turn, under one identifier an operator can search for
+	// across every stream and process.
 	assertOneTurn(t, f)
 }
 
@@ -355,8 +353,8 @@ func assertOneTurn(t *testing.T, f *facility) {
 }
 
 // TestPilotOnAnUnstaffedChannelIsNotAnswered is the other half of frequency
-// gating. Pilots talk on UNICOM and to each other constantly, and a console
-// that answers everything it can hear is a console talking over people.
+// gating: pilots talk on UNICOM and to each other, and the console must not
+// answer them.
 func TestPilotOnAnUnstaffedChannelIsNotAnswered(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
@@ -372,10 +370,9 @@ func TestPilotOnAnUnstaffedChannelIsNotAnswered(t *testing.T) {
 	assert.False(t, spoke, "the console answered a call on a frequency nobody is working")
 }
 
-// TestPilotWhoLeftTheFrequencyIsNotAnswered covers the gap transcription opens
-// up. The words were said on Ground; by the time they were understood the pilot
-// had gone. Transmitting anyway would leave the console believing it told them
-// something they never heard.
+// TestPilotWhoLeftTheFrequencyIsNotAnswered covers a pilot who changes
+// frequency while their words are being transcribed. Transmitting anyway would
+// leave the console believing it told them something they never heard.
 func TestPilotWhoLeftTheFrequencyIsNotAnswered(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, "San Francisco Ground, radio check")
@@ -395,8 +392,7 @@ func TestPilotWhoLeftTheFrequencyIsNotAnswered(t *testing.T) {
 	assert.False(t, spoke, "a reply reached a pilot who had already changed frequency")
 
 	// And the controller is told, as it is when the aircraft could not play
-	// one: into Minneapolis Approach waited for the readback of a clearance
-	// that was never sent, and never handed the arrival to Tower.
+	// one, so it does not wait for a readback that will never come.
 	var result contract.Input
 	require.True(t, awaitInput(t, f, contract.RoleGround, contract.InputDeliveryResult, &result),
 		"the controller was never told its reply was not delivered")

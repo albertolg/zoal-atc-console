@@ -64,9 +64,8 @@ func dcaFixes() contract.Fixes {
 	})
 }
 
-// Into Washington a base meant as 085 true was said as "zero six zero", 36
-// degrees from the 095 the pilot had to fly, because the approach's offset
-// course was read as the field's variation (A86).
+// The course of an approach offset from its runway is not read as the field's
+// magnetic variation, which would put every assigned heading off by the offset.
 func TestAnOffsetFinalIsNotTheFieldsVariation(t *testing.T) {
 	for name, fixes := range map[string]contract.Fixes{"with its fixes": dcaFixes(), "without them": nil} {
 		t.Run(name, func(t *testing.T) {
@@ -91,8 +90,8 @@ func TestAnOffsetFinalIsFlownOnItsPublishedCourse(t *testing.T) {
 	assert.InDelta(t, 2.5, daric-suney, 0.1)
 }
 
-// An approach down the runway is drawn where it always was, and its variation
-// is still the procedure's own, which is to the degree.
+// An approach down the runway is drawn on the runway's centreline, and its
+// variation is the procedure's own, which is to the degree.
 func TestAFinalDownTheRunwayIsUnchanged(t *testing.T) {
 	straight := contract.Procedure{Kind: contract.ProcedureApproach, Ident: "R19", Approach: contract.ApproachRNAV,
 		Segments: []contract.ProcedureSegment{{Kind: contract.SegmentFinal, Legs: []contract.ProcedureLeg{

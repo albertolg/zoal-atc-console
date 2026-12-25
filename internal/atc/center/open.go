@@ -14,17 +14,15 @@ import (
 
 // Center's open tier (docs/architecture/lookups.md, tier 2).
 //
-// When the catalogue placed a question on nothing and the explanation says it
-// is information this position could find out, the model is handed these
-// tools and looks around. They read the same ports the catalogue does, with
-// arguments open rather than enumerated — any airport, any fix, any reading —
-// and every one of them only reads. The sentence the model writes from what
-// they returned is said only if answer.Grounded passes it, and is said in
-// Center's voice: its numbers read the way a controller reads them.
+// When no lookup fits a question and the explanation says it is information
+// this position could find out, the model is given these tools. They read the
+// same ports the lookups do, with open arguments (any airport, any fix, any
+// reading), and every one of them only reads. The sentence the model writes
+// from what they returned is said only if answer.Grounded passes it, with its
+// numbers read the way a controller reads them.
 //
 // None of it runs unless an operator switched the tier on for Center
-// (contract.SettingOpenLookups). Off, the explanation is not offered
-// look_it_up, and Center is the console it was before this existed.
+// (contract.SettingOpenLookups).
 
 // openEnabled is whether an operator has switched the open tier on for Center.
 func (m *Module) openEnabled(ctx context.Context) bool {
@@ -97,7 +95,7 @@ func (m *Module) lookedItUp(ctx context.Context, state State, input contract.Inp
 }
 
 // openReply is the open tier's answer as Center's reply: its checked sentence
-// in Center's voice, or the "unable" the pilot would have heard anyway.
+// with the numbers spoken, or that Center has no information on it.
 func (m *Module) openReply(input contract.Input, asked answer.Question, wanted string, found answer.OpenAnswer) answer.Reply {
 	callsign := input.Flight.Callsign
 	if !found.Said() {

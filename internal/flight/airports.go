@@ -7,12 +7,11 @@ import (
 
 // Airports answers the identifier this console files an airport under.
 //
-// The simulator names the field an aircraft is at from its own scenery, and
-// the scenery is not part of a navigation cycle: an aircraft parked at Palm
-// Beach reports KPBI years after the field became KDJT, which is what the
-// cycle, its controllers, the weather and the timetable all call it (#1302).
-// The record holds the console's identifier, so every comparison downstream is
-// between two of the same.
+// The simulator names the field an aircraft is at from its own scenery, which
+// is not part of a navigation cycle and may still use an identifier the cycle
+// has replaced (KPBI for the field that is now KDJT). The record holds the
+// console's identifier, so every comparison downstream is between two of the
+// same.
 type Airports interface {
 	CurrentAirport(ctx context.Context, ident string) (string, error)
 }

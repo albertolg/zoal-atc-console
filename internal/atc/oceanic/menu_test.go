@@ -122,8 +122,8 @@ func TestTheFiledLevelIsTheFirstOneOffered(t *testing.T) {
 	}
 }
 
-// A filed level within five hundred feet of the one flown is not worth offering:
-// a pilot would not ask for a thousand feet' worth of nothing.
+// A filed level within five hundred feet of the one flown is not offered,
+// because it is no real change.
 func TestAFiledLevelCloseToTheOneFlownIsNotOffered(t *testing.T) {
 	h := filedOceanic(t, contract.FlightPlan{CruiseAltitudeFt: 35400})
 	_, err := h.Press(context.Background(), "position_report")
@@ -150,8 +150,8 @@ func TestNoLevelIsOfferedBeforeTheFirstReport(t *testing.T) {
 	}
 }
 
-// The readback of a level this position gave is offered by button once the
-// cockpit has played it. Before that there is nothing to read back.
+// The readback of an assigned level is offered by button once the cockpit has
+// played it.
 func TestTheLevelOutstandingIsReadBackByButton(t *testing.T) {
 	h := filedOceanic(t, contract.FlightPlan{CruiseAltitudeFt: 37000})
 	ctx := context.Background()
@@ -166,7 +166,7 @@ func TestTheLevelOutstandingIsReadBackByButton(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, oceanicState(t, h).Assigned)
 
-	// The pilot has not heard the words yet, so there is nothing to read back.
+	// The pilot has not heard the words yet.
 	menu, _, err = h.Menu(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, "", readbackKey(menu))

@@ -75,11 +75,10 @@ func requestingVectors() *speaking {
 	}}
 }
 
-// Into Ottawa, twenty-five miles out at 8,900 feet, AC21 was told "descend and
-// maintain one thousand four hundred": the RNP approach's final approach fix
-// altitude, listed first, over terrain the sector altitude puts at 2,900 (A16).
-// The vectorable approach is the one run, and the descent is to where it is
-// joined.
+// Where the runway has an RNP approach and one that can be vectored to, the
+// vectorable one is run, whichever is listed first, and the descent is to where
+// it is joined. The RNP approach's final approach fix can be well below the
+// sector altitude.
 func TestTheStraightInApproachIsChosenOverTheRNPOne(t *testing.T) {
 	h := vectoringOver(t, requestingVectors(), relativeTo(-10, 4, 250, 8900),
 		sectorAltitude(2900), rnavY, rnavZ)
@@ -87,8 +86,8 @@ func TestTheStraightInApproachIsChosenOverTheRNPOne(t *testing.T) {
 	result, err := h.Pilot(context.Background(), "request vectors runway two five")
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
-	// The descent came with the identification (A43); the vector does not
-	// say it again.
+	// The descent came with the identification; the vector does not say it
+	// again.
 	assert.NotContains(t, result.Transmission.Text, "descend")
 	assert.Equal(t, 3000, approachState(t, h).Assigned.AltitudeFt)
 	assert.NotContains(t, result.Transmission.Text, "one thousand four hundred")
@@ -106,8 +105,8 @@ func TestNoVectorIsAssignedBelowTheSectorAltitude(t *testing.T) {
 	result, err := h.Pilot(context.Background(), "request vectors runway two five")
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
-	// The descent came with the identification (A43); the vector does not
-	// say it again.
+	// The descent came with the identification; the vector does not say it
+	// again.
 	assert.NotContains(t, result.Transmission.Text, "descend")
 	assert.Equal(t, 2900, approachState(t, h).Assigned.AltitudeFt)
 
@@ -133,16 +132,16 @@ func TestARequestForLowerStopsAtTheSectorAltitude(t *testing.T) {
 	assert.Equal(t, "TEST123, descend and maintain four thousand one hundred.", result.Transmission.Text)
 }
 
-// Where the terrain floor is below the approach's own altitude, nothing
-// changes: the ILS is still joined at three thousand.
+// Where the terrain floor is below the approach's own altitude it has no
+// effect: the ILS is still joined at three thousand.
 func TestALowFloorLeavesTheInterceptAltitudeAlone(t *testing.T) {
 	h := vectoringOver(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000), sectorAltitude(2000), ils08R)
 
 	result, err := h.Pilot(context.Background(), "request vectors for the ILS runway zero eight right")
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
-	// The descent came with the identification (A43); the vector does not
-	// say it again.
+	// The descent came with the identification; the vector does not say it
+	// again.
 	assert.NotContains(t, result.Transmission.Text, "descend")
 	assert.Equal(t, 3000, approachState(t, h).Assigned.AltitudeFt)
 }

@@ -17,9 +17,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/routing"
 )
 
-// Toronto's real split, which is what a live flight ran into twice: three
-// Ground positions on three numbers, and nothing in the console able to say
-// which one works an aeroplane on the south apron.
+// Toronto's published positions: three Ground positions on three frequencies,
+// split by name.
 //
 //	1053 121900 Ground South
 //	1053 121650 Ground North
@@ -27,9 +26,8 @@ import (
 //	1056 128800 Departures
 //	1056 127575 Departures
 //
-// Departure is in the fixture on purpose. Toronto publishes both of its
-// departure sectors under the same word, so the names carry no split at all and
-// this has to say so rather than pick one.
+// Both departure sectors are published under the same word, so those names
+// carry no split and the answer has to be that there is none.
 
 const (
 	yyzLat = 43.6772
@@ -94,8 +92,7 @@ func (a *answering) Invoke(_ context.Context, request contract.ModelRequest) (co
 		}, nil
 	}
 	if a.bare {
-		// How the configured model actually answers: a JSON number, not the
-		// string the schema line asks for.
+		// A JSON number, not the string the schema line asks for.
 		body = []byte(fmt.Sprintf(`{"frequency_hz": %s, "confidence": %v}`, a.reply, a.confidence))
 		err = nil
 	}
@@ -188,9 +185,8 @@ func TestTheOtherEndOfTheFieldAsksADifferentQuestion(t *testing.T) {
 	assert.NotEqual(t, model.ids[0], model.ids[1])
 }
 
-// Toronto publishes both departure sectors as "Departures". The names carry no
-// split, the model says so, and this answers nothing rather than sending every
-// aircraft to whichever was written first.
+// Toronto publishes both departure sectors as "Departures". The model reports
+// no split with a low confidence, and that is no answer.
 func TestNamesThatCarryNoSplitAnswerNothing(t *testing.T) {
 	model := &answering{reply: "128800000", confidence: 0.1}
 	_, found, err := sectored(t, model).Working(
@@ -209,8 +205,8 @@ func TestAFrequencyThatIsNotPublishedIsNotAnAnswer(t *testing.T) {
 	assert.False(t, found)
 }
 
-// A provider that is down is not an error a controller has to handle. It is one
-// fewer fact, and the caller already knows what to do without it.
+// A provider that is down is not an error a controller has to handle: the
+// caller has its fallback.
 func TestAProviderThatFailsCostsNothing(t *testing.T) {
 	model := &answering{fail: fmt.Errorf("ollama unreachable")}
 	_, found, err := sectored(t, model).Working(
@@ -229,7 +225,7 @@ func TestOnePositionIsNeverAskedAbout(t *testing.T) {
 	assert.Zero(t, model.calls, "no provider call at an ordinary field")
 }
 
-// Neither is a console with no model configured.
+// With no model configured, nothing is asked.
 func TestNoModelAsksNobody(t *testing.T) {
 	d, err := routing.NewDirectory(pearson(), routing.DirectoryConfig{})
 	require.NoError(t, err)
@@ -238,8 +234,7 @@ func TestNoModelAsksNobody(t *testing.T) {
 	assert.False(t, found)
 }
 
-// An aircraft twenty miles out is not on anybody's apron, and the field's own
-// split says nothing about it.
+// The field's own split says nothing about an aircraft well away from it.
 func TestAnAircraftWellAwayFromTheFieldIsNotPlaced(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
 	_, found, err := sectored(t, model).Working(
@@ -264,7 +259,7 @@ func TestABrokenPositionIsNotPlaced(t *testing.T) {
 	assert.Zero(t, model.calls)
 }
 
-// A field the dataset has no position for is not a field to invent one at.
+// A field the dataset does not have cannot place an aircraft.
 func TestAnUnknownFieldAnswersNothing(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
 	_, found, err := sectored(t, model).Working(
@@ -277,9 +272,8 @@ func TestAnUnknownFieldAnswersNothing(t *testing.T) {
 func cosDeg(degrees float64) float64 { return math.Cos(degrees * math.Pi / 180) }
 func sinDeg(degrees float64) float64 { return math.Sin(degrees * math.Pi / 180) }
 
-// The model answers with a bare number rather than the quoted string the schema
-// line asks for. Refusing that made a prompt the model was getting completely
-// right look like one that never worked.
+// Some models answer with a bare number rather than the quoted string the
+// schema line asks for.
 func TestAFrequencyAnsweredAsANumberIsTheSameAnswer(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 1.0, bare: true}
 	station, found, err := sectored(t, model).Working(
@@ -289,8 +283,8 @@ func TestAFrequencyAnsweredAsANumberIsTheSameAnswer(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(121900000), station.FrequencyHz)
 }
 
-// And a reply fenced in markdown is still a reply, because the object is found
-// by its braces rather than by the shape of the message around it.
+// A reply fenced in markdown is still read, because the object is found by its
+// braces.
 func TestAFencedReplyIsStillRead(t *testing.T) {
 	model := &answering{reply: "121650000", confidence: 0.95, fenced: true}
 	station, found, err := sectored(t, model).Working(
@@ -300,9 +294,8 @@ func TestAFencedReplyIsStillRead(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(121650000), station.FrequencyHz)
 }
 
-// On 6 December the provider timed out for half an hour and every aircraft at
-// Atlanta asked it the same question again. A failure keeps its fallback for a
-// while; another question is still asked.
+// A question the provider failed keeps its fallback for a while; another
+// question is still asked.
 func TestAQuestionTheProviderFailedIsNotAskedAgainAtOnce(t *testing.T) {
 	model := &answering{fail: fmt.Errorf("deadline exceeded")}
 	directory := sectored(t, model)
@@ -329,9 +322,8 @@ func TestAQuestionItsCallerAbandonedIsAskedAgain(t *testing.T) {
 	assert.Equal(t, 2, model.calls)
 }
 
-// Inside the terminal complex a compass point is which side of a building the
-// aircraft is parked on, and naming one got Ground North for an aircraft that
-// was plainly Ground Center's.
+// Inside the terminal complex a compass point only says which side of a
+// building the aircraft is parked on, so the question leaves it out.
 func TestAnAircraftInTheMiddleOfTheFieldIsGivenNoCompassPoint(t *testing.T) {
 	model := &answering{reply: "119100000", confidence: 0.9}
 	station, found, err := sectored(t, model).Working(

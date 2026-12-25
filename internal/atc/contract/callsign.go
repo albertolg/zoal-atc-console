@@ -7,10 +7,10 @@ import "strings"
 //
 // An operator's three-letter designator is said as its published telephony and
 // the flight number in group form: DAL141 is "Delta one forty-one", ACA1200 is
-// "Air Canada twelve hundred", UAL101 is "United one zero one". Anything else —
-// a registration, an IATA code, a designator with no telephony assigned — is
-// spelled: AC21 is "Alpha Charlie two one". With no table to read the written
-// callsign is left as it is, because there is nothing to say it from.
+// "Air Canada twelve hundred", UAL101 is "United one zero one". Anything else
+// (a registration, an IATA code, a designator with no telephony assigned) is
+// spelled: AC21 is "Alfa Charlie two one". With no table to read, the written
+// callsign is left as it is.
 func RadioCallsign(telephony Telephony, written string) string {
 	compact := strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(strings.TrimSpace(written)))
 	if compact == "" || telephony == nil {

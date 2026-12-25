@@ -10,10 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Chengdu AC21 was cleared to land nine miles out with 3U8768 on a
-// two-mile final to the same runway, and was sent around when it was still
-// rolling out (T35). Number two behind an arrival in the air continues, and
-// is cleared once the runway is free (ICAO Doc 4444 7.10).
+// Number two behind an arrival still in the air continues, and is cleared once
+// the runway is free (ICAO Doc 4444 7.10).
 func TestNoLandingClearanceBehindAnArrivalStillOnFinal(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "inbound_report", Confidence: 0.95,

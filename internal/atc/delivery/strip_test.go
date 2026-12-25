@@ -10,12 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// What a clearance says it is, and what it can still say afterwards.
-//
-// "Cleared as filed" is real phraseology for deferring to a route both parties
-// already have. It was said whether or not this console had ever seen one, and
-// the clearance recorded "something came off the strip" as a single boolean
-// covering two different facts.
+// How a clearance states its limit and route, and the record of where each
+// element came from.
 
 func clearingFrom(t *testing.T, facility string, plan contract.FlightPlan) (string, delivery.Clearance) {
 	t.Helper()
@@ -32,9 +28,8 @@ func clearingFrom(t *testing.T, facility string, plan contract.FlightPlan) (stri
 	return issuedClearance(t, h, "delivery, test one two three, IFR to CYYZ, flight level two three zero")
 }
 
-// 4-2-1 b.1 and 4-3-2 b.1(a). The word is what separates an airport limit from
-// a NAVAID or a waypoint of the same name, and a pilot flies towards whichever
-// they heard.
+// 4-2-1 b.1 and 4-3-2 b.1(a). The word "airport" separates an airport limit
+// from a NAVAID or a waypoint of the same name.
 func TestTheClearanceLimitIsSaidWithTheWordAirport(t *testing.T) {
 	text, _ := clearingFrom(t, "CYOW", contract.FlightPlan{})
 	assert.Contains(t, text, "cleared to Toronto Lester B Pearson Intl airport")
@@ -58,9 +53,9 @@ func TestASpelledLimitIsStillSaidWithTheWordAirport(t *testing.T) {
 	assert.Contains(t, text, "cleared to Charlie Yankee Yankee Zulu airport")
 }
 
-// Said only when a route was actually read. 4-3-3 allows the abbreviated form
-// when the filed route is unchanged and the facilities concerned have it;
-// with nothing filed neither holds.
+// "As filed" is said only when a filed route was read. 4-3-3 allows the
+// abbreviated form when the filed route is unchanged and the facilities
+// concerned have it.
 func TestAsFiledIsSaidOnlyWhenSomethingWasFiled(t *testing.T) {
 	text, clearance := clearingFrom(t, "CYOW", contract.FlightPlan{})
 	assert.NotContains(t, text, "as filed")
@@ -76,8 +71,8 @@ func TestAsFiledIsSaidOnlyWhenSomethingWasFiled(t *testing.T) {
 	assert.Empty(t, clearance.RouteNone)
 }
 
-// A plan filed from somewhere else is either somebody else's or an earlier leg,
-// and either way its route is not the route out of here.
+// A plan filed from another field is an earlier leg or another flight's, so its
+// route is not used.
 func TestAPlanFiledFromAnotherFieldIsNotThisDeparture(t *testing.T) {
 	text, clearance := clearingFrom(t, "CYOW", contract.FlightPlan{
 		Origin: "CYUL", Destination: "CYYZ", Route: "DCT SOMEWHERE ELSE",
@@ -88,8 +83,7 @@ func TestAPlanFiledFromAnotherFieldIsNotThisDeparture(t *testing.T) {
 	assert.Equal(t, "filed_from_CYUL", clearance.RouteNone)
 }
 
-// A plan that names no origin is not evidence of anything, and refusing those
-// would refuse most of what a simulator files.
+// Many simulator plans name no origin, and those are still used.
 func TestAPlanWithNoOriginIsStillUsed(t *testing.T) {
 	text, clearance := clearingFrom(t, "CYOW", contract.FlightPlan{
 		Destination: "CYYZ", Route: "DCT PLYMH V300 KEDAK",
@@ -99,8 +93,8 @@ func TestAPlanWithNoOriginIsStillUsed(t *testing.T) {
 	assert.Equal(t, "DCT PLYMH V300 KEDAK", clearance.Route)
 }
 
-// One boolean used to answer "did the pilot say this" for two different facts.
-// A correction or an amendment has to know which of them it is changing.
+// The clearance records the source of each element separately, because a
+// correction or an amendment has to know which one it is changing.
 func TestEachElementRecordsWhereItCameFrom(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("clearance_request", 0.95, map[string]string{"altitude_ft": "23000"}),
@@ -117,7 +111,7 @@ func TestEachElementRecordsWhereItCameFrom(t *testing.T) {
 		"the level came out of the pilot's mouth")
 }
 
-// A VFR departure is cleared to nowhere, so it defers to no route either.
+// A VFR departure has no clearance limit, so nothing is said about a route.
 func TestAVFRDepartureSaysNothingAboutARoute(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("vfr_request", 0.95, nil),

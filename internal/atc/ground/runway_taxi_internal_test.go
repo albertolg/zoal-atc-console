@@ -22,13 +22,10 @@ func ottawa(t *testing.T) *diagram {
 	return newDiagram(surface)
 }
 
-// POE2267 at Ottawa on 29 November, stopped on Echo facing 147 just past the
-// hold line for runway 25, asked for its gate. Ground said "taxi to Cargo
-// Gate 40 via Echo, 14/32, Charlie, Bravo, hold short of runway three two":
-// south down Echo and 1,166 metres along runway 14/32 as if it were a
-// taxiway, 2,735 metres in all, because that was the only way to the gate
-// that started ahead of the nose. Echo north and Bravo is 708 metres and
-// never touches runway pavement.
+// A route on taxiways that starts behind the aircraft is preferred to one that
+// starts ahead but runs along a runway. Here the aircraft is on Echo facing
+// south: ahead leads down runway 14/32, and behind, Echo north and Bravo avoid
+// runway pavement altogether.
 func TestATaxiwayRouteBehindBeatsARunwayAhead(t *testing.T) {
 	field := ottawa(t)
 	ownship := contract.AircraftState{
@@ -50,8 +47,7 @@ func TestATaxiwayRouteBehindBeatsARunwayAhead(t *testing.T) {
 	assert.Less(t, field.pathMeters(origin.ID, path), 1000.0, "Echo north and Bravo, not the long way round")
 }
 
-// Where taxiways alone do not reach, runway pavement is still a route: the
-// order decides what is tried first, not what a field may offer.
+// Where taxiways alone do not reach, a route along a runway is still given.
 func TestARunwayIsStillARouteWhenNothingElseReaches(t *testing.T) {
 	field := ottawa(t)
 	var runwayOnly []contract.SurfaceNode

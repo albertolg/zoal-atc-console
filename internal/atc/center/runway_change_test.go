@@ -20,8 +20,8 @@ type turningRunway struct {
 
 func (f *turningRunway) set(runway string) { f.mu.Lock(); f.runway = runway; f.mu.Unlock() }
 
-// clearedIntoChengdu is AC21 cleared via AKDK6K into Chengdu landing 02R, and
-// reading it back.
+// clearedIntoChengdu is an aircraft cleared via AKDK6K into Chengdu landing
+// 02R, with the clearance read back.
 func clearedIntoChengdu(t *testing.T, procedures ...contract.Procedure) (*scenario.Harness, *turningRunway) {
 	t.Helper()
 	field := chengdu
@@ -76,10 +76,9 @@ func cruising(latitude float64) contract.WorldView {
 	}}
 }
 
-// Chengdu turns round from 02R to 20L after AC21 was cleared via AKDK6K,
-// which serves the 02s only. Center amends it to the arrival from AKDK that
-// serves the 20s, with the reason and the direction, and wants it read back
-// (#1237). Before, it kept AKDK6K and handed the aircraft on flying it.
+// When the field changes to a runway the cleared arrival does not serve, Center
+// amends it to the arrival from the same entry that does, with the reason and
+// the direction, and wants it read back.
 func TestAClearedArrivalIsAmendedWhenTheFieldTurnsRound(t *testing.T) {
 	h, field := clearedIntoChengdu(t)
 	field.set("20L")
@@ -98,8 +97,8 @@ func TestAClearedArrivalIsAmendedWhenTheFieldTurnsRound(t *testing.T) {
 	}
 }
 
-// An arrival that serves the new runway as well is flown the same way: the
-// runway is recorded and nothing is said.
+// Where the arrival serves the new runway too, the runway is recorded and
+// nothing is said.
 func TestAnArrivalServingTheNewRunwayIsLeftAlone(t *testing.T) {
 	h, field := clearedIntoChengdu(t,
 		contract.Procedure{Kind: contract.ProcedureSTAR, Ident: "AKDK6K", Runways: []string{"02L", "02R", "20L", "20R"}})
@@ -112,8 +111,8 @@ func TestAnArrivalServingTheNewRunwayIsLeftAlone(t *testing.T) {
 	assert.Equal(t, "AKDK6K", centerState(t, h).Arrival)
 }
 
-// Where nothing from the same entry serves the new runway, the arrival is
-// left as it is and Approach takes the aircraft from its end.
+// Where nothing from the same entry serves the new runway, the clearance is
+// left as it is and Approach takes the aircraft from the arrival's end.
 func TestNoArrivalServingTheNewRunwayLeavesTheClearance(t *testing.T) {
 	h, field := clearedIntoChengdu(t,
 		contract.Procedure{Kind: contract.ProcedureSTAR, Ident: "AKDK6K", Runways: []string{"02L", "02R"}})
@@ -125,9 +124,8 @@ func TestNoArrivalServingTheNewRunwayLeavesTheClearance(t *testing.T) {
 	assert.Equal(t, "AKDK6K", centerState(t, h).Arrival)
 }
 
-// A descent cleared via CANUC7 landing east is cleared again landing west
-// when Vancouver turns round to 26L: the runway transition is another path
-// with other altitudes, and the pilot has to be told (#1237).
+// A descend-via clearance is issued again when the runway changes, because the
+// new runway transition is another path with other altitudes.
 func TestADescendViaIsClearedAgainForTheNewRunwayTransition(t *testing.T) {
 	inUse := &turningRunway{runway: "08R"}
 	field := contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {

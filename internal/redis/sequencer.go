@@ -23,25 +23,19 @@ const sequencerLinger = 6 * time.Hour
 // that follows it. ARGV: mode (offer, abandon, assigned, sweep), ordinal,
 // payload, waitUntil, now, redeliver, linger, all times in milliseconds.
 //
-// A turn is handed out and then kept until whoever was handed it says it has
+// A turn that is handed out is kept until whoever was handed it says it has
 // been assigned: released is the last turn handed out, confirmed the last one
-// assigned. Deleting a turn at the moment it was handed out lost it whenever
-// the console carrying it failed before publishing it — a crash, or one
-// refused write to Redis — because the transcript redelivered after that
-// found its ordinal already released and nothing left to release.
+// assigned. Deleting it on hand-out would lose it if the console carrying it
+// failed before publishing it.
 //
 // While a console is carrying a run nobody is handed the next one, so a
-// flight's turns reach a controller's stream in the order they were spoken
-// even when two consoles release them: a later turn handed to a second
-// console used to be published while the first was still publishing the
-// earlier ones. A run nobody has confirmed for redeliver is handed out again,
-// whole, to whichever console asks next; the controller input carries the
-// turn's own ID, so one published twice is decided once.
+// flight's turns reach a controller's stream in the order they were spoken even
+// when two consoles release them. A run not confirmed within redeliver is
+// handed out again to whichever console asks next. The controller input carries
+// the turn's own ID, so one published twice is decided once.
 //
-// A turn marked dead is passed over rather than waited for. Nothing will ever
-// fill it — transcription refused it outright — and the alternative is making
-// the pilot behind it serve the full gap tolerance for a failure the console
-// recorded seconds ago.
+// A turn marked dead, which transcription refused outright, is passed over at
+// once rather than making the turn behind it wait out the gap tolerance.
 var sequenceTurns = redisgo.NewScript(`
 local mode = ARGV[1]
 local ordinal = tonumber(ARGV[2])
@@ -199,19 +193,18 @@ func (s *SequencerStore) parkedKey(flightID string) string {
 	return s.redis.Key("turn-parked", s.tag(flightID))
 }
 
-// waitingKey indexes the flights with something parked, scored by when their
-// head of line runs out of patience. Without it a flight that went quiet behind
-// a failed turn would only be noticed if the pilot spoke again, which is exactly
-// what they cannot do.
+// waitingKey indexes the flights with something parked, scored by when each
+// next needs a sweep. Without it a flight stuck behind a failed turn would only
+// be noticed if the pilot spoke again.
 func (s *SequencerStore) waitingKey() string { return s.redis.Key("turn-waiting") }
 
 func (s *SequencerStore) Offer(ctx context.Context, flightID string, ordinal uint64, payload []byte, waitUntil, now time.Time) ([]routing.Released, error) {
 	if strings.TrimSpace(flightID) == "" || ordinal == 0 {
 		return nil, errors.New("redis sequencer: flight and a non-zero ordinal are required")
 	}
-	// Indexed before the work, not after: a crash between the two must leave a
-	// spurious entry that costs one wasted sweep, never a missing one that
-	// leaves a pilot stuck behind a gap nobody is watching.
+	// Indexed before the work, not after: a crash between the two leaves a
+	// spurious entry that costs one wasted sweep, rather than a missing one
+	// that leaves a pilot stuck behind a gap.
 	_ = s.redis.Raw().ZAdd(ctx, s.waitingKey(),
 		redisgo.Z{Score: float64(waitUntil.UnixMilli()), Member: flightID}).Err()
 
@@ -290,8 +283,7 @@ func (s *SequencerStore) settle(ctx context.Context, flightID string, result []a
 			FlightID: flightID, Ordinal: ordinal, Payload: []byte(fmt.Sprint(pairs[i+1])),
 		})
 	}
-	// The skips are attributed to the turn they unblocked, which is the one
-	// whose arrival order was actually affected.
+	// The skips are attributed to the first turn released.
 	if len(released) > 0 {
 		released[0].Skipped = skipped
 	}

@@ -12,15 +12,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Out of Montreal for Miami: FAWNS is southwest of the aircraft, the way it is
-// going, and the aircraft is still on the runway-06 heading.
+// southwestFixes are the first fixes of a route to the southwest, flown by an
+// aircraft still on its runway-06 heading.
 var southwestFixes = map[string]contract.Fix{
 	"FAWNS": {Ident: "FAWNS", LatitudeDeg: 44.99, LongitudeDeg: -74.09},
 	"BUGSY": {Ident: "BUGSY", LatitudeDeg: 44.2, LongitudeDeg: -75.1},
 }
 
-// southbound is AC21 identified by Montreal Center at thirteen thousand, heading
-// 048 off runway 06, with a strip routing it DCT FAWNS DCT BUGSY.
+// southbound is an aircraft identified by Montreal Center at thirteen thousand,
+// heading 048 off runway 06, with a strip routing it DCT FAWNS DCT BUGSY.
 func southbound(t *testing.T, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	model := &speaking{turns: append([]judgementStub{{
@@ -51,10 +51,8 @@ func southbound(t *testing.T, next ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// Flown on 25 October: AC21 asked for flight level three eight zero, the level
-// its clearance said to expect, while still on the runway heading of 048 with
-// FAWNS to the southwest. Center took the heading for the direction of flight
-// and answered "unable, wrong direction altitude". The direction is the route.
+// The direction of flight is the route's, not the heading the aircraft happens
+// to be on: just after departure the two can be opposite.
 func TestTheDirectionOfFlightIsTheRouteNotTheHeading(t *testing.T) {
 	h := southbound(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "38000"},
@@ -66,8 +64,7 @@ func TestTheDirectionOfFlightIsTheRouteNotTheHeading(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "flight level three eight zero")
 }
 
-// And the odd level is the wrong one for a southwest course, whatever the
-// heading says.
+// An odd level is wrong for a southwest course, whatever the heading says.
 func TestAnOddLevelSouthwestboundIsTheWrongDirection(t *testing.T) {
 	h := southbound(t, judgementStub{
 		Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "37000"},
@@ -78,9 +75,8 @@ func TestAnOddLevelSouthwestboundIsTheWrongDirection(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "wrong direction")
 }
 
-// "Request flight level 370" came through as "Perquas, flying level 370" and
-// was judged a check-in from an aircraft Center already had, at twelve
-// thousand (thirteen here, above the terminal), and answered "roger". A level the aircraft is not at is a request.
+// A call from an aircraft Center already has, naming a level it is not at, is a
+// request for that level even when the model judges it a check-in.
 func TestALevelTheAircraftIsNotAtIsARequest(t *testing.T) {
 	h := southbound(t, judgementStub{
 		Intent: "check_in", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "38000"},

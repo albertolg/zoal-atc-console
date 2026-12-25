@@ -13,8 +13,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// A long-haul flight is still talking to the facility well past twelve hours,
-// and its chat window must not empty in the air.
+// A long-haul flight's chat must still be there after twelve hours.
 func TestAConversationOutlivesALongHaulFlight(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{
 		Addr: redistest.Addr(), Prefix: redistest.Prefix(t),

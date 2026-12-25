@@ -57,20 +57,16 @@ type PictureStore interface {
 	SavePicture(context.Context, Picture) (bool, error)
 }
 
-// Latest is every aircraft on several pictures once, as its newest report
-// has it, judged against now rather than against when each picture was
-// assembled.
+// Latest is every aircraft on several pictures once, as its newest report has
+// it, judged against now rather than against when each picture was assembled.
 //
-// A reporter is filed into every area within reach of it, and an area's
-// picture is rebuilt only when somebody reports into it. So an area an
-// aircraft has left, or that it was alone in when its link dropped, keeps a
-// copy of it frozen at the last rebuild, still marked connected, until the
-// picture expires. Taking whichever picture came first drew a reconnected
-// pilot where they had been two minutes before, or, when the frozen copy was
-// the only one left, as connected when nothing was reporting. Here the newest
-// report wins; one older than freshness is a stale participant whatever its
-// picture said, and one older than coast is gone. A track with no LastSeen
-// cannot be judged and is kept as it is.
+// A reporter is filed into every area within reach of it, and an area's picture
+// is rebuilt only when somebody reports into it. So an area an aircraft has
+// left, or was alone in when its link dropped, keeps a copy of it frozen at the
+// last rebuild, still marked connected, until the picture expires. The newest
+// report therefore wins; one older than freshness is a stale participant
+// whatever its picture said, and one older than coast is gone. A track with no
+// LastSeen cannot be judged and is kept as it is.
 func Latest(pictures []Picture, now time.Time, freshness, coast time.Duration) []Track {
 	newest := map[string]Track{}
 	for _, picture := range pictures {

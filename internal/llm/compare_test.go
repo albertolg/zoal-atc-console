@@ -2,16 +2,15 @@
 
 package llm
 
-// make compare-models puts twenty prompts this console actually sent — taken
-// from the DEBUG log of real flights, each with the answer it should have had
-// — to every model named, through the same transport and per-task decoding
-// production uses, and says how often each was right and how long it took.
-// codex/<model> and copilot/<model> name a model behind a CLI, and the bare
-// "codex" or "copilot" the one that CLI defaults to; any other name is Ollama's.
+// make compare-models puts a set of prompts taken from the DEBUG log of real
+// flights, each with the answer it should have, to every model named, through
+// the same transport and per-task decoding production uses, and says how often
+// each was right and how long it took. codex/<model> and copilot/<model> name a
+// model behind a CLI, and the bare "codex" or "copilot" the one that CLI
+// defaults to; any other name is Ollama's.
 //
-// It is a measurement and not a gate: it fails only when it cannot ask at all.
-// A call that runs past the deadline production would give it counts as wrong,
-// because to the pilot it was.
+// It is a comparison and not a gate: it fails only when it cannot ask at all. A
+// call that runs past the deadline production would give it counts as wrong.
 
 import (
 	"bytes"
@@ -176,9 +175,9 @@ func askCompare(p Backend, name string, c compareCase, run int, quick, long time
 	return r
 }
 
-// scoreCompare reads the reply the way its caller would — the first JSON
-// object in the text, fences and all, gated on its confidence — and checks it
-// against what the case expects.
+// scoreCompare reads the reply the way its caller would (the first JSON object
+// in the text, fences and all, gated on its confidence) and checks it against
+// what the case expects.
 func scoreCompare(c compareCase, text string) (bool, string) {
 	reply, err := firstObject(text)
 	if err != nil {
@@ -289,7 +288,7 @@ func compareReport(models []string, cases []compareCase, all []compareResult,
 	fmt.Fprintf(&b, "\nfailed: provider errors and calls past the production deadline (judge, readback and sector %s; answer %s)\n",
 		envOr("ZOAL_ATC_LLM_JUDGE_TIMEOUT", DefaultQuickTimeout.String()), envOr("ZOAL_ATC_LLM_TIMEOUT", "6m"))
 
-	// The misses, case by case, so a score can be argued with.
+	// The misses, case by case, so a score can be checked.
 	fmt.Fprintln(&b, "\nmisses:")
 	missed := false
 	for _, r := range all {

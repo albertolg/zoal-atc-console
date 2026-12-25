@@ -26,9 +26,8 @@ func (b *reissuable) Strip(context.Context, string) (contract.Strip, bool, error
 	return contract.Strip{FlightID: "flight-1", Facility: "CYUL", ClearanceID: b.clearance}, true, nil
 }
 
-// A flight keeps one ID for every journey it flies. A new clearance is a new
-// journey, and Oceanic's record of the last crossing does not answer for the
-// next one (C32).
+// A flight keeps one ID for every journey it flies, so a new clearance starts a
+// new crossing and the record of the last one is dropped.
 func TestANewClearanceIsANewCrossing(t *testing.T) {
 	board := &reissuable{clearance: "cx-1"}
 	h, err := scenario.New(oceanic.New(oceanic.Dependencies{

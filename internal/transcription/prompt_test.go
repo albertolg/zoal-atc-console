@@ -9,8 +9,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/transcription"
 )
 
-// The flight that showed the gap: AC21 from Toronto to Montreal, which the
-// generic prompt heard as "C21", "Montreux Center" and "HA BBS7".
+// A flight from Toronto to Montreal, full of names a generic prompt mishears.
 func montreal() transcription.Situation {
 	return transcription.Situation{
 		Callsign: "ACA21", Telephony: "AIR CANADA",
@@ -34,9 +33,8 @@ func TestAPromptKnowsTheFlight(t *testing.T) {
 	assert.True(t, strings.HasPrefix(prompt, transcription.AviationPrompt), prompt)
 }
 
-// whisper.cpp keeps the end of a prompt and drops the front, so the callsign —
-// the word on every transmission — is what the prompt ends on, and the station
-// the pilot keyed up to is just before it.
+// whisper.cpp keeps the end of a prompt and drops the front, so the prompt ends
+// on the callsign, with the station the pilot keyed up to just before it.
 func TestTheCallsignIsTheLastThingSaid(t *testing.T) {
 	prompt := transcription.Prompt(montreal())
 	assert.True(t, strings.HasSuffix(prompt, "Air Canada 21, ACA21."), prompt)

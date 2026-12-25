@@ -9,12 +9,10 @@ import (
 
 // StandHold is one flight's claim on one gate or stand.
 //
-// A stand is shared the way a runway is: whether it is free is a question
-// about every other aircraft, and an aircraft taxiing to it does not appear on
-// it until it arrives. Two pilots landing a minute apart and asking for a gate
-// would both be sent to the same one if the answer came from surveillance
-// alone. So the stand is held from the moment Ground names it until the
-// aircraft is parked on it or the hold expires.
+// An aircraft taxiing to a stand does not appear on it until it arrives, so
+// surveillance alone would send two arrivals to the same gate. The stand is
+// held from the moment Ground names it until the aircraft is parked on it or
+// the hold expires.
 type StandHold struct {
 	// Facility is the airport the stand is at.
 	Facility string `json:"facility"`
@@ -39,8 +37,8 @@ func (h *StandHold) Validate() error {
 	case strings.TrimSpace(h.FlightID) == "":
 		return fmt.Errorf("atc contract: stand hold needs a flight")
 	case h.Until.IsZero():
-		// A hold with no expiry is a gate nothing can give back once the
-		// console that took it dies.
+		// A hold with no expiry could never be given back if the console that
+		// took it died.
 		return fmt.Errorf("atc contract: stand hold needs an expiry")
 	}
 	return nil

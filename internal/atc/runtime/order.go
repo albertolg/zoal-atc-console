@@ -14,32 +14,23 @@ import (
 // A flight's inputs are decided in the order they were published, by every
 // console together.
 //
-// A console's lanes keep one flight's inputs in order among the inputs that
-// console holds. A consumer group does not hand a flight's inputs to one
-// console: it hands each entry to whichever console reads next, so with two
-// consoles a pilot's readback can be decided on one while the readback
-// reminder published a second before it is still being decided on the other,
-// and the compare-and-set that keeps either from losing the other's write
-// says nothing about which went first. The reminder then fires at a pilot
-// whose readback was already accepted, or a clearance is judged against a
-// state that does not yet hold the instruction it reads back.
+// A console's lanes order only the inputs that console holds, and a consumer
+// group hands each entry to whichever console reads next. With two consoles, a
+// pilot's readback could be decided on one while an earlier readback reminder
+// is still being decided on the other. Compare-and-set prevents a lost write
+// but does not say which went first.
 //
-// So before deciding an input a console asks the group whether another
-// console still holds an earlier input of the same flight, and waits while
-// one does. The pending list is the group's own record of who holds what,
-// kept by Redis; a console that dies holding the earlier input stops renewing
-// it, it is reclaimed after ClaimIdle and decided, and the wait ends.
+// So before deciding an input a console asks the group whether another console
+// still holds an earlier input of the same flight, and waits while one does.
+// Redis keeps that pending list. A console that dies stops renewing its
+// entries, which are reclaimed after ClaimIdle and decided, and the wait ends.
 //
-// Reclaim is not something a waiting console can count on, though. A console
-// claims nothing new while its claim is full, and an input waiting its turn
-// holds a place in it, so a console whose every place is waiting behind an
-// input another console stopped with never runs the reclaim that would end
-// the wait. On 2 December a rollout left two consoles holding 64 Approach and
-// 64 Center inputs each, all of them behind two inputs the stopped console
-// had released, and both roles answered nobody for ten minutes, until the
-// order wait gave up. So a console waiting behind an input its holder has
-// stopped renewing takes that one input itself, whatever its claim holds,
-// and decides it first.
+// A waiting console cannot rely on that reclaim alone. An input waiting its
+// turn holds a place in the claim, and a console with a full claim claims
+// nothing new, so consoles whose every place waits behind an abandoned input
+// would never reclaim it. A console waiting behind an input its holder has
+// stopped renewing therefore takes that one input itself, whatever its claim
+// holds, and decides it first.
 
 // PendingInput is one entry delivered to a consumer of a group and not yet
 // acknowledged, and the flight it is about.
@@ -99,7 +90,7 @@ func (l *lanes) inTurn(key string, delivery event.Delivery) bool {
 			if l.ctx.Err() != nil {
 				return false
 			}
-			// What every console did before it could ask: order what it holds.
+			// Fall back to ordering only what this console holds.
 			slog.Default().Warn("controller input decided without checking for an earlier one on another console",
 				"role", w.config.Role, "flight_id", flight, "entry_id", delivery.EntryID, "error", err)
 			return true
@@ -153,9 +144,9 @@ func (l *lanes) inTurn(key string, delivery event.Delivery) bool {
 }
 
 // take claims an earlier input of this lane's flight that its holder has
-// stopped renewing, and queues it in this lane to be decided first. It
-// reports whether the lane now holds it. The input goes past this console's
-// claim, which is the point: a full claim is what kept anyone from taking it.
+// stopped renewing, and queues it in this lane to be decided first. It reports
+// whether the lane now holds it. It deliberately ignores the claim limit,
+// because a full claim is what would keep the input from ever being reclaimed.
 func (l *lanes) take(key string, blocked PendingInput) bool {
 	w := l.worker
 	taker, ok := w.stream.(Taker)

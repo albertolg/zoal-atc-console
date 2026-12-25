@@ -33,8 +33,8 @@ type towerUtterance struct {
 }
 
 var towerCorpus = []*towerUtterance{
-	// One act each: what Tower heard before "also" existed, kept so the longer
-	// prompt is seen not to cost them.
+	// One act each, to show that the prompt's handling of "also" does not cost
+	// them.
 	{Name: "radio check", Where: "holdshort25", OnGround: true,
 		Says: "Ottawa tower, test one two three, how do you read", Want: "radio_check"},
 	{Name: "ready at the hold", Where: "holdshort25", OnGround: true,
@@ -50,7 +50,7 @@ var towerCorpus = []*towerUtterance{
 	{Name: "whisper-damaged ready", Where: "holdshort25", OnGround: true,
 		Says: "test 1 2 3 holding short to five ready for the parture", Want: "departure_request"},
 
-	// Two acts in one breath, which used to lose one of them.
+	// Two acts in one breath.
 	{Name: "clear and asks for ground", Setup: "landing", Where: "taxiwayclear", OnGround: true,
 		Says: "test one two three, clear of runway two five at bravo, can we go to ground",
 		Want: "runway_vacated", Also: []string{"frequency_change_request"}},
@@ -64,7 +64,7 @@ var towerCorpus = []*towerUtterance{
 		Says: "tower, test one two three, how do you read, and we're holding short two five ready to go",
 		Want: "departure_request", Also: []string{"radio_check"}},
 
-	// Emergencies, which Tower did not hear at all before #1312.
+	// Emergencies, with and without the word.
 	{Name: "mayday on final", Where: "fivemile25",
 		Says: "mayday mayday mayday, Ottawa tower, test one two three, engine fire, five mile final runway two five",
 		Want: "distress"},

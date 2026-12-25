@@ -11,8 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// No address is a Redis inside the process, and it is still Redis: what the
-// stores write there behaves the way it does against a real one.
+// With no address the console runs Redis inside the process, and the stores
+// behave as they do against a real one.
 func TestNoAddressRunsRedisInThisProcess(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Prefix: "memory"})
 	require.NoError(t, err)
@@ -26,9 +26,8 @@ func TestNoAddressRunsRedisInThisProcess(t *testing.T) {
 	assert.Equal(t, "kept", value)
 }
 
-// Leases, idle records and timers all rely on a key going away on its own.
-// The in-process server only expires a key when it is told time has passed,
-// so a lease that never lapsed would hold a flight for ever.
+// Leases, idle records and timers rely on keys expiring on their own. The
+// in-process server only expires a key when it is told time has passed.
 func TestTheInProcessRedisExpiresKeysOnTheWallClock(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Prefix: "memory"})
 	require.NoError(t, err)

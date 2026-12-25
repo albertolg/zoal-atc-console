@@ -107,10 +107,10 @@ func TestAnApproachIsPickedByButton(t *testing.T) {
 	assert.NotEqual(t, contract.CategorySayAgain, result.Transmission.Category, result.Transmission.Text)
 }
 
-// The field is the call expected only once the arrival is near enough to see
-// it: at forty-nine miles a pilot reporting it in sight would be cleared a
-// visual approach from wherever they are (#1054). The field publishes no
-// approach this console holds, so the visual is the approach.
+// The field in sight is the call expected only once the arrival is near enough
+// to see it. Farther out, a pilot pressing it would be cleared for a visual
+// approach from wherever they are. The field here publishes no approach this
+// console holds, so the visual is the approach.
 func TestTheFieldIsExpectedInSightOnlyNearIt(t *testing.T) {
 	ctx := context.Background()
 	unpublished := contract.AirportsFunc(func(ctx context.Context, icao string) (contract.Airport, bool, error) {

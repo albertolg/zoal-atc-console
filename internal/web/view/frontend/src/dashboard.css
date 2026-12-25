@@ -1,8 +1,7 @@
-/* The plugin's panel, on a screen: the inks of the cockpit's Graphite (dark)
-   and Daylight (light) themes, from zoal-atc's src/ui/panel_view.cpp, set in
-   the same Inter, so a pilot moving from the panel to this board has not
-   changed instruments. A coloured band per position, and inks for traffic —
-   the pilots we work, the aircraft the console flies, and everyone else. */
+/* The colours of the cockpit panel's Graphite (dark) and Daylight (light)
+   themes, from zoal-atc's src/ui/panel_view.cpp, in the same Inter typeface.
+   Each position has a coloured band, and traffic has its own inks: real
+   pilots, the aircraft the console flies, and everyone else. */
 
 @font-face {
   font-family: "Inter Variable";
@@ -879,8 +878,7 @@ body {
 
 /* A selected flight's route. Filed is the plan, faint and dashed; flown is
    the aircraft's own line; the vector, the SID, the arrival and the approach
-   each in an ink of their own, so one that leaves the line the plan drew is
-   seen at a glance. */
+   each have their own ink, to show where one leaves the plan. */
 :root {
   --route-filed: #6d6a8c;
   --route-flown: #27231e;
@@ -946,8 +944,8 @@ body {
 .said-list__text { grid-column: 1 / -1; }
 
 /* A position's plan: what it intends next, dashed in the position's own
-   colour, so a top of descent or a turn base reads against the track and
-   against the moment the instruction was actually given. */
+   colour, to compare with the track and with where the instruction was
+   given. */
 .plan { fill: none; stroke-width: 2.5; stroke-dasharray: 2 6; stroke-linecap: round; stroke-opacity: 0.95; }
 .plan--final { stroke-dasharray: 12 4 2 4; }
 .plan--departure { stroke: var(--departure); }

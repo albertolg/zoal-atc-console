@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/ground"
 )
 
-// docs/ground.md explains the evidence and use_cases.go states what exists now.
-// These tests make disagreement between them a build failure.
+// docs/ground.md holds the evidence and use_cases.go states what exists. These
+// tests fail when the two disagree.
 
 func groundDocument(t *testing.T) string {
 	t.Helper()

@@ -10,13 +10,10 @@ import (
 // The radar position over a field that has no Departure of its own.
 //
 // Most tower fields publish only a tower and a ground. Their departures are
-// worked by whoever owns the sky above: the field's own approach control if it
-// has one, and otherwise the centre, which is the departure controller there
-// (FAA JO 7110.65 3-9-9 hands a departure to "the appropriate departure
-// control", and NAV CANADA's MANOPS does the same to the ACC where no terminal
-// unit exists). Out of Thunder Bay on 14 November Tower told AC4418 "contact
-// Departure" with no frequency, because CYQT publishes no Departure; the pilot
-// guessed at Winnipeg Center and was sent back to Tower three times.
+// worked by the field's own approach control if it has one, and otherwise by
+// the centre above it. FAA JO 7110.65 3-9-9 hands a departure to "the
+// appropriate departure control", and NAV CANADA's MANOPS hands it to the ACC
+// where no terminal unit exists.
 
 // overhead is the radar position a departure goes to where the field publishes
 // no Departure: its Approach, or the centre whose sky the aircraft is in.

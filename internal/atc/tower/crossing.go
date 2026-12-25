@@ -9,13 +9,10 @@ import (
 )
 
 // wantsToCross reports that an aircraft lent here for a crossing has said
-// something that means "I am ready".
-//
-// Deliberately broad, and safe because it is only ever asked of an aeroplane
-// Ground already handed over for exactly this: a pilot at a hold line who
-// checks in, reports holding short, or asks outright is telling this position
-// the same thing. What it must not include is an act that means something else
-// entirely — a go-around, a readback of a clearance already given.
+// something that means "I am ready". It is broad because it is only asked of an
+// aircraft Ground handed over to cross: checking in, reporting holding short
+// and asking outright all mean the same there. Acts that mean something else,
+// such as a go-around or a readback, are left out.
 func wantsToCross(said intent) bool {
 	switch said {
 	case intentContact, intentDepartureRequest, intentCrossingRequest, intentInboundReport,
@@ -26,13 +23,8 @@ func wantsToCross(said intent) bool {
 	}
 }
 
-// cross is this position putting an aircraft over its own pavement.
-//
-// It is the whole of what the handoff was for, and it is one controller's
-// decision end to end: Tower asks the authority whether the runway is free,
-// takes it, and says the words itself. Nothing is coordinated and nobody
-// speaks on anybody else's behalf, which is the difference between this and
-// what it replaces.
+// cross puts an aircraft over this position's own runway: it checks that the
+// runway is free, takes it, and says the crossing itself.
 func (m *Module) cross(ctx context.Context, rec *recorder, state State, input contract.Input, said string) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	crossing := *state.Crossing
@@ -60,12 +52,12 @@ type refusal struct {
 	words  contract.Words
 }
 
-// crossingRefusal asks the two questions a crossing needs answered and takes
-// the runway if both say yes. Surveillance says what is on the pavement; the
-// authority says whether it has already been given away. A runway can be
-// visibly clear and belong to an aircraft cleared onto it seconds ago
-// (7110.65 3-9-6, 3-10-3). A third comes before either is taken: whether there
-// is room on the other side (T62).
+// crossingRefusal asks what a crossing needs answered and takes the runway if
+// nothing prevents it. Surveillance says what is on the pavement and on final,
+// the surface says whether there is room on the other side, and the authority
+// says whether the runway has already been given away: one can be visibly clear
+// and belong to an aircraft cleared onto it seconds ago (7110.65 3-9-6,
+// 3-10-3).
 func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement) (refusal, bool) {
 	if track, busy := m.occupant(ctx, on.runway, input); busy {
 		rec.Add(eventRunwayRefused, runwayRefused{
@@ -95,7 +87,7 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 	return refusal{}, false
 }
 
-// issueCrossing says the crossing, the runway already taken for it.
+// issueCrossing says the crossing. The runway has already been taken for it.
 func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface contract.Surface, on pavement, crossing Crossing, said string) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	words := crossWords(callsign, on.spoken)
@@ -105,7 +97,7 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 	}
 	if actual, wrong := misplaced(surface, input.World.Ownship, said); wrong &&
 		strings.EqualFold(actual.runway.Name(), on.runway.Name()) {
-		// Reported at another runway: the correction goes in front (T33).
+		// Reported at another runway: the correction goes in front.
 		words = correctedWords(callsign, on.spoken, words)
 	}
 	rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeCrossing})
@@ -120,31 +112,26 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 
 // Crossing to depart from the next runway.
 //
-// Out of Incheon AC21 was taxied to 33R, which meant crossing 33L. Tower
-// cleared "cross runway three three left", and once the aircraft was across
-// sent it back to Ground — at the 33R hold line, four hundred metres on —
-// and Ground sent it straight back to Tower: two frequency changes and a
-// confused Ground for an aircraft that was already at its departure runway
-// (T32). Where the runway a crossing aircraft is taxiing to is the next one
-// along, the crossing clearance stops it there, and Tower keeps it to depart.
+// Where the runway a crossing aircraft is taxiing to is the next one along, the
+// crossing clearance ends at that runway's hold line and Tower keeps the
+// aircraft to depart. Sending it back to Ground would cost two frequency
+// changes for an aircraft already at its departure runway.
 
-// adjacentRunwayMeters is how close the departure runway's threshold — where
-// its takeoff roll starts — must be to an aircraft at the crossing for the
-// crossing to end at its hold line. Measured to the threshold and not to the
-// runway: crossing 33L at midfield puts 33R's pavement four hundred metres
-// away and its departure end two kilometres down a taxiway, and that taxi is
-// Ground's. At Incheon the crossing was 540 metres from 33R's threshold. Only
-// parallels, within parallelDeg: a runway that intersects the one crossed is
-// near the crossing wherever it is departed from, and is measured to its hold
-// line instead (holdLineBeyond).
+// adjacentRunwayMeters is how close the departure runway's threshold must be to
+// an aircraft at the crossing for the crossing to end at its hold line. It is
+// measured to the threshold and not to the pavement: crossing at midfield puts
+// a parallel's pavement near and its departure end a long taxi away, and that
+// taxi is Ground's. It applies to parallels, within parallelDeg. An
+// intersecting runway is near the crossing wherever it is departed from, and is
+// measured to its hold line instead (holdLineBeyond).
 const (
 	adjacentRunwayMeters = 800.0
 	parallelDeg          = 30.0
 )
 
-// departingBeyond is the runway the crossing aircraft is taxiing to, said as
-// it is said, where that is a different runway close enough beyond this one
-// that the crossing ends at its hold line. Nothing otherwise.
+// departingBeyond is the spoken name of the runway the crossing aircraft is
+// taxiing to, where that is a different runway close enough beyond this one
+// that the crossing ends at its hold line. Empty otherwise.
 func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing, ownship contract.AircraftState) string {
 	if strings.TrimSpace(lent.Destination) == "" {
 		return ""
@@ -154,10 +141,9 @@ func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing,
 		return ""
 	}
 	if !parallel(crossing, next) {
-		// A runway that intersects the one crossed is near it everywhere, so
-		// what counts is its hold line, just the other side (T61). One asked
-		// for from an intersection is held at a line this cannot tell from the
-		// others.
+		// An intersecting runway is judged by its hold line, just the other
+		// side. An intersection departure is held at a line that cannot be told
+		// from the others here, so it goes back to Ground.
 		if strings.TrimSpace(lent.Intersection) == "" && holdLineBeyond(surface, crossing, next, ownship) {
 			return next.spoken
 		}

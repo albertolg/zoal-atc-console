@@ -9,9 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Boise publishes 6,500 feet over the Snake River plain and 9,500 over the
-// mountains to the northeast, around its VOR. The bearings are the ones to the
-// centre: an aircraft northeast of the VOR is on a bearing of about 225 to it.
+// Boise publishes 6,500 feet to one side of its VOR and 9,500 over the
+// mountains to the northeast. Sector bearings are the ones to the centre: an
+// aircraft northeast of the VOR is on a bearing of about 225 to it.
 func boise() contract.Airport {
 	return contract.Airport{
 		ICAO: "KBOI", MagneticVariationDeg: 12, MagneticVariationKnown: true,

@@ -9,9 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Delivery's private vocabulary. Every one of these is namespaced to this role
-// because no other controller may decode this state, and the runtime refuses an
-// outcome carrying somebody else's event.
+// Delivery's private events. Each is namespaced to this role, because no other
+// controller may decode this state and the runtime refuses an outcome carrying
+// another role's event.
 const (
 	eventContactEstablished    = "delivery.contact_established"
 	eventPilotTurnObserved     = "delivery.pilot_turn_observed"
@@ -58,47 +58,31 @@ const (
 )
 
 // Request is what the pilot has told this controller so far about a clearance
-// they have not been given yet.
-//
-// A clearance takes two things Delivery cannot supply — where they are going
-// and how high — and a pilot rarely says both in one breath. Without somewhere
-// to put the first answer, asking for the second throws it away: the console
-// asks for a destination, is told one, asks for an altitude, is told one, and
-// asks for the destination again, forever. That is not a hypothetical. It is
-// what a pilot with no filed plan actually got.
-//
-// This is the strip a controller writes on while they talk.
+// they have not been given yet. The destination and the altitude often come in
+// separate transmissions, so the first has to be kept while the second is asked
+// for.
 type Request struct {
 	Rules           Rules  `json:"rules"`
 	DestinationICAO string `json:"destinationIcao,omitempty"`
 	AltitudeFt      int    `json:"altitudeFt,omitempty"`
-	// AskedAt is when the pilot last added something to it. A request goes
-	// stale rather than standing forever: an identifier somebody gave twenty
-	// minutes ago is not the answer to a question asked now, and clearing an
-	// aircraft to it would be reading a strip somebody else wrote.
+	// AskedAt is when the pilot last added something to it. A request goes stale
+	// after requestWindow, so an old answer is not used for a new request.
 	AskedAt time.Time `json:"askedAt"`
 }
 
-// Source is where an element of a clearance came from.
-//
-// It matters beyond bookkeeping. "Cleared as filed" is real phraseology for
-// deferring to a route both parties already have, and a polite fiction when the
-// console is deferring to one it has never seen; the difference is only
-// visible if the clearance records which elements it read and which it was
-// told.
+// Source is where an element of a clearance came from, so the record shows
+// which elements were read off the plan and which the pilot said.
 type Source string
 
 const (
-	// SourceSpoken is the pilot saying it on the radio, which is what they
-	// intend now.
+	// SourceSpoken is the pilot saying it on the radio.
 	SourceSpoken Source = "spoken"
-	// SourceFiled is it being read off the strip, which is what they intended
-	// when they filed.
+	// SourceFiled is it being read from the filed plan.
 	SourceFiled Source = "filed"
 )
 
-// Rules is what a departure was cleared under. It is not a phase of flight and
-// nothing infers it: the pilot says which one they want.
+// Rules is what a departure was cleared under. It is never inferred: the pilot
+// says which one they want.
 type Rules string
 
 const (
@@ -113,60 +97,47 @@ type State struct {
 	PilotTurns         uint64 `json:"pilotTurns"`
 	LastIntent         string `json:"lastIntent,omitempty"`
 
-	// Requested is the clearance being negotiated; Clearance is the one that
-	// was issued. Only one of them is ever in play: issuing a clearance is the
-	// end of the request that produced it.
+	// Requested is the clearance being negotiated; Clearance is the one that was
+	// issued. Issuing a clearance clears Requested.
 	Requested *Request   `json:"requested,omitempty"`
 	Clearance *Clearance `json:"clearance,omitempty"`
-	// Departure is the departure procedure the pilot asked for and was given,
-	// or their asking for none (D66). It outlives the clearance it went into,
-	// because an amendment for a different level is not the pilot changing
-	// their mind about how to leave; a new plan or "new flight" forgets it with
-	// everything else.
+	// Departure is the departure procedure the pilot asked for and was given, or
+	// their asking for none. It outlives the clearance it went into, because an
+	// amended level does not change how the pilot wants to leave. A new session
+	// clears it.
 	Departure *DepartureChoice `json:"departure,omitempty"`
 
 	HandedToGround bool `json:"handedToGround,omitempty"`
-	// GroundHz is the channel the aircraft was sent to, so only that channel
-	// said back is the pilot leaving.
+	// GroundHz is the channel the aircraft was sent to, used to recognise the
+	// pilot reading it back.
 	GroundHz        contract.FrequencyHz `json:"groundHz,omitempty"`
 	SquawkConfirmed bool                 `json:"squawkConfirmed,omitempty"`
 	SquawkPrompts   uint8                `json:"squawkPrompts,omitempty"`
 
-	// Pending is everything this controller has said that changed something and
-	// the radio has not reported on yet. It is how a transmission the aircraft
-	// never received is undone: without it only the first clearance could be,
-	// and a failed handoff transferred an aircraft that never heard it.
+	// Pending is every transmission that changed something and that the radio
+	// has not reported on yet, kept so it can be undone if it did not arrive.
 	Pending []Pending `json:"pending,omitempty"`
 
-	// Profile is whose procedure this flight is being worked under, recorded
-	// the first time it is chosen. Every later decision follows from it.
+	// Profile is whose procedure this flight is being worked under. Readback
+	// policy follows from it.
 	Profile string `json:"profile,omitempty"`
 
 	// AlsoHeard is what the last transmission said besides the act that was
-	// answered, and Emergency is whether this aircraft has told this controller
-	// something is wrong. Neither changes a clearance; both are things a
-	// controller that only ever wrote down one act had no way to know.
+	// answered, and Emergency is whether this aircraft has declared one.
 	AlsoHeard []string `json:"alsoHeard,omitempty"`
 	Emergency bool     `json:"emergency,omitempty"`
 
 	// Callsign is the name this session was established under, PlanFingerprint
-	// the plan it was composed against, and LastDecidedAt the last time this
-	// controller decided anything. Together they are how Delivery notices that
-	// the aircraft in front of it is a different flight from the one it
-	// remembers, without needing anybody else to tell it.
+	// the plan it was composed against, and LastDecidedAt the last time a
+	// pilot's turn was decided. They show when the aircraft is on a different
+	// flight from the one remembered.
 	Callsign        string    `json:"callsign,omitempty"`
 	PlanFingerprint string    `json:"planFingerprint,omitempty"`
 	LastDecidedAt   time.Time `json:"lastDecidedAt"`
 
-	// Asking is the transmission this controller heard, could not place, and
-	// stood the pilot by about.
-	//
-	// The words are kept because the activation that answers them is not the
-	// one that heard them: answering reasons, which takes tens of seconds, so
-	// the stand-by and the answer are two turns and a controller that forgot
-	// the question in between would have stood somebody by for nothing. It is
-	// one question and not a queue — a pilot who says a second unplaceable
-	// thing has replaced the first rather than added to it.
+	// Asking is the transmission this controller could not place and stood the
+	// pilot by about. The words are kept because a later activation answers
+	// them. It is one question and not a queue: a second one replaces the first.
 	Asking *answer.Question `json:"asking,omitempty"`
 
 	LastCoordination    string `json:"lastCoordination,omitempty"`
@@ -176,11 +147,8 @@ type State struct {
 
 func initialState() State { return State{SchemaVersion: stateSchema} }
 
-// openRequest is the clearance still being negotiated, if one is.
-//
-// A request the pilot stopped answering is not one: it is discarded here rather
-// than being merged into whatever they say next, because the whole value of
-// remembering an answer is that it was an answer to this conversation.
+// openRequest is the clearance still being negotiated, or nil. A request older
+// than requestWindow is ignored so that it is not merged into a new one.
 func (s *State) openRequest(at time.Time) *Request {
 	if s.Requested == nil {
 		return nil
@@ -206,41 +174,34 @@ type contactEstablished struct {
 type pilotTurnObserved struct {
 	Intent         string `json:"intent"`
 	JudgementIssue string `json:"judgementIssue,omitempty"`
-	// At is when this controller last decided something for this flight, and
-	// PlanFingerprint the plan it was deciding against. Both ride on the turn
-	// that already fires rather than on events of their own, because a fact
-	// that took a state version of its own would be a fact that stopped every
-	// slower turn from committing.
+	// At is when this turn was decided, and PlanFingerprint the plan it was
+	// decided against. They ride on this event because one of their own would
+	// take a state version and make slower turns fail to commit.
 	At time.Time `json:"at"`
-	// Empty when no plan was read, which is not the same as a plan that says
-	// nothing: the recorded fingerprint is then left alone rather than cleared.
+	// Empty when no plan was read, which leaves the recorded fingerprint alone.
 	PlanFingerprint string `json:"planFingerprint,omitempty"`
-	// Also is everything else this transmission turned out to be. Only one act
-	// is answered; a controller that does not write the rest down has no way to
-	// answer them later, and no record that they were said at all.
+	// Also is every other act heard in this transmission. Only one is answered,
+	// so the rest are recorded here.
 	Also []string `json:"also,omitempty"`
 }
 
 // emergencyDeclared is a pilot saying something is wrong. Distress and urgency
-// are kept apart because the book does (7110.65BB 10-1-1 b) and because only
-// distress has the right of way over all other air traffic (2-1-4 a).
+// are kept apart (7110.65BB 10-1-1 b) because only distress has the right of
+// way over all other air traffic (2-1-4 a).
 type emergencyDeclared struct {
 	Distress bool   `json:"distress"`
 	Problem  string `json:"problem,omitempty"`
 }
 
-// poorlyHeard is a transmission the transcriber could barely read, refused
-// before it could create or change authority. The confidence travels with it
-// because the threshold is a judgement and an operator asking why a pilot was
-// refused needs the number that refused them.
+// poorlyHeard is a transmission too doubtful to act on. The confidence is
+// recorded so an operator can see why the pilot was refused.
 type poorlyHeard struct {
 	Intent     string  `json:"intent"`
 	Confidence float64 `json:"confidence"`
 }
 
-// identityUnsettled is the voice and the flight disagreeing about who is
-// speaking. Both names travel with it: an operator asking why a pilot was
-// refused needs to see the pair that did not match.
+// identityUnsettled is the pilot's callsign and the flight's not matching. Both
+// are recorded so an operator can see why the pilot was refused.
 type identityUnsettled struct {
 	Claimed string `json:"claimed,omitempty"`
 	Known   string `json:"known,omitempty"`
@@ -248,33 +209,31 @@ type identityUnsettled struct {
 }
 
 // questionAsked is the pilot asking about a clearance. Answered records whether
-// there was one to answer from, because a question about a clearance nobody has
-// been given is a different thing from one this controller could not read.
+// there was one to answer from.
 type questionAsked struct {
 	Element  string `json:"element,omitempty"`
 	Answered bool   `json:"answered"`
 }
 
 // cancelled is the pilot giving a clearance back. Held records whether there
-// was one, because cancelling nothing is a different event from cancelling
-// something and an operator reading the journal should not have to infer which.
+// was one.
 type cancelled struct {
 	Held  bool   `json:"held"`
 	ID    string `json:"id,omitempty"`
 	Rules string `json:"rules,omitempty"`
 }
 
-// refused is the pilot saying they cannot accept what was issued. The clearance
-// is not withdrawn: this records that they said no and what they said no to.
+// refused is the pilot saying they cannot accept what was issued. It does not
+// withdraw the clearance.
 type refused struct {
 	Element string `json:"element,omitempty"`
 	Held    bool   `json:"held"`
 	ID      string `json:"id,omitempty"`
 }
 
-// DepartureChoice is the pilot's own say in how they leave: a published SID by
+// DepartureChoice is the pilot's own choice of departure: a published SID by
 // its identifier, or none at all. Only a choice this controller granted is
-// held; one it refused changes nothing.
+// held.
 type DepartureChoice struct {
 	Ident      string    `json:"ident,omitempty"`
 	Transition string    `json:"transition,omitempty"`
@@ -297,9 +256,8 @@ type departureRequested struct {
 type acknowledged struct{}
 
 // notDepartingHere is a clearance request from an aircraft this position does
-// not clear out: airborne, or on the ground at an airport that is not this one.
-// The distance travels with it because the threshold is a judgement, and an
-// operator asking why a pilot was refused needs the number that refused them.
+// not clear out: airborne, or on the ground at another airport. The distance is
+// recorded so an operator can see why the pilot was refused.
 type notDepartingHere struct {
 	Placement  string  `json:"placement"`
 	Airport    string  `json:"airport,omitempty"`
@@ -307,10 +265,8 @@ type notDepartingHere struct {
 }
 
 // stripPosted and stripWithdrawn are what became of the public record. Both
-// carry the clearance they are about, because a flight can have had several and
-// only one of them is on the board. Issue is empty when the store did what was
-// asked; a strip that could not be written is why a later position does not
-// know about a clearance the pilot heard perfectly well.
+// carry the clearance ID, because a flight can have had several and only one is
+// on the board. Issue is empty when the store did what was asked.
 type stripPosted struct {
 	ClearanceID string `json:"clearanceId"`
 	Posted      bool   `json:"posted"`
@@ -325,17 +281,15 @@ type stripWithdrawn struct {
 }
 
 // codeUnreserved is a transponder code that went out without the pool having
-// reserved it, because the pool could not be reached or is not configured. The
-// code is real and the aircraft will squawk it; what is missing is the promise
-// that nobody else has it. Reason carries which of the two it was.
+// reserved it, so another aircraft may hold it too. Reason is the pool's error.
 type codeUnreserved struct {
 	Code   string `json:"code"`
 	Reason string `json:"reason"`
 }
 
 // codeReleased is a code going back to the pool, with why. Issue is set when
-// the pool refused it, which leaves a code reserved to a flight that no longer
-// holds a clearance until its lease runs out.
+// the pool failed to take it, which leaves the code reserved until its lease
+// runs out.
 type codeReleased struct {
 	Code   string `json:"code"`
 	Reason string `json:"reason,omitempty"`
@@ -351,34 +305,30 @@ type transmissionPending struct {
 	Previous *Clearance  `json:"previous,omitempty"`
 }
 
-// transmissionFailed is the radio saying it did not arrive. What that undoes
-// depends on what the transmission meant, which is why the kind travels with it
-// rather than being looked up again later.
+// transmissionFailed is the radio saying a transmission did not arrive. Kind
+// says what it meant, which decides how it is undone.
 type transmissionFailed struct {
 	ID     string      `json:"id"`
 	Kind   pendingKind `json:"kind"`
 	Reason string      `json:"reason,omitempty"`
 }
 
-// clearanceVoid is a void time arriving. Departed records the aircraft having
-// left before it, which is what the time is for and is not a withdrawal of
-// anything.
+// clearanceVoid is a void time arriving. Departed records that the aircraft had
+// already left, so nothing is voided.
 type clearanceVoid struct {
 	ID       string `json:"id"`
 	Departed bool   `json:"departed,omitempty"`
 }
 
 // redirected is a request this position cannot grant, sent to the one that can.
-// Published records how many positions the field publishes for that role, since
-// naming one of several is the thing this must not do.
+// Published is how many distinct frequencies the field publishes for that role.
 type redirected struct {
 	To        string `json:"to"`
 	Published int    `json:"published"`
 }
 
 // requestAmbiguous is one transmission that wanted two things this controller
-// must not choose between. Heard names all of them, so the record says what was
-// refused rather than only that something was.
+// must not choose between. Heard names every act in it.
 type requestAmbiguous struct {
 	Reason string   `json:"reason"`
 	Heard  []string `json:"heard,omitempty"`
@@ -387,19 +337,17 @@ type requestNoted struct {
 	Request Request `json:"request"`
 }
 
-// flightSessionEnded is this controller retiring what it knew about an aircraft
-// because it is no longer about the flight in front of it.
+// flightSessionEnded is this controller discarding its state because the
+// aircraft is on a different flight.
 type flightSessionEnded struct {
 	Reason string `json:"reason"`
-	// Callsign and Profile are what was being retired, so the journal shows
-	// what was lost rather than only that something was.
+	// Callsign and Profile describe the session that ended.
 	Callsign string `json:"callsign,omitempty"`
 	Profile  string `json:"profile,omitempty"`
 }
 
-// profileSelected records whose procedure this position is being worked to, and
-// whether the field actually said so. Country travels with it because an
-// unrecognised value is the interesting case and the raw text is the evidence.
+// profileSelected records whose procedure this position is working to, and
+// whether the field's own country chose it. Country is the raw published value.
 type profileSelected struct {
 	Profile    string `json:"profile"`
 	Country    string `json:"country,omitempty"`
@@ -429,9 +377,8 @@ type readbackRejected struct {
 }
 
 // readbackIncomplete is an element that had to come back and did not. Abandoned
-// records this controller giving up asking: the clearance stands and the
-// readback is not complete, which is a state nothing downstream may read as an
-// accepted clearance.
+// records that this controller stopped asking: the clearance stands, but later
+// positions must not treat it as read back.
 type readbackIncomplete struct {
 	ID        string `json:"id"`
 	Element   string `json:"element"`
@@ -472,9 +419,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.ContactEstablished = true
-		// The name this session was established under, so a different one
-		// later is visible as a different flight rather than as the same one
-		// answering to something else.
+		// A different callsign later means a different flight.
 		s.Callsign = payload.Callsign
 
 	case eventPilotTurnObserved:
@@ -496,9 +441,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleDelivery, event); err != nil {
 			return err
 		}
-		// The reducer resets the same way the handler decided against: the
-		// schema is a fact about the record, and everything else was about a
-		// flight that is over.
+		// The same reset the handler decided against.
 		*s = freshSession(*s)
 
 	case eventEmergencyDeclared:
@@ -609,8 +552,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		clearance := payload.Clearance
-		// The negotiation is over. Everything the pilot said on the way to this
-		// clearance is now in the clearance.
+		// The request is complete, and its contents are now in the clearance.
 		s.Requested = nil
 		s.Clearance = &clearance
 		// A new clearance supersedes everything that followed the old one.
@@ -633,9 +575,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID && !payload.Departed {
-			// Marked, not deleted. Everything the clearance says is still what
-			// the aircraft is cleared to do; what it has lost is authority to
-			// go and do it.
+			// Marked, not deleted: only the authority to depart is lost.
 			s.Clearance.Void = true
 		}
 
@@ -644,8 +584,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		// Settled first, so a result that arrives twice compensates once: the
-		// second finds nothing pending and does nothing.
+		// Settled first, so a result that arrives twice compensates once.
 		if entry, found := s.settled(payload.ID); found {
 			s.compensate(entry)
 		}
@@ -673,8 +612,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID {
-			// The pilot never heard it, so they were never cleared. Everything
-			// Delivery believed because of it goes with it.
+			// Everything that depended on the clearance goes with it.
 			s.Clearance = nil
 			s.HandedToGround = false
 			s.SquawkConfirmed = false
@@ -729,8 +667,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[squawkQueried](contract.RoleDelivery, event); err != nil {
 			return err
 		}
-		// Counted and never reset while this clearance stands, so an aircraft
-		// squawking the wrong code cannot be asked about it on every report.
+		// Not reset by a later match, so an aircraft with the wrong code is not
+		// asked about it on every report.
 		s.SquawkPrompts++
 		s.SquawkConfirmed = false
 

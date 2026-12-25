@@ -1,12 +1,8 @@
 // Package geo is a place on the earth and the measurements between places.
 //
-// It is the one place this console measures from. A distance used to be worked
-// out a dozen ways: on a sphere by surveillance, routing, the dataset and the
-// dashboard, on a plane at sixty miles to the degree by a centre, and on a
-// plane at 111,320 metres to the degree by a terminal controller. They agreed
-// to a tenth of a percent, which is to say they did not agree, and two
-// positions could measure one pair of aircraft and disagree about whether they
-// were three miles apart.
+// Controllers measure distances here rather than each in its own way, so that
+// two positions measuring the same pair of aircraft cannot disagree about
+// whether they are separated.
 package geo
 
 import (
@@ -16,11 +12,10 @@ import (
 
 // Point is a place on the earth, in degrees.
 //
-// A latitude and a longitude are one fact, and passing them as two floats made
-// every distance a call with four of them in an order nothing checks. The
-// facts a controller measures between — an aircraft, a target, an airport, a
-// fix, a runway end, a node on the diagram — each say where they are with
-// Position, which answers a Point.
+// It is one value rather than two floats so that a latitude and a longitude
+// cannot be passed in the wrong order. The facts a controller measures between
+// (an aircraft, a target, an airport, a fix, a runway end, a node on the
+// diagram) each answer a Point from Position.
 type Point struct {
 	LatitudeDeg  float64
 	LongitudeDeg float64
@@ -31,12 +26,12 @@ func At(latitudeDeg, longitudeDeg float64) Point {
 	return Point{LatitudeDeg: latitudeDeg, LongitudeDeg: longitudeDeg}
 }
 
-// Usable reports whether this is a place an aircraft or a fix could be:
-// finite, on the earth, and not null island.
+// Usable reports whether this is a place an aircraft or a fix could be: finite,
+// on the earth, and not at zero latitude and longitude.
 //
-// Null island is every broken feed's answer and every unset value's, so a
-// point within a millionth of a degree of it, a tenth of a metre, is no
-// position. Nothing this console works is there.
+// Broken feeds and unset values read as zero, so a point within a millionth of
+// a degree of it, a tenth of a metre, is no position. Nothing this console
+// works is there.
 func (p *Point) Usable() bool {
 	lat, lon := math.Abs(p.LatitudeDeg), math.Abs(p.LongitudeDeg)
 	if math.IsNaN(lat) || math.IsNaN(lon) || lat > 90 || lon > 180 {
@@ -50,9 +45,7 @@ const (
 	// arc on a great circle a nautical mile to four figures.
 	earthRadiusNM = 3440.065
 
-	// MetersPerNauticalMile is the metre the nautical mile is made of, for
-	// the code that measures in metres rather than in the miles a controller
-	// is given.
+	// MetersPerNauticalMile is the length of a nautical mile in metres.
 	MetersPerNauticalMile = 1852.0
 
 	metersPerDegreeLatitude = 111_320.0
@@ -121,9 +114,8 @@ func (p *Point) Ahead(trackDeg, groundspeedKts float64, elapsed time.Duration) P
 }
 
 // ClockPosition is where a true bearing falls on the clock face of an aircraft
-// pointing along a true heading, 1 to 12: dead ahead is twelve o'clock, off
-// the right wing three. "Two o'clock" means nothing without the heading, which
-// is why it is an argument.
+// pointing along a true heading, 1 to 12: dead ahead is twelve o'clock, off the
+// right wing three.
 func ClockPosition(bearingDeg, headingDeg float64) int {
 	off := math.Mod(math.Mod(bearingDeg-headingDeg, 360)+360, 360)
 	clock := int(math.Round(off/30)) % 12

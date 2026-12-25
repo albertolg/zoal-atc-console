@@ -15,7 +15,7 @@ import (
 )
 
 // ServiceManifest is X-Plane's weather service: given a moment, it names the
-// files the simulator itself downloads, METAR among them (#1226).
+// files the simulator itself downloads, METAR among them.
 const ServiceManifest = "https://weatherservice.x-plane.com/api/v1/manifest/debug/"
 
 const (
@@ -39,14 +39,12 @@ type ServiceReaderConfig struct {
 	Now   func() time.Time
 }
 
-// ServiceReader keeps the console's weather current from X-Plane's weather service.
+// ServiceReader keeps the console's weather current from X-Plane's weather
+// service.
 //
-// The client's own copy of the file is the simulator's, sent every ten
-// minutes by whichever pilot is connected, and is as old as that simulator's
-// last download — a field nobody near it is flying had no weather at all, and
-// one a pilot had loaded hours ago kept that hour's wind. The service is where
-// that file comes from, so the console reads it at the source, on its own
-// schedule, with nobody connected. The client's copy is still read: the store
+// A client's copy of the file is only as recent as its simulator's last
+// download, and arrives only while a pilot is connected, so the console reads
+// the source on its own schedule. The client's copy is still read: the store
 // fences on observation time, so whichever report is newer stands.
 //
 // Nothing is sent but the moment asked about.
@@ -96,10 +94,9 @@ type metarFile struct {
 	CreatedAt time.Time `json:"created_at_datetime"`
 }
 
-// Run fetches at once and then on every interval until ctx ends. A failed
-// fetch is logged and tried again next time: the observations already stored
-// stand until they expire, which is what a controller should be reading in
-// the meantime.
+// Run fetches at once and then on every interval until ctx ends. A failed fetch
+// is logged and tried again next time; the observations already stored stand
+// until they expire.
 func (s *ServiceReader) Run(ctx context.Context) error {
 	ticker := time.NewTicker(s.cfg.Every)
 	defer ticker.Stop()

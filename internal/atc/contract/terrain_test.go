@@ -31,15 +31,13 @@ func TestAVectorIsFlownThroughItsTurnTheShortWayRound(t *testing.T) {
 	assert.Greater(t, out.LongitudeDeg, before.LongitudeDeg, "it turned right, not the long way round")
 }
 
-// An aircraft in a crosswind is crabbed: pointed well off the course it is
-// actually flying. A vector measured from the nose would draw a turn that
-// includes the crab the pilot is already holding into wind, and lay the minima
-// over ground the aircraft is not over. Where the track is known, the track is
-// what the turn is measured from.
+// In a crosswind the heading differs from the track, so where the track is
+// known the turn is measured from it. Measured from the heading, the path would
+// be laid over the wrong ground.
 func TestACrabbedAircraftIsTurnedFromWhereItIsGoing(t *testing.T) {
 	aircraft := vectoredAircraft()
-	// Pointed three fifty, tracking zero two zero: held thirty degrees off the
-	// course, in a wind from the left.
+	// Heading 350 and tracking 020: thirty degrees of crab into a wind from the
+	// left.
 	aircraft.GroundTrackKnown = true
 	aircraft.GroundTrackDeg = 20
 
@@ -50,9 +48,9 @@ func TestACrabbedAircraftIsTurnedFromWhereItIsGoing(t *testing.T) {
 	assert.InDelta(t, 20, here.BearingTo(flying), 0.5,
 		"it flies on along the course it is flying, not the one its nose points")
 
-	// Zero two zero to zero eight zero is sixty degrees: twenty seconds at
-	// standard rate, and rolled out by thirty-two. Measured from the nose it
-	// would be ninety degrees and still turning then.
+	// From 020 to 080 is sixty degrees, twenty seconds at standard rate, so it
+	// has rolled out by thirty-two. Measured from the heading it would still be
+	// turning.
 	rolledOut, next := path(32*time.Second), path(33*time.Second)
 	assert.InDelta(t, 80, rolledOut.BearingTo(next), 0.5)
 }
@@ -60,8 +58,8 @@ func TestACrabbedAircraftIsTurnedFromWhereItIsGoing(t *testing.T) {
 func TestAFastAircraftTurnsSlowerThanStandardRate(t *testing.T) {
 	slow, fast := vectoredAircraft(), vectoredAircraft()
 	fast.GroundspeedKts = 480
-	// Forty-two seconds in, the slow one has finished a turn the fast one is
-	// still making.
+	// Forty-two seconds in, the slow one has finished the turn and the fast one
+	// has not.
 	heading := func(a contract.AircraftState) float64 {
 		path := a.Vectored(80)
 		now := path(42 * time.Second)
@@ -89,8 +87,8 @@ func TestAClimbTheGroundDependsOnIsTheMinimumGradient(t *testing.T) {
 	assert.InDelta(t, 5000, aircraft.ClimbedTo(3000, time.Minute), 1, "a descent is not a climb")
 }
 
-// A flight level is a pressure altitude. At 980 hectopascals FL120 is a
-// thousand feet nearer the ground than an altitude of 12,000.
+// A flight level is a pressure altitude, so on a low-pressure day it is nearer
+// the ground than the same altitude in feet.
 func TestAFlightLevelIsLowerOnALowPressureDay(t *testing.T) {
 	low := contract.AircraftState{AltitudeFtMSL: 9000, PressureAltitudeFt: 10000, PressureAltitudeKnown: true}
 	assert.InDelta(t, 11000, low.AboveSeaFt(12000, true), 1)

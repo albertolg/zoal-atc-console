@@ -30,8 +30,8 @@ type centerUtterance struct {
 }
 
 var centerCorpus = []*centerUtterance{
-	// One act each: what Center heard before "also" existed, kept so the longer
-	// prompt is seen not to cost them.
+	// Single-act calls, kept beside the longer ones to show that the prompt's
+	// handling of compound calls does not cost accuracy on simple ones.
 	{Name: "check in", Says: "Montreal center, test one two three, flight level two three zero", Want: "check_in"},
 	{Name: "radio check", Says: "Montreal center, test one two three, how do you read", Want: "radio_check"},
 	{Name: "request higher", Identified: true, Says: "test one two three, request flight level three five zero", Want: "altitude_request"},
@@ -74,8 +74,8 @@ func TestConfiguredModelHearsCenterCorpus(t *testing.T) {
 	corpus.Run(t)
 }
 
-// DAL1561's calls over Pueblo on 7 December, as the cockpit transcribed them,
-// each alone after a mayday so that every one has to find the field (C101).
+// Each call follows a bare mayday on its own, so every wording has to yield the
+// field without help from the others.
 func TestConfiguredModelSendsAMaydayToTheFieldItNamed(t *testing.T) {
 	judge, _ := llmtest.OpenJudge(t, 3*time.Minute)
 	const bare = "Mayday, Mayday, Mayday, test one two three, engine fire both engines."
@@ -101,8 +101,7 @@ func TestConfiguredModelSendsAMaydayToTheFieldItNamed(t *testing.T) {
 	}
 }
 
-// A pilot offered the nearest field takes it in whatever words they have
-// (#1387).
+// A pilot offered the nearest field may take it in whatever words they have.
 func TestConfiguredModelHearsAnOfferedFieldTaken(t *testing.T) {
 	judge, _ := llmtest.OpenJudge(t, 3*time.Minute)
 	for pass := 1; pass <= centerAcceptanceRepeats; pass++ {

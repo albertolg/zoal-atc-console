@@ -39,8 +39,8 @@ func (s *LevelStore) Assign(ctx context.Context, assignment contract.LevelAssign
 	if err != nil {
 		return fmt.Errorf("redis level: encode assignment: %w", err)
 	}
-	// The later assignment is what the aircraft was told last: two consoles
-	// working one flight can both write, and the older one is left out.
+	// The older of two assignments is dropped: two consoles working one flight
+	// can both write, and the later one is what the aircraft was told last.
 	if err := writeIfNotOlder.Run(ctx, s.redis.Raw(), []string{s.key(assignment.FlightID)},
 		string(body), assignment.At.UnixMilli(), ttl.Milliseconds(), "at_ms").Err(); err != nil {
 		return fmt.Errorf("redis level: assign %s: %w", assignment.FlightID, err)

@@ -50,11 +50,9 @@ func southwestbound(longitude float64) contract.AircraftState {
 	}
 }
 
-// Out of CYUL, Boston said "contact New York Center one one eight point five
-// five" a minute short of the line, and the check-in on 118.55, keyed up in
-// Boston's sky as a transfer is (FAA JO 7110.65 5-4-5), was answered by Boston
-// with "roger": Boston publishes 118.55 too. The pilot was calling who they
-// were sent to.
+// Boston and New York both publish 118.55. A check-in after a handoff to New
+// York is keyed up in Boston's sky, because a transfer completes before the
+// boundary (FAA JO 7110.65 5-4-5), and reaches New York.
 func TestACallOnTheHandedChannelReachesThePositionNamed(t *testing.T) {
 	d := newYorkAndBoston(t)
 	inBoston := southwestbound(-74.9)
@@ -86,10 +84,8 @@ func TestTheHandedPositionMustBeWhereTheAircraftIs(t *testing.T) {
 	assert.False(t, found, "not the channel it was handed on")
 }
 
-// State College publishes New York Center's 118.55, and as the simulator's
-// nearest airport its listing answered for New York Center — with none of New
-// York's record, so it told the pilot four times to contact the frequency they
-// were on. Airborne, the listing is the centre overhead.
+// State College publishes New York Center's 118.55. Airborne, that listing is
+// the centre overhead rather than a centre of the airport's own.
 func TestAnAirportsListingOfACentreIsThatCentre(t *testing.T) {
 	d := newYorkAndBoston(t)
 
@@ -118,12 +114,9 @@ func (s *stateCollegeClearance) Airports(context.Context) ([]navdata.AirportSumm
 	return s.fields, nil
 }
 
-// At FL360 over State College an airliner caught by the bubble checked in
-// with New York Center on 118.55, and the call reached KUNV's clearance
-// delivery: the nearest field publishing the channel. Delivery has nothing to
-// say to an aircraft at cruise, so it never answered and the aircraft flew
-// through on nobody's frequency. Airborne, the field's clearance listing of
-// the centre's channel is the centre; on the ramp it is still the field's.
+// Airborne, a field's clearance listing of a centre's channel is the centre,
+// though the field is the nearest one publishing it; on the ramp it is still
+// the field's.
 func TestAClearanceListingOfACentresChannelIsTheCentreAloft(t *testing.T) {
 	d, err := routing.NewDirectory(&stateCollegeClearance{
 		published: dataset(navdata.PublishedStation{

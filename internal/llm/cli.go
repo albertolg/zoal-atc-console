@@ -28,8 +28,8 @@ const (
 )
 
 // cliInstructions stand in front of every prompt. These programs are coding
-// agents and assume a workspace and a person to work with; here there is
-// neither, only a prompt that is already complete.
+// agents and assume a workspace and a person to work with, and a call has
+// neither.
 const cliInstructions = `You are the language model inside another program. The request is complete, and everything you may use is written in it, including any tools it describes and how to call them. There is no workspace, file or shell besides, and nobody to ask, and any AGENTS.md instructions are about other work. Reply with exactly what the request asks for and nothing before or after it.`
 
 // CLIConfig is one coding agent's command line.
@@ -45,11 +45,11 @@ type CLIConfig struct {
 // its stdin and the completion read from the events it prints.
 //
 // What it starts is an agent with a shell, and the prompt carries whatever a
-// pilot said. Told only to keep to a read-only sandbox, Codex read a file
-// outside its directory because the prompt asked. So each agent is started
-// with its tools removed, and a reply from one that used a tool anyway is
-// refused. Each call runs in an empty directory of its own that is deleted
-// afterwards, because prompts and transcripts are kept nowhere but the log.
+// pilot said. A read-only sandbox is not enough, because it still lets the
+// agent read files outside its directory. So each agent is started with its
+// tools removed, and a reply from one that used a tool anyway is refused. Each
+// call runs in an empty directory of its own that is deleted afterwards, so
+// prompts and transcripts are kept nowhere but the log.
 type CLI struct {
 	agent   agent
 	program string

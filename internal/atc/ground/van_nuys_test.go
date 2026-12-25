@@ -10,9 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Van Nuys FB14 was heard as "Socal Approach, 14", "FOXTRABRO 14" and
-// "Puck Trout, Bravo 14", and Ground asked it to verify its callsign each time.
-// The number was whole every time and no other aircraft there was a fourteen.
+// A claimed callsign with the right number and garbled letters is this aircraft
+// when no other aircraft there has that number.
 func TestTheRightNumberWithGarbledLettersIsThisAircraft(t *testing.T) {
 	for _, claimed := range []string{"14", "foxtrabro 14", "puck trout bravo 14", "bravo 14", "foxtrot 14"} {
 		t.Run(claimed, func(t *testing.T) {
@@ -27,8 +26,9 @@ func TestTheRightNumberWithGarbledLettersIsThisAircraft(t *testing.T) {
 	}
 }
 
-// Not when somebody else in reach flies the same number, nor when the letters
-// are said cleanly and are not this callsign's, nor with a different number.
+// The number is not enough when another aircraft in reach has the same one, or
+// when the letters are said cleanly and are another callsign's. A different
+// number is never this aircraft.
 func TestTheNumberAloneIsNotEnoughWhereItCouldBeSomebodyElse(t *testing.T) {
 	t.Run("another fourteen nearby", func(t *testing.T) {
 		h := taxiingAs(t, "FB14", "foxtrabro 14")
@@ -54,9 +54,9 @@ func TestTheNumberAloneIsNotEnoughWhereItCouldBeSomebodyElse(t *testing.T) {
 	}
 }
 
-// Held behind traffic on its way to 16R, FB14 asked for "clearance for
-// takeoff" and was told to contact Clearance Delivery. An aircraft Ground is
-// taxiing to its runway is told the instruction it is working to.
+// "Clearance for takeoff" asked of Ground while taxiing out is not a request
+// for an IFR clearance. The pilot is told the instruction in force, not sent to
+// Delivery.
 func TestATakeoffClearanceAskedOfGroundOnTheWayOutIsNotSentToDelivery(t *testing.T) {
 	h := groundWith(t, withDelivery(), taxiingToTwoFive(judgementStub{Intent: "clearance_request", Confidence: 0.9}))
 	_, err := h.Pilot(context.Background(), "taxi runway two five")
@@ -70,7 +70,7 @@ func TestATakeoffClearanceAskedOfGroundOnTheWayOutIsNotSentToDelivery(t *testing
 	assert.Contains(t, result.Transmission.Text, "runway two five")
 }
 
-// Held for spacing, the takeoff request is answered with the hold.
+// While held for spacing, the instruction in force is the hold.
 func TestATakeoffClearanceAskedWhileHeldForSpacingIsTheHold(t *testing.T) {
 	h := heldForSpacing(t, judgementStub{Intent: "clearance_request", Confidence: 0.9})
 
@@ -80,9 +80,8 @@ func TestATakeoffClearanceAskedWhileHeldForSpacingIsTheHold(t *testing.T) {
 	assert.Equal(t, "TEST123, hold position, A339 ahead.", result.Transmission.Text)
 }
 
-// Held behind an E35L, FB14 asked what the hold-up was and was told "hold
-// short of runway one six left" — the end of its taxi, not the instruction it
-// was stopped by — and then "negative, hold position" when it read that back.
+// A pilot who asks about the delay while held for spacing is told the hold, not
+// the hold short at the end of the taxi.
 func TestTheHoldUpAskedAboutWhileHeldForSpacingIsTheHold(t *testing.T) {
 	for _, element := range []string{"", "hold_short"} {
 		t.Run(element, func(t *testing.T) {

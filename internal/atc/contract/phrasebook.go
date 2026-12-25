@@ -12,21 +12,15 @@ import (
 // instruction: "roger", "stand by", "say again", the "good day" after a
 // frequency change.
 //
-// Every value a pilot acts on is still built by the role's own phraseology,
-// in the state's wording, and none of it is varied: a clearance, a level, a
-// heading or a speed is the exact phrase its order prescribes, because that
-// phrase is what makes it unambiguous. A phrasebook only matches a whole
-// transmission against a sentence the role wrote down and says it one of the
-// ways the role wrote down beside it. What a placeholder captured is carried
-// across untouched, and an alternative may hold no digit of its own, so no
-// variant can add or change a number.
+// Every value a pilot acts on is built by the role's own phraseology, in the
+// state's wording, and is never varied, because the prescribed phrase is what
+// makes it unambiguous. A phrasebook only matches a whole transmission against
+// a sentence the role wrote down and says it one of the ways written beside it.
+// What a placeholder captured is carried across untouched, and an alternative
+// may hold no digit of its own, so no variant can add or change a number.
 //
 // Which alternative is said is chosen from the transmission's own ID, never at
-// random: a reclaimed turn republishes the same words, a replay says what the
-// first flight said, and a test reads the same sentence every run.
-//
-// It holds no role vocabulary and authorizes nothing: the role writes the
-// sentences, and the book hands back one of them.
+// random, so a reclaimed turn, a replay and a test all say the same words.
 type Phrasebook struct {
 	phrases []phrase
 }
@@ -207,8 +201,8 @@ func checkAlternative(sentence, alternative string) error {
 }
 
 // numberWords are the words a number is said in on the radio, ICAO's
-// pronunciations among them. "One" is one of them, so "stand by one" is not
-// in any book: on the radio a digit is a digit.
+// pronunciations among them. "One" is included, so no alternative may say
+// "stand by one".
 var numberWords = map[string]bool{
 	"zero": true, "one": true, "two": true, "three": true, "tree": true, "four": true, "fower": true,
 	"five": true, "fife": true, "six": true, "seven": true, "eight": true, "nine": true, "niner": true,

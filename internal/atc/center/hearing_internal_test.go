@@ -42,8 +42,8 @@ func TestParseJudgementDoubtsAnUnsureActWithNothingConfidentBehindIt(t *testing.
 	assert.True(t, heard.Doubted)
 }
 
-// A mumbled first act with a confident mayday behind it is the mayday, never
-// a transmission in doubt.
+// An unsure first act with a confident mayday behind it is the mayday, never a
+// transmission in doubt.
 func TestParseJudgementDoesNotDoubtAConfidentMaydayBehindAnUnsureAct(t *testing.T) {
 	heard, err := parseJudgement(`{"intent":"check_in","confidence":0.3,"slots":{},` +
 		`"also":[{"intent":"distress","confidence":0.95}]}`)
@@ -64,8 +64,8 @@ func TestParseJudgementRefusesAnActNotOnCentersList(t *testing.T) {
 	assert.Error(t, err)
 }
 
-// A broken tail behind a good first act keeps the first act, unless what was
-// broken might have been an emergency.
+// A malformed tail behind a good first act keeps the first act, unless the
+// malformed part might have been an emergency.
 func TestParseJudgementSalvagesABrokenTailOnlyWhenItIsNoEmergency(t *testing.T) {
 	heard, err := parseJudgement(`{"intent":"check_in","confidence":0.92,"slots":{},"also":[{"intent":"radio_check","slots:{}}]}`)
 	require.NoError(t, err)
@@ -75,8 +75,9 @@ func TestParseJudgementSalvagesABrokenTailOnlyWhenItIsNoEmergency(t *testing.T) 
 	assert.Error(t, err, "a mayday that might have been lost is a say again, not a readback")
 }
 
-// What an emergency asked for is the emergency's, whichever act the model filed
-// it under, and what it only read back is not (C101).
+// A request made in the same call as an emergency belongs to the emergency,
+// whichever act the model filed it under. A value that was only read back does
+// not.
 func TestParseJudgementGivesAnEmergencyWhatTheRestOfTheCallAskedFor(t *testing.T) {
 	heard, err := parseJudgement(`{"intent":"distress","confidence":0.98,"slots":{"problem":"engine fire"},` +
 		`"also":[{"intent":"landing_request","confidence":0.93,"slots":{"airport":"KPUB"}}]}`)

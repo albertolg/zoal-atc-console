@@ -1,10 +1,8 @@
 package timetable
 
 // SchemaVersion is the timetable layout this package reads. The exporter in
-// the research repository writes the same number and the same Schema text;
-// a file with any other version is refused.
-// Version 2 added takeoff_at, the moment the flight actually took off, and
-// keyed the time indexes on the source day it is chosen by.
+// the research repository writes the same number and the same Schema text; a
+// file with any other version is refused.
 const SchemaVersion = 2
 
 // CellDeg is the size of an area cell, the same two degrees surveillance

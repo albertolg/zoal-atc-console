@@ -102,13 +102,11 @@ func quebec(state string) bool {
 //
 // They are the plugin's catalogue: voice n is entry n-1, Kokoro v1.0's 54
 // speakers in the model's order and then its blends. 1-19 are American and
-// 21-28 British, as before; 20, am_santa, is the Santa Claus voice and no
-// controller is given it, and nor is 7, af_nicole, who speaks in a breathy
-// near-whisper that is no voice for a radio — it was Wuhan Center's. A station
+// 21-28 British. Two are left out as unsuitable for a radio: 7 (af_nicole), a
+// breathy near-whisper, and 20 (am_santa), the Santa Claus voice. A station
 // holding a voice taken out of its pool is given another the next time it
-// speaks. The accented ones are those auditioned and kept: a
-// stock speaker where it sounded like a controller, and blends where the accent
-// had too few.
+// speaks. The accented pools were chosen by ear: a stock speaker where it
+// sounded like a controller, and blends where the accent had too few.
 func VoicesFor(accent Accent) []int {
 	switch accent {
 	case AccentBritish:
@@ -135,13 +133,11 @@ func VoicesFor(accent Accent) []int {
 // said in.
 //
 // A station's voice is chosen for the English it speaks with its place's
-// accent, and an American voice reading French is not a French controller.
-// A pilot who chose French is answered by a French speaker: the station's own
-// voice where it already is one, and otherwise one of that language's voices
-// chosen by the station, so a position keeps one voice for a pilot all
-// flight and two positions are likely to sound different. It is not kept in
-// the registry, because it is a choice about the listener's language rather
-// than about the station.
+// accent, so a pilot who chose French is answered by a French speaker: the
+// station's own voice where it already is one, and otherwise one of that
+// language's voices chosen by the station, so a position keeps one voice for
+// the whole flight. It is not kept in the registry, because it depends on the
+// listener's language rather than on the station.
 func voiceIn(voice int, language contract.Language, station string) int {
 	var pool []int
 	switch language.Or() {
@@ -190,14 +186,12 @@ func playable(voice int, record flight.Record) int {
 
 // Voices gives every station a voice of its own and keeps it.
 //
-// On a real frequency the pilot knows who is talking before they hear a word,
-// because Ground and Tower are two people. A cockpit reading every position
-// in one voice loses that, and a pilot handed from one to the other hears
-// nothing change. So a station is assigned the voice least used among the
-// other stations at its facility, from the voices with that field's accent,
-// the first time it speaks, and says everything afterwards in it — on every
-// console, because the assignment is shared, and across restarts, because it
-// is kept. A voice held from outside the pool is given up for one inside it.
+// Pilots tell Ground from Tower by voice, so a station is assigned the voice
+// least used among the other stations at its facility, from the voices with
+// that field's accent, the first time it speaks. It says everything afterwards
+// in it, on every console, because the assignment is shared, and across
+// restarts, because it is kept. A voice held from outside the pool is given up
+// for one inside it.
 //
 // Zero is the cockpit's own default, and is what a pilot hears when the
 // registry cannot be reached: the words matter and the voice does not.

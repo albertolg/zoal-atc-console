@@ -29,11 +29,8 @@ func spokenRunway(ident string) contract.Words {
 	return contract.SaidRunway(ident, line("runway_left"), line("runway_right"), line("runway_center"))
 }
 
-// windWords is the surface wind as it is issued with a clearance.
-//
-// Calm and variable are their own reports rather than a direction of zero,
-// because they are what the station actually said: every runway is into a calm
-// wind, and a variable wind names no direction at all.
+// windWords is the surface wind as it is issued with a clearance. Calm and
+// variable are reports of their own, not a direction of zero.
 func windWords(wind contract.Wind, standard contract.Standard) contract.Words {
 	// North America says "wind two seven zero at one five"; ICAO and the UK
 	// say the units, "wind two seven zero degrees one five knots" (Doc 4444,
@@ -87,9 +84,9 @@ func turnWords(initial initialHeading) contract.Words {
 	return line("turn_heading", "direction", direction, "heading", digits(fmt.Sprintf("%03d", initial.HeadingDeg)))
 }
 
-// landingWords is the arrival's clearance, which is not always to land: a pilot
-// who asked for the option or a touch and go is cleared for what they asked
-// for, because the words decide what they are allowed to do on the pavement.
+// landingWords is the arrival's clearance. A pilot who asked for the option or
+// a touch and go is cleared for that, because the words decide what they may do
+// on the runway.
 func landingWords(callsign, runway string, wind contract.Words, kind ClearanceKind) contract.Words {
 	clearance := line("cleared_to_land")
 	switch kind {
@@ -101,8 +98,8 @@ func landingWords(callsign, runway string, wind contract.Words, kind ClearanceKi
 	return address(callsign, withWind(runway, wind, clearance))
 }
 
-// holdShortWords stops a departure that cannot have the runway, and says why.
-// A pilot told to wait with no reason has nothing to plan around.
+// holdShortWords stops a departure that cannot have the runway, and says why,
+// so the pilot can plan around it.
 func holdShortWords(callsign, runway string, reason contract.Words) contract.Words {
 	return address(callsign, then(joined(", ", line("hold_short", "runway", spokenRunway(runway)), reason), "."))
 }
@@ -113,7 +110,7 @@ func continueWords(callsign, runway string, reason contract.Words) contract.Word
 	return address(callsign, then(joined(", ", line("continue", "runway", spokenRunway(runway)), reason), "."))
 }
 
-// goAroundWords is the one transmission on this frequency that cannot wait.
+// goAroundWords sends an arrival around, with the instruction said twice.
 func goAroundWords(callsign string, reason contract.Words) contract.Words {
 	return address(callsign, joined(" ", then(joined(", ", line("go_around"), reason), "."), line("go_around_again")))
 }
@@ -126,9 +123,8 @@ func contactWords(callsign string, position contract.Words, channel contract.Fre
 }
 
 func correctionWords(callsign string, clearance contract.Words) contract.Words {
-	// The correction is the whole clearance again. A pilot who read back the
-	// wrong runway needs the clearance, not an argument about which part of it
-	// they got wrong.
+	// The correction is the whole clearance again, not only the part that was
+	// read back wrong.
 	return address(callsign, line("negative", "instruction", contract.Unaddressed(callsign, clearance)))
 }
 
@@ -147,8 +143,7 @@ var (
 )
 
 // spokenReason turns the purpose a runway is held for into what a pilot is
-// told. A runway held for something this controller does not recognise is
-// simply busy, which is still true.
+// told. An unrecognised purpose is reported as traffic on the runway.
 func spokenReason(purpose string) contract.Words {
 	switch purpose {
 	case purposeDeparture, purposeLineUp:
@@ -163,29 +158,24 @@ func spokenReason(purpose string) contract.Words {
 }
 
 // The two sentences for a transmission this controller heard and could not
-// place. Neither is "say again", which is the point: the words arrived.
+// place. Neither is "say again", because the words arrived.
 
-// sayYourRequestWords is the floor — what a pilot gets when this console does
-// not know what they wanted, and when there was nothing to be asked about. It
-// asks for the request rather than for the words, because the words were heard.
+// sayYourRequestWords is what a pilot gets when this console does not know what
+// they wanted, or has nothing to report. It asks for the request rather than
+// for the words.
 func sayYourRequestWords(callsign string) contract.Words {
 	return address(callsign, line("say_request"))
 }
 
 // notMyFactWords answers a request this position understood and holds nothing
-// for. It names nobody else: this is for a question no position in this console
-// can answer, and sending a pilot somewhere else for it would be sending them
-// to somebody with no more of an answer.
+// for. It names no other position, because none in this console can answer it
+// either.
 func notMyFactWords(callsign string) contract.Words {
 	return address(callsign, line("no_information"))
 }
 
-// crossWords puts an aircraft over a runway this position owns.
-//
-// It names the runway because that is the whole of what the clearance
-// authorizes, and nothing else: where the aircraft goes afterwards is Ground's
-// taxi, and repeating it here would be this position issuing a route it did
-// not plan.
+// crossWords puts an aircraft over a runway this position owns. It names only
+// the runway: where the aircraft goes afterwards is Ground's taxi.
 func crossWords(callsign, runway string) contract.Words {
 	return address(callsign, then(line("cross_runway", "runway", spokenRunway(runway)), "."))
 }
@@ -214,10 +204,7 @@ func crossHoldShortWords(callsign, runway, next string) contract.Words {
 }
 
 // crossingUnavailableWords holds an aircraft that came here to cross a runway
-// that is not free.
-//
-// The reason is said because the pilot is deciding whether to wait, and
-// "hold short" with no cause is the instruction they already have.
+// that is not free. The reason is said so the pilot can judge the wait.
 func crossingUnavailableWords(callsign, runway string, reason contract.Words) contract.Words {
 	return holdShortWords(callsign, runway, reason)
 }
@@ -250,13 +237,9 @@ func spokenTaxiway(ident string) contract.Words {
 	}
 }
 
-// handOnWords is the transfer to the next position: "contact Ground one two
-// one point niner", or, where that position is on this frequency because one
-// controller works both, "remain this frequency" (FAA JO 7110.65 2-1-17). A
-// pilot who has landed expects a frequency change, and at a field that
-// publishes no Ground the controller working both does not want one. Into
-// Hanoi, "Air Canada twenty-one, contact Ground." named no number because
-// there was none to name (T38).
+// handOnWords is the transfer to the next position: "contact Ground one two one
+// point niner", or, where that position is on this frequency because one
+// controller works both, "remain this frequency" (FAA JO 7110.65 2-1-17).
 func handOnWords(callsign string, position contract.Words, channel, own contract.FrequencyHz, standard contract.Standard) contract.Words {
 	if channel != 0 && channel == own {
 		return remainWords(callsign)

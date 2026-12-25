@@ -25,8 +25,7 @@ func open(t *testing.T) (*view.Stream, *httptest.ResponseRecorder) {
 	return view.OpenStream(c), recorder
 }
 
-// A proxy that buffers or caches a stream shows the board nothing until it
-// ends, which it never does.
+// A proxy that buffered or cached a stream would show the board nothing.
 func TestAStreamTellsEveryProxyNotToHoldIt(t *testing.T) {
 	stream, recorder := open(t)
 	stream.Flush()
@@ -110,8 +109,8 @@ func TestWithNothingToCompareByTheAnswerItselfIsCompared(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(body, "event: positions\n"))
 }
 
-// A stream with nothing to say is closed by the tunnel in front of it, so it
-// says so, and no more often than it has to.
+// The tunnel closes a stream that sends nothing, so a quiet one sends a
+// heartbeat, no more often than it has to.
 func TestAQuietStreamIsKeptOpen(t *testing.T) {
 	quiet := func(int) (any, error) { return clocked{Value: 1}, nil }
 	before := watch(t, view.WatchHeartbeat-time.Millisecond, quiet, nil)
@@ -122,8 +121,8 @@ func TestAQuietStreamIsKeptOpen(t *testing.T) {
 	assert.Equal(t, 3, strings.Count(minute, ": heartbeat\n\n"))
 }
 
-// One read that fails is not the end of the board: the browser is told, and
-// the next answer that moved is sent on the same stream.
+// A failed read does not end the stream: the browser is told, and the next
+// answer that changed is sent on it.
 func TestAReadThatFailsIsToldAndTriedAgain(t *testing.T) {
 	body := watch(t, 4*view.WatchEvery-time.Millisecond, func(n int) (any, error) {
 		if n == 1 {

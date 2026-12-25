@@ -3,7 +3,7 @@ package tower
 import "github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 
 // What Tower's transmissions instruct, as data (contract/uplink.go). Each is
-// built from the record the words were built from.
+// built from the same record as the words.
 
 // elements is a runway clearance: the takeoff with the heading it assigned,
 // the landing (an option or a touch-and-go is still a clearance onto the

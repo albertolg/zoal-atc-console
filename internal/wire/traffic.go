@@ -1,24 +1,22 @@
 package wire
 
-// The traffic frame: everything near an aircraft — other pilots and the
-// console's own AI aircraft — for a client to draw. Contract in
+// The traffic frame: everything near an aircraft, other pilots and the
+// console's own AI aircraft, for a client to draw. Contract in
 // ~/git/zoal-mp/docs/protocol.md.
 //
-// This is the one console-to-aircraft frame outside gui_* that nests. It may,
-// because it is sent only to a client that declared CapabilityTraffic, and such
-// a client reads the targets array element by element (json_raw_field +
-// json_array_elements) and never looks for a target key in the envelope. The
-// envelope still leads with "type", and its scalar keys come before the array
-// so the flat search finds them first.
+// It may nest because it is sent only to a client that declared
+// CapabilityTraffic, which reads the targets array element by element
+// (json_raw_field + json_array_elements) and never looks for a target key in
+// the envelope. The envelope still leads with "type", and its scalar keys come
+// before the array so the flat search finds them first.
 const (
 	TypeTraffic = "traffic"
 
 	// CapabilityTraffic is a client that draws the traffic frame.
 	CapabilityTraffic = "traffic_v1"
 
-	// CapabilityDatalink is a client that takes a clearance by datalink: the
-	// console's own AI cockpits now, a Hoppie bridge later
-	// (docs/architecture/traffic-flow.md, 1).
+	// CapabilityDatalink is a client that takes a clearance by datalink, as the
+	// console's own AI cockpits do (docs/architecture/traffic-flow.md, 1).
 	CapabilityDatalink = "datalink_v1"
 
 	TrafficKindParticipant = "participant"

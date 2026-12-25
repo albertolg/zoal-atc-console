@@ -13,13 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// What happens to a transmission the aircraft never received.
-//
-// One of the five used to be undone. The other four committed the moment they
-// were spoken: a handoff moved an aircraft that never heard the frequency, a
-// question spent the one prompt this controller allows on nobody, a reminder
-// spent one of two the same way, and a correction withdrew a clearance the
-// pilot already had because one digit of the readback was wrong.
+// What happens to a transmission the aircraft never received. Anything it
+// changed is undone: a handoff, a question, a reminder, a correction or a
+// clearance.
 
 // failing reports the radio failing to deliver one transmission.
 func failing(t *testing.T, h *scenario.Harness, id string) {
@@ -38,9 +34,8 @@ func delivered(t *testing.T, h *scenario.Harness, id string) {
 	require.NoError(t, err)
 }
 
-// A pilot who reads one digit back wrongly and then does not hear the
-// correction still holds the clearance they read back. Withdrawing it left them
-// with nothing, over a digit.
+// A pilot who misses the correction to a wrong readback still holds the
+// clearance they were given.
 func TestACorrectionThatNeverArrivesLeavesTheClearanceStanding(t *testing.T) {
 	h, first, model := readingBack(t)
 	delivered(t, h, first.ID)
@@ -64,8 +59,8 @@ func TestACorrectionThatNeverArrivesLeavesTheClearanceStanding(t *testing.T) {
 	assert.True(t, state.Clearance.Heard, "and it had already heard it")
 }
 
-// The first clearance is different: an aircraft that never received one was
-// never cleared, and there is nothing behind it to fall back to.
+// A first clearance has nothing behind it to fall back to, so an aircraft that
+// never received it was never cleared.
 func TestAFirstClearanceThatNeverArrivesIsStillWithdrawn(t *testing.T) {
 	h, clearance, _ := readingBack(t)
 
@@ -74,8 +69,8 @@ func TestAFirstClearanceThatNeverArrivesIsStillWithdrawn(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// An amendment nobody heard leaves the aircraft on the clearance it has, not on
-// nothing. It is the same shape as a correction and used to be the same bug.
+// An amendment nobody heard leaves the aircraft on the clearance it already
+// has.
 func TestAnAmendmentThatNeverArrivesLeavesTheOriginalStanding(t *testing.T) {
 	h, first, model := readingBack(t)
 	delivered(t, h, first.ID)
@@ -97,8 +92,8 @@ func TestAnAmendmentThatNeverArrivesLeavesTheOriginalStanding(t *testing.T) {
 		"they are still flying the level they were cleared to")
 }
 
-// "Contact Ground" that never arrives leaves the aircraft on this frequency.
-// Marking it handed off is how an aircraft ends up being worked by nobody.
+// A handoff that never arrives leaves the aircraft on this frequency. Marking
+// it handed off would leave no controller working it.
 func TestAHandoffThatNeverArrivesDoesNotTransferTheAircraft(t *testing.T) {
 	h, clearance, model := readingBack(t)
 	model.turns = append(model.turns, correctReadback(clearance))
@@ -114,11 +109,10 @@ func TestAHandoffThatNeverArrivesDoesNotTransferTheAircraft(t *testing.T) {
 		"a pilot who never heard the frequency is still on this one")
 }
 
-// D-1 (docs/architecture/exploration.md). A pilot who never heard "contact
-// Ground" asks for it again, and what they get is the handoff: the aircraft
-// is sent to Ground, and the cockpit is offered Ground's channel. Recited as an
-// advisory, it left the record saying the aircraft was still here and a pilot
-// flying by button with no way to reach Ground.
+// A pilot who never heard "contact Ground" and asks again gets the handoff
+// itself, so the aircraft is transferred and the cockpit is offered Ground's
+// channel. Repeating only the words would leave it recorded as still here
+// (docs/architecture/exploration.md).
 func TestSayAgainForAnUnheardHandoffHandsTheAircraftOver(t *testing.T) {
 	ctx := context.Background()
 	var lastSaid string
@@ -153,8 +147,8 @@ func TestSayAgainForAnUnheardHandoffHandsTheAircraftOver(t *testing.T) {
 	assert.Empty(t, again.Coordination, "Ground was told once, when the readback was correct")
 }
 
-// This controller asks about a transponder once. A question nobody was asked
-// must not be the one it spends.
+// This controller asks about a transponder once, and a question that never
+// arrived does not count.
 func TestASquawkQueryThatNeverArrivesDoesNotSpendThePrompt(t *testing.T) {
 	h, clearance := accepted(t)
 
@@ -167,14 +161,14 @@ func TestASquawkQueryThatNeverArrivesDoesNotSpendThePrompt(t *testing.T) {
 	failing(t, h, result.Transmission.ID)
 	assert.Zero(t, deliveryState(t, h).SquawkPrompts, "the pilot was never asked")
 
-	// And the question can be asked again, which is the point of giving it back.
+	// The question can be asked again.
 	asked, err := h.World(squawking(1200)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, asked.Transmission)
 	assert.Contains(t, asked.Transmission.Text, spokenDigits(clearance.Squawk))
 }
 
-// Two reminders, and a reminder nobody heard is not one of them.
+// Two reminders are allowed, and one nobody heard does not count.
 func TestAReminderThatNeverArrivesDoesNotSpendOne(t *testing.T) {
 	h, clearance, _ := readingBack(t)
 	delivered(t, h, clearance.ID)
@@ -191,8 +185,8 @@ func TestAReminderThatNeverArrivesDoesNotSpendOne(t *testing.T) {
 		"nobody was reminded, so no reminder was spent")
 }
 
-// Every stream here delivers at least once, so the same result arrives twice.
-// Compensating twice would take back two reminders for one failure.
+// Streams deliver at least once, so the same result can arrive twice. It must
+// take back only one reminder.
 func TestTheSameFailureArrivingTwiceCompensatesOnce(t *testing.T) {
 	h, clearance, _ := readingBack(t)
 	delivered(t, h, clearance.ID)
@@ -217,8 +211,7 @@ func TestTheSameFailureArrivingTwiceCompensatesOnce(t *testing.T) {
 		"the second result is about a transmission already settled")
 }
 
-// A result that arrives after the transmission was confirmed is about something
-// already settled, and must not undo it.
+// A failure that arrives after the transmission was confirmed changes nothing.
 func TestAFailureAfterDeliveryDoesNotUndoWhatArrived(t *testing.T) {
 	h, clearance, _ := readingBack(t)
 	delivered(t, h, clearance.ID)
@@ -230,9 +223,8 @@ func TestAFailureAfterDeliveryDoesNotUndoWhatArrived(t *testing.T) {
 	assert.True(t, state.Clearance.Heard)
 }
 
-// A flight session that ended takes its outstanding transmissions with it. A
-// result arriving afterwards is about an aircraft that is not the one in front
-// of this controller, and compensating it would edit the new flight's state.
+// A session that ends drops its outstanding transmissions. Compensating a late
+// result would edit the new flight's state.
 func TestASessionThatEndsForgetsWhatItWasWaitingOn(t *testing.T) {
 	h, clearance, _ := readingBack(t)
 	require.NotEmpty(t, deliveryState(t, h).Pending)
@@ -245,8 +237,8 @@ func TestASessionThatEndsForgetsWhatItWasWaitingOn(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// A result for something that changed nothing — a say-again, an advisory — is
-// recorded and decides nothing.
+// A result for a transmission that changed nothing, such as a "say again" or an
+// advisory, is only recorded.
 func TestAResultForATransmissionThatChangedNothingIsJustRecorded(t *testing.T) {
 	h := ottawa(t, judging("radio_check", 0.95, nil))
 	result, err := h.Pilot(context.Background(), "delivery, how do you read")

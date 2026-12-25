@@ -13,11 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// Ottawa's default scenery draws no taxilanes on its apron. Gates 12 to 16
-// were joined to the nearest node, the far end of Bravo 225 metres from Gate
-// 16, and the green lights to Gate 16 ran up Bravo past it and came back
-// across the apron. That taxilane, unnamed, passes 119 metres from the gate,
-// and that is where the gate joins it now.
+// Ottawa's default scenery draws no taxilanes on its apron, and the nearest
+// node to Gate 16 is the far end of Bravo. The gate has to join the unnamed
+// taxilane that passes it instead, or the route runs past it and back.
 func TestOttawaGate16JoinsTheTaxilaneBesideIt(t *testing.T) {
 	text := readSource(t, liveInstallation(t), "Global Scenery", "Global Airports", "Earth nav data", "apt.dat")
 	start := strings.Index(text, " CYOW Ottawa")

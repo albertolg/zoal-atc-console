@@ -9,7 +9,7 @@ import (
 )
 
 // Approach tells its frequency first, and then the chosen arrival what the
-// change means for it (#1237).
+// change means for it.
 func TestApproachTellsItsFrequencyBeforeTheArrival(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},

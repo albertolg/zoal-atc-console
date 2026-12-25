@@ -7,10 +7,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Questions a pilot can ask Approach by pressing a button
+// askable is the questions a pilot can ask Approach by pressing a button
 // (docs/architecture/pilot-menu.md): facts on this position's own answer
 // sheet, each asked in the pilot's words. A press is answered at once from the
-// same lookup the answer desk uses, with no model and no stand-by, because the
+// lookup the answer desk uses, with no model and no stand-by, because the
 // pilot named the fact. Only a fact the sheet holds now is offered.
 var askable = []answer.Askable{
 	{Fact: factLandingRunway, Label: "Runway?", Ask: "confirm landing runway"},

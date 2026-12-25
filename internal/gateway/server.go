@@ -41,14 +41,11 @@ type Config struct {
 	// just redialled from, and the arrival takes its flight over.
 	ReconnectQuiet time.Duration
 
-	// Keepalive is how long a socket may go without the console writing to
-	// it before the console sends a WebSocket ping. Not for liveness: the
-	// client ignores pings and never answers one, and no pong is waited on.
-	// It is traffic, so a router between the aircraft and the console does
-	// not forget a socket on which neither side has anything to say. On 5
-	// December a pilot whose simulator sent no telemetry was dropped every
-	// 126 seconds, both ends at once, while the same pilot's sockets with
-	// telemetry flowing lasted hours.
+	// Keepalive is how long a socket may go without the console writing to it
+	// before the console sends a WebSocket ping. It is not a liveness check:
+	// the client never answers a ping, and no pong is waited on. It is traffic,
+	// so a router between the aircraft and the console does not drop a socket
+	// on which neither side has anything to say.
 	Keepalive time.Duration
 
 	// Occupancy, when set, is told a channel is in use from the moment a
@@ -128,11 +125,9 @@ func NewServer(own Ownership, turns *turn.OpenTurns, stream event.Stream, cfg Co
 // Run renews every lease this instance holds until the context ends: the
 // gateway's heartbeat.
 //
-// Renewing them together rather than per-connection is deliberate. A console
-// that has stopped making progress — deadlocked, paging, collecting garbage for
-// twenty seconds — stops renewing everything at once, and every flight it held
-// becomes claimable together. Piecemeal renewal would let a half-dead console
-// keep some flights hostage.
+// Leases are renewed together so that a stalled console stops renewing all of
+// them at once and every flight it held becomes claimable. Per-connection
+// renewal could leave a half-dead console holding some flights.
 func (s *Server) Run(ctx context.Context) error {
 	ticker := time.NewTicker(s.cfg.LeaseRenew)
 	defer ticker.Stop()
@@ -149,12 +144,10 @@ func (s *Server) Run(ctx context.Context) error {
 // Shutdown closes every socket this console holds and waits, until ctx ends,
 // for each to publish its disconnection and give its lease up.
 //
-// An upgraded socket is not the HTTP server's any more, so its Shutdown never
-// reaches one, and a console stopped for a rollout used to exit with its
-// aircraft still connected: no disconnection, and a lease left to run out
-// while the client redialled into the console replacing it. A socket closed
-// here says it is going away; the client redials at once, and the flight is
-// free for it.
+// The HTTP server's own Shutdown does not reach an upgraded socket. Without
+// this a stopping console would leave its leases to run out while its clients
+// redialled into another one. A socket closed here says it is going away, so
+// the client redials at once and finds the flight free.
 func (s *Server) Shutdown(ctx context.Context) {
 	s.mu.Lock()
 	s.closing = true
@@ -184,9 +177,8 @@ func (s *Server) Shutdown(ctx context.Context) {
 	}
 }
 
-// Path is where the aircraft connects. It is spelled "plugin" because the
-// shipped client compiles that path in. It is a client constant the console
-// honours, and it goes no further than the router in internal/web.
+// Path is where the aircraft connects. The shipped client compiles it in, so it
+// cannot change.
 const Path = "/plugin"
 
 // Defaults for the ownership heartbeat and the position-report cadence.
@@ -195,10 +187,8 @@ const (
 	// flights it is still serving.
 	DefaultLeaseRenew = 5 * time.Second
 	// DefaultTelemetryInterval throttles what reaches the shared event fabric.
-	// The client reports up to 5Hz per aircraft and the diagnostic journal
-	// mirrors everything published, so full-rate ownship geometry belongs in a
-	// surveillance projection rather than in an event stream every component
-	// pays to read.
+	// The client reports at up to 5Hz per aircraft, and every consumer of the
+	// stream pays to read each report.
 	DefaultTelemetryInterval = 500 * time.Millisecond
 	// DefaultReconnectQuiet is three of the client's slowest telemetry
 	// intervals: it reports at 1Hz in cruise, 2Hz in the terminal area and 5Hz
@@ -236,10 +226,9 @@ func (s *Server) renew(ctx context.Context) {
 	s.recordHeard(renewCtx, lost)
 	s.keepRecords(renewCtx, leases, lost)
 
-	// A lease that moved on takes the socket with it. Continuing to write would
-	// put two consoles on one pilot's frequency, which is the single thing this
-	// whole mechanism exists to prevent, so the connection goes rather than the
-	// fence. The client redials in a second and re-announces.
+	// A lease that moved on takes the socket with it: continuing to write would
+	// put two consoles on one pilot's frequency. The client redials and is
+	// claimed afresh.
 	for _, lease := range lost {
 		s.mu.Lock()
 		held, ok := s.held[lease.FlightID]
@@ -333,16 +322,15 @@ func (s *Server) serve(ctx context.Context, sess *session, remoteAddr string) {
 	connectionID := s.cfg.Console + "-" + strconv.FormatUint(s.nextConn.Add(1), 10)
 
 	// The egress pump starts once the aircraft has identified itself, but its
-	// context is made here so there is exactly one place that cancels it,
-	// whichever way this function returns.
+	// context is made here so that one place cancels it, whichever way this
+	// function returns.
 	conn := &connection{server: s, sess: sess, connectionID: connectionID}
 	defer conn.close(ctx)
 
-	// The pump is stopped, and seen to stop, before close gives the lease up.
-	// A reconnect claims the flight the moment it is released, and a pump
-	// still reading the old connection's queue would take the new
-	// connection's first frames, refuse them on the epoch fence, and leave
-	// the greeting unacknowledged for the egress reclaim window.
+	// The pump is stopped, and seen to stop, before close gives the lease up. A
+	// reconnect claims the flight the moment it is released, and a pump still
+	// reading the queue would take the new connection's first frames and refuse
+	// them on the epoch fence.
 	egressCtx, stopEgress := context.WithCancel(ctx)
 	egressDone := make(chan struct{})
 	pumping := false
@@ -361,13 +349,13 @@ func (s *Server) serve(ctx context.Context, sess *session, remoteAddr string) {
 		}
 		conn.heard.Store(time.Now().UnixNano())
 
-		// Releasing the write loop here, rather than at accept, is what keeps a
-		// frame from sharing a TCP segment with the handshake response.
+		// Released here, not at accept, so that no frame shares a TCP segment
+		// with the handshake response.
 		sess.markReady()
 
 		if typ != websocket.MessageText {
-			// The client only ever sends text. A binary frame is not fatal, but
-			// it is not something the console knows how to read either.
+			// The client only ever sends text. A binary frame is ignored, not
+			// fatal.
 			s.log.Debug("non-text frame ignored", "flight_id", sess.flightID, "bytes", len(data))
 			continue
 		}

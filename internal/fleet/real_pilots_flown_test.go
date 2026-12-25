@@ -70,9 +70,9 @@ func (d *flownDescent) at(t *testing.T, toGoNM, altitudeFt float64, onGround boo
 	return pilots
 }
 
-// From the top of descent the field a pilot filed to is a second centre of
-// the bubble, listening to nothing (#1187). It stays one while the pilot is
-// held low, below the profile that began it, and goes when they land.
+// From the top of descent the field a pilot filed to is a second centre of the
+// bubble, listening to nothing. It stays one while the pilot is held low,
+// below the profile that began it, and goes when they land.
 func TestTheFiledDestinationIsInTheBubbleFromTheTopOfDescentToTheGround(t *testing.T) {
 	d := newFlownDescent(t)
 	d.file(t, " east ")
@@ -117,8 +117,7 @@ func TestADestinationNobodyKnowsStartsNoTraffic(t *testing.T) {
 	assert.Len(t, d.at(t, 20, 9000, false), 2, "and one it does")
 }
 
-// A simulator still loading reports zero and zero, which is no place for a
-// bubble in the Gulf of Guinea.
+// A simulator still loading reports zero and zero, which is not a position.
 func TestAPilotWithNoPositionYetIsNotInTheBubble(t *testing.T) {
 	s := &spawner{flights: flight.New(&recorded{records: []flight.Record{{ID: flownPilot}}},
 		holding{flownPilot: true}, flight.FlightsConfig{})}

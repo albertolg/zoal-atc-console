@@ -8,17 +8,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The hearing ring (#1277): beyond the bubble, a flight is flown while it is
-// on a real pilot's channel within hearNM of them, because that pilot hears
-// it. insideBubble spawnNM everything is flown, heard or not, because it is drawn.
+// The hearing ring: beyond the bubble, a flight is flown while it is on a real
+// pilot's channel within hearNM of them, because that pilot hears it. Within
+// spawnNM everything is flown, heard or not, because it is drawn.
 //
-// Thirty miles alone left a pilot in cruise with an empty frequency 31% of
-// the time, and an aircraft it did catch lived about five minutes: long
-// enough to check in, never long enough to be handed off. Flying what is on
-// the pilot's channel out to eighty miles keeps about ten aircraft on it, the
-// population of a real en-route sector, for a quarter fewer aircraft than
-// flying everything within eighty miles. One that leaves the ring while still
-// on the channel just goes quiet.
+// The bubble alone leaves a pilot in cruise with a mostly empty frequency, and
+// an aircraft crossing it is gone before it would be handed off. Flying only
+// what is on the pilot's channel out to hearNM gives the population of an
+// en-route sector with fewer aircraft than flying everything that near.
 const (
 	// hearNM is how far a flight on a pilot's channel is flown from them.
 	hearNM = 80.0
@@ -26,18 +23,15 @@ const (
 	// miles of hysteresis as the bubble.
 	hearDespawnNM = hearNM + despawnNM - spawnNM
 	// channelCap is the most flights flown on one channel before another
-	// caught aloft is left out, heard or drawn. It used to bound only the
-	// heard ones, and inside the bubble nothing bounded a channel at all
-	// (Approach A86). A centre here works its whole
-	// facility on one channel, so eighty miles of a busy corridor is more than
-	// one frequency carries: out of Chicago it measured 225 exchanges an hour,
-	// with 47 check-ins in one minute when the pilot changed channel.
+	// caught aloft is left out, heard or drawn. A centre here can work its
+	// whole facility on one channel, so without a cap a busy corridor puts
+	// more traffic on it than one frequency can carry.
 	channelCap = 12
 )
 
-// realPilot is a real pilot the traffic is flown around: where they are, and the
-// channel they are listening on. Channel 0 hears nothing, which is what a
-// destination ahead of a pilot is (#1187).
+// realPilot is a real pilot the traffic is flown around: where they are, and
+// the channel they are listening on. Channel 0 hears nothing, as for the
+// destination ahead of a pilot, which is a second centre for the bubble.
 type realPilot struct {
 	Position motion.Point
 	Channel  contract.FrequencyHz

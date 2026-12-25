@@ -35,9 +35,9 @@ func quietSpawner(codes contract.BeaconCodes) *spawner {
 	return &spawner{codes: codes, log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
-// Every airborne capture squawked 1200, the VFR code, for its whole flight: it
-// flew from somewhere, and nobody here would ever clear it. It squawks the
-// code the shared pool gives its flight, the pool Delivery clears from.
+// No controller here clears a flight caught aloft, so it squawks the code the
+// shared pool gives its flight, the pool Delivery clears from, rather than
+// 1200.
 func TestAFlightCaughtAloftSquawksACodeFromThePool(t *testing.T) {
 	codes := &pool{code: "4412", assigned: true}
 	got := quietSpawner(codes).squawk(t.Context(), "ai:tt:5415:20261128")

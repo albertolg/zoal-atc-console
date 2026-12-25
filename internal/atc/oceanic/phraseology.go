@@ -8,11 +8,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The words Oceanic actually says. There is no radar out here, so nothing in
-// this file says "radar contact": what this position acknowledges is a report.
+// The words Oceanic says. There is no radar here, so nothing in this file says
+// "radar contact"; what this position acknowledges is a report.
 
-// spokenLevel is a level as it is said out here, which is almost always a
-// flight level: oceanic traffic is above the transition everywhere it flies.
+// spokenLevel is a level as it is said here: a flight level from eighteen
+// thousand feet, and thousands of feet below that.
 func spokenLevel(feet int) contract.Words {
 	if feet >= 18000 {
 		return line("flight_level", "digits", digits(fmt.Sprintf("%03d", feet/100)))
@@ -47,8 +47,8 @@ func radioCheckWords(callsign string) contract.Words {
 func sayAgainWords(callsign string) contract.Words { return address(callsign, line("say_again")) }
 func sayLevelWords(callsign string) contract.Words { return address(callsign, line("say_level")) }
 
-// reportAcknowledgedWords is what a procedural controller says to a position
-// report, which is the whole of the conversation out here most of the time.
+// reportAcknowledgedWords acknowledges a position report, and names the next
+// fix where the pilot gave one.
 func reportAcknowledgedWords(callsign, nextFix string) contract.Words {
 	if nextFix == "" {
 		return address(callsign, line("report_received"))
@@ -56,9 +56,8 @@ func reportAcknowledgedWords(callsign, nextFix string) contract.Words {
 	return address(callsign, line("report_received_next", "fix", nextFix))
 }
 
-// verifyLevelWords asks about a level that does not match what the aircraft is
-// actually at. It is the one thing this position can check that a real oceanic
-// controller cannot: the simulator says where the aircraft is.
+// verifyLevelWords asks about a reported level that does not match the altitude
+// the simulator reports.
 func verifyLevelWords(callsign string, observedFt int) contract.Words {
 	return address(callsign, line("verify_level", "level", spokenLevel(roundLevel(observedFt))))
 }
@@ -76,10 +75,10 @@ func levelWords(callsign string, feet int, climbing bool, standard contract.Stan
 }
 
 // assignWords is a level assignment as the state providing this area's service
-// says it (docs/national-standards.md, NAT-O2): New York's and Anchorage's
-// "climb and maintain", Santa Maria's and Reykjavik's ICAO "climb to", and
-// Shanwick's "climb flight level three six zero", with no "to" before a flight
-// level (CAP 413). Verb is "climb", "descend" or "maintain".
+// says it (docs/national-standards.md): New York's and Anchorage's "climb and
+// maintain", Santa Maria's and Reykjavik's ICAO "climb to", and Shanwick's
+// "climb flight level three six zero", with no "to" before a flight level (CAP
+// 413). Verb is "climb", "descend" or "maintain".
 func assignWords(verb string, feet int, standard contract.Standard) contract.Words {
 	level := spokenLevel(feet)
 	flightLevel := feet >= 18000
@@ -124,21 +123,20 @@ func verifyReadbackWords(callsign string, instruction contract.Words) contract.W
 }
 
 // The two sentences for a transmission this controller heard and could not
-// place. Neither is "say again", which is the point: the words arrived.
+// place. Neither is "say again", because the words arrived.
 
 func standByWords(callsign string) contract.Words { return address(callsign, line("stand_by")) }
 
-// sayYourRequestWords is the floor — what a pilot gets when this console does
-// not know what they wanted, and when there was nothing to be asked about. It
-// asks for the request rather than for the words, because the words were heard.
+// sayYourRequestWords is what a pilot gets when this console does not know what
+// they wanted. It asks for the request, not for the words again, because the
+// words were heard.
 func sayYourRequestWords(callsign string) contract.Words {
 	return address(callsign, line("say_request"))
 }
 
 // notMyFactWords answers a request this position understood and holds nothing
-// for. It names nobody else: this is for a question no position in this console
-// can answer, and sending a pilot somewhere else for it would be sending them
-// to somebody with no more of an answer.
+// for. It names no other position, because none in this console can answer it
+// either.
 func notMyFactWords(callsign string) contract.Words {
 	return address(callsign, line("no_information"))
 }

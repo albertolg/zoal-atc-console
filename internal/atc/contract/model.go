@@ -16,58 +16,42 @@ type ModelTask string
 const (
 	ModelTaskJudge    ModelTask = "judge"
 	ModelTaskGenerate ModelTask = "generate"
-	// ModelTaskReadback is the one language question every controller asks in
-	// the same words: does this transmission repeat that instruction? It is its
-	// own task rather than a second kind of judge because it is asked of two
-	// texts and no role vocabulary, and because a console reading its own
-	// diagnostics needs to see the two apart.
+	// ModelTaskReadback asks whether a transmission repeats an instruction.
+	// Every controller asks it in the same words. It is separate from the judge
+	// because it compares two texts and uses no role vocabulary, and so that
+	// diagnostics can tell the two apart.
 	ModelTaskReadback ModelTask = "readback"
 	// ModelTaskAnswer is the second question a role asks about a transmission
-	// it heard perfectly and could not classify: of the facts this position
-	// holds, which one were they asking for?
+	// it heard but could not classify: of the facts this position holds, which
+	// one were they asking for? It is given an enumeration of keys and returns
+	// keys from it, with no role vocabulary. One turn may produce both a judge
+	// call and this one, so diagnostics need to tell them apart.
 	//
-	// It is its own task for the same two reasons as the readback and for a
-	// third the others do not have. It carries no role vocabulary — it is given
-	// an enumeration of keys and returns the keys it was given. A console
-	// reading its diagnostics has to see it apart from the judge, because one
-	// turn produces both and a dashboard showing two judge calls hides the
-	// second behind the first.
-	//
-	// And it is the one task in this console that is allowed to think. Every
-	// other call disables hidden reasoning, because a bounded judge response
-	// consumed by reasoning leaves no JSON; this one is measured to need it —
-	// asked which fact "how high can we expect before the handoff" wants, the
-	// same model answers the assigned level with reasoning and the transition
-	// altitude without it. The price is seconds rather than milliseconds, which
-	// is why a role stands the pilot by and answers on a later activation
-	// instead of holding the frequency open.
+	// It runs with hidden reasoning, which a judge call disables because
+	// reasoning can use up a bounded response and leave no JSON. Choosing the
+	// right fact needs it: without reasoning a model confuses close ones, such
+	// as the assigned level and the transition altitude. It takes seconds, so a
+	// role stands the pilot by and answers on a later activation instead of
+	// holding the frequency open.
 	ModelTaskAnswer ModelTask = "answer"
-	// ModelTaskSector is not about a transmission at all, which is what makes
-	// it the cheapest question here.
+	// ModelTaskSector reads the names a field published its own positions
+	// under, such as Ground South, Ground North and Ground Center, and says
+	// which of them works an aircraft in a named part of the aerodrome. It
+	// involves no transmission and no role vocabulary, so routing asks it
+	// rather than each controller.
 	//
-	// It reads the names a field published its own positions under — Toronto's
-	// Ground South, Ground North and Ground Center — and says which of them
-	// works an aircraft in a named part of the aerodrome. There is no pilot in
-	// it, no intent, nothing to authorize and no vocabulary belonging to any
-	// role, so it is asked from routing rather than from seven controllers.
-	//
-	// It is decoded like a judgement rather than like an answer: small, JSON,
-	// and with reasoning off. A controller naming somebody else's channel is
-	// composing a transmission, and seventeen seconds of hidden reasoning in
-	// the middle of that is a pilot waiting for a frequency.
+	// It is decoded like a judgement: small, JSON, and with reasoning off,
+	// because a controller is composing a transmission while it waits.
 	ModelTaskSector ModelTask = "sector"
 	// ModelTaskExplain follows an answer that placed a pilot's request on no
 	// fact this position holds: of the things this position can tell a pilot
 	// to do instead, which one fits what they wanted?
 	//
-	// It is its own task because it is asked of a different enumeration — what
-	// to do next rather than what to report — and with more than the
-	// transmission: the aircraft's state, its filed plan and the last few
-	// exchanges, so the reading knows where the pilot is in their flight. Like
-	// the answer it returns a key and nothing a radio could say. Unlike the
-	// answer it does not reason: it is asked after a pilot has already waited
-	// out one reasoning call, and choosing among a handful of next steps with
-	// the context in front of it is a judgement, decoded like one.
+	// It is its own task because it chooses among next steps rather than facts,
+	// and is given more than the transmission: the aircraft's state, its filed
+	// plan and the last few exchanges. Like the answer it returns a key and
+	// nothing a radio could say. Unlike the answer it does not reason, because
+	// the pilot has already waited out one reasoning call.
 	ModelTaskExplain ModelTask = "explain"
 	// ModelTaskLookup is the open second tier (docs/architecture/lookups.md):
 	// asked only after the catalogue found nothing and the explanation said
@@ -110,9 +94,9 @@ type ModelConversation struct {
 	Tools    []ModelTool    `json:"tools,omitempty"`
 }
 
-// ModelMessage is one turn. An assistant turn is carried back whole — its
-// thinking with its tool calls — because a model handed a tool's result
-// without the reasoning that asked for it looks again or says nothing.
+// ModelMessage is one turn. An assistant turn is carried back whole, its
+// thinking with its tool calls, because a model handed a tool's result without
+// the reasoning that asked for it looks again or says nothing.
 type ModelMessage struct {
 	Role      string          `json:"role"`
 	Content   string          `json:"content"`

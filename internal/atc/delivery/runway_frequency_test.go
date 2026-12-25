@@ -11,8 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// montrealDepartures is a field with two departure positions, the way Montreal
-// publishes 120.425 and 124.65, and a runway in use whose flow says which.
+// clearedWithRunwayFrequency issues a clearance at a field with two departure
+// positions, on 120.425 and 124.65, where the runway in use publishes the given
+// departure frequency.
 func clearedWithRunwayFrequency(t *testing.T, published contract.FrequencyHz) delivery.Clearance {
 	t.Helper()
 	fields, _ := departingUnder(t, "CAN Canada", "06L", nil)
@@ -42,16 +43,15 @@ func clearedWithRunwayFrequency(t *testing.T, published contract.FrequencyHz) de
 	return clearance
 }
 
-// Out of Montreal the clearance said 120.425 and Tower, after takeoff off 06L,
-// said 124.65. The field publishes 124.65 for departures in its 06 flow, and
-// that is the frequency the clearance names.
+// The clearance names the departure frequency the field publishes for the flow
+// in use, which is the one Tower gives after takeoff.
 func TestTheClearanceNamesTheRunwaysPublishedDepartureFrequency(t *testing.T) {
 	clearance := clearedWithRunwayFrequency(t, 124650000)
 	assert.Equal(t, contract.FrequencyHz(124650000), clearance.DepartureFrequencyHz)
 }
 
-// A frequency no departure position at the field is published on is not one
-// to send a pilot to, and the clearance names a position that exists instead.
+// A published frequency that no departure position works is not named. The
+// clearance names a position that exists instead.
 func TestARunwayFrequencyNoDeparturePositionHasIsNotNamed(t *testing.T) {
 	clearance := clearedWithRunwayFrequency(t, 119900000)
 	assert.Equal(t, contract.FrequencyHz(120425000), clearance.DepartureFrequencyHz)

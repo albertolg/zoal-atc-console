@@ -7,28 +7,25 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
 )
 
-// requiresReadback is the category rule Approach applies to every transmission
-// this package builds, and it is the shared one: what has to come back is
-// decided by what kind of thing was said, not by the role that said it.
+// requiresReadback is the shared category rule: what has to be read back
+// depends on the kind of transmission, not on the role that said it.
 func requiresReadback(category contract.TransmissionCategory) bool {
 	return readback.Required(category)
 }
 
-// alertReadBack reports a safety alert that gave a level: an instruction as
-// well as a warning, and owed a readback like any other. One without a level
-// asks nothing of the pilot.
+// alertReadBack reports a safety alert that gave a level, which is an
+// instruction and owed a readback. One without a level asks nothing of the
+// pilot.
 func alertReadBack(category contract.TransmissionCategory, elements []contract.Element) bool {
 	return category == contract.CategorySafetyAlert && len(elements) > 0
 }
 
-// readback is where Approach finds out whether the pilot has the clearance it gave
-// them. A correct readback is answered with silence.
+// readback checks the pilot's readback against the instruction outstanding. A
+// correct one is answered with silence.
 //
-// What is compared is the transmission that went out against the transmission
-// that came back, and that comparison is the shared readback package's. This
-// role decides only what to do about the answer: Approach owns the correction,
-// the reissue and the timer, and owns them the same way whether the readback
-// was one element or twenty.
+// The shared readback package compares what went out with what came back. This
+// role decides only what to do about the verdict: the correction, the reissue
+// and the timer.
 func (m *Module) readback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if assigned := state.Assigned; assigned != nil && !assigned.ReadBack {
@@ -36,24 +33,18 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 	}
 	if state.Approach == nil {
 		if assigned := state.Assigned; assigned != nil {
-			// Read back already, and said again: the pilot is asking whether
-			// it was heard. "Say again" asks for it a third time, and out of
-			// Ottawa on 20 November Departure went round that loop with AC42
-			// (Departure P54). It is checked against what was said, and
-			// answered.
+			// Already read back and said again: the pilot is asking whether it
+			// was heard. "Say again" would only make them repeat it once more,
+			// so it is checked and answered.
 			return m.repeatedReadback(ctx, rec, *assigned, stateVersion, input)
 		}
-		// Nothing this position has said is there to be repeating.
+		// This position has given nothing that could be read back.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign))
 	}
 	clearance := *state.Approach
 	if clearance.ReadBack {
-		// Read back already. Into Chengdu "established on the localizer 20R"
-		// came after a correct readback of the clearance, was judged a
-		// readback, was checked against that clearance again, and was told
-		// "negative" with the whole clearance repeated (A36). With nothing
-		// outstanding it is a report, answered as one: Tower where the
-		// aircraft is established, a roger otherwise.
+		// Already read back, so this is a report rather than a readback: Tower
+		// where the aircraft is established, a roger otherwise.
 		return m.establishedReport(ctx, rec, state, input)
 	}
 
@@ -81,21 +72,17 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 			readbacks.Arm(reissued.ID, input.Since()))
 
 	default:
-		// The console does not know. A model that failed, timed out or answered
-		// below the confidence gate has not said the readback was wrong, and
-		// treating it as wrong reissues a clearance the pilot already has every
-		// time the provider is slow. Asking is the safe answer, and the
-		// readback timer is still running, so this stays bounded.
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// The console does not know. A model that failed, timed out or
+		// answered below the confidence gate has not said the readback was
+		// wrong, so the clearance is not reissued. The clock starts again,
+		// because a reminder now would talk over the pilot's answer.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(clearance.ID, input.Since()))
 	}
 }
 
-// reissued is an approach clearance said again in this transmission, and waiting to be
-// heard and read back as if it had never been.
+// reissued is the clearance as said again in this transmission, waiting to be
+// heard and read back afresh.
 func (c *Clearance) reissued(input contract.Input) Clearance {
 	again := *c
 	again.ID = input.TransmissionID()
@@ -108,11 +95,11 @@ func (c *Clearance) rejected(heard string) readbackRejected {
 	return readbackRejected{ID: c.ID, Expected: c.Runway, Heard: heard}
 }
 
-// repeatedReadback answers a readback of an assignment already read back:
-// "readback correct" where it is right, so the pilot knows it was heard; the
-// assignment again, as a correction wanting its own readback, where it says a
-// different value; and nothing where it only leaves something out, because
-// the whole of it has already come back, or where the check cannot say.
+// repeatedReadback answers a readback of an assignment already read back. A
+// right one gets "readback correct", so the pilot knows it was heard. One with
+// a different value gets the assignment again, as a correction wanting its own
+// readback. One that only leaves something out, or that the check cannot
+// judge, gets nothing: the whole of it has already come back.
 func (m *Module) repeatedReadback(ctx context.Context, rec *recorder, assigned Assignment, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	verdict, err := readback.Check(ctx, readback.Request{
 		Model: m.model, Role: contract.RoleApproach,
@@ -140,8 +127,8 @@ func (m *Module) repeatedReadback(ctx context.Context, rec *recorder, assigned A
 	}
 }
 
-// assignmentReadback checks a readback against the altitude given after the
-// approach clearance, which is the newer instruction and the one being read.
+// assignmentReadback checks a readback against the latest assignment, which is
+// newer than any approach clearance and so the one being read back.
 func (m *Module) assignmentReadback(ctx context.Context, rec *recorder, assigned Assignment, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	verdict, err := readback.Check(ctx, readback.Request{
@@ -165,9 +152,8 @@ func (m *Module) assignmentReadback(ctx context.Context, rec *recorder, assigned
 			correctionWords(callsign, assigned.Words()),
 			readbacks.Cancel(assigned.ID), readbacks.Arm(reissued.ID, input.Since()))
 	default:
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// The clock starts again: a reminder now would talk over the pilot's
+		// answer.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(assigned.ID, input.Since()))
 	}

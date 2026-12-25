@@ -9,32 +9,28 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The transmission this controller heard perfectly and cannot place.
+// Answering a transmission that was understood but is on no procedural list.
 //
-// Center's share of D49, which is recorded in docs/delivery.md where the
-// evidence and the measurement live. A pilot who is understood and whose
-// request is on no procedural list used to get "say again", which says the
-// words did not arrive — so they repeat themselves and hear it again. Most of
-// what a real frequency carries between the procedural exchanges is this.
+// "Say again" would tell the pilot the words did not arrive, so they would only
+// repeat them. Instead the pilot is told to stand by while this position works
+// out which of its facts was asked for. The design is recorded in
+// docs/delivery.md.
 //
-// The three doubts keep the answer they had. A provider that failed, a reading
-// below the confidence gate and audio the transcriber could barely read are
-// still "say again": nothing arrived, or what arrived is in doubt, and
-// reasoning over a reading nobody trusted produces a confident fiction.
+// A failed provider, a reading below the confidence gate and audio the
+// transcriber could barely read are still "say again": nothing should be
+// reasoned from a reading that is itself in doubt.
 //
-// What Center can report is the level it assigned and what it can see. It
-// names no next frequency: which sector or facility owns the sky ahead is
-// decided at the handoff, from the published boundary, and naming one early
-// would be this position guessing.
+// Center names no next frequency here. Which sector or facility owns the sky
+// ahead is decided at the handoff, from the published boundary.
 //
-// What the model chooses is which question was asked. The values are looked up
+// The model chooses only which question was asked. The values are looked up
 // here afterwards, by key, so nothing it wrote reaches a radio.
 
-// timerAnswerDue is this controller going to find an answer it could not give
-// inside the turn that asked for it. Its deadline is already past when it is
-// set: the answering call reasons and takes tens of seconds where a judge takes
-// under three, and one activation produces at most one transmission, so the
-// wait is spent here rather than with a pilot listening to silence.
+// timerAnswerDue asks this controller to find the answer it could not give
+// inside the turn. Its deadline is already past when it is set: the answering
+// call takes tens of seconds where a judge takes under three, and one
+// activation produces at most one transmission, so the wait is spent after
+// "stand by" has been said.
 const timerAnswerDue = "center.answer_due"
 
 // answerTimerID is fixed, so a second unplaceable transmission replaces the
@@ -66,34 +62,29 @@ const (
 	factObservedAltitude = "observed_altitude_ft"
 	factArrivalField     = "arrival_field"
 	// factExpectedArrival is the arrival the aircraft filed into its
-	// destination, before this position has cleared it. A pilot asking "which
-	// arrival are we expecting" two hundred miles out is asking what to brief,
-	// and the strip already says.
+	// destination, before this position has cleared it, for a pilot asking
+	// early which arrival to brief.
 	factExpectedArrival = "expected_arrival"
 	// factLandingRunway is the runway at the destination, which is not this
 	// position's to give. Approach assigns it and the field's ATIS broadcasts
 	// the one in use (FAA JO 7110.65 4-7-10), so what Center reports is where
-	// the pilot gets it. It is on the sheet so that a question about the
-	// runway is recognised as one and referred, rather than answered "unable"
-	// or asked for again.
+	// the pilot gets it. It is on the sheet so that a question about the runway
+	// is recognised and referred, rather than answered "unable" or asked for
+	// again.
 	factLandingRunway = "landing_runway"
 	// factFlightPlan is the clearance on the strip: where to, the route it was
-	// cleared by and the level requested. Out of CYUL for Vienna the pilot
-	// asked Montreal "do you have our flight plan" and was asked for their
-	// request, because nothing on this sheet was the plan (C34).
+	// cleared by and the level requested.
 	factFlightPlan = "flight_plan"
 	// factDestinationWeather is the latest observation at the field the
-	// aircraft is going to. Toronto Center was asked for Ottawa's weather at
-	// FL387 and could only say it had no information, which no centre
-	// controller with the field's observation in front of them would say.
+	// aircraft is going to.
 	factDestinationWeather = "destination_weather"
 )
 
 // sheet is everything this position can report, right now, for this flight.
 //
-// Only facts it actually has. A key offered with nothing behind it invites a
-// question that cannot be answered, so an element that was never issued and a
-// source this console cannot read are left off rather than offered empty.
+// A key offered with nothing behind it invites a question that cannot be
+// answered, so an element that was never issued and a source this console
+// cannot read are left off.
 func (m *Module) sheet(ctx context.Context, state State, input contract.Input) []answer.Fact {
 	var facts []answer.Fact
 	offer := func(key, detail string) {
@@ -116,10 +107,9 @@ func (m *Module) sheet(ctx context.Context, state State, input contract.Input) [
 	if who, field := m.runwayFrom(ctx, input); who != "" {
 		detail := "not assigned by this position: " + who +
 			" assigns it and the " + field + " ATIS broadcasts the runway in use"
-		// Where Center can find the runway out, the fact says so. Without it
-		// the model read "not assigned by this position" as "unable" for
-		// "which runway should we expect at Ottawa?", with the ATIS and the
-		// landline both on offer.
+		// Where Center can find the runway out, the fact says so. Otherwise the
+		// model reads "not assigned by this position" as "unable" and does not
+		// use the lookups.
 		if m.atis != nil || m.stations != nil {
 			detail += "; which runway is in use can be found with the " + lookupATIS + " or " + lookupAsk + " lookups"
 		}
@@ -150,8 +140,7 @@ func (m *Module) sheet(ctx context.Context, state State, input contract.Input) [
 // by, and this controller goes to find out what they wanted.
 func (m *Module) unplaced(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	if state.Emergency != nil {
-		// Nobody in an emergency is stood by while this position reasons about
-		// what they meant.
+		// An aircraft in an emergency is not told to stand by.
 		return emergencyIntentions(rec, input)
 	}
 	category, words, timers := questions.Place(&rec.Recorder, input, sentences, func() int { return len(m.sheet(ctx, state, input)) + len(m.lookups(ctx, input)) })
@@ -180,9 +169,8 @@ func (m *Module) answering(ctx context.Context, rec *recorder, state State, stat
 		resumed := questions.ResumeOpen(ctx, m.model, m.tools(ctx, state, input), *state.Asking.Open, "", false)
 		return m.openStep(ctx, rec, state, input, *state.Asking, resumed)
 	case answer.Prepare:
-		// Worked out now, said on the next activation — unless it needs
-		// another position's answer first, in which case that position is
-		// asked now.
+		// Worked out now and said on the next activation, unless another
+		// position has to be asked first.
 	}
 	reply, waiting := m.prepareAnswer(ctx, state, stateVersion, input, *state.Asking)
 	if waiting != nil && waiting.open != nil {
@@ -197,14 +185,14 @@ func (m *Module) answering(ctx context.Context, rec *recorder, state State, stat
 	return rec.Silent("center_answer_prepared", turn.Timer)
 }
 
-// prepareAnswer is the answer to the question the pilot was stood by for: the
-// event that records it and what is said.
+// prepareAnswer works out the answer to the question the pilot is standing by
+// for, or the question to put to another position first.
 func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) (answer.Reply, *outgoing) {
 	found := m.find(ctx, state, stateVersion, input, asked)
 	if found.Elsewhere {
 		// Understood, and not a fact this position holds. The reason is the
-		// model's prose about what they wanted: recorded, never spoken, and
-		// the context for choosing what to tell the pilot to do instead.
+		// model's prose: recorded, never spoken, and the context for choosing
+		// what to tell the pilot to do instead.
 		return m.heldElsewhere(ctx, state, stateVersion, input, asked, found.Situation, found.Reason)
 	}
 	if waiting, phoning := m.inquiring(ctx, input, found); phoning {
@@ -215,9 +203,9 @@ func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion ui
 
 // find is which of the facts here the stood-by question was about.
 func (m *Module) find(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) answer.Finding {
-	// What else is known about the flight, gathered once: the answer reads
-	// the exchanges before this one, and the explanation after "unable"
-	// reads those with the aircraft and its plan.
+	// The answer reads the exchanges before this one, and the explanation after
+	// "unable" also reads the aircraft and its plan, so both are gathered once
+	// here.
 	situation := answer.Situate(ctx, input, asked, m.plans, m.exchanges)
 	return questions.Find(ctx, m.model, m.sheet(ctx, state, input), m.lookups(ctx, input), situation, input, asked, stateVersion)
 }
@@ -318,11 +306,10 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 	}
 }
 
-// runwayFrom is who gives this aircraft its landing runway — the approach
-// control its destination publishes, said the way a pilot would call it — and
-// the destination's identifier. Empty where the strip names no destination or
-// the field publishes no approach position, because a referral to nobody is
-// not an answer.
+// runwayFrom is who gives this aircraft its landing runway, the approach
+// control its destination publishes, said the way a pilot would call it, and
+// the destination's identifier. Both are empty where the strip names no
+// destination or the field publishes no approach position.
 func (m *Module) runwayFrom(ctx context.Context, input contract.Input) (string, string) {
 	if m.strips == nil || m.stations == nil {
 		return "", ""

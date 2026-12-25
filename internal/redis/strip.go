@@ -12,24 +12,19 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// stripLife is how long a clearance stays on the board without being reissued.
+// stripLife is how long a clearance is kept without being reissued.
 //
-// A strip is not a lease and nothing is waiting to take it, so this is only the
-// outer bound on a record nobody cleaned up: a flight that disconnected between
-// its clearance and its takeoff leaves one behind, and a console that never
-// comes back leaves it forever. A flight still in the air must never outlive
-// its strip, though, because every position after Delivery works from it: six
-// hours here took a CYYZ-KLAX flight's arrival away from Los Angeles Center
-// before it was due to descend. The bound is the controller state's, so the
-// clearance on the board lasts as long as the controller that issued it remembers
-// issuing it, and that covers the longest scheduled flights flown today.
+// It only bounds a record nobody cleaned up, such as that of a flight that
+// disconnected before takeoff. It must be longer than any flight, because every
+// position after Delivery works from the strip. It matches the controller
+// state's lifetime, so the clearance lasts as long as the controller that
+// issued it remembers doing so.
 const stripLife = controllerStateTTL
 
 // StripStore is the Redis implementation of the public departure record.
 //
-// One key per flight, because one flight has one clearance: an amendment
-// overwrites rather than appends, and "what is this aircraft cleared to do?"
-// has one answer on every console at once.
+// There is one key per flight because a flight has one clearance: an amendment
+// overwrites it.
 type StripStore struct {
 	redis *Client
 }
@@ -40,21 +35,20 @@ func (s *StripStore) key(flightID string) string {
 	return s.redis.Key("clearance-strip", strings.TrimSpace(flightID))
 }
 
-// recorded is the strip as it is written down. The issue time is duplicated as
-// an integer because the fence is compared inside Redis, and comparing RFC 3339
-// strings in Lua would be comparing text.
+// recorded is the strip as it is stored. The issue time is duplicated as an
+// integer because the fence is compared in Lua, where RFC 3339 strings would be
+// compared as text.
 type recorded struct {
 	contract.Strip
 	IssuedUnixNano int64 `json:"issued_unix_nano"`
 }
 
-// Post is fenced on the moment the clearance was issued.
+// Post records a clearance unless one issued later already stands, and reports
+// whether it was recorded.
 //
-// Two consoles can be working one flight through a handover, and the one that
-// has been overtaken may still finish a turn. Its clearance is real but it is
-// old, and applying it would put a cancelled or superseded clearance back on
-// the board. So a strip only replaces one issued no later than itself, and the
-// caller is told which one stands.
+// Two consoles can work one flight through a handover, and the overtaken one
+// may still finish a turn. The fence on the issue time keeps its older
+// clearance from replacing an amendment.
 func (s *StripStore) Post(ctx context.Context, strip contract.Strip) (bool, error) {
 	if err := strip.Validate(); err != nil {
 		return false, err
@@ -72,16 +66,15 @@ func (s *StripStore) Post(ctx context.Context, strip contract.Strip) (bool, erro
 	return posted == 1, nil
 }
 
-// Withdraw is the same fence in reverse. A withdrawal names the clearance
-// it is withdrawing, so one arriving after an amendment refers to a clearance
-// that no longer stands and leaves its successor alone.
+// Withdraw removes the clearance it names. One arriving after an amendment
+// names a clearance that has been replaced, and leaves its successor alone.
 func (s *StripStore) Withdraw(ctx context.Context, flightID, clearanceID string) error {
 	if strings.TrimSpace(flightID) == "" {
 		return errors.New("redis strip: withdraw needs a flight")
 	}
 	if strings.TrimSpace(clearanceID) == "" {
-		// A withdrawal that names no clearance would remove whatever happened
-		// to be there, including a clearance issued after it.
+		// A withdrawal that names no clearance could remove one issued after
+		// it.
 		return errors.New("redis strip: withdraw needs the clearance to withdraw")
 	}
 	err := dropIfField.Run(ctx, s.redis.Raw(), []string{s.key(flightID)}, "clearance_id", clearanceID).Err()

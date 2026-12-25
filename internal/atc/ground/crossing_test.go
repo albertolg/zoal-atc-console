@@ -12,17 +12,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A runway in the way of a taxi is Tower's, and so is the aeroplane while it
-// crosses.
-//
-// Ground used to ask Tower and then speak for it, which gave two controllers
-// joint custody of one clearance. That is how a live aircraft came to sit at a
-// hold line for a crossing Tower had already approved: the approval reached
-// Ground on a coordination whose station resolved to a frequency the aircraft
-// was not on, so the clearance was built and never spoken. Nothing in either
-// controller was wrong — the clearance died between them.
-//
-// So Ground lends the aeroplane out and takes it back with the taxi unfinished.
+// A runway in the way of a taxi belongs to Tower, and so does the aircraft
+// while it crosses. Ground hands the aircraft over and takes it back with the
+// taxi unfinished. It never relays Tower's crossing clearance, because that
+// would split custody of one clearance between two controllers.
 
 // towerHandsBack is Tower returning the aircraft with the runway behind it.
 func towerHandsBack(runway string) contract.CoordinationEvent {
@@ -41,8 +34,8 @@ func TestAPilotAskingToCrossIsGivenToTower(t *testing.T) {
 	assert.Empty(t, state.AwayAtTower, "until Tower says it has them")
 }
 
-// Tower has the aircraft, so the pilot is sent there. Nothing about the
-// crossing is said by this position: it is not this position's to give.
+// Once Tower has accepted, the pilot is sent there. Ground says nothing about
+// the crossing itself.
 func TestAnAcceptedCrossingHandoffSendsThePilotToTower(t *testing.T) {
 	h := askingToCross(t)
 
@@ -58,8 +51,7 @@ func TestAnAcceptedCrossingHandoffSendsThePilotToTower(t *testing.T) {
 	assert.False(t, state.HandedToTower, "a crossing is not a transfer")
 }
 
-// The far side. The taxi picks up where it stopped, to the runway it was
-// always going to.
+// On the far side the taxi resumes to its original runway.
 func TestAnAircraftHandedBackResumesItsTaxi(t *testing.T) {
 	h := awayAtTower(t)
 
@@ -77,8 +69,7 @@ func TestAnAircraftHandedBackResumesItsTaxi(t *testing.T) {
 	assert.Equal(t, "25", state.Taxi.Destination, "and still going where it was")
 }
 
-// A hand-back about a runway this position did not lend out is not an aircraft
-// to start instructing.
+// A hand-back must name the runway the aircraft was lent out to cross.
 func TestAHandBackForAnotherRunwayIsNotActedOn(t *testing.T) {
 	h := awayAtTower(t)
 
@@ -89,7 +80,7 @@ func TestAHandBackForAnotherRunwayIsNotActedOn(t *testing.T) {
 	assert.Equal(t, "14", groundState(t, h).AwayAtTower, "still away")
 }
 
-// And one for an aircraft that was never lent out at all.
+// A hand-back for an aircraft that was never lent out is ignored.
 func TestAHandBackNobodyWasExpectingIsNotActedOn(t *testing.T) {
 	h := atTheHold(t, taxiingToTwoFive())
 
@@ -99,7 +90,7 @@ func TestAHandBackNobodyWasExpectingIsNotActedOn(t *testing.T) {
 	assert.Equal(t, "ground_no_aircraft_away_at_tower", result.NoActionReason)
 }
 
-// awayAtTower is that aircraft once Tower has accepted it.
+// awayAtTower is an aircraft Tower has accepted to cross runway 14.
 func awayAtTower(t *testing.T) *scenario.Harness {
 	t.Helper()
 	h := askingToCross(t)
@@ -109,7 +100,7 @@ func awayAtTower(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// Sent to Tower to cross, the pilot says Tower's frequency back on the way.
+// On the way to Tower the pilot reads back Tower's frequency.
 func TestAReadBackOfTheCrossingHandoffIsNotANewCall(t *testing.T) {
 	h := awayAtTower(t)
 
@@ -119,10 +110,9 @@ func TestAReadBackOfTheCrossingHandoffIsNotANewCall(t *testing.T) {
 	assert.Equal(t, "ground_handoff_read_back", result.NoActionReason)
 }
 
-// Handed back while the pilot is still on Tower's frequency, the rest of the
-// taxi is decided and cannot be said. The pilot's next call gets it — at CYYZ
-// "crossed runway 15L on Romeo" was stood by and "with you" was told "go ahead"
-// by a position holding their instruction.
+// If the aircraft is handed back while still on Tower's frequency, the rest of
+// the taxi is decided but cannot be said. The pilot's next call to Ground gets
+// it.
 func TestATaxiResumedOffFrequencyIsSaidOnThePilotsNextCall(t *testing.T) {
 	h := atTheHold(t, taxiingToTwoFive(
 		judgementStub{Intent: "crossing_request", Confidence: 0.95, Slots: map[string]string{"runway": "14"}},
@@ -147,10 +137,8 @@ func TestATaxiResumedOffFrequencyIsSaidOnThePilotsNextCall(t *testing.T) {
 	assert.False(t, groundState(t, h).Taxi.Unspoken)
 }
 
-// Into Toronto the check-in after the crossing, "with you, taxi on runway
-// echo", was judged a readback, checked against the continuation the pilot had
-// never heard, and answered "negative" (G60). Nothing unsaid can be read back:
-// the answer is the taxi.
+// A continuation the pilot has not heard cannot be read back. A check-in judged
+// as a readback of it is answered with the taxi.
 func TestACheckInJudgedAReadbackOfAnUnspokenTaxiGetsTheTaxi(t *testing.T) {
 	h := atTheHold(t, taxiingToTwoFive(
 		judgementStub{Intent: "crossing_request", Confidence: 0.95, Slots: map[string]string{"runway": "14"}},
@@ -174,10 +162,8 @@ func TestACheckInJudgedAReadbackOfAnUnspokenTaxiGetsTheTaxi(t *testing.T) {
 	assert.False(t, groundState(t, h).Taxi.Unspoken)
 }
 
-// Tower keeping an aircraft it crossed, because the runway it was taxiing to
-// is the next one and it was told to hold short there. Out of Incheon, Tower
-// sent it back here at the 33R hold line and this position sent it straight
-// back (T32). The taxi is over; nothing is said.
+// Tower keeps an aircraft it crossed when the next runway is the one it departs
+// from. The taxi is over and Ground says nothing.
 func TestAnAircraftKeptByTowerToDepartEndsTheTaxi(t *testing.T) {
 	h := awayAtTower(t)
 
@@ -196,10 +182,9 @@ func TestAnAircraftKeptByTowerToDepartEndsTheTaxi(t *testing.T) {
 	assert.True(t, state.HandedToTower)
 }
 
-// Across the runway and back on Ground's frequency, a pilot flying by button
-// had nothing to press: the continuation is not owed back until it has played,
-// and the report for the next hold line named a hold nobody had told them
-// about (#1092). The check-in is the call expected, and its answer is the taxi.
+// After a crossing, a pilot using buttons is offered the check-in, and its
+// answer is the rest of the taxi. No hold short report is offered for a hold
+// the pilot has not been told about.
 func TestTheCheckInAfterACrossingIsOfferedByButton(t *testing.T) {
 	ctx := context.Background()
 	h := atTheHold(t, taxiingToTwoFive(

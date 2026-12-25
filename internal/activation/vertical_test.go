@@ -15,13 +15,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The loop this package exists to close, with nothing simulated in the middle.
+// The runway crossing exchange between the production Ground and Tower modules,
+// on the production runtime.
 //
-// Ground has no authority over a runway, so a pilot asking to cross one leaves
-// its package as a coordination effect and the aircraft holds short. Tower owns
-// the pavement, takes the aeroplane, and clears it across itself. This runs the
-// production modules on the production runtime and lets the carrier move the
-// messages, which is what a live console does.
+// Ground has no authority over a runway, so a pilot asking to cross one becomes
+// a coordination effect and the aircraft holds short. Tower owns the runway,
+// takes the aircraft and clears it across itself. The carrier moves the
+// messages, as in a live console.
 func TestGroundLendsTheAircraftToTowerOverTheCarrier(t *testing.T) {
 	runways := scenario.NewRunways()
 	surfaces := contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
@@ -46,9 +46,8 @@ func TestGroundLendsTheAircraftToTowerOverTheCarrier(t *testing.T) {
 		Model: say("contact", nil), Surfaces: surfaces, Runways: runways,
 	}))
 	require.NoError(t, err)
-	// The aircraft changes frequency when Tower takes it, which is the whole
-	// shape of the change: the position that owns the pavement is the position
-	// that can address the pilot about it.
+	// The aircraft changes frequency when Tower takes it, so that the position
+	// that owns the runway can address the pilot.
 	twr.Flight(contract.FlightView{ID: "flight-a", Callsign: "TEST123", ActiveFrequencyHz: towerChannel})
 	twr.Station(contract.StationView{ID: "CYOW_TWR", Facility: "CYOW", FrequencyHz: towerChannel})
 
@@ -83,8 +82,7 @@ func TestGroundLendsTheAircraftToTowerOverTheCarrier(t *testing.T) {
 	assert.Equal(t, contract.RoleGround, sent.Transmission.Role)
 	assert.Contains(t, sent.Transmission.Text, "contact Tower")
 
-	// And Tower, which owns the pavement, clears them across on its own
-	// frequency. The runway is taken by the position that says the words.
+	// Tower, which owns the runway, clears them across on its own frequency.
 	scenario.RequireCrossing(t, twr, runways)
 }
 

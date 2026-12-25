@@ -8,14 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// occupant is what surveillance can see on the pavement.
-//
-// An aircraft passing over the runway well above it is not on it. Height was
-// once left out because nothing here knew the field elevation, which erred
-// toward holding aircraft short; it erred toward sending them around too. Into
-// Toronto POE604 circled the field at its capture level for fifteen minutes
-// and Tower sent POE2616 and AC252 around for "traffic on the runway" (#1188).
-// Where the elevation is unknown every track still counts.
+// occupant is what surveillance can see on the pavement. An aircraft passing
+// over the runway well above it is not on it. Where the field elevation is
+// unknown, every track counts whatever its height.
 func (m *Module) occupant(ctx context.Context, runway contract.Runway, input contract.Input) (contract.Track, bool) {
 	elevation, known := m.fieldElevation(ctx, input)
 	return occupantAt(runway, input, elevation, known)
@@ -25,11 +20,9 @@ func (m *Module) occupant(ctx context.Context, runway contract.Runway, input con
 // and waiting: occupant, less the aircraft on the ground behind it.
 //
 // An aircraft lined up behind this one, or stopped at the hold line it entered
-// from, is not in the way of its takeoff roll. Counted, it held this one, and
-// this one held it: at San Diego three departures were told to line up and wait
-// on 27, each saw the others on the runway, and none was cleared for eleven
-// minutes while every arrival was sent around. Of two lined up at the same
-// spot the flight ID decides, so exactly one of them goes.
+// from, is not in the way of its takeoff roll. Counting it would let two
+// lined-up aircraft hold each other. Of two lined up at the same spot the
+// flight ID decides, so exactly one of them goes.
 func (m *Module) occupantAhead(ctx context.Context, on pavement, input contract.Input) (contract.Track, bool) {
 	elevation, known := m.fieldElevation(ctx, input)
 	from, heading, ok := departureEnd(on)
@@ -111,16 +104,9 @@ func overflying(track contract.Track, elevationFt float64, known bool) bool {
 const holdingClearanceMeters = 20.0
 
 // holdingShort is an aircraft stopped clear of the pavement: one waiting at a
-// holding point, which is where an aircraft that has not been given the runway
-// is supposed to be.
-//
-// occupiedMeters is wide on purpose, to catch an aircraft on the runway edge
-// and one about to enter, and a moving one inside it still counts. A stopped
-// one beyond the edge is the opposite: into Hanoi VJ156 was waiting at a
-// crossing 2.2 km down 11R, 54 metres from a centreline of a 45-metre runway,
-// and AC21 calling ready at the threshold was told "hold short, traffic on the
-// runway" (T39). A runway that publishes no width is measured as forty-five
-// metres, the commonest width there is.
+// holding point. occupiedMeters is wide enough to catch an aircraft on the
+// runway edge or about to enter, so it also takes in holding points close to
+// the runway. A moving aircraft inside it still counts as occupying the runway.
 func holdingShort(runway contract.Runway, track contract.Track, metersFromCentreline float64) bool {
 	if track.Motion != contract.MotionStopped {
 		return false
@@ -147,10 +133,8 @@ const (
 //
 // A departure is not cleared in front of it and a crossing is not put in its
 // path: an arrival must not cross the landing threshold until a departure on
-// the same runway is airborne and past the end (FAA JO 7110.65 3-9-6), and the
-// runway authority cannot see it, because nobody here cleared it. At Ottawa a
-// DH8D was on a one-mile final to 14, lined up and descending through 700 feet,
-// and the aircraft holding short of 14 was told "cleared for takeoff".
+// the same runway is airborne and past the end (FAA JO 7110.65 3-9-6). The
+// runway authority does not know about an arrival nobody here has cleared.
 func onFinal(runway contract.Runway, input contract.Input) (contract.Track, float64, bool) {
 	if len(runway.Ends) != 2 {
 		return contract.Track{}, 0, false
@@ -177,11 +161,9 @@ const (
 )
 
 // departureFinal is the traffic that holds a departure on this pavement: an
-// arrival inside three miles of either end, as onFinal, or one inside ten
-// miles of the end the departure rolls toward. At San Diego the runway in use
-// turned from 27 to 09 with arrivals still on final to 27, and a departure was
-// cleared off 09 toward an A321 three miles out, which Departure then had to
-// turn away with a traffic alert.
+// arrival inside three miles of either end, as onFinal, or one inside ten miles
+// of the end the departure rolls toward. The second happens when the runway in
+// use turns round with arrivals still on final.
 func departureFinal(on pavement, input contract.Input) (contract.Track, float64, bool) {
 	if track, meters, inbound := onFinal(on.runway, input); inbound {
 		return track, meters, true
@@ -254,21 +236,16 @@ func finalTo(threshold, far contract.RunwayEnd, input contract.Input, maxMeters,
 	return best, bestMeters, found
 }
 
-// landingSequenceMeters is how far out an arrival ahead on the same final is
-// still the one landing first: any distance this aircraft is behind it, up to
-// twenty miles.
+// landingSequenceMeters is how far out an arrival ahead on the same final still
+// counts as landing first: twenty miles.
 const landingSequenceMeters = 20 * 1852.0
 
-// landingAhead is an arrival on the same final as this aircraft and nearer the
-// threshold it is landing at: the aircraft landing first, airborne still.
-//
-// Into Chengdu AC21 was cleared to land on 20R nine miles out while 3U8768
-// was on a two-mile final to the same runway. The runway was clear and nobody
-// held it, because 3U8768 was simulator traffic and not one of this console's
-// aircraft. It landed, rolled out slowly, and AC21 was sent around from two
-// miles (T35). Under ICAO procedure a landing clearance is not issued until the
-// preceding landing aircraft has vacated (ICAO Doc 4444 7.10). The aircraft
-// behind is told to continue, and cleared when the runway is free.
+// landingAhead is an arrival on the same final as this aircraft, still airborne
+// and nearer the threshold. It may be traffic this console does not control, so
+// the runway authority need not know of it. Under ICAO procedure a landing
+// clearance is not issued until the preceding landing aircraft has vacated
+// (ICAO Doc 4444 7.10), so the aircraft behind is told to continue and is
+// cleared when the runway is free.
 func landingAhead(on pavement, input contract.Input) (contract.Track, float64, bool) {
 	best, bestMeters, ahead := contract.Track{}, 0.0, false
 	_, arrivals := arrivalsAhead(on, input)
@@ -281,9 +258,9 @@ func landingAhead(on pavement, input contract.Input) (contract.Track, float64, b
 }
 
 // inTrailMeters is how close behind an arrival still in the air another one
-// cannot land: a mile, half a minute at approach speed, and a landed airliner
-// takes longer than that to leave the runway (FAA JO 7110.65 3-10-3).
-// inTrailFt is how far above or below it is another aircraft's business.
+// cannot land: a mile is half a minute at approach speed, and a landed airliner
+// takes longer than that to leave the runway (FAA JO 7110.65 3-10-3). inTrailFt
+// is the most two aircraft can differ in height and still be in trail.
 const (
 	inTrailMeters = 1852.0
 	inTrailFt     = 1000.0
@@ -291,12 +268,9 @@ const (
 
 // tooCloseBehind is the arrival this one is too close behind to land after,
 // once it is on a three-mile final. Farther out than that Approach's spacing
-// may still open, and the aircraft is told to continue.
-//
-// Into Los Angeles on 8 December DAL996 was told "continue, traffic three mile
-// final" 0.4 miles behind SKW5390, and the two flew down to the threshold of
-// 06L together. Only an aircraft on the pavement sent an arrival around, and
-// SKW5390 was not on it until DAL996 was over it (T55).
+// may still open, and the aircraft is told to continue. It is checked while the
+// one ahead is still airborne, because by the time that one is on the pavement
+// this one could be over the threshold.
 func tooCloseBehind(on pavement, input contract.Input) (contract.Track, bool) {
 	ownOut, arrivals := arrivalsAhead(on, input)
 	if ownOut > finalMeters {

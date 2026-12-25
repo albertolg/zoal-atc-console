@@ -52,8 +52,8 @@ func TestOllamaChecksInstalledModelAndRequestsStrictJSON(t *testing.T) {
 }
 
 // Ollama's MLX runner cannot constrain decoding and refuses "format" outright
-// for a safetensors model, where earlier releases ignored it. The adapter asks
-// again unconstrained and stops asking for JSON it cannot have.
+// for a safetensors model. The adapter asks again unconstrained and stops
+// asking for JSON.
 func TestOllamaFallsBackWhenStructuredOutputIsUnavailable(t *testing.T) {
 	var formats []any
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -65,7 +65,7 @@ func TestOllamaFallsBackWhenStructuredOutputIsUnavailable(t *testing.T) {
 			require.NoError(t, json.NewDecoder(r.Body).Decode(&sent))
 			formats = append(formats, sent["format"])
 			if sent["format"] != nil {
-				// What Ollama 0.34 actually sends from /api/generate.
+				// The refusal as Ollama's /api/generate sends it.
 				w.WriteHeader(http.StatusNotImplemented)
 				_, _ = w.Write([]byte(`{"error":"structured output is unavailable"}`))
 				return
@@ -112,10 +112,9 @@ func TestOllamaRejectsProviderErrors(t *testing.T) {
 	}(), "500 Internal Server Error")
 }
 
-// The answer task is the only one asked to reason, and the only one given no
-// budget at all. Both are asserted against the payload rather than
-// described, because the judge losing its `think:false` is how a mayday stopped
-// being answered once already.
+// Of these tasks only the answer may reason, and it has no token budget. Both
+// are asserted against the payload, because a judge that reasons spends its
+// budget before it writes any JSON.
 func TestOllamaLetsOnlyTheAnswerTaskThink(t *testing.T) {
 	for _, one := range []struct {
 		task    contract.ModelTask
@@ -126,8 +125,8 @@ func TestOllamaLetsOnlyTheAnswerTaskThink(t *testing.T) {
 		{contract.ModelTaskJudge, false, float64(256), "json"},
 		// No budget: the role's deadline is the only bound on an answer.
 		{contract.ModelTaskAnswer, true, float64(-1), "json"},
-		// Untouched by the table, so sent the way it always was: no format and
-		// no options at all, and reasoning still off.
+		// Not in the table, so sent with no format and no options, and
+		// reasoning off.
 		{contract.ModelTaskReadback, false, nil, nil},
 	} {
 		t.Run(string(one.task), func(t *testing.T) {
@@ -159,10 +158,8 @@ func TestOllamaLetsOnlyTheAnswerTaskThink(t *testing.T) {
 }
 
 // A reasoning model that spends its whole budget thinking answers nothing, and
-// the provider says so in done_reason. Refusing it by that name matters because
-// the caller's outcome is a pilot being asked to say their request, and the log
-// is the only place that can say whether the model had nothing to say or never
-// got to the saying.
+// the error must name done_reason so the log can tell that from a model that
+// had nothing to say.
 func TestOllamaRefusesACompletionTheProviderDidNotFinish(t *testing.T) {
 	for _, one := range []struct {
 		name     string
@@ -186,8 +183,7 @@ func TestOllamaRefusesACompletionTheProviderDidNotFinish(t *testing.T) {
 	}
 }
 
-// A provider that sends no done_reason is not a provider that failed. The empty
-// completion it used to refuse is still refused, by the same words.
+// A provider that sends no done_reason still has its empty completion refused.
 func TestOllamaStillRefusesAnEmptyCompletionWithoutADoneReason(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{"model": "m", "response": "", "done": true})
@@ -220,12 +216,9 @@ func TestOllamaKeepsReasoningOutOfTheCompletionText(t *testing.T) {
 	assert.Contains(t, result.Raw, "the pilot said handoff", "the reasoning is kept for the debug log")
 }
 
-// A truncated completion that carries something is still returned, and this is
-// the case that says why. The judge has always run to a 256-token bound, so a
-// reply that fills it with a complete object in front of the truncation has
-// always parsed; refusing it on done_reason alone turned readable judgements
-// into "say again" against the real model. What arrived is the caller's
-// parser's problem, and every parser here already fails safely.
+// A truncated completion that carries something is still returned: it may hold
+// a complete object, and every caller's parser fails safely on one that does
+// not.
 func TestOllamaReturnsATruncatedCompletionThatCarriesSomething(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]any{

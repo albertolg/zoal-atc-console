@@ -3,19 +3,16 @@
 // it, turns what the aircraft says into versioned internal events, and writes
 // back whatever the rest of the console addressed to that flight.
 //
-// It decides nothing. No ATC policy, no interpretation, no phraseology. That
-// asymmetry is deliberate and load-bearing: a WebSocket lives in exactly one
-// process and no amount of shared state moves it, so the console holding a
-// socket must be the only thing allowed to speak on it — but it must not be the
-// only thing allowed to decide what to say. Everything a controller produces
-// reaches the aircraft through the egress stream, including on the very instance
-// that holds the socket.
+// It decides no ATC policy, interpretation or phraseology. A WebSocket lives in
+// exactly one process, so the console holding a socket is the only one that may
+// write to it, but any console may decide what to say. Everything a controller
+// produces therefore reaches the aircraft through the egress stream, including
+// on the instance that holds the socket.
 //
 // # The client is shipped
 //
-// The wire contract is not up for design. Where the console and the client
-// disagree, the client is right. Three of its behaviours shape this package and
-// are handled here rather than left to each call site:
+// The wire contract is fixed by the shipped client: where the two disagree, the
+// client is right. Three of its behaviours shape this package:
 //
 //   - Nothing may be written before the aircraft has spoken. The client reads
 //     its handshake response 512 bytes at a time and discards whatever followed
@@ -64,10 +61,9 @@ var ErrFlightOwned = errors.New("gateway: flight is owned by another console")
 
 // Lease is exclusive ownership of one flight's socket.
 //
-// Epoch increments on every claim and is what makes late work harmless. Without
-// it, a transmission decided for a connection that has since dropped would be
-// delivered on the next one, to a pilot who has since re-announced and is
-// somewhere else.
+// Epoch increments on every claim and fences late work. Without it, a
+// transmission decided for a dropped connection would be delivered on the next
+// one, to a pilot whose situation may have changed.
 type Lease struct {
 	FlightID string `json:"flight_id"`
 	Epoch    uint64 `json:"epoch"`
@@ -81,9 +77,9 @@ type Lease struct {
 type Ownership interface {
 	Claim(ctx context.Context, flightID string) (Lease, error)
 	// Renew refreshes every lease the caller holds and reports the ones it has
-	// lost. A lost lease is not an error — another console legitimately took the
-	// flight over — but it is urgent, because the caller is still holding a
-	// socket it is no longer allowed to speak on.
+	// lost. A lost lease is not an error, because another console took the
+	// flight over, but the caller must stop writing to that flight's socket at
+	// once.
 	Renew(ctx context.Context, leases ...Lease) (lost []Lease, err error)
 	Release(ctx context.Context, lease Lease) error
 }
@@ -97,19 +93,16 @@ type Heard struct {
 
 // Handover lets a reconnect judge a holder on another console.
 //
-// A console can hear only the sockets it holds, so without this a flight held
-// by another console is that console's until its lease runs out, however long
-// ago its aircraft went quiet. A rollout stopped the console holding ACA252's
-// socket on 2 December; the client redialled into the new one, found the
-// flight still leased to the old, and became "#2" — and Delivery cleared "#2",
-// so when that socket dropped the flight came back without its clearance and
-// Departure would not vector it.
+// A console can hear only the sockets it holds. Without this, a flight held by
+// another console stays that console's until its lease runs out, however long
+// ago its aircraft went quiet, and the reconnecting pilot becomes a second
+// flight without the clearances of the first.
 //
-// Every holder writes down when it last heard its aircraft each time it
-// renews. A reconnect that finds the flight held elsewhere, and its holder's
-// aircraft quiet for longer than a live one ever is between two renewals,
-// supersedes the lease: the epoch moves on, and the old holder's next renewal
-// finds the lease lost and closes its socket, as it would for any takeover.
+// Every holder records when it last heard its aircraft each time it renews. A
+// reconnect that finds the flight held elsewhere, by a holder quiet for longer
+// than a live aircraft ever is between two renewals, supersedes the lease: the
+// epoch moves on, and the old holder's next renewal finds the lease lost and
+// closes its socket.
 type Handover interface {
 	RecordHeard(ctx context.Context, heard ...Heard) error
 	// LastHeard is the flight's current lease and when its holder last heard
@@ -127,10 +120,10 @@ type Handover interface {
 // FlightRecords keeps what is known of a flight for as long as its socket is
 // held, however long the aircraft says nothing.
 //
-// A paused simulator sends no telemetry over a socket that stays open. On 15
-// December ACA4109's record aged out during such a silence. The next report
-// began a new one without what the hello had declared, and with no reconnect
-// to declare it again the pilot was sent no traffic for the rest of the flight.
+// A paused simulator sends no telemetry over a socket that stays open. If the
+// record expired in that silence, the next report would begin a new one without
+// the capabilities the hello declared, and the client declares them only once
+// per connection.
 type FlightRecords interface {
 	// Keep puts off the expiry of each flight's record. One with no record is
 	// left without.
@@ -139,10 +132,9 @@ type FlightRecords interface {
 
 // Identity is one connected aircraft as the rest of the console sees it.
 //
-// The three identities are deliberately separate. InstallationID is what the
-// shipped protocol actually carries: it names a plugin installation, not a
-// flight and not an airframe. FlightID is what ATC works, derived here for the
-// duration of the migration. ConnectionID names one socket.
+// InstallationID is what the shipped protocol carries: it names a plugin
+// installation, not a flight or an airframe. FlightID is what ATC works,
+// derived here from the installation. ConnectionID names one socket.
 type Identity struct {
 	FlightID       string `json:"flight_id"`
 	InstallationID string `json:"installation_id,omitempty"`
@@ -187,10 +179,10 @@ type TelemetryReport struct {
 	SessionID  string    `json:"session_id,omitempty"`
 	ObservedAt time.Time `json:"observed_at"`
 	// SampledAt is when the report was true, on this console's clock: the
-	// simulator's own clock mapped onto it (simclock.go), where ObservedAt is
-	// when the gateway read it, network jitter and all. Drawing interpolates
-	// on SampledAt (#1129); freshness and every fence stay on ObservedAt.
-	// Additive: zero from a gateway that predates it.
+	// simulator's own clock mapped onto it (simclock.go). ObservedAt is when
+	// the gateway read it, network jitter included. Drawing interpolates on
+	// SampledAt; freshness and every fence use ObservedAt. Additive: zero from
+	// a gateway that predates it.
 	SampledAt time.Time               `json:"sampled_at,omitzero"`
 	State     *wire.TelemetrySnapshot `json:"state"`
 }
@@ -199,14 +191,11 @@ type TelemetryReport struct {
 // arrived on.
 //
 // The frame carries no flight ID and this event supplies one, which is the only
-// place that attribution is made. A panel therefore cannot ask about an
-// aircraft that is not the one it is flying in, and nothing downstream has to
-// check that it did not.
+// place that attribution is made, so a panel cannot ask about another aircraft.
 //
-// Radio is stamped here for the same reason a push-to-talk turn's is: a pilot
-// typing on Ground is on Ground when they press send, whatever they have retuned
-// to by the time the words are understood. Epoch travels so an answer built by
-// one console cannot be written to a connection that has since been replaced.
+// Radio is stamped here, as for a push-to-talk turn, because the message
+// belongs to the channel tuned when the pilot pressed send. Epoch keeps an
+// answer from being written to a connection that has since been replaced.
 type PanelRequest struct {
 	Identity
 	Epoch      uint64            `json:"epoch"`
@@ -220,10 +209,9 @@ type PanelRequest struct {
 
 // DeliveryResult reports what the aircraft did with a transmission.
 //
-// It is deferred on the client side: for a spoken reply the ack arrives when the
-// estimated playback window elapses, not on receipt. A reply sent with
-// generation zero is never acknowledged at all, so absence of a result is not
-// evidence of failure unless a generation was set.
+// The client defers it: for a spoken reply the ack arrives when the audio has
+// played, not on receipt. A reply sent with generation zero is not
+// acknowledged, so a missing result means nothing unless a generation was set.
 type DeliveryResult struct {
 	Identity
 	SessionID           string `json:"session_id,omitempty"`
@@ -253,11 +241,9 @@ type AircraftReading struct {
 // radioAt freezes the transmit radio as it stood when PTT began.
 //
 // The shipped audio_start carries no frequency, so the freshest telemetry is
-// stamped along with how stale it was. Certain is therefore always false here:
-// an honest "this was inferred, and it was 340ms old" is the only claim this
-// protocol revision supports, and routing must not quietly treat it as fact. The
-// fix is an additive protocol revision in which the client captures the transmit
-// COM and frequency at key-down.
+// stamped along with how stale it was. Certain is therefore always false here,
+// and routing must not treat the capture as fact. A client that sends the
+// frequency goes through keyedRadio instead.
 func radioAt(state *wire.TelemetrySnapshot, observed, now time.Time) turn.RadioCapture {
 	if state == nil || observed.IsZero() {
 		return turn.RadioCapture{}
@@ -295,9 +281,8 @@ func keyedRadio(start *wire.AudioStart, now time.Time) (turn.RadioCapture, bool)
 
 // WeatherReport is the simulator's real-weather file as one aircraft saw it.
 //
-// It carries every station the sim knows rather than this aircraft's airport,
-// so it is a report about the world that happened to arrive over one
-// connection. Which aircraft sent it matters only for tracing it back.
+// It carries every station the simulator knows, not only this aircraft's
+// airport. The identity of the sender matters only for tracing.
 type WeatherReport struct {
 	Identity   Identity  `json:"identity"`
 	ReportedAt time.Time `json:"reported_at"`

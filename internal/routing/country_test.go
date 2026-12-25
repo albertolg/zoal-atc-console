@@ -28,9 +28,8 @@ func (*placed) CoveringFacilities(context.Context, float64, float64, float64) ([
 	}}, nil
 }
 
-// Every position routing hands a controller says which state it belongs to,
-// so a centre, which has no airport record, knows whose order it works to
-// (NAT-C1).
+// Every position routing hands a controller says which state it belongs to, so
+// a centre, which has no airport record, knows whose order it works to.
 func TestAStationCarriesItsState(t *testing.T) {
 	directory, err := NewDirectory(&placed{}, DirectoryConfig{})
 	require.NoError(t, err)

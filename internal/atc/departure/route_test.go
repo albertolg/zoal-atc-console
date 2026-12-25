@@ -8,8 +8,8 @@ import (
 
 func TestFirstFixOnAFiledRoute(t *testing.T) {
 	for route, want := range map[string]string{
-		// The live flight: the first token is a keyword, the second is the fix,
-		// and everything after it is an airway or a procedure.
+		// The first token is a keyword, the second is the fix, and everything
+		// after it is an airway or a procedure.
 		"DCT TUKIR Q806 ILUSI TICAT1": "TUKIR",
 		// No keyword in front of it.
 		"TUKIR Q806 ILUSI": "TUKIR",

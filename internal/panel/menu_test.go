@@ -112,8 +112,8 @@ func TestACallIsMadeOnTheRadioReadAtTheClick(t *testing.T) {
 	}
 }
 
-// With no radio tuned there is no position to ask. The cockpit is told why
-// rather than refused, and routing is asked nothing.
+// With no radio tuned there is no position to ask. The cockpit is told why, and
+// nothing is published for routing.
 func TestAMenuWithNoRadioTunedIsNobodys(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 	answer := f.ask(t, gateway.PanelRequest{RequestID: 9, Action: panel.ActionPilotMenu})
@@ -209,8 +209,8 @@ type brokenFence struct{}
 
 func (*brokenFence) Send(context.Context, atcruntime.MenuEvent) (bool, error) { return false, errDown }
 
-// A menu whose order could not be checked is sent: one out of order costs a
-// button, and none costs every button.
+// A menu whose order could not be checked is sent: one out of order is better
+// than none.
 func TestAMenuIsSentWhereItsOrderCannotBeChecked(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 	carrier, err := panel.NewMenuCarrier(f.streams, panel.MenuCarrierConfig{Consumer: "test", Fence: &brokenFence{}}, quiet())
@@ -261,8 +261,8 @@ func (f *facility) menusSent(t *testing.T) []string {
 
 // Two consoles carry menus side by side, so the menu a position decided first
 // can reach the cockpit last, and the cockpit takes any position's menu for a
-// channel over another's whatever its revision (#1349). A menu decided before
-// the last one sent for the same role and channel is not sent.
+// channel over another's whatever its revision. A menu decided before the last
+// one sent for the same role and channel is not sent.
 func TestAMenuDecidedBeforeTheLastSentIsNotSent(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 	carrier, err := panel.NewMenuCarrier(f.streams, panel.MenuCarrierConfig{
@@ -295,10 +295,9 @@ func TestAMenuDecidedBeforeTheLastSentIsNotSent(t *testing.T) {
 	assert.Equal(t, []string{"new", "again", "other"}, f.menusSent(t))
 }
 
-// A cruising aircraft's every position report republished its position's
-// menu, unchanged, every second and a half. A menu offering what its slot was
-// last sent is not sent again unless the cockpit asked for it, and one decided
-// earlier is still out of date after one was withheld.
+// A position republishes its menu on every position report. A menu offering
+// what its slot was last sent is not sent again unless the cockpit asked for
+// it, and one decided earlier is still out of date after one was withheld.
 func TestAMenuTheCockpitAlreadyHasIsNotSentAgain(t *testing.T) {
 	f := newFacility(t, panel.WorkerConfig{})
 	carrier, err := panel.NewMenuCarrier(f.streams, panel.MenuCarrierConfig{

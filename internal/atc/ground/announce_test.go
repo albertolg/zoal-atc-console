@@ -10,9 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The aircraft activation chose to tell the frequency through hears the
-// announcement, and so does everybody tuned there: on its own when Ground has
-// nothing for it, a broadcast naming nobody and wanting nothing back (#1237).
+// The aircraft activation picks to carry the announcement hears it, and so does
+// everybody tuned there. When Ground has nothing else for that aircraft it is a
+// broadcast that names nobody and expects no readback.
 func TestGroundTellsItsFrequencyTheFieldHasTurned(t *testing.T) {
 	field := &turningField{runway: "07"}
 	h := turningGround(t, field, nil)
@@ -30,9 +30,9 @@ func TestGroundTellsItsFrequencyTheFieldHasTurned(t *testing.T) {
 	assert.Nil(t, notChosen.Transmission, "an aircraft not chosen hears it said to another")
 }
 
-// Ground with something to say to the aircraft says the announcement first,
-// in the same transmission, which still names it and still wants the
-// readback of what it instructs.
+// When Ground also has an instruction for the aircraft, the announcement comes
+// first in the same transmission, which still names the aircraft and still
+// wants a readback.
 func TestGroundSaysTheAnnouncementBeforeTheNewTaxi(t *testing.T) {
 	field := &turningField{runway: "25"}
 	h := turningGround(t, field, nil)

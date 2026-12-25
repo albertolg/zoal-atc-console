@@ -69,13 +69,10 @@ func (m *Module) conflict(ctx context.Context, input contract.Input, targetFt in
 	return minima.AtLevel(ctx, input, targetFt, checkedAhead, m.others)
 }
 
-// partWayMarginFt is how far beyond the aircraft a part-way level has to be.
-// A level a few hundred feet from an aircraft climbing or descending at two
-// thousand feet a minute is one it goes through while the instruction is
-// still being spoken. Into Punta Cana Center gave ACA252 flight level three
-// seven zero passing three seven two, and then asked it to verify the level it
-// had been through before it heard it (Center C89). A level inside the margin
-// is no level, and the whole of it is owed.
+// partWayMarginFt is how far beyond the aircraft a part-way level has to be. An
+// aircraft changing level at two thousand feet a minute goes through a nearer
+// one while the instruction is still being spoken. A level inside the margin is
+// no level, and the whole of it is owed.
 const partWayMarginFt = 1000
 
 // clearLevel is the level this position can give: the one wanted if it is
@@ -107,10 +104,9 @@ func (m *Module) clearLevel(ctx context.Context, input contract.Input, wantedFt,
 }
 
 // alertsEnded closes every encounter this aircraft was alerted about that is
-// over: the other aircraft gone from the picture, or no longer predicted to
-// lose separation over twice the alert horizon. Without it an encounter was
-// remembered for the rest of the flight, and the same aircraft converging
-// again later was never alerted on.
+// over: the other aircraft gone from the picture, or far enough away and not
+// predicted to lose separation over twice the alert horizon. Once closed, the
+// same aircraft can be alerted on again if it converges again.
 func alertsEnded(rec *recorder, state State, ownship contract.AircraftState, target float64, others []otherAircraft) {
 	for _, trackID := range state.AlertedTracks {
 		over := true
@@ -119,10 +115,9 @@ func alertsEnded(rec *recorder, state State, ownship contract.AircraftState, tar
 				continue
 			}
 			_, lost := lossWith(ownship, target, other, 2*alertHorizon)
-			// And clear of it: an encounter that ends while the traffic is
-			// still a few miles off ends and starts again on the next report,
-			// which is what sent an aircraft out of Miami up, up again and back
-			// down inside a minute.
+			// Distance is required as well: an encounter ended while the
+			// traffic is still close would start again on the next report and
+			// reverse the instruction.
 			apart := see(ownship, other.Track.LatitudeDeg, other.Track.LongitudeDeg).DistanceNM >= encounterOverNM
 			over = !lost && apart
 		}
@@ -165,8 +160,7 @@ func (m *Module) resolution(ctx context.Context, state State, input contract.Inp
 		return 0, climbing
 	}
 	// Said as a climb or a descent from where the aircraft is, not from the
-	// traffic: an aircraft climbing in trail is stopped below its leader with a
-	// climb, not told to descend.
+	// traffic: an aircraft stopped below its leader may still be climbing.
 	return level, float64(level) > input.World.Ownship.AltitudeFtMSL
 }
 
@@ -200,11 +194,11 @@ func (m *Module) levelClearOf(ctx context.Context, input contract.Input, found e
 	return 0, ground
 }
 
-// safetyAlert keeps an aircraft from losing separation inside two minutes, with
-// a turn or a level that resolves it where there is one. It is FAA JO 7110.65
-// 2-1-6's "traffic alert … immediately" only for unsafe proximity; any other
-// loss is kept from happening with an ordinary instruction to one of the pair,
-// or the traffic is called (#1423). One of each per encounter.
+// safetyAlert keeps an aircraft from losing separation inside alertHorizon,
+// with a turn or a level that resolves it where there is one. It is FAA JO
+// 7110.65 2-1-6's "traffic alert … immediately" only for unsafe proximity. Any
+// other loss is prevented with an ordinary instruction to one of the pair, or
+// the traffic is called. One of each per encounter.
 func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	ownship := input.World.Ownship
 	if !ownship.InFlight() {
@@ -225,11 +219,9 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		}
 		// A turn first. FAA JO 7110.65 2-1-6 offers "advise you turn left
 		// heading ... immediately" alongside a climb or descent, and 5-6-1
-		// vectors for separation: a departure turned away keeps its climb, and
-		// the spacing opens however the other aircraft's altitude changes.
-		// Out of Miami two climbing departures were resolved by altitude
-		// against a guess at where each would level, and the aircraft was told
-		// four thousand, five thousand, then four thousand again in a minute.
+		// vectors for separation. A turned departure keeps its climb, and the
+		// spacing opens however the other aircraft's altitude changes, which a
+		// level has to guess at.
 		if turn, turned := m.resolutionTurn(ctx, state, input, target, other); turned {
 			rec.Add(eventSafetyAlert, event)
 			rec.Add(eventVectorIssued, vectorIssued{Vector: turn})
@@ -241,14 +233,14 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 				readbacks.Arm(turn.ID, input.Since()))
 			return outcome, true, err
 		}
-		// A level only against a level that is known; otherwise the alert
-		// alone, which tells the pilot where the traffic is.
+		// A level only against traffic whose level is known; otherwise the
+		// alert alone.
 		level, climbing := 0, false
 		if other.LevelKnown {
 			level, climbing = m.resolution(ctx, state, input, found)
 		}
 		if level == 0 && !urgent {
-			// Nothing to keep them apart with yet: the traffic is called, once,
+			// Nothing to keep them apart with yet: the traffic is called once,
 			// and every report looks for a turn or a level again.
 			if state.Called(other.Track.ID) {
 				continue
@@ -268,12 +260,11 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			text = together(input.Flight.Callsign, trafficWords(input.Flight.Callsign, where, other.Track),
 				m.levelWords(ctx, input, level, climbing))
 		}
-		// The level the aircraft was going to is owed to it once the traffic
-		// is clear. A resolution is for one encounter; without this it became
-		// the aircraft's level for good, and nobody gave the old one back.
+		// A resolution is for one encounter: the level the aircraft was going
+		// to is owed to it once the traffic is clear.
 		oweReplacedLevel(rec, state, assignedAltitude(state), level)
 		// What is read back, reminded and corrected is the instruction, not the
-		// alert, whose traffic position is out of date a few seconds later.
+		// alert, whose traffic position goes out of date in seconds.
 		outcome, err := m.issueAlertLevel(ctx, rec, input, category, level, climbing, text)
 		return outcome, true, err
 	}
@@ -306,7 +297,7 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 	if vectored {
 		along = m.alongTurn(ctx, input, turn)
 	} else if m.aboveSea(ctx, input, wanted) < m.lowestLevel(ctx, state, input) {
-		// Under the ground ahead: it waits for that as it does for traffic.
+		// Under the ground ahead: it waits, as it does for traffic.
 		return contract.Outcome{}, false, nil
 	}
 	if _, lost := m.conflict(ctx, along, wanted); lost {
@@ -314,9 +305,8 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 	}
 	climbing := float64(wanted) > input.World.Ownship.AltitudeFtMSL
 	words := m.levelWords(ctx, input, wanted, climbing)
-	// The turn a vector SID owes goes with it, if the check-in could not give
-	// it: the climb and the vector were one transmission there, and the vector
-	// should not be lost because the traffic delayed the climb.
+	// Give the turn a vector SID owes with the climb, where the check-in could
+	// give neither because of traffic.
 	if vectored {
 		words = together(input.Flight.Callsign, words, turn.Words())
 		turn = turn.within(input.TransmissionID(), words)
@@ -384,10 +374,10 @@ func (m *Module) resolutionTurn(ctx context.Context, state State, input contract
 	default:
 		return Vector{}, false
 	}
-	// The turn that opens the closest approach most, of thirty and forty-five
-	// degrees: it need not restore three miles — two aircraft four miles apart
-	// head-on are half a minute from each other and no turn does that — but it
-	// has to make the encounter clearly less close than flying straight on.
+	// Of thirty and forty-five degrees, take the first that avoids the loss, or
+	// else the one that opens the closest approach most. It need not restore
+	// three miles, which no turn can for traffic close and head-on, but it must
+	// be clearly better than flying straight on.
 	straight := closestApproachNM(ownship, target, other, alertHorizon)
 	best, bestNM, chosen := 0.0, straight+cpaGainNM, false
 	for _, by := range []float64{30, 45} {
@@ -456,11 +446,9 @@ func turnWords(callsign string, headingDeg int, right bool) contract.Words {
 const advisoryHorizon = 3 * time.Minute
 
 // trafficWorthCalling is the nearest aircraft whose proximity may diminish to
-// less than the terminal minima (FAA JO 7110.65 2-1-21): predicted inside three
-// miles and a thousand feet within advisoryHorizon. Out of Miami six calls went
-// out in under three minutes about two aircraft, among them a B738 a thousand
-// feet away and passing behind; traffic that stays separated is not news, and
-// an aircraft already alerted on has been told about.
+// less than the terminal minima (FAA JO 7110.65 2-1-21), predicted within
+// advisoryHorizon. Traffic that stays separated is not called, nor is an
+// aircraft already called or alerted on.
 func (m *Module) trafficWorthCalling(ctx context.Context, state State, input contract.Input) (contract.Track, relative, bool) {
 	ownship := input.World.Ownship
 	ownshipPosition := ownship.Position()
@@ -489,15 +477,9 @@ func (m *Module) trafficWorthCalling(ctx context.Context, state State, input con
 	return closest, where, found
 }
 
-// A level is checked along the heading the aircraft will fly, and a turn is
-// checked against the level it is climbing to.
-//
-// The check-in answers "radar contact, climb and maintain one two thousand,
-// fly heading two five zero, vectors to TUKIR" in one breath, and the climb was
-// checked along the heading the aircraft had before it, not the one it was
-// given (Approach learned the same in A46). Every other turn — the one a
-// pilot asks for, the one a radar-vectored SID owes, the direct once clear of
-// the field — was checked against nobody at all.
+// A level is checked along the heading the aircraft will fly, not the one it
+// has when the instruction is given, and a turn is checked against the level it
+// is climbing to.
 
 // flownHeading is the true heading a vector will have the aircraft on: its
 // heading where it gives one, the course to its fix where it is a direct.
@@ -529,10 +511,10 @@ func (m *Module) alongTurn(ctx context.Context, input contract.Input, vector Vec
 	return input
 }
 
-// turnHolds reports whether flying a vector keeps the aircraft separated at
-// the level it is going to. A turn that loses separation the present heading
-// keeps is not given; one where the present heading is no better is not what
-// loses it, and the safety alert is what answers that.
+// turnHolds reports whether flying a vector keeps the aircraft separated at the
+// level it is going to. A turn is refused only where the present heading would
+// keep the separation it loses; where both lose it, the safety alert deals with
+// it.
 func (m *Module) turnHolds(ctx context.Context, state State, input contract.Input, vector Vector) bool {
 	heading, known := m.flownHeading(ctx, input, vector)
 	if !known {

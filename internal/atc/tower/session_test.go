@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// "New flight" is a different journey, and a clearance from the last one is
-// not this one's.
+// "New flight" is a different journey, so the last one's clearance is
+// forgotten.
 func TestANewFlightForgetsTheLastOne(t *testing.T) {
 	h, _, _ := clearedForTakeoff(t)
 	require.NotNil(t, towerState(t, h).Clearance)
@@ -24,9 +24,7 @@ func TestANewFlightForgetsTheLastOne(t *testing.T) {
 }
 
 // A crossing is Tower working the aircraft again, whatever it handed off
-// before. Out of Ottawa, a hand-back to Ground recorded from the last flight
-// made "cross runway three two" end with the runway given back and nothing
-// said; the same happens to a second crossing in one flight.
+// before, so a second crossing also ends with the handoff to Ground.
 func TestASecondCrossingIsHandedBackToGroundToo(t *testing.T) {
 	h, _ := ottawa(t, judging("contact", 0.95, nil))
 	cross := func() {
@@ -46,9 +44,8 @@ func TestASecondCrossingIsHandedBackToGroundToo(t *testing.T) {
 	cross()
 }
 
-// As activation delivers it: no facility and no frequency. The runway the
-// flight was cleared onto goes back at the airport Tower's record is about,
-// rather than lapsing minutes later (#1085).
+// Activation delivers the end of a session with no facility and no frequency.
+// The runway goes back at the airport Tower's record is about.
 func TestAnEndedSessionGivesItsRunwayBack(t *testing.T) {
 	h, runways, _ := clearedForTakeoff(t)
 	_, held := runways.held("CYOW", "07/25")

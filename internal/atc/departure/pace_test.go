@@ -11,9 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Out of CYUL the check-in answer went out with four traffic calls behind it
-// in sixteen milliseconds: position reports had queued behind the judgement,
-// and each one became a transmission. An advisory waits for the frequency.
+// Position reports can queue behind a slow judgement, and each could become a
+// transmission. An advisory waits for the frequency.
 func TestTrafficWaitsAfterTheLastTransmission(t *testing.T) {
 	h := identified(t)
 	_, err := h.World(alongside(out(6, 45, 3000), "track-a", 50, 11, 3400)).
@@ -51,9 +50,8 @@ func TestTrafficWaitsAfterAClimb(t *testing.T) {
 	assert.Equal(t, "departure_traffic_waits_its_turn", result.NoActionReason)
 }
 
-// Out of CYUL "proceed direct FAWNS, resume own navigation" was read back,
-// judged resume_own_navigation, and answered "resume own navigation" — then
-// that readback with "roger". Saying the direct back is its readback.
+// Reading back "proceed direct, resume own navigation" is a readback, though
+// the model may judge it a request to resume.
 func TestReadingBackADirectIsNotARequestToResume(t *testing.T) {
 	h := vectoredAndReadBack(t, vectorsOnlySID(), "CYOW4", "",
 		judgementStub{Intent: "resume_own_navigation", Confidence: 0.93})

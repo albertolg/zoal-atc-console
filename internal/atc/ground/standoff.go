@@ -12,36 +12,31 @@ import (
 
 // Two aircraft that cannot both go on.
 //
-// Into Toronto on 2 December ACA763, taxiing in to Gate A3, met JZA780 taxiing
-// out of the same lane, and Ground stopped each behind the other: "hold
-// position, A320 ahead" to both, and nothing after, because a spacing hold
-// ends when the aircraft ahead moves. ROU1963, WJA629 and ACA739 queued
-// behind them, and none of the five moved again. A controller watching two
-// aeroplanes nose to nose does not wait for one of them to give up: the
-// departure is sent out another way, and the arrival waits for it to go.
+// A spacing hold ends when the aircraft ahead moves, so two aircraft each held
+// behind the other would wait forever, with everything queued behind them. The
+// order here is that the departure is sent out another way and the arrival
+// waits for it to go.
 //
-// That is the order here too. An arrival gives way to traffic coming out of
-// where it is going (watchRamp): it is stopped short, and the pavement ahead
-// of it goes back so the departure can be routed out. A departure stopped
-// behind an aircraft that is not going its way is routed round it once it has
-// waited long enough to know (breakHeadOn, rerouteHeld). An arrival waits
-// longer before it is routed round anything, so the two never turn away from
-// each other at once.
+// An arrival gives way to traffic coming out of where it is going (watchRamp):
+// it is stopped short, and the pavement ahead of it goes back so the departure
+// can be routed out. A departure stopped behind an aircraft that is not going
+// its way is routed round it after a wait (breakHeadOn, rerouteHeld). An
+// arrival waits longer before it is routed round anything, so the two do not
+// turn away from each other at once.
 const (
-	// outboundPatience is how long a departure waits behind an aircraft that
-	// is not going its way before Ground routes it round. Long enough for a
-	// push to finish and a held aircraft to be sent; short enough that a
-	// frequency does not notice a stand-off.
+	// outboundPatience is how long a departure waits behind an aircraft that is
+	// not going its way before Ground routes it round. It is long enough for a
+	// push to finish and a held aircraft to be sent.
 	outboundPatience = time.Minute
 	// inboundPatience is the same for an arrival, which gives way.
 	inboundPatience = 3 * time.Minute
-	// patienceSpread is how much later than its patience one aircraft may act
-	// than another, chosen by its flight. Two departures nose to nose would
-	// otherwise both turn away on the same report.
+	// patienceSpread is how many seconds later than its patience one aircraft
+	// may act than another, chosen by its flight ID, so two departures nose to
+	// nose do not both turn away on the same report.
 	patienceSpread = 60
-	// rampWatchMeters is how far ahead an arrival is watched for traffic
-	// coming out of where it is going. Far enough to stop it before the
-	// lane, which a taxilane rarely is longer than.
+	// rampWatchMeters is how far ahead an arrival is watched for traffic coming
+	// out of where it is going: longer than most taxilanes, so it is stopped
+	// before the lane.
 	rampWatchMeters = 300.0
 )
 
@@ -57,8 +52,8 @@ func patience(flightID string, inbound bool) time.Duration {
 	return base + time.Duration(hash.Sum32()%patienceSpread)*time.Second
 }
 
-// waited reports a hold that has lasted the aircraft's patience. A hold of
-// unknown age, from a state written before it was kept, has.
+// waited reports a hold that has lasted the aircraft's patience. A hold with no
+// recorded start counts as one that has.
 func waited(since time.Time, input contract.Input, inbound bool) bool {
 	return since.IsZero() || input.Since().Sub(since) >= patience(input.Flight.ID, inbound)
 }
@@ -153,12 +148,10 @@ func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input 
 }
 
 // breakHeadOn routes an aircraft stopped behind one that is not going to move
-// round it.
-//
-// A spacing hold ends when the aircraft ahead moves, and an aircraft ahead
-// that is nose to nose with this one, or holding for something else, or
-// parked where no aircraft should be, never will. One holding this route the
-// same way is a queue and is waited for however long it takes.
+// round it. An aircraft ahead that is nose to nose with this one, holding for
+// something else or parked in the way will not move, so the spacing hold would
+// never end. One holding this route the same way is a queue and is waited for
+// however long it takes.
 func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Taxi == nil || state.SpacingHeld == "" || state.RampHeld != "" ||
 		state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" || state.Emergency {
@@ -178,16 +171,11 @@ func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram,
 	return m.reroute(ctx, rec, state, input, destinationSlot(*state.Taxi), []contract.Track{ahead}, "head_on")
 }
 
-// rerouteHeld routes a taxi held for traffic round the aircraft standing in
-// the way, once the hold has lasted long enough to say they are not going.
-//
-// Into Toronto UAL2603 was held for traffic before it had taxied at all and
-// never sent. A request held for traffic is planned again on every report
-// (resumeHeldTaxi), and that sends it when the way clears; this is for a way
-// that is not going to. Everything standing still within reach of the
-// aircraft and not parked on a stand is gone round: Ground cannot tell which
-// of them refused the route, and a departure waiting a minute behind any of
-// them is better off going another way.
+// rerouteHeld routes a taxi held for traffic round the aircraft standing in the
+// way, once the hold has lasted long enough to say they are not going.
+// resumeHeldTaxi covers a way that clears; this covers one that does not.
+// Everything standing still within reach and not parked on a stand is gone
+// round, because Ground cannot tell which of them refused the route.
 func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
 	request := state.openTaxiConversation(input.Since())
 	if request == nil || strings.TrimSpace(request.Destination) == "" {
@@ -223,15 +211,14 @@ func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.In
 // watchRamp stops an arrival short of traffic coming out of where it is going,
 // and sends it on when that traffic has gone.
 //
-// The departure goes first. It cannot go anywhere else — it is in the lane,
-// or on the stand the arrival was sent to — and an arrival stopped short of
-// the lane can wait. The arrival's pavement ahead goes back while it waits,
-// because a departure is refused a route over pavement an arrival holds the
-// other way, and the two of them waiting for each other is the stand-off this
-// exists to prevent. Taking it back is how the arrival is sent on.
+// The departure goes first, because it has no other way out and the arrival can
+// wait short of the lane. The arrival's pavement ahead goes back while it
+// waits: a departure is refused a route over pavement an arrival holds the
+// other way, and each would wait for the other. The arrival is sent on once it
+// can take that pavement again.
 //
 // An arrival that has waited its patience and still has traffic in the way is
-// routed round it, or to another stand where the traffic is on its own.
+// routed round it.
 func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Taxi == nil || !state.Taxi.Inbound ||
 		state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" || state.Emergency {
@@ -254,8 +241,8 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		m.releaseAhead(ctx, input, field, instruction.Path)
 		rec.Add(eventSpacingHeld, spacingHeld{TrackID: out.ID, Meters: meters, At: input.Since(), Ramp: true})
 		if state.SpacingHeld == out.ID {
-			// Already told to hold for this aircraft: the hold stands, and
-			// what changes is only why, and so what ends it.
+			// Already told to hold for this aircraft: the hold stands, and only
+			// what ends it changes.
 			outcome, err := rec.Silent("ground_ramp_held")
 			return outcome, true, err
 		}

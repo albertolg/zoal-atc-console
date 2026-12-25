@@ -28,11 +28,10 @@ type Delivery struct {
 // WrittenAt is when the entry was appended to its stream, read off an entry ID
 // the store assigned as "<unix milliseconds>-<sequence>".
 //
-// An envelope's OccurredAt is copied down a turn from the thing that started
-// it, so it says when the pilot spoke rather than when this hop happened. The
-// entry ID is the only record of the second, and it is on the store's one
-// clock for every hop. False when the ID carries no plausible time, as a
-// test's hand-written "1-0" does not.
+// An envelope's OccurredAt is copied down a turn from what started it, so it
+// says when the pilot spoke rather than when this hop happened. The entry ID is
+// the only record of the hop, and is on the store's one clock. False when the
+// ID carries no plausible time, such as "1-0".
 func (d *Delivery) WrittenAt() (time.Time, bool) {
 	stamp, _, found := strings.Cut(d.EntryID, "-")
 	if !found {

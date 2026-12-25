@@ -22,11 +22,11 @@ type PruneConfig struct {
 // Prune forgets dead consumers until the context ends.
 //
 // A consumer is a console's name in one group, and a console that is scaled
-// down or restarted never comes back under the same name. What it held is
-// reclaimed by the consoles still running; its name stayed in every group it
-// had read. Every console runs this: pruning is idempotent, and a consumer
-// with nothing pending is all that is ever removed, so two consoles pruning
-// at once lose nothing.
+// down or restarted never comes back under the same name. The consoles still
+// running reclaim what it held, but its name stays in every group it read until
+// it is pruned. Every console runs this: pruning is idempotent and only ever
+// removes a consumer with nothing pending, so two consoles pruning at once lose
+// nothing.
 func Prune(ctx context.Context, port ConsumerPruner, cfg PruneConfig, log *slog.Logger) error {
 	if cfg.Every <= 0 {
 		cfg.Every = 10 * time.Minute

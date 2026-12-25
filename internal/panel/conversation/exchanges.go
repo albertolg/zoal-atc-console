@@ -11,8 +11,8 @@ import (
 // shown: one exchange per pilot turn, the pilot's words and what was said back,
 // across every position, oldest first.
 //
-// Lines said to somebody else are left out. They are on this pilot's frequency
-// and in their chat window, and they are not this flight's conversation.
+// Lines said to somebody else are left out: they are in this pilot's chat
+// window, but they are not this flight's conversation.
 type Exchanges struct {
 	Log Log
 }

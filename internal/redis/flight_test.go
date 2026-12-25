@@ -31,9 +31,8 @@ func loadFlight(t *testing.T, store *redisstore.FlightStore, flightID string) fl
 	return record
 }
 
-// A controller is told about its own aircraft out of this record, so a field
-// lost on the way in or out is one no controller has. Airspeed and pressure
-// altitude were both dropped here once.
+// Controllers read their own aircraft from this record, so a field lost on the
+// way in or out is one no controller has.
 func TestEverythingAnAircraftReportsIsReadBack(t *testing.T) {
 	store, _ := flightRecordStore(t, time.Hour)
 	at := time.Now().UTC().Truncate(time.Millisecond)
@@ -118,8 +117,8 @@ func TestTheGroundTrackIsWhereTheAircraftWentBetweenSweeps(t *testing.T) {
 	}
 }
 
-// An aircraft that stops, or goes quiet, has no track any more: the last one
-// would have a controller vectoring it from a direction it is not going.
+// An aircraft that stops or goes quiet has no track, because the last one may
+// not be the direction it goes next.
 func TestATrackIsForgottenWhenTheAircraftStops(t *testing.T) {
 	store, _ := flightRecordStore(t, time.Hour)
 	start := time.Now().Add(-time.Minute)
@@ -215,7 +214,8 @@ func TestAnUnreadableCockpitDoesNotLoseTheAircraft(t *testing.T) {
 	assert.Equal(t, "ACA252", record.Callsign)
 }
 
-// A fact about no flight would be a record every such fact shared.
+// A fact that names no flight would be filed under a key every such fact
+// shared.
 func TestAFlightFactMustNameItsFlight(t *testing.T) {
 	store, _ := flightRecordStore(t, time.Hour)
 	ctx, now := t.Context(), time.Now()

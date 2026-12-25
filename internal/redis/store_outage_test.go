@@ -46,9 +46,9 @@ func judgedCompletion() contract.ModelResponse {
 	}
 }
 
-// Losing Redis is never an answer. "No strip", "no conflict", "nobody owes this
-// a hearing" and "not claimed" are all things a controller acts on, so a store
-// that cannot reach Redis has to say so and hand back nothing.
+// An outage must never look like an answer. Controllers act on "no strip", "no
+// conflict", "nobody owes this a hearing" and "not claimed", so a store that
+// cannot reach Redis has to return an error and nothing else.
 func TestAnOutageIsNeverReadAsAnAnswer(t *testing.T) {
 	const channel = contract.FrequencyHz(121_900_000)
 	now := time.Now().UTC().Truncate(time.Millisecond)

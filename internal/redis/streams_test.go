@@ -149,9 +149,8 @@ func TestAnEnvelopeThatIsNotCompleteIsNotPublished(t *testing.T) {
 	assert.Empty(t, stats)
 }
 
-// The journal is a diagnostic. An authority event that was published has been
-// published whether or not the journal took its copy: an error would have the
-// caller publish it again.
+// The journal is a diagnostic. An event is published whether or not the journal
+// took its copy: an error would have the caller publish it again.
 func TestAJournalThatRefusesACopyDoesNotFailThePublish(t *testing.T) {
 	client, _ := redisClients(t)
 	streams := redisstore.NewStreams(client)

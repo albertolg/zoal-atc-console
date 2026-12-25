@@ -7,12 +7,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// compose builds the one prompt this package asks.
-//
-// The sheet and the transmission go in as JSON rather than as quoted prose for
-// the same reason the readback's two texts do: the pilot's half is transcribed
-// speech, and a pilot who says "roger" mid-sentence must not be able to close a
-// quote and answer for the envelope.
+// compose builds the prompt. The sheet and the transmission go in as JSON
+// rather than quoted prose, so transcribed words cannot close a quote and be
+// read as instructions.
 func compose(offered map[string]Fact, transcript contract.Transcript, situation *Situation, lookups []Lookup) string {
 	available := make([]map[string]string, 0, len(offered))
 	for _, key := range orderedKeys(offered) {
@@ -22,14 +19,12 @@ func compose(offered map[string]Fact, transcript contract.Transcript, situation 
 		}
 		available = append(available, fact)
 	}
-	// Marshalling a slice of maps of strings cannot fail, so there is no error
-	// to return and no branch for a caller to handle.
 	document := map[string]any{
 		"facts_this_position_holds": available,
 		"pilot_said":                strings.TrimSpace(transcript.Text),
 	}
-	// Each addition says what it is once, after the question it changes, so a
-	// prompt without one is exactly the prompt that was asked before it existed.
+	// Each addition is explained after the question it changes, and leaves the
+	// prompt untouched when absent, so cached answers stay valid.
 	text := instructions
 	if len(lookups) > 0 {
 		document["lookups_this_position_can_make"] = described(lookups)
@@ -49,17 +44,14 @@ func compose(offered map[string]Fact, transcript contract.Transcript, situation 
 	return text + "\n" + string(encoded)
 }
 
-// instructions is the whole of what this console asks when it understood a
-// pilot and cannot place what they wanted.
+// instructions is what the model is asked when the console understood a pilot
+// and cannot place what they wanted.
 //
-// It says nothing about any particular control position, and it must not. The
-// facts are supplied per call and their keys mean whatever the role that
-// offered them means; this asks which of them the pilot was after. The one
-// aviation judgement it does ask for is the one the measurement showed a
-// one-shot getting wrong: a pilot's words name a fact obliquely far more often
-// than they name its key, and "how high can we expect before the handoff" is
-// the level this position assigned rather than the transition altitude that
-// shares the word "altitude".
+// It names no control position, because the facts arrive per call and their
+// keys mean whatever the role that offered them means. Its guidance on
+// altitudes is there because pilots name a fact obliquely: "how high can we
+// expect before the handoff" is the assigned level, not the transition
+// altitude.
 const instructions = `You are the answering component inside an air traffic control position. A pilot
 transmitted something the position understood clearly and could not place in its list of
 procedural requests. It is very often a perfectly ordinary aviation question. Your job is to
@@ -115,10 +107,9 @@ Pilot: "can you confirm we are cleared to taxi" -> {"facts":[],"unable":"a taxi 
 
 The facts and the transmission follow as JSON.`
 
-// contextInstructions is what the situation is for, said once so it cannot be
-// mistaken for a second list of facts. A pilot's "that", "them" and "the one you
-// gave us" point at the conversation, and a phase of flight can decide which of
-// two facts a question means; neither makes anything in it reportable.
+// contextInstructions explains what the situation is for: it resolves a pilot's
+// "that" and "them" and places them in the flight. It is not a second list of
+// facts, and nothing in it is reportable.
 const contextInstructions = `Context: you are also given the last few exchanges this flight had with air traffic
 control, oldest first, and possibly the aircraft's current state and its filed flight plan.
 Use them only to work out what the pilot is referring to — "that", "them", "the number",

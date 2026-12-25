@@ -223,8 +223,8 @@ func TestGuidanceThatCanNeverBeSentDoesNotBlockTheStream(t *testing.T) {
 	}
 }
 
-// A record from before positions names no station. The role stands in, so the
-// frame that puts the lights out matches the one that lit them.
+// A record can name no station. The role stands in, so the frame that puts the
+// lights out matches the one that lit them.
 func TestGuidanceWithNoStationIsNamedForItsRole(t *testing.T) {
 	roleWide := lit()
 	roleWide.StationID = ""

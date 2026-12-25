@@ -9,24 +9,20 @@ import (
 
 // Direct to a fix.
 //
-// Out of CYUL on the way to Vienna the pilot asked Montreal Center twice for
-// "direct ANTEG", the first fix on the filed route, and was answered from the
-// answer sheet both times because Center had no act for it (C33). A direct is
-// the commonest route amendment there is: the aircraft is cleared straight to a
-// point further along the route it already has, and nothing else about the
-// clearance changes (FAA JO 7110.65 4-2-5: "cleared direct (fix)", with no
-// "rest of route unchanged" because the point is on the route already issued).
+// A direct clears the aircraft straight to a point further along the route it
+// already has, and nothing else about the clearance changes (FAA JO 7110.65
+// 4-2-5: "cleared direct (fix)", with no "rest of route unchanged" because the
+// point is on the route already issued).
 //
-// The words depend on where the aircraft is, by the national rule this console
-// follows. NAV CANADA's RNAV Phraseology Guide says "proceed direct (waypoint)"
-// and, for a point on an arrival, "proceed direct (waypoint) rejoin STAR". A US
-// controller says "cleared direct (fix)".
+// The words depend on the country. NAV CANADA's RNAV Phraseology Guide says
+// "proceed direct (waypoint)" and, for a point on an arrival, "proceed direct
+// (waypoint) rejoin STAR". A US controller says "cleared direct (fix)".
 //
-// Only a point on the route the aircraft was cleared, and ahead of it, is given:
-// the route on the strip and the filed arrival's fixes. A point off the route
-// is a reroute that needs the other sectors it crosses, and one behind the
-// aircraft is a turn around; neither is this position's to give alone, so both
-// are "unable".
+// Only a point on the cleared route and ahead of the aircraft is given: the
+// route on the strip and the filed arrival's fixes. A point off the route is a
+// reroute that needs the other sectors it crosses, and one behind the aircraft
+// is a turn around. Neither is this position's to give alone, so both are
+// "unable".
 
 // routePoint is one named point on the route the aircraft is flying, placed.
 type routePoint struct {
@@ -61,8 +57,8 @@ func (m *Module) routeAhead(ctx context.Context, input contract.Input) ([]routeP
 			return
 		}
 		// Each fix is placed near the one before it, so a short navaid ident
-		// that repeats around the world is the one on this route. Anything
-		// that is not a fix — an airway, a procedure, a speed and level — is
+		// that repeats around the world is the one on this route. Anything that
+		// is not a fix, such as an airway, a procedure or a speed and level, is
 		// not found and is passed over.
 		fix, found, err := m.fixes.Fix(ctx, ident, latitude, longitude)
 		if err != nil || !found {
@@ -168,8 +164,8 @@ func (m *Module) sendDirect(rec *recorder, state State, input contract.Input, po
 		append(timers, readbacks.Arm(input.TransmissionID(), input.Since()))...)
 }
 
-// refuseDirectOverGround is a direct the pilot asked for and the ground does not
-// allow, said with the reason: there is nothing on their chart to tell them.
+// refuseDirectOverGround refuses a direct because of the ground under it, and
+// says so: nothing on the pilot's chart would tell them.
 func refuseDirectOverGround(rec *recorder, input contract.Input, fix string) (contract.Outcome, error) {
 	rec.Add(eventDirectRefused, directRefused{Fix: fix, Reason: string(heldByTerrain)})
 	return rec.speak(input, contract.CategoryAdvisory,
@@ -202,12 +198,9 @@ func unableDirectWords(callsign, fix string) contract.Words {
 // arrivalFixAhead is the first fix on the filed arrival the aircraft has still
 // to fly to: where an aircraft that left it is put back onto it.
 //
-// Into Punta Cana ACA252 deviated off the POKE2B around weather, and then
-// asked "request heading 160, back to arrival" and "heading 160, continue
-// descending via standard arrival procedure". With no fix named there was no
-// act for either, and both were stood by and then asked "say your request"
-// (C90). A controller puts it back on at a fix: "proceed direct (fix), descend
-// via the (arrival)" (FAA JO 7110.65 4-5-7).
+// A pilot asking to resume the arrival may name no fix. A controller puts the
+// aircraft back on at one: "proceed direct (fix), descend via the (arrival)"
+// (FAA JO 7110.65 4-5-7).
 func (m *Module) arrivalFixAhead(ctx context.Context, input contract.Input) (string, bool) {
 	points, next, found := m.routeAhead(ctx, input)
 	if !found {
@@ -266,14 +259,11 @@ func (m *Module) rejoinArrival(ctx context.Context, rec *recorder, state State, 
 // arrivalPath is the route an arrival flies, for knowing where along it the
 // aircraft is.
 //
-// A great many arrivals are published as one runway transition and nothing
-// else: Singapore's ELAL1B is ELALO, KANLA, KILOT, PIBAP, PASPU, NYLON, filed
-// under RW20B. Asked for a runway it does not serve — the field landing 02, or
-// no runway known — it has no path at all, and the route this position
-// measured progress along ended at ELALO. AC21, 33 miles past it, was told
-// "when able proceed direct ELALO" (C70). The lateral route is the same
-// whichever runway it was published for, so where the runway in use gives
-// nothing, it is the route the procedure publishes for a runway it serves.
+// Many arrivals are published as one runway transition and nothing else, and
+// have no path at all for a runway they do not serve or when no runway is
+// known. The lateral route is taken to be the same whichever runway it was
+// published for, so where the runway in use gives nothing, it is the path for
+// the first runway the procedure serves that has one.
 func arrivalPath(procedure contract.Procedure, runway, transition string) []contract.ProcedureLeg {
 	if legs := procedure.Path(runway, transition); len(legs) > 0 {
 		return legs

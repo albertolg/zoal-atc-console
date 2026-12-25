@@ -39,9 +39,9 @@ func (m *memoryStore) Mark(_ context.Context, key string, _ time.Duration) error
 
 func (m *memoryStore) Marked(_ context.Context, key string) (bool, error) { return m.marked[key], nil }
 
-// Opening flight after flight's route is collecting routes, however slowly it
-// is done, and it marks every name the client goes by: its instance carries
-// the mark to another address.
+// Opening many flights' routes marks a client however slowly it is done, and
+// marks every name it goes by, so its instance carries the mark to another
+// address.
 func TestReadingManyFlightsRoutesMarksTheClient(t *testing.T) {
 	store := &memoryStore{count: map[string]int64{}, distinct: map[string]map[string]bool{}, marked: map[string]bool{}}
 	th := middleware.NewThrottle(store, middleware.Limits{PerMinute: 1000, RoutesPerTenM: 3, SuspiciousFor: time.Hour},

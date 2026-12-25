@@ -84,12 +84,11 @@ func New(grid Grid, cfg GroundConfig, log *slog.Logger) (*Ground, error) {
 // asking: its height over the highest ground within its distance of any point,
 // rounded up to a hundred feet.
 //
-// Every square within the distance of a point has to have said something, its
-// tile or the grid. If one has neither, the whole answer is unknown, however
-// much is known of the rest: what is missing could be the highest of it, and a
-// minimum that skipped ground looks exactly like one that did not. A point that
-// is nowhere is the same. Basis is what the part that needed the most was read
-// from, so a mesh answer may have been compared with a lower grid one.
+// Every square within the distance of a point must be covered by its tile or
+// the grid. If one has neither, or a point is not usable, the whole answer is
+// unknown, because the missing ground could be the highest. Basis is what the
+// part that needed the most was read from, so a mesh answer may have been
+// compared with a lower grid one.
 func (g *Ground) Minimum(ctx context.Context, query contract.TerrainQuery) (contract.TerrainMinimum, error) {
 	rule := ruleOf(query.Country)
 	if query.WithinNM > loadFurthestNM {
@@ -133,9 +132,9 @@ func (g *Ground) Minimum(ctx context.Context, query contract.TerrainQuery) (cont
 // is looked at: under half a cell.
 const legStepNM = 0.2
 
-// Ground is the highest ground directly under the path, including under the
-// way between its points, which at cruising speed are more than a mile apart
-// and a ridge is narrower than that.
+// Ground is the highest ground directly under the path, including between its
+// points, which at cruising speed are more than a mile apart and could step
+// over a ridge.
 func (g *Ground) Ground(ctx context.Context, path []geo.Point) (feet float64, found bool, err error) {
 	var under []geo.Point
 	for i, at := range path {

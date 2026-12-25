@@ -33,22 +33,20 @@ const (
 	// not answer an acknowledgement.
 	intentAcknowledgement intent = "acknowledgement"
 	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
+	// no procedural act for: a remark, an observation, a question about
 	// something other than what they hold, or information they are
-	// volunteering. It is D49's act, and it exists because `unknown` catches
-	// almost none of this: measured at Delivery and again at Ground, these
-	// same transmissions came back as opening calls and got "go ahead".
+	// volunteering. Without it the model reads these as opening calls rather
+	// than as unknown.
 	intentOffProcedure intent = "off_procedure"
 	intentUnknown      intent = "unknown"
 	// intentMissedApproach is the pilot reporting a missed approach or a
-	// go-around (A28).
+	// go-around.
 	intentMissedApproach intent = "missed_approach"
-	// intentDistress and intentUrgency are mayday and pan-pan, said or meant
-	// (A29).
+	// intentDistress and intentUrgency are mayday and pan-pan, said or meant.
 	intentDistress intent = "distress"
 	intentUrgency  intent = "urgency"
 	// intentFrequencyChange is the pilot asking to go to the next frequency,
-	// usually the tower's (A53).
+	// usually the tower's.
 	intentFrequencyChange intent = "frequency_change"
 )
 
@@ -56,9 +54,9 @@ func (i intent) accepted() bool {
 	return i.priority() > 0
 }
 
-// priority is the order Approach works the acts in one transmission. It is
-// a controller rule, not a language judgement, so the model never gets to bury
-// a mayday behind the readback or the request it happened to list first.
+// priority is the order Approach works the acts in one transmission. It is a
+// controller rule, not a language judgement, so a mayday is never left behind
+// an act the model listed first.
 func (i intent) priority() int {
 	switch i {
 	case intentDistress:
@@ -77,9 +75,7 @@ func (i intent) priority() int {
 		return 60
 	case intentFieldInSight:
 		// Above the check-in and above a request for an approach, because a
-		// field in sight is the visual approach. Ranked under the check-in,
-		// "with you at eight thousand, field in sight" was told "report Ottawa
-		// in sight" by the corpus run (#1317 is answering both at once).
+		// field in sight is the visual approach.
 		return 62
 	case intentApproachRequest:
 		return 55
@@ -117,13 +113,10 @@ type hearing struct {
 
 func (h *hearing) primary() judgement { return h.Primary(intentUnknown) }
 
-// gatherDesires gives an emergency what the rest of the call asked for.
-//
-// Over Pueblo DAL1561 said "Mayday, Mayday, Mayday, requesting direct KPUB,
-// engine fire both engines". Center's judge filed the mayday as one act and the
-// airport as another, only the first was read, and the pilot was asked their
-// intentions (C101). The runway asked for behind a mayday is what the mayday wants.
-// A value read back is not one asked for, so a readback's are left where they are.
+// gatherDesires gives an emergency what the rest of the call asked for. The
+// judge may file the mayday and the runway wanted as separate acts, and the
+// runway asked for behind a mayday is what the mayday wants. A value read back
+// is not one asked for, so a readback's are left where they are.
 func (h *hearing) gatherDesires() {
 	if h.Act.Intent == intentDistress || h.Act.Intent == intentUrgency {
 		h.Gather([]string{"runway", "approach", "letter"}, intentApproachRequest)
@@ -156,10 +149,8 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 		return hearing{}, fmt.Errorf("approach: encode judge context: %w", err)
 	}
 	// The transmission again, on its own line and last, in the "Pilot:" form
-	// the examples are written in. Inside the facts alone it was read as a
-	// briefing: into Vancouver, "Standby AC21" came back "the actual pilot
-	// transmission is missing from your prompt" and was answered "say again".
-	// Departure found the same on three of four turns of a departure.
+	// the examples are written in. Inside the facts alone the model takes it
+	// for part of the briefing and reports the transmission missing.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("approach: encode transcript: %w", err)
@@ -321,10 +312,10 @@ func readActs(object string) (hearing, error) {
 	return h, nil
 }
 
-// actRules is how this seat reads a judgement. A broken tail behind a good
-// first act is a thing this model server produces (Ground's G61): the first
-// act is kept when it reads cleanly on its own, but never when what was broken
-// might have been an emergency or the missed approach.
+// actRules is how this seat reads a judgement. The model server can produce a
+// broken tail behind a good first act. The first act is kept when it reads
+// cleanly on its own, but never when what was broken might have been an
+// emergency or the missed approach.
 var actRules = contract.ActRules[intent]{
 	Accepted: intent.accepted, Priority: intent.priority, Unknown: intentUnknown,
 	MinimumConfidence: minimumConfidence, MaxActs: maxActs,

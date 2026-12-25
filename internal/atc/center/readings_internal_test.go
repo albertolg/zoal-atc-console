@@ -9,17 +9,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// What the aircraft's instruments are set to, read off the radar display
-// (docs/architecture/lookups.md). Every value said here is what the aircraft
-// reported; none of it is what it was told.
+// These readings are what the aircraft reports its instruments are set to, as
+// shown on the radar display (docs/architecture/lookups.md), and not what it
+// was told to set.
 
 func cockpit(what contract.Cockpit) contract.AircraftState {
 	return contract.AircraftState{Cockpit: &what}
 }
 
-// A reading the aircraft did not report says nothing rather than a zero, and
-// the lookup offers only the items behind it: an older client sends no selected
-// altitude, and an item with nothing behind it is never offered.
+// A reading the aircraft did not report says nothing rather than zero, and the
+// lookup never offers it. An older client sends no selected altitude, for
+// example.
 func TestAReadingTheAircraftDidNotReportSaysNothing(t *testing.T) {
 	bare := contract.AircraftState{}
 	for _, item := range []string{"selected_altitude", "baro_setting", "selected_heading",
@@ -32,13 +32,13 @@ func TestAReadingTheAircraftDidNotReportSaysNothing(t *testing.T) {
 	assert.False(t, offered)
 	assert.Empty(t, lookup.Key)
 
-	// A cockpit with nothing in it is the same as no cockpit at all.
+	// A cockpit with nothing in it is the same as no cockpit.
 	assert.Empty(t, said(readingWords(contract.AircraftState{Cockpit: &contract.Cockpit{}},
 		"selected_altitude", contract.StandardFAA)))
 }
 
-// The selected altitude is said to the hundred the autopilot window is set to,
-// as a flight level where it is one.
+// The selected altitude is said to the hundred feet the autopilot window is set
+// in, as a flight level where it is one.
 func TestTheSelectedAltitudeIsReadAsTheWindowIsSet(t *testing.T) {
 	own := cockpit(contract.Cockpit{SelectedAltitudeFt: new(37950.0)})
 	assert.Equal(t, "I show flight level three eight zero selected",
@@ -49,8 +49,8 @@ func TestTheSelectedAltitudeIsReadAsTheWindowIsSet(t *testing.T) {
 		said(readingWords(low, "selected_altitude", contract.StandardFAA)))
 }
 
-// The altimeter is said in the convention the field is in, and a heading is
-// said three digits with north as three six zero rather than zero zero zero.
+// The altimeter is said in the field's own convention. A heading is said as
+// three digits, with north as three six zero.
 func TestTheBarometerAndHeadingAreReadAsTheDisplayShowsThem(t *testing.T) {
 	own := cockpit(contract.Cockpit{BaroSettingInHg: new(29.92)})
 	assert.Equal(t, "I show your altimeter set to two niner niner two",
@@ -68,8 +68,8 @@ func TestTheBarometerAndHeadingAreReadAsTheDisplayShowsThem(t *testing.T) {
 	}
 }
 
-// The transponder's mode is the simulator's number, and every one of them has
-// a sentence; one the simulator has never sent says nothing.
+// The transponder's mode is the simulator's number. Each known mode has a
+// sentence, and an unknown one says nothing.
 func TestTheTransponderModeIsSaidForEveryModeItHas(t *testing.T) {
 	for mode, want := range map[int]string{
 		0: "I show your transponder off",
@@ -86,8 +86,7 @@ func TestTheTransponderModeIsSaidForEveryModeItHas(t *testing.T) {
 	assert.Empty(t, said(readingWords(own, "transponder_mode", contract.StandardFAA)), "a mode with no sentence")
 }
 
-// The code and the airspeed are read straight off the display and said as
-// published: four digits for a code, knots for a speed.
+// A squawk code is always said as four digits, and an airspeed in knots.
 func TestTheSquawkAndTheAirspeedAreReadAsPublished(t *testing.T) {
 	assert.Equal(t, "I show you squawking seven seven zero zero",
 		said(readingWords(contract.AircraftState{SquawkCode: 7700}, "transponder_code", contract.StandardFAA)))
@@ -99,8 +98,8 @@ func TestTheSquawkAndTheAirspeedAreReadAsPublished(t *testing.T) {
 		said(readingWords(contract.AircraftState{IndicatedAirspeedKts: 290.4}, "indicated_airspeed", contract.StandardFAA)))
 }
 
-// The lookup offers what this aircraft reported and nothing else, and says
-// what each item means so the model can choose between them.
+// The lookup offers only what this aircraft reported, and says what each item
+// means so the model can choose between them.
 func TestTheLookupOffersOnlyWhatThisAircraftReported(t *testing.T) {
 	lookup, offered := readingLookup(contract.AircraftState{
 		SquawkCode: 1200, IndicatedAirspeedKts: 280,
@@ -115,8 +114,8 @@ func TestTheLookupOffersOnlyWhatThisAircraftReported(t *testing.T) {
 }
 
 // The direction-of-flight rule is written on magnetic course (FAA JO 7110.65
-// 4-5-2; CAR 602.34). With no variation installed the course stays true and
-// the rule only applies well clear of north and south.
+// 4-5-2; CAR 602.34). With no variation installed the course stays true, and
+// the rule applies only well clear of north and south.
 func TestACourseIsMadeMagneticWhereTheVariationIsKnown(t *testing.T) {
 	withoutVariation := &Module{}
 	own := contract.AircraftState{LatitudeDeg: 45, LongitudeDeg: -74}
@@ -125,7 +124,8 @@ func TestACourseIsMadeMagneticWhereTheVariationIsKnown(t *testing.T) {
 	assert.Equal(t, 18.0, true18.deg)
 	assert.False(t, true18.magnetic, "true, so near north and south the rule decides nothing")
 
-	// Thirteen degrees west of true: a true course of 005 is magnetic 018.
+	// With thirteen degrees of west variation, a true course of 005 is magnetic
+	// 018.
 	west := &Module{magnetic: contract.DeclinationFunc(func(context.Context, float64, float64) (float64, bool, error) {
 		return -13, true, nil
 	})}
@@ -140,7 +140,7 @@ func TestACourseIsMadeMagneticWhereTheVariationIsKnown(t *testing.T) {
 	assert.Equal(t, 350.0, east.magneticCourse(context.Background(), own, 10).deg)
 
 	// Where the variation is not found, or the lookup fails, the course stays
-	// true rather than being guessed at.
+	// true rather than being guessed.
 	for name, declination := range map[string]contract.Declination{
 		"not found": contract.DeclinationFunc(func(context.Context, float64, float64) (float64, bool, error) {
 			return 0, false, nil

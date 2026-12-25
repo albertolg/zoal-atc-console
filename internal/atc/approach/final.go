@@ -10,15 +10,14 @@ import (
 
 // The final approach course, and an arrival's place relative to it.
 //
-// Vectoring to final needs three published facts and gets each from where it is
-// written down. Where the runway is, from the airport diagram the console
-// already reads for Ground and Tower. Which way its course runs on a compass,
-// from the approach procedure's own final approach fix leg — CYVR's ILS 08R is
-// 083 at TAVPI — because a heading a controller says is magnetic and the
-// diagram's geometry is true; the difference between the two is the field's
-// variation where the approach runs down the runway, and where it does not the
-// field's own is used (published_final.go). And the altitude to intercept at,
-// from the same final segment: three thousand at BUBUL and TAVPI.
+// Vectoring to final needs three published facts:
+//   - where the runway is, from the airport diagram;
+//   - which way its course runs on a compass, from the approach procedure's
+//     final segment. A heading a controller says is magnetic and the diagram's
+//     geometry is true. The difference between the two is the field's variation
+//     where the approach runs down the runway; where it does not, the field's
+//     own variation is used (published_final.go);
+//   - the altitude to intercept at, from the same final segment.
 
 const (
 	// interceptMinNM and interceptMaxNM are where an aircraft can be turned
@@ -61,17 +60,17 @@ type final struct {
 	// variation is true minus magnetic: variationFor.
 	variation   float64
 	interceptFt int
-	// joinGroundFt is the lowest altitude over the ground where final is joined,
-	// and walledIn a final no altitude inside the window joins clear of it
-	// (overJoin, A91).
+	// joinGroundFt is the lowest altitude over the ground where final is
+	// joined, and walledIn a final no altitude inside the window joins clear of
+	// it (overJoin).
 	joinGroundFt int
 	walledIn     bool
 	// measured is a field in mountains, where the ground along the way is the
 	// floor and not the sector altitude where the aircraft is (belowSectors).
 	measured bool
-	// fixFt is the altitude the procedure publishes at its final approach
-	// fix, where it marks one; the approach gate is measured from there.
-	// Zero where it marks none, and interceptFt stands in (A83).
+	// fixFt is the altitude the procedure publishes at its final approach fix,
+	// where it marks one; the approach gate is measured from there. Zero where
+	// it marks none, and interceptFt stands in.
 	fixFt int
 	// steep is the descent the procedure publishes where that is steeper than
 	// three degrees (steep_final.go); the zero value is three degrees.
@@ -161,13 +160,10 @@ func publishedFinal(procedure contract.Procedure) (int, int) {
 // finalFixAltitude is the altitude published at the final approach fix of a
 // procedure's final segment, or zero where no leg is marked as the fix.
 //
-// The first altitude on the final segment is where it is joined, and at many
-// fields that is the fix's. Not at all of them: the ILS Y 30 at Bermuda
-// publishes CF30, the intermediate fix, at 2,000 feet and FF30, the final
-// approach fix, at 1,500. Measured from 2,000 feet the approach gate was a mile
-// and a half further out than the one FAA JO 7110.65 5-9-1 names, and an
-// arrival on its base 8.3 miles out was sent away for an extension it did not
-// need (A83).
+// The first altitude on the final segment is where it is joined, which may be
+// an intermediate fix higher than the final approach fix. The approach gate is
+// measured from the final approach fix (FAA JO 7110.65 5-9-1), so measuring
+// from the first altitude would put it too far out.
 func finalFixAltitude(procedure contract.Procedure) int {
 	for _, segment := range procedure.Segments {
 		if segment.Kind != contract.SegmentFinal {
@@ -214,10 +210,7 @@ func (f *final) magnetic(trueDeg float64) int {
 }
 
 // Headings are assigned in five-degree steps: "turn right heading two five
-// five", never "two five three". Into Miami the downwind vector for the ILS 09
-// was "turn right heading two five three" — the console reading out its own
-// arithmetic, which a pilot winds into the bug as given and a controller never
-// says. Departure has rounded its vectors this way since P5.
+// five", never "two five three".
 
 // assignedHeading is a true heading as the magnetic heading a controller
 // assigns: the nearest five degrees, 360 rather than 000.
@@ -254,15 +247,9 @@ func fiveDegrees(heading float64) int {
 	return rounded
 }
 
-// positioned reports an aircraft that can be turned straight onto final: in
-// the window beside it, and pointed at it or across it rather than away.
-//
-// Into Miami AC21 was eight miles out on the centreline of 09 flying west,
-// away from the field, asked to be turned for final, and was told "turn left
-// heading one two two ... cleared ILS runway zero niner approach": an intercept
-// from the north, given to an aircraft whose left turn would roll it out south
-// of the localizer heading further away from it (A14). Where it was counted
-// and which way it was going was not.
+// positioned reports an aircraft that can be turned straight onto final: in the
+// window beside it, and pointed at it or across it rather than away. One flying
+// away would roll out of the turn on the far side of the course.
 func (f *final) positioned(ownship contract.AircraftState) bool {
 	outbound, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	return outbound >= interceptMinNM && outbound <= interceptMaxNM && math.Abs(left) <= interceptLateralNM &&
@@ -319,20 +306,12 @@ func (f *final) interceptHeading(ownship contract.AircraftState) float64 {
 
 // Where final is joined.
 //
-// Into Incheon AC21 was turned in from a base 12.3 miles out and 3.8 miles
-// beside the ILS 16L, at 3,200 feet, cleared to maintain 2,600 until
-// established. A thirty-degree intercept from 3.8 miles beside final meets it
-// 6.6 miles further in: the localizer was joined about seven miles out, where
-// the glideslope is at 2,300 feet, and the aircraft arrived on it level above
-// the glideslope and 600 feet high at six miles (A33). The turn had been timed
-// as though the course were met two miles inside the aircraft's distance.
-//
 // The final approach course is joined at least two miles outside the approach
 // gate, which is a mile outside the final approach fix (FAA JO 7110.65 5-9-1),
-// and at an altitude that meets the glideslope from below — so no closer than
+// and at an altitude that meets the glideslope from below, so no closer than
 // where the glidepath climbs through the altitude the aircraft is held at. The
-// final approach fix is taken where the approach's published intercept
-// altitude meets the glidepath, which is where an ILS puts it.
+// final approach fix is taken to be where its altitude (gateFixFt) meets the
+// glidepath, which is where an ILS puts it.
 
 // joinNM is how far from the threshold an aircraft turned onto final now meets
 // the course, at the intercept angle from where it is.
@@ -351,18 +330,12 @@ func joinFrom(outbound, left float64) float64 {
 
 // The turn takes room.
 //
-// Into Sydney ANZ1551 was on a 220 vector toward the ILS 34L, crossing final at
-// 115 degrees and 266 knots, and was turned onto the intercept 1.7 miles beside
-// the localizer. The turn had been timed as if the aircraft rolled onto the
-// intercept heading where it stood. It did not. The instruction took seven
-// seconds to say. An 85-degree turn at that speed and 25 degrees of bank has a
-// radius over two miles. The aircraft flew through the localizer to 2.1 miles
-// the far side and was established at eight miles, level above the glideslope.
-//
-// (A48) So the turn in is judged from where the aircraft will be once it has heard
-// it and rolled out, not from where it is. The instruction and the pilot's
+// The turn in is judged from where the aircraft will be once it has heard it
+// and rolled out, not from where it is. The instruction and the pilot's
 // response are a straight leg. The turn is a 25-degree-bank arc at its
-// airspeed, carried by the wind, onto the intercept heading.
+// airspeed, carried by the wind, onto the intercept heading. A fast aircraft
+// turning through a large angle moves miles in that time, enough to fly through
+// the localizer.
 
 const (
 	// turnLeadSeconds is how long an aircraft flies on before it starts to
@@ -378,15 +351,10 @@ const (
 
 // The wind.
 //
-// Every projection here flew the aircraft along its heading, and a wind across
-// final carries it sideways. Into Toronto on 26 November ACA252's downwind was
-// corrected twice and still ran two miles inside its line (A65), and in
-// simulation a crosswind toward final did exactly that: each correction was
-// aimed by heading, and the aircraft went where heading and wind took it. A
-// radar controller watches the track over the ground, not the nose, and gives
-// headings with the drift taken off (#1112). Where the radar has a track, the
-// projections carry the aircraft along it, and the turns they fly drift the
-// same way; where it has none, along the heading as before.
+// A wind across final carries an aircraft sideways, so headings are given with
+// the drift taken off. Where the radar has a track, the projections carry the
+// aircraft along it, and the turns they fly drift the same way. Where it has
+// none, they carry it along its heading.
 
 // through is how far an aircraft goes a second through the air, and how far the
 // wind carries it, outbound along final and to the left of it, in miles.
@@ -454,10 +422,10 @@ func (p *turnPath) turnInDirection(direction, target float64) {
 
 // waitingOvershoots reports an aircraft still turning onto the base it was
 // given that would be carried within baseMarginNM of final, or through it, if
-// the intercept waited for it to roll out: the rest of the base turn, flown
+// the intercept waited for it to roll out. It flies the rest of the base turn
 // until the aircraft is within onHeadingDeg of the base heading, then the time
 // it takes to hear the intercept, then the turn onto it, all toward the
-// centreline at twenty-five degrees of bank (#1208).
+// centreline at twenty-five degrees of bank.
 func (f *final) waitingOvershoots(ownship contract.AircraftState, baseTrueDeg float64) bool {
 	path := f.turnFrom(ownship)
 	if math.Abs(path.leftNM) < 0.3 {
@@ -512,17 +480,11 @@ func (f *final) turnedTo(ownship contract.AircraftState, trueHeading float64) (o
 
 // The base takes room too.
 //
-// Into Toronto on 26 November ACA252 was vectored down a right downwind for the
-// ILS 05 from beyond the far end of the field. The downwind came out about two
-// miles beside final rather than four, and in its last five miles nothing
-// corrects a downwind (A57). The base, "turn right heading three two five", was
-// given there, square to final, and the intercept forty-two seconds later. A
-// turn from a downwind onto a thirty-degree intercept is a hundred and fifty
+// A turn from a downwind onto a thirty-degree intercept is a hundred and fifty
 // degrees of heading, and at 250 knots and twenty-five degrees of bank it moves
-// the aircraft three and a half miles across: the aircraft went a mile through
-// the localizer (A65, #1052). A base is given only where the turn onto the
-// intercept, flown in one piece from where the aircraft is, still leaves it
-// short of final; inside that, the downwind is widened first.
+// the aircraft three and a half miles across. A base is given only where that
+// turn, flown in one piece from where the aircraft is, still leaves it short of
+// final; inside that, the downwind is widened first.
 
 // baseMarginNM is how far short of final the tightest turn from the downwind
 // onto the intercept must leave an aircraft for its base to be given: the
@@ -570,12 +532,9 @@ func (f *final) turnedToward(ownship contract.AircraftState, trueHeading float64
 
 // On the way to the downwind.
 //
-// Into Chicago on 28 November ACA252 was sent toward the far end of a downwind
-// for 27R from the north-east, "turn left heading one six five". Eight miles
-// beside final and 14,000 feet, it was closing the downwind line at 110
-// degrees to the final course, which converging counts as joining final. It
-// was taken for an aircraft on its base, too high to turn in, and told "make
-// left three-sixty" eight miles from a downwind it had not reached (A71).
+// An aircraft sent toward the far end of a downwind can close the downwind line
+// at an angle that converging counts as joining final. It must not be taken for
+// one on its base, too high to turn in, and orbited.
 
 // headingForDownwind reports an aircraft on vectors that has not been given
 // its base, still short of where its downwind turns in and flying away from
@@ -679,17 +638,12 @@ func (f *final) betterLater(ownship contract.AircraftState) bool {
 // never closer than gateNM, and further out where the aircraft needs the miles
 // to come down in.
 //
-// Into every field the downwind was the same twelve miles whatever the
-// aircraft's altitude, and how high it was only came up at the turn in: too
-// high there earned an extension away from the field, then a base, then a
-// three-sixty, which is the circle pilots kept being flown round (A44). A
-// controller plans the descent before the base rather than discovering it
-// after. The turn in is placed where the height still to lose fits in the track
-// miles to the join at a normal descent, which FAA JO 7110.65 4-8-1 puts at 150
-// to 300 feet a mile; where no point inside the window gives enough, the one
-// that gives the most, and the extension and the three-sixty are what is left.
-// As the aircraft comes down the point comes in with it, so a pilot who
-// descends promptly is turned in sooner.
+// It is placed where the height still to lose fits in the track miles to the
+// join at a normal descent, which FAA JO 7110.65 4-8-1 puts at 150 to 300 feet
+// a mile. Where no point inside the window gives enough, it is the one that
+// gives the most, and an extension or a three-sixty loses the rest. As the
+// aircraft comes down the point comes in with it, so a pilot who descends
+// promptly is turned in sooner.
 func (f *final) gate(ownship contract.AircraftState) float64 {
 	least := f.leastGate(ownship)
 	lose := ownship.AltitudeFtMSL - float64(f.joinAltitude(ownship))
@@ -709,11 +663,10 @@ func (f *final) gate(ownship contract.AircraftState) float64 {
 	return best
 }
 
-// leastGate is the closest a turn in may be: far enough that from
-// joinLateralNM beside final the intercept joins it where it may be joined,
-// and never closer than gateNM. It is the gate for an aircraft already
-// converging on final, which a longer downwind cannot help: one too high there
-// is extended (A18).
+// leastGate is the closest a turn in may be: far enough that from joinLateralNM
+// beside final the intercept joins it where it may be joined, and never closer
+// than gateNM. It is the gate for an aircraft already converging on final,
+// which a longer downwind cannot help: one too high there is extended.
 func (f *final) leastGate(ownship contract.AircraftState) float64 {
 	return math.Max(gateNM, f.earliestJoinNM(ownship)+joinLateralNM/math.Tan(interceptAngleDeg*math.Pi/180))
 }
@@ -734,12 +687,10 @@ func (f *final) trackMilesVia(ownship contract.AircraftState, gateOut float64) f
 }
 
 // downwindOffset is how far beside final this aircraft's downwind is flown:
-// downwindOffsetNM, or wider where the turn from it onto the intercept needs
-// more. A wind toward final carries the aircraft a mile across in the minute
-// that turn takes, and a downwind flown at four miles all the same ended with
-// no room for the base and a turn away from the field to find some (A87). The
-// turn is flown at the speed it will be given for it, not the one the aircraft
-// is still slowing from.
+// downwindOffsetNM, or wider, up to widestDownwindNM, where the turn from it
+// onto the intercept needs more. A wind toward final can carry the aircraft a
+// mile across in the minute that turn takes. The turn is flown at the speed it
+// will be given for it, not the one the aircraft is still slowing from.
 func (f *final) downwindOffset(ownship contract.AircraftState) float64 {
 	_, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	turning := inWind(ownship, windOn(ownship))
@@ -753,9 +704,9 @@ func (f *final) downwindOffset(ownship contract.AircraftState) float64 {
 	return math.Max(downwindOffsetNM, math.Min(math.Abs(left-after)+baseMarginNM+offsetSpareNM, widestDownwindNM))
 }
 
-// downwindEnd is the point a downwind turning in gateOut miles out is flown
-// to, in metres east and north of the threshold: downwindOffsetNM beside final
-// on the aircraft's side.
+// downwindEnd is the point a downwind turning in gateOut miles out is flown to,
+// in metres east and north of the threshold: downwindOffset beside final on the
+// aircraft's side.
 func (f *final) downwindEnd(ownship contract.AircraftState, gateOut float64) (float64, float64) {
 	_, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	side := f.downwindOffset(ownship)
@@ -770,8 +721,8 @@ func (f *final) downwindEnd(ownship contract.AircraftState, gateOut float64) (fl
 // downwindHeading is the true heading that makes good a track to the point a
 // downwind is flown to: gate out on final, downwindOffset beside it on the
 // aircraft's side. It is aimed from where the aircraft will be once it has
-// turned onto it: a right-angle turn at 250 knots ends two miles from where it
-// was given, and a heading aimed from there arrives beside the point (A87).
+// turned onto it, because a right-angle turn at 250 knots ends two miles from
+// where it was given.
 func (f *final) downwindHeading(ownship contract.AircraftState) float64 {
 	outbound, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	gateOut, side := f.gate(ownship), f.downwindOffset(ownship)
@@ -833,9 +784,8 @@ func (f *final) downwindMiss(ownship contract.AircraftState, trueHeading, gateOu
 }
 
 // flownHeading is the true heading the aircraft is flying, or the one it was
-// just given and is still turning to: a heading judged before the aircraft has
-// had the time to turn to it is judged against the heading it is leaving
-// (A57).
+// just given and is still turning to, so that a new heading is not judged
+// against the one being left.
 func flownHeading(state State, input contract.Input) float64 {
 	ownship := input.World.Ownship
 	assigned := state.Assigned
@@ -914,19 +864,16 @@ func turnWord(currentTrueDeg, newTrueDeg float64) string {
 // A radar controller vectors at or above the minimum vectoring altitude and
 // clears an arrival to join its approach at an altitude that keeps it there
 // until it is established on a published segment (FAA JO 7110.65 5-6-1, 5-9-1;
-// NAV CANADA ATC MANOPS 549). No minimum vectoring altitude chart is published
-// to this console, and the field's minimum sector altitude is: a thousand feet
-// over every obstacle within twenty-five miles, by sector. It is the
-// conservative stand-in. Into Ottawa, twenty-five miles southeast at 8,900
-// feet, AC21 was told "descend and maintain one thousand four hundred" — the
-// final approach fix altitude of an RNP approach three miles from the runway —
-// over terrain the sector altitude puts at 2,900.
+// NAV CANADA ATC MANOPS 549). This console has no minimum vectoring altitude
+// chart, so it uses the field's minimum sector altitude as the conservative
+// stand-in: a thousand feet over every obstacle within twenty-five miles, by
+// sector.
 
 // floorAt is the lowest altitude this position assigns over a point: the
 // published sector altitude there, or where the point is outside every circle,
 // the highest the field publishes. Zero where it publishes none, and at a field
 // in mountains, where every level is raised for the ground along the way it is
-// given for instead (lowestOver, A96).
+// given for instead (lowestOver).
 func (f *final) floorAt(latitude, longitude float64) int {
 	if f.measured {
 		return 0
@@ -957,13 +904,9 @@ func roundUpHundred(feet int) int {
 // An arrival is never turned onto final above the glidepath.
 //
 // The final approach course is intercepted at an altitude that lets the
-// aircraft join the glideslope from below (FAA JO 7110.65 5-9-1). Into
-// Cincinnati AC21 was turned onto the ILS 18L seventeen and a half miles out at
-// 8,812 feet, told "maintain four thousand until established", and had the
-// localizer two miles later: the glideslope there is near 6,000 feet, and four
-// thousand at BAIRE was 4,800 feet away in six miles. A controller with an
-// aircraft that high extends it — away from the field, on its own side of the
-// final course — until it has come down, and turns it in then (A18).
+// aircraft join the glideslope from below (FAA JO 7110.65 5-9-1). An aircraft
+// too high for that is extended, away from the field on its own side of the
+// final course, until it has come down, and is turned in then.
 
 const (
 	// glidepathFtPerNM is a three-degree glidepath: 318 feet a mile.
@@ -1014,15 +957,10 @@ func (f *final) tooHigh(ownship contract.AircraftState) bool {
 
 // The height still to come off before the join.
 //
-// Into Bermuda on 4 December DAL584 was converging on the ILS Y 30 at 3,000
-// feet with 2,000 assigned, 16.6 miles out and 4.8 beside final. Turned in,
-// it would have met the course 8.3 miles out, where the glidepath is at 2,650,
-// and it was judged against that from where it stood: 48 feet over what
-// tooHigh allows, so it was sent out on "turn right heading zero niner five".
-// Ten miles of intercept lay between it and the join, and a normal descent
-// takes 3,000 feet off in that (FAA JO 7110.65 4-8-1). An aircraft is too
-// high when the height it will still have at the join is, never less than
-// the altitude it is held at until established (A83).
+// An aircraft is too high when the height it will still have at the join is,
+// not the height it has now: the miles of the intercept are flown at a normal
+// descent (FAA JO 7110.65 4-8-1), never below the altitude it is held at until
+// established.
 
 // joinAhead is where an aircraft turned in now meets final, in miles from the
 // threshold, and how far it flies to get there.
@@ -1046,14 +984,8 @@ func (f *final) heightAtJoinFt(ownship contract.AircraftState) float64 {
 
 // pastDownwind reports an aircraft already further out than the point its
 // downwind turns in at, and beside final rather than on it. The downwind's
-// heading points back in toward the field from there.
-//
-// Into Punta Cana ACA252 came off the POKE2B twenty-one miles out and thirteen
-// north of the final to runway 09, at 10,800 feet. "Turn right heading one
-// five zero" sent it in toward the downwind's end twelve miles out, which took
-// away the miles it needed to come down in; a minute later it was positioned,
-// too high, and turned back out with "turn right heading two niner zero"
-// (A60).
+// heading would point it back in toward the field from there and take away the
+// miles it needs to come down in.
 func (f *final) pastDownwind(ownship contract.AircraftState) bool {
 	outbound, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 	return outbound >= f.gate(ownship)-1 && math.Abs(left) > interceptLateralNM
@@ -1083,13 +1015,11 @@ func (f *final) excessFt(ownship contract.AircraftState) float64 {
 	return f.heightAtJoinFt(ownship) - f.glidepathFt(join) - aboveGlidepathFt
 }
 
-// extensionCovers reports whether an extension from outbound miles out can
-// lose excess feet before it reaches the last base: out and back again,
-// lastBaseNM at the furthest. Where it cannot, the extension is only a turn
-// away and a turn back, and the three-sixty is what loses the height. Into
-// Punta Cana and in simulation, an aircraft twenty-one miles out was turned
-// back out, found at the last base a mile later and turned in again, too high,
-// every thirty seconds (A60).
+// extensionCovers reports whether an extension from outbound miles out can lose
+// excess feet before it reaches the last base: out and back again, lastBaseNM
+// at the furthest. Where it cannot, the extension is only a turn away and a
+// turn back, repeated with the aircraft still too high, and the three-sixty is
+// what loses the height.
 func extensionCovers(outbound, excess float64) bool {
 	return excess <= 2*(lastBaseNM-outbound)*normalDescentFtPerNM
 }
@@ -1107,16 +1037,10 @@ func (f *final) extendHeading(ownship contract.AircraftState) float64 {
 }
 
 // baseOvershootNM is how far beyond the intercept window an aircraft this
-// position turned onto a base may be and still be turned in from it.
-//
-// Into Chicago the base was given at the end of an extension, twenty-one miles
-// out and still flying away; by the time the aircraft had rolled onto it, it
-// was twenty-five and a half miles out — half a mile outside the window — and
-// it flew straight through the final course at four thousand feet and two
-// hundred and ten knots while this position waited for it to be somewhere it
-// could be turned in (A30). The base is this position's own vector and the turn
-// in is the rest of it: the final it was sent toward is the one it joins, and
-// the ILS 27R's own transition runs far beyond twenty-five miles.
+// position turned onto a base may be and still be turned in from it. A base
+// given near the edge of the window can be rolled out on outside it, and the
+// turn in completes that vector: without the margin the aircraft would fly
+// through the final course.
 const baseOvershootNM = 8
 
 // onItsBase reports an aircraft on the base this position gave, pointed at
@@ -1150,8 +1074,7 @@ func flownOnLocalizer(procedure contract.Procedure) bool {
 // alongLocalizer is final moved onto an offset localizer's course.
 //
 // At most fields the localizer runs down the centreline and nothing changes.
-// Where it does not — 177 runway ends in this cycle, Washington National's LDA
-// to 19 among them at 136 degrees against a runway of 175 — the course an
+// Where it does not, as for Washington National's LDA to 19, the course an
 // aircraft is vectored to intercept is the localizer's, through its antenna,
 // and the point final is measured from is where that course passes the
 // threshold.

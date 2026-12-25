@@ -47,15 +47,15 @@ func measuredWorld(t *testing.T) (*navdata.Dataset, *routing.Directory, *timetab
 }
 
 // TestMeasureAloftCaptures puts every flight in the air across the day, at
-// two-hour steps, through both ways of choosing a captured flight's channel:
-// the smallest volume over it, as before, and the leg it is flying
-// (captureStation). For each it asks who a cold call on that channel reaches,
-// which is the question #1181 was found with. A measurement, not a check: it
-// reads the live dataset (read only) and the routed timetable.
+// two-hour steps, through two ways of choosing a captured flight's channel:
+// the smallest volume over it, and the leg it is flying (captureStation). For
+// each it asks who a cold call on that channel reaches. A measurement, not a
+// check: it reads the live dataset (read only) and the routed timetable.
 //
-//	ZOAL_ATC_MEASURE_CAPTURE=1 ZOAL_ATC_REDIS=<address> [ZOAL_ATC_TIMETABLE=<file>]
+// ZOAL_ATC_MEASURE_CAPTURE=1 ZOAL_ATC_REDIS=<address>
+// [ZOAL_ATC_TIMETABLE=<file>]
 //
-// The address is always given: the dataset is the live console's, and nothing
+// The address must be given: the dataset is the live console's, and nothing
 // reads the store pilots are flying on without being told to.
 func TestMeasureAloftCaptures(t *testing.T) {
 	if os.Getenv("ZOAL_ATC_MEASURE_CAPTURE") == "" {

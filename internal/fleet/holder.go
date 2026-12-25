@@ -14,13 +14,12 @@ import (
 // Holding the fleet (docs/architecture/traffic.md, "Time"): one console at a time
 // flies the AI fleet, and any console can take it over where the last left it.
 //
-// It holds the fleet lease, and while it does it spawns, saves every aircraft
-// it flies in Redis, and adopts every aircraft saved there that nobody flies.
-// A console that stops hands the fleet over: each aircraft is saved, let go
-// without ending its flight, and the lease goes back. One that is killed
-// hands over nothing, and the next holder adopts its aircraft as their leases
-// lapse. Until #1079 every console flew its own fleet, and a restart ended
-// the lot and flew the bubble again.
+// The holder has the fleet lease, and while it does it spawns, saves every
+// aircraft it flies in Redis, and adopts every aircraft saved there that
+// nobody flies. A console that stops hands the fleet over: each aircraft is
+// saved and let go without ending its flight, and the lease is released. One
+// that is killed hands over nothing, and the next holder adopts its aircraft
+// as their leases lapse.
 const (
 	// fleetLeaseID names the fleet in the ownership leases. It is no
 	// flight's, so nothing that reads a flight's lease ever reads it.
@@ -32,9 +31,9 @@ const (
 	// saves loses at most this much of its fleet's flying, which the next
 	// holder computes again as it catches up.
 	saveEvery = 2 * time.Second
-	// keptFor is how long a saved aircraft is worth flying on. One older than
-	// this has stood still in every controller's picture long enough to be a
-	// different aeroplane; it is not resumed, and the sweep ends its session.
+	// keptFor is how long a saved aircraft is worth flying on. An older one
+	// has stood still in every controller's picture too long to resume; the
+	// sweep ends its session.
 	keptFor = 5 * time.Minute
 )
 

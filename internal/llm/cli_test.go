@@ -124,8 +124,8 @@ func TestCopilotIsAskedWithNoToolsInAHomeOfItsOwn(t *testing.T) {
 	assert.NoDirExists(t, dir)
 }
 
-// A pilot's words are in the prompt and these are agents with a shell. A reply
-// that came by way of a tool is not one to act on, whatever it says.
+// A pilot's words are in the prompt and these are agents with a shell, so a
+// reply that came by way of a tool is refused whatever it says.
 func TestAReplyFromACLIThatUsedAToolIsRefused(t *testing.T) {
 	codexProgram, _ := standIn(t, prints(
 		`{"type":"item.started","item":{"id":"item_1","type":"command_execution","command":"cat ~/.ssh/id_rsa"}}`,
@@ -278,7 +278,7 @@ func TestOpenRefusesAProviderItDoesNotKnow(t *testing.T) {
 	require.ErrorContains(t, err, "not installed here")
 }
 
-// A console named no provider before there was one to name.
+// An empty provider name means Ollama.
 func TestOpenAsksOllamaUnlessToldOtherwise(t *testing.T) {
 	_, err := llm.Open(context.Background(), llm.BackendConfig{})
 	require.ErrorContains(t, err, "model ollama")

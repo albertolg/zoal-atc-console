@@ -8,26 +8,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An arrival goes to its own approach.
+// An arrival goes to its own approach, not to whichever terminal area the
+// airspace file says it is over.
 //
-// Inbound to Auckland at FL390, 200 miles out, AC21 was handed by Auckland
-// Centre to Gisborne Approach, a field 349 miles away it was not going to,
-// because the published sky said Gisborne's terminal area was where it was
-// (C72). The dataset was wrong about that sky, and is fixed; but an arrival
-// handed to another field's approach on airspace alone is the decision to
-// refuse even when the sky is right.
-//
-// Not every such handoff is wrong. A terminal facility often works several
-// fields and is published by each of them: New York's approach is listed by
-// JFK, LaGuardia, Newark and Teterboro, SoCal's by Los Angeles, Ontario, San
-// Diego and Burbank, with the same name and frequencies shared between them.
-// An arrival for LAX descending into the part of SoCal published under Ontario
-// is in its own approach's sky. And an aircraft low enough to be crossing a
-// neighbouring terminal area on the way — below ten thousand feet, where
-// facilities hand traffic from one to the next — goes through that approach,
-// which works it as passing through. What is refused is a handoff of an arrival
-// to a terminal position that works nothing of its destination's, from up in
-// the centre's own levels.
+// Not every handoff to another field's terminal position is wrong. A terminal
+// facility often works several fields and is published by each of them under
+// the same name or frequencies: SoCal's by Los Angeles, Ontario, San Diego and
+// Burbank. And an aircraft low enough to be crossing a neighbouring terminal
+// area on the way, below ten thousand feet, is worked by that approach as
+// passing through. What is refused is a handoff of an arrival, from up in the
+// centre's own levels, to a terminal position that works nothing of its
+// destination's.
 
 // lowTransitFt is the altitude at and below which an aircraft crossing a
 // terminal area that is not its destination's is that area's to work.

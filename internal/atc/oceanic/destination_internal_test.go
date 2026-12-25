@@ -18,8 +18,8 @@ func (b boardFor) Strip(context.Context, string) (contract.Strip, bool, error) {
 	return contract.Strip{FlightID: "f", DestinationICAO: string(b)}, true, nil
 }
 
-// Inbound to Auckland at FL390 Auckland Oceanic handed AC21 to Gisborne
-// Approach (C72). The centre under the sky takes it instead.
+// When the airspace below belongs to another field's Approach, the centre there
+// takes the aircraft.
 func TestAnotherFieldsApproachGivesWayToTheCentreBeneath(t *testing.T) {
 	gisborne := contract.StationView{ID: "NZGS_APP", Facility: "NZGS", Role: contract.RoleApproach, FrequencyHz: 118_200_000}
 	centre := contract.StationView{ID: "NZZO_CTR", Facility: "NZZC", Role: contract.RoleCenter, FrequencyHz: 120_500_000}

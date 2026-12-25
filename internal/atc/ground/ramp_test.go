@@ -15,8 +15,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The fictional RAMP field: an apron lane with a way out at each end, which
-// is what a controller needs to send one of two aircraft nose to nose round
+// rampPlaces are positions on the fictional RAMP field: an apron lane with a
+// way out at each end, so one of two aircraft nose to nose can be sent round
 // the other.
 //
 //	          Gate 1          Gate 2
@@ -144,11 +144,9 @@ func passes(path []string, place string) bool {
 	return false
 }
 
-// Into Toronto on 2 December ACA763 was taxiing in to Gate A3 when JZA780
-// came out of the same lane, and Ground kept both coming until they stood nose
-// to nose. An arrival gives way to traffic coming out of where it is going:
-// stopped short, its pavement ahead given back so the departure can be routed
-// out, and sent on when the departure has gone.
+// An arrival gives way to traffic coming out of where it is going. It is
+// stopped short, the pavement ahead of it is released so the departure can be
+// routed out, and it is sent on when the departure has gone.
 func TestAnArrivalGivesWayToADepartureComingOutOfTheLane(t *testing.T) {
 	zones := newAuthority()
 	h := rampGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "Gate 1"}), zones)
@@ -184,11 +182,10 @@ func TestAnArrivalGivesWayToADepartureComingOutOfTheLane(t *testing.T) {
 	assert.Contains(t, zones.placesAt("RAMP", "flight-1"), "segment:R_L1|R_W", "and the lane is taken back")
 }
 
-// Two aircraft nose to nose in a lane wait for each other for ever, because
-// a spacing hold ends when the aircraft ahead moves. Into Toronto five
-// aircraft stood behind ACA763 and JZA780 for most of an hour. A departure
-// stopped behind an aircraft coming the other way is sent out of the lane by
-// its other end once it has waited long enough to know.
+// A spacing hold ends when the aircraft ahead moves, so two aircraft nose to
+// nose would wait for each other for ever. A departure stopped behind one
+// coming the other way is sent out by the other end of the lane once it has
+// waited long enough.
 func TestADepartureNoseToNoseIsSentRoundTheOtherWay(t *testing.T) {
 	zones := newAuthority()
 	h := rampGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 27"}), zones)
@@ -198,8 +195,8 @@ func TestADepartureNoseToNoseIsSentRoundTheOtherWay(t *testing.T) {
 	require.NotNil(t, groundState(t, h).Taxi)
 	require.True(t, passes(groundState(t, h).Taxi.Path, "e"), "out by the east end of the lane")
 
-	// An arrival given the east end of the lane the other way, by a console
-	// whose route lapsed under this one's, stopped eighty metres ahead.
+	// An arrival was given the east end of the lane in the opposite direction,
+	// and is stopped eighty metres ahead.
 	zones.give(rampZone("aca763", "e", "l1"))
 	arrival := rampAircraft("aca763", "A320", "l1", "e", 0.35, scenarioNow)
 	held, err := h.World(onRamp("l1", "e", 12, arrival)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -227,8 +224,8 @@ func TestADepartureNoseToNoseIsSentRoundTheOtherWay(t *testing.T) {
 	assert.Empty(t, state.SpacingHeld, "the new route is the instruction to taxi")
 }
 
-// A queue is not a stand-off. The aircraft ahead holding this route the same
-// way is waiting its turn, and the one behind waits with it however long.
+// An aircraft ahead that holds this route the same way is a queue, not a
+// stand-off, so the one behind waits however long it takes.
 func TestAQueueIsNeverRoutedRound(t *testing.T) {
 	zones := newAuthority()
 	h := rampGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 27"}), zones)
@@ -254,9 +251,8 @@ func TestAQueueIsNeverRoutedRound(t *testing.T) {
 	assert.True(t, passes(groundState(t, h).Taxi.Path, "e"))
 }
 
-// Into Toronto UAL2603 was held for traffic before it ever taxied and was
-// never sent. A departure held for an aircraft standing in its way, and not
-// going anywhere, is routed round it.
+// A departure held at its stand by an aircraft that is in its way and not going
+// anywhere is routed round it.
 func TestAHeldDepartureIsRoutedRoundAnAircraftThatIsNotMoving(t *testing.T) {
 	zones := newAuthority()
 	h := rampGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 27"}), zones)
@@ -280,9 +276,8 @@ func TestAHeldDepartureIsRoutedRoundAnAircraftThatIsNotMoving(t *testing.T) {
 	assert.False(t, state.Held)
 }
 
-// The departure Ground gave way to may be on the stand itself and not going
-// anywhere soon. An arrival that has waited its patience for its stand is
-// given another.
+// The aircraft Ground gave way to may be parked on the stand itself. An arrival
+// that has waited long enough for its stand is given another.
 func TestAnArrivalWhoseStandStaysOccupiedIsGivenAnother(t *testing.T) {
 	zones := newAuthority()
 	h := rampGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "Gate 1"}), zones)

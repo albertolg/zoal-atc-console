@@ -11,8 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/oceanic"
 )
 
-// Gander's published area runs east to 25°W and Shanwick's west to 35°W, and
-// between the two Shanwick's is the smaller.
+// overlappingAreas has Gander's published area running east to 25°W and
+// Shanwick's west to 35°W. Where they overlap, Shanwick's is the smaller.
 func overlappingAreas(longitude float64) []contract.StationView {
 	shanwickArea := contract.StationView{
 		ID: "EGGX_OCEANIC", Facility: "EGGX", Name: "Shanwick Oceanic",
@@ -33,9 +33,8 @@ func overlappingAreas(longitude float64) []contract.StationView {
 }
 
 // Airspace is delegated to one controller at a time (FAA JO 7110.65 2-1-14,
-// 5-4-5). Two oceanic areas overlapping in the published files is not the
-// boundary between them: the aircraft stays with Gander until Gander's own
-// area ends.
+// 5-4-5). Where two published oceanic areas overlap, the aircraft stays with
+// Gander until Gander's own area ends.
 func TestAnOverlappingOceanicAreaIsNotABoundary(t *testing.T) {
 	h, err := scenarioFor(oceanic.Dependencies{
 		Model: judging("unknown", 0.9, nil),

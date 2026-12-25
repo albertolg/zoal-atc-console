@@ -13,9 +13,8 @@ import (
 //
 // Like a menu it is a projection and not an outcome: it commits nothing, is on
 // no stream a controller or the activation carrier reads, and only the newest
-// is kept. A position that worked the flight and has nothing in mind now
-// replaces its last plan with an empty one, so a top of descent that was
-// given stops being drawn.
+// is kept. A position with nothing in mind replaces its last plan with an empty
+// one, so a top of descent already given stops being drawn.
 type PlanRecord struct {
 	Role         contract.Role `json:"role"`
 	FlightID     string        `json:"flight_id"`
@@ -60,9 +59,9 @@ func (h *Host) Plan(ctx context.Context, input contract.Input) (contract.Plan, u
 	return h.runner.Plan(ctx, module, input)
 }
 
-// keepPlan records the position's plan as it stands after this input. Always
-// best effort: a plan is for an operator to look at, and one that was not kept
-// is replaced by the next activation's two seconds later.
+// keepPlan records the position's plan as it stands after this input. It is
+// best effort: the plan is only for an operator to look at, and the next
+// activation replaces it.
 func (w *Worker) keepPlan(ctx context.Context, input contract.Input) {
 	if w.config.Plans == nil || input.Flight.ID == "" {
 		return

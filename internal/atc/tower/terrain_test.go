@@ -123,9 +123,8 @@ func TestAnArrivalGoingIntoTheGroundIsTold(t *testing.T) {
 	}
 }
 
-// A jet lifting off is not told its altitude is low: ANZ115 out of Christchurch on
-// 16 December, half a second after the wheels left the ground (T59). One still as
-// low a mile and a half past the runway is.
+// A jet lifting off is not told its altitude is low. One still as low a mile
+// and a half past the runway is.
 func TestADepartureLiftingOffIsNotWarned(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
 		Airports: contract.AirportsFunc(func(_ context.Context, icao string) (contract.Airport, bool, error) {
@@ -163,7 +162,7 @@ func TestADepartureLiftingOffIsNotWarned(t *testing.T) {
 }
 
 // Cleared for one of two parallels and landing on the other, whose threshold is
-// well short of the first's, is not too low (T60). Low on that final it is.
+// well short of the first's, is not too low. Low on that final, it is warned.
 func TestALandingOnTheOtherParallelIsNotWarned(t *testing.T) {
 	ctx := context.Background()
 	parallels := func(ctx context.Context, icao string) (contract.Surface, bool, error) {
@@ -214,8 +213,8 @@ func TestALandingOnTheOtherParallelIsNotWarned(t *testing.T) {
 	assert.True(t, alerted(onTheOther(2.3, 200)))
 }
 
-// Nothing to look at the ground with, nothing under the aircraft, or a failure
-// to read it: Tower is what it was.
+// With no terrain port, no data under the aircraft, or a failure to read it,
+// Tower gives no alert.
 func TestWithNoGroundToReadTowerIsWhatItWas(t *testing.T) {
 	for name, terrain := range map[string]contract.Terrain{
 		"no port": nil, "no mesh": &groundAt{missing: true}, "an error": &groundAt{err: errors.New("unreadable")},

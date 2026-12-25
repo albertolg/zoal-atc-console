@@ -8,14 +8,10 @@ import (
 )
 
 // addressedAsHeard puts the callsign the pilot used at the front of a
-// transmission to a flight that reports none.
-//
-// Into Sydney the simulator stopped reporting the callsign after landing, and
-// Ground addressed nobody: ", hold position, traffic on Bravo niner", "Say
-// gate.", "Continue taxi." A controller addresses an aircraft as it calls
-// itself (FAA JO 7110.65 2-4-20), and the pilot had said "New Zealand 1551" on
-// every call (G71). The words are the pilot's own, with the flight number said
-// in groups: they name the aircraft and authorize nothing.
+// transmission to a flight that reports none. A controller addresses an
+// aircraft as it calls itself (FAA JO 7110.65 2-4-20). The words are the
+// pilot's own, with the flight number said in groups; they name the aircraft
+// and authorize nothing.
 func addressedAsHeard(raw json.RawMessage, outcome contract.Outcome) contract.Outcome {
 	if outcome.Transmission == nil {
 		return outcome
@@ -50,7 +46,7 @@ func addressedAsHeard(raw json.RawMessage, outcome contract.Outcome) contract.Ou
 	transmission := *outcome.Transmission
 	transmission.Text = spoken + ", " + text
 	if said := strings.TrimLeft(strings.TrimSpace(transmission.Spoken), ", "); said != "" {
-		// The words the pilot hears carry the callsign they said too.
+		// The spoken form carries the callsign too.
 		transmission.Spoken = spoken + ", " + contract.Uncapitalised(said)
 	}
 	outcome.Transmission = &transmission

@@ -15,9 +15,7 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// One flight's slow decision is that flight's wait, not the facility's. Into
-// Toronto Ground stood a pilot by for a garbled transmission and reasoned about
-// it for five minutes, and every other input on Ground queued behind it.
+// One flight's slow decision does not hold up the role's other flights.
 func TestAFlightWaitingOnTheModelDoesNotHoldUpAnother(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	release := make(chan struct{})

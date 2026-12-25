@@ -10,14 +10,10 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-// Chunks are JSON compressed with zstd.
-//
-// The design asked for a stable schema and explicitly not Go gob, because a
-// dataset outlives the binary that wrote it and must be readable by something
-// that is not this Go program. JSON is the most stable schema there is and
-// costs nothing here: a chunk is written once per build and read into a
-// process-local cache, and zstd removes the verbosity that would otherwise be
-// the argument against it.
+// Chunks are JSON compressed with zstd. A dataset outlives the binary that
+// wrote it and must be readable by programs other than this one, which rules
+// out gob. A chunk is written once per build and read into a process-local
+// cache, so the cost of encoding is small, and zstd removes the verbosity.
 var (
 	encoder, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault))
 	decoder, _ = zstd.NewReader(nil)
@@ -36,12 +32,9 @@ func EncodeChunk(kind Kind, key string, value any) ([]byte, ChunkRef, error) {
 	}, nil
 }
 
-// DecodeChunk reads a chunk back, refusing one whose bytes are not what the
-// manifest said they would be.
-//
-// The check is the point of a content-addressed dataset. A chunk that arrived
-// truncated, or from a build that was rolled back, must not become an airport
-// diagram a controller taxis aircraft across.
+// DecodeChunk reads a chunk back, refusing one whose bytes do not match the
+// manifest's hash. A truncated chunk, or one from another build, must not
+// become an airport diagram a controller taxis aircraft across.
 func DecodeChunk(ref ChunkRef, packed []byte, into any) error {
 	sum := sha256.Sum256(packed)
 	if got := hex.EncodeToString(sum[:]); got != ref.SHA256 {

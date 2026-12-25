@@ -16,8 +16,8 @@ import (
 )
 
 // connection is the per-socket state the read loop carries: who this is, and
-// what it last said. It is process-local by necessity; everything durable about
-// the flight is an event.
+// what it last said. It is process-local; everything durable about the flight
+// is an event.
 type connection struct {
 	server       *Server
 	sess         *session
@@ -35,12 +35,8 @@ type connection struct {
 	identity Identity
 	reason   string
 
-	// The freshest position report, kept so a push-to-talk turn can be stamped
-	// with the radio as it stood when the pilot keyed up.
-	// The SimBrief identity the pilot arrived with. Kept because a panel asking
-	// to refresh its flight plan without naming an ID means "the one I told you
-	// about", and a console setting is not an answer to that: a facility has as
-	// many answers as it has pilots connected.
+	// simbriefID is the SimBrief identity the pilot arrived with, used when a
+	// panel asks to refresh its flight plan without naming one.
 	simbriefID string
 	// capabilities are what the client declared in its hello.
 	capabilities []string
@@ -89,13 +85,10 @@ func (c *connection) open(ctx context.Context, frame wire.Frame, remoteAddr stri
 	c.simbriefID = simbriefID
 	c.capabilities = capabilities
 
-	// Its silence starts now, not at its hello. While it waited in claim
-	// nothing read from it, so whatever it sent since is still unread: the
-	// hello says when it arrived, not how long it has been quiet. Counted from
-	// the hello, a redial that had just won the flight from a dead socket was
-	// already "silent" to the other redial that lost that race and asked
-	// again, which dropped it — the live socket, reporting every second — and
-	// kept the flight on the one the client had abandoned.
+	// Silence is counted from now, not from the hello. Nothing was read from
+	// the socket while it waited in claim, so counting from the hello would
+	// make a live socket look silent, and another redial could take the flight
+	// from it.
 	c.heard.Store(time.Now().UnixNano())
 
 	s.mu.Lock()
@@ -105,8 +98,8 @@ func (c *connection) open(ctx context.Context, frame wire.Frame, remoteAddr stri
 	}
 	s.mu.Unlock()
 	if s.cfg.Handover != nil {
-		// Said now rather than at the next renewal, so a console asked about
-		// this flight in the meantime has an answer.
+		// Recorded now, not at the next renewal, so a console asked about this
+		// flight in the meantime has an answer.
 		if err := s.cfg.Handover.RecordHeard(ctx, Heard{Lease: lease, At: time.Now()}); err != nil {
 			s.log.Warn("could not record when the aircraft was last heard", "flight_id", lease.FlightID, "error", err)
 		}
@@ -125,16 +118,11 @@ func (c *connection) open(ctx context.Context, frame wire.Frame, remoteAddr stri
 
 // greet tells a newly connected aircraft that something is on the other end.
 //
-// The client learns the console is there by receiving a frame from it and by no
-// other means: its panel bridge marks itself connected on any frame that
-// arrives, and until that happens it refuses everything the pilot does in the
-// panel locally, without asking. A console that speaks only when spoken to
-// therefore leaves a pilot unable to type until they have first spoken — which
-// is a deadlock for exactly the pilot the typing is for.
+// The client's panel bridge marks itself connected only when a frame arrives,
+// and until then it refuses everything the pilot does in the panel. Without a
+// greeting a pilot could not type until they had first spoken.
 //
-// So one frame, once, after the aircraft's first: the handshake rule forbids
-// writing before that, because the client reads its upgrade response 512 bytes
-// at a time and eats whatever shared the segment.
+// It is one frame, sent after the aircraft's first (see session.ready).
 func (c *connection) greet(ctx context.Context, now time.Time) {
 	s := c.server
 	hello, err := json.Marshal(map[string]any{
@@ -174,8 +162,8 @@ func (c *connection) close(ctx context.Context) {
 	delete(s.held, c.lease.FlightID)
 	s.mu.Unlock()
 
-	// Anything half-recorded when the socket dropped is abandoned rather than
-	// transcribed: a truncated turn is not what the pilot said.
+	// A turn still open when the socket dropped is abandoned: a truncated turn
+	// is not what the pilot said.
 	for _, turnID := range c.turns {
 		s.turns.Cancel(turnID)
 	}
@@ -226,8 +214,8 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		c.beginTurn(v, now)
 
 	case *wire.AudioChunk:
-		// An older client uploading its recording. Nothing here keeps audio:
-		// the aircraft transcribes, and audio_end says why this one was not.
+		// An older client uploading its recording. Nothing here keeps audio;
+		// audio_end refuses the turn with the reason.
 
 	case *wire.AudioEnd:
 		c.refuseAudio(ctx, v, now)
@@ -248,7 +236,7 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 			if v.HeardID == "" {
 				return
 			}
-			// Something overheard has played here (#1135).
+			// Something overheard has played here.
 			id = "heard-" + v.HeardID
 		}
 		s.publish(ctx, DeliveryStream, event.TypeDeliveryResult,
@@ -264,14 +252,10 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		c.panelAsked(ctx, v.RequestID, v.Action, v.Payload, now)
 
 	case *wire.GUISubscribe:
-		// One request and therefore one answer, whatever the topics are.
-		//
-		// The client correlates by request ID and settles the subscribe on the
-		// first response carrying it, so answering per topic would settle it on
-		// whichever arrived first and orphan the rest. And the topics are
-		// subscription names — "flight", "facility" — not actions, so treating
-		// them as actions refused the subscribe and left the panel believing
-		// the console was not there.
+		// One request, one answer, whatever the topics are. The client settles
+		// the subscribe on the first response carrying its request ID, so
+		// answering per topic would orphan the rest. The topics are
+		// subscription names, not actions, and must not be treated as actions.
 		topics, err := json.Marshal(map[string][]string{"topics": v.Topics})
 		if err != nil {
 			topics = nil
@@ -282,7 +266,7 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		// The whole real-weather file, every station the simulator knows. It
 		// arrives on airport change and then every ten minutes, so it is
 		// republished as it comes and deduplicated downstream by observation
-		// time rather than throttled here.
+		// time.
 		if strings.TrimSpace(v.Text) == "" {
 			return
 		}
@@ -298,26 +282,22 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 			AircraftReading{Identity: c.identity, QueryID: v.QueryID, Values: v.Values, At: now})
 
 	default:
-		// Hello and navdata offers have no consumer in this slice. They are
-		// decoded and acknowledged as understood rather than published to a
-		// stream nothing reads.
+		// Hello and navdata offers have no consumer, so they are not published.
 		s.log.Debug("frame not routed", "flight_id", c.identity.FlightID, "frame_type", frame.FrameType())
 	}
 }
 
-// ActionSubscribe is the panel asking for everything at once. It is not one of
-// the actions the page can name — it arrives as its own frame — and it is given
-// an action name here so that everything below this point handles one shape.
+// ActionSubscribe is the panel asking for everything at once. It arrives as its
+// own frame, and is given an action name so that everything downstream handles
+// one shape.
 const ActionSubscribe = "subscribe"
 
 // panelAsked publishes one panel action for whoever is hosting the panel
 // component to answer.
 //
-// The gateway answers none of them itself. A comm log is a projection of what
-// this facility said, a flight plan comes from outside the process entirely,
-// and neither is something the leg holding a socket should be deciding — the
-// answer comes back over the egress stream like every other thing bound for a
-// pilot, including when this same instance produced it.
+// The gateway answers none of them itself: the answers are projections and
+// outside data owned by other components, and they come back over the egress
+// stream like everything else bound for a pilot.
 func (c *connection) panelAsked(ctx context.Context, requestID uint64, action string,
 	payload json.RawMessage, now time.Time) {
 	s := c.server

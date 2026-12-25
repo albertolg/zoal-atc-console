@@ -9,27 +9,18 @@ import (
 // Which state a facility belongs to.
 //
 // A controller works to its own state's air traffic order
-// (docs/national-standards.md), and an airport position knows its state
-// because apt.dat leads every field with one. A centre does not: atc.dat names
-// Toronto's controller, draws its boundary and lists its channels, and says
-// nothing about which country it is in. Nor may one be read off the
-// identifier, for the reason no airport's is: a code is a label, and the
-// console has already sent a pilot to the wrong controller once by reading
-// meaning into one.
+// (docs/national-standards.md). An airport knows its state because apt.dat
+// gives every field one, but atc.dat says nothing about a centre's, and an
+// identifier is only a label that a country cannot be read from.
 //
-// The country is in the other file. A centre is the state whose airports lie
-// under its boundary — every field under CZYZ publishes "CAN Canada", every
-// field under EDGG "DEU Germany" — so a centre is given the country most of
-// the airports inside it publish. Its whole column is asked, not its floor,
-// because an upper area centre whose airspace starts at FL245 still lies over
-// its state's fields. A centre with no airport under it, or whose fields name
-// no country, gets none, and its controller keeps the wording it has always
-// used.
+// So a centre is given the country most of the airports under its boundary
+// publish. Its whole column is asked, not its floor, because an upper area
+// centre whose airspace starts at FL245 still lies over its state's fields. A
+// centre with no airport under it, or whose fields name no country, gets none.
 //
-// The oceanic areas are not placed this way. Their rectangles reach islands
-// that are another state's — Gander's takes in the westernmost Azores — and
-// the area is the state that provides the service, so the built-in table says
-// it.
+// The oceanic areas are not placed this way. Their airspace reaches islands
+// that are another state's, and the area is the state's that provides the
+// service, so the built-in table names it.
 
 // PlaceFacilities gives each facility that has no country the one most of the
 // airports under its airspace publish. Ties go to the alphabetically first

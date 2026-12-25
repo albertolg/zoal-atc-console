@@ -61,8 +61,8 @@ func TestCheckInIsIdentifiedAndToldTheApproachToExpect(t *testing.T) {
 	assert.Nil(t, state.Approach)
 }
 
-// A position report that does not match the target identifies nothing, and
-// saying "radar contact" to it would be identifying the wrong aircraft.
+// A position report that does not match the target identifies nothing:
+// answering it "radar contact" would identify the wrong aircraft.
 func TestAPositionReportThatDoesNotMatchIsNotIdentification(t *testing.T) {
 	h := ottawa(t, judging("check_in", 0.95, map[string]string{
 		"distance_nm": "15", "direction": "northeast",
@@ -89,8 +89,8 @@ func TestAReportedDirectionThatDoesNotMatchIsNotIdentification(t *testing.T) {
 	assert.False(t, approachState(t, h).Identified)
 }
 
-// An estimate is an estimate: a report a couple of miles out is the same
-// aircraft, and refusing it would refuse identification to pilots who are right.
+// Pilots round their position, so a report a couple of miles out is still the
+// same aircraft.
 func TestARoundedPositionReportIsStillTheSameAircraft(t *testing.T) {
 	h := ottawa(t, judging("check_in", 0.95, map[string]string{
 		"distance_nm": "15", "direction": "north",
@@ -123,7 +123,7 @@ func TestFieldInSightIsClearedForTheVisualApproach(t *testing.T) {
 }
 
 // 7-4-3 allows the visual with no weather for the field as long as the pilot is
-// told so, which is better than refusing an approach the console may clear.
+// told so.
 func TestWithNoReportTheVisualIsClearedWithWeatherNotAvailable(t *testing.T) {
 	h := checkedIn(t, approach.Dependencies{Airports: airports(), Stations: stations()},
 		judgementStub{Intent: "field_in_sight", Confidence: 0.95})
@@ -185,8 +185,8 @@ func TestWithoutARunwayTheVisualIsNotIssued(t *testing.T) {
 	assert.Nil(t, approachState(t, h).Approach)
 }
 
-// Assigning a descent means knowing the lowest safe altitude, and nothing here
-// holds one.
+// A request for lower during the arrival is answered with the approach, not
+// with the altitude asked for.
 func TestADescentRequestGetsTheApproachInstead(t *testing.T) {
 	h := arriving(t, judgementStub{Intent: "descent_request", Confidence: 0.93,
 		Slots: map[string]string{"altitude_ft": "4000"}})
@@ -417,9 +417,8 @@ type assertError struct{}
 
 func (*assertError) Error() string { return "model unavailable" }
 
-// The approach clearance this console could not issue until the procedures were
-// decoded. Nothing here is a judgement: the field publishes the ILS to 07 or it
-// does not.
+// An approach the field publishes is cleared by name when the pilot asks for
+// it.
 func TestAPublishedApproachIsCleared(t *testing.T) {
 	h := arriving(t, judgementStub{Intent: "approach_request", Confidence: 0.95,
 		Slots: map[string]string{"approach": "ils", "runway": "07"}})
@@ -450,8 +449,7 @@ func TestAnApproachRequestWithNoKindTakesWhatTheRunwayHas(t *testing.T) {
 	assert.Equal(t, "R25-Z", approachState(t, h).Approach.Ident)
 }
 
-// An approach the field does not publish is not one to name at a pilot, and
-// telling them what it does publish saves them guessing.
+// An approach the field does not publish is refused, with the ones it does.
 func TestAnApproachTheFieldDoesNotPublishIsRefusedWithWhatItHas(t *testing.T) {
 	h := arriving(t, judgementStub{Intent: "approach_request", Confidence: 0.95,
 		Slots: map[string]string{"approach": "ils", "runway": "25"}})
@@ -476,8 +474,8 @@ func TestARunwayWithNoPublishedApproachSaysSo(t *testing.T) {
 	assert.Nil(t, approachState(t, h).Approach)
 }
 
-// The visual is still the one that needs the weather and the pilot's eyes; an
-// instrument approach needs neither.
+// Only the visual needs the weather and the field in sight; an instrument
+// approach needs neither.
 func TestAnInstrumentApproachDoesNotWaitForTheFieldInSight(t *testing.T) {
 	h := checkedIn(t, approach.Dependencies{
 		Airports: airports(), Stations: stations(), Weather: marginal(),
@@ -491,10 +489,9 @@ func TestAnInstrumentApproachDoesNotWaitForTheFieldInSight(t *testing.T) {
 	assert.False(t, approachState(t, h).FieldInSight)
 }
 
-// Cleared for the approach and asking for a level: the level to hold until
-// established, read back. Flown into CYUL, "request three thousand" was
-// answered "roger", and "descend and maintain three thousand" was then checked
-// against the ILS clearance and told "negative".
+// A level asked for once cleared for the approach is the level to hold until
+// established. It is assigned and its readback is checked against it, not
+// against the approach clearance.
 func TestALevelAskedForOnTheApproachIsAssignedAndReadBack(t *testing.T) {
 	h := checkedIn(t, approach.Dependencies{
 		Airports: airports(), Stations: stations(), Weather: marginal(),
@@ -535,9 +532,8 @@ func TestARunwayRequestGetsItsILS(t *testing.T) {
 	assert.Equal(t, "TEST123, cleared ILS runway zero seven approach.", result.Transmission.Text)
 }
 
-// Identified once is identified. At CYUL "requests runway 06L" to an Approach
-// that already had the aircraft was answered "radar contact" a second time,
-// and the runway the pilot wanted was never mentioned.
+// An arrival already identified that calls again naming a runway is asking for
+// the runway, and is not identified a second time.
 func TestASecondCallNamingARunwayIsTheRunwayRequest(t *testing.T) {
 	h := arriving(t, judgementStub{Intent: "check_in", Confidence: 0.9,
 		Slots: map[string]string{"runway": "07"}})
@@ -559,11 +555,9 @@ func TestASecondCheckInIsNotIdentifiedAgain(t *testing.T) {
 	assert.Equal(t, "TEST123, roger.", result.Transmission.Text)
 }
 
-// An aircraft on the ground is Tower's and Ground's to talk about, not a
-// radar position's: into Santa Ana an arrival at 1,300 feet on final was
-// called "traffic, twelve o'clock, three miles, on the ground, A319" and then
-// a C172, because a surface track's altitude is the field's elevation and
-// within the advisory's band of an aircraft low on final.
+// An aircraft on the ground is not a radar position's traffic. A surface
+// track's altitude is the field's elevation, which is within the advisory's
+// band of an aircraft low on final, so altitude alone does not rule it out.
 func TestTrafficOnTheGroundIsNotCalled(t *testing.T) {
 	h := arriving(t)
 	world := alongside(out(15, 45, 1300), "track-a", 240, 2, 300)

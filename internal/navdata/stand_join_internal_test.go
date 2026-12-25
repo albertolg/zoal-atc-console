@@ -45,8 +45,8 @@ func nodeOf(surface contract.Surface, id string) contract.SurfaceNode {
 	return contract.SurfaceNode{}
 }
 
-// Ottawa's Gate 16 was joined to the far end of Bravo, 225 metres off, when
-// Bravo passes 119 metres from it: the lights ran past the gate and back.
+// A gate beside the middle of a long taxiway joins it there, not at its end, so
+// the route does not run past the gate and back.
 func TestAGateJoinsTheTaxiwayWhereItComesNearest(t *testing.T) {
 	surface, protected := standJoinSurface()
 	// About 100 m east of the middle of A-B: 220 m from either end.

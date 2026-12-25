@@ -11,13 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/tower"
 )
 
-// Out of Toronto WJA647 was lent by Ground South to cross 23 on its way to
-// 15L. Across, Tower sent it to whichever Ground sector the far side of the
-// runway falls in — Ground North, 121.65 — which had no taxi for it. Ground
-// South went on waiting for an aircraft that never came back, the aircraft
-// reached the 15L hold line, and nobody handed it to Tower while every
-// departure queued behind it. A crossing goes back to the position that lent
-// it.
+// A crossing goes back to the Ground position that lent the aircraft, not to
+// the sector the far side of the runway falls in, which has no taxi for it.
 func TestACrossingGoesBackToTheGroundPositionThatLentIt(t *testing.T) {
 	south := contract.StationView{ID: "RKSI_GND_3", Facility: "RKSI", Role: contract.RoleGround, FrequencyHz: 121_900_000}
 	north := contract.StationView{ID: "RKSI_GND_2", Facility: "RKSI", Role: contract.RoleGround, FrequencyHz: 121_650_000}

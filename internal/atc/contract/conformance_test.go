@@ -48,12 +48,9 @@ func TestEveryControllerIsAnIndependentExecutableModule(t *testing.T) {
 			})
 			require.NoError(t, err)
 			assert.False(t, result.Duplicate)
-			// An aircraft that has done nothing but exist leaves every
-			// controller's state where it found it. The turn still commits —
-			// it is in the inbox, and replaying it republishes this outcome —
-			// but a role that took a version here would be inventing state
-			// from a position report, and at one report every couple of
-			// seconds no slower turn could ever commit against it.
+			// A position report changes no controller's state. The turn still
+			// commits to the inbox, but taking a state version for it would
+			// make every slower turn conflict with the next report.
 			assert.Equal(t, uint64(0), result.StateVersion)
 		})
 		seen[definition.Role] = true

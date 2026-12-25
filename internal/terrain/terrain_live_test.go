@@ -36,15 +36,13 @@ func live(t testing.TB) *terrain.Ground {
 	return ground
 }
 
-// ANZ115 into Queenstown on 15 December, at the moments of the instructions in
-// docs/architecture/terrain.md, and the minimum there by New Zealand's rule:
-// 5 miles and 2,000 feet, the ground being mountainous all the way.
+// The points of the approach into Queenstown in docs/architecture/terrain.md,
+// and the minimum there by New Zealand's rule: 5 miles and 2,000 feet, the
+// ground being mountainous all the way.
 //
-// The design worked from every post of the mesh inside the circle, which is
-// what posts is. A cell counts whole when the circle only touches it, so the
-// answer can be higher, never lower: at 20:14:42 the highest post inside 5
-// miles is 6,473 feet and there is one of 6,900 at 5.75, in a cell that begins
-// inside.
+// posts is the minimum worked from every post of the mesh inside the circle. A
+// cell counts whole when the circle only touches it, so the answer can be
+// higher than that, never lower.
 func TestTheGroundOnTheWayIntoQueenstown(t *testing.T) {
 	ground := live(t)
 	for _, moment := range []struct {
@@ -70,10 +68,9 @@ func TestTheGroundOnTheWayIntoQueenstown(t *testing.T) {
 }
 
 // Two flat fields, 15 miles round, by the United States' rule from a radar on
-// the field. The design's figures, from every post, are 1,400 to 1,900 at
-// Ottawa and 2,000 to 2,200 at Minneapolis. Two here are a hundred feet higher,
-// for ground just past 3 miles in a cell that begins inside: north of Ottawa,
-// 997 feet at 3.5, and over Minneapolis 1,001 at 3.02.
+// the field. Some minima are a hundred feet above what the mesh posts inside
+// the circle give, because ground just past 3 miles counts when its cell begins
+// inside.
 func TestTheGroundRoundFlatFields(t *testing.T) {
 	ground := live(t)
 	for _, field := range []struct {
@@ -97,8 +94,8 @@ func TestTheGroundRoundFlatFields(t *testing.T) {
 	}
 }
 
-// Honolulu and Juneau ship in the demonstration areas alone. The grid, which
-// answered for them without that folder, asks for 12,700 feet round Juneau.
+// Honolulu and Juneau ship in the demonstration areas alone. Without that
+// folder the grid answers, with 12,700 feet round Juneau.
 func TestTheDemonstrationAreasAreRead(t *testing.T) {
 	ground := live(t)
 	for name, field := range map[string]geo.Point{

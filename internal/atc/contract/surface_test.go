@@ -29,10 +29,8 @@ func TestRunwayNamesReduceToOneForm(t *testing.T) {
 	}
 }
 
-// A pair written with one end missing is refused rather than reduced to the end
-// that survived. Half of Toronto's 15L/33R is "15L", a runway that does not
-// exist, and a hold or a crossing given to it would be given to the wrong
-// pavement at a field with four runways on it.
+// A pair with one end missing is refused rather than reduced to the end that
+// survived, which could name the wrong pavement.
 func TestAHalfWrittenRunwayPairNamesNoRunway(t *testing.T) {
 	assert.Empty(t, contract.NormalizeRunway("15L/"), "the far end was lost")
 	assert.Empty(t, contract.NormalizeRunway("/33R"), "the near end was lost")
@@ -49,9 +47,8 @@ func TestARunwayAnswersToEitherEnd(t *testing.T) {
 	}
 }
 
-// Parallels are two runways and never one. Toronto's 15L/33R and 15R/33L were
-// both "15/33": one hold on the runway authority for two runways, a crossing
-// of 33R watched on 33L, and a pilot ready for 33L told to cross 33R.
+// Parallels are two runways. Each end keeps its letter, so that a hold on one
+// is never a hold on the other.
 func TestParallelRunwaysKeepTheirOwnNames(t *testing.T) {
 	assert.Equal(t, "15L/33R", contract.NormalizeRunway("15L/33R"))
 	assert.Equal(t, "15L/33R", contract.PavementName("33R/15L"), "either end first, one pavement")
@@ -74,9 +71,9 @@ func TestParallelRunwaysKeepTheirOwnNames(t *testing.T) {
 	assert.Equal(t, "15L/33R", found.Name())
 }
 
-// A diagram is checked where it is loaded, so that a controller reading a
-// surface can rely on its edges and hold points resolving. Each of these is a
-// way an aircraft could be taxied off the edge of the pavement.
+// aUsableDiagram is a valid diagram. A diagram is checked where it is loaded,
+// so that a controller can rely on its edges and hold points resolving; each
+// case below breaks one thing.
 func aUsableDiagram() contract.Surface {
 	return contract.Surface{
 		AirportID: "CYYZ",
@@ -104,8 +101,7 @@ func TestADiagramThatResolvesIsAccepted(t *testing.T) {
 }
 
 func TestADiagramWithAHoleInItIsRefused(t *testing.T) {
-	// The identifier and what it is refused for, so a bad diagram says which
-	// field and which node rather than simply failing to load.
+	// The error names the field and the node or runway at fault.
 	tests := []struct {
 		name   string
 		break_ func(surface *contract.Surface)
@@ -124,8 +120,7 @@ func TestADiagramWithAHoleInItIsRefused(t *testing.T) {
 		{
 			name:   "a runway whose two ends are the same",
 			break_: func(s *contract.Surface) { s.Runways[0].Ends[1].Ident = "RUNWAY 15 LEFT" },
-			// Spelled the other way round and written out in full, it is still
-			// 15L: one piece of pavement with two numbers on it.
+			// Written out in full it is still 15L.
 			want: `atc contract: CYYZ runway "15L/RUNWAY 15 LEFT" has two identical ends`,
 		},
 		{
@@ -156,8 +151,7 @@ func TestADiagramWithAHoleInItIsRefused(t *testing.T) {
 			want:   `atc contract: CYYZ node "G12" has unknown kind "gate"`,
 		},
 		{
-			// A node with no place is a hold point or a join nobody can be
-			// taxied to, and the taxi route drawn through it would be one.
+			// A node with no position cannot be taxied to.
 			name:   "a node with no position at all",
 			break_: func(s *contract.Surface) { s.Nodes[0].LatitudeDeg = math.NaN() },
 			want:   `atc contract: CYYZ node G12 has a non-finite position`,
@@ -188,17 +182,16 @@ func TestADiagramWithAHoleInItIsRefused(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			diagram := aUsableDiagram()
 			test.break_(&diagram)
-			// The whole message, because an operator loading forty fields needs
-			// the field and the node named, not simply that it failed.
+			// The whole message, because the field and the node have to be
+			// named.
 			assert.EqualError(t, diagram.Validate(), test.want)
 		})
 	}
 }
 
 func TestAHoldPointNamedTheWayItIsSpokenStillProtectsItsRunway(t *testing.T) {
-	// A hold on the approach end of 14/32 is "14": a controller says "hold
-	// short of runway one four", never the pavement's chart name. The diagram
-	// resolves the spoken end against the pavement it belongs to.
+	// A hold on the approach end of 14/32 is "14", as a controller says it, and
+	// is resolved against the pavement it belongs to.
 	diagram := aUsableDiagram()
 	diagram.Runways = []contract.Runway{
 		{Ends: []contract.RunwayEnd{
@@ -213,8 +206,8 @@ func TestAHoldPointNamedTheWayItIsSpokenStillProtectsItsRunway(t *testing.T) {
 	assert.ErrorContains(t, diagram.Validate(), "protects unknown runway")
 }
 
-// A hold with no expiry is a runway nothing can ever give back: the console
-// that took it may be killed between taking it and using it.
+// A hold with no expiry could never be given back if the console that took it
+// died.
 func TestARunwayHoldIsGivenToSomebodyForSomeTime(t *testing.T) {
 	expiry := time.Now().Add(time.Minute)
 	tests := []struct {

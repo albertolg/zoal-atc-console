@@ -41,10 +41,8 @@ func (*thunderBay) CoveringFacilities(context.Context, float64, float64, float64
 	}, nil
 }
 
-// Into Thunder Bay ACA122 got no approach, and out of it AC4418 was told
-// "contact Departure" with nobody to contact: CYQT publishes neither. The
-// centre over it is its approach and departure control, so both roles are
-// bound to the centre's channel and worked by the centre.
+// CYQT publishes no Approach or Departure. The centre over it provides both, so
+// both roles are bound to the centre's channel and worked by it.
 func TestAFieldWithOnlyATowerIsWorkedFromTheCentreAboveIt(t *testing.T) {
 	directory, err := NewDirectory(&thunderBay{}, DirectoryConfig{})
 	require.NoError(t, err)
@@ -110,11 +108,9 @@ func (*yampaValley) EnrouteStations(context.Context, float64, float64, float64) 
 	}), nil
 }
 
-// Parked at Yampa Valley, UAL762 asked Denver Center for an IFR clearance and
-// was answered "go ahead with your request" and then "radar contact": KHDN
-// publishes no position, and nothing on the centre's channel could clear
-// anybody. At a field with no tower, the clearance is the centre's to give, so
-// the field's Delivery is bound to the centre's channel and worked by it.
+// KHDN publishes no position. At a field with no tower the clearance is the
+// centre's to give, so the field's Delivery is bound to the centre's channel
+// and worked by it.
 func TestAFieldWithNoTowerGetsItsClearanceFromTheCentreAboveIt(t *testing.T) {
 	directory, err := NewDirectory(&yampaValley{}, DirectoryConfig{})
 	require.NoError(t, err)
@@ -171,9 +167,9 @@ func (*yampaValleyField) Airports(context.Context) ([]navdata.AirportSummary, er
 	return []navdata.AirportSummary{{ICAO: "KHDN", LatitudeDeg: 40.4812, LongitudeDeg: -107.2177}}, nil
 }
 
-// The clearance seat worked the flight on the ramp. Climbing out a few miles
-// later on the same channel, the pilot is checking in with the centre, and the
-// clearance seat does not reach them any more.
+// The clearance seat worked the flight on the ramp. Climbing out on the same
+// channel, the pilot is checking in with the centre, so the clearance seat must
+// not reach them.
 func TestTheClearanceSeatLetsGoOfTheAircraftOnceItIsAirborne(t *testing.T) {
 	directory, err := NewDirectory(&yampaValleyField{}, DirectoryConfig{})
 	require.NoError(t, err)
@@ -205,10 +201,9 @@ func (f *flakyThunderBay) CoveringFacilities(ctx context.Context, lat, lon, alt 
 	return f.thunderBay.CoveringFacilities(ctx, lat, lon, alt)
 }
 
-// The centre over a field was remembered for the life of the process, and so
-// was not finding one: a console that asked while it could not read the sky
-// believed the field had no approach, no departure and no clearance seat for as
-// long as it ran, while a console beside it that asked a moment later did.
+// The centre over a field is cached for the life of the process, so a failed
+// lookup must not be: the field would have no approach, departure or clearance
+// seat on this console alone.
 func TestAFieldsOverlyingCentreIsNotForgottenForAFailedLookup(t *testing.T) {
 	failures := 1
 	directory, err := NewDirectory(&flakyThunderBay{failures: &failures}, DirectoryConfig{})

@@ -13,10 +13,8 @@ import (
 	atcruntime "github.com/x-z7a/zoal-atc-console/internal/atc/runtime"
 )
 
-// It is a strange place to declare an emergency and it happens: smoke at the
-// gate, a passenger collapsing before push, a crew reading the fuel and
-// stopping. Whoever they are talking to is who they tell, and this controller
-// used to answer all of it with "say again".
+// An emergency can be declared at the gate, and whichever controller the pilot
+// is talking to has to answer it.
 
 func declaring(problem string) contract.LanguageModel {
 	return judging("distress", 0.97, map[string]string{"problem": problem})
@@ -60,8 +58,8 @@ func TestAMaydayIsAnsweredRatherThanMisheard(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Emergency)
 }
 
-// Pan-Pan is not Mayday. The book keeps them apart and only one of them has the
-// right of way over all other air traffic.
+// Pan-Pan is urgency, not distress, and only distress has the right of way over
+// all other air traffic.
 func TestAPanPanIsAnsweredAsUrgencyRatherThanDistress(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("urgency", 0.95, map[string]string{"problem": "sick passenger"}),
@@ -79,9 +77,8 @@ func TestAPanPanIsAnsweredAsUrgencyRatherThanDistress(t *testing.T) {
 	assert.False(t, distress)
 }
 
-// A pilot who has declared is not departing on the clearance they were copying,
-// and a console that keeps chasing them for a readback is talking over an
-// emergency it is meant to be helping with.
+// An emergency withdraws a clearance not yet read back, so the pilot is not
+// chased for a readback.
 func TestAnEmergencyWithdrawsAClearanceNobodyHasAccepted(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95,
@@ -103,8 +100,7 @@ func TestAnEmergencyWithdrawsAClearanceNobodyHasAccepted(t *testing.T) {
 		"a clearance nobody accepted does not survive the aircraft declaring")
 }
 
-// A clearance the pilot already read back stands. They accepted it, and taking
-// it away is a decision about an aircraft that is now busy.
+// A clearance the pilot already read back stands.
 func TestAnEmergencyLeavesAnAcceptedClearanceAlone(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "clearance_request", Confidence: 0.95,
@@ -131,10 +127,8 @@ func TestAnEmergencyLeavesAnAcceptedClearanceAlone(t *testing.T) {
 	assert.True(t, state.Emergency)
 }
 
-// An emergency does not need the word. 7110.65 10-1-1 c: if the words are not
-// used and you believe an emergency exists, handle it as one — which is a
-// judgement about language and therefore the model's, under a schema that has
-// somewhere to put it.
+// An emergency does not need the word "mayday": 7110.65 10-1-1 c says to handle
+// a situation believed to be one as one. The model makes that judgement.
 func TestSmokeWithoutTheWordMaydayIsStillAnEmergency(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: declaring("smoke in the cabin"), Airports: airports(),
@@ -148,8 +142,7 @@ func TestSmokeWithoutTheWordMaydayIsStillAnEmergency(t *testing.T) {
 	assert.Equal(t, contract.CategoryEmergencyAssistance, result.Transmission.Category)
 }
 
-// An emergency is not read back. It is not an instruction and there is nothing
-// for a pilot with smoke in the cockpit to repeat.
+// The answer to an emergency is not an instruction, so it needs no readback.
 func TestAnEmergencyAnswerAsksForNoReadback(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: declaring("engine failure"), Airports: airports(),

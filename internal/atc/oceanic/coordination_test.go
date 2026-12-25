@@ -10,11 +10,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A centre handing an aircraft over at the coast, and what became of something
-// this position said. Both arrive as records rather than as calls.
+// A centre's handoff at the coast and the delivery results of this position's
+// own transmissions. Both arrive as records rather than as calls.
 
-// An aircraft is this position's because it is in this area, and a message
-// saying one is coming does not put it there.
+// An aircraft becomes this position's by being in this area, not by a message
+// saying it is coming.
 func TestACoordinationSayingAnAircraftIsComingDoesNotMoveIt(t *testing.T) {
 	h := working(t, judging("unknown", 0.9, nil))
 
@@ -30,9 +30,8 @@ func TestACoordinationSayingAnAircraftIsComingDoesNotMoveIt(t *testing.T) {
 	assert.Empty(t, held.HandedTo, "the aircraft is not this position's to give away on somebody's say-so")
 }
 
-// What became of a transmission matters more here than anywhere else: with no
-// radar, a level the pilot never heard is a level nobody would notice them not
-// flying. But only the transmission this position is waiting on.
+// Only the result of the transmission this position is waiting on changes the
+// assigned level.
 func TestADeliveryResultAboutAnotherTransmissionChangesNothing(t *testing.T) {
 	h := working(t, judging("level_request", 0.94, map[string]string{"altitude_ft": "37000"}))
 	_, err := h.Pilot(context.Background(), "request flight level three seven zero")
@@ -53,8 +52,7 @@ func TestADeliveryResultAboutAnotherTransmissionChangesNothing(t *testing.T) {
 	assert.False(t, held.Assigned.Heard, "the level is still owed its readback")
 }
 
-// A delivery result with no level outstanding is still recorded: the console
-// learns what became of it, and this position has nothing to do about it.
+// A delivery result with no level outstanding is only recorded.
 func TestADeliveryResultWithNothingOutstandingIsOnlyRecorded(t *testing.T) {
 	h := working(t, judging("radio_check", 0.94, nil))
 	result, err := h.Delivery(context.Background(), contract.DeliveryResult{

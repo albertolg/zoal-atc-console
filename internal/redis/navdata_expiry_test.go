@@ -15,8 +15,7 @@ import (
 )
 
 // The dataset in use never expires; the one it replaced does, after the
-// rollback window. On 17 November the live dataset had 27.8 of its 30 days
-// left and nothing would have refreshed them.
+// rollback window.
 func TestTheActiveDatasetIsKeptAndTheReplacedOneExpires(t *testing.T) {
 	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
 	require.NoError(t, err)
@@ -49,8 +48,8 @@ func TestTheActiveDatasetIsKeptAndTheReplacedOneExpires(t *testing.T) {
 	assert.InDelta(t, time.Hour.Seconds(), ttl(chunk("dataset-a")).Seconds(), 5, "replaced, it has the rollback window")
 	assert.InDelta(t, time.Hour.Seconds(), ttl(manifest("dataset-a")).Seconds(), 5)
 
-	// A console starting up activates the dataset already active, which is
-	// what keeps one built before this change.
+	// Activating the dataset already active, as a console does on starting up,
+	// removes any expiry it has.
 	require.NoError(t, client.Raw().Expire(t.Context(), chunk("dataset-b"), time.Hour).Err())
 	previous, err := store.Activate(t.Context(), "dataset-b")
 	require.NoError(t, err)
@@ -59,8 +58,8 @@ func TestTheActiveDatasetIsKeptAndTheReplacedOneExpires(t *testing.T) {
 	assert.InDelta(t, time.Hour.Seconds(), ttl(chunk("dataset-a")).Seconds(), 5, "and the one before it is left to expire")
 }
 
-// A whole world's dataset is thousands of chunks, read back a page at a time.
-// Every one of them is kept, not only the first page.
+// A large dataset is thousands of chunks, read back a page at a time. All of
+// them are kept, not only the first page.
 func TestEveryChunkOfALargeDatasetIsKept(t *testing.T) {
 	client := isolatedClient(t)
 	store := redisstore.NewNavdataStore(client, 0, time.Hour)

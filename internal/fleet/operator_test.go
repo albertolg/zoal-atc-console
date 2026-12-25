@@ -12,9 +12,8 @@ import (
 )
 
 // An operator's call lands on whichever console the load balancer picks, and
-// only the one flying the fleet can carry it out. A removal sent to the other
-// was answered 204 having done nothing. It is put in line in Redis, and the
-// fleet's holder carries it out on its next tick.
+// only the one flying the fleet can carry it out. It is put in line in Redis,
+// and the fleet's holder carries it out on its next tick.
 func TestAnOperatorsRequestToAnyConsoleIsCarriedOutByTheFleetsHolder(t *testing.T) {
 	prefix := redistest.Prefix(t)
 	a, b := newConsole(t, prefix, "console-a"), newConsole(t, prefix, "console-b")

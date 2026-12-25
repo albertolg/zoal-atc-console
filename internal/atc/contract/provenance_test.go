@@ -8,11 +8,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A spoken turn tells a model its words came through a speech recogniser and
-// that the one correction it may make is reading a misspelled word that is
-// there as the word it is. It says, as plainly, that what is missing is missing
-// and what differs is different: the first version invited reading through
-// "words dropped", and a readback with no hold short was judged correct.
+// A spoken turn tells a model that its words came through a speech recogniser,
+// and that the only correction it may make is reading a misspelled word as the
+// word it is. It must not invite reading in words that are missing, such as a
+// hold short.
 func TestATranscriptSaysHowThePilotsWordsArrived(t *testing.T) {
 	spoken := (&contract.Transcript{Text: "C21 with you"}).Provenance()
 	assert.Contains(t, spoken, "speech-to-text")

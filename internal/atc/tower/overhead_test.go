@@ -13,8 +13,8 @@ import (
 
 const winnipegCenterChannel contract.FrequencyHz = 132_350_000
 
-// towerAndGroundOnly is CYOW as Thunder Bay publishes itself: a tower and a
-// ground, and no radar position of its own.
+// towerAndGroundOnly is CYOW publishing a tower and a ground, and no radar
+// position of its own.
 func towerAndGroundOnly() contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, icao string) ([]contract.StationView, error) {
 		if icao != "CYOW" {
@@ -39,8 +39,7 @@ func underWinnipeg() contract.Jurisdictions {
 }
 
 // Where routing binds the field's Departure to the centre's channel, Tower
-// hands a departure to that seat, and names it the way the pilot will hear it
-// answered: by the centre.
+// hands a departure to that seat and names it as the centre.
 func TestADepartureSeatWorkedByTheCentreIsNamedByTheCentre(t *testing.T) {
 	seat := contract.StationsFunc(func(_ context.Context, icao string) ([]contract.StationView, error) {
 		if icao != "CYOW" {
@@ -74,9 +73,8 @@ func TestADepartureSeatWorkedByTheCentreIsNamedByTheCentre(t *testing.T) {
 	assert.Equal(t, "CYOW_CZWG_CTR_DEP", result.Coordination[len(result.Coordination)-1].StationID)
 }
 
-// Out of Thunder Bay on 14 November Tower told AC4418 "contact Departure"
-// with no frequency: the field publishes no Departure. The departure goes to
-// the centre over the field, by name and on its channel.
+// Where the field publishes no Departure, the departure goes to the centre over
+// the field, by name and on its channel.
 func TestADepartureFromATowerOnlyFieldIsHandedToTheCentreOverIt(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "departure_request", Confidence: 0.95, Slots: map[string]string{"runway": "25"}},

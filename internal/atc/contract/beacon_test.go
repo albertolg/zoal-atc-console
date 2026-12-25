@@ -8,11 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A transponder code is how every radar in range tells one aircraft from
-// another, so the code a controller assigns has to be four octal digits and it
-// has to be one that means nothing on its own. Assigning a reserved code is
-// telling every radar in range that an ordinary flight is an emergency, or a
-// hijacking, or that its radio has failed.
+// A code a controller assigns has to be four octal digits and must not be
+// reserved: a reserved code would tell every radar in range that an ordinary
+// flight is an emergency, a hijacking or a radio failure.
 func TestACodeAMayBeIssuedHasToMeanNothingOnItsOwn(t *testing.T) {
 	for _, test := range []struct {
 		code string
@@ -30,7 +28,7 @@ func TestACodeAMayBeIssuedHasToMeanNothingOnItsOwn(t *testing.T) {
 		{"23415", false},
 		{"23-1", false},
 
-		// Not octal. There is no eighth digit on a transponder.
+		// Not octal: transponder digits run from 0 to 7.
 		{"2348", false},
 		{"8000", false},
 		{"23ab", false},
@@ -49,10 +47,8 @@ func TestACodeAMayBeIssuedHasToMeanNothingOnItsOwn(t *testing.T) {
 	}
 }
 
-// The allocator has to step over the reserved codes too: a code nobody may be
-// assigned is not a code the pool may hand out. Two lists that agree today are
-// two lists that disagree later, so the one list is here and the test is that
-// nothing in it could be issued.
+// Every reserved code is refused by the check that assigns codes, so the two
+// cannot disagree.
 func TestNoReservedCodeCouldBeIssuedToAnOrdinaryFlight(t *testing.T) {
 	for code := range contract.ReservedCodes {
 		assert.False(t, contract.DiscreteCode(code), "%s is reserved and must not be assignable", code)

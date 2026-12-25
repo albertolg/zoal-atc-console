@@ -72,8 +72,8 @@ func TestATurnWithNoSpeechInItIsStillATurn(t *testing.T) {
 	assert.NoError(t, completed.Validate())
 }
 
-// Recorded flights hold turns from when the console transcribed the audio
-// itself. Those are evidenced by the recording's SHA-256, whole or not at all.
+// Recorded flights hold voice turns evidenced by their recording's SHA-256,
+// which must be whole or absent.
 func TestARecordedVoiceTurnNeedsItsRecordingsChecksum(t *testing.T) {
 	for name, tc := range map[string]struct {
 		source, checksum string

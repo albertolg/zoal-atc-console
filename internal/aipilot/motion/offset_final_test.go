@@ -30,8 +30,8 @@ func (*washington) Procedure(_, name, _ string) ([]Leg, bool) {
 func (*washington) Variation(Point) float64 { return -11 }
 
 // Cleared for the RNAV Y to 19 the aircraft comes down the river by its
-// published fixes, rather than down a runway centreline forty degrees off
-// them, and lands on the runway (Approach A86).
+// published fixes, rather than down a runway centreline forty degrees off them,
+// and lands on the runway.
 func TestAnOffsetFinalIsFlownByItsFixes(t *testing.T) {
 	start := Destination(daric, BearingDeg(suney, daric), 5)
 	f := Airborne(State{Position: start, AltitudeFt: 2700, HeadingDeg: 139, GroundspeedKts: 180}, a320)

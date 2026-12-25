@@ -112,12 +112,9 @@ func TestNoLandingClearanceIsAGoAround(t *testing.T) {
 		"turned off to the right and clear of the runway")
 }
 
-// The live finding (#1188): into Toronto POE604 was caught aloft close in, on
-// the tower's channel, and cleared to land with no approach clearance before
-// it. It kept flying toward the field at the level it was caught at, circled
-// the airport reference point for fifteen minutes, and Tower sent two arrivals
-// around for "traffic on the runway". A landing clearance is a runway to land
-// on, and an aircraft with no final yet flies one to it.
+// An aircraft taken over close in can be cleared to land with no approach
+// clearance before it. The landing clearance names a runway to land on, and an
+// aircraft with no final yet flies one to it.
 func TestALandingClearanceWithNoApproachFliesTheFinal(t *testing.T) {
 	f := Airborne(State{Position: Destination(runway25.Threshold, 70, 6), AltitudeFt: 2300, HeadingDeg: 250, GroundspeedKts: 140}, a320)
 	f.Obey([]contract.Element{contract.OnRunway(contract.ElementClearedLand, "25")}, "CYOW", &field{})
@@ -143,9 +140,8 @@ func TestATakeoffClearanceAtTheHoldShortLinesUpAndGoes(t *testing.T) {
 	assert.Equal(t, PhaseAirborne, f.Phase)
 }
 
-// The live finding: out of Toronto ENY3610 was told "hold position, traffic"
-// at its stand, then cleared to taxi, and never moved. A taxi instruction is
-// the authority to move; it lifts the hold given before it.
+// A taxi instruction is the authority to move; it lifts a "hold position" given
+// before it.
 func TestATaxiClearanceAfterAHoldMoves(t *testing.T) {
 	start := At(45.32, -75.66)
 	f := Parked(start, 90, 374, a320)
@@ -166,11 +162,8 @@ func (*midway) HoldShort(_ string, route []Point, runways []string) []Point {
 	return []Point{route[len(route)/2]}
 }
 
-// The live finding: at Ottawa on 28 November ACA467 and JZA7875 were told to
-// taxi to 07 holding short of 32, stopped behind an A319 with "hold
-// position", and on "continue taxi" rolled straight across 32 — Ground's
-// runway monitor caught each past the line. "Continue taxi" resumes the taxi
-// already given, hold shorts included; only a crossing clearance lifts one.
+// "Continue taxi" after "hold position" resumes the taxi already given, hold
+// shorts included; only a crossing clearance lifts one.
 func TestContinueTaxiKeepsTheHoldShortAhead(t *testing.T) {
 	start := At(45.32, -75.66)
 	route := []geo.Point{Destination(start, 90, 0.2), Destination(start, 90, 0.4), Destination(start, 90, 0.6)}

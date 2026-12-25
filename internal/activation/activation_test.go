@@ -37,9 +37,9 @@ type stations struct {
 	published map[contract.Role]contract.StationView
 	airspace  contract.StationView
 	owned     bool
-	// asked records the frequency each role's station was resolved with, which
-	// is the seam the Toronto failure went through: the directory can only
-	// prefer the position an aircraft is tuned to if it is told what that is.
+	// asked records the frequency each role's station was resolved with. The
+	// directory can only prefer the position an aircraft is tuned to if it is
+	// told that frequency.
 	asked map[contract.Role]contract.FrequencyHz
 	// covering is every position whose airspace contains the aircraft,
 	// smallest first, where a test sets it.
@@ -401,8 +401,7 @@ func outcomeOf(role contract.Role, inputEventID string, out contract.Outcome) ev
 	return event.Delivery{EntryID: "1-0", Event: envelope}
 }
 
-// Ground asks Tower for a runway crossing. Until this package existed, that
-// request reached nobody and the aircraft held short forever.
+// Ground's request to Tower for a runway crossing is carried to Tower.
 func TestCoordinationReachesTheControllerItWasAddressedTo(t *testing.T) {
 	worker, out, _, _ := console(t)
 
@@ -474,7 +473,7 @@ func TestATimerAControllerSetIsScheduledAndCancelled(t *testing.T) {
 	assert.Empty(t, held.standing())
 }
 
-// Every committed outcome is what says a controller is working this aircraft.
+// A committed outcome records that its role is working this aircraft.
 func TestAnOutcomeRecordsThatThisRoleIsWorkingTheFlight(t *testing.T) {
 	worker, _, _, noted := console(t)
 
@@ -504,8 +503,8 @@ func TestAPositionReportBecomesAWorldChangeForEveryControllerWorkingTheFlight(t 
 		"a role that has never worked this aircraft has nothing to observe about it")
 }
 
-// Five position reports a second is five controller turns a second for a
-// picture that has barely changed.
+// Reports inside one window become one controller turn, because the picture has
+// barely changed.
 func TestReportsInsideOneWindowBecomeOneWorldChange(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "", ""))
@@ -519,8 +518,8 @@ func TestReportsInsideOneWindowBecomeOneWorldChange(t *testing.T) {
 	assert.Len(t, out.inputs(t, contract.RoleGround), 2, "the next window is a new one")
 }
 
-// A report taken over from a console that stopped can be hours old. The
-// aircraft has reported since, and a controller is not shown where it was.
+// A report taken over from a console that stopped can be old. If the aircraft
+// has reported since, a controller is not shown where it was.
 func TestAReportOlderThanTheFlightsOwnIsNotAWorldChange(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "", ""))
@@ -591,8 +590,7 @@ func TestFiringTheSameTimerTwiceProducesTheSameEventID(t *testing.T) {
 	assert.Equal(t, inputs[0].EventID, inputs[1].EventID)
 }
 
-// A deadline about a flight nobody is flying any more has nothing left to be
-// about.
+// A deadline for a flight that is gone is dropped.
 func TestATimerForAFlightThatIsGoneIsDroppedRatherThanFired(t *testing.T) {
 	worker, out, held, _ := console(t)
 	require.NoError(t, held.Schedule(context.Background(), activation.Timer{
@@ -617,9 +615,9 @@ func telemetry(at time.Time) event.Delivery {
 	return event.Delivery{EntryID: "1-0", Event: envelope}
 }
 
-// byField is a published-position directory that answers per airport, which is
-// the whole point of the case below: the field a departure left publishes a
-// departure position and the field it is flying over does not.
+// byField is a published-position directory that answers per airport, so the
+// field a departure left can publish a departure position while the field it is
+// flying over does not.
 type byField struct {
 	published map[string]map[contract.Role]contract.StationView
 	// several is a facility publishing more than one position for a role.
@@ -630,8 +628,8 @@ type byField struct {
 
 // Resolve answers the way routing.Directory does: the position the aircraft is
 // tuned to where this facility publishes several for the role, and the first
-// published otherwise. The fallback matters — it is what makes "found" and
-// "the aircraft can hear it" two different questions.
+// published otherwise. Because of that fallback, a station that is found is not
+// always one the aircraft can hear.
 func (b *byField) Resolve(_ context.Context, facility string, role contract.Role, tunedTo contract.FrequencyHz) (contract.StationView, bool, error) {
 	for _, station := range b.several[facility][role] {
 		if tunedTo != 0 && station.FrequencyHz == tunedTo {
@@ -679,25 +677,15 @@ func (b *byField) Reaches(ctx context.Context, stationID string, channel contrac
 	return contract.StationView{}, false, err
 }
 
-// A departure that has flown off its own field's plate is still that position's
-// aircraft, and it must keep hearing about it.
-//
-// The live case this comes from: AC21 climbed out of Ottawa, its nearest
-// airport stopped being CYOW, and the airspace it was in belonged to a centre.
-// So the field published no departure position, the boundary named somebody
-// else, and activation had no station for the role — no input was published at
-// all. Departure never noticed it had left its airspace, because leaving is the
-// one condition that stopped it being told anything. The last world change
-// reached it at 5,634 feet and the aircraft was still on that frequency twenty
-// minutes later.
-//
-// A role that has committed an outcome for this flight has state about it. It
-// keeps being told, from the field it was working then.
+// A role that has committed an outcome for a flight keeps hearing about it from
+// the field it was working then. The nearest airport may publish no departure
+// position and the airspace may belong to a centre, and Departure must still be
+// told that the aircraft has left its airspace so that it can hand it on.
 func TestARoleKeepsHearingAboutAnAircraftThatHasFlownOffItsField(t *testing.T) {
 	gone := flight.Record{
 		ID: "flight-a", Callsign: "TEST123",
-		// Nearest airport is a strip under the departure track that staffs
-		// nobody, which is what a facility becomes once an aircraft is enroute.
+		// The nearest airport is a strip under the departure track that staffs
+		// nobody.
 		AirportID:         "XC0004",
 		ActiveFrequencyHz: departureChannel, ObservedAt: flying,
 		Ownship: contract.AircraftState{
@@ -711,8 +699,8 @@ func TestARoleKeepsHearingAboutAnAircraftThatHasFlownOffItsField(t *testing.T) {
 				Role: contract.RoleDeparture, FrequencyHz: departureChannel,
 			}},
 		},
-		// The sky it is in belongs to the centre, which is exactly the fact
-		// Departure is waiting to be told about.
+		// The sky it is in belongs to the centre, which is what Departure needs
+		// to be told.
 		airspace: contract.StationView{
 			ID: "CZUL_CTR", Facility: "CZUL", Name: "MONTREAL",
 			Role: contract.RoleCenter, FrequencyHz: centreChannel,
@@ -732,8 +720,8 @@ func TestARoleKeepsHearingAboutAnAircraftThatHasFlownOffItsField(t *testing.T) {
 	assert.NoError(t, inputs[0].Validate())
 }
 
-// A role that never worked this flight is still nobody, however far the
-// aircraft flies. The fallback is for roles with state, not for every seat.
+// A role that never worked this flight still hears nothing. The fallback is
+// only for roles with state.
 func TestARoleThatNeverWorkedTheFlightStillHearsNothing(t *testing.T) {
 	worker, out, _, noted := console(t)
 	noted.worked("flight-a", contract.RoleGround, "CYOW")
@@ -742,16 +730,9 @@ func TestARoleThatNeverWorkedTheFlightStillHearsNothing(t *testing.T) {
 	assert.Empty(t, out.inputs(t, contract.RoleDeparture))
 }
 
-// The frequency the aircraft is on reaches the station lookup.
-//
-// This is the seam the Toronto failure went through, and it is worth a test of
-// its own because nothing downstream can recover from it. A field publishing
-// several positions for one role can only be resolved to the right one if the
-// directory is told which frequency the pilot has tuned; resolved without it,
-// it answers with the first published, `Input.OnFrequency` is false for every
-// pilot on any other position, and the role decides correctly and then refuses
-// to transmit. At CYYZ that left an aircraft holding short of a runway it had
-// already been cleared across.
+// The frequency the aircraft is on reaches the station lookup. Without it, a
+// field publishing several positions for one role resolves to the first
+// published, and the role cannot transmit to a pilot tuned to any other.
 func TestAStationIsResolvedWithTheFrequencyTheAircraftIsOn(t *testing.T) {
 	asked := map[contract.Role]contract.FrequencyHz{}
 	worker, out, _, _ := consoleWith(t, stations{
@@ -773,15 +754,9 @@ func TestAStationIsResolvedWithTheFrequencyTheAircraftIsOn(t *testing.T) {
 		"resolved with the frequency the aircraft is tuned to, not with nothing")
 }
 
-// The live failure this ordering exists for.
-//
-// An aircraft twenty-five miles east of Toronto at twenty-six thousand feet has
-// Oshawa as its nearest airport, and Oshawa publishes a Departure position — on
-// 133.400, which nobody was on. Asking the nearest airport first stationed
-// Toronto Departure's own aircraft at a field it was overflying: `OnFrequency`
-// was false on every activation, the role could say nothing at all, and the
-// handoff to the centre it was owed was never spoken. It stayed on Departure's
-// frequency for the rest of the flight.
+// The nearest airport of a climbing aircraft may publish the same role on a
+// channel the aircraft is not on. The station must be the one it is tuned to,
+// or the role could not address it.
 func TestAStationIsNotTakenFromAFieldTheAircraftIsMerelyOverflying(t *testing.T) {
 	overflying := byField{published: map[string]map[contract.Role]contract.StationView{
 		// Where the aircraft came from, on the frequency it is on.
@@ -790,7 +765,6 @@ func TestAStationIsNotTakenFromAFieldTheAircraftIsMerelyOverflying(t *testing.T)
 			FrequencyHz: departureChannel,
 		}},
 		// The field underneath, publishing the same role on its own number.
-		// This is the one that used to win.
 		"CYOO": {contract.RoleDeparture: {
 			ID: "CYOO_DEP", Facility: "CYOO", Role: contract.RoleDeparture,
 			FrequencyHz: 133400000,
@@ -843,10 +817,9 @@ func TestAStationStillComesFromTheFieldWhenNoRoleHasWorkedTheFlight(t *testing.T
 	}
 }
 
-// An aircraft that has reported no frequency has nothing for the radio to
-// decide between, and airborne the field underneath it is not where it is
-// talking. At twenty-six thousand feet over Oshawa it is still Toronto
-// Departure's, the position that has been working it.
+// Without a reported frequency there is nothing for the radio to decide
+// between, and airborne the field underneath is not where the aircraft is
+// talking. It stays with the position that has been working it.
 func TestAFlightWithNoReportedFrequencyStaysWithWhoeverWorksIt(t *testing.T) {
 	both := byField{published: map[string]map[contract.Role]contract.StationView{
 		"CYYZ": {contract.RoleDeparture: {
@@ -896,11 +869,9 @@ func overflight(t *testing.T, published byField, record flight.Record) (*activat
 	return worker, out, held, noted
 }
 
-// A handoff is not dropped for want of a place to put the next controller. Out
-// of Ottawa, Departure handed a climb to Montreal Center at 11,000 feet, still
-// inside the terminal area, where no Center position resolves: the handoff was
-// dropped, and Center, never told, sent the aircraft "back to Ottawa
-// Approach". A handoff asks nothing of the receiver; it tells them.
+// A handoff is delivered even when the next controller cannot be placed, for
+// example inside a terminal area where no Center position resolves. It asks
+// nothing of the receiver; it tells them.
 func TestAHandoffReachesARoleThatCannotBePlaced(t *testing.T) {
 	// The sky over the aircraft is the terminal's, and the field publishes no
 	// Center: nothing places the next controller.
@@ -924,11 +895,8 @@ func TestAHandoffReachesARoleThatCannotBePlaced(t *testing.T) {
 	assert.NoError(t, inputs[0].Validate())
 }
 
-// A centre is placed by its airspace, not by the airport the aircraft happens
-// to be passing over. Near Sault Ste. Marie, CYAM publishes "Toronto Center" on
-// 132.650; an aircraft working Toronto Center on 124.025 was stationed there,
-// every position report was "not addressable", and the handoff to Minneapolis
-// before the boundary was never made.
+// A centre is placed by its airspace, not by the airport the aircraft is
+// passing over, which may list a centre position on another channel.
 func TestACentreIsPlacedByItsAirspaceNotTheNearestAirport(t *testing.T) {
 	worker, out, _, _ := consoleWith(t, stations{published: map[contract.Role]contract.StationView{
 		contract.RoleDeparture: {ID: "CYOW_DEP", Facility: "CYOW", Role: contract.RoleDeparture, FrequencyHz: 128175000},
@@ -966,10 +934,9 @@ func TestAHandoffRecordsTheRoleThePilotWasSentTo(t *testing.T) {
 	assert.Equal(t, map[string]contract.Role{"flight-a": contract.RoleTower}, noted.handed)
 }
 
-// A handoff reaches the position it named. Into Ottawa, Approach handed AC21 to
-// Tower eight miles out on the RNAV 25, where the nearest airport was CPK7 and
-// the sky over the aircraft answered a tower at Raleigh; Ottawa Tower was never
-// told it had an arrival (T25).
+// A handoff reaches the position it named, even when the nearest airport
+// publishes no such role and the sky over the aircraft answers another
+// facility's.
 func TestAHandoffReachesThePositionItNamed(t *testing.T) {
 	final := flights{"flight-a": {
 		ID: "flight-a", Callsign: "TEST123", AirportID: "CPK7",
@@ -1007,9 +974,8 @@ func TestAHandoffReachesThePositionItNamed(t *testing.T) {
 	assert.NoError(t, inputs[0].Validate())
 }
 
-// A handoff reaches the position it named at that position's own field. Incheon
-// Control handed AC21 to RKSI_APP_2 while the nearest airport was Wonju, which
-// publishes an approach of its own, and the handoff reached Wonju's (A32).
+// A handoff reaches the named position at its own field, even when the nearest
+// airport publishes a position of the same role.
 func TestAHandoffReachesTheNamedPositionAtItsOwnField(t *testing.T) {
 	inbound := flights{"flight-a": {
 		ID: "flight-a", Callsign: "TEST123", AirportID: "RKRN",
@@ -1050,9 +1016,7 @@ func TestAHandoffReachesTheNamedPositionAtItsOwnField(t *testing.T) {
 }
 
 // A satellite listing the terminal's channel does not take the aircraft from
-// the terminal working it. Out of Ottawa, Carp's listing of 128.175 became
-// Departure's station at 6,800 feet, Departure had never identified the
-// aircraft there, and the handoff to the centre never came.
+// the terminal working it.
 func TestTheFacilityWorkingTheAircraftBeatsASatelliteOnTheSameChannel(t *testing.T) {
 	climbing := flight.Record{
 		ID: "flight-a", Callsign: "TEST123", AirportID: "CYRP",
@@ -1076,9 +1040,8 @@ func TestTheFacilityWorkingTheAircraftBeatsASatelliteOnTheSameChannel(t *testing
 	assert.Equal(t, "CYOW_DEP", inputs[0].Station.ID)
 }
 
-// Custody before geography. Seoul Approach for Incheon has been working the
-// arrival; the airport underneath is Wonju, which publishes an approach of
-// its own. Whatever reaches Approach next reaches Incheon's (A32).
+// Custody comes before geography: the approach position working the arrival
+// keeps it, although the airport underneath publishes one of its own.
 func TestCustodyBeatsTheAirportUnderneath(t *testing.T) {
 	published := byField{published: map[string]map[contract.Role]contract.StationView{
 		"RKSI": {contract.RoleApproach: {

@@ -6,19 +6,16 @@ import (
 
 // An aircraft in an emergency.
 //
-// Into Chicago a mayday to Approach was told "stand by" and then "no
-// information", and Oceanic had no act for one either: every role but Delivery
-// and Ground stood a pilot in distress by while it reasoned about what they
-// meant. FAA JO 7110.65 10-2-1 starts assistance "as soon as enough information
-// has been obtained upon which to act", and the minimum is who, the nature of
-// the emergency and the pilot's desires; the aircraft is known, so the rest is
+// FAA JO 7110.65 10-2-1 starts assistance "as soon as enough information has
+// been obtained upon which to act", and the minimum is who, the nature of the
+// emergency and the pilot's desires. The aircraft is known, so the rest is
 // asked for. An aircraft in distress has priority (2-1-4), and nothing it says
 // afterwards is stood by. An emergency code is an emergency whether or not
 // anything was said (10-2-5e).
 //
-// Oceanic has no approach to hand an aircraft to and no radar to vector it
-// with. Where the pilot says where they are going, it is acknowledged; the
-// contingency procedures they fly are theirs.
+// Oceanic has no approach to hand the aircraft to and no radar to vector it
+// with. It acknowledges where the pilot says they are going, and the pilot
+// flies the contingency procedures.
 
 // Emergency is an aircraft in distress or urgency.
 type Emergency = contract.Emergency
@@ -58,8 +55,8 @@ func emergencyRoger(emergency Emergency, ask string) contract.Words {
 	return line("roger_pan" + ask)
 }
 
-// emergencyIntentions answers anything an aircraft in an emergency says that
-// is not an act: what is wanted from them is what they intend.
+// emergencyIntentions answers anything an aircraft in an emergency says that is
+// not an act, by asking what they intend.
 func emergencyIntentions(rec *recorder, input contract.Input) (contract.Outcome, error) {
 	return rec.speak(input, contract.CategoryEmergencyAssistance,
 		address(input.Flight.Callsign, line("roger_intentions")))

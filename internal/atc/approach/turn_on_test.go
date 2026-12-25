@@ -11,11 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Miami AC21 was eight miles out on the centreline flying away from the
-// field, asked to be turned for final, and was cleared with an intercept from
-// the north that its turn could not fly (A14). An aircraft pointed away is not
-// positioned to join, however close to final it is: it is vectored out to
-// where it turns in.
+// An aircraft pointed away is not positioned to join, however close to final it
+// is: it is vectored out to where it turns in.
 func TestAnAircraftFlyingAwayIsNotTurnedOnAndCleared(t *testing.T) {
 	away := math.Mod(trueCourse08R+160, 360)
 	h := vectoring(t, requestingTheILS(), relativeTo(8, 0.75, away, 3000))
@@ -29,9 +26,8 @@ func TestAnAircraftFlyingAwayIsNotTurnedOnAndCleared(t *testing.T) {
 	require.NotNil(t, approachState(t, h).Vectoring)
 }
 
-// The downwind is kept on its way to the turn-in point. Into Miami the vector
-// was given once, the aircraft rolled onto it late and tracked a mile off the
-// centreline instead of four, and nobody said anything (A15).
+// The downwind is kept on its way to the turn-in point: an aircraft that rolled
+// onto it late and is tracking inside its line is given a new heading.
 func TestADownwindThatHasDriftedIsGivenANewHeading(t *testing.T) {
 	h := vectorsReadBack(t, relativeTo(-10, 4, 250, 8000), 1)
 

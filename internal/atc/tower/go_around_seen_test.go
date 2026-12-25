@@ -40,12 +40,9 @@ func over(meters, heightFt float64) contract.WorldView {
 	}}
 }
 
-// An AI arrival told to continue behind traffic goes around on its own at two
-// hundred feet with no landing clearance, and says nothing. Tower, still
-// holding it as continuing, cleared it to land as it climbed away and never
-// handed it to Approach. Seen over the runway too high to be landing, it is
-// told what to fly and sent to Approach, without a "roger" for a call nobody
-// made, and nothing clears it to land afterwards.
+// An arrival told to continue can go around without saying so. Seen over the
+// runway too high to be landing, it is told what to fly and sent to Approach,
+// without a "roger", and nothing clears it to land afterwards.
 func TestAContinuingArrivalSeenGoingAroundIsSentToApproach(t *testing.T) {
 	ctx := context.Background()
 	h := ottawaKnowingTheField(t)

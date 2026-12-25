@@ -11,8 +11,7 @@ import (
 
 // keptaLike is a Toronto vector departure with the shape the file gives it: a
 // climb on runway heading to a thousand feet, vectors, and a transition that
-// publishes "at or below" at its fix. Toronto's KEPTA3 and MAVAN3 say nine
-// thousand at WOZEE; ANCOL5 says flight level two two zero at GGUCE.
+// publishes a limit at its fix.
 func keptaLike(limitRule string, limitFt int, after ...contract.ProcedureLeg) contract.Procedure {
 	procedure := vectored("KEPTA3", []string{"05"}, []string{"WOZEE"})
 	procedure.Segments = []contract.ProcedureSegment{
@@ -30,9 +29,8 @@ func keptaLike(limitRule string, limitFt int, after ...contract.ProcedureLeg) co
 	return procedure
 }
 
-// A SID that publishes "at or below nine thousand" is a SID an aircraft cannot
-// fly above nine thousand, and clearing one higher contradicts the procedure in
-// the sentence that assigns it.
+// An aircraft cannot be cleared above an "at or below" the assigned SID
+// publishes.
 func TestTheInitialClimbStopsWhereTheDepartureProcedurePublishesALimit(t *testing.T) {
 	text, clearance := clearedOut(t, "05", []contract.Procedure{keptaLike("-", 9000)},
 		contract.FlightPlan{Destination: "CYUL", Route: "KEPTA3 WOZEE J500 CYUL"})
@@ -52,8 +50,8 @@ func TestAnAtRestrictionAtAFixIsWhereTheProcedureStops(t *testing.T) {
 	assert.Equal(t, 7000, clearance.InitialFt)
 }
 
-// A limit at one fix that a later fix publishes a floor above is that fix's
-// limit, not the departure's: the procedure climbs past it.
+// When a later fix publishes a floor above an earlier limit, the procedure
+// climbs past that limit, so it does not stop the initial climb.
 func TestALimitThatTheProcedureClimbsPastIsNotAStopAltitude(t *testing.T) {
 	text, clearance := clearedOut(t, "05", []contract.Procedure{keptaLike("-", 9000,
 		contract.ProcedureLeg{Fix: "DERLO", Path: "TF", AltitudeFt: 11000, AltitudeRule: "+"})},
@@ -63,8 +61,8 @@ func TestALimitThatTheProcedureClimbsPastIsNotAStopAltitude(t *testing.T) {
 	assert.Contains(t, text, "climb and maintain flight level two niner zero")
 }
 
-// A departure that publishes only a climb to an altitude and then vectors —
-// Ottawa's CYOW4 — has no limit to read, and the clearance is what it was.
+// A departure that publishes only a climb to an altitude and then vectors, such
+// as Ottawa's CYOW4, has no limit to read.
 func TestAClimbToAnAltitudeIsNotALimit(t *testing.T) {
 	procedure := vectored("CYOW4", []string{"05"}, nil)
 	procedure.Segments = []contract.ProcedureSegment{
@@ -79,8 +77,8 @@ func TestAClimbToAnAltitudeIsNotALimit(t *testing.T) {
 	assert.Contains(t, text, "climb and maintain flight level two niner zero")
 }
 
-// The lower of the two limits wins. ANCOL5's flight level two two zero is above
-// the top of the terminal area, so the airspace still decides.
+// The lower of the two limits wins. FL220 is above the top of the terminal
+// area, so the airspace decides.
 func TestTheAirspaceStillBoundsAProcedureThatPublishesAHigherLimit(t *testing.T) {
 	fields, inUse := departing(t, "05", []contract.Procedure{keptaLike("-", 22000)})
 	h := working(t, "CYYZ", "CYYZ_DEL", delivery.Dependencies{

@@ -9,12 +9,11 @@ import (
 
 // What Tower tells a pilot to do instead of "unable" alone.
 //
-// When the answer places a request on nothing this position holds, Tower asks
-// which of its next steps fits — with the aircraft's state, its plan and the
-// last exchanges in front of the model — and says its own sentence for the one
-// chosen. Every frequency in it is the published one, looked up here; none of
-// it authorizes anything. A runway is never given by this path: the steps only
-// tell the pilot which report or which position gets them one.
+// When a request matches nothing this position holds, the model is asked which
+// of Tower's next steps fits, given the aircraft's state, its plan and the last
+// exchanges. Tower then says its own sentence for that step, with the published
+// frequency looked up here. None of it authorizes anything: the steps only say
+// which report or which position handles the request.
 
 // The next steps Tower can name, as keys.
 const (
@@ -78,7 +77,7 @@ func (m *Module) elsewhereOn(ctx context.Context, input contract.Input, owner st
 }
 
 // heldElsewhere is the reply to a request Tower holds nothing for: the next
-// step, or the sentence it always said.
+// step, or a general sentence where none fits.
 func (m *Module) heldElsewhere(ctx context.Context, _ State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) answer.Reply {
 

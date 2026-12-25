@@ -25,11 +25,9 @@ func vectoringAt(t *testing.T, model contract.LanguageModel, world contract.Worl
 	return placedAndCheckedIn(t, at08R(model, field, threshold08R), world)
 }
 
-// Into Chengdu, re-sequenced after a go-around at the missed approach's 5,910
-// feet, AC21 was turned 005, 115, 005: every base too high to turn in from,
-// every extension back to a base, and never told to descend (A37). A heading
-// on vectors given to an aircraft held above where the approach is joined
-// brings it down to there.
+// An aircraft held above where the approach is joined, as after a missed
+// approach, is brought down to that altitude by the heading it is given on
+// vectors. Otherwise every base would be too high to turn in from.
 func TestVectorsAfterAMissedApproachDescendToTheJoinAltitude(t *testing.T) {
 	ils := ils08R
 	ils.Segments = []contract.ProcedureSegment{{
@@ -49,9 +47,9 @@ func TestVectorsAfterAMissedApproachDescendToTheJoinAltitude(t *testing.T) {
 	_, err = h.Pilot(context.Background(), "climb and maintain seven thousand, test one two three")
 	require.NoError(t, err)
 
-	// On a base at the missed approach altitude, too high to turn in from
-	// even coming down all the way to the join (A83): the extension brings it
-	// down, so the next base is not too high too.
+	// On a base at the missed approach altitude, too high to turn in from even
+	// coming down all the way to the join: the extension brings it down, so the
+	// next base is not too high too.
 	turned, err := h.Advance(flown).World(relativeTo(16, 3.6, trueCourse08R+90, 7000)).
 		WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)

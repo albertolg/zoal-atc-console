@@ -42,8 +42,8 @@ const (
 	OriginCustom Origin = "custom"
 	// OriginGlobal is what X-Plane shipped.
 	OriginGlobal Origin = "global"
-	// OriginBuiltIn is data no installation contains, written into the console
-	// because there is nowhere else to read it from.
+	// OriginBuiltIn is data no installation contains, so it is written into the
+	// console.
 	OriginBuiltIn Origin = "built_in"
 )
 
@@ -67,8 +67,7 @@ type Layout struct {
 	sources []Source
 }
 
-// looksLikeRoot is the same test v1 used from inside the simulator: an X-Plane
-// folder is the one with the scenery in it.
+// looksLikeRoot recognises an X-Plane folder by the directories in it.
 func looksLikeRoot(dir string) bool {
 	for _, marker := range []string{"Global Scenery", "Resources", "Custom Data"} {
 		if info, err := os.Stat(filepath.Join(dir, marker)); err == nil && info.IsDir() {
@@ -80,9 +79,8 @@ func looksLikeRoot(dir string) bool {
 
 // Locate resolves what an operator typed into the installation root.
 //
-// A path inside the installation is accepted and walked upwards, because
-// "the X-Plane folder" is a thing people point at loosely and being strict
-// about it buys nothing.
+// A path inside the installation is accepted and walked upwards, because people
+// point at "the X-Plane folder" loosely.
 func Locate(path string) (string, error) {
 	trimmed := strings.TrimSpace(path)
 	if trimmed == "" {
@@ -116,9 +114,9 @@ func Locate(path string) (string, error) {
 
 // Survey finds every source file the console can read under an installation.
 //
-// Missing files are not an error. Installations differ: not every one has a
-// navigation cycle installed, obstacles, or a VRP list, and a dataset built
-// from what is actually there is more useful than a refusal to build.
+// Missing files are not an error. Installations differ in whether they have a
+// navigation cycle, obstacles or a VRP list, and a dataset built from what is
+// there is more useful than none.
 func Survey(root string) (*Layout, error) {
 	resolved, err := Locate(root)
 	if err != nil {
@@ -127,9 +125,9 @@ func Survey(root string) (*Layout, error) {
 	layout := &Layout{Root: resolved}
 	layout.sources = append(layout.sources, layout.airportSources()...)
 
-	// The navigation data proper. A cycle installed into Custom Data replaces
-	// the shipped file of the same name, one file at a time, so each is
-	// resolved on its own rather than choosing a whole folder.
+	// A cycle installed into Custom Data replaces the shipped file of the same
+	// name, one file at a time, so each is resolved on its own rather than
+	// choosing a whole folder.
 	for _, pair := range []struct {
 		kind Kind
 		name string
@@ -151,8 +149,9 @@ func Survey(root string) (*Layout, error) {
 	layout.sources = append(layout.sources, layout.procedureSources()...)
 
 	// One file each, the installed one first. X-Plane ships its own controllers
-	// and airspace outside Custom Data, and a console that looked only there had
-	// no centre and no terminal area anywhere without a Navigraph cycle.
+	// and airspace outside Custom Data, and without that fallback an
+	// installation with no Navigraph cycle would have no centre and no terminal
+	// area.
 	controllers := filepath.Join("1200 atc data", "Earth nav data", "atc.dat")
 	for _, single := range []struct {
 		kind   Kind
@@ -192,10 +191,10 @@ func Survey(root string) (*Layout, error) {
 
 // airportSources lists every apt.dat, custom scenery first.
 //
-// Order is precedence and precedence is the whole point: a scenery package that
-// redraws an airport must win over the shipped one, or the console taxis
-// aircraft around a field that is not the one the pilot can see. Packages are
-// sorted by name so two consoles surveying one installation agree.
+// Order is precedence: a scenery package that redraws an airport must win over
+// the shipped one, or the console taxis aircraft around a field that is not the
+// one the pilot can see. Packages are sorted by name so two consoles surveying
+// one installation agree.
 func (l *Layout) airportSources() []Source {
 	var custom []Source
 	sceneryRoot := filepath.Join(l.Root, "Custom Scenery")

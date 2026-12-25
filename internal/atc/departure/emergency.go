@@ -9,23 +9,18 @@ import (
 
 // An aircraft in an emergency.
 //
-// Into Chicago a mayday to Approach was told "stand by" and then "no
-// information", and Departure had no act for one either: every role but Delivery
-// and Ground stood a pilot in distress by while it reasoned about what they
-// meant. FAA JO 7110.65 10-2-1 starts assistance "as soon as enough information
-// has been obtained upon which to act", and the minimum is who, the nature of
-// the emergency and the pilot's desires; the aircraft is known, so the rest is
+// FAA JO 7110.65 10-2-1 starts assistance "as soon as enough information has
+// been obtained upon which to act". The minimum is who, the nature of the
+// emergency and the pilot's desires; the aircraft is known, so the rest is
 // asked for. An aircraft in distress has priority (2-1-4), and nothing it says
-// afterwards is stood by. An emergency code is an emergency whether or not
-// anything was said (10-2-5e).
+// afterwards is answered with "stand by". An emergency code is an emergency
+// whether or not anything was said (10-2-5e).
 //
-// Where an aircraft in an emergency wants to land, it goes to the controller
-// who can land it: the field's Approach, or its Tower where it publishes no
-// Approach, told by the handoff that the aircraft is in an emergency so it is
-// worked with priority from its first call. That is a frequency change in an
-// emergency, which 10-2-2 asks to be made only for a valid reason; a position
-// that cannot vector an aircraft onto an approach handing it to the one that
-// can is that reason.
+// An aircraft that wants to land goes to the field's Approach, or its Tower
+// where it publishes no Approach. The handoff says it is in an emergency, so it
+// is worked with priority from its first call. 10-2-2 asks that frequency
+// changes in an emergency be made only for a valid reason; here the reason is
+// that this position cannot vector an aircraft onto an approach.
 
 // Emergency is an aircraft in distress or urgency.
 type Emergency = contract.Emergency
@@ -57,7 +52,7 @@ func (m *Module) landingNamed(ctx context.Context, state State, input contract.I
 func (m *Module) askWhereTo(ctx context.Context, rec *recorder, declared Emergency, input contract.Input) (contract.Outcome, error) {
 	if declared.Distress && declared.Offered == "" {
 		// Nobody has said where, so the nearest field that can take the
-		// aircraft is offered; choosing is still the pilot's (#1387).
+		// aircraft is offered. The choice stays with the pilot.
 		landingFields := m.landingFields()
 		if field, found := landingFields.Nearest(ctx, input.World.Ownship); found {
 			declared.Offered = field.ICAO
@@ -90,8 +85,8 @@ func emergencyRoger(emergency Emergency, ask string) contract.Words {
 	return line("roger_pan" + ask)
 }
 
-// emergencyIntentions answers anything an aircraft in an emergency says that
-// is not an act: what is wanted from them is what they intend.
+// emergencyIntentions answers anything an aircraft in an emergency says that is
+// not an act by asking what it intends.
 func emergencyIntentions(rec *recorder, input contract.Input) (contract.Outcome, error) {
 	return rec.speak(input, contract.CategoryEmergencyAssistance,
 		address(input.Flight.Callsign, line("roger_intentions")))
@@ -108,8 +103,9 @@ func emergencySquawk(rec *recorder, state State, input contract.Input) (contract
 	return outcome, true, err
 }
 
-// How close to a field its approach control, and its tower where it has none,
-// is named to an aircraft in an emergency: near enough to be heard there.
+// How close to a field an aircraft in an emergency must be before its approach
+// control, or its tower where it has none, is named to it: near enough to be
+// heard there.
 const (
 	emergencyApproachNM = 50
 	emergencyTowerNM    = 20
@@ -118,11 +114,10 @@ const (
 // landing sends an aircraft in an emergency to the field it wants to land at:
 // the one it named, or, where it named none, the one it has just left.
 //
-// Every emergency used to be sent to this position's own Approach, whatever
-// field the pilot had named, and told a frequency and no direction (#1389). It
-// is cleared to the field and told where it is, and the field's controller is
-// named once it is close enough to be heard there. Until then it stays here,
-// and the handoff to the centre carries the emergency and the field.
+// It is cleared to the field and told where it is, and the field's controller
+// is named once the aircraft is close enough to be heard there. Until then it
+// stays here, and the handoff to the centre carries the emergency and the
+// field.
 func (m *Module) landing(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if state.Emergency == nil {
@@ -151,8 +146,8 @@ func (m *Module) landing(ctx context.Context, rec *recorder, state State, input 
 				direct = line("proceed_direct", "fix", airportName(field))
 			}
 			if !m.landingDirectClears(ctx, state, input, field) {
-				// Told where it is, and not cleared straight over the ground
-				// between.
+				// The straight line does not clear the terrain, so the pilot is
+				// told where the field is without being cleared direct.
 				direct = airportName(field)
 			}
 			parts = append(parts, direct, whereIs(input, field))
@@ -278,8 +273,8 @@ func (m *Module) saidAirport(ctx context.Context, state State, input contract.In
 	return landingFields.Identified(ctx, said)
 }
 
-// diverting reports an aircraft in an emergency going to land. Nothing is
-// planned for its filed departure any more.
+// diverting reports an aircraft in an emergency going to land. Its filed
+// departure is not planned for.
 func diverting(state State) bool { return state.Emergency != nil && state.Emergency.Airport != "" }
 
 // emergencyClause acknowledges the emergency by its name in the call that

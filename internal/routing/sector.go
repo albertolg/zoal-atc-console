@@ -18,31 +18,22 @@ import (
 // Which of a role's positions works an aircraft where it is.
 //
 // A large field splits one role across several positions and publishes the
-// split in the names it gives them. Toronto:
+// split in the names it gives them, as Toronto does:
 //
 //	1053 121900 Ground South
 //	1053 121650 Ground North
 //	1053 119100 Ground Center
 //
-// Until this existed, a controller holding that list had two bad answers and no
-// good one. Naming no number sent a pilot to look the frequency up on a chart
-// the simulator does not put in the cockpit; naming the first published sent
-// every aircraft to Ground South whatever end of the field it was on. Both were
-// tried on a live flight and the pilot asked about both.
-//
-// The split is in the words, so the words are what gets read. A deterministic
-// table of compass points would cover "Ground South" and fall over on "Apron
-// Control", "Ramp", "Inner Ground", "Terminal 3" and every other way a real
-// field names a piece of itself — which is the reason this asks a model rather
-// than matching strings, at the user's direction.
+// The names are read by a model rather than matched against a table of compass
+// points, because fields also name positions "Apron Control", "Ramp", "Inner
+// Ground" or "Terminal 3".
 //
 // Three rules keep it safe. It is asked only where the field publishes several
-// genuinely different frequencies for the role, so the ordinary airport never
-// reaches it. It answers about a published fact and authorizes nothing: the
-// worst a wrong answer does is name a real frequency of the right role at the
-// right field, which this console answers on anyway, because routing assigns a
-// transcript by the frequency the pilot keyed up on. And it fails to `false`,
-// which the caller turns back into the channel it would have named regardless.
+// different frequencies for the role. It answers about a published fact and
+// authorizes nothing: a wrong answer still names a real frequency of the right
+// role at the right field, which this console answers on because routing
+// assigns a transcript by the frequency the pilot keyed up on. And it fails to
+// false, which the caller turns into the channel it would have named anyway.
 
 // Fields is the airport half of the dataset: where a field is, so an aircraft
 // can be placed relative to it. Optional, like Enroute and Owner.
@@ -56,15 +47,15 @@ type Versioned interface {
 	Manifest() navdata.Manifest
 }
 
-// SectorPromptVersion changes whenever the wording below changes, so a new
+// SectorPromptVersion changes whenever sectorPrompt changes, so a new
 // prompt is a new question rather than an old cached answer.
 const SectorPromptVersion = "sector-v1"
 
 // bearingPoints is how coarse the question is. The aircraft's position reaches
 // the model as one of sixteen compass points and one of three distance bands
-// rather than as a coordinate, which is not a loss of precision that matters —
-// no field publishes a boundary finer than "the north half" — and is what makes
-// the answer cacheable. Two aircraft on the same apron ask one question.
+// rather than as a coordinate. No field publishes a finer boundary, and a
+// coarse question is what makes the answer cacheable: two aircraft on the same
+// apron ask the same one.
 var bearingPoints = []string{
 	"north", "north-northeast", "northeast", "east-northeast",
 	"east", "east-southeast", "southeast", "south-southeast",
@@ -87,13 +78,11 @@ func (d *Directory) Working(ctx context.Context, facility string, role contract.
 	}
 	candidates := forRole(stations, role)
 	if len(candidates) < 2 {
-		// One position, or none. There is nothing here to choose between and
-		// the caller already has its answer.
+		// One position, or none: nothing to choose between.
 		return contract.StationView{}, false, nil
 	}
-	// Only the positions open now are named (#1094). Combined, one controller
-	// works every sector on the first published frequency, and that is the
-	// answer wherever the aircraft is.
+	// Only the positions open now are named. Combined, one controller works
+	// every sector on the first published frequency, wherever the aircraft is.
 	candidates = d.staffed(ctx, facility, role, candidates)
 	if len(candidates) == 1 {
 		return candidates[0], true, nil
@@ -114,9 +103,9 @@ func (d *Directory) Working(ctx context.Context, facility string, role contract.
 	}
 	chosen, found, err := d.askSector(ctx, facility, *airport, role, candidates, where)
 	if err != nil || !found {
-		// A provider that is down, a reply this cannot parse, or a field whose
-		// names carry no split. None of them is a reason to say nothing: the
-		// caller names the channel it would have named anyway.
+		// A provider that is down, a reply this cannot parse, or names that
+		// carry no split. The caller names the channel it would have named
+		// anyway.
 		return contract.StationView{}, false, nil
 	}
 	return chosen, true, nil
@@ -125,10 +114,8 @@ func (d *Directory) Working(ctx context.Context, facility string, role contract.
 // forRole is the role's positions, one per distinct frequency, in the order the
 // field published them.
 //
-// Distinct frequencies, because a field that lists one position per runway end
-// on one number has published one position as far as a pilot is concerned, and
-// asking which of two identical numbers works an aircraft is a question with no
-// content.
+// Distinct frequencies, because positions listed on one number are one position
+// as far as a pilot is concerned.
 func forRole(stations []contract.StationView, role contract.Role) []contract.StationView {
 	var out []contract.StationView
 	seen := map[contract.FrequencyHz]bool{}
@@ -160,20 +147,15 @@ func placeAircraft(airport navdata.Airport, at contract.AircraftState) (aircraft
 	}
 	meters := metersPerNauticalMile * field.DistanceNM(at.Position())
 	if meters > sectorRangeMeters {
-		// Far enough away that the field's own split says nothing useful about
-		// it. A terminal position twenty miles out is not on anybody's apron.
+		// Too far away for the field's own split to say anything about it.
 		return aircraftPlace{}, false
 	}
 	place := aircraftPlace{OnGround: at.OnGround}
 	if meters < centralMeters {
-		// No bearing, deliberately.
-		//
-		// Inside the middle of a big aerodrome a compass direction is noise:
-		// an aeroplane 300 metres from Toronto's reference point is in the
-		// terminal complex, and "northeast" describes which side of a building
-		// it is parked on. Handing that to the model got exactly the answer it
-		// invited — Ground North for an aircraft that is plainly Ground
-		// Center's — so the close band says where it is and stops.
+		// No bearing: in the middle of a large aerodrome a compass direction
+		// only says which side of a building the aircraft is parked on, and the
+		// model would read it as naming a "North" or "South" position rather
+		// than the central one.
 		place.Distance = "in the middle of the field, close to the reference point"
 		return place, true
 	}
@@ -189,14 +171,14 @@ func placeAircraft(airport navdata.Airport, at contract.AircraftState) (aircraft
 }
 
 // centralMeters is how close to a field's reference point counts as the middle
-// of it rather than one side. Toronto is about four kilometres across and its
-// reference point sits between the terminals, so six hundred metres is inside
-// the central apron at the largest field this is likely to meet.
+// of it rather than one side. A large field is about four kilometres across
+// with its reference point between the terminals, so 600 m stays inside the
+// central apron.
 const centralMeters = 600
 
 // sectorRangeMeters is how far from a field's reference point its own published
-// split is still about. Beyond it the question is which airport, not which
-// apron, and that is somebody else's question.
+// split still applies. Beyond it the question is which airport, not which
+// apron.
 const sectorRangeMeters = 9000
 
 func compassPoint(degrees float64) int {
@@ -237,16 +219,16 @@ func (d *Directory) askSector(ctx context.Context, facility string, airport navd
 }
 
 // sectorRetry is how long a question the provider failed keeps its fallback
-// before it is asked again. An answer is cached and a failure was not, so on 6
-// December every aircraft at Atlanta asked a provider that was timing out the
-// same question again, 55 seconds each, and held its controller for all of it.
+// before it is asked again. Answers are cached by the model layer and failures
+// are not, so without this every aircraft would wait out the timeout of a
+// provider that is down, and hold its controller while it did.
 const sectorRetry = time.Minute
 
-// sectorQuestionID is what makes this cheap. The model layer fingerprints a
-// request by its id, role, task, prompt version and prompt, and caches the
-// canonical answer in Redis across instances — so an id built from the question
-// rather than from the aircraft means every later aeroplane in the same part of
-// the same field is answered without calling the provider at all.
+// sectorQuestionID identifies the question rather than the aircraft. The model
+// layer fingerprints a request by its id, role, task, prompt version and
+// prompt, and caches the canonical answer in Redis across instances, so every
+// later aircraft in the same part of the same field is answered without calling
+// the provider.
 //
 // The dataset id is in it because the published names are the dataset's: a
 // rebuilt dataset that renames a position is a different question.
@@ -280,11 +262,8 @@ type sectorAnswer struct {
 // spokenNumber is a frequency however the model chose to write it.
 //
 // The prompt shows the candidates as "frequency_hz 121900000" and asks for one
-// of them back. The configured model answers with a bare JSON number; another
-// will quote it, because the schema line asks for a string. Both are the same
-// answer, and refusing one of them would have made a prompt the model was
-// getting completely right look like a prompt that never worked — which is
-// exactly what it looked like for one run of the live suite.
+// of them back. Some models answer with a bare JSON number and others quote it,
+// as the schema line does. Both are the same answer.
 type spokenNumber string
 
 func (n *spokenNumber) UnmarshalJSON(data []byte) error {
@@ -306,17 +285,16 @@ func (n *spokenNumber) hz() (contract.FrequencyHz, bool) {
 	return contract.FrequencyHz(math.Round(value)), true
 }
 
-// sectorConfidence is the gate. Below it the field's names did not actually say
-// which position works this aircraft and the caller falls back, which is the
-// behaviour that existed before this did.
+// sectorConfidence is the gate. Below it the field's names did not say which
+// position works this aircraft, and the caller falls back.
 const sectorConfidence = 0.7
 
 // readSector takes one published position out of the reply, or nothing.
 //
-// The frequency is what the answer names, rather than an index or a name: an
-// index is a number a model will get right by luck, and a name is a string
-// comparison against text this console did not write. A frequency that is not
-// one of the candidates is not an answer.
+// The answer names a frequency rather than an index, which a model can get
+// right by luck, or a name, which would need a string comparison against text
+// this console did not write. A frequency that is not one of the candidates is
+// not an answer.
 func readSector(text string, candidates []contract.StationView) (contract.StationView, bool, error) {
 	// The last object rather than the first, because a model that reasons
 	// before it answers writes objects in its reasoning.

@@ -36,11 +36,8 @@ func visualOnly(t *testing.T) *scenario.Harness {
 	})
 }
 
-// Into Ottawa as the explorer flies it, with no procedures, the arrival was
-// told "report Ottawa in sight" thirty-two miles out and then heard nothing:
-// no instrument final to vector it for, and too far out for the field to be
-// the call expected. Neither side spoke again (#1109). It is vectored for the
-// visual (FAA JO 7110.65 7-4-2), shown the field (7-4-3), and the field is the
+// With no instrument final to vector it for, an arrival is vectored for the
+// visual (FAA JO 7110.65 7-4-2) and shown the field (7-4-3). The field is the
 // call expected once it has been shown, wherever that was.
 func TestAnArrivalWithOnlyTheVisualIsVectoredAndShownTheField(t *testing.T) {
 	ctx := context.Background()
@@ -100,11 +97,9 @@ func readbackKey(t *testing.T, h *scenario.Harness) string {
 	return ""
 }
 
-// Vectored for the visual to a runway with no instrument approach, the
-// arrival still flies a downwind that ends: it is given its base, and nothing
-// is said about an instrument approach there is none of. Into St-Hubert on 1
-// December POE2535 was "vector for visual approach runway two four left",
-// which publishes none, and with no final drawn it heard nothing more (#1292).
+// Vectored for the visual to a runway with no instrument approach, the arrival
+// still flies a downwind that ends: it is given its base, and nothing is said
+// about an instrument approach.
 func TestAVisualWithNoInstrumentApproachIsGivenItsBase(t *testing.T) {
 	ctx := context.Background()
 	h := visualOnly(t)
@@ -171,8 +166,7 @@ func TestAVisualWithNoInstrumentApproachIsSlowedForTheSequence(t *testing.T) {
 	assert.Contains(t, strings.Join(said, "\n"), "reduce speed to")
 }
 
-// And the arrival ahead on that final is called as the traffic to follow
-// (7-4-3 b).
+// The arrival ahead on that final is called as the traffic to follow (7-4-3 b).
 func TestAVisualWithNoInstrumentApproachIsShownTheTrafficToFollow(t *testing.T) {
 	h := onVisualVectors(t)
 	said := downwindWith(t, h, 4)

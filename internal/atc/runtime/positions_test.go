@@ -25,8 +25,8 @@ func atPosition(eventID, station string) contract.Input {
 	return input
 }
 
-// Two positions of one role are two people: each keeps its own memory of the
-// flight (docs/architecture/positions.md).
+// Each position of a role keeps its own memory of the flight
+// (docs/architecture/positions.md).
 func TestEachPositionKeepsItsOwnMemoryOfAFlight(t *testing.T) {
 	stateClient, _ := redisClients(t)
 	store := redisstore.NewControllerStateStore(stateClient)
@@ -62,7 +62,7 @@ func TestEachPositionKeepsItsOwnMemoryOfAFlight(t *testing.T) {
 	assert.LessOrEqual(t, ttl, 2*time.Hour, "a position forgets an idle flight after two hours")
 }
 
-// A role not switched over keeps the role-wide record, as before.
+// A role that is not positional keeps one role-wide record.
 func TestARoleNotSwitchedOverKeepsOneRecord(t *testing.T) {
 	stateClient, _ := redisClients(t)
 	store := redisstore.NewControllerStateStore(stateClient)
@@ -82,7 +82,7 @@ func TestARoleNotSwitchedOverKeepsOneRecord(t *testing.T) {
 }
 
 // "New flight" is addressed to no position, and reaches every position holding
-// a record of the flight, and the role-wide record from before the switch.
+// a record of the flight, and the role-wide record.
 func TestANewFlightReachesEveryPositionHoldingTheFlight(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	store := redisstore.NewControllerStateStore(stateClient)

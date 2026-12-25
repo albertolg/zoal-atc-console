@@ -17,18 +17,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
 )
 
-// A facility is not one pilot. What a console has to survive is a bank: twenty
-// aircraft on the same ground frequency, several of them keying up inside the
-// same few seconds, every one of them expecting an answer before they have
-// stopped waiting for it.
+// Many aircraft on one ground frequency, all keying up within the same few
+// seconds.
 //
 // This is behind a build tag because it is a measurement rather than a
 // correctness check, it takes tens of seconds, and it is bounded by whatever
-// machine runs it. What it measures is the console's own plumbing — the Redis
-// hops and the workers between them — and deliberately not transcription or
-// the language model, both of which are fixed here. Those are measured where
-// they live; this answers a different question, which is whether the fabric
-// between them keeps up when a facility gets busy.
+// machine runs it. It covers the console's own plumbing, the Redis hops and the
+// workers between them. Transcription and the language model are fixed here.
 //
 //	make test-load
 //	ZOAL_ATC_LOAD_FLIGHTS=50 make test-load
@@ -42,9 +37,8 @@ func TestAFacilityUnderABankOfArrivals(t *testing.T) {
 	f := newFacility(t, "San Francisco Ground, radio check")
 
 	// Connected and tuned before any of them speaks. A pilot cannot be answered
-	// until the projection has seen their radio, and that is a separate
-	// consumer of a separate stream: waiting for it here measures the turn
-	// rather than the check-in.
+	// until the projection, a separate consumer of a separate stream, has seen
+	// their radio; waiting for it here keeps the check-in out of the timing.
 	aircraft := make([]*aircraft, flights)
 	for i := range aircraft {
 		id := fmt.Sprintf("load-%03d", i)
@@ -55,9 +49,7 @@ func TestAFacilityUnderABankOfArrivals(t *testing.T) {
 		aircraft[i] = a
 	}
 
-	// And then they all key up, which is the part that is not realistic and is
-	// the point: a facility that survives everybody talking at once survives
-	// anything gentler.
+	// They all key up at once, which is harsher than any real facility.
 	answered := make([]time.Duration, flights)
 	heard := make([]bool, flights)
 	var wg sync.WaitGroup
@@ -104,9 +96,7 @@ func TestAFacilityUnderABankOfArrivals(t *testing.T) {
 			(total / time.Duration(len(waits))).Round(time.Millisecond))
 	}
 
-	// The assertion is not a latency budget, which would be a claim about the
-	// machine rather than the console. It is that nobody was left unanswered:
-	// a pilot who keys up and hears nothing is the failure this whole path
-	// exists to avoid, and it is the one that only appears under load.
+	// Not a latency budget, which would be a claim about the machine: only that
+	// nobody was left unanswered.
 	assert.Empty(t, silent, "%d of %d pilots were never answered", len(silent), flights)
 }

@@ -9,8 +9,7 @@ import (
 )
 
 // A level assigned carries what it instructed as data (contract/uplink.go),
-// built from the same values as the words: a cockpit tunes and flies from the
-// element, and reads the sentence only if it can.
+// built from the same values as the words.
 func TestALevelCarriesTheDirectionItWasGivenIn(t *testing.T) {
 	for _, one := range []struct {
 		name     string
@@ -31,9 +30,7 @@ func TestALevelCarriesTheDirectionItWasGivenIn(t *testing.T) {
 			want: []contract.Element{contract.Climb(contract.FlightLevelOf(370))},
 		},
 		{
-			// Oceanic levels are requested climbs far more than descents, and
-			// an aircraft the simulator reports no altitude for is climbed to
-			// rather than left where it is.
+			// Most oceanic level requests are climbs, so that is the default.
 			name: "with no altitude reported", assigned: Level{AltitudeFt: 37000}, flying: 0,
 			want: []contract.Element{contract.Climb(contract.FlightLevelOf(370))},
 		},

@@ -268,8 +268,8 @@ func TestAPipelineMissingWhatItNeedsStartsNothing(t *testing.T) {
 }
 
 // A replayed flight happened hours or months ago. Every component that compares
-// a time has to do it on the clock it was given, or the aircraft has coasted
-// out of the picture and left the frequency before anybody answers it.
+// a time must do it on the clock it was given, or the aircraft counts as stale
+// and off the frequency before anybody answers it.
 func TestACallIsAnsweredOnTheClockThePipelineWasGiven(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t)
@@ -327,8 +327,8 @@ func TestAControllersDeadlineComesDueOnTheClockThePipelineWasGiven(t *testing.T)
 	require.NoError(t, redisstore.NewControllerTimerStore(f.shared).Schedule(t.Context(), activation.Timer{
 		FlightID: "pilot", Role: contract.RoleGround, ID: "reminder", Kind: "test_reminder", Deadline: deadline,
 	}))
-	// A deadline of a flight nobody holds is about nothing and is dropped, so
-	// the answer has to have given Ground the flight first.
+	// A deadline for a flight no controller holds is dropped, so the answer has
+	// to have given Ground the flight first.
 	custody := redisstore.NewCustodyStore(f.shared)
 	require.Eventually(t, func() bool {
 		worked, err := custody.WorkedStations(t.Context(), "pilot")
@@ -410,8 +410,7 @@ func TestCancellingTheContextStopsEveryComponent(t *testing.T) {
 	}
 }
 
-// The supervisor restarts what fails, and can only do that for a component that
-// says so: one that swallows it leaves a console that looks healthy and is not.
+// The supervisor can only restart a component that returns its failure.
 func TestAComponentThatLosesItsStoreSaysSo(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t)

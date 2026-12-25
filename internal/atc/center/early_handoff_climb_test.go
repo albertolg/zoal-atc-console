@@ -12,8 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// montrealThenToronto is the line ACA181 was handed across: Montreal east of
-// 76.2 west, a low sector under its own sky, and Toronto west of it.
+// montrealThenToronto is a boundary at 76.2 west: Montreal to the east, with a
+// low sector under its own high one, and Toronto to the west.
 func montrealThenToronto(_ context.Context, _, longitude, altitudeFt float64) (contract.StationView, bool, error) {
 	switch {
 	case longitude < -76.2:
@@ -42,10 +42,9 @@ func handedToToronto(t *testing.T, altitudeFt int) *scenario.Harness {
 	return h
 }
 
-// Out of Ottawa on 7 December Montreal cleared ACA181 to FL360 and handed it to
-// Toronto before the boundary. Toronto answered the check-in "climb and
-// maintain one six thousand, expect higher from Montreal Center", the centre
-// the aircraft was leaving (C100).
+// A centre that accepted an aircraft before the boundary gives the climb
+// itself. It must not limit the climb to the previous centre's sector or tell
+// the pilot to expect higher from the centre they are leaving.
 func TestACentreHandedAnAircraftEarlyGivesTheClimbItself(t *testing.T) {
 	h := handedToToronto(t, 36000)
 

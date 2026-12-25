@@ -10,15 +10,13 @@ import (
 // needs to reason about it.
 //
 // It carries facts and not a spoken sentence. What a controller says about an
-// ATIS differs by seat and by situation — Delivery asks a pilot to advise they
-// have it, and gives the conditions instead to one who cannot receive it
-// (2-9-2 c.2) — and phraseology belongs to the role that speaks.
+// ATIS differs by seat and by situation: Delivery asks a pilot to advise they
+// have it, and gives the conditions instead to one who cannot receive it (2-9-2
+// c.2).
 //
-// The weather behind it is the field's own real observation and the runway is
-// the field's own configuration. The letter is the one thing this console
-// maintains, because X-Plane publishes an ATIS frequency and no ATIS: there is
-// no letter to read anywhere, and a facility broadcasting conditions without
-// one is not something a pilot can report back.
+// The weather behind it is the field's own observation and the runway is the
+// field's own configuration. The letter is maintained by this console, because
+// X-Plane publishes an ATIS frequency but no ATIS content.
 type Broadcast struct {
 	Facility string `json:"facility"`
 	// FrequencyHz is the published channel the field broadcasts on, which is
@@ -40,9 +38,8 @@ func (b *Broadcast) Current() bool { return b.Letter != "" }
 
 // Has reports whether a letter a pilot stated is the one being broadcast.
 //
-// Case and the phonetic word are both accepted, because a pilot says "Bravo"
-// and a transcriber may write either. A pilot who said nothing has not said the
-// current letter, which is the whole point of asking.
+// Any case and the phonetic word are both accepted, because a pilot says
+// "Bravo" and a transcriber may write either. Saying nothing does not match.
 func (b *Broadcast) Has(stated string) bool {
 	if b.Letter == "" {
 		return false
@@ -52,10 +49,9 @@ func (b *Broadcast) Has(stated string) bool {
 
 // ATIS is the terminal information published at a field.
 //
-// Absent rather than empty for a field that broadcasts none: "this airport has
-// no ATIS" is a statement a controller may only make when it is true, and a
-// console that cannot reach its own weather has not learned that. An error is
-// the source being unavailable and is never the same answer as no service.
+// A field that broadcasts none is reported as not found. An error means the
+// source is unavailable, which is never the same answer: a controller may only
+// say "this airport has no ATIS" when that is known.
 type ATIS interface {
 	Current(ctx context.Context, airportID string) (Broadcast, bool, error)
 }
@@ -70,12 +66,9 @@ func (f ATISFunc) Current(ctx context.Context, airportID string) (Broadcast, boo
 // NormalizeInformationLetter turns what a pilot said into a single letter, or
 // empty when they did not say one.
 //
-// A transcriber writes "information Bravo", "information B", and occasionally
-// "Information bravo." — all of which are the same fact, and none of which is a
-// letter until something normalises it.
+// "information Bravo", "information B" and "Information bravo." all give "B".
 func NormalizeInformationLetter(stated string) string {
-	// The last word, because the letter is the last thing said: a pilot reports
-	// "information Bravo" and the word in front of it is the word "information".
+	// Read from the end, because the letter follows the word "information".
 	for _, word := range reverse(words(stated)) {
 		if word == "INFORMATION" || word == "INFO" {
 			continue

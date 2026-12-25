@@ -13,31 +13,22 @@ import (
 // What pilots say when they are not following a procedure, and which fact each
 // of them is about.
 //
-// This corpus is the second one that is not a role's, and it is here for the
-// same reason the readback's is: the question is shared, so the evidence that
-// the prompt can reach an answer cannot live in any one controller. The
-// deterministic tests next door hand the parser a prewritten reply and prove
-// what this package does with it; they prove nothing about whether the prompt
-// can get there.
+// The question is shared, so the evidence that its prompt works lives here
+// rather than in one controller. The cases cover the boundaries: facts that are
+// easily confused, a value quoted back that must not be echoed, a request for
+// authority that is never a fact, a position with no fact to offer, and
+// transcription damage.
 //
-// Every case earns its place. The first two are the measurement that decided
-// the design — a one-shot answers both wrongly and reasoning answers both
-// rightly — and the rest are the boundaries: a value quoted back that must not
-// be echoed, a request for authority that is never a fact, a position with no
-// fact to offer, and the transcriber's own damage.
-//
-// Like the other corpora this file is in the ordinary build so the cases are
-// checked for shape on every `make gate`, and the run against a real model is
-// behind the `model` tag in acceptance_test.go.
+// This file is in the ordinary build so the cases are checked for shape on
+// every `make gate`. The run against a real model is behind the `model` tag in
+// acceptance_test.go.
 
 // CorpusVersion changes when the cases do, so a recorded run says which corpus
 // it passed.
 const CorpusVersion = "answer-corpus-3"
 
-// Sheets are what different positions hold. They are here rather than in a role
-// package because this corpus proves the shared question, and proving it over
-// one position's facts would not show that the question holds no role
-// vocabulary.
+// Sheets are what different positions hold. There are several because one
+// position's facts would not show that the question holds no role vocabulary.
 var (
 	deliverySheet = []answer.Fact{
 		{Key: "assigned_squawk", Detail: "4231"},
@@ -59,8 +50,8 @@ var (
 		{Key: "assigned_level_ft", Detail: "35000"},
 		{Key: "reported_position", Detail: "55N 040W at 1412Z"},
 	}
-	// centreWeatherSheet is Toronto Center's sheet as it was on 17 November,
-	// with the destination's weather it did not have then.
+	// centreWeatherSheet is a Center sheet that includes the destination's
+	// weather.
 	centreWeatherSheet = []answer.Fact{
 		{Key: "assigned_level_ft", Detail: "39000"},
 		{Key: "expected_arrival", Detail: "MEECH4"},
@@ -88,7 +79,7 @@ type question struct {
 	// NotKeys is what it must not name. It carries the cases where two facts on
 	// the sheet are easy to confuse and only one is right.
 	NotKeys []string
-	// Why is the measurement or the rule this case exists for.
+	// Why is the rule this case exists for.
 	Why string
 }
 

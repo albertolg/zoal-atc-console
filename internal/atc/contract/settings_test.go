@@ -9,10 +9,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The open tier of answering is the one place the model's words reach a radio,
-// and off is the console as it was before that tier existed, byte for byte. So
-// the console that was never told anything has to read every switch as off
-// rather than failing.
+// A setting nobody configured reads as off rather than as an error.
 func TestASwitchNobodySetIsOff(t *testing.T) {
 	for _, setting := range []string{contract.SettingOpenLookups, contract.SettingPilotsHearPilots} {
 		t.Run(setting, func(t *testing.T) {
@@ -22,7 +19,7 @@ func TestASwitchNobodySetIsOff(t *testing.T) {
 			assert.NoError(t, err, "a console started with nothing set is still a console")
 			assert.False(t, enabled, "off is off until an operator turns it on")
 
-			// The same for a console that set the other switches.
+			// The same where only other switches were set.
 			set := contract.FixedSettings{contract.SettingOpenLookups: true}
 			enabled, err = set.Enabled(context.Background(), setting, contract.RoleCenter)
 			assert.NoError(t, err)
@@ -30,7 +27,7 @@ func TestASwitchNobodySetIsOff(t *testing.T) {
 		})
 	}
 
-	// A setting is the same for every role: one switch, one console.
+	// A setting is the same for every role.
 	settings := contract.FixedSettings{contract.SettingPilotsHearPilots: true}
 	for _, role := range []contract.Role{
 		contract.RoleDelivery, contract.RoleGround, contract.RoleTower,

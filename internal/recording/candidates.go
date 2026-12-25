@@ -18,12 +18,11 @@ import (
 
 // Catalogue candidates (docs/architecture/lookups.md, the learning loop).
 //
-// Every question that reaches the open tier is one the catalogue should have
+// Every question that reaches the open tier is one the catalogue could have
 // answered, and each is recorded as a role's "question_looked_up" event: what
 // the pilot said, the tools the model called and what came back, and what was
 // said or why nothing was. Read out of the recordings and grouped by the tools
-// that answered them, they are the catalogue's work list — the same tool and
-// argument shape asked five times is a fact or a lookup waiting to be added.
+// that answered them, they are the catalogue's work list.
 
 // Candidate is one question the open tier handled.
 type Candidate struct {

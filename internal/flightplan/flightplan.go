@@ -1,17 +1,11 @@
 // Package flightplan is the plan a pilot filed, as a fact about the flight.
 //
-// Nothing files a plan with this console. Delivery's IFR clearance says "as
-// filed" because there is no filed route to read out, and three other
-// catalogued gaps — a destination named loosely, a route read fix by fix, a
-// direct-to clearance enroute — are all waiting on the same missing thing. The
-// pilot has already filed one: SimBrief is where flight simulation's plans
-// actually live, and the shipped client already sends the pilot's SimBrief
-// identity on the hello.
+// A plan comes from SimBrief, by the pilot identity the client sends in its
+// hello, or is filed by the console for an aircraft it flies itself.
 //
-// It is a fact about the aircraft rather than a controller's opinion, so it
-// belongs where weather and the runway in use belong: fetched once, stored
-// canonically, and read through a port by whichever role asks. A controller
-// never fetches anything.
+// It is a fact about the aircraft rather than a controller's opinion: fetched
+// once, stored canonically, and read through a port by whichever role asks. A
+// controller never fetches anything.
 package flightplan
 
 import (
@@ -20,17 +14,12 @@ import (
 	"time"
 )
 
-// Plan is the filed route, reduced to what a controller says out loud.
-//
-// Deliberately not the whole OFP. Fuel, weights, winds and the dispatcher's
-// remarks are a flight-planning document; what ATC reads back is where you are
-// going, how high, in what, and by what route.
+// Plan is the filed route, reduced to what a controller says out loud: where
+// the flight is going, how high, in what, and by what route. Fuel, weights,
+// winds and dispatcher's remarks are left out.
 type Plan struct {
 	FlightID string `json:"flight_id"`
-	// Callsign is what this flight is called on the radio. It is the single
-	// most important field here for a facility with more than one pilot in it:
-	// a transmission that names nobody is heard by everybody and answered by
-	// whoever guesses it was for them.
+	// Callsign is what this flight is called on the radio.
 	Callsign     string  `json:"callsign,omitempty"`
 	Origin       string  `json:"origin,omitempty"`
 	Destination  string  `json:"destination,omitempty"`
@@ -39,10 +28,9 @@ type Plan struct {
 	CruiseAltFt  float64 `json:"cruise_alt_ft,omitempty"`
 	AircraftICAO string  `json:"aircraft_icao,omitempty"`
 	Route        string  `json:"route,omitempty"`
-	// Fixes are the real navlog points, with the coordinates the planner used.
-	// SimBrief's synthetic top-of-climb and step rows are dropped at parse: they
-	// are not places, and a direct clearance to one would send an aircraft to a
-	// point that exists only in a fuel calculation.
+	// Fixes are the navlog points that are places, with the coordinates the
+	// planner used. SimBrief's synthetic top-of-climb and step rows are
+	// dropped at parse (realFixes).
 	Fixes []Fix `json:"fixes,omitempty"`
 	// DepartureRunway and ArrivalRunway are the runways the plan was made
 	// for, where the planner said: SimBrief's plan_rwy, or the runways a
@@ -68,8 +56,8 @@ func (p *Plan) Validate() error {
 		return fmt.Errorf("flightplan: a plan belongs to a flight")
 	}
 	if strings.TrimSpace(p.Destination) == "" {
-		// A plan with no destination is not a plan a clearance limit can be
-		// read out of, which is the only reason this console wants one.
+		// A clearance limit is read out of the destination, so a plan without
+		// one is of no use here.
 		return fmt.Errorf("flightplan: a plan without a destination clears nobody anywhere")
 	}
 	if p.FiledAt.IsZero() {

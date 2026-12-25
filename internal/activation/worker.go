@@ -23,9 +23,9 @@ type WorkerConfig struct {
 	// tens of seconds, so this only has to be small next to those.
 	Tick time.Duration
 	// WorldInterval is how often an aircraft's own movement is put in front of
-	// the controllers watching it. Every telemetry frame would be five a second
-	// on the surface, which is a controller turn per frame for a picture that
-	// has barely changed.
+	// the controllers watching it. Telemetry can arrive several times a second,
+	// and a controller turn per frame would be wasted on a picture that has
+	// barely changed.
 	WorldInterval time.Duration
 	Now           func() time.Time
 }
@@ -33,10 +33,9 @@ type WorkerConfig struct {
 // Worker carries everything a controller decided that is not a transmission.
 //
 // It follows committed outcomes for the timers and coordination in them, fires
-// the timers when they come due, and turns position reports into the world
-// changes a controller watches. All three produce the same thing: one
-// contract.Input on the target role's stream, with an event ID stable enough
-// that firing twice is deduplicated rather than doubled.
+// the timers when they come due, and turns position reports into world changes.
+// All three produce one contract.Input on the target role's stream, with a
+// stable event ID so that a repeat is deduplicated.
 type Worker struct {
 	facts    facts
 	timers   Timers
@@ -100,8 +99,8 @@ func (w *Worker) publish(ctx context.Context, input contract.Input, parent event
 	if strings.TrimSpace(parent.ID) != "" {
 		envelope.Trace(parent)
 	} else {
-		// A deadline passing is caused by no message at all. The wake-up is
-		// the start of its own chain rather than a hop in somebody else's.
+		// A deadline passing is caused by no message, so it starts a
+		// correlation chain of its own.
 		envelope.CorrelationID = envelope.ID
 	}
 	_, err = w.stream.Publish(ctx, atcruntime.InputStreamFor(input.Station.Role, envelope.FlightID), envelope)

@@ -10,9 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The ILS is published for the runway's number now. A pilot who asks for it by
-// the number on the simulator's signs is given it, and hears the one on the
-// chart.
+// The ILS is published for the runway's current number. A pilot who asks for it
+// by the former number on the simulator's signs is given it, and hears the one
+// on the chart.
 func TestTheILSAskedForByTheRunwaysOldNumberIsFound(t *testing.T) {
 	field := cyow
 	field.Procedures = []contract.Procedure{ils08R}

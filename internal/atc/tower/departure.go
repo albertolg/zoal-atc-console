@@ -8,24 +8,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// departure is an aircraft asking for the runway.
-//
-// Two questions are asked before anything is said, and they are different
-// questions with different answers. Surveillance says what is on the pavement;
-// the runway authority says whether it has already been given to somebody. A
-// runway can be visibly clear and still belong to an aircraft that was cleared
-// onto it seconds ago and has not started rolling.
+// departure is an aircraft asking for the runway. Surveillance says what is on
+// the pavement; the runway authority says whether it has already been given to
+// somebody. Both are asked, because a runway can be visibly clear and still
+// belong to an aircraft that was cleared onto it and has not started rolling.
 func (m *Module) departure(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if ownship, at := input.World.Ownship, input.World.Ownship.Position(); at.Usable() && !ownship.OnGround {
-		// Nobody in the air is asking for a takeoff. Into Ottawa, "Ottawa
-		// Tower, Air Canada 21, ANF for runway 25" — on final at 1,350 feet and
-		// 125 knots, handed over by Approach — was judged a departure request,
-		// answered "line up and wait", and then sent to Departure as if it had
-		// rolled (T25). Whatever the words sounded like, an airborne aircraft
-		// calling Tower is an arrival, and arrival() still sends this
-		// position's own departure on. An aircraft with no reported position
-		// is not known to be airborne, and is left to the request it made.
+		// An airborne aircraft calling Tower is an arrival, whatever the words
+		// sounded like, and arrival still sends this position's own departure
+		// on. An aircraft with no reported position is not known to be
+		// airborne, and is left to the request it made.
 		return m.arrival(ctx, rec, state, input, judged)
 	}
 	surface, issue := m.field(ctx, input)
@@ -43,9 +36,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		return rec.speak(input, contract.CategoryAdvisory, sayRunwayWords(callsign))
 	}
 	if actual, wrong := misplaced(surface, input.World.Ownship, judged.Slot("runway")); wrong {
-		// At one runway and asking for another. Lent here to cross the one it
-		// is at, the crossing is the answer, with the correction in front of
-		// it; otherwise the correction alone, and no runway (T33).
+		// At one runway and asking for another. If it was lent here to cross
+		// the runway it is at, the answer is the crossing with the correction
+		// in front; otherwise it is the correction alone.
 		if state.Crossing != nil && state.Crossing.Issued == "" {
 			if crossing, known := runwayFor(surface, State{}, state.Crossing.Runway, ""); known &&
 				strings.EqualFold(crossing.runway.Name(), actual.runway.Name()) {
@@ -57,34 +50,26 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 			notThatRunwayWords(callsign, actual.spoken, judged.Slot("runway")))
 	}
 	// An aircraft this position is putting across a runway is never departing
-	// from that runway, whatever the words sounded like.
-	//
-	// A replay of a real CYYZ flight had Tower say "cross runway one five
-	// left", and then — to a pilot reporting "hold short of runway 15L, traffic
-	// on the runway" — "runway one five left, cleared for takeoff", to an
-	// aeroplane departing 05. The judge read a runway and a hold short as a
-	// departure request, and nothing here asked whether that runway was the one
-	// the aircraft was only crossing. Model judgement extracts meaning; it does
-	// not get to turn a crossing into a takeoff, so the pavement decides.
+	// from that runway. A report of holding short can be judged a departure
+	// request, so the pavement decides, not the words.
 	if state.Crossing != nil {
-		// The physical runway, not the pavement key: at a field with
-		// parallels "15/33" is both 15L/33R and 15R/33L, and a pilot ready for
-		// 33L after crossing 33R was told "cross runway three three right"
-		// four times instead of being given their runway (T6).
+		// The physical runway, not the pavement key: at a field with parallels
+		// "15/33" is both 15L/33R and 15R/33L, and an aircraft that crosses one
+		// may depart from the other.
 		if crossing, known := runwayFor(surface, State{}, state.Crossing.Runway, ""); known &&
 			strings.EqualFold(crossing.runway.Name(), on.runway.Name()) {
 			if state.Crossing.Issued == "" {
 				return m.cross(ctx, rec, state, input, judged.Slot("runway"))
 			}
-			// They already have the crossing, and it is the right answer.
+			// The crossing is already issued, so it is said again.
 			return rec.instruct(input, contract.CategoryClearance, state.Crossing.Words(), state.Crossing.elements(),
 				readbacks.Arm(state.Crossing.Issued, input.Since()))
 		}
 	}
 	if standing := state.Clearance; standing != nil && standing.Kind == ClearanceTakeoff &&
 		samePavement(standing.Pavement, on.name) {
-		// They already have it and are asking again. The clearance they hold is
-		// the right answer; a second one is not.
+		// They already have the clearance and are asking again: it is repeated,
+		// not issued a second time.
 		return rec.instruct(input, contract.CategoryClearance, standing.Words(), standing.elements(),
 			readbacks.Arm(standing.ID, input.Since()))
 	}
@@ -105,15 +90,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 	}
 	if track, busy := m.occupant(ctx, on.runway, input); busy {
 		if rolling(track) || linedUpToDepart(on, track) || clearingDownfield(on, track) {
-			// The runway is a departure's, lined up or on its roll or just
-			// lifting off, and this one can be on the pavement behind it ready
-			// to go. Out of Montreal AC21 called ready behind a DH8D lined up
-			// on 24L and heard "hold short of runway two four left, traffic on
-			// the runway" and, three seconds later as the DH8D began to roll,
-			// "line up and wait": the first was never the instruction.
-			// Into Ottawa it was an A330 that had landed on 25 turning off two
-			// kilometres down the runway: "hold short, traffic on the runway",
-			// and the takeoff clearance four milliseconds later (T26).
+			// The runway is a departure's, lined up, on its roll or just
+			// lifting off, or an arrival's that is leaving it well downfield.
+			// This one can wait on the pavement behind it.
 			return m.lineUp(ctx, rec, state, input, on, track.Callsign)
 		}
 		rec.Add(eventRunwayRefused, runwayRefused{
@@ -124,14 +103,13 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 			holdShortWords(callsign, on.spoken, reasonTrafficOnRunway), holdShort(on.spoken))
 	}
 	// A departure ahead on the same course is one this aircraft could close on
-	// once both are airborne, and the tower's answer is a heading that diverges
-	// from it (FAA JO 7110.65 5-8-3), which is also what lets this one go a
-	// mile behind it rather than three.
+	// once both are airborne. A diverging heading (FAA JO 7110.65 5-8-3)
+	// prevents that, and also reduces the distance needed between them from
+	// three miles to one.
 	initial, _ := m.divergingHeading(ctx, input, on)
 	if leader, behind := m.wakeAhead(ctx, input, on, initial); behind {
-		// The runway is free and the departure in front is not far enough
-		// ahead for this one's wake turbulence minimum. On the runway behind
-		// it is where the next one waits.
+		// The runway is free, but the departure ahead is not yet far enough
+		// away for this one's wake turbulence minimum. It waits on the runway.
 		return m.lineUp(ctx, rec, state, input, on, leader.Callsign)
 	}
 	if outcome, held, err := m.holdForRelease(ctx, rec, state, input, on); held || err != nil {
@@ -145,8 +123,8 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 	standing, taken, reason := m.take(ctx, input, on, purposeDeparture, departureHold)
 	if !taken {
 		if standing.FlightID != "" && standing.Purpose == purposeDeparture {
-			// Given to a departure ahead of this one, which has not rolled
-			// yet or is still on it.
+			// Given to a departure ahead of this one that has not finished with
+			// it.
 			return m.lineUp(ctx, rec, state, input, on, standing.FlightID)
 		}
 		m.giveSpot(ctx, input, on.spoken)
@@ -182,28 +160,20 @@ func (m *Module) clearForTakeoff(ctx context.Context, rec *recorder, state State
 // lineUp puts a departure on the runway behind the one still using it.
 //
 // Line up and wait (FAA JO 7110.65 3-9-4) is for a departure that will be
-// cleared shortly: the aircraft ahead is rolling or about to, and this one
-// waits on the pavement rather than at the line so it can go the moment the
-// runway is free. Never in front of an arrival — traffic on final is held short
-// before this is reached — and the runway is not reserved by it: the takeoff
-// clearance that follows is, when the aircraft ahead gives it back.
+// cleared shortly. It does not reserve the runway: the takeoff clearance that
+// follows does, when the aircraft ahead gives the runway back. It does reserve
+// the place it waits (contract.LineUpSpot), because two departures at one hold
+// line are decided separately and both could otherwise be told to line up. The
+// second is held short until the first is cleared for takeoff.
 //
-// The place it waits is reserved, though (contract.LineUpSpot): two
-// departures at one hold line, each decided for its own flight, were both told
-// to line up at KLAX within a second (#1229). The second is held short until
-// the first is cleared for takeoff and gives the spot back.
+// A departure is not lined up in front of an arrival inside
+// landingClearanceMeters of its end of the runway. That arrival would come
+// within the distance that holds the departure on the runway (departureFinal)
+// before the aircraft ahead is gone, and would have to be sent around. The
+// departure holds short instead.
 //
-// Nor in front of one about to be: an arrival inside landingClearanceMeters of
-// the end it departs from would reach the three miles that hold a departure on
-// the runway (departureFinal) before the one ahead is gone, and then one of
-// them has to give way — the arrival, sent around for traffic on the runway.
-// Into Van Nuys EJA984, N269ZR and EJA873 were each sent around that way from
-// 16R. The departure holds short instead and goes between arrivals.
-//
-// A departure this position has already held short of this runway is not told
-// so again by every report while it waits. Into Van Nuys PFT318 and PXT578
-// were each told "hold short of runway one six right, traffic departing" every
-// two seconds, 125 times between them. A pilot who asks is still answered.
+// A departure already held short of this runway is not told so again each time
+// it is reconsidered. A pilot who asks is still answered.
 func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input contract.Input, on pavement, behind string) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	standingLineUp := state.Clearance != nil && state.Clearance.Kind == ClearanceLineUp &&
@@ -249,8 +219,7 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 // departingFrom is the runway a departure is cleared on, with the intersection
 // when the pilot asked Ground for one and it is this runway: "runway one five
 // left at Kilo, cleared for takeoff" (FAA JO 7110.65 3-9-10; 3-9-4 for line up
-// and wait). A full-length departure is the runway alone, and nothing here
-// decides an intersection: only a pilot asking Ground for one makes it.
+// and wait). A full-length departure is the runway alone.
 func departingFrom(state State, on pavement) string {
 	if state.ExpectedIntersection == "" || !samePavement(state.ExpectedRunway, on.spoken) {
 		return on.spoken
@@ -285,11 +254,9 @@ func departureEnd(on pavement) (contract.RunwayEnd, float64, bool) {
 	return *from, math.Mod(math.Atan2(east, north)*180/math.Pi+360, 360), true
 }
 
-// linedUpToDepart is an aircraft at the departure end of the direction this
-// one is departing, moving down the runway: the departure ahead starting its
-// takeoff, before it is fast enough to count as rolling. Out of Montreal the
-// DH8D ahead of AC21 was at 2 knots on 222°, the direction of 24L, when AC21
-// called ready, and 29 knots three seconds later. An arrival on the same
+// linedUpToDepart is an aircraft at the departure end of the direction this one
+// is departing, moving down the runway: the departure ahead starting its
+// takeoff, before it is fast enough to count as rolling. An arrival on the same
 // runway is rolling out toward the far end, not starting from this one.
 func linedUpToDepart(on pavement, track contract.Track) bool {
 	if track.Motion != contract.MotionMoving {
@@ -317,12 +284,9 @@ const (
 
 // clearingDownfield is an aircraft on the ground well down the runway from
 // where this one lines up, and moving anywhere but back toward it: an arrival
-// rolling out or turning off. Line up and wait is for exactly that — a
-// departure whose takeoff clearance cannot be issued yet because of traffic
-// (FAA JO 7110.65 3-9-4) — and the takeoff clearance follows once the runway
-// is free. Into Ottawa AC889, an A330 that had landed on 25, was turning off
-// at 7 knots two kilometres from the 25 threshold when AC21 called ready, and
-// was told to hold short (T26).
+// rolling out or turning off. Line up and wait is for a departure whose takeoff
+// clearance cannot be issued yet because of traffic (FAA JO 7110.65 3-9-4), so
+// it applies here.
 func clearingDownfield(on pavement, track contract.Track) bool {
 	if !track.OnGround || track.Motion != contract.MotionMoving {
 		return false
@@ -335,7 +299,7 @@ func clearingDownfield(on pavement, track contract.Track) bool {
 	east, north := fromPosition.OffsetMeters(track.Position())
 	radians := heading * math.Pi / 180
 	if east*math.Sin(radians)+north*math.Cos(radians) <= linedUpMeters {
-		// Near this end, or behind it: where this aircraft would be.
+		// Near this end or behind it, where this aircraft would line up.
 		return false
 	}
 	return angleBetween(track.GroundTrackDeg, heading) < comingBackDeg

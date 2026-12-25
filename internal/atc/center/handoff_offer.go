@@ -10,10 +10,8 @@ import (
 // The handoff protocol (docs/architecture/handoffs.md), Center's side of it.
 //
 // A centre offers an aircraft to the next radar position before it moves the
-// pilot, and answers the offers made to it. It refuses one only where taking
-// the aircraft would mean handing it straight back to the position offering
-// it — the loop every guard in handoff.go and pilot.go was written against one
-// pair of positions at a time.
+// pilot, and answers the offers made to it. It refuses one only where it would
+// hand the aircraft straight back to the position offering it.
 
 const (
 	eventHandoffOffered  = "center.handoff_offered"
@@ -31,10 +29,10 @@ var handoffs = contract.HandoffDesk{
 }
 
 // offerFirst is the gate in front of every handoff Center makes to a radar
-// position. proceed is true when the transfer is to be made now; otherwise
-// handled says whether the returned outcome finishes the activation — an offer
-// made, or one still outstanding — or whether the caller carries on working
-// the aircraft, because the receiver refused it.
+// position. proceed is true when the transfer is to be made now. Otherwise
+// handled is true when the returned outcome finishes the activation (an offer
+// made, or one still outstanding), and false when the receiver refused the
+// aircraft and the caller carries on working it.
 func (m *Module) offerFirst(ctx context.Context, rec *recorder, state State, input contract.Input, next contract.StationView,
 	words contract.Words, checkIn bool) (outcome contract.Outcome, handled, proceed bool, err error) {
 
@@ -61,8 +59,8 @@ func (m *Module) offerFirst(ctx context.Context, rec *recorder, state State, inp
 		effect.Payload, _ = json.Marshal(handoff{AltitudeFt: m.assignedAltitude(ctx, state, input)})
 	}
 	if checkIn {
-		// The pilot called and is waiting for an answer. "Stand by" is the
-		// honest one while the next position is asked.
+		// The pilot called and is waiting for an answer while the next position
+		// is asked.
 		outcome, err = rec.speak(input, contract.CategoryAdvisory, standByWords(input.Flight.Callsign), due)
 		return outcome, true, false, err
 	}
@@ -119,10 +117,9 @@ func (m *Module) offerUnanswered(ctx context.Context, state State, input contrac
 
 // answerOffer is this position asked whether it takes an aircraft.
 //
-// It takes it unless its own rules would hand the aircraft straight back to
-// the position offering it. That is the only refusal: an aircraft this
-// position would pass on to a third is still progress, and an aircraft it
-// would keep is its own.
+// It takes it unless its own rules would hand the aircraft straight back to the
+// position offering it. An aircraft it would pass on to a third position is
+// still taken.
 func (m *Module) answerOffer(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	event := *input.Coordination
@@ -139,9 +136,9 @@ func (m *Module) answerOffer(ctx context.Context, state State, input contract.In
 // wouldHandBack reports whether this position, given the aircraft now, would
 // hand it straight back to the position offering it.
 //
-// It asks the same question the radar asks, of the position as it would be
-// once handed the aircraft: handed it by the offering position, and — from
-// Departure — handed it out of the terminal area below.
+// It asks the question the radar asks (nextOwner), with the state as it would
+// be after the handoff: handed over by the offering position and, from
+// Departure, out of the terminal area below.
 func (m *Module) wouldHandBack(ctx context.Context, state State, input contract.Input, from contract.Role, fromStation string, altitudeFt int) bool {
 	ownshipPosition := input.World.Ownship.Position()
 	if fromStation == "" || !ownshipPosition.Usable() {

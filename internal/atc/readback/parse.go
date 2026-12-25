@@ -22,18 +22,10 @@ type answer struct {
 
 // parse reads the verdict out of whatever the model wrote around it.
 //
-// The last object, and not the first. A model asked a yes/no question about two
-// texts sometimes answers it twice: it emits an object, argues with itself in
-// prose, and emits a corrected one. Both of the clearance readbacks this was
-// found on did exactly that — the first object said the transponder code was
-// wrong and quoted the same four digits as expected and as heard, the prose
-// noticed, and the second object said correct.
-//
-// Taking the first object would have told a pilot who read their clearance back
-// correctly to say it again. Taking everything between the first brace and the
-// last, which is what this did, produced two objects with prose between them,
-// failed to decode, and told them the same thing by a longer route. The model's
-// answer is the one it finished on.
+// It takes the last object, not the first. A model sometimes emits an object,
+// argues with itself in prose, and emits a corrected one, and its answer is the
+// one it finished on. Decoding everything from the first brace to the last
+// would fail on such a reply.
 func parse(text string) Verdict {
 	said, answered := lastAnswer(text)
 	if !answered {
@@ -58,20 +50,17 @@ func parse(text string) Verdict {
 		verdict.Element, verdict.Expected, verdict.Heard, verdict.Missing = "", "", "", false
 	case string(Incorrect):
 		if contradicts(verdict) {
-			// The answer disagrees with itself: it says a value came back wrong
-			// and then quotes the same value twice. That is not a readback this
-			// console can call incorrect — a role acting on it reissues a
-			// clearance at a pilot who already read it back — and it is not one
-			// it can call correct either, because the model did say something
-			// was wrong. It is the third answer, which is what that answer is
-			// for.
+			// The answer calls a value wrong and quotes the same value twice.
+			// Treating it as incorrect would reissue an instruction the pilot
+			// may have read back, and treating it as correct would ignore the
+			// model's doubt, so it is unverified.
 			return Verdict{Result: Unverified, Confidence: said.Confidence}
 		}
 		if !verdict.Missing {
 			// A name that differs only the way a recogniser bends it is the
 			// same name. This is the one place an "incorrect" may become
-			// "correct", and only for letters in a name: a number that differs
-			// is a different value whatever it is attached to.
+			// "correct", and only for letters in a name: a different number is
+			// a different value whatever it is attached to.
 			switch compareNames(verdict.Expected, verdict.Heard) {
 			case sameName:
 				return Verdict{Result: Correct, Confidence: said.Confidence}
@@ -104,10 +93,9 @@ func lastAnswer(text string) (answer, bool) {
 	return answer{}, false
 }
 
-// contradicts reports an "incorrect" that names no difference.
-//
-// Only for a value said differently, which is the case that carries both sides.
-// A missing element quotes nothing as heard and is not self-contradictory.
+// contradicts reports an "incorrect" that names no difference. It applies only
+// to a value said differently, which carries both sides. A missing element
+// quotes nothing as heard and is not self-contradictory.
 func contradicts(verdict Verdict) bool {
 	if verdict.Missing || verdict.Expected == "" {
 		return false
@@ -120,14 +108,10 @@ func contradicts(verdict Verdict) bool {
 // containsValue reports a heard value that has the expected one in it, whole,
 // with other words beside it.
 //
-// The words are the pilot's and not a difference. At CYYZ Ground rejected a
-// taxi readback with expected "23" and heard "23 Delta Alpha Lima" — the hold
-// short and the callsign after it — and Departure rejected a climb with
-// expected "245" and heard "245 for Thailand", which was the heading and the
-// fix TILAM as the transcriber wrote it. Both pilots had said the value. Like
-// the other contradictions this turns "incorrect" into "say again" and never
-// into "correct": a value with something beside it might be "23 left" for 23,
-// and that is a question for the pilot, not a readback to accept.
+// The other words are usually the pilot's next ones, such as "23 Delta Alpha
+// Lima" for a hold short of 23 followed by the callsign. The result is "say
+// again" and never "correct", because the extra words may matter: "23 left" is
+// not 23.
 func containsValue(expected, heard string) bool {
 	want := words(expected)
 	got := words(heard)
@@ -173,9 +157,8 @@ func equalWords(a, b []string) bool {
 	return true
 }
 
-// sameValue compares two spoken values the way the difference between them
-// would have to be said: ignoring case and the spaces a model puts between
-// digits it is reading out.
+// sameValue compares two spoken values ignoring case and the spaces a model
+// puts between digits it is reading out.
 func sameValue(expected, heard string) bool {
 	return strings.EqualFold(squeeze(expected), squeeze(heard))
 }

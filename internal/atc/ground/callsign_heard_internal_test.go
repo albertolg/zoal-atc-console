@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// What this position takes as the pilot saying their own callsign, given what
-// the model read as the callsign and the whole transmission. Delivery is asked
-// the same transmissions in a test of its own.
+// The cases give what the model read as the callsign and the whole
+// transmission. Delivery runs the same shared cases in its own test.
 func TestWhatCountsAsThePilotsOwnCallsign(t *testing.T) {
 	table := scenario.CallsignOperators()
 	table["ZTZ"] = [2]string{"TOWER", ""}

@@ -13,9 +13,8 @@ import (
 )
 
 // A pilot is filed into every area within reach, and an area they have left
-// keeps a frozen copy of them until its picture expires. After a reconnect the
-// map drew the copy from whichever picture sorted first — the pilot where
-// they had been — and never the report they had just made.
+// keeps a frozen copy of them until its picture expires. The map must draw the
+// newest report, whichever picture sorts first.
 func TestTheMapDrawsAReconnectedPilotWhereTheyAreNow(t *testing.T) {
 	now := time.Now().UTC()
 	pilots := flights{"flight-a": {ID: "flight-a", Callsign: "QTR816", Connected: true}}

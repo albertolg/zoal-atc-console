@@ -13,7 +13,7 @@ import (
 )
 
 // groundOnThisChannel is a field whose tower works ground control on its own
-// channel, as Tuxtla's does on 118.6.
+// channel.
 func groundOnThisChannel(t *testing.T) {
 	t.Helper()
 	saved := positions["CYOW"]
@@ -36,10 +36,8 @@ func landedAndHandedOver(t *testing.T, next ...judgementStub) *scenario.Harness 
 	return h
 }
 
-// Into Tuxtla on 16 December N508SB was told "remain this frequency", asked to
-// taxi to gate 5 fifty seconds later, and was answered by nobody: the call came
-// back to Tower, which took it for a goodbye (T58, #1460). Ground is given the
-// words and answers them.
+// On a shared channel the pilot's next call comes back to Tower. A request
+// Tower has no act for is given to Ground, which answers it.
 func TestATaxiRequestAfterLandingIsGivenToGroundOnASharedChannel(t *testing.T) {
 	remark := judgementStub{Intent: "off_procedure", Confidence: 0.9, Slots: map[string]string{}}
 	for name, heard := range map[string]judgementStub{

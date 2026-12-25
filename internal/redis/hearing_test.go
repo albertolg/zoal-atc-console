@@ -42,7 +42,7 @@ func TestAHearingIsOwedUntilEachListenerHasHeardIt(t *testing.T) {
 }
 
 // A channel is owed what was said on it and nothing said elsewhere, and a
-// hearing everybody has heard is forgotten (#1138).
+// hearing everybody has heard is forgotten.
 func TestAChannelIsOwedWhatWasSaidOnIt(t *testing.T) {
 	ctx := t.Context()
 	client, err := redisstore.Open(ctx, redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})

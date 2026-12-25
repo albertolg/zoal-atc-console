@@ -15,13 +15,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A push ends with the tail swung out along the taxiway, past the junction
-// it was pushed to, so the nose faces the way the aircraft will taxi: up to
-// motion.PushSwingM where the push runs straight on. Out of Ottawa's Gate 16
-// on 28 November ACA465 was pushed, swung and stopped 29.8 metres past the
-// end of its push, and Ground, which took anything over 25 metres from the
-// end to be the tug still pushing, never expected the call for taxi: the AI
-// pilot waited for it at the gate for good.
+// A push ends with the tail swung out along the taxiway, so the nose faces the
+// way the aircraft will taxi. It can stop up to motion.PushSwingM past the
+// junction it was pushed to, and there the push is over and the taxi call is
+// expected.
 func TestAPushSwungOntoTheTaxiwayIsOver(t *testing.T) {
 	ctx := context.Background()
 	h := complexGroundWorking(t, &contract.AbsentModel{}, "14")
@@ -34,8 +31,7 @@ func TestAPushSwungOntoTheTaxiwayIsOver(t *testing.T) {
 	end := push.Route[len(push.Route)-1]
 	junction := geo.At(end.LatitudeDeg, end.LongitudeDeg)
 
-	// The furthest a push ends: the full swing, tail first along the
-	// taxiway, the way Ottawa's ran.
+	// The furthest a push ends: the full swing, tail first along the taxiway.
 	tail := *push.FacingDeg + 180
 	swung := junction.Ahead(tail, motion.PushSwingM/1852, time.Hour)
 	require.InDelta(t, motion.PushSwingM, swung.SurfaceMeters(junction), 0.5)
@@ -49,7 +45,7 @@ func TestAPushSwungOntoTheTaxiwayIsOver(t *testing.T) {
 	assert.Equal(t, "taxi_departure", expectedKey(menu),
 		"pushed, swung and stopped %.0f m past the junction, the pilot asks for the taxi", motion.PushSwingM)
 
-	// Short of the swing it is still the tug's.
+	// Still moving at the push speed, the aircraft is on the tug.
 	world.Ownship.GroundspeedKts = motion.PushKts
 	h.World(world)
 	menu, _, err = h.Menu(ctx)
@@ -57,12 +53,9 @@ func TestAPushSwungOntoTheTaxiwayIsOver(t *testing.T) {
 	assert.Empty(t, expectedKey(menu), "still moving, the push is not over")
 }
 
-// A push that ends beside another gate's point is over all the same. Out of
-// Ottawa's Gate 28 on 29 November Porter 277 was pushed back and stopped 34
-// metres from Gate 30's point. Ground read "standing on a stand" as the tug
-// still being connected, whichever stand it was, never expected the call for
-// taxi, and the aircraft sat holding Gate 28's lead-in for twelve minutes; the
-// next arrival offered Gate 28 was told to hold for traffic.
+// Being on its own stand means the tug is still connected. Stopping beside
+// another gate's point at the end of the push does not, so the push is over
+// there.
 func TestAPushThatEndsBesideAnotherGateIsOver(t *testing.T) {
 	ctx := context.Background()
 	beside := faaComplex()
@@ -95,7 +88,7 @@ func TestAPushThatEndsBesideAnotherGateIsOver(t *testing.T) {
 	assert.Equal(t, "taxi_departure", expectedKey(menu),
 		"stopped at the end of its push, 25 m from Gate 14's point, the pilot asks for the taxi")
 
-	// Still on its own stand, the tug is still being connected.
+	// On its own stand, the tug is still being connected.
 	h.World(atGate())
 	menu, _, err = h.Menu(ctx)
 	require.NoError(t, err)

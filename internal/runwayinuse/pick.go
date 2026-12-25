@@ -12,15 +12,15 @@ import (
 )
 
 // pickUse is the use of the named flow an aircraft is given for what it is
-// doing (#1066). The candidates are the flow's uses for the operation, on
-// runways the field has; of those, the ones its class may use, and of those
-// the ones its procedure serves, and of those the one it planned, each
-// narrowing only where something is left.
-// A departure takes the nearest threshold to where it is, because that is the
-// taxi; an arrival is spread across them by its flight ID, which keeps it on
-// one runway however it moves. Ties and an aircraft with neither go by the
-// flow's own order. Nothing for a query about the field, or a flow with no use
-// for the operation.
+// doing. The candidates are the flow's uses for the operation, on runways the
+// field has; of those, the ones its class may use, and of those the ones its
+// procedure serves, and of those the one it planned, each narrowing only where
+// something is left.
+//
+// A departure takes the nearest threshold, for the shortest taxi; an arrival is
+// spread across them by its flight ID, which keeps it on one runway however it
+// moves. An aircraft with neither takes the flow's first. It finds nothing for
+// a query about the field, or a flow with no use for the operation.
 func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQuery, class string) (navdata.FlowRule, bool) {
 	if query.Operation == contract.RunwayForField || flowName == "" {
 		return navdata.FlowRule{}, false
@@ -141,9 +141,8 @@ func AircraftClasses(wake contract.WakeCategories, sizes contract.AircraftSizes)
 
 // departureFrequency is the frequency the chosen flow publishes for its
 // departures: the first runway use in it that departs and names one, then any
-// use of the chosen runway that names one. Montreal's 06 flow lands 06L and
-// departs 06R on 124.65, and the departure frequency is the 06R one whichever
-// end the console chose.
+// use of the chosen runway that names one. A flow may land on one runway and
+// depart another, so the departing use comes first whichever end was chosen.
 func departureFrequency(flows []navdata.Flow, name, runway string) contract.FrequencyHz {
 	for _, flow := range flows {
 		if flow.Name != name || name == "" {

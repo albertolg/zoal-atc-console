@@ -64,8 +64,7 @@ func turnsOff(t *testing.T, f *Flight) (seconds int, alongM, kts float64) {
 }
 
 // A narrowbody brakes for the high-speed exit past where it can make thirty
-// knots, and takes it at thirty: off the runway inside fifty seconds, rather
-// than braking to fifteen knots and then looking for a way off.
+// knots, and takes it at thirty: off the runway inside fifty seconds.
 func TestANarrowbodyTakesTheHighSpeedExit(t *testing.T) {
 	seconds, along, kts := turnsOff(t, touchedDown(narrowbody, cyyz05Exits))
 	assert.InDelta(t, 1800, along, 60, "the high-speed exit")
@@ -104,10 +103,8 @@ func TestAnExitTooCloseIsPassed(t *testing.T) {
 }
 
 // An exit angled for the other direction is taken round its corner, not cut
-// across. Into San Diego SKW3114 rolled out on 27 toward the exit angled for
-// 09, a turn of 105 to 135 degrees back: the taxi joined the exit's first leg,
-// which runs back alongside the runway, sped up to fifteen knots short of the
-// corner and swung out wide of the taxiway, heading back down the runway.
+// across. It turns back 105 to 135 degrees, and its first leg runs alongside
+// the runway, so joining that leg part-way would skip the corner.
 func TestAnExitAngledBackIsTakenRoundItsCorner(t *testing.T) {
 	for _, turn := range []float64{105, 135} {
 		f := touchedDown(regional, exitsOff(runwayExit{1600, turn}))

@@ -18,12 +18,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// Ground's real-model suite is deliberately outside the hermetic ordinary
-// gate. Running it is an explicit request to test the configured model, so an
-// unavailable provider is a failure rather than a skip.
+// The real-model suite is outside the ordinary gate. Running it is an explicit
+// request to test the configured model, so an unavailable provider is a failure
+// rather than a skip.
 const groundAcceptanceRepeats = 2
 
-// logUnread says so when Ground could not read the model's judgement of a turn.
+// logUnread logs the turn and the provider's raw reply when Ground could not
+// read the model's judgement.
 func logUnread(t *testing.T, judge *llmtest.Judge, turn string, result atcruntime.Result) {
 	t.Helper()
 	if issue := llmtest.JudgementIssue(result.Events, "ground.pilot_turn_observed"); issue != "" {
@@ -75,8 +76,8 @@ func groundHeard(t *testing.T, judge *llmtest.Judge, said groundUtterance) (grou
 			"%q needs a crossing request before its tested turn; provider: %q", said.Name, judge.Last())
 		require.Equal(t, said.Crossing, state.OfferedToTower,
 			"the aircraft is offered to the position that owns the pavement")
-		// Tower takes it and puts them across on its own frequency, so what
-		// comes back here is the aeroplane with the runway behind it.
+		// Tower crosses them on its own frequency and hands them back with the
+		// runway behind them.
 		sent, err := h.Coordination(context.Background(), *towerSays("tower.handoff_accepted", said.Crossing))
 		require.NoError(t, err)
 		require.NotNil(t, sent.Transmission)

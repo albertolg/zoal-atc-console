@@ -9,12 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// An ILS critical area is not the runway's protected zone. At San Diego on 28
-// November apt.dat marks parallel taxiway Bravo "1204 ils 27" a hundred metres
-// south of 09/27, and the boundary of that area was read as a hold short of
-// runway 09: N625TM was taxied there, held, and when cleared for takeoff drove
-// across the grass to the runway, because no taxiway joins it there. Only a
-// departure or arrival zone is where a runway's hold line is painted.
+// An ILS critical area is not the runway's protected zone, and can cover a
+// parallel taxiway with no way onto the runway. Only a departure or arrival
+// zone is where a runway's hold line is painted.
 func TestAnILSCriticalAreaIsNotARunwayHold(t *testing.T) {
 	field := strings.Replace(smallField,
 		"1202 3 4 twoway taxiway_C A\n",

@@ -7,9 +7,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// StandStore is the Redis implementation of stand authority. The hold is a
-// lease, so a console that dies holding a gate does not keep it: every hold
-// carries its own expiry.
+// StandStore is the Redis implementation of stand authority. Every hold is a
+// lease with its own expiry, so a console that dies holding a gate does not
+// keep it.
 type StandStore struct {
 	redis *Client
 }

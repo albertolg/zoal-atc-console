@@ -9,28 +9,27 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The three-sixty, when the extension has not been enough.
+// The three-sixty, for when extending has not been enough.
 //
-// An arrival too high to be turned onto final is extended — sent out on its
-// own side of the final course and brought back when it can make the
-// glidepath — and that is how a controller normally gives an aircraft the
-// miles to lose height in (A18). When the extensions are spent and the
-// aircraft is still too high, what is left is a turn where it is: "make left
-// three-sixty" (FAA JO 7110.65 3-8-2), a two-minute orbit in which it comes
-// down a few thousand feet. It is flown only if traffic allows, because a
-// circle is airspace the aircraft occupies that a straight vector is not; with
-// traffic there, the aircraft is turned in as before (A23). "Expedite descent"
-// is not this position's answer here: it is not always possible or safe for
-// the aircraft, and it is not to be used in lieu of giving it the room
-// (4-5-7). It is said once, at check-in, to an arrival handed over far above
-// the profile to its runway (A78, lateForProfile).
+// An arrival too high to be turned onto final is normally extended: sent out
+// on its own side of the final course and brought back when it can make the
+// glidepath. When the extensions are spent and it is still too high, it is
+// given a turn where it is: "make left three-sixty" (FAA JO 7110.65 3-8-2), a
+// two-minute orbit in which it comes down a few thousand feet. A circle takes
+// more airspace than a straight vector, so it is given only if traffic allows,
+// and otherwise the aircraft is turned in anyway.
+//
+// "Expedite descent" is not used here: it is not always possible or safe for
+// the aircraft, and is not to be used in lieu of giving it the room (4-5-7).
+// It is said once, at check-in, to an arrival handed over far above the
+// profile to its runway (lateForProfile).
 
 const (
 	// orbitWindow is a three-sixty at standard rate, three degrees a second,
 	// and the roll-out.
 	orbitWindow = 150 * time.Second
 	// orbitClearNM and orbitClearFt are the room the turn needs: nobody else
-	// within five miles and a thousand feet and a half of where it is flown.
+	// within five miles and fifteen hundred feet of the aircraft.
 	orbitClearNM = 5.0
 	orbitClearFt = 1500.0
 	// orbitRadiusNM is where the middle of the turn is, beside the aircraft.
@@ -48,7 +47,8 @@ func (m *Module) threeSixty(ctx context.Context, rec *recorder, state State, inp
 	assigned, known := assignedLevel(state)
 	if needed := m.lowestOver(ctx, input, orbitPoints(ownship, direction)); known && !m.clears(ctx, input, assigned, needed) ||
 		ownship.AltitudeFtMSL < float64(needed-100) {
-		// Not over the ground round the turn, which it comes down through.
+		// The ground round the turn is too high for the level it comes down
+		// to.
 		return contract.Outcome{}, false, nil
 	}
 	assignment := Assignment{

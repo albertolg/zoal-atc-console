@@ -47,10 +47,8 @@ func reportingAltimeter(t *testing.T, country string, observation *contract.Obse
 	return h, result.Transmission
 }
 
-// Into Kennedy BSC16 was descended from 16,600 feet, vectored and cleared for
-// the ILS without an altimeter (A62). Under the FAA it goes on initial contact
-// (FAA JO 7110.65 2-7-1, 4-7-10), as information: what is read back is the
-// descent.
+// Under the FAA the altimeter goes on initial contact (FAA JO 7110.65 2-7-1,
+// 4-7-10), as information: what is read back is the descent.
 func TestTheAltimeterGoesWithTheIdentification(t *testing.T) {
 	h, said := reportingAltimeter(t, "USA United States",
 		&contract.Observation{AltimeterInHg: 30.12, AltimeterUnit: contract.PressureInHg},

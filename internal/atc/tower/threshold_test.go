@@ -67,11 +67,9 @@ func withTrack(view contract.WorldView, track contract.Track) contract.WorldView
 	return view
 }
 
-// Into Springfield on 14 November AAL4393 was sent around at two miles for
-// "traffic on the runway". OZT282 was 1,254 metres down it, 250 feet up and
-// climbing at 67 knots: a departure that was past the far end before the
-// arrival was a mile out. 3-10-3 asks about the moment the arrival crosses the
-// threshold, and by then it was separated.
+// A slow departure, airborne and still over the runway when the arrival is two
+// miles out, will be separated by the time the arrival crosses the threshold,
+// which is the moment 3-10-3 asks about.
 func TestAnAirborneDepartureAheadIsNotTrafficOnTheRunway(t *testing.T) {
 	h := clearedToLandKnowingTheField(t)
 	for _, nm := range []float64{2, 0.9, 0.5} {
@@ -91,9 +89,8 @@ func TestAnAirborneDepartureAheadIsNotTrafficOnTheRunway(t *testing.T) {
 	assert.False(t, towerState(t, h).GoAroundIssued)
 }
 
-// An aircraft that has landed and is still rolling out is the arrival's to
-// wait for, not to be sent around for, until it is too late to wait: the
-// landed aircraft has the time a mile of final gives it to turn off.
+// A landed aircraft still rolling out has until the arrival is a mile out to
+// turn off. Only then is the arrival sent around.
 func TestALandedAircraftStillRollingOutIsAGoAroundOnlyLate(t *testing.T) {
 	h := clearedToLandKnowingTheField(t)
 	point := alongRunway25(900)
@@ -112,10 +109,7 @@ func TestALandedAircraftStillRollingOutIsAGoAroundOnlyLate(t *testing.T) {
 	assert.Contains(t, late.Transmission.Text, "go around")
 }
 
-// Into Toronto POE604 circled the field at its capture level for fifteen
-// minutes, crossing 05/23 every lap, and Tower sent POE2616 and then AC252
-// around for "traffic on the runway" (#1188). An aircraft crossing the runway
-// at 1,500 feet is flying over it.
+// An aircraft crossing the runway at 1,500 feet is flying over it, not on it.
 func TestAnAircraftCirclingOverTheFieldIsNotTrafficOnTheRunway(t *testing.T) {
 	h := clearedToLandKnowingTheField(t)
 	point := alongRunway25(900)

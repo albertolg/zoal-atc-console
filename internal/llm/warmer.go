@@ -26,8 +26,8 @@ type WarmerConfig struct {
 	// Every is how often a loaded model is told to stay, inside the half hour
 	// the provider keeps one it has not been asked anything.
 	Every time.Duration
-	// Check is how often the sky is looked at, and so how soon the model is
-	// loading after a pilot connects.
+	// Check is how often to look for a pilot flying, and so how soon the model
+	// is loading after one connects.
 	Check time.Duration
 	// Timeout bounds one load.
 	Timeout time.Duration
@@ -36,11 +36,10 @@ type WarmerConfig struct {
 
 // Warmer keeps the controllers' model loaded while a pilot is flying.
 //
-// A pilot calling by button uses no model, so a flight can go an hour without
-// asking it anything and the provider unloads it. Over Pueblo the next call was
-// a mayday, and ten of the twenty seconds before its answer were the model
-// loading (#1388). With nobody flying it is left to unload, because the memory
-// is the host's.
+// A pilot calling by button uses no model, so the provider can unload it in
+// mid-flight, and the next spoken call, perhaps an emergency, would wait for it
+// to load. With nobody flying it is left to unload, because the memory is the
+// host's.
 type Warmer struct {
 	model   Loader
 	pilots  Pilots

@@ -46,8 +46,8 @@ func TestAnAircraftStoppedOnTheRunwayStillHoldsADepartureShort(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "hold short of runway two five")
 }
 
-// Lined up, the aircraft is cleared for takeoff by this position the moment
-// the runway is its — without having to ask again. Until then it waits.
+// Lined up, the aircraft is cleared for takeoff once the runway is its own,
+// without having to ask again.
 func TestALinedUpAircraftIsClearedWhenTheRunwayIsItsOwn(t *testing.T) {
 	h, runways := ottawa(t, readyThenReadsBack("25"))
 	runways.givenTo("another-flight", "07/25", "departure")

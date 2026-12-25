@@ -14,15 +14,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// How well the console heard is a different doubt from how sure the model is
-// about what it read, and only one of them was ever checked.
-//
-// The numbers below are not invented. The only two transmissions this console
-// has transcribed from real radio scored 0.823 and 0.817, and the second is the
-// one that came back with "as well" for "as filed" and "squat" for squawk.
+// How well the transcriber heard the words is a separate doubt from how sure
+// the model is of what it read, and both are gated. The confidences below 0.83
+// come from real radio audio.
 
-// mumbled is a transmission the transcriber was not sure of. The harness speaks
-// with certainty by default, which is what a typed turn is and what no radio is.
+// mumbled sends a transmission the transcriber was not sure of. The harness
+// speaks with certainty by default, as a typed turn does.
 func mumbled(t *testing.T, h *scenario.Harness, text string, confidence float64) atcruntime.Result {
 	t.Helper()
 	result, err := h.Heard(confidence).Pilot(context.Background(), text)
@@ -45,8 +42,8 @@ func refusedForCapture(t *testing.T, result atcruntime.Result) (float64, bool) {
 	return 0, false
 }
 
-// A model certain about words the transcriber was not certain of used to
-// produce a clearance like any other.
+// A confident model does not make up for a transcriber that could not read the
+// audio.
 func TestAClearanceIsNotIssuedFromAudioNobodyCouldRead(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: judging("clearance_request", 0.98,
@@ -67,8 +64,8 @@ func TestAClearanceIsNotIssuedFromAudioNobodyCouldRead(t *testing.T) {
 	assert.InDelta(t, 0.2, confidence, 0.001)
 }
 
-// The threshold is set below what this console has actually received. A gate
-// that refuses every real pilot is not a safety measure.
+// The threshold sits below the confidence real radio audio scores, so the gate
+// does not refuse ordinary pilots.
 func TestTheGateDoesNotRefuseTheTransmissionsThisConsoleHasHad(t *testing.T) {
 	for _, confidence := range []float64{0.8232, 0.8173} {
 		h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -85,8 +82,7 @@ func TestTheGateDoesNotRefuseTheTransmissionsThisConsoleHasHad(t *testing.T) {
 	}
 }
 
-// A readback is authority too. Accepting one from audio nobody could read is
-// how a clearance comes to be believed accepted when nothing was heard.
+// A readback confirms a clearance, so it is held to the same gate as a request.
 func TestAReadbackIsNotAcceptedFromAudioNobodyCouldRead(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "clearance_request", Confidence: 0.95,
@@ -106,8 +102,8 @@ func TestAReadbackIsNotAcceptedFromAudioNobodyCouldRead(t *testing.T) {
 		"a clearance was believed accepted from audio nobody could read")
 }
 
-// Refusing to hear a mayday because the audio was poor is the worst trade
-// available. Acknowledging one that was not said costs a transmission.
+// An emergency is never refused for poor audio. Acknowledging one that was not
+// said costs only a transmission.
 func TestAnEmergencyIsHeardHoweverBadlyItArrived(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("distress", 0.9, map[string]string{"problem": "fire"}),
@@ -120,8 +116,8 @@ func TestAnEmergencyIsHeardHoweverBadlyItArrived(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Emergency)
 }
 
-// A pilot whose audio is poor is exactly who is asking for a radio check, and
-// exactly who must not be refused one.
+// A radio check is not refused for poor audio, since poor audio is why pilots
+// ask for one.
 func TestARadioCheckIsAnsweredHoweverBadlyItArrived(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("radio_check", 0.9, nil),
@@ -135,9 +131,8 @@ func TestARadioCheckIsAnsweredHoweverBadlyItArrived(t *testing.T) {
 		"the answer to a radio check is what was actually heard")
 }
 
-// Five was being said on every radio check, from nothing but the model having
-// classified the words as one. The scale runs one to five and this console has
-// no instrument for any of them.
+// The readability scale runs one to five, and nothing in this console measures
+// it, so no number is given.
 func TestAReadableRadioCheckDoesNotInventANumber(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model:    judging("radio_check", 0.95, nil),
@@ -151,8 +146,8 @@ func TestAReadableRadioCheckDoesNotInventANumber(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "five")
 }
 
-// A typed transmission is certain by construction: those are the pilot's own
-// characters, and nothing transcribed them.
+// A typed transmission is certain by construction, because nothing transcribed
+// it.
 func TestATypedTurnIsNeverRefusedForCapture(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: judging("clearance_request", 0.95,

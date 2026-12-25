@@ -10,12 +10,10 @@ import (
 // RunwayInUse is the runway a field is working for one aircraft, and why.
 //
 // It is a facility fact rather than any one controller's: every role asking
-// about the same aircraft gets the same answer, because the field decides it
-// from its own authored flow, its own weather and the aircraft (RunwayQuery),
-// never from which controller asks. Reason travels with it because a runway
-// chosen from the wind and a runway chosen from the airport's own published
-// configuration are different kinds of answer, and an operator reading a log
-// should be able to tell which one a pilot was sent to.
+// about the same aircraft gets the same answer, because it depends on the
+// field's flow, its weather and the aircraft (RunwayQuery), never on which
+// controller asks. Reason records whether the wind or the airport's published
+// configuration chose the runway, so a log can show it.
 type RunwayInUse struct {
 	// Runway is the end in use, "07" rather than "07/25".
 	Runway string `json:"runway"`
@@ -42,18 +40,16 @@ const (
 	RunwayArrival   RunwayOperation = "arrivals"
 )
 
-// RunwayQuery is the aircraft a runway is asked for (#1066).
+// RunwayQuery is the aircraft a runway is asked for.
 //
-// A flow publishes several runways for an operation — Toronto's north-east
-// flow departs 05 and 06L and lands 05 and 06R — and which one an aircraft
-// gets depends on the aircraft: the uses its class may make, the procedure it
-// flies, and for a departure where it is. The flow is the field's, decided
-// once from its weather and recorded so it turns only when the wind has
-// convincingly moved (#1230); the runway is a function of the query and that
-// flow and nothing else, so every role and every console asking about one
-// aircraft agrees. A change of flow moves an aircraft that has not yet been
-// given a runway, and a role that has given one keeps it in its own state
-// until it sees the field has turned.
+// A flow may publish several runways for an operation, and which one an
+// aircraft gets depends on the classes a use accepts, the procedure it flies
+// and, for a departure, where it is. The flow is the field's, decided once from
+// its weather and recorded, so that it turns only when the wind has
+// convincingly moved. The runway depends on the query and that flow and nothing
+// else, so every role and every console agrees about one aircraft. A change of
+// flow moves an aircraft that has not yet been given a runway; a role that has
+// given one keeps it in its own state until it sees the field has turned.
 type RunwayQuery struct {
 	Operation RunwayOperation
 	// FlightID is the aircraft. An arrival's runway is chosen from it, so it
@@ -67,11 +63,9 @@ type RunwayQuery struct {
 	// Procedure is a SID or STAR the aircraft flies or asked for. Only the
 	// runways it serves are offered, where it serves any of them.
 	Procedure string
-	// Runway is the end the aircraft planned to use. Where the flow uses it
-	// for the operation it is the answer, because a field departing 05 and
-	// 06L has no reason to move an aircraft planned off 06L onto 05; where
-	// it does not, it says nothing and the aircraft is given one as if it
-	// had planned none.
+	// Runway is the end the aircraft planned to use. Where the flow uses it for
+	// the operation it is the answer. Where it does not, it is ignored and the
+	// aircraft is given a runway as if it had planned none.
 	Runway string
 }
 
@@ -105,10 +99,9 @@ func (q *RunwayQuery) Filed(plan FlightPlan, airport string) RunwayQuery {
 	return out
 }
 
-// FiledQuery is the query asked with the plan the flight filed, where there
-// is one. A plan that cannot be read leaves the query as it was: the aircraft
-// is given a runway as if it had planned none, which is what it was given
-// before plans carried runways.
+// FiledQuery is the query asked with the plan the flight filed, where there is
+// one. A plan that cannot be read leaves the query as it was, and the aircraft
+// is given a runway as if it had planned none.
 func FiledQuery(ctx context.Context, plans FlightPlans, flightID, airport string, q RunwayQuery) RunwayQuery {
 	if plans == nil || strings.TrimSpace(flightID) == "" {
 		return q
@@ -178,10 +171,9 @@ func queryOf(input Input, operation RunwayOperation) RunwayQuery {
 
 // Configuration is how a field is being run.
 //
-// A field with no answer is the ordinary case rather than a failure: an airport
-// with no authored flows, whose weather nothing has reported, is a field the
-// console cannot choose a runway for, and a controller asks the pilot instead
-// of sending them to one it made up.
+// A field with no answer is an ordinary case rather than a failure: with no
+// authored flows and no reported weather there is nothing to choose a runway
+// from, and a controller asks the pilot instead.
 type Configuration interface {
 	InUse(ctx context.Context, airportID string, query RunwayQuery) (RunwayInUse, bool, error)
 }

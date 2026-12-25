@@ -41,12 +41,9 @@ const (
 	intentContact     intent = "contact"
 	intentTaxiRequest intent = "taxi_request"
 	intentPushback    intent = "pushback_request"
-	// intentClearanceRequest is a pilot asking Ground for the IFR clearance
-	// or VFR departure clearance that Clearance Delivery issues. At CYYZ
-	// DAL114 asked four times — "Pearson ground, Delta 114 at spot 142,
-	// looking to pick up IFR to Los Angeles" — and was told "go ahead" twice
-	// and "Ground has no information on that" twice, because the request was
-	// on no list here.
+	// intentClearanceRequest is a pilot asking Ground for the IFR clearance or
+	// VFR departure clearance that Clearance Delivery issues, so that the pilot
+	// can be sent there.
 	intentClearanceRequest intent = "clearance_request"
 	intentTaxiDetail       intent = "taxi_detail"
 	intentCrossingRequest  intent = "crossing_request"
@@ -60,12 +57,10 @@ const (
 	intentQuestion        intent = "question"
 	intentAcknowledgement intent = "acknowledgement"
 	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
+	// no procedural act for: a remark, an observation, a question about
 	// something other than the instruction they hold, or information they are
-	// volunteering. It is D49's act, and it exists because `unknown` catches
-	// almost none of this: measured at Delivery, an apology came back as an
-	// opening call and got "go ahead", and a question about conditions was
-	// redirected to another position that had no more of an answer.
+	// volunteering. Without it the model reads these as an opening call or a
+	// question about an instruction rather than as intentUnknown.
 	intentOffProcedure intent = "off_procedure"
 	intentUnknown      intent = "unknown"
 )
@@ -93,9 +88,8 @@ func (i intent) priority() int {
 		return 60
 	case intentTaxiRequest:
 		return 50
-	// A pushback is answered just under a taxi request. They are the same
-	// moment in the same conversation, and a pilot who asks for both in one
-	// breath is told about the taxi they can have before the push they cannot.
+	// Just under a taxi request, so a pilot who asks for both is answered about
+	// the taxi first.
 	case intentPushback:
 		return 48
 	case intentTaxiDetail:
@@ -104,8 +98,8 @@ func (i intent) priority() int {
 		return 47
 	case intentProgressive:
 		return 45
-	// Above a taxi request: "we missed our turn, request new taxi" is one thing,
-	// and this is the act that knows where they are.
+	// Above a taxi request: "we missed our turn, request new taxi" is one
+	// report, and this act is the one that routes from where they are.
 	case intentOffRoute:
 		return 52
 	case intentQuestion:
@@ -115,9 +109,9 @@ func (i intent) priority() int {
 	case intentAcknowledgement:
 		return 15
 	case intentOffProcedure:
-		// Above contact and below every act that asks or answers. A pilot who
-		// opens with their callsign and then says something else has said
-		// something else, and "go ahead" is not an answer to it.
+		// Above contact and below every act that asks or answers. "Go ahead" is
+		// no answer to a pilot who opened with their callsign and then said
+		// something else.
 		return 12
 	case intentContact:
 		return 10
@@ -156,9 +150,9 @@ func (h *hearing) deferred() []DeferredAct {
 	return deferred
 }
 
-// slot returns the first of several slot names the model may have filled.
-// Which slot a value landed in is a detail of how the transmission was worded;
-// what Ground needs is the value.
+// slot returns the first of several slot names the model filled, normalized for
+// what the slot holds. Which slot a value lands in depends on how the
+// transmission was worded.
 func slot(j judgement, names ...string) string {
 	for _, name := range names {
 		if value := strings.TrimSpace(j.Slots[name]); value != "" {
@@ -303,10 +297,9 @@ type judgeContext struct {
 }
 
 // judgeStateContext carries only conversational posture. Exact instructions,
-// routes, runway values, callsigns and transaction IDs are intentionally
-// absent: showing the model an expected readback lets it repair missing or
-// damaged pilot words toward Ground's own answer before policy can compare
-// them.
+// routes, runway values, callsigns and transaction IDs are left out on purpose:
+// a model shown the expected readback repairs missing or damaged pilot words
+// toward it before policy can compare them.
 type judgeStateContext struct {
 	ContactEstablished   bool   `json:"contact_established,omitempty"`
 	LastIntent           string `json:"last_intent,omitempty"`
@@ -314,9 +307,8 @@ type judgeStateContext struct {
 	TaxiIssued           bool   `json:"taxi_issued,omitempty"`
 	TaxiAwaitingReadback bool   `json:"taxi_awaiting_readback,omitempty"`
 	TaxiInbound          bool   `json:"taxi_inbound,omitempty"`
-	// AwayAtTower says this aircraft has been handed to Tower to cross a
-	// runway and has not been given back. A pilot asking about the crossing
-	// while it is true is asking the wrong position.
+	// AwayAtTower says this aircraft has been handed to Tower to cross a runway
+	// and has not been given back.
 	AwayAtTower           bool `json:"away_at_tower,omitempty"`
 	Progressive           bool `json:"progressive,omitempty"`
 	HandedToTower         bool `json:"handed_to_tower,omitempty"`
@@ -324,9 +316,8 @@ type judgeStateContext struct {
 	TaxiDestinationNeeded bool `json:"taxi_destination_needed,omitempty"`
 	TaxiPositionNeeded    bool `json:"taxi_position_needed,omitempty"`
 	// HoldPositionIssued says Ground's last instruction was "hold position",
-	// for traffic ahead or on the route. Without it "Hope position Air
-	// Canada 21." — the transcriber's "hold position" — was judged
-	// off_procedure at Hanoi and stood by (G67).
+	// for traffic ahead or on the route. It lets the model recognise a damaged
+	// readback such as "hope position".
 	HoldPositionIssued bool `json:"hold_position_issued,omitempty"`
 }
 
@@ -389,10 +380,8 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 		return hearing{}, fmt.Errorf("ground: encode judge context: %w", err)
 	}
 	// The transmission again, on its own line and last, in the "Pilot:" form
-	// the examples are written in. Inside the facts alone it was read as a
-	// briefing: into Vancouver, "Standby AC21" came back "the actual pilot
-	// transmission is missing from your prompt" and was answered "say again".
-	// Departure found the same on three of four turns of a departure.
+	// the examples are written in. Inside the facts alone, the model can miss
+	// it and report that no transmission was given.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("ground: encode transcript: %w", err)
@@ -551,10 +540,10 @@ func parseJudgement(text string) (hearing, error) {
 	return h, nil
 }
 
-// actRules is how this seat reads a judgement. A broken tail behind a good
-// first act is a thing this model server produces (Ground's G61): the first
-// act is kept when it reads cleanly on its own, but never when what was broken
-// might have been a mayday or a pan-pan.
+// actRules is how this seat reads a judgement. The model can produce a broken
+// tail behind a good first act. The first act is kept when it reads cleanly on
+// its own, but never when what was broken might have been a mayday or a
+// pan-pan.
 var actRules = contract.ActRules[intent]{
 	Accepted: intent.accepted, Priority: intent.priority, Unknown: intentUnknown,
 	MinimumConfidence: minimumConfidence, MaxActs: maxActs,
@@ -562,14 +551,9 @@ var actRules = contract.ActRules[intent]{
 }
 
 // judgeWorld is the world the judge is shown: where the aircraft is, without
-// the traffic around it.
-//
-// Deciding what a pilot meant needs neither. The traffic list was ten thousand
-// characters of every other aircraft the picture held, re-sent with every
-// call — two thirds of this prompt at CYYZ — and a model that reads a prompt
-// at a couple of hundred tokens a second spent half a minute on it before
-// answering. The policy that acts on traffic reads it from the input, not
-// from anything the model wrote.
+// the traffic around it. Traffic does not help decide what a pilot meant, and
+// at a busy field it dominates the prompt and slows the answer. The policy that
+// acts on traffic reads it from the input.
 func judgeWorld(world contract.WorldView) contract.WorldView {
 	world.Tracks = nil
 	return world

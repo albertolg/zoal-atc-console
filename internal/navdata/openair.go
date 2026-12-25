@@ -8,25 +8,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The published airspace, which is the other half of who owns the sky.
+// The published airspace file.
 //
-// atc.dat says which controller works a position and on what frequency, and it
-// draws a boundary for each one. What it does not draw is a terminal area
-// anywhere the simulator's own data has no TRACON: at Ottawa the only volumes
-// over the field are the tower's control zone to 3,000 feet and a centre's from
-// the ground to 60,000, so the departure controller a pilot is actually handed
-// to owns nothing at all. It could neither justify a climb nor keep an
-// aircraft, and a live flight sat at 2,700 feet being told only "radar
-// contact".
+// atc.dat says which controller works a position and on what frequency, and
+// draws a boundary for each one, but it draws no terminal area at a field with
+// no TRACON in the simulator's data. There the only volumes are the tower's
+// control zone and the centre's, and a departure controller would own no sky.
+// The airspace file publishes the terminal area; which of the volumes over a
+// field it is, terminal_area.go decides.
 //
-// The terminal area is published, in the airspace file this file parses.
-// Ottawa's is Class C from 1,500 to 12,500 feet. Which of the volumes over a
-// field are its terminal area is terminal_area.go's question.
-//
-// This file reads geometry and nothing else. Which role works a volume and on
-// what channel stays where it already is — the published frequency's own name —
-// because a boundary is a fact about the sky and a position is a fact about a
-// facility, and mixing them is how a console starts inferring who a pilot meant.
+// This file reads geometry only. Which role works a volume and on what channel
+// comes from the published frequency's own name.
 
 // ControlledAirspace is one published volume: a class, a name, a floor, a
 // ceiling and the polygon it encloses.
@@ -46,12 +38,11 @@ type ControlledAirspace struct {
 
 // ParseControlledAirspace reads the OpenAir airspace file.
 //
-// The dialect in the shipped file is deliberately narrow and this parser is
-// narrow with it: every one of its 26,077 volumes is AC/AN/AL/AH followed by DP
-// vertices, with no arcs, circles or variables, and every altitude is either
-// GND or a figure in feet MSL. A directive this does not know is skipped rather
-// than guessed at, and a volume missing a class, a name or either limit is
-// dropped, because a boundary with no floor is not a boundary.
+// The shipped file uses a narrow dialect and the parser reads only that: every
+// volume is AC/AN/AL/AH followed by DP vertices, with no arcs, circles or
+// variables, and every altitude is either GND or a figure in feet MSL. An
+// unknown directive is skipped rather than guessed at, and a volume missing a
+// class, a name or either limit is dropped.
 func ParseControlledAirspace(text string) []ControlledAirspace {
 	var out []ControlledAirspace
 	var current *ControlledAirspace
@@ -79,9 +70,8 @@ func ParseControlledAirspace(text string) []ControlledAirspace {
 		directive, value := line[:2], strings.TrimSpace(line[2:])
 		switch directive {
 		case "AC":
-			// A class begins a volume, so it also ends the one before it. The
-			// file separates them with a blank line as well; neither is relied
-			// on alone.
+			// A class begins a volume, so it also ends the one before it,
+			// whether or not the blank line that separates them is there.
 			finish()
 			current = &ControlledAirspace{Class: strings.ToUpper(value)}
 		case "AN":
@@ -112,9 +102,8 @@ func ParseControlledAirspace(text string) []ControlledAirspace {
 // openAirAltitude reads a limit in the two forms the file uses: the surface,
 // and a figure in feet above mean sea level.
 //
-// A form this does not recognise returns false rather than zero. Zero is a real
-// altitude — several volumes are published with a floor of "0 MSL" — so a
-// failed read that returned it would put a terminal area's floor on the sea.
+// A form this does not recognise returns false rather than zero, because zero
+// is a real altitude: several volumes have a floor of "0 MSL".
 func openAirAltitude(value string) (float64, bool) {
 	value = strings.ToUpper(strings.TrimSpace(value))
 	if value == "GND" || value == "SFC" {
@@ -185,7 +174,7 @@ func sexagesimal(figure, hemisphere, positive, negative string) (float64, bool) 
 func (a *ControlledAirspace) controlZone() bool { return a.Class == "CTR" }
 
 // controlled reports a class an IFR aircraft is worked in. The special-use
-// classes — restricted, prohibited, danger, alert — are published in the same
+// classes (restricted, prohibited, danger, alert) are published in the same
 // file and are not anybody's terminal area.
 func (a *ControlledAirspace) controlled() bool {
 	switch a.Class {

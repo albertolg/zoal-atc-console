@@ -14,7 +14,7 @@ import (
 )
 
 // onVectors is an arrival given its first vector and having read it back by
-// button, as DAL584 and DAL1237 did (A83), and where it was when it did.
+// button, and where it was when it did.
 func onVectors(t *testing.T) (*scenario.Harness, contract.WorldView) {
 	t.Helper()
 	start := relativeTo(-10, 4, 250, 8000)
@@ -44,9 +44,8 @@ func reported(t *testing.T, h *scenario.Harness, after time.Duration, world cont
 	return heard.Transmission
 }
 
-// Read back by button and flown the other way: told to check the heading, and
-// given it again, once (A83). Into Bermuda DAL584 read back its base and flew
-// 055 for two and a half minutes with nothing said.
+// A heading read back by button and not flown is checked with the pilot and
+// given again, once.
 func TestAHeadingReadBackAndNotFlownIsSaidAgain(t *testing.T) {
 	h, at := onVectors(t)
 	assigned := *approachState(t, h).Assigned
@@ -87,9 +86,8 @@ func TestAHeadingFlownIsNotChecked(t *testing.T) {
 	}
 }
 
-// Levelled a thousand feet above the altitude it was given and held there:
-// told to check it, and given it again (A83). Into Bermuda DAL584 held 3,000
-// feet, a fix on its flight plan, with 2,000 assigned.
+// Levelled a thousand feet above the altitude it was given and held there, the
+// aircraft is told to check it and given it again.
 func TestALevelOffAboveTheAssignmentIsSaidAgain(t *testing.T) {
 	h, at := onVectors(t)
 	assigned := *approachState(t, h).Assigned

@@ -13,18 +13,12 @@ import (
 
 // The destination's weather, read to a pilot who asks for it.
 //
-// A centre controller asked "what's the weather doing in Ottawa" reads the
-// latest observation off their display: the time, the wind, the visibility,
-// the cloud that matters and the altimeter. Toronto Center was asked exactly
-// that at FL387 and said it had no information, because nothing on its sheet
-// was weather. The observation is the field's own, as the simulator reports
-// it; nothing here forecasts or invents one. Where there is no current
-// observation the pilot is sent to the field's ATIS instead, and only where
-// the field publishes one.
+// The observation is the field's own, as the simulator reports it; nothing here
+// forecasts or invents one. Where there is no current observation the pilot is
+// sent to the field's ATIS instead, and only where the field publishes one.
 
 // observationGood is how old an observation may be and still be read out. A
-// field reports hourly, so two hours is one missed report; beyond that it is
-// somebody else's weather.
+// field reports hourly, so two hours allows one missed report.
 const observationGood = 2 * time.Hour
 
 // destination is the field this aircraft is going to: the strip's, else the

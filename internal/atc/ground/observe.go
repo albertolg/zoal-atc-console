@@ -8,40 +8,26 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// observe is Ground watching the surface rather than answering a radio call.
-//
-// One thing here can be urgent: an aircraft moving onto a runway it was told to
-// hold short of. Everything else is help for a pilot who asked for it.
+// observe is Ground watching the surface rather than answering a radio call:
+// runway and spacing alerts, holds that can be lifted, arrival at a runway or
+// stand, and progressive taxi.
 func (m *Module) observe(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
-	// A flight session that ended is a different journey, and nothing Ground
-	// knew about the last one is true of this one. The pavement it was holding
-	// goes back and its own state goes with it.
+	// An ended flight session is a different journey, so its pavement and its
+	// state both go. State left behind would describe the next flight wrongly,
+	// such as HandedToTower dropping every acceptance Tower sends.
 	//
-	// Keeping the state was G26, deferred to M-G7 as a tidiness matter. It is
-	// not one. A handoff completed at the end of one flight left HandedToTower
-	// set, and on the next flight in the same airframe every acceptance Tower
-	// sent was dropped as "the aircraft has already gone": the pilot reported
-	// holding short of 25 twice, Tower agreed to take them both times, and
-	// nobody ever said "contact Tower". Ground had handed this aeroplane over
-	// seventeen hours earlier.
-	//
-	// Before the frequency gate: an ended session reaches every position
-	// addressed to no frequency at all, and behind the gate Ground forgot
-	// nothing and gave no pavement back (#1079).
+	// This comes before the frequency gate because an ended session reaches
+	// every position with no frequency at all.
 	if input.WorldEvent != nil && input.WorldEvent.Kind == contract.WorldSessionEnded {
-		// An ended session reaches every position with no station, so the
-		// airport is the one this record says it is about. Released at the
-		// input's own, which is blank, it gave back nothing: the pavement of
-		// every AI aircraft that left was held until it lapsed (#1079).
+		// An ended session carries no station, so the airport is the one this
+		// record is about. A release at a blank facility gives back nothing.
 		at := input
 		if at.Station.Facility == "" {
 			at.Station.Facility = state.Facility
 		}
 		m.releaseRoute(ctx, at)
-		// And the gate it was sent to. An arrival cleared to taxi to gate 12
-		// that left before parking, or parked and left two minutes later as
-		// an AI arrival does, kept the gate for the hold's thirty minutes,
-		// and every arrival behind it was sent elsewhere or refused.
+		// And the gate it was sent to, which would otherwise stay held for
+		// standHoldLife and turn other arrivals away.
 		if state.Stand != "" && m.stands != nil {
 			_ = m.stands.Release(ctx, at.Station.Facility, state.Stand, input.Flight.ID)
 		}
@@ -71,9 +57,8 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	instruction := *state.Taxi
 
-	// Pavement goes back as the aircraft is seen past it rather than on a
-	// timer, because Ground cannot know how long a taxi takes and a taxiway
-	// handed on a clock would go to somebody else under a moving aeroplane.
+	// Released by observed progress, not on a timer, because Ground cannot know
+	// how long a taxi takes.
 	m.releasePassed(ctx, input, field, instruction.Path)
 	if state.RampHeld == "" {
 		// An arrival giving way has given its pavement ahead back on purpose.
@@ -84,7 +69,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		return outcome, err
 	}
 	// Before anything else that could end the turn: an aircraft off its route
-	// with a runway in front of it is the other thing here that is urgent.
+	// with a runway in front of it is urgent.
 	state.RouteWatch = noteRoute(rec, field, state, input)
 	if outcome, decided, err := watchWrongRunway(rec, field, state, input); decided || err != nil {
 		return outcome, err
@@ -98,16 +83,13 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, decided, err := watchSpacing(rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}
-	// Before the aircraft is handed over at the runway it was sent to: a
-	// field that has turned round is departing somewhere else.
+	// Before the aircraft is handed over at the runway it was sent to, because
+	// the field may now be departing another one.
 	if outcome, decided, err := m.watchRunwayChange(ctx, rec, state, input); decided || err != nil {
 		return outcome, err
 	}
-	// Arriving at the runway Ground sent them to is the end of Ground's job,
-	// and it is something the console can see. Waiting for the pilot to
-	// announce it leaves an aircraft sitting at the hold line on a frequency
-	// that has nothing left to say to it, which is where this was found: the
-	// pilot had to call Ground to be sent to Tower.
+	// Reaching the runway ends Ground's job, and the console can see it, so the
+	// handoff does not wait for the pilot to report it.
 	if outcome, decided, err := m.watchArrival(ctx, rec, state, field, instruction, input); decided || err != nil {
 		return outcome, err
 	}
@@ -122,9 +104,8 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	step, words, ok := nextStep(field, instruction, input)
 	if !ok || step <= state.ProgressiveStep {
-		// Either the aircraft is not somewhere on its route that this console
-		// recognises, or it has not moved on since the last step. Repeating an
-		// instruction the pilot is already following is not progressive taxi.
+		// Either the aircraft is not at a place on its route, or it has not
+		// moved on since the last step. The same step is not repeated.
 		return rec.Silent("ground_progressive_step_unchanged")
 	}
 	rec.Add(eventProgressiveAdvanced, progressiveAdvanced{Step: step})
@@ -132,69 +113,45 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 }
 
 // watchArrival hands the aircraft to Tower when it has reached the runway it
-// was taxied to, without waiting to be told.
-//
-// It wants the aircraft stopped as well as arrived. An aeroplane still rolling
-// toward the line has not finished arriving, and a handoff spoken while it is
-// moving is one the pilot answers with a readback they then have to interrupt
-// to stop.
+// was taxied to, without waiting to be told. The aircraft must be stopped as
+// well as arrived, so the pilot is not given a handoff while still taxiing to
+// the line.
 func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, field *diagram, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
 	if state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" {
-		// Gone, away being crossed, or already offered. None of them is an
-		// aircraft to hand over again.
+		// Gone, away being crossed, or already offered.
 		return contract.Outcome{}, false, nil
 	}
 	if state.RouteWatch.stopOutstanding() {
-		// Stopped by the guard at a runway it was not sent to this way. Told to
-		// hold position and then to contact Tower, it would be Tower's aircraft
-		// somewhere Tower does not expect one. Its way on comes first.
+		// Stopped by the guard at a runway it was not sent to this way, where
+		// Tower does not expect it. It needs a new route first.
 		return contract.Outcome{}, false, nil
 	}
-	// Both runways this taxi can end at, and this used to watch only one.
-	//
-	// A taxi across a runway carries two: the hold short in the way, and the
-	// destination at the end. Watching the hold short alone is right for as
-	// long as the aircraft is still short of it, and the ordinary flow keeps it
-	// right — Tower crosses the aeroplane and hands it back, and the reissued
-	// taxi names the next runway. An aircraft that crosses without being
-	// crossed breaks out of that: the hold short it busted is never retired, so
-	// this watched a runway behind the aeroplane while it taxied to its
-	// departure runway and stopped there, and nothing handed it over.
-	//
-	// The pilot's own report had the same blind spot and is fixed with this, in
-	// holdShortReport. Fixing one and not the other would make the two halves
-	// of this answer differently depending on which came first, which is the
-	// thing the note above says a controller must not do.
+	// A taxi across a runway can end at two: the hold short in the way, and the
+	// destination. Both are watched, because an aircraft that crosses without
+	// Tower leaves its hold short in force behind it and still has to be handed
+	// over at its departure runway. holdShortReport answers the same two.
 	ownshipPosition := input.World.Ownship.Position()
 	if !ownshipPosition.Usable() {
 		return contract.Outcome{}, false, nil
 	}
 	// A hold line off the route counts only for an aircraft that has left the
-	// route, which is the pilot who took another way to the runway. At CYOW
-	// AC21 was told to hold position on Echo for traffic, a quarter of a mile
-	// short of the 07 hold line it was taxiing to, and stopped 118 metres from a
-	// hold line for 32 on another taxiway. Ground read that as arriving at the
-	// departure runway and handed it to Tower as a departure, so Tower had no
-	// crossing to give when the pilot asked to cross 07. An aircraft on its
-	// route reaches the hold lines on it, and one Ground stopped for traffic has
-	// not arrived anywhere.
+	// route, which is a pilot who took another way to the runway. An aircraft
+	// on its route may stop near a hold line on another taxiway without having
+	// arrived, and one Ground stopped for traffic has not arrived anywhere.
 	offRoute := field.metersFromRoute(instruction.Path, input.World.Ownship) > offRouteMeters &&
 		state.SpacingHeld == ""
 	onPath := make(map[string]bool, len(instruction.Path))
 	for i, id := range instruction.Path {
-		// Where a route begins is not where it arrives. One that starts by
-		// turning back from a hold line has that line on it, and an aircraft
-		// told to leave it had reached its runway (G92).
+		// Where a route begins is not where it arrives: a route that turns back
+		// from a hold line has that line on it.
 		if i > 0 || len(instruction.Path) == 1 {
 			onPath[id] = true
 		}
 	}
 	for _, arrival := range arrivalsFor(instruction) {
-		// Any holding position protecting the runway, not only the one the
-		// route happened to plan through. A field of this size has several ways
-		// onto one runway, a pilot stops at whichever the taxi actually
-		// reached, and an aircraft that is demonstrably at a hold line for the
-		// runway it was sent to has arrived at it whichever line that is.
+		// Any holding position protecting the runway counts, not only the one
+		// the route planned through, because a field may have several ways onto
+		// one runway and the pilot may stop at another.
 		runway, charted := field.surface.FindRunway(arrival.runway)
 		if !charted {
 			continue
@@ -212,9 +169,8 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		if nearest > arrivedMeters || input.World.Ownship.GroundspeedKts >= arrivedBelowKts {
 			continue
 		}
-		// Stopped at a runway it has to cross is asking for the crossing; stopped
-		// at the runway it is departing is not yet asking for takeoff, which the
-		// pilot says when they are ready.
+		// Stopped at a runway it has to cross is asking for the crossing.
+		// Stopped at the runway it is departing is not yet asking for takeoff.
 		outcome, err := m.handOffToTower(ctx, rec, input, arrival.runway,
 			arrival.purpose, instruction.Destination, instruction.Intersection,
 			arrival.purpose == handoffForCrossing, cancelReadbackTimer(instruction.ID))
@@ -224,15 +180,9 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 }
 
 // watchParked ends a taxi to a stand, or anywhere that is not a runway, once
-// the aircraft is stopped where it was sent (G-2, docs/architecture/
-// exploration.md).
-//
-// A taxi to a runway ends with Tower. One to a gate had no end at all: the
-// instruction stayed in force with the aircraft parked on its stand, and
-// Ground, which offers a new taxi only when none is in force, offered nothing
-// again. A pilot turning round, or repositioning, could not ask for a runway
-// by button. Arriving is something the console can see, as it is at a hold
-// line, and nobody has to report it.
+// the aircraft is stopped where it was sent (docs/architecture/exploration.md).
+// Ground offers a new taxi only when none is in force, so without this a parked
+// aircraft could not ask for another.
 func (m *Module) watchParked(ctx context.Context, rec *recorder, field *diagram, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
 	ownshipPosition := input.World.Ownship.Position()
 	if instruction.DestinationRunway || instruction.DestinationNode == "" || !ownshipPosition.Usable() {
@@ -242,10 +192,9 @@ func (m *Module) watchParked(ctx context.Context, rec *recorder, field *diagram,
 	if !known {
 		return contract.Outcome{}, false, nil
 	}
-	// A stand is reached on it, as standAt reads one, never at the hold-line
-	// allowance: stands sit a wingspan apart across an apron, and into San
-	// Diego AAL2438, stopped where it vacated 27, was 112 metres from Gate 7
-	// and had "arrived" before it moved.
+	// A stand is reached within atStandMeters, not the hold-line allowance:
+	// stands sit a wingspan apart, so the wider limit would count an aircraft
+	// as parked before it reached the apron.
 	reach := float64(arrivedMeters)
 	if node.Kind == contract.SurfaceParking {
 		reach = atStandMeters
@@ -268,12 +217,9 @@ type arrival struct {
 }
 
 // arrivalsFor is the hold short in the way and the runway at the end, in that
-// order.
-//
-// The hold short first because it is the nearer of the two on any route that
-// has both, so an aircraft stopped at it is answered about the runway in front
-// of it rather than the one beyond. They are the same runway on a taxi straight
-// to a departure runway, and that is one entry rather than two.
+// order, so an aircraft stopped at the nearer one is answered about it. On a
+// taxi straight to a departure runway they are the same runway and give one
+// entry.
 func arrivalsFor(instruction TaxiInstruction) []arrival {
 	var out []arrival
 	if instruction.HoldShort != "" {
@@ -284,16 +230,15 @@ func arrivalsFor(instruction TaxiInstruction) []arrival {
 		out = append(out, arrival{instruction.HoldShort, purpose})
 	}
 	if instruction.DestinationRunway && !sameRunway(instruction.Destination, instruction.HoldShort) {
-		// The runway they were taxied to. Reaching it is a departure whatever
-		// happened at the hold short behind them.
+		// Reaching the runway they were taxied to is a departure whatever
+		// happened at the hold short.
 		out = append(out, arrival{instruction.Destination, handoffForDeparture})
 	}
 	return out
 }
 
-// watchHoldShort is the runway-boundary monitor. A hold short that the aircraft
-// is not honouring is the one thing on this frequency that cannot wait for the
-// pilot to call.
+// watchHoldShort alerts an aircraft that is not honouring its hold short. It
+// cannot wait for the pilot to call.
 func watchHoldShort(rec *recorder, field *diagram, state State, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
 	if instruction.HoldShort == "" {
 		if state.AlertedRunway != "" {
@@ -316,16 +261,16 @@ func watchHoldShort(rec *recorder, field *diagram, state State, instruction Taxi
 			holdPositionWords(input.Flight.Callsign, instruction.HoldShort))
 		return outcome, true, err
 	case meters > incursionClearMeters && state.AlertedRunway != "":
-		// Properly clear again, so the alert is rearmed. The gap between the
-		// two distances is deliberate: an aircraft parked on the hold line must
-		// not flip between alerted and clear on every telemetry tick.
+		// Clear again, so the alert is rearmed. The gap between the two
+		// distances keeps an aircraft on the hold line from flipping between
+		// alerted and clear.
 		rec.Add(eventIncursionCleared, incursionCleared{Runway: state.AlertedRunway})
 	}
 	return contract.Outcome{}, false, nil
 }
 
-// nextStep is the one thing to do next, worked out from where the aircraft
-// actually is rather than from how far along Ground last assumed it was.
+// nextStep is the one thing to do next, worked out from where the aircraft is
+// rather than from the last step given.
 func nextStep(field *diagram, instruction TaxiInstruction, input contract.Input) (int, contract.Words, bool) {
 	node, meters, found := field.nearest(input.World.Ownship)
 	if !found || meters > locatedMeters {
@@ -360,26 +305,23 @@ func indexOf(path []string, id string) int {
 	return -1
 }
 
-// handleTimer is Ground noticing that something it is waiting for has not
-// happened.
+// handleTimer is Ground acting on a deadline that has passed.
 func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	callsign := input.Flight.Callsign
 	switch input.Timer.Kind {
 	case timerAnswerDue:
-		// The one timer here that is not a deadline about the pilot. It is
-		// this controller's own note that it owes somebody an answer, and it
-		// comes due immediately: the waiting it exists for is the model's.
+		// Not a deadline about the pilot: Ground's own note that it owes an
+		// answer, due immediately.
 		return m.answering(ctx, rec, state, stateVersion, input)
 
 	case timerReadbackOverdue:
 		if state.Taxi == nil || state.Taxi.ReadBack {
 			return rec.Silent("ground_readback_already_complete")
 		}
-		// The pilot is already answering: a transmission of theirs has been
-		// captured since this deadline was set and is still being transcribed
-		// or judged. Reminding them now would be answering somebody
-		// mid-sentence, so the clock is restarted and nothing is said.
+		// The pilot has transmitted since this deadline was set, and it is
+		// still being transcribed or judged. Restart the clock rather than
+		// remind somebody who may be answering.
 		if input.PilotIsAnswering(max(input.Timer.ArmedAtTurn, state.PassedTurn)) {
 			return rec.Silent("ground_pilot_is_already_answering",
 				readbackTimer(state.Taxi.ID, input.Since(), state.Taxi.Words()))
@@ -387,33 +329,26 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if input.Timer.ID != contract.ReadbackTimerID(state.Taxi.ID) {
 			return rec.Silent("ground_stale_readback_timer")
 		}
-		// The cockpit has not said the words have played yet. The deadline set
-		// when Ground decided was running while the model thought, and on CYOW
-		// a twenty-one-second judgement spent it all: "verify taxi
-		// instructions" went out two seconds before the instruction finished
-		// playing. Nobody can be late reading back what they have not heard.
-		// The delivery result restarts the clock with the full window, and a
-		// failed one withdraws the instruction; this one only keeps a lost
-		// result from leaving the instruction unwatched.
+		// The cockpit has not reported the words played, and nobody can be late
+		// reading back what they have not heard. The delivery result restarts
+		// the clock with the full window or withdraws the instruction; this
+		// restart only keeps a lost result from leaving the instruction
+		// unwatched.
 		if !state.Taxi.Heard {
 			return rec.Silent("ground_instruction_not_yet_heard",
 				readbackTimer(state.Taxi.ID, input.Since(), state.Taxi.Words()))
 		}
 		if !input.OnFrequency() {
-			// The aircraft is not listening here any more. Asking again would
-			// be transmitting into an empty channel.
+			// The aircraft is not listening on this frequency.
 			return rec.Silent("aircraft_not_addressable_on_ground_frequency")
 		}
 		if state.HandedToTower || state.AwayAtTower != "" {
-			// Tower's now. Into Sydney Ground said "contact Tower" and then
-			// "verify taxi instructions" twice, about a taxi to the runway the
-			// aircraft had been handed over at.
+			// Tower's aircraft now, so its taxi readback is not chased.
 			return rec.Silent("ground_handed_to_tower")
 		}
 		if state.Taxi.Reminders >= maxReadbackReminders {
-			// Bounded on purpose. A controller repeating one instruction
-			// forever is a controller nobody else on the frequency can talk
-			// over, and the hold short stands whether or not it was read back.
+			// Reminders are bounded. The hold short stands whether or not it
+			// was read back.
 			return rec.Silent("ground_readback_unacknowledged")
 		}
 		instruction := *state.Taxi
@@ -432,9 +367,8 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if !input.OnFrequency() {
 			return rec.Silent("aircraft_not_addressable_on_ground_frequency")
 		}
-		// Nobody answered. The aircraft is at the hold short of a runway that
-		// is not Ground's, and leaving it there because a position this console
-		// may not even host said nothing is worse than sending it.
+		// Tower did not answer. This console may not even host one, and the
+		// aircraft cannot be left at the hold short, so it is sent.
 		return m.sendToTower(ctx, rec, state, input, state.OfferedToTower)
 
 	default:
@@ -444,18 +378,12 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 
 // Taxiing aircraft one behind the other.
 //
-// A taxi instruction behind traffic says "follow" when it is issued, and that
-// covers the queue Ground can see at the time. It does not cover the one that
-// forms afterwards: in the four-aircraft convoy replay out of Ottawa, AC24 was
-// cleared to the runway while AC23 was still on the gate, then taxied a quarter
-// faster and ran up to four metres behind it. Nobody said anything, because
-// nothing watched an aircraft already taxiing close on another.
-//
-// So Ground watches the space ahead of an aircraft it is taxiing. Moving, with
-// another aircraft on the ground close ahead along its heading, it is stopped —
-// "hold position, traffic ahead" — and when the gap has opened again it is
-// told to continue. The pilot keeps their own spacing in a queue; this is the
-// controller stepping in when they are about to run out of it.
+// A taxi instruction behind traffic says "follow" when it is issued, which does
+// not cover a queue that forms afterwards. So Ground watches the space ahead of
+// an aircraft it is taxiing. Moving, with another aircraft close ahead along
+// its heading, it is stopped with "hold position, traffic ahead", and it is
+// told to continue when the gap has opened again. Pilots keep their own spacing
+// in a queue; this steps in when they are about to run out of it.
 const (
 	// spacingHoldMeters is how close ahead another aircraft can be, measured
 	// between reference points, before a taxiing aircraft is stopped: two
@@ -476,14 +404,10 @@ const (
 // lets it go again when there is room.
 func watchSpacing(rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.HandedToTower || state.AwayAtTower != "" || state.RampHeld != "" {
-		// A hold short of the stand is watchRamp's, and ends when the
-		// departure has gone rather than when there is room.
-		//
-		// Tower's now — given, or lent to cross — and so is whatever it does
-		// next. In the convoy rerun
-		// AC24 was handed over still held behind an A330, and five seconds
-		// later Ground told it "continue taxi" — over Tower, about a taxi that
-		// had ended at the runway.
+		// A hold short of the stand is watchRamp's, and ends when the departure
+		// has gone rather than when there is room. An aircraft handed to Tower,
+		// or lent to it to cross, is Tower's to move, even if it was handed
+		// over still held here.
 		return contract.Outcome{}, false, nil
 	}
 	ownship := input.World.Ownship
@@ -506,11 +430,9 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 		return contract.Outcome{}, false, nil
 	}
 	if state.Taxi != nil && state.Taxi.DestinationRunway && nearDestination(field, *state.Taxi, ownship) {
-		// The queue at the runway is Tower's. Out of Montreal AC21 rolled up
-		// behind a DH8D at the 24L hold line and heard "hold position, DH8D
-		// ahead" and, two seconds later, "contact Tower": a pilot closing on
-		// the aircraft in front of them at the holding point is lining up to
-		// go, and the handoff is the instruction.
+		// The queue at the runway is Tower's. A pilot closing on the aircraft
+		// in front of them at the holding point is about to be told to contact
+		// Tower, not to hold.
 		return contract.Outcome{}, false, nil
 	}
 	rec.Add(eventSpacingHeld, spacingHeld{TrackID: ahead.ID, Meters: meters, At: input.Since()})
@@ -523,17 +445,10 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 }
 
 // trafficAhead is the nearest aircraft on the ground ahead of this one along
-// its heading, and how far.
-//
-// Only traffic that is there and in the way counts. Into San Diego on 30
-// November DAL894 was stopped for "B38M ahead" 24 seconds after that B38M had
-// parked and gone, and never sent on: a stopped aircraft facing anything
-// within 250 metres, parked at a gate beside the lane or waiting off the
-// route, was held until the anything moved. SWA2187, pushed back into the
-// lane DAL894 was cleared down, was waiting on DAL894's reserved route, and
-// SKW3163 queued behind it: Gate 47 to the runway was shut for an hour
-// (G84). So a target whose reports have stopped is not traffic ahead, and
-// with a cleared route only a target on it is.
+// its heading, and how far. A target whose reports have stopped does not count,
+// and with a cleared route only a target on it does. Otherwise an aircraft
+// would be held behind one that has gone, is parked beside the lane, or is
+// waiting on this one.
 func trafficAhead(field *diagram, state State, input contract.Input) (contract.Track, float64, bool) {
 	ownship := input.World.Ownship
 	var route []string
@@ -578,16 +493,11 @@ func trafficAhead(field *diagram, state State, input contract.Input) (contract.T
 	return nearest, best, found
 }
 
-// resumeHeldTaxi is the taxi a hold for traffic was keeping back, issued once
-// the traffic is out of the way.
-//
-// "Hold position, traffic on E" is a promise that the taxi follows, and Ground
-// has to keep it unasked: out of Montreal AC21 was held, read the hold back,
-// and heard nothing more until it asked again a minute and a half later. The
-// request the pilot made is still open (taxiHeldForTraffic keeps it), so the
-// route is planned again from it each time the world changes. Still blocked is
-// said nothing about: the pilot was told once, and repeating the hold on every
-// position report is noise. Clear, the instruction goes out as it would have.
+// resumeHeldTaxi is the taxi a hold for traffic was keeping back, issued
+// unasked once the traffic is out of the way. The pilot's request is still open
+// (taxiHeldForTraffic keeps it), so the route is planned again from it each
+// time the world changes. While it is still blocked nothing is said, because
+// the pilot has already been told to hold.
 func (m *Module) resumeHeldTaxi(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	if state.openTaxiConversation(input.Since()) == nil {
 		return contract.Outcome{NoActionReason: "ground_held_request_expired"}, nil
@@ -630,21 +540,14 @@ func nearDestination(field *diagram, instruction TaxiInstruction, ownship contra
 }
 
 // watchRunwayChange sends a departure taxiing to the runway in use to the new
-// one when the field turns round (#1225).
+// one when the field changes runways. The taxi is issued again from where the
+// aircraft is, with "runway change" before it, and needs its readback like any
+// other.
 //
-// The runway in use is the field's, decided from its flows and its weather,
-// and a new METAR can change it while an aircraft is on its way to the old
-// one. Left alone, Ground handed it to Tower at a runway the field had stopped
-// departing. The taxi is issued again from where the aircraft is, as a taxi
-// the pilot asked for would be, with "runway change" before it, and needs its
-// readback like any other.
-//
-// Only a taxi sent to the runway in use is moved: a runway the pilot asked for
-// that was not it is the pilot's request and stands. An aircraft already
-// offered or given to Tower is Tower's. A new route the traffic would hold,
-// or that cannot be routed, is not said: the aircraft keeps the instruction it
-// has, and Ground tries again on the next report rather than stopping a moving
-// aeroplane to tell it so.
+// Only a taxi sent to the runway in use is moved: a different runway the pilot
+// asked for stands. An aircraft already offered or given to Tower is Tower's.
+// Where the new route is held by traffic or cannot be routed, nothing is said:
+// the aircraft keeps its instruction and Ground tries again on the next report.
 func (m *Module) watchRunwayChange(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	instruction := state.Taxi
 	if instruction == nil || !instruction.DestinationRunway || instruction.Inbound || instruction.Unspoken {

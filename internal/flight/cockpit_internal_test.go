@@ -39,8 +39,7 @@ func TestTheCockpitIsCarriedWhereItWasSent(t *testing.T) {
 	assert.Nil(t, observed.Ownship.Cockpit.SelectedAltitudeFt, "a plugin that predates it sent none")
 	assert.Equal(t, 1, *observed.Ownship.Cockpit.TransponderMode)
 
-	// The air the aircraft is in comes with every shipped frame, and was dropped
-	// until a pilot asked about the winds at their level.
+	// The wind and temperature at the aircraft come with every shipped frame.
 	windy := report(nil, nil, nil, 3)
 	windy.State.WindDirectionDeg, windy.State.WindSpeedKt, windy.State.TemperatureC = 275, 88, -56
 	observed, err = observationFrom(windy)

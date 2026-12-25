@@ -15,20 +15,17 @@ import (
 
 const groundChannel contract.FrequencyHz = 121900000
 
-// The fictional FAA-COMPLEX diagram these scenarios taxi on. Its procedure is
-// the FAA profile; its geometry and local facts are deliberately synthetic so
-// no invented directive is attached to a real airport. Two runways cross,
-// which is the whole point: a departure off 25 has to be stopped at 14 on the
-// way, and stopping it is something Ground has to ask Tower for.
+// places are positions on the fictional FAA-COMPLEX diagram. Its procedure is
+// the FAA profile; its geometry and local facts are synthetic, so no invented
+// directive is attached to a real airport. Two runways cross, so a departure
+// from 25 must hold short of 14 on the way and needs Tower to cross it.
 //
 //	Gate 12 --C-- A1 --A-- A2 --A-- [hold 14] --A-- A3 --A-- A4 --B-- [hold 25]
 //	                |            |
 //	             [hold 07]   North Ramp
 //
-// The link off the North Ramp carries no taxiway name, which is not an
-// oversight: apt.dat routinely connects a stand to the taxiway system with a
-// segment the field never named, and a route that begins on one is the shape
-// that broke readback on a live flight.
+// The link off the North Ramp has no taxiway name, because apt.dat often leaves
+// such stand connections unnamed.
 var places = map[string][2]float64{
 	"gate12": {39.000000, -104.000000},
 	"nramp":  {39.002978, -103.993610},
@@ -39,10 +36,9 @@ var places = map[string][2]float64{
 	"a3":     {39.007631, -103.986401},
 	"a4":     {39.011073, -103.979016},
 	"hold25": {39.014884, -103.971994},
-	// On the middle of runway 07/25, which is where no aircraft holding short
-	// of it is supposed to be.
+	// On the middle of runway 07/25, past any hold line for it.
 	"on0725": {39.008083, -103.988900},
-	// Somewhere else entirely, for the aircraft the console cannot place.
+	// Away from the field, for an aircraft the console cannot place on it.
 	"offfield": {39.150000, -104.220000},
 }
 
@@ -93,8 +89,9 @@ func node(id string, kind contract.SurfaceNodeKind, name, runway, at string) con
 
 const towerChannel contract.FrequencyHz = 118800000
 
-// The positions the synthetic facility publishes. Ground reads this to name
-// Tower's channel in a handoff; it never uses it to decide who answers a call.
+// stations are the positions the synthetic facility publishes. Ground reads
+// this to name Tower's channel in a handoff, never to decide who answers a
+// call.
 func stations() contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, airport string) ([]contract.StationView, error) {
 		if airport != "FAA-COMPLEX" {
@@ -129,8 +126,8 @@ func orEmpty(slots map[string]string) map[string]string {
 	return slots
 }
 
-// speaking lets one scenario feed several different transmissions in sequence,
-// which is what a whole-Ground scenario needs: a request, then a readback.
+// speaking feeds a scenario several transmissions in sequence, such as a
+// request and then a readback.
 type speaking struct {
 	turns []judgementStub
 	spoke int
@@ -142,8 +139,8 @@ type speaking struct {
 // judgementStub is one transmission as this role's judge reads it.
 type judgementStub = scenario.Judgement
 
-// saying returns all of one transmission's acts. It is deliberately separate
-// from speaking, whose entries are sequential radio turns.
+// saying returns all of one transmission's acts, unlike speaking, whose entries
+// are sequential radio turns.
 func saying(acts ...judgementStub) contract.LanguageModel {
 	return contract.LanguageModelFunc(func(_ context.Context, request contract.ModelRequest) (contract.ModelResponse, error) {
 		if reply, answered := answerReadback(request, readBackCorrectly()); answered {
@@ -175,7 +172,7 @@ func at(where string) contract.WorldView {
 	}}
 }
 
-// complexGround works the fictional FAA-COMPLEX field.
+// complexGround is a Ground position at the fictional FAA-COMPLEX field.
 func complexGround(t *testing.T, model contract.LanguageModel) *scenario.Harness {
 	t.Helper()
 	return groundGiven(t, ground.Dependencies{Model: model, Surfaces: surfaces(), Stations: stations()})

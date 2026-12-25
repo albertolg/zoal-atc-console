@@ -22,8 +22,7 @@ var (
 
 const sharedGround = contract.FrequencyHz(121_900_000)
 
-// 121.9 is Ground at Ottawa and at Memphis, and neither holds up the other
-// (#1384).
+// Two distant fields can share a channel, and neither holds up the other.
 func TestAChannelIsHeldOnlyInRangeOfTheVoiceOnIt(t *testing.T) {
 	ctx := t.Context()
 	store := occupancyStore(t)
@@ -88,7 +87,7 @@ func TestWhatIsOwedOutOfRangeHoldsNobodyUp(t *testing.T) {
 	assert.Equal(t, map[string][]string{"mem-1": {"real-m"}}, owed, "reading it from Ottawa did not forget it")
 }
 
-// A console mid-rollout still writes claims with no site.
+// A claim with no site can still be written by another build during a rollout.
 func TestAClaimWrittenBeforeSitesCountsEverywhere(t *testing.T) {
 	ctx := t.Context()
 	client, err := redisstore.Open(ctx, redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})

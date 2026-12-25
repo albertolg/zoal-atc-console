@@ -52,8 +52,7 @@ func clearedToLand(t *testing.T, next ...judgementStub) (*scenario.Harness, *aut
 	return h, runways, *state.Clearance
 }
 
-// A correct readback is answered with silence, which is what a tower frequency
-// sounds like.
+// A correct readback is answered with silence.
 func TestACorrectReadbackIsAcknowledgedBySayingNothing(t *testing.T) {
 	h, _, clearance := clearedForTakeoff(t, judgementStub{
 		Intent: "readback", Confidence: 0.95, Slots: map[string]string{"runway": "25"},
@@ -111,7 +110,7 @@ func TestOverdueReadbackIsAskedAboutTwiceAndThenLeftStanding(t *testing.T) {
 }
 
 // A clearance the pilot never heard was never issued, and the runway goes back
-// with it — otherwise the field stops working while nobody is on the pavement.
+// with it.
 func TestAClearanceTheAircraftNeverHeardGivesTheRunwayBack(t *testing.T) {
 	h, runways, clearance := clearedForTakeoff(t)
 	_, held := runways.held("CYOW", "07/25")
@@ -215,8 +214,7 @@ func TestThePilotReportingClearGivesTheRunwayBack(t *testing.T) {
 	assert.False(t, held)
 }
 
-// An aircraft on short final to a runway that is not clear gets the one
-// transmission on this frequency that cannot wait.
+// An aircraft on short final to a runway that is not clear is sent around.
 func TestAnOccupiedRunwayOnShortFinalIsAGoAround(t *testing.T) {
 	h, runways, _ := clearedToLand(t)
 
@@ -276,8 +274,7 @@ func TestAPilotsOwnGoAroundReleasesTheRunway(t *testing.T) {
 
 // An arrival Approach cleared for an instrument approach flies its published
 // missed approach, which the clearance already authorised (FAA JO 7110.65
-// 4-8-9), and goes back to Approach. Into Chicago a go-around was answered
-// "roger" and nothing else (T30).
+// 4-8-9), and goes back to Approach.
 func TestAnInstrumentArrivalGoingAroundFliesThePublishedMissedApproach(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "inbound_report", Confidence: 0.95, Slots: map[string]string{"runway": "25", "position": "final", "request": "full_stop"}},
@@ -300,16 +297,8 @@ func TestAnInstrumentArrivalGoingAroundFliesThePublishedMissedApproach(t *testin
 		result.Transmission.Text)
 }
 
-// Ground owns no pavement, so this exchange is the only way an aircraft gets
-// across a runway. Tower answers Ground, and Ground does the talking.
-// An aircraft Ground lends this position is put across by this position, in
-// its own words, on its own frequency.
-//
-// The whole round trip this replaces — Ground asks, Tower answers Ground,
-// Ground says "cross" — is gone, and with it the failure it made possible: a
-// clearance that was decided by one controller and spoken by another could be
-// built and then silently dropped, which is exactly what stranded a live
-// aircraft at CYYZ 15L.
+// An aircraft Ground lends this position is put across by this position, in its
+// own words, on its own frequency.
 func TestAnAircraftLentToCrossIsClearedAcrossByTower(t *testing.T) {
 	h, runways := ottawa(t, judging("contact", 0.95, nil))
 
@@ -330,8 +319,8 @@ func TestAnAircraftLentToCrossIsClearedAcrossByTower(t *testing.T) {
 	assert.Equal(t, "crossing", standing.Purpose)
 }
 
-// The runway is not free, so the aircraft is held — by this position, to the
-// pilot, with the reason. Nothing is coordinated back to anybody.
+// The runway is not free, so this position holds the aircraft and tells the
+// pilot why. Nothing is coordinated back to anybody.
 func TestACrossingIsHeldWhenTheRunwayIsSpokenFor(t *testing.T) {
 	h, runways := ottawa(t, judging("contact", 0.95, nil))
 	runways.givenTo("departing", "14/32", "departure")
@@ -370,11 +359,9 @@ func TestACrossingIsHeldWhenSomethingIsOnTheRunway(t *testing.T) {
 	assert.False(t, held, "an occupied runway is not taken")
 }
 
-// "Hold short, traffic on the runway" is a promise. Into Toronto ROU1962 was
-// told it three times and then waited at the 24R line, as told, for three
-// hours: nothing was watching for the runway to come free. It is given the
-// crossing when it does, without asking again, and nothing is said while the
-// runway is still busy.
+// A pilot told to hold short of a crossing waits rather than asking again. The
+// crossing is given when the runway is free, and nothing is said while it is
+// still busy.
 func TestAHeldCrossingIsGivenWhenTheRunwayIsFree(t *testing.T) {
 	h, runways := heldShortOfABusyRunway(t)
 
@@ -406,12 +393,9 @@ func TestAHandoffThatNamesNoRunwayIsNotAccepted(t *testing.T) {
 	assert.Equal(t, "tower_coordination_recorded", result.NoActionReason)
 }
 
-// The release, and the rule that makes it reachable.
-//
-// An aircraft correctly holding short is inside the margin that used to mean
-// "on the runway", so a crossing that had not started looked exactly like one
-// in progress and the pavement was never given back. Getting on now has to
-// happen before getting off means anything.
+// An aircraft holding short is inside vacatedMeters, so distance alone does not
+// show whether a crossing has started. The aircraft must be seen on the runway
+// before it can be seen clear of it.
 func TestAnAircraftMustBeSeenOnTheRunwayBeforeItCanBeSeenClearOfIt(t *testing.T) {
 	h, runways := ottawa(t, judging("contact", 0.95, nil))
 	_, err := h.Coordination(context.Background(), lentToCross("07", "14"))
@@ -475,16 +459,9 @@ func TestTowerStateSurvivesAnEmptyTurnRoundTrip(t *testing.T) {
 	assert.Error(t, err, "Tower must refuse to reduce another controller's event")
 }
 
-// The runway is given back the moment the aeroplane is off it, which is usually
-// before the pilot gets round to saying so — and if they were off this
-// frequency while it happened, the release is silent and takes the handoff with
-// it.
-//
-// A live flight landed at Toronto, rolled out while tuned to a frequency that
-// is not this field's, and then came back and reported clear of the runway. The
-// pavement had already been released in silence, so the report found nothing
-// held, and the answer was "roger": the one word that tells a pilot nothing and
-// leaves them nowhere. They went and found Ground themselves.
+// The runway can be released in silence while the pilot is off this frequency.
+// A pilot who then comes back and reports clear is still sent to Ground, rather
+// than answered "roger".
 func TestAPilotReportingClearIsSentToGroundEvenWhenTheRunwayIsAlreadyBack(t *testing.T) {
 	h, runways, _ := clearedToLand(t, judgementStub{
 		Intent: "runway_vacated", Confidence: 0.94, Slots: map[string]string{"position": "bravo"},
@@ -508,11 +485,7 @@ func TestAPilotReportingClearIsSentToGroundEvenWhenTheRunwayIsAlreadyBack(t *tes
 }
 
 // A field publishing several positions for a role, with nothing to say which of
-// them works the aircraft, gets the first.
-//
-// Toronto has three Ground positions and two Tower positions. Every one of
-// their frequencies reaches the role, so there is no wrong one to name; a pilot
-// told "contact Ground" with no number has to find one on a chart.
+// them works the aircraft, gets the first, with its frequency.
 func TestSeveralGroundPositionsGetTheFirstPublished(t *testing.T) {
 	crowded := contract.StationsFunc(func(context.Context, string) ([]contract.StationView, error) {
 		return []contract.StationView{
@@ -570,8 +543,7 @@ func TestAHandoffReadBackIsNotANewCall(t *testing.T) {
 	assert.Equal(t, "tower_handoff_read_back", result.NoActionReason)
 }
 
-// Handed on, a goodbye the frequency matcher cannot read is not answered: "1 to
-// 1.9 good day" was told "stand by".
+// Handed on, a goodbye the frequency matcher cannot read is not answered.
 func TestAGarbledGoodbyeAfterTheHandoffIsNotAnswered(t *testing.T) {
 	h, _, _ := clearedForTakeoff(t, judgementStub{Intent: "off_procedure", Confidence: 0.9})
 	_, err := h.World(at("threshold25", false)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -584,9 +556,8 @@ func TestAGarbledGoodbyeAfterTheHandoffIsNotAnswered(t *testing.T) {
 	assert.Equal(t, "tower_handed_on", result.NoActionReason)
 }
 
-// Sent around, and landed anyway: once clear of the runway the aircraft goes
-// to Ground rather than being left on this frequency. Into Chengdu it vacated
-// 20L and was answered "roger", then "stand by" when it asked for Ground (T37).
+// Sent around, and landed anyway: once clear of the runway the aircraft goes to
+// Ground rather than being left on this frequency.
 func TestAnArrivalThatLandedAfterTheGoAroundGoesToGroundOnceClear(t *testing.T) {
 	h, _, _ := clearedToLand(t)
 
@@ -613,10 +584,9 @@ func TestAnArrivalThatLandedAfterTheGoAroundAndReportsClearGoesToGround(t *testi
 	assert.Equal(t, "TEST123, contact Ground one two one point niner.", result.Transmission.Text)
 }
 
-// At a field that publishes no Ground the tower works ground control on its
-// own channel, and a landed aircraft is kept there: "remain this frequency"
-// (FAA JO 7110.65 2-1-17), not "contact Ground." with nothing to tune. Into
-// Hanoi that is what the pilot heard (T38).
+// At a field that publishes no Ground the tower works ground control on its own
+// channel, and a landed aircraft is kept there: "remain this frequency" (FAA JO
+// 7110.65 2-1-17).
 func TestALandedAircraftRemainsOnACombinedTowerAndGround(t *testing.T) {
 	saved := positions["CYOW"]
 	defer func() { positions["CYOW"] = saved }()
@@ -635,11 +605,8 @@ func TestALandedAircraftRemainsOnACombinedTowerAndGround(t *testing.T) {
 		"Ground is still told the aircraft is its own")
 }
 
-// Into Burbank SWA2304 touched down before runway 08 began, more than 150
-// metres from the pavement, and was sent to Ground at 130 knots before it had
-// reached the runway it then rolled down. On the ground short of the runway
-// is landing, not clear of it: Ground gets the aircraft only once it has been
-// on the runway and is off it again.
+// On the ground short of the runway is landing, not clear of it. Ground gets
+// the aircraft only once it has been on the runway and is off it again.
 func TestAnArrivalOnTheGroundShortOfTheRunwayIsNotClearOfIt(t *testing.T) {
 	h, runways, _ := clearedToLand(t)
 

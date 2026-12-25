@@ -69,7 +69,7 @@ func withArrival(view contract.WorldView, id string, outboundNM, leftNM, trackDe
 // zero with its vector, and held at one seven zero to five miles with the
 // approach clearance, after it because the clearance cancels a speed said
 // before it (5-7-1, 5-7-3). The one ahead is on the same downwind, not yet on
-// any final, which is where a sequence is built (A55).
+// any final, which is where a sequence is built.
 func TestAJetBehindAnArrivalIsSlowedForSpacing(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(),
 		withArrival(flying(relativeTo(-10, 4, 250, 8000), "A319", 250), "ahead", -6, 4.5, 279, 5000),
@@ -121,8 +121,8 @@ func TestAJetAlreadySlowIsNotToldToSlow(t *testing.T) {
 	assert.Zero(t, approachState(t, h).SpeedKts)
 }
 
-// Into Toronto AC21 was turned onto the final 13.8 miles behind a B738 at 260
-// knots indicated, closing on it, and heard no speed (A20).
+// A jet turned onto the final faster than the arrival ahead of it is given a
+// speed with the turn, even from thirteen miles behind.
 func TestAJetThirteenMilesBehindIsHeldToOneSeventyOnTheTurnOn(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(),
 		withLeader(flying(relativeTo(17, -3, 99, 4000), "A319", 260), 4),
@@ -136,7 +136,7 @@ func TestAJetThirteenMilesBehindIsHeldToOneSeventyOnTheTurnOn(t *testing.T) {
 }
 
 // The arrival ahead can reach the final after the first vector. The speed is
-// asked about again on the next heading, once (A20).
+// asked about again on the next heading, once.
 func TestASpeedComesWithALaterVectorWhenTheLeaderReachesFinal(t *testing.T) {
 	h := vectoringWith(t, requestingTheILS(), flying(relativeTo(-10, 4, 250, 8000), "A319", 260),
 		nil, characteristics(), ils08R)

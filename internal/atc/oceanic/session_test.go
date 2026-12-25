@@ -10,7 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// "New flight" is a different journey, and this position forgets the last one.
+// "New flight" starts a different journey, and this position forgets the last
+// one.
 func TestANewFlightForgetsTheLastOne(t *testing.T) {
 	h := working(t, contract.LanguageModelFunc(func(context.Context, contract.ModelRequest) (contract.ModelResponse, error) {
 		return contract.ModelResponse{}, nil

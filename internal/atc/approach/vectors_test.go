@@ -15,9 +15,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A runway shaped like Vancouver's 08R: it runs 099 true, its ILS publishes a
-// final course of 083 magnetic — so the field's variation is sixteen east — and
-// the localizer is joined at three thousand feet at BUBUL and TAVPI.
+// threshold08R and ils08R are a runway shaped like Vancouver's 08R: it runs 099
+// true, its ILS publishes a final course of 083 magnetic, so the field's
+// variation is sixteen east, and the localizer is joined at three thousand feet
+// at BUBUL and TAVPI.
 var (
 	threshold08R  = contract.RunwayEnd{Ident: "08R", LatitudeDeg: 45.3225, LongitudeDeg: -75.6692}
 	trueCourse08R = 99.0
@@ -138,7 +139,7 @@ func placedAndCheckedIn(t *testing.T, deps approach.Dependencies, world contract
 
 // flown is the time between two positions a test puts an aircraft at: long
 // enough to have read the last instruction back and turned to it, which is what
-// a controller waits for before the next one (A22).
+// a controller waits for before the next one.
 const flown = 2 * time.Minute
 
 func requestingTheILS() *speaking {
@@ -148,10 +149,9 @@ func requestingTheILS() *speaking {
 	}}
 }
 
-// Ten miles northeast of a final that lies to the west: not somewhere to be
-// cleared from. Into Vancouver this was "cleared ILS runway zero eight right
-// approach" and "contact Tower" in the same second. It is vectors, a descent to
-// the intercept altitude, and what they are for.
+// An arrival ten miles northeast of a final that lies to the west is not
+// somewhere to be cleared from. It is given vectors, and told what they are
+// for.
 func TestAnArrivalOnTheWrongSideIsVectoredRatherThanCleared(t *testing.T) {
 	h := vectoring(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000))
 
@@ -160,11 +160,10 @@ func TestAnArrivalOnTheWrongSideIsVectoredRatherThanCleared(t *testing.T) {
 	require.NotNil(t, result.Transmission)
 	text := result.Transmission.Text
 	assert.Contains(t, text, "heading")
-	// In five-degree steps: into Miami this was "turn right heading two five
-	// three", which no controller says.
+	// Headings are said in five-degree steps.
 	assert.Equal(t, 0, approachState(t, h).Assigned.HeadingDeg%5, "heading %d", approachState(t, h).Assigned.HeadingDeg)
-	// The descent came with the identification (A43); the vector does not
-	// say it again.
+	// The descent came with the identification; the vector does not say it
+	// again.
 	assert.NotContains(t, text, "descend")
 	assert.Equal(t, 3000, approachState(t, h).Assigned.AltitudeFt)
 	assert.Contains(t, text, "vectors ILS runway zero eight right approach")
@@ -182,11 +181,11 @@ func TestAnArrivalOnTheWrongSideIsVectoredRatherThanCleared(t *testing.T) {
 	}
 }
 
-// At the end of the downwind the radar turns them onto a base, square to
-// final toward the centreline (A14), and once they are pointed at final turns
-// them in and clears them on the same transmission (7110.65 5-9-4), in
-// magnetic: course 083, thirty degrees onto it from the left side is 113,
-// said as 110 toward the course.
+// At the end of the downwind the radar turns them onto a base, square to final
+// toward the centreline, and once they are pointed at final turns them in and
+// clears them on the same transmission (7110.65 5-9-4), in magnetic: course
+// 083, thirty degrees onto it from the left side is 113, said as 110 toward the
+// course.
 func TestTheEndOfTheDownwindIsTheTurnOntoFinal(t *testing.T) {
 	h := vectorsRequested(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000))
 
@@ -218,10 +217,8 @@ func onTheBase(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// The base given at the end of an extension carries the aircraft past the
-// window while it turns. Into Chicago it rolled out twenty-five and a half miles
-// out and flew straight through the final course (A30); it is turned in from
-// its base.
+// A base given at the end of an extension can carry the aircraft past the
+// window while it turns. It is still turned in from its base.
 func TestABaseThatCarriedTheAircraftPastTheWindowIsStillTurnedIn(t *testing.T) {
 	h := onTheBase(t)
 
@@ -270,7 +267,7 @@ func TestTowerTakesAnInstrumentArrivalOnceEstablished(t *testing.T) {
 }
 
 // "Request lower" before a clearance is brought down to where the approach is
-// joined. Into Vancouver every one was "unable lower".
+// joined.
 func TestARequestForLowerIsTheInterceptAltitude(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -285,10 +282,8 @@ func TestARequestForLowerIsTheInterceptAltitude(t *testing.T) {
 	assert.True(t, result.Transmission.RequiresReadback)
 }
 
-// Cleared, read back, handed to Tower, and then reporting on the localizer:
-// the tower again, not the clearance. Into Chicago "on localizer for runway
-// 27R" was answered with the intercept heading given four minutes earlier
-// (A31).
+// Cleared, read back, handed to Tower, and then reporting on the localizer, the
+// pilot is told the tower again, not the clearance.
 func TestAnEstablishedReportIsNotAnsweredWithTheClearanceAgain(t *testing.T) {
 	h, _ := clearedAndReadBack(t, judgementStub{Intent: "check_in", Confidence: 0.94, Slots: map[string]string{"runway": "08R"}})
 
@@ -304,11 +299,9 @@ func TestAnEstablishedReportIsNotAnsweredWithTheClearanceAgain(t *testing.T) {
 	assert.NotContains(t, report.Transmission.Text, "cleared")
 }
 
-// Into Incheon AC21 was turned in from a base 12.3 miles out and 3.8 beside
-// the ILS 16L: thirty degrees from there meets final 6.6 miles further in,
-// inside the approach gate and with the glideslope already below the altitude
-// it was held at, and it arrived 600 feet high (A33). On the base, the turn
-// waits until it joins two miles outside the approach gate.
+// On the base, the turn waits until the intercept joins final two miles outside
+// the approach gate. Turned in sooner, the aircraft would meet final inside the
+// gate with the glideslope already below it.
 func TestTheTurnOnWaitsUntilFinalIsJoinedOutsideTheGate(t *testing.T) {
 	h := onTheBase(t)
 
@@ -341,9 +334,9 @@ func TestAnAircraftAlreadyInterceptingIsClearedWherever(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "cleared ILS runway zero eight right approach")
 }
 
-// Into Chengdu "established on the localizer 20R" came after a correct
-// readback of the clearance, was judged a readback, and was told "negative"
-// with the whole clearance said again (A36). Read back already, it is a report.
+// With the clearance already read back, "established on the localizer" is a
+// report, and is not checked against the clearance even if the model judges it
+// a readback.
 func TestALocalizerReportJudgedAReadbackIsNotCheckedAgain(t *testing.T) {
 	h, model := clearedAndReadBack(t, judgementStub{Intent: "readback", Confidence: 0.95, Slots: map[string]string{"runway": "08R"}})
 
@@ -358,11 +351,9 @@ func TestALocalizerReportJudgedAReadbackIsNotCheckedAgain(t *testing.T) {
 	assert.True(t, approachState(t, h).Approach.ReadBack, "the clearance stands read back")
 }
 
-// Into Sydney ANZ1551 was crossing toward final at 115 degrees and 266 knots
-// and was turned onto the intercept 1.7 miles beside the localizer, which it
-// flew through (A48). The turn is given where the aircraft
-// will roll out near the course on its own side, over four miles beside it at
-// that speed.
+// The faster an aircraft crosses toward final, the wider its turn, so the turn
+// is given where it will roll out near the course on its own side: over four
+// miles beside it at 265 knots.
 func TestAFastArrivalCrossingTowardFinalIsTurnedInWithALead(t *testing.T) {
 	crossing := func(outbound, left float64) contract.WorldView {
 		world := relativeTo(outbound, left, math.Mod(trueCourse08R+115, 360), 3000)
@@ -387,11 +378,9 @@ func TestAFastArrivalCrossingTowardFinalIsTurnedInWithALead(t *testing.T) {
 	assert.Contains(t, due.Transmission.Text, "cleared ILS runway zero eight right approach")
 }
 
-// A downwind that ends beyond the last base, out at the end of an extension,
-// is turned back toward the window final is joined in, not square to final:
-// square from forty miles, it crosses the centreline where nothing turns it
-// in. Into Toronto on 1 December ROU2003 was given "turn left heading three
-// two five" at the end of its extension and flew it into Manitoba (#1292).
+// A downwind that ends beyond the last base, out at the end of an extension, is
+// turned back toward the window final is joined in, not square to final: square
+// from forty miles, it crosses the centreline where nothing turns it in.
 func TestABaseBeyondTheWindowTurnsBackIntoIt(t *testing.T) {
 	h := vectorsRequested(t, requestingTheILS(), relativeTo(-10, 4, 250, 8000))
 

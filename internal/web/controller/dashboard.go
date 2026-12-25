@@ -107,9 +107,7 @@ func (d *Dashboard) Positions(c *gin.Context) {
 	view.Fresh(c, positions)
 }
 
-// PositionsStream pushes the board's positions to a browser as they change,
-// rather than the browser asking for all of it every few seconds whether
-// anything moved or not.
+// PositionsStream pushes the board's positions to a browser as they change.
 func (d *Dashboard) PositionsStream(c *gin.Context) {
 	view.Watch(c, "positions",
 		func(ctx context.Context) (any, error) { return d.Board.Positions(ctx) },

@@ -6,15 +6,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Service is what a published frequency actually is.
+// Service is what a published frequency is for.
 //
 // The apt.dat row code does not answer this. X-Plane types tower, arrival and
 // departure alike as 1054, and a large share of 1054 rows are advisory services
-// with no controller at all. v1 learned that in flight: a pilot was sent to
-// "Winnipeg Tower 119.500" when Winnipeg Tower is 118.300 and 119.500 is
-// Arrival, because the row code decided and the name was ignored. Sending a
-// pilot to the wrong controller is an error they cannot recover from without
-// guessing, so here the name decides and the code is only the fallback.
+// with no controller at all. The name therefore decides and the code is only
+// the fallback, because a pilot sent to the wrong controller cannot recover
+// without guessing.
 type Service string
 
 const (
@@ -26,8 +24,8 @@ const (
 	ServiceCenter    Service = "center"
 	ServiceATIS      Service = "atis"
 	// ServiceAdvisory is a published channel with nobody controlling on it:
-	// UNICOM, CTAF, a mandatory frequency, a flight service station. A field
-	// the console believes has a tower is a field it will tell pilots to call.
+	// UNICOM, CTAF, a mandatory frequency, a flight service station. Mistaking
+	// one for a tower would send pilots to call nobody.
 	ServiceAdvisory Service = "advisory"
 	ServiceOther    Service = "other"
 )
@@ -75,9 +73,8 @@ type Frequency struct {
 	Code string `json:"code"`
 }
 
-// named maps a token in a frequency's name to what it means. Order does not
-// matter here; specificity is handled by scoring longer, less ambiguous tokens
-// ahead of the vague ones.
+// frequencyWords maps a word in a frequency's name to the service it means.
+// Where a name has several, classify takes the first.
 var frequencyWords = map[string]Service{
 	"DEL": ServiceDelivery, "DELIVERY": ServiceDelivery, "DLV": ServiceDelivery,
 	"CLNC": ServiceDelivery, "CLEARANCE": ServiceDelivery, "CLR": ServiceDelivery,
@@ -91,15 +88,15 @@ var frequencyWords = map[string]Service{
 	"ARR": ServiceApproach, "ARRIVAL": ServiceApproach, "ARRIVALS": ServiceApproach,
 	"TERMINAL": ServiceApproach, "TML": ServiceApproach, "DIRECTOR": ServiceApproach,
 	"RADAR": ServiceApproach, "PAR": ServiceApproach, "GCA": ServiceApproach,
-	// Hong Kong publishes its terminal radar as "HONG KONG RDR".
+	// As in "HONG KONG RDR", a terminal radar.
 	"RDR": ServiceApproach,
 
 	"DEP": ServiceDeparture, "DEPARTURE": ServiceDeparture, "DEPARTURES": ServiceDeparture,
 
 	"CTR": ServiceCenter, "CENTER": ServiceCenter, "CENTRE": ServiceCenter,
 	"ACC": ServiceCenter, "OCEANIC": ServiceCenter,
-	// "FORT WORTH CNTR", "ANCHORAGE CNTR": a centre a field lists, under the
-	// approach row code, which took it for an approach position.
+	// As in "FORT WORTH CNTR": a centre a field lists under the approach row
+	// code.
 	"CNTR": ServiceCenter,
 
 	"ATIS": ServiceATIS, "AWOS": ServiceATIS, "ASOS": ServiceATIS,
@@ -111,20 +108,17 @@ var frequencyWords = map[string]Service{
 	"AFIS": ServiceAdvisory, "FIS": ServiceAdvisory, "MF": ServiceAdvisory,
 	"ATF": ServiceAdvisory, "TRAFFIC": ServiceAdvisory, "FSS": ServiceAdvisory,
 	"AAS": ServiceAdvisory, "AGN": ServiceAdvisory,
-	// CYUL publishes 134.15 as "MONTREAL VFR ADVSY" under the approach row
-	// code. It is an advisory service for VFR traffic, and a centre that took
-	// it for the approach position handed an IFR arrival to it.
+	// As in "MONTREAL VFR ADVSY", published under the approach row code. It is
+	// an advisory service for VFR traffic, not somewhere to hand an IFR
+	// arrival.
 	"ADVSY": ServiceAdvisory, "ADVISORY": ServiceAdvisory,
 	"APRON": ServiceOther, "RAMP": ServiceOther, "OPS": ServiceOther,
 	"COMPANY": ServiceOther, "EMERGENCY": ServiceOther, "FIRE": ServiceOther,
 }
 
-// nameWords splits a published name into the words that might identify it.
-//
-// A slash separates words rather than joining them: "GND/CLEARANCE DELIVERY" is
-// a combined position and the first service named is the one being described,
-// so it has to break into GND, CLEARANCE and DELIVERY rather than staying one
-// unrecognisable token and falling through to whatever the row code guessed.
+// nameWords splits a published name into the words that might identify it. A
+// slash separates words: "GND/CLEARANCE DELIVERY" is a combined position, and
+// has to break into GND, CLEARANCE and DELIVERY to be recognised.
 func nameWords(name string) []string {
 	fields := strings.FieldsFunc(strings.ToUpper(name), func(r rune) bool {
 		return r == ' ' || r == '\t' || r == '/' || r == ',' || r == '(' || r == ')' ||
@@ -144,8 +138,8 @@ func nameWords(name string) []string {
 var ambiguousWords = map[string]bool{"DEL": true}
 
 // partOfAName reports whether the word at i is a place name's rather than a
-// service's: an ambiguous word with a plain service word after it. "DEL RIO
-// APP" is Del Rio's approach, and was classified as a delivery position.
+// service's: an ambiguous word with a plain service word after it, as in "DEL
+// RIO APP".
 func partOfAName(words []string, i int) bool {
 	if !ambiguousWords[words[i]] {
 		return false
@@ -167,10 +161,10 @@ var codeService = map[string]Service{
 
 // classify decides what a published frequency is.
 //
-// The name wins wherever it says anything at all, because the name is what the
-// chart says and the code is what the file format could express. When several
-// words in a name claim different things the first one wins, which matches how
-// these are written: "TWR VFR NORTH" is a tower, and the rest qualifies it.
+// The name wins wherever it says anything, because it is what the chart says.
+// When several words in a name claim different things the first one wins, which
+// matches how names are written: "TWR VFR NORTH" is a tower, and the rest
+// qualifies it.
 func classify(code, name string) Service {
 	words := nameWords(name)
 	for i, word := range words {

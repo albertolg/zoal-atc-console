@@ -42,7 +42,7 @@ func observed(direction, speed int) contract.Observation {
 	}}
 }
 
-// The airport's own configuration knows what the facility actually does.
+// An authored flow outranks the arithmetic on the wind.
 func TestTheAuthoredFlowWins(t *testing.T) {
 	choice, found := runwayinuse.Select(observed(250, 14), true, ottawaFlows(), ottawaRunways(), nil)
 	require.True(t, found)
@@ -56,7 +56,7 @@ func TestTheAuthoredFlowWins(t *testing.T) {
 }
 
 // Ottawa's West flow starts at 205, so a wind just outside it falls through to
-// the arithmetic rather than being forced into a configuration it does not fit.
+// the arithmetic.
 func TestAWindJustOutsideEveryWindowFallsThrough(t *testing.T) {
 	choice, found := runwayinuse.Select(observed(200, 14), true, ottawaFlows(), ottawaRunways(), nil)
 	require.True(t, found)
@@ -64,7 +64,7 @@ func TestAWindJustOutsideEveryWindowFallsThrough(t *testing.T) {
 	assert.Equal(t, "22", choice.Ident, "22 is the most into a wind from 200")
 }
 
-// When the book does not cover the day, the arithmetic does.
+// Where no flow covers the wind, the end most into it is chosen.
 func TestWindDecidesWhenNoFlowApplies(t *testing.T) {
 	choice, found := runwayinuse.Select(observed(340, 12), true, ottawaFlows(), ottawaRunways(), nil)
 	require.True(t, found)
@@ -84,8 +84,8 @@ func TestAFlowWindowMayWrapThroughNorth(t *testing.T) {
 	assert.True(t, matched, "still chosen, but on the wind rather than the flow")
 }
 
-// A calm wind is the day a field's preferred configuration is for, and the
-// first flow it publishes is that configuration.
+// A calm wind takes the first flow a field publishes, its preferred
+// configuration.
 func TestCalmWindUsesTheFieldsFirstFlow(t *testing.T) {
 	calm := contract.Observation{Station: "CYOW", Wind: contract.Wind{Calm: true}}
 	choice, found := runwayinuse.Select(calm, true, ottawaFlows(), ottawaRunways(), nil)
@@ -94,9 +94,8 @@ func TestCalmWindUsesTheFieldsFirstFlow(t *testing.T) {
 	assert.Equal(t, "07", choice.Ident)
 }
 
-// Every runway is into a calm wind, so where no flow is published the choice
-// is arbitrary and must be the same one every time: a field that alternates
-// ends between turns is worse than one that picks badly.
+// Every runway is into a calm wind, so where no flow is published the choice is
+// arbitrary and must be the same one every time.
 func TestCalmWindChoosesTheSameEndEveryTime(t *testing.T) {
 	calm := contract.Observation{Station: "CYOW", Wind: contract.Wind{Calm: true}}
 	first, found := runwayinuse.Select(calm, true, nil, ottawaRunways(), nil)
@@ -125,9 +124,8 @@ func montrealRunways() []contract.Runway {
 	}
 }
 
-// Flown on 25 October: Montreal reported VRB02KT and chose no runway at all,
-// so Delivery cleared AC21 without a departure procedure and Departure never
-// turned it. A variable wind takes the field's first flow.
+// A variable wind has no direction to match a flow's window, and takes the
+// field's first flow.
 func TestAVariableWindUsesTheFieldsFirstFlow(t *testing.T) {
 	variable := contract.Observation{Station: "CYUL", Wind: contract.Wind{Variable: true, SpeedKts: 2}}
 	choice, found := runwayinuse.Select(variable, true, montrealFlows(), montrealRunways(), nil)

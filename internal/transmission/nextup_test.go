@@ -23,8 +23,6 @@ func TestARoutineTransmissionToAnAIAircraftRanksBehindARealPilots(t *testing.T) 
 	assert.Equal(t, transmission.DutyImmediate, transmission.DutyFor(contract.CategorySafetyAlert, ai))
 }
 
-// Into Chicago on 28 November Approach's "make left three-sixty" for ACA252
-// waited 56 seconds while the AI traffic on the channel kept calling (#1211).
 // An instruction to a real pilot that finds the channel busy holds it for
 // itself: an AI pilot about to call sees the channel in use until it has been
 // said, and the instruction itself does not.
@@ -50,7 +48,7 @@ func TestAnInstructionToARealPilotHoldsTheBusyChannel(t *testing.T) {
 }
 
 // Memphis Ground is on 121.9 too, and a pilot keyed up there does not hold up
-// Ottawa's reply; one at Ottawa does (#1384).
+// Ottawa's reply; one at Ottawa does.
 func TestAVoiceOutOfRangeDoesNotHoldUpAReply(t *testing.T) {
 	for name, tc := range map[string]struct {
 		at    geo.Point

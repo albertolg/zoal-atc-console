@@ -12,7 +12,7 @@ const (
 	// frequency before being told again.
 	handoffRepeatAfter = time.Minute
 	// handoffRepeats is how many times it is said again before this position
-	// stops: a pilot who has not changed after three is not listening here.
+	// stops.
 	handoffRepeats = 2
 )
 
@@ -38,12 +38,9 @@ func handedHere(state State, input contract.Input) bool {
 //
 // A centre hands an aircraft to the next one before the boundary, so a pilot
 // who calls back on the old frequency with the boundary a minute ahead is told
-// the new one again. One calling from deep inside this position's sky, heading
-// nowhere near another, was handed on wrongly, and a handoff nobody can act on
-// is repeated forever. Toronto Center sent ACA122 back to Montreal on its first
-// call, before the handoff it had been sent was ever delivered to it, and then
-// answered every call for ten minutes with "contact Montreal Center" while the
-// aircraft cruised west through Toronto's own sky.
+// the new one again. One calling from well inside this position's sky, not
+// heading for another, was handed on wrongly, and repeating that handoff would
+// leave the aircraft with nobody working it.
 func (m *Module) backInOwnSky(ctx context.Context, state State, input contract.Input) bool {
 	if !enroute(contract.Role(state.HandedTo)) {
 		return false
@@ -58,12 +55,9 @@ func (m *Module) backInOwnSky(ctx context.Context, state State, input contract.I
 
 // repeatHandoff tells a pilot who did not change frequency to change it.
 //
-// Handed on and still here a minute later, the controller says it again
-// (FAA JO 7110.65 2-1-17: the transfer is not complete until the pilot is on
-// the new frequency). Out of Chengdu, Kunming handed AC21 on, kept hearing it
-// on its own frequency, and went on working it as if nothing had happened —
-// and with the aircraft recorded as handed on, it never gave the handoff that
-// mattered, to Guangzhou (C65).
+// Said when the aircraft is still here a minute after being handed on: the
+// transfer is not complete until the pilot is on the new frequency (FAA JO
+// 7110.65 2-1-17).
 func (m *Module) repeatHandoff(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if !stillHere(state, input) || state.HandoffRepeats >= handoffRepeats ||
 		state.HandedAt.IsZero() || input.Since().Sub(state.HandedAt) < handoffRepeatAfter {
@@ -75,22 +69,15 @@ func (m *Module) repeatHandoff(ctx context.Context, rec *recorder, state State, 
 
 // A handoff the pilot never took.
 //
-// At 21:18:35 on 28 November Toronto Centre told ACA252 "contact Cleveland
-// Center one one eight point six two five". It played in the cockpit, and the
-// pilot neither read it back nor changed frequency. Toronto would have said it
-// again a minute later (C65), but it was never asked: the aircraft was in
-// Cleveland's sky, so every position report went to Cleveland, which saw the
-// pilot on another channel 451 times and said nothing. The pilot flew 300
-// miles at FL379 on Toronto's 124.025 and called Cleveland 63 miles from
-// O'Hare (C92).
-//
-// The receiving controller who has not heard from an aircraft it was handed
-// tells the one that handed it, and that controller, who the pilot is still
-// listening to, says the frequency again. The transfer is complete only when
-// the pilot is on the new frequency (FAA JO 7110.65 2-1-17).
+// An aircraft in the next centre's sky has its position reports addressed to
+// that centre, so the one that handed it on is not asked again and cannot
+// repeat the handoff by itself. The receiving controller who has not heard from
+// the aircraft tells the one that handed it over, and that controller, who the
+// pilot is still listening to, says the frequency again (FAA JO 7110.65
+// 2-1-17).
 
-// coordinationNoContact is the centre an aircraft was handed to telling the
-// one that handed it that the pilot has not called (C92).
+// coordinationNoContact is the centre an aircraft was handed to telling the one
+// that handed it that the pilot has not called.
 const coordinationNoContact = "center.no_contact"
 
 const (
@@ -125,8 +112,8 @@ func noContact(state State, input contract.Input) (contract.Outcome, bool) {
 }
 
 // noContactHeard is the centre that handed an aircraft on being told the pilot
-// never called: if the pilot is still on this position's frequency, the
-// handoff is said again, whatever C65's own repeats have come to.
+// never called. If the pilot is still on this position's frequency, the handoff
+// is said again, even where handoffRepeats has been reached.
 func (m *Module) noContactHeard(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	if !stillHere(state, input) {

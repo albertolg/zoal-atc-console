@@ -32,9 +32,8 @@ func (f *planOnFile) FlightPlan(context.Context, string) (contract.FlightPlan, b
 	return f.plan, true, nil
 }
 
-// Out of Seville on 30 November the check-in button said "for flight level
-// three five zero", the level set in the altitude window, for an aircraft
-// cleared to two four zero.
+// The altitude window may hold the cruise, so the check-in button says the
+// cleared level instead.
 func TestTheCheckInButtonNamesTheClearedLevelNotTheAltitudeWindow(t *testing.T) {
 	board := cleared("2766", 24000)
 	board.strip.CruiseAltitudeFt = 35000

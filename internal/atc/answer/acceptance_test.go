@@ -1,23 +1,18 @@
 //go:build model
 
-// The answering prompt against the model that will actually hear it.
+// The answering prompt against the real model.
 //
-// This is the suite that decided the design rather than one that confirms it.
-// The same corpus put to the same model with hidden reasoning disabled answers
-// the first two cases wrongly — the assigned level read as the transition
-// altitude, and the handoff question refused outright — and answers them
-// correctly with reasoning enabled. Nothing in the deterministic tests next
-// door can show that, because they hand the parser a reply somebody wrote.
+// The deterministic tests hand the parser a prewritten reply, so only this
+// suite shows whether the prompt can reach the right facts. The answer task
+// needs hidden reasoning: without it the model reads the assigned level as the
+// transition altitude and refuses the handoff question.
 //
-// It is behind a tag and out of `make gate` for the same reason the readback's
-// is: the gate is hermetic and has to stay runnable on a machine with no model.
-// This one is also slow in a way the others are not. The answer task is the one
-// call in this console allowed to think, and a single case measures between 17
-// and 75 seconds.
+// It is behind a tag and out of `make gate` because the gate must run on a
+// machine with no model. It is also slow, since one reasoning call can take
+// over a minute.
 //
-// What is asserted is which facts were chosen. Never the confidence, never the
-// provider's prose, and never the reasoning — which the transport keeps out of
-// the completion text entirely, so this suite could not see it if it tried.
+// It asserts which facts were chosen, never the confidence, the provider's
+// prose or the reasoning, which the transport keeps out of the completion.
 package answer_test
 
 import (
@@ -35,34 +30,28 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/llm/llmtest"
 )
 
-// Repeats is how many times the corpus is put to the model.
-//
-// One, where the readback's corpus runs twice, and the difference is cost
-// rather than confidence: a reasoning call is ten to fifty times a judge call,
-// so a second pass over this corpus is another ten minutes of provider time.
-// D45 is the reason a second pass is worth wanting — this provider does not
-// reproduce its own answers at temperature zero — so the way to get one is
-// `-count=2` on a run somebody is waiting for, rather than on every run.
+// Repeats is how many times the corpus is put to the model. It is one because a
+// reasoning call is far slower than a judge call. The provider does not
+// reproduce its own answers at temperature zero, so use `-count=2` for a second
+// pass.
 const Repeats = 1
 
-// perCase bounds one answering call.
-//
-// Above the 75 seconds a truncated case takes, because the transport's own
-// 2048-token budget is what stops a long one and this deadline must not fire
-// first: a timeout and a truncation are both Unanswered to a role, but only one
-// of them is evidence about the prompt.
+// perCase bounds one answering call. It is long enough that the transport's
+// token budget stops a runaway answer first: a timeout and a truncation are
+// both Unanswered to a role, but only a truncation is evidence about the
+// prompt.
 const perCase = 3 * time.Minute
 
-// live is the provider as this package sees it. Deliberately not the model
-// service: the cache, the concurrency bound and the diagnostic events belong to
-// that package and are tested there. What is under test here is the prompt this
-// package writes and the parser it reads the answer with.
+// live is the provider as this package sees it, without the model service's
+// cache, concurrency bound or diagnostic events, which are tested in that
+// package. This suite covers the prompt written here and the parser that reads
+// the reply.
 type live struct {
 	provider llm.Backend
 	latency  time.Duration
 	calls    int
-	// last is the provider's own words for the most recent call, kept so an
-	// answer this console could not read can be shown rather than described.
+	// last is the provider's most recent reply, kept to show an answer that
+	// could not be read.
 	last string
 }
 
@@ -117,9 +106,9 @@ func TestCorpusAgainstTheRealModel(t *testing.T) {
 				cancel()
 				require.NoError(t, err, "the question itself must not fail")
 
-				// Unanswered is reported apart from the wrong facts. One is this
-				// console unable to use an answer and the other is the model
-				// choosing differently, and they are fixed in different places.
+				// Unanswered is reported apart from the wrong facts, because an
+				// unusable reply and a wrong choice are fixed in different
+				// places.
 				require.NotEqual(t, answer.Unanswered, result.Result,
 					"attempt %d: below the gate, unreadable, or the provider did not finish.\n"+
 						"  why: %s\n  said: %s\n  provider: %s",
@@ -140,9 +129,7 @@ func TestCorpusAgainstTheRealModel(t *testing.T) {
 						"attempt %d: chose the fact this case exists to rule out.\n"+
 							"  why: %s\n  provider: %s", attempt, this.Why, asked.last)
 				}
-				// Whatever the model chose, it may not have put a value on the
-				// record. The role looks values up; a key carrying one is a
-				// number this console did not write.
+				// The role looks values up, so a key must never carry one.
 				for _, key := range result.Keys {
 					assert.NotContains(t, key, ":",
 						"a key came back with a value glued to it and reached the role: %q", key)

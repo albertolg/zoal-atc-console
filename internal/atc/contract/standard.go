@@ -4,14 +4,11 @@ import "strings"
 
 // Whose air traffic order a facility works to.
 //
-// A controller says what the state it is in says. "Climb and maintain" and
-// "one two four point six five" are the FAA's, and a pilot at Frankfurt hears
-// "climb to flight level one two zero" and "one two four decimal six five".
-// Which order applies is a published fact about the field — the country apt.dat
-// leads it with — and three roles were parsing that string separately, so the
-// question has one answer here. What each role says under a standard stays in
-// the role: this returns a value, decides nothing, and names no seat's words.
-// docs/national-standards.md is the audit it came from.
+// Phraseology follows the state: "climb and maintain" and "one two four point
+// six five" are the FAA's, "climb to flight level one two zero" and "one two
+// four decimal six five" are ICAO's. Which order applies is read from the
+// country apt.dat gives for the field. What each role says under a standard
+// stays in the role. docs/national-standards.md has the differences.
 
 // Standard is one state's air traffic order.
 type Standard string
@@ -19,14 +16,14 @@ type Standard string
 const (
 	// StandardUnknown is a field that names no country, or one typed by hand
 	// that cannot be read. It is not ICAO: such a field keeps each role's
-	// existing wording, which was flown at Canadian and American fields.
+	// default wording, which is North American.
 	StandardUnknown Standard = ""
 	// StandardFAA is FAA JO 7110.65 and the AIM.
 	StandardFAA Standard = "faa"
 	// StandardCanada is NAV CANADA's order and the TC AIM.
 	StandardCanada Standard = "canada"
 	// StandardUK is CAA CAP 413, which is ICAO with the United Kingdom's
-	// differences — "climb flight level eight zero", with no "to".
+	// differences, such as "climb flight level eight zero" with no "to".
 	StandardUK Standard = "uk"
 	// StandardICAO is PANS-ATM (Doc 4444) and Annex 10, which most of the
 	// world's orders are, and which SERA made law across the EU.
@@ -48,9 +45,8 @@ var standards = map[string]Standard{
 
 // StandardOf is whose order a field with this published country works to.
 //
-// Only the exact alpha-3 form the dataset leads with is read ("CAN Canada");
-// a field with "U.S." typed by hand is unknown rather than guessed at, the same
-// rule as never reading meaning into an identifier.
+// Only the alpha-3 form the dataset leads with is read ("CAN Canada"). A field
+// with "U.S." typed by hand is unknown rather than guessed at.
 func StandardOf(country string) Standard {
 	code := CountryCode(country)
 	if code == "" {
@@ -82,7 +78,7 @@ func CountryCode(country string) string {
 }
 
 // ICAOFamily reports a standard whose wording is ICAO's: ICAO itself, and the
-// UK's, which differs from it in a handful of places rather than in kind.
+// UK's, which differs from it in only a few places.
 func (s Standard) ICAOFamily() bool { return s == StandardICAO || s == StandardUK }
 
 // SpokenUnder is a channel as this standard says it: "point" in North America

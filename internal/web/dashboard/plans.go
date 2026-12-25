@@ -13,9 +13,9 @@ type ControllerPlans interface {
 	Plans(ctx context.Context, flightID string) ([]atcruntime.PlanRecord, error)
 }
 
-// planFresh is how old a position's plan may be and still be drawn: a
-// position working an aircraft plans again every couple of seconds, so one
-// older than this is a position that has stopped working it.
+// planFresh is how old a position's plan may be and still be drawn. A position
+// working an aircraft plans again every couple of seconds, so an older plan
+// means it has stopped working it.
 const planFresh = time.Minute
 
 // PlanView is one position's plan.

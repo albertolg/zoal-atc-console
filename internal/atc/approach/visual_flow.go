@@ -10,19 +10,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// The visual approach, flown to the end (A61).
+// The visual approach, from vectors to clearance.
 //
-// Into Minneapolis two things went wrong with it. Vectored for the visual and
-// never reporting the field, the pilot heard "vector for visual approach
-// runway one seven" and then, with nothing between, "cleared localizer runway
-// one seven approach". And reporting the field on the next flight, the visual
-// clearance never reached the cockpit at all: this position waited for its
-// readback until the aircraft had landed, and never handed it to Tower.
-//
-// FAA JO 7110.65 has the controller help the pilot find the field — its clock
-// position and distance, "report it in sight" (7-4-3) — and say so when the
-// approach to expect changes (4-7-10). A clearance is issued when the pilot
-// has it, so one that was never played is owed to them again.
+// The controller helps the pilot find the field, giving its clock position and
+// distance with "report it in sight" (FAA JO 7110.65 7-4-3), and says so when
+// the approach to expect changes (4-7-10). A clearance counts only once the
+// pilot has heard it, so one that was never played is owed to them again.
 
 const (
 	// pointOutNM is where a field not yet reported is given by clock and
@@ -36,19 +29,16 @@ const (
 	// already on its base, which has no base turn left to say it with, is
 	// told to expect the instrument approach instead.
 	expectAfter = 30 * time.Second
-	// expectGiveUp is how long after the field, or the traffic to follow,
-	// was pointed out an arrival still reporting neither is told to expect
-	// the instrument approach on its own, wherever it is (A63). Into Kennedy
-	// the field was pointed out at 19:39 and the ILS was first mentioned at
-	// 19:53, in the same breath as the clearance for it.
+	// expectGiveUp is how long after the field, or the traffic to follow, was
+	// pointed out an arrival still reporting neither is told to expect the
+	// instrument approach on its own, wherever it is.
 	expectGiveUp = 3 * time.Minute
 	// leaderCallNM is how close the arrival ahead must be to be called as the
 	// traffic to follow: near enough to pick out in visual conditions.
 	leaderCallNM = 12.0
 	// unheardAfter is how long a clearance can go without the cockpit saying
-	// anything about it before it is taken to have never played. Generous:
-	// the voice and a queue behind other transmissions take seconds, not a
-	// minute.
+	// anything about it before it is taken to have never played. It is
+	// generous: speech and queueing normally take seconds.
 	unheardAfter = 60 * time.Second
 )
 
@@ -64,10 +54,9 @@ func (m *Module) pointOutField(ctx context.Context, rec *recorder, state State, 
 		state.Approach != nil || state.HandedTo != "" {
 		return contract.Outcome{}, false, nil
 	}
-	// The weather the vectors for the visual began in is not the weather now.
-	// A field that has gone below VFR is the instrument approach to expect,
-	// said at once rather than after a point-out the visual would follow
-	// into a refusal (FAA JO 7110.65 4-7-10, 7-4-3; A64).
+	// The weather may have changed since the vectors for the visual began.
+	// Where the field has gone below VFR the instrument approach is to be
+	// expected, and that is said at once (FAA JO 7110.65 4-7-10, 7-4-3).
 	if !vectoring.InstrumentExpected {
 		if observation, known := m.observed(ctx, input); known && !visualConditions(observation) {
 			procedure, found := m.vectoredProcedure(ctx, input, *vectoring)
@@ -93,9 +82,10 @@ func (m *Module) pointOutField(ctx context.Context, rec *recorder, state State, 
 		if !found {
 			return contract.Outcome{}, false, nil
 		}
-		// No base turn left to carry it: already on the base, or headed in
-		// toward final without one (A63). Otherwise it waits for the base,
-		// or for long enough that the pilot is not going to see the field.
+		// With no base turn left to carry it, already on the base or headed in
+		// toward final without one, it is said on its own. Otherwise it waits
+		// for the base, or for long enough that the pilot is not going to see
+		// the field.
 		noBase := vectoring.Base
 		if f, drawn := m.finalFor(ctx, input, vectoring.Runway, procedure); drawn && f.converging(input.World.Ownship) {
 			noBase = true
@@ -108,8 +98,8 @@ func (m *Module) pointOutField(ctx context.Context, rec *recorder, state State, 
 			address(input.Flight.Callsign, then(expectInsteadWords(procedure, vectoring.Runway), ".")))
 		return outcome, true, err
 	}
-	// The field is pointed out only on a fresh report saying VFR: a report
-	// gone stale says nothing about whether the visual it asks for is there.
+	// The field is pointed out only on a fresh report saying VFR: a stale one
+	// does not show that the visual could be cleared.
 	if vectoring.InstrumentExpected || !m.reportedVisual(ctx, input) {
 		return contract.Outcome{}, false, nil
 	}
@@ -135,11 +125,9 @@ func (m *Module) pointOutField(ctx context.Context, rec *recorder, state State, 
 }
 
 // pointOutLeader calls the arrival ahead on the same final as the traffic to
-// follow, to an arrival on vectors for the visual that has not reported the
-// field, once: "traffic to follow, eleven o'clock, six miles, two thousand
-// five hundred, A320, report it in sight" (FAA JO 7110.65 7-4-3 b). Into
-// Kennedy the only way to a visual was the pilot finding the runway; a pilot
-// in a busy sequence sees the aircraft ahead first (A63).
+// follow, once, to an arrival on vectors for the visual that has not reported
+// the field: "traffic to follow, eleven o'clock, six miles, two thousand five
+// hundred, A320, report it in sight" (FAA JO 7110.65 7-4-3 b).
 func (m *Module) pointOutLeader(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	vectoring := state.Vectoring
 	if vectoring == nil || !vectoring.Visual || !vectoring.PointedOut || vectoring.LeaderID != "" ||
@@ -172,12 +160,12 @@ func (m *Module) pointOutLeader(ctx context.Context, rec *recorder, state State,
 	return outcome, true, err
 }
 
-// clearVisualWhenClose clears the visual approach for a field the pilot
-// reported in sight while still too far out to be cleared to it, once the
-// aircraft is inside the distance the field is pointed out from (A63).
+// clearVisualWhenClose clears the visual approach for a field already reported
+// in sight, once the aircraft is inside the distance the field is pointed out
+// from and nothing else holds the visual back.
 func (m *Module) clearVisualWhenClose(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
-	// Off vectors too: a report held for the gap to the arrival ahead is
-	// cleared when the gap is there, wherever the aircraft is flying (A79).
+	// This applies off vectors too: a report held for the gap to the arrival
+	// ahead is cleared when the gap is there, wherever the aircraft is flying.
 	if !state.FieldInSight || state.Approach != nil || state.Withdrawn != nil ||
 		state.HandedTo != "" || m.beyondVisualRange(ctx, input) {
 		return contract.Outcome{}, false, nil
@@ -187,8 +175,8 @@ func (m *Module) clearVisualWhenClose(ctx context.Context, rec *recorder, state 
 	}
 	if !m.reportedVisual(ctx, input) {
 		// The weather went down since the report, or there is none: the
-		// vectors carry on to the instrument approach. Refused here, the
-		// refusal would be said again on every tick.
+		// vectors carry on to the instrument approach. A refusal here would be
+		// repeated on every tick.
 		return contract.Outcome{}, false, nil
 	}
 	runway := state.Runway
@@ -216,9 +204,8 @@ func (m *Module) vectoredProcedure(ctx context.Context, input contract.Input, ve
 	return contract.Procedure{}, false
 }
 
-// resayVisual says a visual approach clearance again that never reached the
-// cockpit. The pilot's report of the field still stands, so the clearance is
-// still theirs; they have simply not heard it.
+// resayVisual says again a visual approach clearance that never reached the
+// cockpit. The pilot's report of the field still stands, so it is still owed.
 func (m *Module) resayVisual(rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	withdrawn := state.Withdrawn
 	if withdrawn == nil || state.Approach != nil || !state.FieldInSight || state.Resaid >= maxResaid ||
@@ -237,7 +224,7 @@ func (m *Module) resayVisual(rec *recorder, state State, input contract.Input) (
 }
 
 // unheard is a clearance the cockpit has said nothing about long after it was
-// decided. One from before clearances kept their time is never taken to be.
+// decided. One recorded without a time never counts.
 func unheard(clearance Clearance, now time.Time) bool {
 	return !clearance.At.IsZero() && now.Sub(clearance.At) > unheardAfter
 }
@@ -262,23 +249,18 @@ func expectInsteadWords(procedure contract.Procedure, runway string) contract.Wo
 //
 // Cleared for the visual on the field alone, a pilot flies to the runway the
 // shortest way, and the controller keeps the separation from the arrival
-// ahead: the pilot was given no traffic to follow (FAA JO 7110.65 7-4-3 c,
-// 7-4-4). Into San Diego on 30 November SWA352 and UAL1940 were cleared for
-// the visual to 27 seconds apart, each on reporting the field, with the
-// other a mile away and 700 feet below; they flew the final side by side,
-// and Tower sent one or the other round five times in twenty minutes. Every
-// missed approach was followed within a minute by the next visual, because
-// the field reported for the approach that was over still stood (A79).
+// ahead, because the pilot was given no traffic to follow (FAA JO 7110.65
+// 7-4-3 c, 7-4-4).
 //
 // So a visual is not cleared to an aircraft whose straight line to the
-// threshold would put it within finalGapNM of another arrival on the
-// runway's sequence, or of one on or turning onto its final, nor to one that
-// is inside departingNM of the threshold and not on the final: climbing out
-// over the field from a missed approach. The vectors carry on, and
-// clearVisualWhenClose clears it once the gap is there.
+// threshold would put it within finalGapNM of another arrival in the runway's
+// sequence, or of one on or turning onto its final. Nor is it cleared to one
+// inside departingNM of the threshold and not on the final, which is climbing
+// out of a missed approach. The vectors carry on, and clearVisualWhenClose
+// clears it once the gap is there.
 
-// visualHeld is a visual approach to runway that cannot be cleared now for
-// the arrivals around the aircraft, or for where the aircraft is.
+// visualHeld reports that a visual approach to runway cannot be cleared now,
+// because of the arrivals around the aircraft or where the aircraft is.
 func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway string) bool {
 	procedure, runway, expecting := m.expectedApproach(ctx, input, runway)
 	if !expecting {
@@ -299,8 +281,8 @@ func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway st
 	point := geo.At(f.thresholdLat, f.thresholdLon)
 	direct := point.DistanceNM(ownship.Position())
 	if direct < departingNM {
-		// Close to the field and not on its final: climbing out of a
-		// missed approach, never joining from here.
+		// Close to the field and not on its final: climbing out of a missed
+		// approach, not joining from here.
 		out, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
 		course := ownship.HeadingDeg
 		if ownship.GroundTrackKnown {

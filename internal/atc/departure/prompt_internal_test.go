@@ -19,14 +19,9 @@ func spoke(text string) contract.Input {
 	}
 }
 
-// The transmission being judged is the last thing in the prompt, said plainly.
-//
-// It used to be only inside the facts JSON, nested under "transcript" among the
-// state and the station, and the model read the whole prompt as a briefing and
-// asked for the pilot's words as if they were still to come. Three of four
-// turns of a live departure came back as prose — "the actual input transcript
-// from the pilot is missing" — so the aircraft was never identified, never
-// vectored and never handed over.
+// The transmission being judged is the last thing in the prompt, on its own
+// line. Nested only in the facts JSON, the model can miss it and ask for the
+// pilot's words.
 func TestThePromptEndsWithTheTransmissionBeingJudged(t *testing.T) {
 	var asked string
 	module := New(Dependencies{Model: contract.LanguageModelFunc(
@@ -78,9 +73,8 @@ func TestATranscriptWithQuotesDoesNotBreakOutOfThePromptLine(t *testing.T) {
 	}
 }
 
-// An answer that cannot be read is asked again once, because the configured
-// model answers a judgement with prose often enough to lose a whole departure —
-// and not deterministically, so the second ask is worth making.
+// An answer that cannot be read is asked again once, because the model is not
+// deterministic.
 func TestAnUnreadableAnswerIsAskedAgain(t *testing.T) {
 	var ids []string
 	module := New(Dependencies{Model: contract.LanguageModelFunc(
@@ -113,8 +107,7 @@ func TestAnUnreadableAnswerIsAskedAgain(t *testing.T) {
 	}
 }
 
-// Twice and no more. A model that will not answer is a "say again", which is
-// bounded and is what the role already does with an unreadable turn.
+// Twice and no more. A model that will not answer becomes a "say again".
 func TestTwoUnreadableAnswersGiveUp(t *testing.T) {
 	asks := 0
 	module := New(Dependencies{Model: contract.LanguageModelFunc(

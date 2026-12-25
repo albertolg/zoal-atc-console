@@ -9,15 +9,15 @@ import (
 func TestATaxiwayLeftOutOfTheRouteIsCaught(t *testing.T) {
 	route := []string{"EY", "E", "V"}
 	for heard, want := range map[string]bool{
-		// ACA122 at CYYZ on 14 November, as transcribed.
+		// Echo is left out, and "Victor" is transcribed as "Vector".
 		"Taxi to runway 33R via Echo Yankee Vector, hold short of runway 33R, Air Canada 122.": true,
-		// The same flight's earlier, whole readback.
+		// The whole route, with the same transcription of "Victor".
 		"Taxi to runway 33R via Echo Yankee, Echo, Vector, hold short of runway 33R, Air Canada 122.": false,
 		"via echo yankee echo victor, hold short three three right":                                   false,
 		"via EY, E, V hold short 33R": false,
-		// Not read back at all is the model's question, not this one.
+		// A route not read back at all is left to the model's check.
 		"hold short runway 33 right, Air Canada 122": false,
-		// Garbled some other way: a taxiway Ground did not give.
+		// A garbled route naming a taxiway Ground did not give.
 		"via echo yankee bravo victor, hold short 33R": false,
 	} {
 		_, dropped := droppedTaxiways(route, heard)
@@ -35,9 +35,8 @@ func TestATaxiwayWithANumberIsOneTaxiway(t *testing.T) {
 	assert.True(t, dropped, "Charlie is missing")
 }
 
-// POE2267 at Ottawa on 29 November read a route along runway 14/32 back word
-// for word and was told "negative" three times: the slash in the segment's
-// name was compared as a character the pilot had left out.
+// The slash in a segment name such as "14/32" is punctuation, not something the
+// pilot can leave out.
 func TestASegmentNamedWithASlashIsReadBackWhole(t *testing.T) {
 	route := []string{"E", "14/32", "C", "B"}
 	heard, dropped := droppedTaxiways(route,

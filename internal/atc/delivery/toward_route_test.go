@@ -11,7 +11,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/delivery"
 )
 
-// LaGuardia's fixes where the file puts them.
+// laguardiaFixes holds LaGuardia's fixes at their published positions.
 var laguardiaFixes = map[string]contract.Fix{
 	"KIWIE": {Ident: "KIWIE", LatitudeDeg: 40.712783, LongitudeDeg: -73.825903},
 	"VOBOZ": {Ident: "VOBOZ", LatitudeDeg: 40.668717, LongitudeDeg: -73.892811},
@@ -24,8 +24,8 @@ var laguardiaFixes = map[string]contract.Fix{
 	"BIGGY": {Ident: "BIGGY", LatitudeDeg: 40.419617, LongitudeDeg: -74.972703},
 }
 
-// LaGuardia's runway 13 departures as the CIFP draws them. None publishes a
-// transition.
+// laguardia13 is LaGuardia's runway 13 departures as the CIFP draws them. None
+// publishes a transition.
 func laguardia13() []contract.Procedure {
 	sid := func(ident string, legs ...contract.ProcedureLeg) contract.Procedure {
 		return contract.Procedure{
@@ -49,12 +49,10 @@ func laguardia13() []contract.Procedure {
 	}
 }
 
-// Out of LaGuardia for Washington on 24 October, filed "DCT BIGGY Q75 MXE
-// CLIPR3", the clearance carried no departure: five SIDs are published, none
-// has a transition, and nothing in the route named one. A controller assigns
-// the departure that takes the aircraft toward its route, and off 13 that is
-// GLDMN8: BIGGY is 54 miles southwest, and GLDMN8 reaches it in about 61 track
-// miles, NTHNS6 in 63, and TNNIS6 turns northeast.
+// When the route names no departure and none publishes a transition, the one
+// that takes the aircraft toward its route is assigned. BIGGY is 54 miles
+// southwest: GLDMN8 reaches it in about 61 track miles, NTHNS6 in 63, and
+// TNNIS6 turns northeast.
 func TestADepartureIsAssignedTowardTheRouteWhenNoneIsNamed(t *testing.T) {
 	airport := contract.Airport{
 		ICAO: "KLGA", Name: "La Guardia", Country: "USA United States",
@@ -91,7 +89,7 @@ func TestADepartureIsAssignedTowardTheRouteWhenNoneIsNamed(t *testing.T) {
 	t.Log(text)
 }
 
-// Without a way to place fixes nothing is assigned by guesswork, as before.
+// Without a way to place fixes, no departure is guessed.
 func TestWithNoFixesNoDepartureIsGuessed(t *testing.T) {
 	text, clearance := clearedOut(t, "05", []contract.Procedure{
 		vectored("ANCOL5", []string{"05"}, []string{"ANCOL"}),

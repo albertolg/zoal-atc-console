@@ -13,37 +13,28 @@ import (
 
 // Holder keeps entries a consumer is working on from looking abandoned.
 //
-// Stale reclaim exists for a console that died holding work. It cannot tell
-// that from one still working, and a controller's turn now spends most of its
-// life waiting on the model: forty to ninety seconds against a thirty-second
-// claim. The other console took the turn back and ran it again, the model was
-// asked everything twice, every answer came slower, and more turns crossed the
-// line — and two consoles committing one turn is also how a pilot was told
-// "negative" about an instruction issued after they spoke. So a consumer
-// renews its claim on what it holds while it works, and a console that has
-// actually stopped still loses its work after ClaimIdle, as before. An entry
-// waiting its turn behind its own flight is held too: it is this console's,
-// and it has not been abandoned.
+// Stale reclaim is for a console that died holding work, and it cannot tell
+// that from a slow one. A decision that waits on the model can outlast
+// ClaimIdle; if it were reclaimed, another console would decide the same input
+// again and pay for the model again. So a consumer renews its claim on
+// everything it holds, including entries waiting behind their own flight. A
+// console that has stopped no longer renews, and loses its work after
+// ClaimIdle.
 type Holder interface {
 	Hold(ctx context.Context, stream, group, consumer string, entryIDs ...string) error
 }
 
-// A flight's inputs are decided one at a time and in the order they arrived;
-// two flights' are not decided in turn.
+// lanes decides each flight's inputs one at a time and in the order they
+// arrived, and different flights' inputs concurrently.
 //
-// A role's worker used to take every input in its stream one after another,
-// so whatever one flight was waiting on, every flight on that role waited on
-// too. Mostly that is the model, and the call that reasons about a question
-// takes far longer than any other: one garbled "Arrivals, Arrivals, Arrivals"
-// stood a pilot by at Toronto, the answer was worked out for five minutes, and
-// Ground answered nobody until it was — 135 inputs behind it. A flight's state
-// is its own and is committed by compare-and-set, and two consoles already
-// decide different flights' inputs side by side, so one console doing the
-// same is no new kind of concurrency. Within one flight the order stands,
-// because routing releases a pilot's turns in the order they were spoken.
+// One flight's decision can wait a long time on the model, and must not hold up
+// every other flight on the role. Concurrency between flights is safe because
+// each flight's state is its own and is committed by compare-and-set. Order
+// within a flight matters because routing releases a pilot's turns in the order
+// they were spoken.
 //
-// MaxInFlight bounds what one console has claimed and not finished, so a
-// console that is slow does not sit on work another could take.
+// MaxInFlight bounds what one console has claimed and not finished, so a slow
+// console does not sit on work another could take.
 type lanes struct {
 	worker  *Worker
 	ctx     context.Context
@@ -101,8 +92,7 @@ func (l *lanes) dispatch(deliveries []event.Delivery) {
 	defer l.mu.Unlock()
 	for _, delivery := range deliveries {
 		if l.held[delivery.EntryID] {
-			// Already here: a claim that lapsed and came back to the
-			// console holding it.
+			// Already here: the claim lapsed and this console took it back.
 			continue
 		}
 		l.held[delivery.EntryID] = true
@@ -124,9 +114,8 @@ type queuedInput struct {
 	report bool
 }
 
-// positionReport is whether an input is the ordinary world change, the
-// aircraft having moved: a snapshot of where it is, which the next one
-// replaces whole.
+// positionReport reports whether an input is the ordinary world change, the
+// aircraft having moved. It is a snapshot that the next one replaces entirely.
 func positionReport(delivery event.Delivery) bool {
 	if delivery.Event.Type != event.TypeControllerInput {
 		return false
@@ -145,16 +134,13 @@ func positionReport(delivery event.Delivery) bool {
 }
 
 // newestReport is the next input a lane decides, and the position reports it
-// supersedes: a run of reports at the head of the queue is decided as its
-// newest, because each is a snapshot and the newest says everything the
-// others did. Anything else in the lane keeps its place, and so does the
-// report just before it, so a transcript, a coordination or a timer is still
-// decided against the world as it was when it arrived.
+// supersedes. A run of reports at the head of the queue is decided as its
+// newest, because each is a full snapshot. Anything else keeps its place, and
+// so does the report just before it, so a transcript, a coordination or a timer
+// is still decided against the world as it was when it arrived.
 //
-// It matters only when a flight's lane has fallen behind. A report every two
-// seconds behind a slow decision filled a console's claim with one aircraft:
-// into Montreal Centre on 28 November two AI aircraft held 60 of its 64,
-// Centre fell six minutes behind, and a pilot's check-in went unanswered.
+// This keeps a flight whose lane has fallen behind from filling the console's
+// claim with reports, which arrive every two seconds.
 func newestReport(queue []queuedInput) (queuedInput, []queuedInput) {
 	run := 0
 	for run+1 < len(queue) && queue[run].report && queue[run+1].report {
@@ -166,9 +152,8 @@ func newestReport(queue []queuedInput) (queuedInput, []queuedInput) {
 }
 
 // supersede acknowledges position reports a newer one replaced, undecided.
-// Nothing was committed for them, so there is nothing to recover: a console
-// that dies before acknowledging one sees it again and decides it, which is
-// what would have happened without this.
+// Nothing was committed for them, so a console that dies before acknowledging
+// one only sees it decided later.
 func (w *Worker) supersede(ctx context.Context, superseded []queuedInput) error {
 	for _, skipped := range superseded {
 		if err := w.stream.Ack(ctx, w.input, w.group, skipped.EntryID); err != nil {
@@ -182,8 +167,8 @@ func (w *Worker) supersede(ctx context.Context, superseded []queuedInput) error 
 	return nil
 }
 
-// laneOf is the flight an input is about. An envelope that names none is a
-// lane of its own rather than everybody's.
+// laneOf is the flight an input is about. An envelope that names none gets a
+// lane of its own.
 func laneOf(delivery event.Delivery) string {
 	if flightID := delivery.Event.FlightID; flightID != "" {
 		return "flight:" + flightID
@@ -214,13 +199,10 @@ func (l *lanes) work(key string) {
 
 		if len(superseded) > 0 {
 			// Let the replaced reports go before waiting for this one's turn,
-			// not after. Another console waiting its turn on this flight sees
-			// them in the pending list as earlier inputs still being decided
-			// here, and if it holds a report this lane in turn waits on, the
-			// two consoles wait on each other until the order wait gives up.
-			// On 2 December Ground at Minneapolis fell an hour behind that
-			// way, and a pilot's menu on its channel never came. The newer
-			// report replaces them whatever happens next.
+			// not after. Other consoles see them in the pending list as earlier
+			// inputs still being decided here. If this lane in turn waits on a
+			// report another console holds, each would wait on the other until
+			// the order wait gives up.
 			l.letGo(key, superseded)
 			continue
 		}
@@ -239,7 +221,6 @@ func (l *lanes) work(key string) {
 		l.mu.Lock()
 		delete(l.held, delivery.EntryID)
 		if err != nil && l.ctx.Err() != nil {
-			// Stopped in the middle of it.
 			l.left = append(l.left, delivery.EntryID)
 		}
 		if err != nil && l.err == nil && l.ctx.Err() == nil {
@@ -336,8 +317,8 @@ func (l *lanes) renew() {
 		if len(ids) == 0 {
 			continue
 		}
-		// Best effort: a renewal that fails leaves the old behaviour,
-		// which is a duplicate turn rather than a lost one.
+		// Best effort: an entry whose renewal fails may be decided twice, but
+		// is never lost.
 		_ = holder.Hold(l.ctx, w.input, w.group, w.config.Consumer, ids...)
 	}
 }

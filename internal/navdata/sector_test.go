@@ -90,7 +90,7 @@ func TestACentreOfOnlySectorsIsWorkedByThemAtEveryLevel(t *testing.T) {
 	assert.Equal(t, contract.FrequencyHz(128650000), channel)
 }
 
-// A centre no field names is one position, exactly as before.
+// A centre no field names is one position.
 func TestACentreNoFieldNamesIsOnePosition(t *testing.T) {
 	facility := denver()
 	id, channel := facility.PositionAt(40.4, -107.3, 12000)

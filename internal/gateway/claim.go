@@ -27,14 +27,13 @@ type heldFlight struct {
 // claim derives a flight identity from what the shipped protocol carries, and
 // takes exclusive ownership of it.
 //
-// This derivation is migration-time scaffolding, and the design records why: the
-// shipped protocol identifies an installation, not a flight, so nothing here can
-// tell one flight from the next one out of the same X-Plane directory. An
-// explicit flight-session identity needs an additive protocol revision.
+// The shipped protocol identifies an installation, not a flight, so nothing
+// here can tell one flight from the next one out of the same X-Plane directory.
+// An explicit flight-session identity needs an additive protocol revision.
 func (s *Server) claim(ctx context.Context, installationID, connectionID string, arrived time.Time) (Lease, error) {
 	if installationID == "" {
-		// It sent no hello, so it has no identity to be the same flight as
-		// anybody else. Two of those are two flights, never one shared cockpit.
+		// It sent no hello, so it has no identity to share: two such
+		// connections are two flights.
 		return s.own.Claim(ctx, "anon:"+connectionID)
 	}
 
@@ -44,13 +43,9 @@ func (s *Server) claim(ctx context.Context, installationID, connectionID string,
 	}
 
 	// The client redials the moment its socket fails, and the console can be
-	// the last to find out: behind the load balancer a connection whose far
-	// end has gone stays open, and nothing is read from it to say so. On
-	// 8 November AC127 reconnected eight seconds after Toronto Tower cleared
-	// it to land, while the old socket still held the flight; the reconnect
-	// became a second flight carrying an older session's callsign, its Tower
-	// had cleared nobody, and every readback of the landing clearance was
-	// answered "Air Canada twenty-one, say again" for two minutes.
+	// the last to find out: behind the load balancer a connection whose far end
+	// has gone stays open and silent. The reconnect must take its flight back,
+	// or it becomes a second flight without the first one's clearances.
 	if lease, ok, err := s.reclaim(ctx, installationID, arrived); ok || err != nil {
 		return lease, err
 	}
@@ -60,11 +55,10 @@ func (s *Server) claim(ctx context.Context, installationID, connectionID string,
 		return lease, err
 	}
 
-	// Two live connections may legitimately share an installation ID: it names
-	// an installation, and two sims launched from one X-Plane directory share a
-	// configuration file. They are two flights, so the second gets a key of its
-	// own rather than displacing the first. Merging them would put two pilots'
-	// transmissions on one flight.
+	// Two live connections may legitimately share an installation ID: two sims
+	// launched from one X-Plane directory share a configuration file. They are
+	// two flights, so the second gets a key of its own; merging them would put
+	// two pilots' transmissions on one flight.
 	for n := 2; n < 32; n++ {
 		candidate := installationID + "#" + strconv.Itoa(n)
 		lease, err = s.own.Claim(ctx, candidate)
@@ -84,25 +78,17 @@ func (s *Server) claim(ctx context.Context, installationID, connectionID string,
 //
 // Two live connections may share an installation, so holding the flight does
 // not make the holder dead. Silence does: a connection that has read nothing
-// for ReconnectQuiet is not a sim reporting at 1Hz or faster. One that keeps
-// being heard is kept, and the arrival becomes a flight of its own as before.
+// for ReconnectQuiet is not a sim reporting at 1Hz or faster. A holder that
+// keeps being heard is kept, and the arrival becomes a flight of its own.
 //
 // Silence is how long the holder has actually been quiet, asked again until it
-// is decided, and not whether it was heard after the arrival. Into Sydney on
-// 10 November the aircraft dialled twice when its socket died. The first redial
-// took the flight back. It flushed twelve queued telemetry frames and was
-// never written to again. The second redial was the client's real socket, and
-// when its own wait ended it found the holder heard half a second earlier, the
-// queue flush. That read as a second sim and made the pilot "#2": a flight
-// with no callsign and no history. Ground cleared it to a departure runway.
-// A holder heard once and then silent for ReconnectQuiet is a socket the
-// aircraft left, however recently it said something. One heard throughout
-// the window is a sim that is flying.
+// is decided, and not whether it was heard after the arrival. An aircraft can
+// dial twice when its socket dies, and the first redial may flush queued
+// telemetry and then be abandoned, so a holder heard recently may still be
+// dead.
 //
-// Of several silent holders, the one heard last is taken: it is the socket the
-// client has just lost. The oldest is a socket it left long ago, and choosing
-// it put the pilot back on "#2" at 18:48:44 after sixty-nine seconds of
-// silence there.
+// Of several silent holders the one heard last is taken: it is the socket the
+// client has just lost, and an older one was left long ago.
 //
 // Only connections this instance holds can be heard. One another console holds
 // is judged by what that console last wrote down (Handover), where it has.
@@ -150,8 +136,8 @@ func (s *Server) reclaim(ctx context.Context, installationID string, arrived tim
 		target, found, anyHeld := holders()
 		if !found {
 			// Between one connection letting the flight go and the next
-			// recording that it holds it, nobody is listed. The flight may be
-			// free: then it is this aircraft's.
+			// recording that it holds it, nobody is listed and the flight may
+			// be free.
 			if !anyHeld {
 				lease, err := s.own.Claim(ctx, installationID)
 				if !errors.Is(err, ErrFlightOwned) {
@@ -173,9 +159,9 @@ func (s *Server) reclaim(ctx context.Context, installationID string, arrived tim
 		if taken || err != nil {
 			return lease, taken, err
 		}
-		// Somebody else took it first: another redial from the same aircraft.
-		// Whether that one is the socket still talking is the same question,
-		// asked of it, and it gets the same windows to answer it in.
+		// Another redial from the same aircraft took it first. Whether that one
+		// is the live socket is the same question, with the same windows to
+		// answer it in.
 		decided = time.Now().Add(s.decisionWindow())
 	}
 }
@@ -256,12 +242,10 @@ const reclaimWindows = 3
 // decisionWindow is how long an arrival keeps asking whether its flight's
 // holder has gone quiet before it becomes a flight of its own.
 //
-// A holder on another console is judged by what that console wrote down,
-// and it may be superseded only once it has been quiet for a quiet window
-// and a renewal (supersede). The window has to outlast that, or a reconnect
-// gives up on a socket that is dead but not yet provably so and becomes
-// "#2": with renewals more than two quiet windows apart, every reconnect to
-// another console did.
+// A holder on another console may be superseded only once it has been quiet for
+// a quiet window and a renewal (supersede). The window has to outlast that, or
+// a reconnect gives up on a dead socket before it can be proved dead and
+// becomes a second flight.
 func (s *Server) decisionWindow() time.Duration {
 	return max(reclaimWindows*s.cfg.ReconnectQuiet, s.supersedeAfter()+s.cfg.ReconnectQuiet)
 }

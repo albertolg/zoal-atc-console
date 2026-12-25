@@ -26,8 +26,8 @@ func bound(destination string) *Module {
 	}
 }
 
-// Gisborne's approach works nothing of Auckland's (C72); SoCal published under
-// Ontario is LAX's own approach, and Newark's 127.6 is Teterboro's.
+// Gisborne's approach does not work Auckland. SoCal, though published under
+// Ontario, is LAX's own approach, and Newark's 127.6 is Teterboro's.
 func TestAnArrivalIsHandedOnlyToAnApproachThatWorksItsDestination(t *testing.T) {
 	input := contract.Input{Flight: contract.FlightView{ID: "f"}}
 	gisborne := contract.StationView{Facility: "NZGS", Role: contract.RoleApproach, Name: "GISBORNE APPROACH", FrequencyHz: 118_200_000}
@@ -50,8 +50,8 @@ func TestATerminalPositionIsNamedForItsFacility(t *testing.T) {
 	assert.Equal(t, "", terminalName("APP"))
 }
 
-// From the centre's own levels the rule applies; low, crossing a neighbour's
-// terminal area on the way, it does not.
+// The rule applies from the centre's own levels, and not to an aircraft low
+// enough to be crossing a neighbour's terminal area on the way.
 func TestOnlyFromTheCentresLevelsIsAnotherFieldsApproachRefused(t *testing.T) {
 	gisborne := contract.StationView{Facility: "NZGS", Role: contract.RoleApproach, Name: "GISBORNE APPROACH", FrequencyHz: 118_200_000}
 	high := contract.Input{Flight: contract.FlightView{ID: "f"}, World: contract.WorldView{Ownship: contract.AircraftState{AltitudeFtMSL: 39000}}}

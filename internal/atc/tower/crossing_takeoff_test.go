@@ -8,18 +8,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// T3. An aircraft this position is putting across a runway is never cleared to
-// take off from it.
-//
-// From a replay of a real CYYZ flight:
-//
-//	TOWER  AC21, cross runway one five left.
-//	PILOT  Hold short of runway 15L traffic on the runway AC21.
-//	TOWER  AC21, runway one five left, wind ..., cleared for takeoff.
-//
-// The aircraft was departing 05. The judge read a runway and a hold short as a
-// departure request, and nothing in the takeoff path asked whether that runway
-// was the one the aircraft was only here to cross.
+// An aircraft this position is putting across a runway is never cleared to take
+// off from it, even when the model judges its report of holding short a
+// departure request.
 
 func TestARunwayBeingCrossedIsNeverATakeoffRunway(t *testing.T) {
 	model := &speaking{turns: []judgementStub{

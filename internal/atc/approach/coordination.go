@@ -8,18 +8,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handleCoordination is another controller handing an aircraft over.
+// handleCoordination records another controller handing an aircraft over.
 //
-// It is recorded and nothing else. A handoff does carry a runway, and this
-// controller deliberately does not read it: the runway in one of these messages
-// is whatever the sending controller was talking about, and for an aircraft
-// coming from Departure that is the one it took off from. The runway an arrival
-// is landing on comes from the pilot, who is the only one here who knows it.
+// A runway in the handoff is deliberately not read. It is whatever the sending
+// controller was talking about, which for an aircraft from Departure is the one
+// it took off from. The runway an arrival is landing on comes from the pilot.
 //
-// The one exception is the tower giving an arrival back. Tower hands nothing
-// to Approach but an aircraft that did not land, so a handoff from it is a
-// missed approach: the approach is over, and the pilot's next call here is to
-// be sequenced again (A28).
+// Tower hands Approach nothing but an aircraft that did not land, so a handoff
+// from it is a missed approach: the approach is over, and the pilot's next call
+// here is to be sequenced again.
 func (*Module) handleCoordination(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	rec.Add(eventCoordinationSeen, coordinationSeen{Kind: input.Coordination.Kind})
@@ -27,13 +24,13 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 		Emergency string `json:"emergency"`
 		Problem   string `json:"problem"`
 		Arrival   string `json:"arrival"`
-		// SameChannel is the centre this seat is worked from handing it over:
-		// one controller, who has the aircraft identified already.
+		// SameChannel is set when one controller works both this seat and the
+		// centre handing the aircraft over, so it is identified already.
 		SameChannel bool `json:"sameChannel"`
 	}
 	if json.Unmarshal(input.Coordination.Payload, &handed) == nil && handed.Emergency != "" && state.Emergency == nil {
-		// An aircraft in an emergency handed here to be landed. It is worked
-		// with priority from its first call, not asked again what is wrong.
+		// It is worked with priority from its first call, and not asked again
+		// what is wrong.
 		rec.Add(eventEmergencyDeclared, emergencyDeclared{Emergency: Emergency{
 			Distress: handed.Emergency == "distress", Problem: handed.Problem,
 		}})
@@ -44,7 +41,7 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 	if arrival := strings.ToUpper(strings.TrimSpace(handed.Arrival)); arrival != "" &&
 		input.Coordination.From == contract.RoleCenter && input.Station.Facility != "" {
 		// The arrival the centre cleared it for, which may not be the one it
-		// filed (C61).
+		// filed.
 		rec.Add(eventArrivalHanded, arrivalHanded{Facility: input.Station.Facility, Arrival: arrival})
 	}
 	if input.Coordination.From == contract.RoleDeparture && input.Coordination.Kind == departureHandoff &&
@@ -65,11 +62,8 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 // towerHandoff is the kind Tower hands an aircraft on with.
 const towerHandoff = "tower.handoff"
 
-// handleDelivery is Approach learning what became of something it said.
-//
-// An approach clearance the aircraft never received was never issued: they are
-// not cleared to fly it, and this controller must believe the same thing they
-// do.
+// handleDelivery records what became of a transmission. An approach clearance
+// the aircraft never received was never issued, so it is withdrawn.
 func (*Module) handleDelivery(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := *input.Delivery

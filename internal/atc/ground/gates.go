@@ -15,20 +15,17 @@ import (
 //
 // In real operations a gate is the airline's or the ramp's to assign, and
 // Ground taxis the aircraft to whichever one the pilot says. A pilot in a
-// simulator has nobody to ask, so this position does the company's part too:
-// a pilot who names a gate is taxied to it, and one who asks for "the gate"
-// without naming one is given one, without being asked which. Into CYUL the
-// pilot asked twice to "taxi to gate" and had no way to say which, and a pilot
-// calling by button has no way to answer "say gate" at all
-// (docs/architecture/pilot-menu.md). It used to ask first; on 20 November it
-// stopped.
+// simulator has nobody to ask, so this position does the company's part too: a
+// pilot who names a gate is taxied to it, and one who asks for "the gate"
+// without naming one is given one rather than asked which, because a pilot
+// calling by button cannot answer "say gate" (docs/architecture/pilot-menu.md).
 //
 // A gate is named only where the aircraft fits it. The field publishes what
-// each stand takes (its ICAO width letter, the kinds of aircraft, who uses
-// it), the FAA publishes the aircraft's wingspan, and a stand is held for one
-// flight in the shared stand authority so two pilots landing a minute apart
-// are not sent to the same gate. A stand surveillance shows somebody parked on
-// is not offered either.
+// each stand takes (its ICAO width letter, the kinds of aircraft, who uses it),
+// the FAA publishes the aircraft's wingspan, and a stand is held for one flight
+// in the shared stand authority so two pilots landing a minute apart are not
+// sent to the same gate. A stand surveillance shows somebody parked on is not
+// offered either.
 
 const (
 	// standHoldLife is how long a gate stays held for an aircraft taxiing to
@@ -159,8 +156,9 @@ func (m *Module) holdStand(ctx context.Context, rec *recorder, input contract.In
 		FlightID: input.Flight.ID, Until: input.Since().Add(standHoldLife),
 	})
 	if err != nil {
-		// An authority that cannot be reached is not a gate somebody else has.
-		// The aircraft is sent, and the event says the hold was not taken.
+		// An unreachable authority does not mean somebody else has the gate.
+		// The aircraft is sent, and the event records that the hold was not
+		// taken.
 		rec.Add(eventStandHeld, standHeld{Stand: stand.Name, Issue: err.Error()})
 		return true
 	}
@@ -184,12 +182,10 @@ func (m *Module) standRefusal(ctx context.Context, rec *recorder, input contract
 	return ""
 }
 
-// suggestStand is the gate this position names for an aircraft with none: one
-// it fits, used by its kind of operator where the field says so, free in the
-// shared authority and on the radar, the smallest that fits and then the
-// nearest — and, where reach says how, one the aircraft can be sent to now.
-// Only where no gate can be reached now is it the best of those it cannot,
-// so the hold for traffic it gets is a wait for the pavement, not for a gate.
+// suggestStand is the gate this position names for an aircraft with none: free,
+// one it fits, used by its kind of operator where the field says so, then the
+// smallest that fits and then the nearest. Where reach is given, a gate the
+// aircraft can be sent to now comes before any it cannot.
 func (m *Module) suggestStand(ctx context.Context, rec *recorder, field *diagram, input contract.Input, need needs, except string, reach gateReach) (contract.SurfaceNode, bool) {
 	ownship := input.World.Ownship
 	type candidate struct {
@@ -264,15 +260,9 @@ type gateReach func(stand contract.SurfaceNode) (bool, []string)
 
 // reachFrom is gateReach for an aircraft at origin: a route to the gate, no
 // traffic on it to hold for, and its pavement not given to anybody else. The
-// pavement is taken, as the instruction would take it, because asking whether
-// it is free and taking it later is two questions another console can answer
-// in between; a flight re-taking pavement it holds is not refused by itself.
-//
-// Into Ottawa on 29 November ACA252 asked for the gate and was given Gate 28,
-// whose lead-in Porter 277 held from a push twelve minutes before: "hold
-// position, traffic", naming nowhere, and a minute of the same until the pilot
-// named Gate 16 themselves. A gate this position chose is a choice, and it
-// chooses one it can send the aircraft to.
+// pavement is reserved rather than only checked, because another console could
+// take it between the check and the instruction. A flight's own reservations do
+// not refuse it.
 func (m *Module) reachFrom(ctx context.Context, field *diagram, input contract.Input, origin contract.SurfaceNode) gateReach {
 	return func(stand contract.SurfaceNode) (bool, []string) {
 		path, _, routed := field.route(origin.ID, facingOf(input.World.Ownship, origin), []contract.SurfaceNode{stand}, nil)
@@ -286,11 +276,9 @@ func (m *Module) reachFrom(ctx context.Context, field *diagram, input contract.I
 		if m.zones == nil || len(places) < 2 {
 			return true, nil
 		}
-		// What the aircraft already holds is its own route's, and a trial
-		// that is given back must not give that back with it. A flight
-		// re-taking its own pavement is granted it as an extension, so
-		// "taken" used to name pavement the trial never took, and releasing
-		// it released the route the aircraft was taxiing on.
+		// A flight re-taking its own pavement is granted it as an extension, so
+		// what it already held is left out of what the trial took. Releasing it
+		// with the trial would release the route the aircraft is taxiing on.
 		before := map[string]bool{}
 		if held, err := m.zones.Held(ctx, input.Station.Facility, input.Flight.ID); err == nil {
 			for _, zone := range held {

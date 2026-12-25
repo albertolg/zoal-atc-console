@@ -9,8 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// poe2267 is the route Ground gave POE2267 at Ottawa on 29 November, south
-// down Echo and along runway 14/32 to Cargo Gate 40, as edges of the diagram.
+// poe2267 is a taxi route at Ottawa, as edges of the diagram: south on Echo,
+// then along runway 14/32 to Cargo Gate 40.
 func poe2267(t *testing.T, field *diagram) []contract.SurfaceEdge {
 	t.Helper()
 	ids := []string{"n226", "n222", "n227", "n223", "n224", "n225", "n186", "n187", "n188", "n189",
@@ -30,10 +30,9 @@ func poe2267(t *testing.T, field *diagram) []contract.SurfaceEdge {
 	return path
 }
 
-// The route was said "via Echo, 14/32, Charlie, Bravo, hold short of runway
-// three two": runway pavement named like a taxiway. The hold short is the
-// line before Echo meets 14/32, where Tower's say-so is needed, and stays; the
-// line at the far end, where the route leaves the runway, is never one.
+// A leg along runway pavement is named as the runway, not as a taxiway. The
+// hold short is where the route enters the runway and needs Tower's approval,
+// never the line where it leaves.
 func TestALegAlongARunwayIsSaidAsTheRunway(t *testing.T) {
 	field := ottawa(t)
 	path := poe2267(t, field)
@@ -46,7 +45,7 @@ func TestALegAlongARunwayIsSaidAsTheRunway(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "n225", crossing.ID, "held short where Echo meets the runway")
 
-	// And with the entry left out, the line the route leaves by is not one.
+	// With the entry excluded, the line the route leaves by is not a crossing.
 	for i, edge := range path {
 		if edge.To == "n225" {
 			_, found = field.firstCrossing("n225", path[i+1:], "s6")

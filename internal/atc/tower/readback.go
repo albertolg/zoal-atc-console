@@ -7,26 +7,17 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
 )
 
-// requiresReadback is the shared category rule plus the one category Tower adds
-// to it.
-//
-// A safety alert is on Tower's list where no other role has it, because Tower's
-// is "go around": an instruction to stop an approach, and the one transmission
-// on this frequency that must not be assumed heard.
+// requiresReadback is the shared category rule plus the safety alert, which
+// only Tower adds because Tower's is "go around": an instruction that must not
+// be assumed heard.
 func requiresReadback(category contract.TransmissionCategory) bool {
 	return readback.Required(category) || category == contract.CategorySafetyAlert
 }
 
-// readback is where Tower finds out whether the pilot has what it gave
-// them. A correct readback is answered with silence, which is what a tower
-// frequency sounds like: the acknowledgement is the clearance not being
-// repeated.
-//
-// What is compared is the transmission that went out against the transmission
-// that came back, and that comparison is the shared readback package's. This
-// role decides only what to do about the answer: Tower owns the correction,
-// the reissue and the timer, and owns them the same way whether the readback
-// was one element or twenty.
+// readback checks what the pilot said back against the clearance as it was
+// transmitted. A correct readback is answered with silence. The comparison is
+// the shared readback package's; this role owns the correction, the reissue and
+// the timer.
 func (m *Module) readback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if state.Clearance == nil {
@@ -42,10 +33,8 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 	}
 	clearance := *state.Clearance
 	if clearance.ReadBack {
-		// Read back already, and said again: the pilot is asking whether it
-		// was heard. Out of Ottawa on 20 November Departure answered that
-		// silence and then "say again", and AC42 read the same climb back
-		// three times (Departure P54).
+		// Read back already, and said again: the pilot is asking whether it was
+		// heard.
 		return m.repeatedReadback(ctx, rec, clearance, stateVersion, input)
 	}
 
@@ -73,14 +62,10 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 			readbacks.Arm(reissued.ID, input.Since()))
 
 	default:
-		// The console does not know. A model that failed, timed out or answered
-		// below the confidence gate has not said the readback was wrong, and
-		// treating it as wrong reissues a clearance the pilot already has every
-		// time the provider is slow. Asking is the safe answer, and the
-		// readback timer is still running, so this stays bounded.
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// The check could not judge it. A failed or slow model has not said the
+		// readback was wrong, and treating it as wrong would reissue a
+		// clearance the pilot already has. The pilot is asked again, and the
+		// clock restarts so the reminder does not talk over their answer.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(clearance.ID, input.Since()))
 	}
@@ -132,11 +117,9 @@ func (m *Module) repeatedReadback(ctx context.Context, rec *recorder, clearance 
 	}
 }
 
-// crossingReadback is the pilot saying a crossing back.
-//
-// It is Tower's clearance onto its own pavement and is treated as one: a
-// correct readback is answered with silence, a wrong one with the crossing
-// again, and one the console could not judge with "say again".
+// crossingReadback is the pilot saying a crossing back. A correct readback is
+// answered with silence, a wrong one with the crossing again, and one the
+// console could not judge with "say again".
 func (m *Module) crossingReadback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	crossing := *state.Crossing
@@ -159,22 +142,17 @@ func (m *Module) crossingReadback(ctx context.Context, rec *recorder, state Stat
 		})
 		return rec.speak(input, contract.CategoryClearance, correctionWords(callsign, crossing.Words()))
 	default:
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// The clock restarts so the reminder does not talk over the pilot's
+		// answer.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(crossing.Issued, input.Since()))
 	}
 }
 
-// holdShortReadback is a departure reading back a hold short.
-//
-// A hold short is an instruction that requires a readback (FAA JO 7110.65
-// 3-7-2), and it is not a clearance, so it is not kept as one. Into Hanoi AC21
-// was told "hold short of runway one one right, traffic on the runway", read it
-// back word for word, and heard "say again": Tower only knew how to check a
-// readback of a clearance (T39). It is checked against the hold itself; the
-// reason given with it is advice and not part of what has to come back.
+// holdShortReadback is a departure reading back a hold short. It requires a
+// readback (FAA JO 7110.65 3-7-2) but is not a clearance, so it is kept and
+// checked separately. The reason given with the hold is not part of what has to
+// come back.
 func (m *Module) holdShortReadback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	hold := holdShortWords(callsign, state.HeldShort.Runway, nil)

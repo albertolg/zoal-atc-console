@@ -14,8 +14,8 @@ import (
 
 var _ middleware.ThrottleStore = (*redisstore.DashboardThrottleStore)(nil)
 
-// Two consoles behind the load balancer count one client once, and a client
-// one of them marked is marked for the other (#1183).
+// Two consoles behind the load balancer count one client once, and a client one
+// of them marked is marked for the other.
 func TestTheDashboardThrottleIsSharedByEveryConsole(t *testing.T) {
 	prefix := redistest.Prefix(t)
 	open := func() *redisstore.DashboardThrottleStore {

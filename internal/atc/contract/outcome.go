@@ -114,12 +114,10 @@ type TimerChange struct {
 	// ArmedAtTurn is how many turns the aircraft had transmitted when this
 	// timer was set. The runtime stamps it; a role does not fill it in.
 	//
-	// It is here so that a deadline about the pilot can tell, when it comes
-	// due, whether the pilot is already answering it. Comparing it with
-	// FlightView.TurnsCaptured is the whole test, and it is a comparison of
-	// counts rather than of clocks on purpose: "they have spoken since I told
-	// them" stays true forever once they have, and a reminder that reads it
-	// that way never fires again.
+	// It lets a deadline about the pilot tell, when it comes due, whether the
+	// pilot is already answering, by comparing it with
+	// FlightView.TurnsCaptured. Counts are compared rather than times, because
+	// "they have spoken since I told them" stays true forever once they have.
 	ArmedAtTurn uint64 `json:"armed_at_turn,omitempty"`
 }
 
@@ -129,11 +127,8 @@ type CoordinationEffect struct {
 	To      Role   `json:"to"`
 	Payload []byte `json:"payload,omitempty"`
 	// StationID is the position a handoff told the pilot to contact, where it
-	// named one. A frequency is assigned to one sector of one facility, and the
-	// pilot calling it next is calling whoever they were sent to: New York
-	// Center's 118.55 is also published by Boston and Atlanta Center and by
-	// every airport listing it, and a check-in on it reached Boston, which had
-	// just sent the aircraft away, and then State College's listing.
+	// named one. Several facilities can publish the same frequency, so the
+	// frequency alone does not say whom the pilot will be calling.
 	StationID string `json:"station_id,omitempty"`
 	// Offer names the handoff offer this coordination makes or answers
 	// (docs/architecture/handoffs.md). Empty for everything else.
@@ -142,10 +137,10 @@ type CoordinationEffect struct {
 	// the offer reaches the position on it before anybody has said it.
 	ChannelHz FrequencyHz `json:"channel_hz,omitempty"`
 	// FlightID is the aircraft this coordination is about, where that is not
-	// the one the outcome was decided for. Only a position telling its own
-	// role may name one: a tower is one person working every aircraft on its
-	// runway, and a mayday on final is the reason to speak to the departure
-	// lined up on it (#1321). Activation drops one addressed to another role.
+	// the one the outcome was decided for. Only a position telling its own role
+	// may name one, because one position works several aircraft: a mayday on
+	// final is a reason for a tower to speak to the departure lined up on that
+	// runway. Activation drops one addressed to another role.
 	FlightID string `json:"flight_id,omitempty"`
 }
 
@@ -207,12 +202,12 @@ type AircraftQuery struct {
 }
 
 // Announcing is outcome with words for every aircraft on the frequency said
-// first (#1237). Where the outcome already says something to the aircraft,
-// the announcement goes in front of it, in English and in the pilot's
-// language, and the transmission keeps its category, its readback and the
-// callsign it names; where it says nothing, the announcement is the
-// transmission, a broadcast. A transmission sent by datalink is heard by
-// nobody else, so the announcement goes nowhere near it.
+// first. Where the outcome already says something to the aircraft, the
+// announcement goes in front of it, in English and in the pilot's language, and
+// the transmission keeps its category, its readback and the callsign it names.
+// Where it says nothing, the announcement becomes the transmission, a
+// broadcast. A transmission sent by datalink is heard by nobody else, so it is
+// left unchanged and the announcement is not made.
 func Announcing(outcome Outcome, role Role, input Input, words Words) Outcome {
 	transmission := outcome.Transmission
 	if transmission == nil {

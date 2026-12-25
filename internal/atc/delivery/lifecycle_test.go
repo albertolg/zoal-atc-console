@@ -14,10 +14,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// cleared runs the request half of a clearance, so the scenarios below start
-// where a pilot with a clearance in their hand starts. The model is returned
-// with it: the turns a scenario adds afterwards can then name the code the
-// controller actually assigned.
+// cleared runs the request half of a clearance. It returns the model so that
+// turns a scenario adds afterwards can name the code the controller assigned.
 func cleared(t *testing.T) (*scenario.Harness, delivery.Clearance, *speaking) {
 	t.Helper()
 	model := &speaking{turns: []judgementStub{{
@@ -65,8 +63,8 @@ func TestCorrectReadbackConfirmsTheClearanceAndHandsOffToGround(t *testing.T) {
 	assert.True(t, state.HandedToGround)
 }
 
-// The correction is the element, not the clearance. "Negative, squawk one five
-// four one" is what a controller says to somebody who transposed two digits.
+// The correction names the wrong element, not the whole clearance: "negative,
+// squawk one five four one".
 func TestReadbackWithTheWrongCodeIsCorrectedOnTheCode(t *testing.T) {
 	h, clearance, model := cleared(t)
 	model.readback = readBackWrongly("squawk", clearance.Squawk, "1234")
@@ -111,8 +109,7 @@ func TestReadbackWithTheWrongAltitudeIsCorrected(t *testing.T) {
 	assert.False(t, deliveryState(t, h).Clearance.ReadBack)
 }
 
-// A code that never came back is not a wrong code. The pilot is asked for it,
-// and told nothing about what they did say — which was correct.
+// A code that never came back is asked for, not corrected.
 func TestReadbackThatNamesNoCodeIsAskedForOne(t *testing.T) {
 	h, clearance, model := cleared(t)
 	model.readback = leftOut("squawk", clearance.Squawk)
@@ -158,11 +155,9 @@ func TestHandoffNamesTheFirstChannelWhereTheFieldWorksSeveralGroundPositions(t *
 	require.NotNil(t, result.Transmission)
 	assert.Equal(t, "TEST123, readback correct. Contact Ground one two one point six five "+
 		"when ready to taxi.", result.Transmission.Text)
-	// Toronto works three Ground positions, and with nothing published to say
-	// which of them works this aircraft it is the first. The departure
-	// frequency is absent for a different reason entirely: this fixture
-	// publishes no Departure position at all, and a field with nobody to name
-	// still names nobody.
+	// Toronto works three Ground positions and nothing published says which
+	// works this aircraft, so it is the first. The fixture publishes no
+	// Departure position there, so no departure frequency is given.
 	assert.Zero(t, clearance.DepartureFrequencyHz)
 	assert.True(t, deliveryState(t, h).HandedToGround)
 }
@@ -265,9 +260,7 @@ func TestTransponderShowingTheAssignedCodeIsRecordedWithoutTransmitting(t *testi
 func TestWrongTransponderCodeIsQueriedOnceOnly(t *testing.T) {
 	h, clearance := accepted(t)
 
-	// Out of LaGuardia on 24 October "verify squawk" came two seconds after
-	// "readback correct", at the gate, with the code still on 2000. A pilot is
-	// given the time to set it.
+	// The pilot is given time to set the code before being asked about it.
 	early, err := h.World(squawking(1200)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	assert.Nil(t, early.Transmission)
@@ -394,9 +387,8 @@ func TestDeliveryStateSurvivesAnEmptyTurnRoundTrip(t *testing.T) {
 	assert.Error(t, err, "Delivery must refuse to reduce another controller's event")
 }
 
-// Told "negative, squawk one three four six", the pilot says the code, and that
-// completes the readback. Flown at CYYZ it was answered "roger": the clearance
-// was never confirmed and the pilot was never sent to Ground.
+// After "negative, squawk one three four six", saying the code back completes
+// the readback.
 func TestTheCodeSaidBackAfterASquawkCorrectionCompletesTheReadback(t *testing.T) {
 	h, clearance, model := cleared(t)
 	model.readback = readBackWrongly("squawk", clearance.Squawk, "1234")

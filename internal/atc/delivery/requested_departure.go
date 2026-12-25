@@ -8,27 +8,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A departure procedure the pilot asked for (D66).
+// A departure procedure the pilot asked for.
 //
-// Out of San Francisco a pilot holding a clearance on the SAHEY four asked for
-// the SFO five and was told "unable, contact Ground": there was no act for the
-// request, so the model called it somebody else's. Both halves of a pilot's say
-// in this are in the order. 4-3-2 c assigns a SID, or the filed route "when ...
-// the pilot has indicated that he/she does not wish to use a SID", and its note
-// expects a pilot who does not want the SID issued, "or any other SID published
-// for that location", to say so. 2-1-18 says how a request is answered:
-// restated and approved, or "unable" with a reason when there is time to give
-// one.
+// FAA 7110.65 4-3-2 c lets a pilot decline a SID or ask for another one
+// published for the airport. 2-1-18 says how a request is answered: approved,
+// or "unable" with a reason when there is time to give one.
 //
-// The model only names what was said. Which procedure that is comes from the
-// field's own published departures, and only a published identifier is ever
-// spoken; whether it can be flown is decided here, against the runway in use
-// and the route the pilot filed, which are the two facts a SID has to agree
-// with. Granting one is an amended clearance (4-2-5), said the way the existing
-// amendment is said, so the pilot hears the whole of what they now hold.
+// The model only names what was said. The procedure is matched against the
+// field's published departures, and only a published identifier is ever spoken.
+// Whether it can be flown is decided here from the runway in use and the filed
+// route. Granting one when a clearance is held amends it (4-2-5).
 
-// Why a requested departure was not given. Recorded, so an operator can see
-// which rule said no rather than only that something did.
+// Why a requested departure was not given, recorded for the operator.
 const (
 	refusedNotPublished    = "not_published"
 	refusedNoRunwayInUse   = "no_runway_in_use"
@@ -46,9 +37,8 @@ type wantedDeparture struct {
 }
 
 // departureWanted is the departure the pilot named in this transmission, from
-// the act being answered or from one said in the same breath: "IFR to Tahoe,
-// request the SFO five" may come back as a clearance request with a departure
-// request behind it.
+// the act being answered or from another one said with it: "IFR to Tahoe,
+// request the SFO five" may come back as two acts.
 func departureWanted(heard hearing) (wantedDeparture, bool) {
 	acts := append([]judgement{heard.primary()}, heard.Others...)
 	for _, act := range acts {
@@ -69,15 +59,12 @@ func (m *Module) departureRequested(ctx context.Context, rec *recorder, state St
 	input contract.Input, judged judgement, wanted wantedDeparture, asked bool) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if strings.TrimSpace(wanted.heard) == "" {
-		// They asked for a departure without its name reaching us. Asking for
-		// it is the whole answer; picking one is the controller choosing for
-		// them the one thing they wanted to choose.
+		// The name did not reach us. Ask for it rather than choose one.
 		return rec.speak(input, contract.CategoryAdvisory, sayDepartureWords(callsign))
 	}
 	if state.Clearance != nil && state.Clearance.Rules == RulesVFR && !asked {
-		// A departure procedure is part of an IFR clearance. A pilot departing
-		// VFR who asks for one is asking for something else first, and which
-		// rules they leave under is theirs to say.
+		// A departure procedure is part of an IFR clearance, and only the pilot
+		// can ask to change rules.
 		return m.refuseDeparture(ctx, rec, state, filed, input, judged, false,
 			departureRequested{Refused: refusedNotIFRClearance, At: input.Since()}, "")
 	}
@@ -88,8 +75,7 @@ func (m *Module) departureRequested(ctx context.Context, rec *recorder, state St
 	at := input.Since()
 
 	if declinesSID(wanted.heard) {
-		// 4-3-2 c: the route filed, when the pilot does not wish to use a SID.
-		// Theirs to decide, so there is nothing to refuse.
+		// The pilot may decline a SID (4-3-2 c), so there is nothing to refuse.
 		rec.Add(eventDepartureRequested, departureRequested{None: true, At: at})
 		if standing := state.Clearance; standing != nil && standing.Rules == RulesIFR &&
 			!standing.Void && standing.Departure == "" {
@@ -116,8 +102,7 @@ func (m *Module) departureRequested(ctx context.Context, rec *recorder, state St
 	})
 	if standing := state.Clearance; standing != nil && standing.Rules == RulesIFR && !standing.Void &&
 		standing.Departure == procedure.Ident && standing.DepartureTransition == transition {
-		// The one they already have. Reading it to them again is the answer,
-		// the same as a pilot asking again for the clearance they hold.
+		// They already hold this one, so repeat the standing clearance.
 		rec.awaiting(input, pendingReadbackPrompt, nil)
 		return rec.instruct(input, contract.CategoryClearance, readdress(callsign, standing.words()), standing.elements())
 	}
@@ -126,11 +111,10 @@ func (m *Module) departureRequested(ctx context.Context, rec *recorder, state St
 	return m.clear(ctx, rec, next, filed, input, judged, RulesIFR)
 }
 
-// refuseDeparture says "unable" with the reason (2-1-18). Whatever the
-// aircraft holds stays exactly as it was, readback owed and all. When the pilot
-// asked for a clearance in the same breath they get it, on the departure this
-// controller would have assigned, with the refusal said first so they know
-// before they start writing that it is not the one they asked for.
+// refuseDeparture says "unable" with the reason (2-1-18). Whatever the aircraft
+// holds stays as it was. When the pilot asked for a clearance in the same
+// transmission they get one on the departure this controller would assign, with
+// the refusal said first.
 func (m *Module) refuseDeparture(ctx context.Context, rec *recorder, state State, filed contract.FlightPlan,
 	input contract.Input, judged judgement, asked bool, refusal departureRequested, runway string) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
@@ -141,8 +125,8 @@ func (m *Module) refuseDeparture(ctx context.Context, rec *recorder, state State
 		if err != nil || outcome.Transmission == nil {
 			return outcome, err
 		}
-		// The refusal goes in front of the clearance in both of the
-		// languages it was said in.
+		// Put the refusal in front of the clearance in both English and the
+		// spoken language.
 		refused := address(callsign, then(words, "."))
 		transmission := outcome.Transmission
 		transmission.Text = refused.In(contract.LanguageEnglish) + " " +
@@ -161,9 +145,7 @@ func (m *Module) refuseDeparture(ctx context.Context, rec *recorder, state State
 
 // departureFor is the departure this clearance is issued on: the pilot's own
 // choice while it can still be flown, and otherwise the one this controller
-// would assign. A choice that stopped being flyable — the field turned round
-// since — falls back rather than standing, because the procedure the pilot
-// asked for is not a reason to clear them off a runway nobody is using.
+// would assign. A choice can stop being flyable when the runway in use changes.
 func (m *Module) departureFor(ctx context.Context, field contract.Airport, input contract.Input,
 	filed contract.FlightPlan, state State) (contract.Procedure, string, string, string) {
 	if choice := state.Departure; choice != nil {
@@ -179,12 +161,10 @@ func (m *Module) departureFor(ctx context.Context, field contract.Airport, input
 	return m.departure(ctx, field, input, filed)
 }
 
-// departureChanged reports that the pilot's choice of how to leave puts them
-// on a different departure from the one in the clearance they hold, so asking
-// again is not asking for the same clearance. It compares what the choice
-// resolves to now rather than the choice itself: one already folded into the
-// clearance, or one the field has since made unflyable, is not a reason to
-// reissue on every repeat.
+// departureChanged reports that the pilot's choice of departure differs from
+// the one in the clearance they hold. It compares what the choice resolves to
+// now, so a choice already in the clearance, or no longer flyable, does not
+// cause a reissue on every repeat.
 func (m *Module) departureChanged(ctx context.Context, state State, filed contract.FlightPlan, input contract.Input) bool {
 	standing := state.Clearance
 	if standing == nil || state.Departure == nil || standing.Rules != RulesIFR {
@@ -209,9 +189,8 @@ func (m *Module) flyable(ctx context.Context, input contract.Input,
 		return "", "", refusedNoRunwayInUse
 	}
 	if !procedure.Serves(runway) {
-		// SFO5 is published off 01 and 28, and the field was departing 10 and
-		// 19. Whether a different runway is available is Ground's and Tower's
-		// question; the runway in use is the facility's answer to it.
+		// The runway in use is the facility's decision, and Delivery does not
+		// offer another.
 		return "", runway, refusedNotOffRunway
 	}
 	if transition != "" {
@@ -230,8 +209,7 @@ func (m *Module) flyable(ctx context.Context, input contract.Input,
 
 	route := strings.TrimSpace(filed.Route)
 	if planIsNotThisDeparture(filed, input.Station.Facility) != "" {
-		// Somebody else's plan, or an earlier leg. There is no filed route here
-		// for a departure to have to join.
+		// The plan is for another departure, so there is no filed route to join.
 		route = ""
 	}
 	fixes := routeFixes(route)
@@ -248,16 +226,16 @@ func (m *Module) flyable(ctx context.Context, input contract.Input,
 		return false
 	}
 	if transition != "" {
-		// A transition is where the procedure hands the aircraft to the route,
-		// and "then, as filed" is only a route if it starts there.
+		// "Then, as filed" only makes sense if the route passes the transition
+		// fix.
 		if route != "" && !onRoute(transition) {
 			return "", runway, refusedDoesNotJoin
 		}
 		return transition, runway, ""
 	}
 	if route == "" || procedure.RadarVectored || fixes[strings.ToUpper(strings.TrimSpace(procedure.Ident))] {
-		// Nothing to join, a departure that ends in vectors to the route, or
-		// the one they filed.
+		// Nothing to join, a departure that ends in vectors to the route, or the
+		// one they filed.
 		return transitionFor(procedure, route), runway, ""
 	}
 	if found := transitionFor(procedure, route); found != "" {
@@ -296,12 +274,8 @@ func (m *Module) runwayInUse(ctx context.Context, input contract.Input) (string,
 // publishedSID is the one departure procedure this field publishes under the
 // name the pilot said, or nothing.
 //
-// The name is the model's writing of what was transcribed, and the
-// transcriber bends names: "the SFO five", "Sahey four", "SAHAY4". A
-// procedure is its letters and its number, so the number has to agree exactly
-// and the letters may be one edit out, provided only one procedure is that
-// close — two candidates is a name nobody can be sure of, and the honest
-// answer then is that no such departure was found.
+// Transcription bends names, so the letters may be one edit out, but the number
+// has to match exactly. If two procedures are that close, neither is chosen.
 func publishedSID(field contract.Airport, heard string) (contract.Procedure, bool) {
 	want := canonicalProcedure(heard)
 	if want == "" {

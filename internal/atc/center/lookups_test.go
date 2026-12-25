@@ -65,7 +65,7 @@ func lookUp(t *testing.T, named ...string) (*unplacedModel, *contract.Transmissi
 	return model, scenario.AnswerNow(t, h, heard)
 }
 
-// Another field's weather is on another display, not "unable".
+// Another field's weather is looked up rather than refused.
 func TestCenterLooksUpAnotherFieldsWeather(t *testing.T) {
 	model, answered := lookUp(t, "field_weather:CYUL")
 	assert.Contains(t, answered.Text, "Montreal weather at one one zero zero zulu, wind two four zero at one two")
@@ -90,8 +90,8 @@ func TestCenterLooksUpAFieldElevation(t *testing.T) {
 	assert.Contains(t, answered.Text, "Ottawa field elevation three seven four feet")
 }
 
-// A lookup whose value is not there drops out rather than being guessed: Ottawa
-// reports no weather here, so the pilot is asked for their request.
+// A lookup with no value drops out rather than being guessed. Ottawa reports no
+// weather here.
 func TestALookupWithNothingBehindItIsNotSaid(t *testing.T) {
 	_, answered := lookUp(t, "field_weather:CYOW")
 	assert.NotContains(t, answered.Text, "Ottawa weather")

@@ -6,8 +6,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 )
 
-// The bubble (docs/architecture/traffic.md, D6): only the sky near a real
-// pilot is flown.
+// The bubble (docs/architecture/traffic.md, "The bubble"): only the sky near a
+// real pilot is flown.
 const (
 	// spawnNM is how near a real pilot a flight has to be to be flown.
 	spawnNM = 30.0
@@ -15,13 +15,10 @@ const (
 	// stops being flown: wider than spawnNM, so one on the edge does not
 	// flicker in and out.
 	despawnNM = 35.0
-	// fleetCap is the most flights one console flies at once. It is counted over
-	// the console's own fleet, so running more consoles against one Redis
-	// flies more: each claims its own flights. It was 60 while one console
-	// flew everything, and 100 per console for a day: two consoles flew up to
-	// 200, and at Van Nuys on 29 November six departures called at once into
-	// a stream of arrivals on one runway, and a pilot waited half an hour for
-	// it to clear.
+	// fleetCap is the most flights one console flies at once. It is counted
+	// over the console's own fleet, so running more consoles against one Redis
+	// flies more. A larger fleet puts more traffic around one field than its
+	// runways and channels can work.
 	fleetCap = 50
 )
 
@@ -65,16 +62,15 @@ type candidate struct {
 	Position motion.Point
 }
 
-// chooseInBubble is which candidates to start flying: those insideBubble the bubble and
-// not already flown (flown[ID]), nearest a pilot first (nearestPilotNM; equal
-// distances by ID), as many as keep the total flown — len(flown) plus those
-// chosen — at or under fleetCap. Never nil.
+// chooseInBubble is which candidates to start flying: those inside the bubble
+// and not already flown (flown[ID]), nearest a pilot first, equal distances by
+// ID, and only as many as keep the total flown at or under fleetCap. Never
+// nil.
 func chooseInBubble(pilots []motion.Point, candidates []candidate, flown map[string]bool) []candidate {
 	if len(pilots) == 0 {
 		return []candidate{}
 	}
 
-	// Filter candidates that are inside the bubble and not already flown
 	var available []candidate
 	for _, c := range candidates {
 		if !flown[c.ID] && insideBubble(pilots, c.Position) {
@@ -82,7 +78,6 @@ func chooseInBubble(pilots []motion.Point, candidates []candidate, flown map[str
 		}
 	}
 
-	// Sort by distance to nearest pilot (nearest first), then by ID for ties
 	sort.Slice(available, func(i, j int) bool {
 		distI, _ := nearestPilotNM(pilots, available[i].Position)
 		distJ, _ := nearestPilotNM(pilots, available[j].Position)
@@ -92,7 +87,6 @@ func chooseInBubble(pilots []motion.Point, candidates []candidate, flown map[str
 		return available[i].ID < available[j].ID
 	})
 
-	// Take as many as fit under the cap
 	capacity := fleetCap - len(flown)
 	if capacity <= 0 {
 		return []candidate{}

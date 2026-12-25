@@ -35,8 +35,8 @@ func placesOf(zones []contract.SurfaceZone) []string {
 	return places
 }
 
-// A queue down one taxiway is normal operations, and a store that refused it
-// would make every field with one parallel taxiway unusable.
+// Aircraft following each other down one taxiway is normal operations and must
+// not be refused.
 func TestAircraftFollowingEachOtherBothHoldTheSameTaxiway(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -54,8 +54,8 @@ func TestAircraftFollowingEachOtherBothHoldTheSameTaxiway(t *testing.T) {
 	assert.Len(t, held, 3, "two segments and the point between them")
 }
 
-// The whole reason this store exists: two consoles routing two aircraft at each
-// other down one taxiway must not both succeed.
+// Two consoles routing two aircraft at each other down one taxiway must not
+// both succeed.
 func TestTwoAircraftAreNeverSentDownOneTaxiwayAtEachOther(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -68,15 +68,15 @@ func TestTwoAircraftAreNeverSentDownOneTaxiwayAtEachOther(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, inbound.Granted)
 
-	// A controller that cannot say what the taxiway is busy with has nothing to
-	// tell the pilot.
+	// The refusal names what holds the taxiway, so the controller can tell the
+	// pilot.
 	require.Len(t, inbound.Conflicts, 1)
 	assert.Equal(t, "outbound", inbound.Conflicts[0].FlightID)
 	assert.Equal(t, "taxi", inbound.Conflicts[0].Purpose)
 }
 
-// Two taxiways that cross share no segment. The point they share is the only
-// thing that catches it.
+// Two taxiways that cross share no segment, only the intersection, so that is
+// what must be refused.
 func TestTwoAircraftAreNeverSentThroughOneIntersectionAtOnce(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -93,8 +93,8 @@ func TestTwoAircraftAreNeverSentThroughOneIntersectionAtOnce(t *testing.T) {
 }
 
 // Two aircraft joining one taxiway from different ones are a queue with an
-// order (#1081). The one that took the join first is reported to the second,
-// and only on the reservation that first takes it.
+// order. The one that took the join first is reported to the second, and only
+// on the reservation that first takes it.
 func TestAircraftMergingOntoOneTaxiwayBothHoldTheJoin(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -122,8 +122,7 @@ func TestAircraftMergingOntoOneTaxiwayBothHoldTheJoin(t *testing.T) {
 }
 
 // An aircraft following another that turns off ahead of it is behind it the
-// whole way, and is never refused for the turn the other makes (DAL1237 at
-// Atlanta, held twice behind an arrival turning off a mile ahead).
+// whole way, and is not refused for the turn the other makes.
 func TestAircraftDivergingAtAnIntersectionBothHoldIt(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -158,9 +157,8 @@ func TestAJoinThatIsNotAMergeIsStillRefused(t *testing.T) {
 	}
 }
 
-// A route taken halfway is an aircraft blocking two others on behalf of an
-// instruction nobody spoke — and the controller has already been told it could
-// not go, so nothing is left that would give the pavement back.
+// A route taken halfway would block others for an instruction that was never
+// issued, and nothing would give the pavement back.
 func TestARefusedRouteTakesNoneOfItsPavement(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -178,14 +176,14 @@ func TestARefusedRouteTakesNoneOfItsPavement(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, held, "none of it, not the part that was free")
 
-	// And the pavement it did not take is still free for somebody else.
+	// The pavement it did not take is still free for somebody else.
 	other, err := store.Reserve(t.Context(), route("other", until, "A1", "B1"))
 	require.NoError(t, err)
 	assert.True(t, other.Granted)
 }
 
 // A reissued instruction and a reclaimed controller turn both re-take pavement
-// the same aircraft already holds. Being refused by yourself would strand it.
+// the same aircraft already holds, and must not be refused by it.
 func TestAFlightRetakingItsOwnPavementExtendsItRatherThanLosingIt(t *testing.T) {
 	store := zoneStore(t)
 
@@ -205,8 +203,8 @@ func TestAFlightRetakingItsOwnPavementExtendsItRatherThanLosingIt(t *testing.T) 
 	assert.WithinDuration(t, later, held[0].Until, time.Second, "the later expiry stands")
 }
 
-// Release follows the aircraft rather than the clock: what it is past goes back
-// and what it is still on does not.
+// Release follows the aircraft: what it is past is given back and what it is
+// still on is not.
 func TestPavementIsGivenBackAPieceAtATime(t *testing.T) {
 	store := zoneStore(t)
 	until := time.Now().Add(2 * time.Minute)
@@ -252,8 +250,7 @@ func TestReleasingNothingInParticularReleasesEverythingTheFlightHolds(t *testing
 	require.NoError(t, err)
 	assert.Empty(t, held)
 
-	// Every piece of it is genuinely somebody else's again, including the
-	// intersections.
+	// Every piece of it is free again, including the intersections.
 	reversed, err := store.Reserve(t.Context(), route("reversed", until, "A4", "A3", "A2", "A1"))
 	require.NoError(t, err)
 	assert.True(t, reversed.Granted)
@@ -282,7 +279,7 @@ func TestOnlyTheFlightHoldingAPlaceCanGiveItBack(t *testing.T) {
 }
 
 // The expiry is crash recovery: a console killed holding a taxiway must not
-// keep it. Nothing is built on it firing, but it has to fire.
+// keep it.
 func TestAConsoleThatDiesHoldingPavementDoesNotKeepIt(t *testing.T) {
 	store := zoneStore(t)
 

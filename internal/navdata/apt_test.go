@@ -70,8 +70,7 @@ func TestRunwayIsOnePavementWithTwoNames(t *testing.T) {
 }
 
 // The row code alone types tower, arrival and departure alike, and types
-// advisory services as controllers. v1 sent a pilot to the wrong controller
-// because of it.
+// advisory services as controllers.
 func TestPublishedNameDecidesTheServiceNotTheRowCode(t *testing.T) {
 	airport := parseField(t, smallField)
 	byName := map[string]navdata.Frequency{}
@@ -208,8 +207,8 @@ func TestAirportWithNoTaxiNetworkStillParses(t *testing.T) {
 	assert.NoError(t, airport.Surface.Validate())
 }
 
-// CYUL publishes its VFR advisory service under the approach row code. The
-// name says what it is, and an IFR arrival must not be handed to it.
+// An advisory service published under the approach row code is not somewhere to
+// hand an IFR arrival.
 func TestAVFRAdvisoryIsNotTheApproachPosition(t *testing.T) {
 	airport := parseField(t, `I
 1100 Generated

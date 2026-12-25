@@ -10,15 +10,12 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A vector turned from where the aircraft was is true when it is given and
-// false a minute later, and the channel it was queued on may not be free until
-// then. Saying it afterwards is worse than not saying it: the aircraft turns
-// toward a heading that has already moved.
+// A vector is worked out for where the aircraft is now. If the channel is busy
+// until it stops being true, it must not be said.
 func TestWordsThatStoppedBeingTrueAreNotSaid(t *testing.T) {
 	given := time.Date(2026, 12, 21, 18, 0, 0, 0, time.UTC)
 
-	// Every answer to a pilot is words that stay true, so it has no expiry and
-	// is never stale however long the channel is busy.
+	// A transmission with no expiry never goes stale.
 	permanent := &contract.Transmission{Text: "Squawk 2341."}
 	assert.False(t, permanent.Stale(given.Add(time.Hour)))
 
@@ -31,16 +28,14 @@ func TestWordsThatStoppedBeingTrueAreNotSaid(t *testing.T) {
 	assert.True(t, vector.Stale(given.Add(time.Minute+time.Nanosecond)))
 	assert.True(t, vector.Stale(given.Add(10*time.Minute)))
 
-	// A clock behind the moment the words were worked out is not a way for
-	// words to be true when they are not.
+	// A clock behind the expiry does not make the words stale.
 	assert.False(t, vector.Stale(given.Add(-time.Hour)),
 		"a console that was overtaken must not un-stale a vector")
 }
 
-// The runtime is the only thing between a controller and the effects it
-// decides. It cannot ask whether a clearance was right, but it can refuse one
-// that could not have come from the seat that sent it, one that says nothing,
-// and one that claims to have decided without deciding.
+// The runtime cannot judge whether a clearance is right, but it refuses an
+// outcome that could not have come from the seat that sent it, that says
+// nothing, or that does not say why it did nothing.
 func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing.T) {
 	tower := contract.RoleTower
 
@@ -55,9 +50,8 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			role: contract.Role("area 51"),
 			want: `atc contract: unknown controller role "area 51"`,
 		}, {
-			// An event kind is namespaced by role, and the namespace is what
-			// says which seat's state changed. A tower emitting center's
-			// events would have center's readers act on tower's reasons.
+			// An event kind is namespaced by role, and the namespace says whose
+			// state changed.
 			name: "another seat's event",
 			role: tower,
 			outcome: contract.Outcome{Events: []contract.DomainEvent{
@@ -65,8 +59,7 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			}},
 			want: `atc contract: tower controller emitted foreign event "center.sector_transferred"`,
 		}, {
-			// A payload that is not JSON is an event no reader can act on,
-			// and it is committed before any of them read it.
+			// An event that is not JSON could not be read back once committed.
 			name: "an event that is not JSON",
 			role: tower,
 			outcome: contract.Outcome{Events: []contract.DomainEvent{
@@ -74,9 +67,7 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			}},
 			want: `atc contract: event tower.runway_changed has invalid JSON payload`,
 		}, {
-			// Words are put on a frequency by the seat holding it. A
-			// transmission from another role would be said by a console with
-			// no authority to say it.
+			// A seat may transmit only as itself.
 			name: "another seat's transmission",
 			role: tower,
 			outcome: contract.Outcome{Transmission: &contract.Transmission{
@@ -84,8 +75,7 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			}},
 			want: `atc contract: tower controller emitted ground transmission`,
 		}, {
-			// Words with nothing to identify them cannot be deduplicated, and
-			// words that are only whitespace are nothing said at all.
+			// The ID is what a repeat is deduplicated by.
 			name: "words with no id",
 			role: tower,
 			outcome: contract.Outcome{Transmission: &contract.Transmission{
@@ -101,8 +91,7 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			want: `atc contract: transmission id and text are required`,
 		}, {
 			// Saying something and recording that there was nothing to say
-			// are two different decisions, and a seat that made both has not
-			// decided which one it made.
+			// contradict each other.
 			name: "a transmission and a reason for saying nothing",
 			role: tower,
 			outcome: contract.Outcome{
@@ -111,9 +100,8 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			},
 			want: `atc contract: transmission and no-action reason are mutually exclusive`,
 		}, {
-			// A query with nothing to read is an aircraft asked to send
-			// nothing back, and one with no id is an answer nobody can match
-			// to the aircraft it was asked of.
+			// A query needs something to read, and an ID to match the answer
+			// to.
 			name: "a query with nothing to read",
 			role: tower,
 			outcome: contract.Outcome{Queries: []contract.AircraftQuery{
@@ -121,9 +109,8 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 			}},
 			want: `atc contract: an aircraft query needs an id and a dataref`,
 		}, {
-			// An empty outcome is a decision the seat made and did not write
-			// down. Saying so is what makes it a decision rather than a role
-			// that stopped working.
+			// An empty outcome has to give a reason, so that it can be told
+			// from a role that stopped working.
 			name: "an outcome that decided nothing and says so never",
 			role: tower,
 			want: `atc contract: empty outcome needs an explicit no-action reason`,
@@ -135,10 +122,8 @@ func TestAnOutcomeIsRefusedUnlessItCouldHaveComeFromTheSeatThatSentIt(t *testing
 	}
 }
 
-// Every one of those refusals is the last thing a seat can do wrong, and none
-// of them is the whole of it: a seat may emit its own events, say its own
-// words, set its own timers, coordinate with a neighbour and ask an aircraft
-// to read a dataref.
+// Any one effect makes a valid outcome: an event, words, a timer, coordination
+// or an aircraft query.
 func TestAnyDecisionAtAllIsAnOutcomeThatDecidedSomething(t *testing.T) {
 	tower := contract.RoleTower
 
@@ -169,10 +154,9 @@ func TestAnyDecisionAtAllIsAnOutcomeThatDecidedSomething(t *testing.T) {
 	}
 }
 
-// Text stays English because the readback check, the callsign check and every
-// exchange handed to a model read it. Spoken is what the cockpit says. A seat
-// with no words in the pilot's language leaves Spoken empty rather than
-// half-translating, and then Text is what is said.
+// Text stays English because the readback check, the callsign check and the
+// model read it. Spoken is what the cockpit says, and is empty where the seat
+// has no words in the pilot's language; Text is then said.
 func TestWhatIsSaidFallsBackToTheEnglishItWasWrittenIn(t *testing.T) {
 	translated := &contract.Transmission{Text: "Climb and maintain flight level three eight zero.", Spoken: "Montez et maintenez le niveau de vol trois-huit-zéro."}
 	assert.Equal(t, "Montez et maintenez le niveau de vol trois-huit-zéro.", translated.Said())
@@ -181,8 +165,7 @@ func TestWhatIsSaidFallsBackToTheEnglishItWasWrittenIn(t *testing.T) {
 	assert.Equal(t, "Climb and maintain flight level three eight zero.", nothing.Said(),
 		"a pilot with no French book hears English, not nothing")
 
-	// Language is only the language of Spoken, so with no Spoken there is no
-	// language to say, whatever the transmission was marked with.
+	// Language describes only Spoken, so without Spoken it is ignored.
 	english := &contract.Transmission{Text: "Roger.", Language: contract.LanguageFrench}
 	assert.Equal(t, contract.LanguageEnglish, english.SaidIn())
 

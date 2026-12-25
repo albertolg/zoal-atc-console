@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/web/controller"
 )
 
-// A link a pilot kept from when the console served the guide still lands on
-// its page. One that was never a page is not sent to a guess.
+// An old /docs link lands on its page in the published guide. A slug that was
+// never a page is not sent to a guess.
 func TestAnOldGuideLinkLandsOnItsPage(t *testing.T) {
 	handler := web.New(web.Router{}, nil)
 	for path, page := range map[string]string{

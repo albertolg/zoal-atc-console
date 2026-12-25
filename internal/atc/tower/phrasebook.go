@@ -7,11 +7,9 @@ import (
 )
 
 // The sentences Tower says that carry no instruction, and the other ways it
-// says them. A long flight hears "roger", "stand by" and "contact" dozens of
-// times, and a frequency where every one of them is the same four words
-// sounds like a recording. Only those vary: every value a pilot acts on is
-// said in the state's own words by phraseology.go, and the book can neither
-// add a number nor drop one (contract.Phrasebook).
+// says them, so a long flight does not hear the same "roger" and "stand by"
+// every time. Every value a pilot acts on is said by phraseology.go, and the
+// book can neither add a number nor drop one (contract.Phrasebook).
 
 //go:embed phrasebook.txt
 var phrasebookText string

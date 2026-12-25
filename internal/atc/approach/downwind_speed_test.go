@@ -36,11 +36,9 @@ func downwindAt(t *testing.T, then contract.WorldView) *contract.Transmission {
 	return heard.Transmission
 }
 
-// Into Toronto ACA252 heard "resume normal speed" on the downwind with nobody
-// ahead and turned its base at about 250 knots, which needs three and a half
-// miles across of the four the downwind is flown beside final (#1052). With
-// nobody ahead, an arrival on its downwind too fast to turn from is slowed for
-// the turn (#1111).
+// With nobody ahead, an arrival on its downwind too fast to turn from is still
+// slowed for the turn: at 250 knots the base needs three and a half of the four
+// miles the downwind is flown beside final.
 func TestADownwindTooFastToTurnFromIsSlowed(t *testing.T) {
 	heard := downwindAt(t, onDownwind(2, 250, 250, 5000))
 	require.NotNil(t, heard)
@@ -62,10 +60,9 @@ func TestADownwindAboveTenThousandIsNotSlowedForTheTurn(t *testing.T) {
 	}
 }
 
-// The vector onto the downwind says the speed with it. Into Toronto on 28
-// November ACA252's downwind and base were turns from start to finish, and the
-// speed that waited for a heading to be flown was never said: it turned onto
-// the ILS 23 at 270 knots over the ground and swung through the localizer.
+// The vector onto the downwind says the speed with it. A speed that waited for
+// the heading to be flown might never be said, where the downwind and base are
+// turns from start to finish.
 func TestTheDownwindVectorSaysTheSpeedForTheTurn(t *testing.T) {
 	model := &speaking{turns: requestingTheILS().turns}
 	h := vectoringWith(t, model, onDownwind(-5, 250, 250, 5000), nil, characteristics(), ils08R)

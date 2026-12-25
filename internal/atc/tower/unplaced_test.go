@@ -13,13 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// A transmission this controller heard and cannot place, which is D49.
-//
-// Three things used to share one answer and only one of them is this. A
-// provider that failed and a reading the model was unsure of are still "say
-// again", because nothing arrived or what arrived is in doubt. A transmission
-// that is clear and has no procedural act is not: the pilot is stood by and
-// then answered from what this position holds.
+// A transmission this controller heard and cannot place. A failed provider and
+// an unsure reading are "say again". A clear transmission with no procedural
+// act is stood by, then answered from what this position holds.
 
 func TestAConfidentlyUnplaceableTurnIsStoodBy(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"surface_wind"}}
@@ -48,7 +44,7 @@ func TestTheAnswerIsAnAdvisoryInThisControllersWords(t *testing.T) {
 	scenario.AssertFactReported(t, answered)
 }
 
-// The three doubts keep the answer they had.
+// A doubted, failed or unreadable turn is "say again".
 func TestADoubtedOrUnreadableTurnStillSaysAgain(t *testing.T) {
 	t.Run("the model was unsure of what it read", func(t *testing.T) {
 		model := &scenario.Answering{Intent: "departure_request", Confidence: 0.2}
@@ -125,11 +121,9 @@ func TestAnAnswerWaitsOnceForANewerTransmission(t *testing.T) {
 	require.Len(t, fired.Timers, 1, "and it will look again")
 }
 
-// If that newer transmission never reaches this position — it went to another
-// controller, or nowhere — the pilot is still owed the answer they were stood
-// by for. A replay of a real flight left a pilot stood by at FL330 with
-// nothing, because this used to go silent on the assumption that the newer
-// turn was "already on its way here". It was on a frequency nobody here staffed.
+// A newer transmission may never reach this position, because it went to
+// another controller or nowhere. The pilot is still owed the answer they were
+// stood by for.
 func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 	h, deferred := spokenSince(t)
 	answered := scenario.AnswerNow(t, h, deferred)
@@ -137,8 +131,7 @@ func TestAPilotStoodByIsAnsweredWhenTheirNewerTurnWentElsewhere(t *testing.T) {
 }
 
 // The timer is cleared only after its input is published, so a console that
-// died between the two fires it again. Answering twice is worse than not
-// answering at all.
+// died between the two fires it again. The second firing says nothing.
 func TestTheAnswerIsNotGivenTwice(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"surface_wind"}}
 	h := standByTower(t, model)
@@ -179,8 +172,8 @@ func standByTower(t *testing.T, model contract.LanguageModel) *scenario.Harness 
 	return h
 }
 
-// "Unable" alone leaves a pilot where they were. Asked which next step fits,
-// the model picks a key and this position says its own sentence for it.
+// Asked which next step fits, the model picks a key and this position says its
+// own sentence for it, rather than "unable" alone.
 func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Unable: "something this position has no fact for",
 		Explain: "ground_handles_it"}
@@ -196,7 +189,7 @@ func TestUnableSaysWhatThePilotCanDoInstead(t *testing.T) {
 	assert.Contains(t, model.Asked[contract.ModelTaskExplain], `"key":"nobody_has_it"`)
 }
 
-// A key this position never offered is the sentence it always said.
+// A key this position never offered gets the general sentence.
 func TestUnableWithAnInventedNextStepIsSaidPlainly(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Unable: "something this position has no fact for",
 		Explain: "cleared_for_takeoff"}

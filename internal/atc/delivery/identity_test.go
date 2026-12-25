@@ -14,11 +14,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// In the session that started this hardening pass the pilot called themselves
-// AC21 on every transmission and the flight fact said N050SB. Every clearance
-// went out addressed to a name the pilot had never used, and nothing noticed.
+// A callsign heard on the radio is compared with the one the flight is known
+// by, so a clearance is not addressed to a name the pilot has never used.
 
-// flying is a controller working one aircraft the console knows by name.
+// flyingAs is a controller working one aircraft the console knows by name.
 func flyingAs(t *testing.T, callsign string, model contract.LanguageModel) *scenario.Harness {
 	t.Helper()
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
@@ -55,8 +54,7 @@ func identityRefused(t *testing.T, result atcruntime.Result) (string, string, bo
 	return "", "", false
 }
 
-// The live case. A clearance to somebody who has never used the name it is
-// addressed to is a clearance issued to nobody.
+// No clearance is issued while the two callsigns disagree.
 func TestAClearanceIsNotIssuedWhileTheVoiceAndTheFlightDisagree(t *testing.T) {
 	h := flyingAs(t, "N050SB", requestingAs("AC21"))
 
@@ -73,8 +71,7 @@ func TestAClearanceIsNotIssuedWhileTheVoiceAndTheFlightDisagree(t *testing.T) {
 	assert.Equal(t, "N050SB", known)
 }
 
-// Asking is not adopting. A controller that reads the claimed callsign back has
-// told the pilot their name was accepted.
+// Reading the claimed callsign back would tell the pilot it had been accepted.
 func TestTheQuestionDoesNotRepeatTheNameTheConsoleDoesNotHold(t *testing.T) {
 	h := flyingAs(t, "N050SB", requestingAs("AC21"))
 
@@ -85,8 +82,8 @@ func TestTheQuestionDoesNotRepeatTheNameTheConsoleDoesNotHold(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "N050SB")
 }
 
-// Pilots drop their callsign constantly, on everything after the first
-// transmission of a conversation. Absent is not mismatched.
+// Pilots often drop their callsign after the first transmission. Absent is not
+// mismatched.
 func TestSayingNoCallsignIsNotADisagreement(t *testing.T) {
 	h := flyingAs(t, "N050SB", requestingAs(""))
 
@@ -96,7 +93,7 @@ func TestSayingNoCallsignIsNotADisagreement(t *testing.T) {
 	assert.Equal(t, contract.CategoryClearance, result.Transmission.Category)
 }
 
-// How a callsign is written is not what it says.
+// Spacing, hyphens and case do not change a callsign.
 func TestSpellingAndSpacingDoNotMakeOneAircraftIntoTwo(t *testing.T) {
 	for _, claimed := range []string{"AC21", "AC 21", "ac-21", "Ac21"} {
 		h := flyingAs(t, "AC21", requestingAs(claimed))
@@ -109,8 +106,8 @@ func TestSpellingAndSpacingDoNotMakeOneAircraftIntoTwo(t *testing.T) {
 	}
 }
 
-// A callsign that merely contains another is a different aircraft. Two real
-// ones on the same frequency is exactly the case this exists for.
+// A callsign that merely contains another is a different aircraft, and both may
+// be on the frequency.
 func TestASimilarCallsignIsStillADifferentAircraft(t *testing.T) {
 	h := flyingAs(t, "AC21", requestingAs("AC212"))
 
@@ -121,8 +118,8 @@ func TestASimilarCallsignIsStillADifferentAircraft(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// Somebody declaring a mayday under a name this console does not recognise is
-// still somebody declaring a mayday.
+// An emergency is answered even under a callsign this console does not
+// recognise.
 func TestAnEmergencyIsAnsweredWhoeverIsCalling(t *testing.T) {
 	h := flyingAs(t, "N050SB",
 		judging("distress", 0.97, map[string]string{"callsign": "AC21", "problem": "smoke"}))
@@ -134,8 +131,7 @@ func TestAnEmergencyIsAnsweredWhoeverIsCalling(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Emergency)
 }
 
-// A readback under the wrong name does not accept a clearance. Somebody else
-// reading back your clearance is the case that makes this matter.
+// A readback under another callsign does not accept the clearance.
 func TestAReadbackUnderAnotherNameDoesNotAcceptTheClearance(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "clearance_request", Confidence: 0.95,
@@ -156,8 +152,8 @@ func TestAReadbackUnderAnotherNameDoesNotAcceptTheClearance(t *testing.T) {
 		"a clearance was accepted by an aircraft that is not the one holding it")
 }
 
-// A flight the simulator never named has nothing to compare against, and
-// refusing to work them would mute a pilot rather than protect one.
+// A flight the simulator never named has nothing to compare against, and is
+// still worked.
 func TestAFlightWithNoNameIsStillWorked(t *testing.T) {
 	h := flyingAs(t, "", requestingAs("AC21"))
 
@@ -167,9 +163,8 @@ func TestAFlightWithNoNameIsStillWorked(t *testing.T) {
 	assert.Equal(t, contract.CategoryClearance, result.Transmission.Category)
 }
 
-// The model cut the callsign short and filed the rest somewhere else: "delta
-// alpha Lima, 114" came back as callsign "delta alpha Lima". The whole of it is
-// in what the pilot said, so it is the pilot saying their own callsign.
+// The model may extract only the start of a callsign. When the whole of it is
+// in what the pilot said, it is the pilot's own.
 func TestACallsignTheModelCutShortIsStillThePilots(t *testing.T) {
 	h := flyingAs(t, "DAL114", requestingAs("delta alpha Lima"))
 	result, err := h.Pilot(context.Background(), "Pearson delivery, delta alpha Lima, 114, IFR to CYYZ")
@@ -178,8 +173,8 @@ func TestACallsignTheModelCutShortIsStillThePilots(t *testing.T) {
 	assert.False(t, refused)
 }
 
-// Cut short is not the same as missing. A claim that is the start of the
-// callsign, with the rest nowhere in the transmission, is still asked about.
+// When the rest of the callsign is nowhere in the transmission, the pilot is
+// still asked.
 func TestTheStartOfACallsignAloneIsStillAsked(t *testing.T) {
 	h := flyingAs(t, "DAL114", requestingAs("delta alpha Lima"))
 	result, err := h.Pilot(context.Background(), "Pearson delivery, delta alpha Lima, IFR to CYYZ")

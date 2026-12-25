@@ -56,10 +56,9 @@ func capture(t *testing.T, sky fakeSky, f timetable.Flight, toward captureLeg) (
 	return got, found
 }
 
-// Out of Ottawa POE2331, bound for Newark, was caught climbing through Ottawa
-// Tower's zone, tuned to the tower, and called it "inbound for a full stop"
-// (#1184). A tower's zone takes an aircraft caught aloft only when the tower is
-// its destination and it is arriving there.
+// An airborne aircraft calls a tower it was not handed to "inbound", so a
+// tower's zone takes an aircraft caught aloft only when the tower is its
+// destination and it is arriving there.
 func TestOnlyAnArrivalIsCaughtAloftInATowersZone(t *testing.T) {
 	zone := fakeSky{covering: []navdata.Facility{ottawaTower, ottawaTerminal, montrealCentre}, terminals: map[string]bool{"CYOW": true}}
 	_, found := capture(t, zone, toNewark, legDeparting)
@@ -74,9 +73,9 @@ func TestOnlyAnArrivalIsCaughtAloftInATowersZone(t *testing.T) {
 	assert.False(t, found, "passing over a satellite's zone")
 }
 
-// Who a captured flight is talking to is who its own pilot would be: its
-// origin's Departure climbing out, its destination's Approach coming in, the
-// centre in between, not whichever volume over it is smallest (#1181).
+// A captured flight talks to whoever its own pilot would: its origin's
+// Departure climbing out, its destination's Approach coming in, the centre in
+// between, not whichever volume over it is smallest.
 func TestAFlightCaughtAloftIsOnTheChannelOfItsLeg(t *testing.T) {
 	terminal := fakeSky{covering: []navdata.Facility{ottawaTerminal, montrealCentre}, terminals: map[string]bool{"CYOW": true}}
 
@@ -96,9 +95,8 @@ func TestAFlightCaughtAloftIsOnTheChannelOfItsLeg(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "CZUL_CTR", got.ID, "a third field's terminal area is overflown on the centre")
 
-	// VTS2830, Hermosillo to Laredo at 10,497 feet inside Nuevo Laredo's
-	// approach: neither of its fields, so not the channel a tower there
-	// answers.
+	// Inside the approach airspace of a field that is neither of its own, so
+	// not the channel a tower there answers.
 	laredo := timetable.Flight{Callsign: "VTS2830", Origin: "MMHO", Destination: "KLRD"}
 	nuevoLaredo := navdata.Facility{ICAO: "MMNL", Role: contract.RoleApproach, Frequencies: []contract.FrequencyHz{118_300_000}}
 	monterrey := navdata.Facility{FacilityID: "MMTY", Role: contract.RoleCenter, Frequencies: []contract.FrequencyHz{125_400_000}}
@@ -106,9 +104,8 @@ func TestAFlightCaughtAloftIsOnTheChannelOfItsLeg(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "MMTY_CTR", got.ID)
 
-	// AMX949 at FL232 in a volume filed as Mexico City's tower: arriving, so
-	// the tower's own zone takes it — the data is wrong, not the rule (#1181,
-	// filed separately).
+	// A volume at FL232 filed as the destination's tower: arriving, the flight
+	// is caught by the tower's zone, because the published data is believed.
 	mexico := timetable.Flight{Callsign: "AMX949", Origin: "MMMY", Destination: "MMMX"}
 	mexicoTower := navdata.Facility{ICAO: "MMMX", Role: contract.RoleTower, Frequencies: []contract.FrequencyHz{118_100_000}}
 	got, found = capture(t, fakeSky{covering: []navdata.Facility{mexicoTower, monterrey}}, mexico, legArriving)

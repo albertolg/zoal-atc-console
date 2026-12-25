@@ -14,7 +14,7 @@ import (
 )
 
 // onAVector is the aircraft at 74 west checking in on a heading somebody else
-// gave it, with the route the eastbound fixes draw.
+// gave it, on the route drawn by eastboundFixes.
 func onAVector(t *testing.T, world contract.WorldView, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	model := &speaking{turns: append([]judgementStub{{
@@ -48,8 +48,8 @@ func onTheVector(traffic ...contract.Track) contract.WorldView {
 	return world
 }
 
-// Out of Toronto AC21 checked in on Departure's vector and was never turned
-// back (C54). With the turn clear, the next fix on the route.
+// An aircraft that checks in on another controller's vector is turned back to
+// the next fix on its route once the turn is clear.
 func TestAnAircraftCheckingInOnAVectorIsTurnedBackToItsRoute(t *testing.T) {
 	h := onAVector(t, onTheVector())
 
@@ -60,8 +60,8 @@ func TestAnAircraftCheckingInOnAVectorIsTurnedBackToItsRoute(t *testing.T) {
 	assert.Nil(t, centerState(t, h).OnVector, "the vector is over")
 }
 
-// traffic is an aircraft at the same level coming west along the direct
-// track, between the aircraft and ANTEG.
+// traffic is an aircraft at the same level coming west along the direct track,
+// between the aircraft and ANTEG.
 func traffic() contract.Track {
 	return contract.Track{
 		ID: "oncoming", Class: contract.TrackParticipant, AircraftType: "B772",
@@ -70,8 +70,8 @@ func traffic() contract.Track {
 	}
 }
 
-// Not into traffic: the vector stands until the turn is clear, and a pilot
-// asking is told why.
+// The vector stands until the turn is clear of traffic, and a pilot who asks is
+// told why.
 func TestTheTurnBackWaitsForTraffic(t *testing.T) {
 	h := onAVector(t, onTheVector(traffic()),
 		judgementStub{Intent: "direct_request", Confidence: 0.92, Slots: map[string]string{}})
@@ -89,7 +89,7 @@ func TestTheTurnBackWaitsForTraffic(t *testing.T) {
 	assert.Equal(t, "TEST123, unable, traffic, continue heading two seven zero, expect direct ANTEG.", asked.Transmission.Text)
 }
 
-// A vector on the handoff is the same fact as one in the check-in.
+// A vector reported in the handoff counts the same as one in the check-in.
 func TestAVectorOnTheHandoffIsTaken(t *testing.T) {
 	h, err := scenario.New(center.New(center.Dependencies{Model: judging("check_in", 0.95, nil), Airspace: airspace()}))
 	require.NoError(t, err)

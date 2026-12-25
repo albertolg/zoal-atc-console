@@ -91,8 +91,8 @@ func TestChunksAndManifestsRoundTrip(t *testing.T) {
 	assert.Len(t, stored.Chunks, 1)
 }
 
-// Activation is the single mutable fact in the design: a console sees the old
-// dataset or the new one, never a mixture, and the one it replaced stays put.
+// A console sees the old dataset or the new one, never a mixture, and the
+// replaced one stays available.
 func TestActivationSwapsAndReportsWhatItReplaced(t *testing.T) {
 	store := navdataStore(t)
 	_, found, err := store.Active(t.Context())

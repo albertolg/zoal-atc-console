@@ -34,8 +34,8 @@ func TestStepRollsIntoATurnTheShortWayAndOutOnTheTrack(t *testing.T) {
 	level := Step(State{HeadingDeg: 90, AltitudeFt: 5000, GroundspeedKts: 140, TurnRateDegPerSec: 3}, Targets{}, a320, 1)
 	assert.InDelta(t, 3-accel, level.TurnRateDegPerSec, 1e-9, "no track: rolls out where it is")
 
-	// On the ground the tiller is turned over a second (#1141): the nose's
-	// rate builds to fifteen degrees a second rather than starting at it.
+	// On the ground the tiller is turned over a second: the nose's rate builds
+	// to fifteen degrees a second rather than starting at it.
 	taxi := State{HeadingDeg: 90, OnGround: true, GroundspeedKts: TaxiKts}
 	next = Step(taxi, Targets{TrackDeg: 180, HasTrack: true}, a320, 0.25)
 	assert.InDelta(t, GroundTurnAccelDegPerSec2*0.25, next.TurnRateDegPerSec, 1e-9, "the nosewheel's rate builds")
@@ -88,9 +88,8 @@ func TestStepClimbsAndDescendsAtRatesThatBuild(t *testing.T) {
 	assert.InDelta(t, 1000-VerticalAccelFPMPerSec, level.VerticalSpeedFPM, 1e-9, "no level: it levels where it is")
 }
 
-// The live finding (#1126): within 50 feet of a level the altitude was set
-// to it in one step, and the vertical speed to zero, so every level-off was
-// a jump. A level is captured now: the climb eases off and arrives on it.
+// A level is captured: the climb eases off and arrives on it, rather than
+// jumping the last feet in one step.
 func TestALevelIsCapturedNotJumpedTo(t *testing.T) {
 	for _, dt := range []float64{0.25, 1} {
 		s := State{AltitudeFt: 5000, GroundspeedKts: 250, VerticalSpeedFPM: 2000}

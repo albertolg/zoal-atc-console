@@ -23,10 +23,9 @@ func (w *Worker) followOutcomes(ctx context.Context, role contract.Role) error {
 
 // Outcome carries one committed controller outcome.
 //
-// Everything here is idempotent by construction, because the same outcome may
-// be delivered again: a timer is replaced rather than added, and a coordination
-// input carries the event ID of the turn that produced it, which the receiving
-// controller has already processed if this is a repeat.
+// It is idempotent, because the same outcome may be delivered again: a timer is
+// replaced rather than added, and a coordination input's event ID derives from
+// the turn that produced it, so the receiving controller recognises a repeat.
 func (w *Worker) Outcome(ctx context.Context, stream string, delivery event.Delivery) error {
 	if delivery.Event.Type != event.TypeControllerOutcome {
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
@@ -40,10 +39,9 @@ func (w *Worker) Outcome(ctx context.Context, stream string, delivery event.Deli
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 	}
 
-	// Every committed outcome is evidence that this role is working this
-	// aircraft, which is what decides who hears about it moving — and the
-	// facility it was working from, which is what keeps that true once the
-	// aeroplane has flown somewhere its own field no longer answers for.
+	// Every committed outcome shows that this role is working this aircraft,
+	// and from which facility. That decides who hears about the aircraft
+	// moving, including after it has flown beyond its field.
 	if err := w.interest.Note(ctx, outcome.FlightID, outcome.Role, outcome.Facility, outcome.StationID); err != nil {
 		return err
 	}
@@ -81,12 +79,9 @@ func (w *Worker) Outcome(ctx context.Context, stream string, delivery event.Deli
 	return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 }
 
-// carry puts one controller's coordination in front of another controller.
-//
-// It is the same aircraft: Ground asking Tower about a runway crossing is
-// asking about the flight it is working, and the answer comes back to the same
-// flight's Ground. Nothing here reads the payload, which belongs to the two
-// roles that agreed on its shape.
+// carry puts one controller's coordination in front of another controller,
+// normally about the same flight. It does not read the payload, which belongs
+// to the two roles that agreed on its shape.
 func (w *Worker) carry(ctx context.Context, decided event.Envelope, outcome atcruntime.OutcomeEvent, index int, effect contract.CoordinationEffect) error {
 	if err := effect.To.Validate(); err != nil {
 		w.log.Warn("coordination addressed to an unknown role",
@@ -96,9 +91,9 @@ func (w *Worker) carry(ctx context.Context, decided event.Envelope, outcome atcr
 	flightID := outcome.FlightID
 	if effect.FlightID != "" {
 		if effect.To != outcome.Role || handoff(effect.Kind) {
-			// About another aircraft, a position may only tell itself: one
-			// controller's decision about a second aircraft is the coupling the
-			// controllers are separate to avoid (#1321).
+			// About another aircraft, a position may only tell itself. One
+			// controller deciding about another role's aircraft would couple
+			// controllers that must stay independent.
 			w.log.Warn("coordination about another flight addressed beyond its own role",
 				"from", outcome.Role, "to", effect.To, "flight_id", outcome.FlightID,
 				"about", effect.FlightID, "kind", effect.Kind)
@@ -121,11 +116,10 @@ func (w *Worker) carry(ctx context.Context, decided event.Envelope, outcome atcr
 	if effect.StationID != "" && positional(effect.Kind) {
 		// The handoff protocol is between two positions, not two roles: an
 		// offer is for the position the pilot would be sent to, and its answer
-		// for the position that made it (docs/architecture/handoffs.md). The
-		// landline is too: Center phones Ottawa Arrival with the aircraft two
-		// hundred miles out, where no approach position is anywhere near it,
-		// and the answer is for the centre that asked
-		// (docs/architecture/lookups.md).
+		// for the position that made it (docs/architecture/handoffs.md). An
+		// inquiry is the same: Center may ask the destination's approach while
+		// the aircraft is far from it, and the answer is for the centre that
+		// asked (docs/architecture/lookups.md).
 		named, found, err := w.facts.position(ctx, flightID, effect.To, effect.StationID,
 			outcome.Facility, effect.ChannelHz)
 		if err != nil {
@@ -149,12 +143,10 @@ func (w *Worker) carry(ctx context.Context, decided event.Envelope, outcome atcr
 	}
 	if !ready && handoff(effect.Kind) {
 		// A handoff is delivered whether or not the next controller can be
-		// placed yet. It asks nothing of them; it tells them an aircraft is
-		// theirs, and they record it. Out of Ottawa, Departure handed a climb
-		// to Montreal Center at 11,000 feet, still inside the terminal area,
-		// where no Center position resolves — the handoff was dropped, and
-		// Center, never told, found the aircraft in terminal airspace and sent
-		// it "back to Ottawa Approach".
+		// placed yet, for example while the aircraft is still inside the
+		// terminal area. It asks nothing of them; it tells them an aircraft is
+		// coming to them, and they record it. Dropped, the receiver would treat
+		// the pilot's first call as a stranger's.
 		input = contract.Input{
 			Flight:  contract.FlightView{ID: outcome.FlightID},
 			Station: contract.StationView{Role: effect.To},
@@ -162,10 +154,9 @@ func (w *Worker) carry(ctx context.Context, decided event.Envelope, outcome atcr
 		ready = true
 	}
 	if !ready {
-		// Nobody works that role anywhere near this aircraft. The controller
-		// that asked has its own answer for silence — Ground leaves the
-		// aircraft holding short — and inventing a station to deliver to would
-		// be worse than the wait.
+		// Nobody works that role near this aircraft. The controller that asked
+		// has its own answer for silence, such as Ground leaving the aircraft
+		// holding short, so no station is invented.
 		w.log.Info("nobody staffs the role this coordination is addressed to",
 			"from", outcome.Role, "to", effect.To, "flight_id", outcome.FlightID, "kind", effect.Kind)
 		return nil
@@ -204,13 +195,11 @@ func positional(kind string) bool {
 	return false
 }
 
-// awaiting keeps the readback record in step with what was just committed. An
-// instruction that needs a readback starts a wait, and so does a reminder or a
-// correction, because each is another instruction. The role taking a
-// transcript of the pilot's without a word, which is a readback it accepted,
-// ends its own wait. Anything it says back keeps the wait: "say again" is still
-// waiting for the readback, and a pilot answered by one seat calls that seat
-// next.
+// awaiting keeps the readback record in step with what was just committed. Any
+// instruction that needs a readback starts a wait, reminders and corrections
+// included. A role that answers a pilot's transcript with silence has accepted
+// the readback and ends its own wait. Anything it says back, such as "say
+// again", keeps the wait.
 func (w *Worker) awaiting(ctx context.Context, outcome atcruntime.OutcomeEvent) error {
 	if said := outcome.Outcome.Transmission; said != nil && said.RequiresReadback {
 		return w.interest.Awaiting(ctx, outcome.FlightID, outcome.Role, said.FrequencyHz)

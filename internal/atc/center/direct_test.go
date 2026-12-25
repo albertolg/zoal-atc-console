@@ -12,8 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The route out of Montreal eastbound: one fix behind the aircraft at 74 west
-// and three ahead of it.
+// eastboundFixes are a route eastbound out of Montreal: one fix behind the
+// aircraft at 74 west and three ahead of it.
 var eastboundFixes = map[string]contract.Fix{
 	"WESTO": {Ident: "WESTO", LatitudeDeg: 45.5, LongitudeDeg: -75},
 	"ANTEG": {Ident: "ANTEG", LatitudeDeg: 45.5, LongitudeDeg: -73},
@@ -22,7 +22,8 @@ var eastboundFixes = map[string]contract.Fix{
 }
 
 // directing is the aircraft identified by Montreal at its filed level, with a
-// strip whose route the fixes above draw, and then the pilot's next turns.
+// strip whose route is drawn by eastboundFixes, and then the pilot's next
+// turns.
 func directing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	model := &speaking{turns: append([]judgementStub{{
@@ -51,9 +52,8 @@ func directing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	return h
 }
 
-// Out of CYUL the pilot asked twice for direct ANTEG and was answered from the
-// answer sheet (C33). A fix on the filed route ahead of the aircraft is given,
-// in Canada as NAV CANADA says it, and read back like any clearance.
+// A fix ahead of the aircraft on the filed route is given, in NAV CANADA's
+// wording at a Canadian centre, and read back like any clearance.
 func TestADirectToAFixAheadOnTheRouteIsGiven(t *testing.T) {
 	h := directing(t,
 		judgementStub{Intent: "direct_request", Confidence: 0.94, Slots: map[string]string{"fix": "eastb"}},
@@ -73,8 +73,7 @@ func TestADirectToAFixAheadOnTheRouteIsGiven(t *testing.T) {
 	assert.True(t, centerState(t, h).DirectClearance.ReadBack)
 }
 
-// A fix the aircraft has passed, or one that is not on its route, is not this
-// position's to send it to.
+// A fix the aircraft has passed, or one not on its route, is refused.
 func TestADirectBehindOrOffTheRouteIsUnable(t *testing.T) {
 	for _, fix := range []string{"WESTO", "ELSEW"} {
 		h := directing(t,
@@ -87,9 +86,8 @@ func TestADirectBehindOrOffTheRouteIsUnable(t *testing.T) {
 	}
 }
 
-// Out of Cincinnati "request direct to Romeo India November Tango Echo" was
-// written by the model as RINTEG and refused twice (C49). A spelled fix is the
-// letters the pilot spelled, whatever the model made of them.
+// A fix spelled out in the phonetic alphabet is the letters the pilot said,
+// whatever the model wrote in the slot.
 func TestASpelledFixIsTheLettersSpelled(t *testing.T) {
 	h := directing(t,
 		judgementStub{Intent: "direct_request", Confidence: 0.94, Slots: map[string]string{"fix": "EASTBG"}})

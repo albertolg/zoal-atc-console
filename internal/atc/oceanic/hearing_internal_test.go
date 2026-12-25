@@ -80,8 +80,8 @@ func TestParseJudgementSalvagesABrokenTailOnlyWhenItIsNoEmergency(t *testing.T) 
 	assert.Error(t, err, "a mayday that might have been lost is a say again, not a readback")
 }
 
-// What an emergency asked for is the emergency's, whichever act the model filed
-// it under, and what it only read back is not (C101).
+// An airport or runway requested in any act belongs to the emergency. One only
+// read back does not.
 func TestParseJudgementGivesAnEmergencyWhatTheRestOfTheCallAskedFor(t *testing.T) {
 	heard, err := parseJudgement(`{"intent":"distress","confidence":0.98,"slots":{"problem":"engine fire"},` +
 		`"also":[{"intent":"landing_request","confidence":0.93,"slots":{"airport":"CYQX"}}]}`)
@@ -96,8 +96,8 @@ func TestParseJudgementGivesAnEmergencyWhatTheRestOfTheCallAskedFor(t *testing.T
 	assert.Empty(t, withoutIt.Slot("airport"))
 }
 
-// A judgement with no JSON object in it is a failed reading, not a pilot with
-// nothing to say. "Say again" is the answer; guessing at an intent is not.
+// A judgement with no JSON object in it is a failed reading and is answered
+// "say again".
 func TestAJudgementWithNoObjectInItIsAFailedReading(t *testing.T) {
 	for _, text := range []string{"", "I cannot classify that transmission.", "[1,2,3]"} {
 		_, err := parseJudgement(text)
@@ -105,16 +105,14 @@ func TestAJudgementWithNoObjectInItIsAFailedReading(t *testing.T) {
 	}
 }
 
-// The version is what a recorded run was flown with, so it is written down here
-// rather than only in the prompt: a run that changes it is a run that must be
-// flown again.
+// A recorded run names the prompt version it was flown with, so changing the
+// prompt has to change the version, and this test with it.
 func TestTheJudgementPromptIsTheOneRecordedRunsWereFlownWith(t *testing.T) {
 	assert.Equal(t, "oceanic-judge-v5", JudgePromptVersion())
 	assert.Equal(t, judgePromptVersion, JudgePromptVersion())
 }
 
-// A console with no model configured cannot judge anything. Every turn is a
-// "say again", and nothing is decided from a guess about what the pilot said.
+// With no model configured nothing is judged, and every turn is a "say again".
 func TestWithoutAModelNothingIsJudged(t *testing.T) {
 	m := &Module{}
 	heard, err := m.judge(context.Background(), State{SchemaVersion: stateSchema}, 1, contract.Input{
@@ -126,8 +124,7 @@ func TestWithoutAModelNothingIsJudged(t *testing.T) {
 	assert.Equal(t, intentUnknown, heard.primary().Intent)
 }
 
-// A readback with no model to compare it with is not a readback the console
-// knows: it is an error, and the level stands.
+// A readback with no model to compare it is an error, and the level stands.
 func TestAReadbackNobodyCanJudgeIsAnError(t *testing.T) {
 	m := &Module{}
 	level := Level{ID: "t1", AltitudeFt: 37000, Text: "climb and maintain flight level three seven zero, TEST123"}
@@ -142,8 +139,7 @@ func TestAReadbackNobodyCanJudgeIsAnError(t *testing.T) {
 	require.Error(t, err)
 }
 
-// The step Oceanic tells a pilot to take when a request is on nothing it holds.
-// Only the two it can do are named; "nobody has it" is the answer, not a step.
+// Only the two steps Oceanic can take are named. insteadNobody has no sentence.
 func TestTheStepNamedIsOneOceanicCanActuallyTake(t *testing.T) {
 	m := &Module{}
 	assert.NotEmpty(t, m.instead(insteadReport).In(contract.LanguageEnglish))

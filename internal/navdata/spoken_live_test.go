@@ -16,8 +16,7 @@ import (
 )
 
 // The names positions are called by, from the installation's own apt.dat and
-// Navigraph export. On 22 November a pilot pressing the button to call
-// Ottawa's delivery was heard to say "DLV".
+// Navigraph export.
 func TestPositionsAreCalledByTheirSpokenNames(t *testing.T) {
 	root := liveInstallation(t)
 	airports := map[string]*navdata.Airport{}
@@ -65,7 +64,7 @@ func TestPositionsAreCalledByTheirSpokenNames(t *testing.T) {
 		}
 	}
 
-	// Across every field, no controller is called by a bare code any more.
+	// Across every field, no controller is called by a bare code.
 	var bare []string
 	for icao, airport := range airports {
 		for _, frequency := range airport.Frequencies {

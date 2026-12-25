@@ -44,8 +44,8 @@ func TestTheCompanyIsPublishedWithTheTelephony(t *testing.T) {
 	var _ contract.Companies = table
 }
 
-// The country is the operator's, from the same table: an AI pilot speaks
-// English with its accent (#1059).
+// The country is the operator's, from the same table; it decides the accent an
+// AI pilot speaks with.
 func TestTheCountryIsPublishedWithTheTelephony(t *testing.T) {
 	table := airline.Designators()
 	for designator, want := range map[string]string{
@@ -65,8 +65,8 @@ func TestDesignatorsIsParsedOnce(t *testing.T) {
 	}
 }
 
-// A name said cleanly is somebody's: the table answers whose, from the
-// telephony or the company, however it is spelled or spaced (#1437).
+// The table answers whose a spoken name is, from the telephony or the company,
+// however it is spelled or spaced.
 func TestTheOperatorsPublishingAName(t *testing.T) {
 	table := airline.Designators()
 	var _ contract.Operators = table

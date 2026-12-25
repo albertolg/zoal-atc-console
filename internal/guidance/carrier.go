@@ -1,11 +1,10 @@
 // Package guidance lights a taxi route in the cockpit: it carries each
-// position's surface guidance to the aircraft it is for, as a taxi_route frame
-// (#1041).
+// position's surface guidance to the aircraft it is for, as a taxi_route frame.
 //
-// It decides nothing. The position chose the route, where it stops and when
-// the lights go out; the cockpit chooses how much of it to light. A client
-// that did not declare taxi_route_v1 is sent nothing, which is every cockpit
-// the console flies itself: lights are for a pilot looking out of the window.
+// It decides nothing. The position chose the route, where it stops and when the
+// lights go out; the cockpit chooses how much of it to light. A client that did
+// not declare taxi_route_v1 is sent nothing, which includes every aircraft the
+// console flies itself.
 package guidance
 
 import (
@@ -80,8 +79,8 @@ func Frame(g atcruntime.GuidanceEvent) *wire.TaxiRoute {
 		Taxiways: g.Guidance.Taxiways, Destination: g.Guidance.Destination, Scenery: g.Guidance.Scenery,
 	}
 	if route.Station == "" {
-		// A role-wide record, from before positions: the role is the only
-		// name the cockpit can match its later frames against.
+		// A record that names no station: the role is the only name the cockpit
+		// can match its later frames against.
 		route.Station = string(g.Role)
 	}
 	for _, point := range g.Guidance.Points {

@@ -106,7 +106,7 @@ func TestACircleOfNothingHoldsItsCentre(t *testing.T) {
 
 // A question reads every square it will look in before it looks: the ones its
 // circles touch, and the ones the relief of any cell in them is measured over.
-// One left out would be a nil sheet in the middle of a controller's decision.
+// One left out would be a nil sheet.
 func TestASurveyLeavesOutNoSquareItLooksIn(t *testing.T) {
 	random := rand.New(rand.NewPCG(1, 2))
 	edges := []geo.Point{

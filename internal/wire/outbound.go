@@ -8,11 +8,10 @@ import (
 
 // Frames the console sends to an aircraft.
 //
-// Field order in these structs is the wire order, and it is load-bearing: the
-// client finds a field by searching for `"key":` from the start of the document
-// and taking the first hit, without regard for nesting or string boundaries. So
-// "type" goes first, and any free-text field that could contain something
-// resembling a key goes last. See the package comment.
+// Field order in these structs is the wire order, and the client depends on it:
+// it finds a field by searching for `"key":` from the start of the document and
+// takes the first hit, without regard for nesting. So "type" goes first and
+// free text goes last. See the package comment.
 const (
 	TypeATCReply         = "atc_reply"
 	TypeTelemetryControl = "telemetry_control"
@@ -32,18 +31,15 @@ const (
 
 // ATCReply is a transmission for the pilot.
 //
-// Text is required: a reply without it is dropped whole by the client, silently.
-// It is last in the struct on purpose — it is the one field carrying arbitrary
-// prose, and a reply reading `... say "generation": 5 ...` must not shadow the
-// real generation key.
+// Text is required: the client silently drops a reply without it. It is last in
+// the struct because it carries arbitrary prose.
 //
 // Generation must be non-zero for the aircraft to acknowledge delivery at all;
 // a zero generation suppresses the SpeakAck entirely.
 //
-// Voice is additive: which of the cockpit's voices says it, numbered from one,
-// stable per station so Ground and Tower sound like two people. A client that
-// predates it never looks for the key, and zero — omitted — is the cockpit's
-// own default voice.
+// Voice is which of the cockpit's voices says it, numbered from one and stable
+// per station so Ground and Tower sound like two people. Additive: zero is
+// omitted and means the cockpit's own default voice.
 //
 // FrequencyHz is additive too: the channel the controller transmitted on, so
 // a cockpit with two radios plays it through the one tuned there, as a real
@@ -62,7 +58,7 @@ type ATCReply struct {
 	// client that does not read it says the words in the voice it was sent.
 	Speaker string `json:"speaker,omitempty"`
 	// HeardID names something overheard that the console waits on every real
-	// pilot to have heard (#1135): another aircraft's call, or a controller's
+	// pilot to have heard: another aircraft's call, or a controller's
 	// transmission to one. A cockpit answers it with a speak_ack carrying the
 	// same heard_id once it has played, or will not. Additive, and sent only to
 	// a client that declared CapabilityHeardAck; a reply with a generation
@@ -83,9 +79,9 @@ const SpeakerPilot = "pilot"
 // TelemetryControl commands the position-report interval.
 //
 // The console does not currently send this. The client's own fallback is
-// already phase-aware — 5Hz on the surface, 2Hz below 5000ft AGL, 1Hz enroute —
-// and a flat commanded rate is worse than that everywhere. The frame exists so
-// the ATC brain can command a rate when it has a reason to.
+// phase-aware (5Hz on the surface, 2Hz below 5000ft AGL, 1Hz enroute), and a
+// flat commanded rate would be worse. The frame exists for a controller with a
+// reason to command a rate.
 //
 // Profile is logged by the client and otherwise ignored: only IntervalSecs
 // governs. A value of zero or less means "unset", and returns the aircraft to
@@ -99,9 +95,8 @@ type TelemetryControl struct {
 func (*TelemetryControl) FrameType() string { return TypeTelemetryControl }
 
 // TelemetryQuery reads arbitrary datarefs. Only scalars can be answered;
-// anything unreadable, non-scalar or unknown is omitted from the result rather
-// than reported, so there is no error path — compare the keys you asked for
-// against the keys you got.
+// anything unreadable, non-scalar or unknown is omitted from the result, so
+// compare the keys returned with the keys asked for.
 type TelemetryQuery struct {
 	Type     string   `json:"type"`
 	QueryID  uint64   `json:"query_id"`
@@ -112,7 +107,7 @@ func (*TelemetryQuery) FrameType() string { return TypeTelemetryQuery }
 
 // VHF COM band, inclusive. The client validates against exactly this and
 // silently discards a RadioTune outside it, so the console checks before
-// sending rather than wondering later why nothing happened.
+// sending.
 const (
 	VHFMinMHz = 118.0
 	VHFMaxMHz = 136.975
@@ -132,9 +127,8 @@ type RadioTune struct {
 
 func (*RadioTune) FrameType() string { return TypeRadioTune }
 
-// Validate reports whether the aircraft will act on this command. Out-of-band
-// frequencies are discarded silently on the far side, so catching it here is
-// the difference between an error and a mystery.
+// Validate reports whether the aircraft will act on this command, which it
+// silently discards when the frequency is out of band.
 func (r *RadioTune) Validate() error {
 	if math.IsNaN(r.FrequencyMHz) || r.FrequencyMHz < VHFMinMHz || r.FrequencyMHz > VHFMaxMHz {
 		return fmt.Errorf("wire: frequency %.3f MHz is outside the VHF band %.1f-%.3f",
@@ -145,10 +139,9 @@ func (r *RadioTune) Validate() error {
 
 // DecodeToAircraft unmarshals a frame the console sent.
 //
-// The console itself never needs this — it writes these frames rather than
-// reading them. It exists for the aircraft side of the protocol: the synthetic
-// aircraft the console flies, and any test that has to check what the console
-// actually put on the wire rather than what it meant to.
+// The console only writes these frames. This exists for the aircraft side of
+// the protocol: the synthetic aircraft the console flies, and tests that check
+// what was put on the wire.
 func DecodeToAircraft(data []byte) (Frame, error) {
 	return decode(data, toAircraft)
 }
@@ -178,26 +171,23 @@ func toAircraft(kind string) Frame {
 	return nil
 }
 
-// The two GUI frames are the exception to the field-order rule above, and the
-// exception is in the client rather than here.
+// The two GUI frames are an exception to the field-order rule above.
 //
-// Every other outbound frame is read with a substring search that ignores
-// nesting, which is why they are flat and lead with "type". The client routes a
-// frame whose type begins "gui_" to a different reader first, and that one
-// walks the object's top-level keys properly and steps over a nested value
-// whole. So these two may carry structure, and only they may.
+// Other outbound frames are read with a substring search that ignores nesting.
+// The client routes a frame whose type begins "gui_" to a different reader,
+// which walks the object's top-level keys properly and steps over a nested
+// value whole, so these frames may carry structure.
 //
-// What still applies is the escape handling, because both readers share it: a
-// \uXXXX escape decodes to a literal '?' and any other unrecognised escape
-// drops the field. That reaches the top-level strings here — the type and the
-// error — and not the payload, which the client forwards to the panel verbatim
-// and never parses. Error text is therefore kept plain and last.
+// Escape handling still applies, because both readers share it: a \uXXXX escape
+// decodes to a literal '?' and any other unrecognised escape drops the field.
+// That affects the top-level strings here, the type and the error, and not the
+// payload, which the client forwards to the panel verbatim. Error text is
+// therefore kept plain and last.
 
 // GUIResponse answers exactly one GUIRequest, correlated by its id.
 //
-// A response the panel cannot correlate is dropped by the client, so the id
-// matters more than the answer: an action that failed still needs one, or the
-// panel waits forever for a promise nothing will settle.
+// The client drops a response it cannot correlate. An action that failed still
+// needs an answer, or the panel waits forever.
 type GUIResponse struct {
 	Type      string          `json:"type"`
 	RequestID uint64          `json:"request_id"`
@@ -209,8 +199,8 @@ type GUIResponse struct {
 func (*GUIResponse) FrameType() string { return TypeGUIResponse }
 
 // NewGUIResponse answers a request. A nil payload is sent as JSON null, which
-// is what the client expects for "nothing to show" — an absent payload would
-// leave it holding the previous answer.
+// the client reads as "nothing to show"; an absent payload would leave it
+// showing the previous answer.
 func NewGUIResponse(requestID uint64, payload json.RawMessage) *GUIResponse {
 	if len(payload) == 0 {
 		payload = json.RawMessage("null")
@@ -218,9 +208,8 @@ func NewGUIResponse(requestID uint64, payload json.RawMessage) *GUIResponse {
 	return &GUIResponse{Type: TypeGUIResponse, RequestID: requestID, OK: true, Payload: payload}
 }
 
-// NewGUIRefusal answers a request that could not be served. The reason travels
-// to the panel, because a pilot who typed something and saw nothing happen has
-// no other way to find out why.
+// NewGUIRefusal answers a request that could not be served, with a reason the
+// panel can show the pilot.
 func NewGUIRefusal(requestID uint64, reason string) *GUIResponse {
 	return &GUIResponse{
 		Type: TypeGUIResponse, RequestID: requestID, OK: false,
@@ -229,8 +218,8 @@ func NewGUIRefusal(requestID uint64, reason string) *GUIResponse {
 }
 
 // GUIEvent is an update the console pushes without being asked. The name is the
-// panel's cache key and the branch its JavaScript takes, so an unnamed event is
-// deliverable to nothing and is dropped by the client.
+// panel's cache key and selects how the page handles it; the client drops an
+// event without one.
 type GUIEvent struct {
 	Type    string          `json:"type"`
 	Event   string          `json:"event"`
@@ -253,9 +242,9 @@ func NewGUIEvent(name string, payload json.RawMessage) *GUIEvent {
 // filed route. It is sent only to a client that declared CapabilityLocalSTT,
 // and again whenever it changes.
 //
-// Language is the language to transcribe in, an ISO 639-1 code ("en"). It is
-// an additive field: a client that does not read it transcribes as it did, in
-// English. Prompt is free text, so it is last.
+// Language is the language to transcribe in, an ISO 639-1 code ("en"). It is an
+// additive field: a client that does not read it transcribes in English. Prompt
+// is free text, so it is last.
 type STTContext struct {
 	Type     string `json:"type"`
 	Language string `json:"language,omitempty"`

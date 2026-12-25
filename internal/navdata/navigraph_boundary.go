@@ -11,15 +11,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The flight information regions from the Navigraph export: the published
-// lines one area control centre's sky ends at and the next one's begins.
+// navigraphBoundary is a flight information region from the Navigraph export:
+// the published lines one area control centre's sky ends at and the next one's
+// begins.
 //
-// atc.dat already draws the domestic centres along these lines, to the same
-// points. What it does not have is two things. The oceanic areas are in no
-// file at all, so this console drew them as rectangles; the export has the
-// published outlines. And a handful of regions have no centre in atc.dat —
-// Gander Domestic, which is Newfoundland and Labrador, is one — so an aircraft
-// there belonged to nobody.
+// atc.dat already draws the domestic centres along these lines. The export adds
+// the published outlines of the oceanic areas, which no X-Plane file holds, and
+// the regions that have no centre in atc.dat, where an aircraft would otherwise
+// belong to nobody.
 type navigraphBoundary struct {
 	Type      string
 	Name      string
@@ -150,10 +149,9 @@ func applyRegions(facilities []Facility, regions []navigraphBoundary) ([]Facilit
 			continue
 		}
 		if _, found := seen[region.Name]; !found && coveredByCentre(facilities, region) {
-			// atc.dat names regions its own way — Gander Centre is filed as
-			// GANDER OCEANIC, with sixty domestic channels over Newfoundland —
-			// so a region is somebody's whenever a centre already works the
-			// middle of it, whatever it is called.
+			// atc.dat names some regions differently (Gander Centre is filed as
+			// GANDER OCEANIC), so a region is taken as covered whenever a
+			// centre already works the middle of it, whatever it is called.
 			continue
 		}
 		if index, found := seen[region.Name]; found {
@@ -193,9 +191,9 @@ func coveredByCentre(facilities []Facility, region navigraphBoundary) bool {
 	return false
 }
 
-// centroid is the mean of a ring's points, with longitudes unwrapped across
-// the date line so a region straddling it is not centred on the far side of
-// the planet.
+// centroid is the mean of a ring's points, with longitudes unwrapped across the
+// date line so a region straddling it is not centred on the far side of the
+// planet.
 func centroid(points []Point) (float64, float64) {
 	if len(points) == 0 {
 		return 0, 0

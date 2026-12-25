@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Kunming cleared AC21 via AKDK2E and three minutes later said "descend via
-// the AKDK6K arrival": the arrival was chosen again from the runway in use on
-// every question, rather than read from the clearance (C62).
+// The arrival is read from the clearance once one is given, not chosen again
+// from the runway in use, which may have changed since.
 func TestTheArrivalClearedIsTheOneEveryLaterQuestionNames(t *testing.T) {
 	akdk6k := contract.Procedure{Kind: contract.ProcedureSTAR, Ident: "AKDK6K", Runways: []string{"02L", "02R"}}
 	akdk2e := contract.Procedure{Kind: contract.ProcedureSTAR, Ident: "AKDK2E", Runways: []string{"20L", "20R"}}

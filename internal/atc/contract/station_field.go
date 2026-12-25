@@ -2,11 +2,8 @@ package contract
 
 import "context"
 
-// The field a position works, looked up by the facility its station names.
-//
-// Each returns why there is none as a reason to record: a controller that
-// cannot see its own field has to leave a record of that, because everything it
-// declines to do afterwards follows from it. What it declines is the role's.
+// The field a position works, looked up by the facility its station names. Each
+// function returns why there is none, as a reason for the controller to record.
 
 // AirportOf is the published airport a station works.
 func AirportOf(ctx context.Context, airports Airports, station StationView) (Airport, string) {

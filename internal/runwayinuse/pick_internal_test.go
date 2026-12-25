@@ -53,10 +53,9 @@ func toronto() *navdata.Airport {
 	return airport
 }
 
-// Out of Toronto every aircraft was sent to 05, the flow's first use (#1063,
-// #1066). A departure is given the runway nearest where it is, which is its
-// taxi: off Ramp H on the east side that is 06L, and off the general aviation
-// apron in the north-west it is 05.
+// A departure is given the runway nearest where it is: off Ramp H on the east
+// side that is 06L, and off the general aviation apron in the north-west it is
+// 05.
 func TestADepartureIsGivenTheNearestRunwayTheFlowDepartsFrom(t *testing.T) {
 	airport := toronto()
 	rampH := geo.At(43.682352, -79.599087)

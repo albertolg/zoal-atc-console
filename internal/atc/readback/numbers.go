@@ -8,8 +8,8 @@ import (
 // Numerals is text with digits said one at a time written as the number, the
 // form the transcriber writes a pilot's words in: "climb and maintain one two
 // thousand" is "climb and maintain 12000". The readback check reads a
-// controller's words this way; the scenario harness reads them this way to
-// check that a transmission says the values its elements carry.
+// controller's words this way, and the scenario harness uses it to check that a
+// transmission says the values its elements carry.
 func Numerals(text string) string { return numerals(text) }
 
 // numerals writes digits said one at a time as the number: "flight level three
@@ -114,17 +114,9 @@ func numbersIn(text string) []int {
 }
 
 // sameNumber reports two quoted values that are the same number said two ways.
-//
-// A live clearance assigned twelve thousand feet, the pilot read back twelve
-// thousand feet, and the model answered incorrect with expected "one two
-// thousand (12000)" and heard "12000" — quoting the same altitude on both sides
-// while insisting they differed. Its own prose explained why: it had read "one
-// two thousand" as one thousand two hundred.
-//
-// Comparing the words caught nothing there, because the words really are
-// different. Comparing what they mean catches it: a verdict that names one
-// number as both the expected value and the heard one has named no difference,
-// whatever it thought the words meant.
+// "One two thousand (12000)" and "12000" differ as words, so they are compared
+// by value: a verdict that quotes one number as both expected and heard has
+// named no difference.
 func sameNumber(expected, heard string) bool {
 	first, hasFirst := spokenNumber(expected)
 	second, hasSecond := spokenNumber(heard)
@@ -135,9 +127,8 @@ func sameNumber(expected, heard string) bool {
 		return true
 	}
 	// A flight level written bare is hundreds of feet, so "flight level three
-	// four zero" and "340" are one level. This can only ever turn an
-	// "incorrect" into "say again" and never into "correct", which is the safe
-	// direction for a guess about what a model meant.
+	// four zero" and "340" are one level. This can only turn an "incorrect"
+	// into "say again", never into "correct".
 	return asFlightLevel(first) == second || first == asFlightLevel(second)
 }
 
@@ -149,13 +140,10 @@ func asFlightLevel(value int) int {
 	return 0
 }
 
-// spokenNumber is the number in a quoted value, whether it was written in
-// digits or said in words.
-//
-// Only where the value resolves to exactly one number. "one two thousand
-// (12000)" is twelve thousand said twice and resolves cleanly; a value with two
-// different numbers in it is not one number and is left to the comparison of
-// the words.
+// spokenNumber is the number in a quoted value, written in digits or said in
+// words, when the value resolves to exactly one. "one two thousand (12000)" is
+// one number said twice. A value with two different numbers is left to the
+// comparison of the words.
 func spokenNumber(value string) (int, bool) {
 	var found []int
 	for _, segment := range segments(value) {
@@ -264,15 +252,15 @@ func numberIn(words []string) (int, bool) {
 	}
 }
 
-// numberWords are the digits said one at a time, which is how a radio says a
-// number that is a label and how it says the thousands of an altitude.
+// numberWords are the digits said one at a time, as in a label such as a runway
+// or in the thousands of an altitude.
 var numberWords = map[string]int{
 	"ZERO": 0, "ONE": 1, "TWO": 2, "THREE": 3, "TREE": 3, "FOUR": 4, "FOWER": 4,
 	"FIVE": 5, "FIFE": 5, "SIX": 6, "SEVEN": 7, "EIGHT": 8, "NINE": 9, "NINER": 9,
 }
 
-// wholeNumberWords are the ones people say instead, and a model quoting a value
-// back will use either.
+// wholeNumberWords are the numbers said as whole words. A model quoting a value
+// may use either form.
 var wholeNumberWords = map[string]int{
 	"TEN": 10, "ELEVEN": 11, "TWELVE": 12, "THIRTEEN": 13, "FOURTEEN": 14,
 	"FIFTEEN": 15, "SIXTEEN": 16, "SEVENTEEN": 17, "EIGHTEEN": 18, "NINETEEN": 19,

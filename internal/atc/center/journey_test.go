@@ -11,7 +11,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// reissuable is a strip board whose clearance can be replaced, the way Delivery
+// reissuable is a strip board whose clearance can be replaced, as Delivery
 // replaces it for the next journey.
 type reissuable struct {
 	mu    sync.Mutex
@@ -31,10 +31,8 @@ func (b *reissuable) reissue(clearance string) {
 	b.strip.ClearanceID = clearance
 }
 
-// Flown CYYZ to CYUL and then CYUL to LOWW without pressing "new flight",
-// Montreal Center still held the first leg and answered the second leg's
-// check-in "roger". A new clearance is a new journey, and Center starts from
-// nothing; the same clearance keeps everything (C32).
+// A new clearance is a new journey, and Center starts from nothing even if the
+// pilot never pressed "new flight". The same clearance keeps everything.
 func TestANewClearanceIsANewJourney(t *testing.T) {
 	board := &reissuable{strip: departing(12000, 34000).strip}
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}), board, flying(-74, 13000, 270))
@@ -58,11 +56,8 @@ func TestANewClearanceIsANewJourney(t *testing.T) {
 	assert.Equal(t, "cx-2", centerState(t, h).Clearance)
 }
 
-// A record written before clearances were recorded here names none. Out of
-// CYUL for KMIA, Center's record of the HABBS7 arrival into CYUL took the new
-// clearance as its own and answered "request direct FAWNS" with "contact
-// Montreal Arrival". A record that has worked the aircraft and names no
-// clearance is about another journey.
+// A record that has worked the aircraft but names no clearance belongs to
+// another journey, so it does not adopt the new one.
 func TestARecordNamingNoClearanceIsNotTheNewJourneys(t *testing.T) {
 	board := &reissuable{}
 	h := enroute(t, judging("check_in", 0.95, map[string]string{}), board, flying(-74, 13000, 270))

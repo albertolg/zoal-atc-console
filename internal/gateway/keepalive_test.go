@@ -16,11 +16,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 )
 
-// A socket on which neither side has anything to say is still written to, so
-// a router between them does not forget it: on 5 December a pilot whose
-// simulator sent no telemetry was dropped every 126 seconds. The console pings
-// a quiet socket, never before the aircraft has spoken, and keeps a socket
-// whose client, like the shipped one, never answers.
+// The console pings a socket on which neither side has anything to say, so a
+// router between them does not drop it. It never pings before the aircraft has
+// spoken, and it keeps a socket whose client, like the shipped one, never
+// answers.
 func TestAQuietSocketIsPingedAndKept(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, gateway.Config{Keepalive: 100 * time.Millisecond})

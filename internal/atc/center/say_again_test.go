@@ -10,8 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Vancouver, "repeat last transmission please" straight after the handoff
-// was stood by and sent to the answering model. A controller says it again.
+// A request to repeat the last transmission is answered by saying it again,
+// without the answering model.
 func TestAPilotAskingForTheLastTransmissionHearsItAgain(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},
@@ -33,7 +33,7 @@ func TestAPilotAskingForTheLastTransmissionHearsItAgain(t *testing.T) {
 	assert.Equal(t, handoff.Transmission.Category, again.Transmission.Category)
 }
 
-// An instruction said again is still an instruction, and still wants its
+// An instruction said again is still an instruction, and still needs its
 // readback.
 func TestAnInstructionSaidAgainIsStillOne(t *testing.T) {
 	model := &speaking{turns: []judgementStub{

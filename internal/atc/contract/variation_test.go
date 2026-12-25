@@ -10,13 +10,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// A runway's number is its magnetic bearing rounded to ten degrees, and its
-// thresholds are published positions. The difference between the bearing the
-// concrete runs and the number painted on it is the local variation, which is
-// the field's own measurement rather than a model of the earth.
-//
-// Ottawa's 07/25 is the real thing: the pavement runs about 057 true and is
-// painted 07, so the variation is about thirteen degrees west.
+// The variation is the difference between a runway's true bearing and the
+// magnetic one it is numbered with. Ottawa's 07/25 runs about 057 true, so the
+// variation is about thirteen degrees west.
 func TestVariationIsReadOffTheRunwayNumbers(t *testing.T) {
 	ottawa := []contract.Runway{{Ends: []contract.RunwayEnd{
 		{Ident: "07", LatitudeDeg: 45.3103, LongitudeDeg: -75.6903},
@@ -29,8 +25,8 @@ func TestVariationIsReadOffTheRunwayNumbers(t *testing.T) {
 		"west of true, and within the five degrees a rounded ident can pin it to")
 }
 
-// Every end of every runway is averaged, because one ident is rounded to ten
-// degrees and cannot do better than five on its own.
+// One ident is rounded to ten degrees, so every end of every runway is
+// averaged.
 func TestEveryRunwayEndIsAveraged(t *testing.T) {
 	field := []contract.Runway{
 		{Ends: []contract.RunwayEnd{
@@ -45,14 +41,13 @@ func TestEveryRunwayEndIsAveraged(t *testing.T) {
 
 	variation, known := contract.MagneticVariation(field)
 	require.True(t, known)
-	// These runways are laid out on true headings, so the variation they
-	// describe is about nothing at all.
+	// These runways run on true headings that match their numbers, so the
+	// variation is about zero.
 	assert.InDelta(t, 0, variation, 2)
 }
 
-// A field with nothing to read it from says so, rather than answering zero.
-// Zero is a real variation — the agonic line is a place — and a controller must
-// be able to tell "no variation here" from "we do not know".
+// Zero is a real variation, so a field with nothing to read it from answers
+// unknown rather than zero.
 func TestAFieldWithNoUsableRunwaySaysSo(t *testing.T) {
 	for name, runways := range map[string][]contract.Runway{
 		"no runways":     nil,
@@ -66,8 +61,7 @@ func TestAFieldWithNoUsableRunwaySaysSo(t *testing.T) {
 	}
 }
 
-// A heading is said as three digits from 001 to 360. There is no heading zero
-// and no heading 361.
+// A heading is said as 001 to 360, never zero.
 func TestAHeadingIsAlwaysBetweenOneAndThreeSixty(t *testing.T) {
 	assert.Equal(t, 360, contract.SpokenHeadingDegrees(0))
 	assert.Equal(t, 360, contract.SpokenHeadingDegrees(360))
@@ -85,15 +79,12 @@ func TestBearingRunsClockwiseFromNorth(t *testing.T) {
 	assert.InDelta(t, 270, point.BearingTo(geo.At(45, -76)), 1, "west")
 }
 
-// A runway numbered across north has to be read the short way round. Painted 01
-// and running three fifty-five true is fifteen degrees west, not three hundred
-// and forty-five east: averaged the long way round it would put the whole
-// field's variation off by a circle and every heading said there with it.
+// Painted 01 and running 355 true is fifteen degrees west, not 345 east, so the
+// difference has to be taken the short way round before it is averaged.
 func TestARunwayAcrossNorthIsReadTheShortWayRound(t *testing.T) {
 	field := []contract.Runway{{Ends: []contract.RunwayEnd{
-		// Painted 01, ten degrees, the pavement running about three fifty-five.
-		// The far end is painted 19, one hundred and ninety, and runs about one
-		// hundred and seventy-five. Both ends say the same fifteen west.
+		// Painted 01 and running about 355 true; the far end is painted 19 and
+		// runs about 175. Both ends give fifteen west.
 		{Ident: "01", LatitudeDeg: 45.0000, LongitudeDeg: -75.0000},
 		{Ident: "19", LatitudeDeg: 45.1110, LongitudeDeg: -75.0137},
 	}}}
@@ -103,8 +94,7 @@ func TestARunwayAcrossNorthIsReadTheShortWayRound(t *testing.T) {
 	assert.InDelta(t, -15, variation, 0.5)
 }
 
-// A number that is not a runway is nothing to read a variation from, and has to
-// be dropped rather than averaged in.
+// A number that is not a runway is dropped rather than averaged in.
 func TestANumberThatIsNotARunwayIsNotAVariation(t *testing.T) {
 	for _, ident := range []string{"00", "37", "40", "CLOSED", "the active"} {
 		t.Run("an end painted "+ident, func(t *testing.T) {

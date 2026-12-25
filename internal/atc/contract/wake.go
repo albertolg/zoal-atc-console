@@ -14,12 +14,9 @@ const (
 	WakeSuper  WakeCategory = "J"
 )
 
-// WakeCategories answers a type designator's wake turbulence category.
-//
-// It is a published fact about an aircraft type rather than about a flight,
-// and no controller holds it: a tower deciding whether the departure behind a
-// heavy may go needs both categories, and the type on a track is all the
-// surveillance picture says.
+// WakeCategories answers a type designator's wake turbulence category. A tower
+// separating a departure from the one ahead needs both categories, and
+// surveillance reports only the type.
 type WakeCategories interface {
 	WakeCategory(ctx context.Context, designator string) (WakeCategory, bool)
 }

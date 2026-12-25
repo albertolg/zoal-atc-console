@@ -2,7 +2,7 @@ package motion
 
 import "math"
 
-// Rates the dynamics use, as named constants so a test and a reader agree.
+// Rates the dynamics use.
 const (
 	// AirTurnDegPerSec is a standard-rate turn: the fastest an aircraft in
 	// the air turns, and the rate it turns at where MaxBankDeg allows it.
@@ -15,11 +15,10 @@ const (
 	// standard-rate turn takes two and a half seconds, and rolling out the
 	// same, rather than the heading starting and stopping at full rate.
 	TurnAccelDegPerSec2 = 1.2
-	// RollRateDegPerSec is how fast an aircraft rolls into and out of a
-	// bank. The turn rate follows the bank, so at speed it changes more
-	// slowly than TurnAccelDegPerSec2: at 250 knots a roll into a 25° bank
-	// takes five seconds rather than two, and the wings are not seen to
-	// snap over (#1127).
+	// RollRateDegPerSec is how fast an aircraft rolls into and out of a bank.
+	// The turn rate follows the bank, so at speed it changes more slowly than
+	// TurnAccelDegPerSec2: at 250 knots a roll into a 25° bank takes five
+	// seconds rather than two.
 	RollRateDegPerSec = 5.0
 	// GroundTurnDegPerSec is the fastest a taxiing aircraft's nose comes
 	// round, and MinTurnRadiusM the tightest circle its nosewheel steers:
@@ -27,11 +26,10 @@ const (
 	// limits the rate, so an aircraft barely moving barely turns.
 	GroundTurnDegPerSec = 15.0
 	MinTurnRadiusM      = 10.0
-	// GroundTurnAccelDegPerSec2 is how fast the nose's turn rate changes as
-	// the tiller is turned: to the full fifteen degrees a second over a
-	// second. Turned at once, a cockpit sent samples at intervals could not
-	// know where between two of them a turn began, and drew the nose up to a
-	// quarter of the angle turned in one interval off at every corner (#1141).
+	// GroundTurnAccelDegPerSec2 is how fast the nose's turn rate changes as the
+	// tiller is turned: to the full fifteen degrees a second over a second. A
+	// cockpit is sent samples at intervals, and a turn that started at full
+	// rate would be drawn wrong between two of them.
 	GroundTurnAccelDegPerSec2 = 15.0
 	// AirAccelKtsPerSec and AirDecelKtsPerSec are speed changes in the air.
 	AirAccelKtsPerSec = 2.0
@@ -50,16 +48,14 @@ const (
 )
 
 // Step is where an aircraft is dt seconds later, holding targets. Every rate
-// it changes, it changes continuously: the samples a cockpit draws are the
-// samples it computes, and a step in one is a jerk on the screen that no
-// smoothing there can take out (#1126).
+// it changes, it changes continuously, because a cockpit draws these samples
+// and a step in one shows as a jerk on the screen.
 //
 //   - Lateral, in the air: the turn rate (TurnRateDegPerSec) moves toward the
-//     rate wanted by at most TurnAccelDegPerSec2Kts(groundspeed)*dt. With HasTrack the rate
-//     wanted points the short way (AngleDiff) to TrackDeg, at most
-//     AirTurnRateDegPerSec(groundspeed), and slows as the track comes up so
-//     the roll-out ends on it (the rate from which TurnAccelDegPerSec2 stops
-//     in the turn remaining). A step that would pass TrackDeg ends on it, with
+//     rate wanted by at most TurnAccelDegPerSec2Kts(groundspeed)*dt. With
+//     HasTrack the rate wanted points the short way (AngleDiff) to TrackDeg,
+//     at most AirTurnRateDegPerSec(groundspeed), and slows as the track comes
+//     up so the roll-out ends on it. A step that would pass TrackDeg ends on it, with
 //     the rate 0. Without HasTrack the aircraft rolls out where it is.
 //   - Lateral, on the ground: the same, with the tiller's
 //     GroundTurnAccelDegPerSec2 and never faster than
@@ -67,8 +63,8 @@ const (
 //     barely turns at.
 //   - Speed: with HasSpeed, the groundspeed moves toward SpeedKts by at most
 //     accel*dt or decel*dt (the air or ground constants above, or
-//     DecelKtsPerSec where it is set), landing
-//     exactly on it when closer than that, never below zero.
+//     DecelKtsPerSec where it is set), landing exactly on it when closer than
+//     that, never below zero.
 //   - Vertical: on the ground, VerticalSpeedFPM is 0 and the altitude holds.
 //     In the air with HasAltitude, the vertical speed wanted points toward
 //     AltitudeFt, at VerticalSpeedFPM where that is non-zero (a glide path)
@@ -92,7 +88,6 @@ func Step(s State, t Targets, perf Performance, dt float64) State {
 
 	next := s
 
-	// Heading.
 	if s.OnGround {
 		next.HeadingDeg, next.TurnRateDegPerSec = turn(s, t, dt,
 			GroundTurnRateDegPerSec(s.GroundspeedKts), GroundTurnAccelDegPerSec2)
@@ -101,7 +96,6 @@ func Step(s State, t Targets, perf Performance, dt float64) State {
 			AirTurnRateDegPerSec(s.GroundspeedKts), TurnAccelDegPerSec2Kts(s.GroundspeedKts))
 	}
 
-	// Speed.
 	if t.HasSpeed {
 		var accelRate, decelRate float64
 		if s.OnGround {
@@ -124,14 +118,12 @@ func Step(s State, t Targets, perf Performance, dt float64) State {
 		}
 	}
 
-	// Vertical.
 	if s.OnGround {
 		next.VerticalSpeedFPM = 0
 	} else {
 		next.AltitudeFt, next.VerticalSpeedFPM = climb(s, t, perf, dt)
 	}
 
-	// Position.
 	if next.GroundspeedKts > 0 {
 		distNM := next.GroundspeedKts * dt / 3600
 		next.Position = Destination(next.Position, next.HeadingDeg, distNM)
@@ -157,13 +149,13 @@ func turn(s State, t Targets, dt, maxRate, accel float64) (heading, rate float64
 	rate = clamp(toward(s.TurnRateDegPerSec, want, accel*dt), -maxRate, maxRate)
 	heading = Wrap360(s.HeadingDeg + rate*dt)
 	if t.HasTrack {
-		// Rolled out on the track: there with no rate, or a step that turned
-		// at least the turn remaining in its direction at no more than the
-		// rate a roll-out arrives with. (A sign change alone is not passing
-		// it: turning away through the reciprocal flips it.) A track that
-		// moved toward the nose faster than that, as a taxi's cut back onto
-		// its centreline does, is turned through and captured coming back,
-		// rather than the rate stopping in one step (#1141).
+		// Rolled out on the track: there with no rate, or a step that turned at
+		// least the turn remaining in its direction at no more than the rate a
+		// roll-out arrives with. (A sign change alone is not passing it:
+		// turning away through the reciprocal flips it.) Where the track moved
+		// toward the nose faster than that, as a taxi's cut back onto its
+		// centreline can, the aircraft turns through it and captures it coming
+		// back, rather than stopping the rate in one step.
 		passed := remaining != 0 && rate*remaining > 0 && math.Abs(rate*dt) >= math.Abs(remaining)
 		gentle := math.Abs(rate) <= 2*accel*dt
 		if passed && gentle || remaining == 0 && rate == 0 {

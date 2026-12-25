@@ -118,8 +118,8 @@ func TestTheReadPastTheLimitIsFedAndLooksTheSame(t *testing.T) {
 	assert.Equal(t, time.Hour, store.markedFor["ip:192.0.2.1"])
 }
 
-// A crawler that changes its address and keeps its cookies is still the
-// crawler; one at a new address with no cookies is somebody else.
+// A marked client that changes its address and keeps its cookies stays marked;
+// one at a new address with no cookies is a new client.
 func TestAFedBrowserIsFedFromAnyAddress(t *testing.T) {
 	handler := watched(newWatchedStore(), middleware.Limits{PerMinute: 1, RoutesPerTenM: 100, SuspiciousFor: time.Hour}, "")
 	issued := instanceIn(t, ask(handler, "/map", from("192.0.2.7:4000")))
@@ -139,8 +139,8 @@ func TestReadingFlightAfterFlightIsFedOverHTTP(t *testing.T) {
 }
 
 // A browser is named once and keeps its name. A cookie the console could not
-// have issued is not a name: a client that made one up per read would never
-// be counted under it.
+// have issued is ignored, or a client that made one up per read would never be
+// counted under it.
 func TestABrowserIsGivenAnInstanceOnceAndKeepsIt(t *testing.T) {
 	store := newWatchedStore()
 	handler := watched(store, middleware.DefaultLimits, "")
@@ -165,9 +165,9 @@ func TestABrowserIsGivenAnInstanceOnceAndKeepsIt(t *testing.T) {
 	}
 }
 
-// Behind the tunnel every socket comes from the same place. A client is
-// counted by the address the tunnel saw, which it cannot write itself, before
-// the one a proxy recorded, before the socket's.
+// Behind the tunnel every socket has the same address. A client is counted by
+// the address the tunnel saw, which it cannot forge, then the one a proxy
+// recorded, then the socket's.
 func TestAClientIsCountedByTheAddressItCameFrom(t *testing.T) {
 	for name, c := range map[string]struct {
 		dress []func(*http.Request)
@@ -191,8 +191,7 @@ func TestAClientIsCountedByTheAddressItCameFrom(t *testing.T) {
 	}
 }
 
-// The board is an operator's tool before it is anything else: a store that
-// does not answer never turns a person's board false.
+// A store that does not answer never gives a person false data.
 func TestAStoreThatCannotBeReachedTellsTheTruth(t *testing.T) {
 	limits := middleware.Limits{PerMinute: 1, RoutesPerTenM: 1, SuspiciousFor: time.Hour}
 	t.Run("nothing answers", func(t *testing.T) {
@@ -213,8 +212,8 @@ func TestAStoreThatCannotBeReachedTellsTheTruth(t *testing.T) {
 	})
 }
 
-// With a token set everybody who reads has presented it, and with no throttle
-// there is nothing to count with: neither names the client or feeds it.
+// With a token set every reader has presented it, and with no throttle there is
+// nothing to count with, so the client is neither named nor given false data.
 func TestAReadNobodyCountsIsServedAsItIs(t *testing.T) {
 	store := newWatchedStore()
 	tight := middleware.Limits{PerMinute: 1, RoutesPerTenM: 1, SuspiciousFor: time.Hour}

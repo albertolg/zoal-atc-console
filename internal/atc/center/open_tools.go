@@ -17,20 +17,14 @@ import (
 // The open tier's tools, one per source of data rather than one per question
 // (docs/architecture/lookups.md).
 //
-// Tools drawn around questions left every question nobody thought of with
-// nothing to call: asked how long Boston's longest runway is, Center had eight
-// tools and none could see a runway, though the airport diagrams that hold
-// them are in the console. So each tool here is a source of data — an airport,
-// the weather at a station, a place, the airspace, the aircraft, the traffic,
-// the flight, this position's own record, the conversation, an operator — and
-// returns the whole record, decoded, every field labelled, for the model to
-// find its answer in and work out the rest: the longest of the runways, the
-// time to a fix. The check on the sentence is unchanged, because every number
-// it says still has to be one a tool returned.
+// Each tool is a source of data and not a kind of question, so a question
+// nobody foresaw still has something to call. It returns the whole record,
+// decoded, every field labelled, and the model finds its answer in it and works
+// out the rest: the longest of the runways, the time to a fix. Every number in
+// its sentence still has to be one a tool returned.
 //
 // OpenReads says which port each tool reads, and a test holds every read-only
-// port a controller is handed to appearing there: coverage by construction,
-// rather than by somebody remembering.
+// port a controller is handed to appearing there.
 
 // OpenReads is every port Center's open tier reads, and the tool that reads it.
 func OpenReads() map[string]string {

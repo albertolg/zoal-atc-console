@@ -80,10 +80,9 @@ func blocked(world contract.WorldView) contract.WorldView {
 	return world
 }
 
-// Out of CYUL AC21 left three miles behind a DH8D on the same course and was a
-// mile behind it at Departure's first look. Closing, the first remedy is an
-// altitude: stopped a thousand feet below the leader, which is separated
-// however fast it closes (FAA JO 7110.65 4-5-1).
+// Closing in trail, the first remedy is an altitude: stopped a thousand feet
+// below the leader, the follower is separated however fast it closes (FAA JO
+// 7110.65 4-5-1).
 func TestAnOvertakingDepartureIsStoppedBelowTheLeader(t *testing.T) {
 	h := overtakingJet(t)
 

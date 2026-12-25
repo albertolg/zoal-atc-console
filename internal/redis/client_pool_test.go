@@ -14,10 +14,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// A console flying a bank of aircraft holds one blocking stream read per
-// aircraft on top of its workers. On 27 November sixty of them held every
-// connection of the one shared pool, and a lease renewal waited behind them
-// until the lease expired. A command must not wait on readers at all.
+// A console holds one blocking stream read per aircraft it flies on top of its
+// workers. Commands such as lease renewals must not wait behind them.
 func TestBlockingReadersDoNotStarveCommands(t *testing.T) {
 	ctx := context.Background()
 	client, err := redisstore.Open(ctx, redisstore.Config{

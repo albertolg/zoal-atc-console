@@ -15,9 +15,7 @@ import (
 // flight: the same on every console and after every restart, so two consoles
 // claim one name rather than fly two aircraft. The day is the UTC date it
 // takes off, which is takeoffIn from now: ahead for a departure, behind for a
-// flight already in the air. It was the spawn time until #1079, and a
-// restarted console flew the whole bubble again beside the aircraft the last
-// one had left holding their taxi routes.
+// flight already in the air.
 func timetableFlightID(f timetable.Flight, now time.Time, takeoffIn time.Duration) string {
 	return fmt.Sprintf("%stt:%d:%s", aipilot.IDPrefix, f.ID, now.Add(takeoffIn).UTC().Format("20060102"))
 }

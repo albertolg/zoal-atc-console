@@ -9,29 +9,20 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The transmission this controller heard perfectly and cannot place.
+// Answers to a transmission that was heard clearly but is on no procedural
+// list. It gets "stand by" and then an answer. "Say again" is kept for doubt: a
+// provider that failed, a reading below the confidence gate, or audio the
+// transcriber could barely read.
 //
-// Ground's share of D49, which is Delivery's finding and every role's problem.
-// A pilot who is understood and whose request is on no procedural list used to
-// get "say again", which says the words did not arrive — so they repeat
-// themselves, and hear it again. Most of what a real frequency carries between
-// the taxi instructions is this.
-//
-// The three doubts keep the answer they had. A provider that failed, a reading
-// below the confidence gate and audio the transcriber could barely read are all
-// still "say again": nothing arrived, or what arrived is in doubt, and
-// reasoning over a reading nobody trusted produces a confident fiction.
-//
-// What this controller can report is its own, and it is deliberately narrow.
-// Ground owns none of the pavement, so the runway in use is a fact it reads
-// rather than an authority it holds, and nothing here approves a crossing, a
-// taxi or a push. The values are looked up here after the shared question picks
-// which fact was wanted, so nothing the model wrote reaches a radio.
+// Ground controls no runway, so the runway in use is a fact it reports, and
+// nothing here approves a crossing, a taxi or a push. The shared question only
+// picks which fact was wanted; the value is looked up here, so nothing the
+// model wrote is transmitted.
 
-// timerAnswerDue is Ground going to find an answer it could not give inside the
-// turn that asked for it. Its deadline is already past when it is set: the wait
-// that matters is the model's, and it is spent on the activation this produces
-// rather than with a pilot listening to silence.
+// timerAnswerDue is when Ground works out an answer it could not give inside
+// the turn that asked for it. Its deadline is already past when it is set, so
+// the model's time is spent on the activation it produces rather than while the
+// pilot waits for any reply.
 const timerAnswerDue = "ground.answer_due"
 
 // answerTimerID is fixed, so a second unplaceable transmission replaces the
@@ -95,9 +86,8 @@ func (m *Module) sheet(ctx context.Context, state State, input contract.Input) [
 		offer(factHoldShort, taxi.HoldShort)
 	}
 	offer(factAwayAtTower, state.AwayAtTower)
-	// Where the aircraft is, which on a surface is the question a lost pilot
-	// actually asks. Reported as the console sees it and never as a clearance
-	// to go anywhere.
+	// The position is reported as the console sees it, never as a clearance to
+	// go anywhere.
 	if input.World.Ownship.OnGround {
 		offer(factAircraftPosition, "on the ground, "+
 			strconv.Itoa(int(input.World.Ownship.GroundspeedKts))+" knots")
@@ -148,9 +138,8 @@ func (m *Module) prepareAnswer(ctx context.Context, state State, stateVersion ui
 
 // find is which of the facts here the stood-by question was about.
 func (m *Module) find(ctx context.Context, state State, stateVersion uint64, input contract.Input, asked answer.Question) answer.Finding {
-	// What else is known about the flight, gathered once: the answer reads
-	// the exchanges before this one, and the explanation after "unable"
-	// reads those with the aircraft and its plan.
+	// Gathered once: the answer reads the exchanges before this one, and the
+	// explanation after "unable" reads those with the aircraft and its plan.
 	situation := answer.Situate(ctx, input, asked, m.plans, m.exchanges)
 	return questions.Find(ctx, m.model, m.sheet(ctx, state, input), nil, situation, input, asked, stateVersion)
 }
@@ -178,8 +167,8 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		if runway == "" {
 			return nil
 		}
-		// The field's runway, reported. Ground owns none of the pavement, so
-		// this says which one is in use and never that anybody may use it.
+		// Ground controls no runway, so this says which one is in use and never
+		// that anybody may use it.
 		return line("fact_runway_in_use", "runway", spokenRunway(runway))
 	case factTaxiRoute:
 		if state.Taxi == nil || len(state.Taxi.Route) == 0 {
@@ -200,8 +189,8 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		if strings.TrimSpace(state.AwayAtTower) == "" {
 			return nil
 		}
-		// The crossing is Tower's to give and Tower's to say. All this
-		// position can report is where the aircraft was sent for it.
+		// The crossing is Tower's to give, so this only reports where the
+		// aircraft was sent for it.
 		return line("fact_with_tower", "runway", spokenRunway(state.AwayAtTower))
 	case factTowerFrequency:
 		channel := m.channelFor(ctx, input, contract.RoleTower)

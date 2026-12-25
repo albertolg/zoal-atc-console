@@ -59,10 +59,9 @@ func NewProjector(store Store, stream event.Stream, cfg ProjectorConfig, log *sl
 
 // Run follows both streams until the context ends.
 //
-// They are followed separately because they are separately paced: a position
-// report arrives twice a second per flight and a connection event twice a
-// flight, and one queue for both would make the rare thing wait behind the
-// common one.
+// They are followed separately because they are separately paced: position
+// reports are far more frequent than connection events, and in one queue the
+// rare ones would wait behind the common ones.
 func (p *Projector) Run(ctx context.Context) error {
 	var loops []func(context.Context) error
 	streams := []string{gateway.PresenceStream, gateway.TelemetryStream, turn.CompletedStream}
@@ -87,10 +86,9 @@ func (p *Projector) follow(ctx context.Context, stream string) error {
 func (p *Projector) applyAll(ctx context.Context, stream string, deliveries []event.Delivery) error {
 	for _, delivery := range deliveries {
 		if err := p.apply(ctx, delivery.Event); err != nil {
-			// A projection is a convenience, not an authority. One
-			// undecodable entry must not wedge the queue behind it; it is
+			// One undecodable entry must not wedge the queue behind it. It is
 			// logged and acknowledged, and the next report re-establishes the
-			// truth anyway.
+			// truth.
 			p.log.Warn("flight projection skipped an entry",
 				"stream", stream, "event_id", delivery.Event.ID, "error", err)
 		}
@@ -188,9 +186,8 @@ func observationFrom(report gateway.TelemetryReport) (Observation, error) {
 	if report.State == nil {
 		return Observation{}, fmt.Errorf("flight: telemetry for %s carries no state", report.FlightID)
 	}
-	// The radio a pilot is listening on is the active one, and which of the two
-	// is active is the sim's answer, not a guess. When it does not say, COM1 is
-	// the aircraft's own default and the only defensible reading.
+	// The simulator says which radio is active. When it does not, COM1 is
+	// taken as the aircraft's default.
 	mhz := report.State.COM1FreqMHz
 	if report.State.ActiveCOM == 2 {
 		mhz = report.State.COM2FreqMHz
@@ -257,8 +254,7 @@ func cockpitOf(state *wire.TelemetrySnapshot) *contract.Cockpit {
 		return &kept
 	}
 	mode := state.TransponderMode
-	// The air at the aircraft is in every frame the shipped client sends, and
-	// was dropped here until a pilot asked about the winds at their level.
+	// Wind and temperature are in every frame the shipped client sends.
 	windDirection, windSpeed, temperature := state.WindDirectionDeg, state.WindSpeedKt, state.TemperatureC
 	return &contract.Cockpit{
 		SelectedAltitudeFt: within(state.SelectedAltitudeFt, -2000, 100000),

@@ -8,10 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A runway is chosen for an aircraft, so the question carries who it is and
-// what it is using the runway for. Where it is is carried only where the
-// aircraft has one: an aircraft at a gate has no position, and 0,0 is the
-// simulator saying nothing rather than a place in the Gulf of Guinea.
+// The question carries who the aircraft is and what it uses the runway for, and
+// its position only where it has one: 0,0 is the simulator reporting nothing,
+// not a place.
 func TestAQuestionCarriesTheAircraftAndWhereItIsWhenItHasSomewhere(t *testing.T) {
 	for _, test := range []struct {
 		name    string
@@ -23,8 +22,8 @@ func TestAQuestionCarriesTheAircraftAndWhereItIsWhenItHasSomewhere(t *testing.T)
 			ownship: contract.AircraftState{LatitudeDeg: 43.6773, LongitudeDeg: -79.6306},
 			at:      true,
 		}, {
-			// Latitude zero is a real place. It is only zero on both axes
-			// together that the simulator is saying nothing.
+			// Latitude zero is a real place. Only zero on both axes means no
+			// position.
 			name:    "an aircraft on the equator",
 			ownship: contract.AircraftState{LatitudeDeg: 0, LongitudeDeg: -79.6306},
 			at:      true,

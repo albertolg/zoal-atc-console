@@ -12,18 +12,10 @@ import (
 
 // What controllers say, what pilots say back, and which of those is a readback.
 //
-// This corpus exists because the comparison moved. It used to live in seven
-// controller packages as string handling — a table of spoken digits here, a
-// four-digit run matcher there, a callsign reducer, a route parser — and each
-// of those had a deterministic test next to it. One prompt answers for all
-// seven now, so those tests would be asserting a stub's opinion. The rules they
-// protected are real and were each paid for by a live finding, so they are
-// written down here instead and put to the model that will actually decide
-// them.
-//
-// Like the controller corpora, this file is in the ordinary build so the cases
-// are checked for shape on every `make gate`, and the run against a real model
-// is behind the `model` tag in acceptance_test.go.
+// One prompt makes this comparison for all seven controllers, so the rules are
+// stated here as cases for the model that decides them. This file is in the
+// ordinary build so that `make gate` checks the cases for shape. The run
+// against a real model is behind the `model` tag in acceptance_test.go.
 
 // CorpusVersion changes when the cases do, so a recorded run says which corpus
 // it passed.
@@ -35,10 +27,10 @@ type exchange struct {
 	Name string
 	// Said is what the controller transmitted.
 	Said string
-	// Heard is what the pilot said back, worded the way somebody would word it.
-	// Several are damaged the way this console's own transcriber damages them.
+	// Heard is what the pilot said back. Several are damaged the way the
+	// transcriber damages them.
 	Heard string
-	// Must is what the role told the check it requires back, where that is a
+	// Must is what the role tells the check it requires back, where that is a
 	// facility rule rather than a reading of the words.
 	Must []string
 	// Want is the verdict the check has to reach.
@@ -46,18 +38,17 @@ type exchange struct {
 	// Element is what a wrong or missing readback has to name. Empty means the
 	// case does not assert which element, only that it was refused.
 	Element string
-	// Missing distinguishes a value said wrongly from one never said. The two
-	// have different answers on the radio and controllers branch on it.
+	// Missing distinguishes a value never said from one said wrongly.
+	// Controllers answer the two differently.
 	Missing bool
-	// Why is the finding or the rule this case exists for.
+	// Why is the rule this case exists for.
 	Why string
 }
 
 // corpus is every readback rule this console depends on.
 var corpus = []exchange{
-	// DAL114 at CYYZ on 7 October. Each was refused, and each had said the
-	// value: the words after it were the callsign, or the fix the vectors went
-	// to as the transcriber spelled it.
+	// The value was said, followed by other words: the callsign, or the fix the
+	// vectors went to as the transcriber spelled it.
 	{
 		Name: "a callsign after the hold short",
 		Said: "DAL114, taxi to runway two three via Alpha Lima, Alpha, Romeo, Bravo, Juliett, follow the A339, hold short of runway two three.",
@@ -89,10 +80,9 @@ var corpus = []exchange{
 		Why:   "the ordinary case, said back the ordinary way",
 	},
 	{
-		// A follow is a description of traffic, not a value the aircraft is
-		// cleared to. Ground issues it inside the taxi instruction (FAA
-		// 3-7-1), and a pilot who reads back the route and the hold short and
-		// leaves it out has read the instruction back.
+		// A follow describes traffic and is not a value the aircraft is cleared
+		// to. Ground issues it inside the taxi instruction (FAA 7110.65 3-7-1),
+		// and a readback of the route and hold short without it is complete.
 		Name:  "a follow left out of an otherwise complete readback",
 		Said:  "TEST123, taxi to runway 25 via Charlie, Alpha, Bravo, follow the A320, hold short of runway 14.",
 		Heard: "runway two five via charlie alpha bravo, hold short of one four, TEST123",
@@ -102,9 +92,8 @@ var corpus = []exchange{
 			"the hold short are what the aircraft is cleared to do",
 	},
 	{
-		// And the follow must not absorb the hold short. An instruction that
-		// carries both and comes back with only the traffic is a pilot who has
-		// not read back the thing that keeps them off a runway.
+		// A follow must not stand in for the hold short, which is what keeps
+		// the aircraft off a runway.
 		Name:  "a follow read back without the hold short",
 		Said:  "TEST123, taxi to runway 25 via Charlie, Alpha, Bravo, follow the A320, hold short of runway 14.",
 		Heard: "following the A320, runway two five via charlie alpha bravo, TEST123",
@@ -266,9 +255,8 @@ var corpus = []exchange{
 			"airport it is going to (7110.65BB 2-4-3, TC AIM RAC 6.1)",
 	},
 	{
-		// Live out of Ottawa, word for word as the transcriber wrote it. The
-		// model read "1/2000" as fifteen hundred and answered "negative,
-		// climb and maintain one two thousand" to a pilot who had said it.
+		// "1/2000" is the transcriber's spelling of "one two thousand", not
+		// fifteen hundred.
 		Name: "the thousands written with a slash, in a whole clearance read back",
 		Said: "AC21, cleared to Vancouver Intl airport, CYOW four departure as filed, climb and maintain one " +
 			"two thousand, expect flight level three eight zero, one zero minutes after departure, departure " +
@@ -297,8 +285,7 @@ var corpus = []exchange{
 		Want:  readback.Correct,
 		Why:   "however the transcriber wrote the taxiway down, it is one taxiway",
 	},
-	// ACA21 into Ottawa on 26 October: "descend via the DEANS four arrival" read
-	// back three times through whisper and refused each time.
+	// A procedure name as the transcriber bends it.
 	{
 		Name:  "a procedure name bent by the recogniser is the name",
 		Said:  "Air Canada twenty-one, descend via the DEANS four arrival, expect runway two five.",
@@ -330,9 +317,8 @@ var corpus = []exchange{
 	},
 }
 
-// The corpus is a gate on its own shape: a case that says nothing about what it
-// wants, or names an element on a verdict that has no element, is a case that
-// would pass for the wrong reason when the model run is finally made.
+// A case that does not say what it wants, or names an element on a verdict that
+// has none, would pass the model run for the wrong reason.
 func TestCorpusIsWellFormed(t *testing.T) {
 	require.NotEmpty(t, corpus)
 	seen := map[string]bool{}
@@ -358,8 +344,8 @@ func TestCorpusIsWellFormed(t *testing.T) {
 	}
 }
 
-// Both halves of the corpus are represented. A corpus that had drifted to all
-// acceptances would pass while proving the check refuses nothing.
+// A corpus of acceptances alone would pass while proving that the check refuses
+// nothing.
 func TestCorpusRefusesAndAcceptsBoth(t *testing.T) {
 	var accepts, refuses, missing int
 	for _, this := range corpus {

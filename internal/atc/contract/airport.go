@@ -9,30 +9,27 @@ import (
 
 // Airport is one published field as the dataset describes it.
 //
-// It is deliberately the small set of facts a controller says out loud or
-// reasons from: what the place is called, where it is, and the published
-// altitudes that decide whether a number is an altitude or a flight level.
-// What is needed to taxi on the field is in Surface, and what is needed to fly
-// a procedure out of it is not decoded yet.
+// It holds the facts a controller says or reasons from: what the place is
+// called, where it is, its transition altitude and its published procedures.
+// What is needed to taxi on the field is in Surface.
 type Airport struct {
 	ICAO string `json:"icao"`
 	Name string `json:"name,omitempty"`
 	City string `json:"city,omitempty"`
 	// Country is the field's own, as the dataset publishes it: an ISO 3166-1
 	// alpha-3 code, usually followed by a name ("CAN Canada", "USA United
-	// States"). It is here because which air traffic order a facility works to
-	// is not something a controller may infer from an identifier, and because a
-	// handful of fields have it typed by hand and wrong — so a role reading it
-	// has to be able to see that it did not recognise one.
+	// States"). It decides which air traffic order a facility works to, which
+	// an identifier does not. A few fields have it typed by hand and wrong, so
+	// a role must handle a value it does not recognise.
 	Country      string  `json:"country,omitempty"`
 	LatitudeDeg  float64 `json:"latitude_deg"`
 	LongitudeDeg float64 `json:"longitude_deg"`
 	ElevationFt  float64 `json:"elevation_ft"`
 	// TransitionAltitudeFt is where an altitude becomes a flight level at this
 	// field, and TransitionLevelFt the first usable level above it. Both are
-	// published per airport and differ by country, so zero means this field
-	// published none: a controller then says feet rather than assuming the
-	// eighteen thousand that happens to be true in one part of the world.
+	// published per airport and differ by country. Zero means this field
+	// published none, and a controller then says feet rather than assuming a
+	// value.
 	TransitionAltitudeFt float64 `json:"transition_altitude_ft,omitempty"`
 	TransitionLevelFt    float64 `json:"transition_level_ft,omitempty"`
 	// MagneticVariationDeg is east-positive, and it is what turns a course into
@@ -41,13 +38,12 @@ type Airport struct {
 	// and a controller with no variation must not treat true as magnetic.
 	MagneticVariationDeg float64 `json:"magnetic_variation_deg,omitempty"`
 	// MagneticVariationKnown separates a field with no answer from one whose
-	// answer is genuinely zero, which is a real place: the agonic line runs
-	// through the middle of the continent.
+	// variation is genuinely zero.
 	MagneticVariationKnown bool `json:"magnetic_variation_known,omitempty"`
 	// Procedures are the instrument procedures published for this field. They
 	// travel with the airport rather than through a port of their own because
-	// the source is organised that way — one file per field — and because
-	// everything that asks about a procedure has the airport in its hand.
+	// the source publishes one file per field, and everything that asks about a
+	// procedure already has the airport.
 	Procedures []Procedure `json:"procedures,omitempty"`
 	// SafeAltitudes are the field's published minimum sector altitudes: the
 	// lowest altitude giving a thousand feet over every obstacle within a
@@ -57,8 +53,8 @@ type Airport struct {
 	SafeAltitudes []SafeAltitude `json:"safe_altitudes,omitempty"`
 	// Localizers are the field's published localizers, one per runway end
 	// that has one. The course is the localizer's own, which is the runway's
-	// at most fields and is not at an offset one: an LDA's course does not
-	// run down the centreline at all.
+	// at most fields. An offset approach such as an LDA has a course that does
+	// not run down the centreline.
 	Localizers []Localizer `json:"localizers,omitempty"`
 }
 
@@ -188,8 +184,8 @@ func (a *Airport) FlightLevel(feet float64) bool {
 // Airports is the read-only airport-facts port a controller may hold.
 //
 // Like Surfaces it is a port rather than a field on WorldView: an airport does
-// not change on a telemetry tick, and a controller usually wants a field the
-// aircraft is nowhere near — the one the pilot asked to be cleared to.
+// not change on a telemetry tick, and a controller often wants a field far from
+// the aircraft, such as its destination.
 type Airports interface {
 	Airport(ctx context.Context, icao string) (Airport, bool, error)
 }

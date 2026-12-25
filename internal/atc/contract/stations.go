@@ -6,12 +6,9 @@ import (
 	"strings"
 )
 
-// Stations is the published position directory for one facility.
-//
-// A controller holds it to name another controller's channel, which is a
-// published fact rather than a decision: "contact Ground one two one point
-// niner" is the chart read aloud, and a frequency invented in its place is a
-// pilot calling nobody.
+// Stations is the published position directory for one facility. A controller
+// holds it to name another controller's channel, which must be a published one
+// and never invented.
 //
 // It is not how a call is assigned. Which role answers a transmission is
 // routing's explicit assignment, made from the frequency the pilot keyed up on,

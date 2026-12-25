@@ -1,7 +1,7 @@
 //go:build xplane
 
-// The field offered to an aircraft in an emergency, against the simulator's
-// own files (#1387).
+// The field offered to an aircraft in an emergency, against the simulator's own
+// files.
 package navdata_test
 
 import (

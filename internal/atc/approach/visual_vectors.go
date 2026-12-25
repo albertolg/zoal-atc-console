@@ -6,30 +6,19 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The visual on vectors, cleared with the turn onto final (A82).
+// The visual on vectors, cleared with the turn onto final.
 //
-// Into Minneapolis on 2 December ACA252 was told "turn right heading two
-// seven five, maintain four thousand, vector for visual approach runway one
-// two right", shown the field at eleven o'clock and twenty miles, and
-// reported it in sight twelve miles north-east of the field on the downwind
-// heading. "Cleared visual approach runway one two right" came at once, and
-// a visual clearance ends the vectors: nobody turned the aircraft toward the
-// final again, and Tower is not handed an aircraft until it is on or turning
-// onto that final. The pilot flew the downwind heading and heard nothing
-// from Approach or Tower again.
-//
-// Vectors for a visual approach are flown to the final (FAA JO 7110.65 7-4-2,
-// 5-9-1), and a controller who has them running does not let go of the
-// aircraft half-way round. So a field reported in sight on vectors to a
-// drawn final is acknowledged — "roger, expect visual approach runway one
-// two right" — and kept; the downwind and the base go on as before, and the
-// visual is cleared with the turn onto final: "turn left heading one five
-// zero, cleared visual approach runway one two right". The aircraft is then
-// joining its final, which is where the visual is handed to Tower (A68).
+// A visual clearance ends the vectors, and Tower is not handed an aircraft
+// until it is on or turning onto its final, so clearing one on the downwind
+// would leave it with nobody turning it in. Vectors for a visual approach are
+// therefore flown to the final (FAA JO 7110.65 7-4-2, 5-9-1). A field reported
+// in sight on the way is acknowledged, "roger, expect visual approach runway
+// one two right", and the visual is cleared with the turn onto final: "turn
+// left heading one five zero, cleared visual approach runway one two right".
 //
 // A runway with no instrument approach has no turn onto final to give
 // (vectorsForVisual), so there the visual is cleared once the aircraft is
-// headed in toward the final, on its base, rather than on the downwind.
+// headed in toward the final, on its base.
 
 // visualWaitsForVectors is a field reported in sight by an arrival on vectors
 // to a final, before the turn that clears the visual.
@@ -101,23 +90,15 @@ func visualInterceptWords(callsign, turn string, heading, speedKts int, runway s
 // vectorsForVisual runs an arrival onto the visual approach where the runway
 // in use publishes no instrument approach at all, in weather a visual can be
 // flown in (FAA JO 7110.65 7-4-2): "fly heading two five zero, vector for
-// visual approach runway two five". The pilot was told at identification to
-// report the field, and the field is pointed out to them on the way in
+// visual approach runway two five". It does the same where every approach
+// published curves to the runway, or needs an authorisation the pilot does not
+// have, because none of those has a final to fall back on. The pilot is told
+// at identification to report the field, and it is pointed out on the way in
 // (7-4-3, pointOutField).
 //
-// The same where every approach published curves to the runway, or needs an
-// authorisation the pilot does not have: none of them has a final to fall back
-// on either (A89).
-//
-// Into Ottawa as the explorer flies it, with no procedures, the arrival was
-// identified thirty-two miles out, told "report Ottawa in sight", and then
-// heard nothing: there was no instrument final to vector it for, and the
-// field was not yet near enough to be expected in sight. Neither side spoke
-// again (#1109).
-//
-// With nothing instrument to fall back on, the vectors carry no turn on and no
-// clearance of their own: the visual is cleared when the pilot reports the
-// field, and a pilot who never does is not cleared for anything.
+// These vectors carry no turn onto final and no clearance of their own: the
+// visual is cleared when the pilot reports the field, and a pilot who never
+// does is not cleared for anything.
 func (m *Module) vectorsForVisual(ctx context.Context, rec *recorder, state State, input contract.Input, field contract.Airport) (contract.Outcome, bool, error) {
 	runway := state.Runway
 	if runway == "" {
@@ -133,8 +114,8 @@ func (m *Module) vectorsForVisual(ctx context.Context, rec *recorder, state Stat
 		return contract.Outcome{}, false, nil
 	}
 	if !state.BrokenOff && onFinal(input, final) {
-		// Already on the runway's centreline: the field is reported, not
-		// flown to (A69).
+		// Already on the runway's centreline, so there is nothing to vector it
+		// to; it only has to report the field.
 		return contract.Outcome{}, false, nil
 	}
 	return m.vectorToFinal(ctx, rec, state, input, final, contract.Procedure{}, runway, nil, true)

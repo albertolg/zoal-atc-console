@@ -25,10 +25,8 @@ func expecting(t *testing.T, model contract.LanguageModel, world contract.WorldV
 	return h, result.Transmission.Text
 }
 
-// Into Toronto off IMEBA9, the only thing said after radar contact was "report
-// Toronto Lester B Pearson Intl in sight", at forty-six miles and fifteen
-// thousand feet: no runway and no approach to brief. The check-in names both
-// (FAA JO 7110.65 4-7-10), and the ILS where the runway has one.
+// The check-in names the runway and the approach to expect (FAA JO 7110.65
+// 4-7-10), and the approach is the ILS where the runway has one.
 func TestACheckInIsToldTheRunwayAndTheApproachToExpect(t *testing.T) {
 	h, said := expecting(t, judging("check_in", 0.95, nil),
 		relativeTo(40, 6, 99, 15000))
@@ -76,9 +74,8 @@ func TestTheFieldInSightWithNoRunwayNamedIsTheRunwayInUse(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "cleared visual approach runway zero eight right")
 }
 
-// At CYUL, "expect ILS runway zero six left approach" said back was answered
-// "say again". The expectation is information; repeating it is the pilot
-// acknowledging it, and nothing is owed back (A11).
+// The approach to expect is information. A pilot repeating it is acknowledging
+// it, and nothing is owed back.
 func TestRepeatingTheExpectedApproachIsAcknowledgedNotSayAgain(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "check_in", Confidence: 0.95},

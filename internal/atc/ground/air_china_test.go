@@ -19,11 +19,9 @@ func airChinaTelephony() contract.Telephony {
 	})
 }
 
-// Out of Sydney, CCA858 asked for a taxi three times and was told "verify
-// callsign" twice (G73). Once the model kept "China 858" of "Sydney Grand Air
-// China 858", taking "Grand Air" for the facility; once the transcriber wrote
-// the telephony as one word, "airchina 858". Both are the pilot saying their
-// own callsign, and the third, "Air China 858", always was.
+// The model may drop "Air" from the telephony by reading it as the end of the
+// facility name, and the transcriber may write the telephony as one word. Both
+// are the pilot saying their own callsign.
 func TestAirChinaIsHeardHoweverTheCallsignCameBack(t *testing.T) {
 	for _, call := range []struct{ said, claimed string }{
 		{"Sydney Grand Air China 858, Request Taxi to RWY 16R.", "China 858"},
@@ -41,9 +39,9 @@ func TestAirChinaIsHeardHoweverTheCallsignCameBack(t *testing.T) {
 	}
 }
 
-// A piece of the callsign is only the pilot's when the transmission says the
-// whole of it: "China 858" in a call that never says Air China is somebody
-// else, and gets "verify callsign".
+// A fragment of the callsign counts only when the transmission contains the
+// whole of it. "China 858" in a call that never says Air China may be another
+// aircraft.
 func TestAPieceOfTheCallsignAloneIsStillVerified(t *testing.T) {
 	h := airChinaAtTheGate(t, "China 858")
 	result, err := h.Pilot(context.Background(), "Ground, China 858, request taxi")

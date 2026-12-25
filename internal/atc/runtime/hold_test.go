@@ -35,9 +35,8 @@ func groundAskedForARadioCheck(t *testing.T, stateClient, streamClient *redissto
 }
 
 // A turn a console is still working on is not stale. The model takes longer
-// than the claim window, and a second console that took the turn back asked the
-// model the same question again — every turn twice, each answer slower for the
-// other. The console working it renews its claim; the model is asked once.
+// than the claim window here, so the console must renew its claim for the model
+// to be asked only once.
 func TestATurnStillBeingDecidedIsNotTakenByAnotherConsole(t *testing.T) {
 	stateClient, streamClient := redisClients(t)
 	var calls atomic.Int32

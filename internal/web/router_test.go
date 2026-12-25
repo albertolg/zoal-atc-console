@@ -119,9 +119,8 @@ func secured(t *testing.T) http.Handler {
 	}, nil)
 }
 
-// Every route or none. A snapshot carries the same aircraft the page does, the
-// event stream carries what the pilots said, and the operator's numbers say
-// which facilities a fleet is working.
+// Every route or none: the snapshot, the event stream and the operator's
+// numbers all carry what the credential protects.
 func TestEveryOperatorRouteNeedsTheCredential(t *testing.T) {
 	handler := secured(t)
 	for _, path := range []string{
@@ -159,9 +158,9 @@ func TestWithNoCredentialTheBoardIsOpen(t *testing.T) {
 	assert.Equal(t, http.StatusOK, get(t, handler, "/v1/dashboard/snapshot").Code)
 }
 
-// The guide is published from the plugin repository (#1198). /docs is still
-// the address pilots were given, so it and every page it used to serve send
-// the reader to the same page there, without the credential.
+// The guide is published from the plugin repository. /docs is the address
+// pilots were given, so it and each guide page under it redirect to the same
+// page there, without the credential.
 func TestDocsRedirectsToThePublishedGuide(t *testing.T) {
 	handler := secured(t)
 	for path, want := range map[string]string{
@@ -251,9 +250,9 @@ func chartFrom(t *testing.T, handler http.Handler, from string, token string) da
 	return chart
 }
 
-// #1183: a client reading the board faster than a person can is not refused,
-// which would only send it looking for another way in. It is answered, in the
-// same shape, with places that are not where they are.
+// A client reading the board faster than a person can is not refused, which
+// would only send it looking for another way in. It is answered in the same
+// shape with false positions.
 func TestACrawlerIsFedFalseDataRatherThanRefused(t *testing.T) {
 	var asked dashboard.Box
 	handler := web.New(web.Router{

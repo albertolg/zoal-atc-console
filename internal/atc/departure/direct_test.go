@@ -49,10 +49,8 @@ func vectoredAndReadBackFiling(t *testing.T, airports contract.Airports, plans c
 	return h
 }
 
-// A vector ends with what comes next (FAA JO 7110.65 5-6-2). Out of Ottawa on
-// CYOW4 the aircraft was told "fly heading three two zero, vectors to SELES"
-// and then nothing: a vector that never ended. Clear of the field, it is
-// "proceed direct", and the filed route is the pilot's again.
+// A vector ends with what comes next (FAA JO 7110.65 5-6-2). Clear of the field
+// it is "proceed direct", and the filed route is the pilot's again.
 func TestAVectorEndsWithDirectToTheFixOnceClearOfTheField(t *testing.T) {
 	h := vectoredAndReadBack(t, vectorsOnlySID(), "CYOW4", "")
 
@@ -89,9 +87,8 @@ func TestAVectorToAProceduresFixResumesTheProcedure(t *testing.T) {
 	assert.Equal(t, "TEST123, proceed direct ILUSI, resume the TEST five departure.", result.Transmission.Text)
 }
 
-// Handed on while still on a vector, the heading and the fix it was for go
-// with the aircraft: the centre taking it owns turning it back (C54). Out of
-// Toronto Center took AC21 on a heading of two seven zero and never knew.
+// Handed on while still on a vector, the heading and the fix it was for go with
+// the aircraft: the centre taking it owns turning it back.
 func TestAVectorStillInForceGoesWithTheHandoff(t *testing.T) {
 	h := vectoredAndReadBack(t, legsSID(), "TEST5", "TUKIR")
 
@@ -131,10 +128,8 @@ func filed(origin string, after ...contract.Fix) contract.FlightPlans {
 	})
 }
 
-// Out of Haneda AC21 was turned for traffic short of BEKLA and flew past it
-// on the heading (P43). A vector ends toward the next point on the route the
-// aircraft has not passed: here the one after TUKIR, which only the navlog
-// names.
+// A vector ends toward the next point on the route the aircraft has not passed:
+// here the one after TUKIR, which only the navlog names.
 func TestAVectorEndsTowardTheNextFixNotOnePassed(t *testing.T) {
 	h := vectoredAndReadBackFiling(t, vectorsOnlySID(), filedThrough("CYOW"), "CYOW4", "")
 

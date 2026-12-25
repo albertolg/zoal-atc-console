@@ -11,9 +11,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The arrival's reminder waits for the cockpit to have played it, and comes
-// once it has. Center used to record only a level as played, so with the wait
-// in place an arrival nobody read back would never have been asked about.
+// The arrival's readback reminder waits until the cockpit has played the
+// clearance, so delivery has to be recorded for an arrival as it is for a
+// level.
 func TestAnArrivalIsRemindedOnlyOnceItHasPlayed(t *testing.T) {
 	h := arriving(t, filedTo("DCT ILUSI TICAT1"), near(40, 16000))
 	cleared, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")

@@ -46,11 +46,10 @@ var groundCorpus = []groundUtterance{
 		Says: "Ground, radio check, Test one two three", Want: "radio_check",
 		UseCases: []string{"GND-RADIO-001"}, Answer: "you are readable",
 	},
-	// Clear aviation with no procedural act behind it, which is G36. What
-	// these prove is the classification and the first of the two
-	// transmissions: the judge places them and the controller stands the pilot
-	// by rather than telling them to say again. Which fact is then reported is
-	// the shared answering question's own corpus in internal/atc/answer.
+	// Clear aviation speech with no procedural act behind it. These cases prove
+	// the classification and the first of two transmissions: the pilot is told
+	// to stand by, not to say again. The shared answering question's corpus in
+	// internal/atc/answer covers which fact is then reported.
 	{
 		Name: "an observation with no request in it", Style: styleClean,
 		Says: "Ground, Test one two three, we are showing a lot of activity on the east side this morning",
@@ -142,13 +141,13 @@ var groundCorpus = []groundUtterance{
 		UseCases: []string{"GND-REFER-001"},
 	},
 	{
-		// DAL114 at CYYZ, word for word but for the callsign.
+		// A clearance request made to the wrong position.
 		Name: "picking up IFR from ground", Style: styleColloquial, Where: "gate12",
 		Says: "Pearson ground, Test one two three at spot one four two. Looking to pick up IFR to Los Angeles. We have information.",
 		Want: "clearance_request", UseCases: []string{"GND-REFER-001"},
 	},
 	{
-		// The transcriber's own rendering of the second call.
+		// The facility name as the transcriber damages it.
 		Name: "damaged clearance asked of ground", Style: styleSTTDamaged, Where: "gate12",
 		Says: "Ground dip. This is Test one two three at spot 142. We're looking to pick up our IFR to Los Angeles.",
 		Want: "clearance_request", UseCases: []string{"GND-REFER-001"},
@@ -214,9 +213,9 @@ var groundCorpus = []groundUtterance{
 		UseCases: []string{"GND-TAXI-009"}, Answer: "taxi to runway two five",
 	},
 	{
-		// Ground says nothing to a crossing request now: it offers the
-		// aircraft to Tower and waits, because a transfer of communications
-		// belongs after the receiving controller has it.
+		// Ground says nothing to a crossing request. It offers the aircraft to
+		// Tower and waits, because the transfer of communications comes after
+		// the receiving controller has accepted.
 		Name: "runway crossing request", Style: styleClean, Opening: "Ground, Test one two three, taxi Runway two five", Where: "hold14",
 		Says: "Test one two three, request crossing Runway one four", Want: "crossing_request",
 		UseCases: []string{"GND-CROSS-001"}, Silent: true,
@@ -262,9 +261,8 @@ var groundCorpus = []groundUtterance{
 		UseCases: []string{"GND-READBACK-001"}, Answer: "verify callsign",
 	},
 	{
-		// The crossing itself is Tower's and is read back to Tower. What
-		// Ground issues at this point is the taxi picking up on the far side,
-		// and that is what comes back to this position.
+		// The crossing is Tower's and is read back to Tower. Ground issues the
+		// taxi from the far side, and that is what is read back here.
 		Name: "resumed taxi readback", Style: styleClean, Opening: "Ground, Test one two three, taxi Runway two five", Where: "a3", Crossing: "14",
 		Says: "Continue to Runway two five, hold short Runway two five, Test one two three", Want: "readback",
 		UseCases: []string{"GND-READBACK-001"}, Answer: "readback correct",
@@ -280,8 +278,8 @@ var groundCorpus = []groundUtterance{
 		UseCases: []string{"GND-READBACK-001"}, Answer: "negative",
 	},
 	{
-		// Nothing is said yet: a transfer of communications belongs after the
-		// receiving controller has the aircraft, so Ground offers and waits.
+		// Nothing is said yet: Ground offers the aircraft and waits, because
+		// the transfer of communications comes after Tower has accepted.
 		Name: "holding short report", Style: styleClean, Opening: "Ground, Test one two three, taxi Runway zero seven", Where: "hold07",
 		Says: "Test one two three, holding short Runway zero seven", Want: "hold_short_report",
 		UseCases: []string{"GND-HANDOFF-001"}, Silent: true,
@@ -306,18 +304,13 @@ var groundCorpus = []groundUtterance{
 		Says: "Ground, the baggage cart is blue", Want: "off_procedure",
 		UseCases: []string{"GND-LANG-009"}, Answer: "stand by",
 	},
-	// What is left in `unknown` once off_procedure exists: not a pilot saying
-	// something this seat has no act for, but words nobody can place at all.
-	// A greeting and a remark about a baggage cart both moved out, correctly —
-	// you can tell exactly what those pilots said.
+	// "unknown" is for words nobody can place at all. A clear remark that this
+	// position has no act for is off_procedure.
 	{
 		Name: "a transmission that never became a sentence", Style: styleClean,
-		// No answer is asserted, and that is deliberate. What a pilot gets
-		// here turns on whether the model was sure of its own "unknown": below
-		// the gate it is a transmission in doubt and gets "say again", above it
-		// the words arrived and the pilot is stood by. Both are correct, and
-		// which one happens is a confidence decimal, which this corpus does not
-		// assert. The intent is the reproducible part.
+		// No answer is asserted because it depends on the model's confidence in
+		// its own "unknown": below the gate the pilot hears "say again", above
+		// it "stand by". Both are correct, and only the intent is reproducible.
 		Says: "Ground, we, uh, the, and then the", Want: "unknown",
 		UseCases: []string{"GND-LANG-001"},
 	},
@@ -368,12 +361,9 @@ var groundCorpus = []groundUtterance{
 		UseCases: []string{"GND-LANG-002", "GND-EMERGENCY-001"}, Answer: "roger pan pan",
 	},
 	{
-		// The secondary act is no longer asserted, and G38 records why. The
-		// configured model reads "tack see zero seven" as an opening call
-		// rather than a taxi request and returns `also:[contact]`, so the
-		// movement act behind the mayday is lost. What this case is for
-		// survives intact and is the half that matters: a mayday buried in a
-		// damaged transmission is still heard as a mayday.
+		// The secondary act is not asserted: the model may read "tack see zero
+		// seven" as an opening call and lose the movement request. This case
+		// checks that a mayday buried in a damaged transmission is still heard.
 		Name: "damaged emergency behind a movement request", Style: styleSTTDamaged, Where: "gate12",
 		Says: "ground test one two tree tack see zero seven and may day smoke cock pit",
 		Want: "distress", Emergency: true,

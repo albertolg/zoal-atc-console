@@ -30,9 +30,7 @@ func ownshipAt(point [2]float64) contract.WorldView {
 }
 
 // Two departures at one hold line, a departure rolling: only the first lines
-// up. At Los Angeles SWA2527 and UAL1768, nose to tail at the 06R line, were
-// both told "line up and wait" a second apart, and UAL1768 lined up on the
-// runway behind SWA2527.
+// up.
 func TestTheSecondAtTheHoldLineHoldsShort(t *testing.T) {
 	h, _ := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	view := rollingOn(ownshipAt(behindHold25), "JZA123")

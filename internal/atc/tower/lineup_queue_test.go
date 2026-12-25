@@ -10,12 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The departure lined up and waiting has the runway next. Into Van Nuys
-// KOW513 was told to line up and wait on 16R and waited eleven and a half
-// minutes, while Tower cleared two arrivals to land and another departure
-// for takeoff: each took the pavement the moment it came free, and the
-// aircraft waiting on it only held its spot. An arrival calling with a
-// departure lined up is told to continue, and the runway is not its.
+// The departure lined up and waiting has the runway next. An arrival calling
+// meanwhile is told to continue, and does not take the runway.
 func TestAnArrivalIsNotClearedToLandWhileADepartureWaitsOnTheRunway(t *testing.T) {
 	h, runways := ottawa(t, judging("inbound_report", 0.95,
 		map[string]string{"runway": "25", "position": "final", "request": "full_stop"}))
@@ -55,8 +51,6 @@ func TestAContinuingArrivalIsClearedOnceTheLinedUpDepartureHasGone(t *testing.T)
 }
 
 // A departure at a hold line does not go ahead of the one already lined up.
-// Into Van Nuys PFT318 was cleared for takeoff from its hold line while
-// KOW513 had been waiting on the runway for six minutes.
 func TestADepartureAtTheLineDoesNotGoAheadOfTheOneLinedUp(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	runways.givenTo("KOW513", contract.LineUpSpot("25"), "line_up")
@@ -85,10 +79,8 @@ func TestAClearedArrivalKeepsTheSpotUntilItIsDown(t *testing.T) {
 	assert.False(t, held, "down and rolling out, it is in front of nobody")
 }
 
-// A departure is told to hold short, not to line up, behind traffic it will
-// still be waiting behind when an arrival reaches the runway. Into Van Nuys
-// EJA984, N269ZR and EJA873 were each sent around from 16R for a departure
-// lined up in front of them.
+// A departure is not lined up in front of an arrival inside six miles, which
+// would have to be sent around if the runway did not clear in time.
 func TestNoLineUpWithAnArrivalInsideSixMiles(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	view := rollingOn(at("holdshort25", true), "JZA123")
@@ -108,10 +100,8 @@ func TestNoLineUpWithAnArrivalInsideSixMiles(t *testing.T) {
 	assert.False(t, waiting, "not lined up")
 }
 
-// A departure already held short is not told again on every report. Into Van
-// Nuys PFT318 and PXT578 were told "hold short of runway one six right,
-// traffic departing" every two seconds, 125 times between them. Asked, it is
-// still answered.
+// A departure already held short is not told again on every report. Asked, it
+// is still answered.
 func TestAHeldDepartureIsNotToldAgainOnEveryReport(t *testing.T) {
 	h, runways := ottawa(t, judging("departure_request", 0.95, map[string]string{"runway": "25"}))
 	runways.givenTo("KOW513", contract.LineUpSpot("25"), "line_up")

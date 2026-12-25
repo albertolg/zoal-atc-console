@@ -187,8 +187,8 @@ func TestTheEventsFollowTheJournalEntryByEntry(t *testing.T) {
 	assert.Equal(t, event.TypeControllerInput, record.Event.Type)
 }
 
-// A track that moved makes the snapshot a browser holds an old one, so a new
-// one follows the entries, without the journal they were just sent.
+// When a track moves, a new snapshot follows the entries, without the journal
+// entries that were just sent.
 func TestATrackThatMovedBringsANewSnapshot(t *testing.T) {
 	flow := &journal{
 		recent: []event.FlowRecord{entry(t, "1-0", event.TypeTurnCompleted)},
@@ -245,8 +245,8 @@ func (c *charts) Chart(_ context.Context, box dashboard.Box) (dashboard.Chart, e
 }
 
 // Shared state that does not answer is a 503 with a reason a script can read,
-// never an empty board that looks like a quiet sky. A stream not yet begun is
-// refused the same way, or the browser would take it for an open one.
+// never an empty board. A stream not yet begun is refused the same way, or the
+// browser would take it for an open one.
 func TestABoardThatCannotBeReadSaysSo(t *testing.T) {
 	handler := boardOf(t, &journal{}, &sky{down: 1}, dashboard.Config{Tails: &tailsDown{}, Charts: &charts{err: errDown}})
 	for _, path := range []string{
@@ -294,7 +294,7 @@ func TestARouteNeedsAFlight(t *testing.T) {
 	}
 }
 
-// Positions carry the time they were made, which is not news: a board on which
+// The time positions were made does not count as a change, so a board on which
 // nothing moves is sent once. A flight's route is sent for the flight asked.
 func TestABoardOnWhichNothingMovesIsSentOnce(t *testing.T) {
 	for path, want := range map[string]sent{

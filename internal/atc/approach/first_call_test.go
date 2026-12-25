@@ -13,11 +13,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Into Vancouver the check-in was lost on the way in, and the next call —
-// "descend niner thousand via one zero thousand", the pilot reporting the
-// descent they had — was read as a request and answered "unable lower". A
-// first call from an aircraft this position has never identified is the
-// check-in, whatever the model made of it.
+// A first call from an aircraft this position has never identified is the
+// check-in, whatever the model made of it. A pilot reporting the descent they
+// have is easily read as a request for one.
 func TestAFirstCallReadAsADescentRequestIsTheCheckIn(t *testing.T) {
 	h := ottawa(t, judging("descent_request", 0.98, map[string]string{"altitude_ft": "9000"}))
 	h.World(out(10, 45, 9500))
@@ -30,7 +28,7 @@ func TestAFirstCallReadAsADescentRequestIsTheCheckIn(t *testing.T) {
 	assert.True(t, approachState(t, h).Identified)
 }
 
-// "Standby, AC21" acknowledges a stand-by. It was answered "say again".
+// "Standby, AC21" acknowledges a stand-by and is owed no answer.
 func TestAnAcknowledgementIsNotAnswered(t *testing.T) {
 	h := ottawa(t, judging("acknowledgement", 0.93, nil))
 	h.World(out(10, 45, 6000))
@@ -41,10 +39,9 @@ func TestAnAcknowledgementIsNotAnswered(t *testing.T) {
 	assert.Equal(t, "approach_acknowledgement", result.NoActionReason)
 }
 
-// "Which runway are we expecting?" is this position's question. It was
-// answered "unable, Approach has no information on that", because the only
-// runway Approach knew was one the pilot had asked for. The runway in use, and
-// the approach this position would run them onto, is the answer.
+// "Which runway are we expecting?" is answered with the runway in use and the
+// approach this position would run them onto, though the pilot has asked for no
+// runway.
 func TestTheRunwayToExpectIsTheRunwayInUse(t *testing.T) {
 	model := &scenario.Answering{Intent: "off_procedure", Facts: []string{"landing_runway"}}
 	h := working(t, approach.Dependencies{
@@ -62,8 +59,8 @@ func TestTheRunwayToExpectIsTheRunwayInUse(t *testing.T) {
 }
 
 // The pilot's words are the last line of the prompt, in the "Pilot:" form the
-// examples use. Buried in the facts alone they were read as a briefing: the
-// model replied that the pilot transmission was missing.
+// examples use. Buried among the facts, a model can read them as part of the
+// briefing and reply that the transmission is missing.
 func TestThePilotsWordsAreTheLastLineOfThePrompt(t *testing.T) {
 	var prompt string
 	model := contract.LanguageModelFunc(func(ctx context.Context, request contract.ModelRequest) (contract.ModelResponse, error) {

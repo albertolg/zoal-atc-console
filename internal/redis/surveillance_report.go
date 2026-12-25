@@ -16,9 +16,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/surveillance"
 )
 
-// recordReporter prevents consumer-group completion order from becoming
-// telemetry order. The newest observation timestamp is authoritative even if
-// an older stream delivery finishes later on another console instance.
+// recordReporter keeps the report with the newest observation time. Consumer
+// groups can finish deliveries out of order across consoles, so the last write
+// is not necessarily the latest report.
 var recordReporter = redisgo.NewScript(`
 local current = redis.call('HGET', KEYS[1], ARGV[1])
 if current then
@@ -79,12 +79,11 @@ const (
 	reporterLeastNM = trackLeastNM
 )
 
-// SurveillanceReportStore holds what each facility's reporters last said, so the canonical
-// picture can be derived rather than accumulated.
+// SurveillanceReportStore holds what each facility's reporters last said, so
+// the canonical picture can be derived rather than accumulated.
 //
-// Every entry expires. A picture assembled from reports nobody has refreshed is
-// a picture of aircraft that may have left, and showing a controller traffic
-// that is not there is worse than showing them none.
+// Every entry expires: a report nobody has refreshed may be of an aircraft that
+// has left, and a controller must not be shown traffic that is not there.
 type SurveillanceReportStore struct{ redis *Client }
 
 func NewSurveillanceReportStore(client *Client) *SurveillanceReportStore {
@@ -183,8 +182,8 @@ func (s *SurveillanceReportStore) facility(ctx context.Context, key string, now 
 			continue
 		}
 		if track, known := radarTrack(entries[flightID+trackSuffix]); known && !state.Participant.OnGround {
-			// The client sends its heading; where the radar has a track,
-			// the track is where the aircraft is going (#1116).
+			// The client sends its heading. Where the radar has a track, that
+			// is the direction the aircraft is going.
 			state.Participant.GroundTrackDeg = track
 		}
 		participants = append(participants, state.Participant)

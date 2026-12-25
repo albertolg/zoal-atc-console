@@ -13,14 +13,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// The departure procedure, which is the third item of a clearance (4-2-1 c) and
-// the one this console never had.
+// The departure procedure, the third item of a clearance (4-2-1 c).
 //
-// Every published runway segment at Toronto ends in a leg the file terminates
-// manually — a radar vector segment — so 4-3-2 e.5 applies to all of them and
-// "climb and maintain" is the right sentence. A procedure that is not that kind
-// needs "climb via SID", which this controller does not say, so it declines to
-// assign one rather than cancel the restrictions it publishes.
+// A procedure ending in a radar vector segment takes an assigned altitude
+// (4-3-2 e.5). One without a vector segment publishes its own climb and takes
+// "climb via SID" (4-3-2 e.4).
 
 // departing is a field with published departures and a runway in use.
 func departing(t *testing.T, runway string, procedures []contract.Procedure) (contract.Airports, contract.Configuration) {
@@ -92,15 +89,10 @@ func TestTheClearanceNamesTheDepartureProcedure(t *testing.T) {
 		"the procedure is the third element, between the limit and the route")
 }
 
-// A Canadian vector SID carries the altitude, because the procedure does not.
-//
-// The profile's rule is that naming a SID also assigns the altitude published
-// on it. A procedure with a radar vector segment publishes none: it ends by
-// handing the aircraft to a controller, which is what the VM leg in the file
-// means. Applying the rule anyway is how a live flight left CYOW cleared to no
-// altitude at all — the clearance said nothing, the strip recorded a published
-// climb, and every position after Delivery then declined to give a level
-// because the board said the climb was already published.
+// A Canadian vector SID carries an assigned altitude. Naming a SID normally
+// assigns the altitude published on it, but a procedure ending in a radar
+// vector segment (a VM leg) publishes none, so without one the aircraft would
+// be cleared to no altitude at all.
 func TestACanadianVectorSIDCarriesTheAltitudeTheProcedureDoesNot(t *testing.T) {
 	text, clearance := clearedOut(t, "05",
 		[]contract.Procedure{vectored("ANCOL5", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -114,8 +106,8 @@ func TestACanadianVectorSIDCarriesTheAltitudeTheProcedureDoesNot(t *testing.T) {
 	assert.Contains(t, text, "ANCOL five departure")
 }
 
-// FAA vector SIDs use an explicit maintain altitude instead. The procedure is
-// jurisdictional, not a property of the CIFP row alone.
+// An FAA vector SID takes an explicit maintain altitude. The wording depends on
+// the country, not on the CIFP record alone.
 func TestAnFAAVectoredDepartureCarriesTheAssignedAltitude(t *testing.T) {
 	text, clearance := clearedOutUnder(t, "USA United States", "05",
 		[]contract.Procedure{vectored("ANCOL5", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -125,9 +117,8 @@ func TestAnFAAVectoredDepartureCarriesTheAssignedAltitude(t *testing.T) {
 }
 
 // 3-9-3 a.1 requires the departure frequency and permits omitting it only where
-// an assigned SID publishes it. Including it is never wrong, so a field this
-// console can name a single position for gets it, SID or no SID. Omitting it
-// used to be automatic the moment a procedure was assigned.
+// an assigned SID publishes it. Including it is never wrong, so it is given
+// whenever the field has a single departure position, SID or no SID.
 func TestAFieldWithOneDeparturePositionIsNamedEvenWithASID(t *testing.T) {
 	fields, inUse := departing(t, "05", []contract.Procedure{
 		vectored("ANCOL5", []string{"05"}, nil),
@@ -150,9 +141,8 @@ func TestAFieldWithOneDeparturePositionIsNamedEvenWithASID(t *testing.T) {
 	assert.Contains(t, text, "departure frequency one two eight point one seven five")
 }
 
-// 3-9-3 a.1's exemption is what covers the field this console cannot name a
-// single position for. Toronto works two departure sectors and nothing in the
-// data chooses between them, so the assigned SID is what carries the frequency.
+// Toronto works two departure sectors and nothing in the data chooses between
+// them, so the assigned SID is what carries the frequency (3-9-3 a.1).
 func TestAssigningADepartureExcusesTheFrequencyThisFieldCannotChoose(t *testing.T) {
 	text, clearance := clearedOut(t, "05",
 		[]contract.Procedure{vectored("ANCOL5", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -163,9 +153,8 @@ func TestAssigningADepartureExcusesTheFrequencyThisFieldCannotChoose(t *testing.
 }
 
 // A procedure with published crossing restrictions and no vector segment is
-// issued with "climb via SID" (4-3-2 e.4), which is the sentence that makes it
-// assignable at all: saying "maintain" over it cancels the restrictions it
-// publishes (e.5 note 2), so it used to be skipped entirely.
+// issued with "climb via SID" (4-3-2 e.4). Saying "maintain" would cancel the
+// restrictions it publishes (e.5 note 2).
 func TestAClimbViaProcedureIsAssignedWithItsOwnSentence(t *testing.T) {
 	climbVia := contract.Procedure{
 		Kind: contract.ProcedureSID, Ident: "PILOT4", Runways: []string{"05"},
@@ -181,9 +170,8 @@ func TestAClimbViaProcedureIsAssignedWithItsOwnSentence(t *testing.T) {
 	assert.Empty(t, clearance.DepartureNone)
 }
 
-// The level the pilot asked for is not assigned under climb-via. It is what
-// they are told to expect, which is also when they may climb to it if the radio
-// fails.
+// Under climb-via the requested level is not assigned. The pilot is told when
+// to expect it, which is also when they may climb to it if the radio fails.
 func TestClimbViaTellsThePilotWhenToExpectTheirLevel(t *testing.T) {
 	climbVia := contract.Procedure{
 		Kind: contract.ProcedureSID, Ident: "PILOT4", Runways: []string{"05"},
@@ -197,9 +185,7 @@ func TestClimbViaTellsThePilotWhenToExpectTheirLevel(t *testing.T) {
 		"the level is still recorded; it is what they expect rather than what they have")
 }
 
-// Under climb-via there is no assigned altitude, so a readback that names none
-// is complete. Asking for one would be asking the pilot to repeat a level
-// nobody gave them.
+// Climb-via assigns no altitude, so a readback that names none is complete.
 func TestAClimbViaReadbackNeedsNoAltitude(t *testing.T) {
 	climbVia := contract.Procedure{
 		Kind: contract.ProcedureSID, Ident: "PILOT4", Runways: []string{"05"},
@@ -226,8 +212,8 @@ func TestAClimbViaReadbackNeedsNoAltitude(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "readback correct")
 }
 
-// Several serving the runway is not a choice this controller makes by array
-// order. The route the pilot filed is what decides which one.
+// When several procedures serve the runway, the filed route decides, not their
+// order in the data.
 func TestSeveralDeparturesAreResolvedByTheFiledRoute(t *testing.T) {
 	procedures := []contract.Procedure{
 		vectored("ANCOL5", []string{"05"}, []string{"ANCOL"}),
@@ -241,9 +227,8 @@ func TestSeveralDeparturesAreResolvedByTheFiledRoute(t *testing.T) {
 	assert.Contains(t, text, "DEDKI five departure, DEDKI transition")
 }
 
-// Toronto's DEDKI and BOMET departures both publish MIGLO as a transition.
-// The SID token at the front of the filed route is the deciding fact; matching
-// only the transition made the real route ambiguous and removed both SIDs.
+// Two departures can publish the same transition, as Toronto's DEDKI and BOMET
+// do with MIGLO, so the SID named at the front of the filed route decides.
 func TestTheFiledSIDWinsWhenSeveralDeparturesShareATransition(t *testing.T) {
 	procedures := []contract.Procedure{
 		vectored("BOMET8", []string{"15R"}, []string{"MIGLO"}),
@@ -257,10 +242,9 @@ func TestTheFiledSIDWinsWhenSeveralDeparturesShareATransition(t *testing.T) {
 	assert.Contains(t, text, "DEDKI five departure, MIGLO transition")
 }
 
-// The complete shape observed in the live flight: CIFP publishes both
-// procedures as RW15B, both have MIGLO, the runway selector returns 15R, and
-// the filed route starts with DEDKI5. This crosses the parser and selector
-// boundary where the original unit tests on either side missed the defect.
+// Crosses the parser and the selector: the CIFP publishes both procedures as
+// RW15B with a MIGLO transition, the runway in use is 15R, and the filed route
+// starts with DEDKI5.
 func TestTheLiveTorontoRouteGetsItsFiledSID(t *testing.T) {
 	procedures := navdata.ParseProcedures(`SID:010,4,BOMET8,RW15B, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,1470,    ,+,01000,     ,18000, ,   ,    ,   , , , , , , , , ;
 SID:010,6,BOMET8,MIGLO,BOMET,CY,E,A,E   , ,   ,IF, , , , , ,      ,    ,    ,    ,    , ,     ,     ,18000, ,   ,    ,   , , , , , , , , ;
@@ -278,9 +262,9 @@ SID:010,6,DEDKI5,MIGLO,DEDKI,CY,E,A,E   , ,   ,IF, , , , , ,      ,    ,    ,   
 	assert.Contains(t, text, "climb and maintain flight level two niner zero")
 }
 
-// A parser-v2 clearance can still be standing in Redis when parser v3 becomes
-// active. Asking again must reach the new procedure instead of replaying the
-// incomplete text forever; the standing beacon code remains the aircraft's.
+// A clearance issued before the dataset had a usable procedure can still be
+// standing in Redis. Asking again picks up the new procedure instead of
+// repeating the old text, and keeps the aircraft's beacon code.
 func TestARepeatedRequestPicksUpASIDThatIsNowAvailable(t *testing.T) {
 	procedures := []contract.Procedure{
 		vectored("BOMET8", []string{"15"}, []string{"MIGLO"}),
@@ -335,9 +319,8 @@ func TestARepeatedRequestPicksUpASIDThatIsNowAvailable(t *testing.T) {
 	assert.Contains(t, text, "amended clearance")
 }
 
-// With nothing to choose between them, none is assigned. 4-3-2 c.4(a) allows
-// the filed route where no SID is established for it; array order is not an
-// answer.
+// With nothing to choose between several, none is assigned. 4-3-2 c.4(a) allows
+// the filed route where no SID is established for it.
 func TestSeveralDeparturesWithNothingToChooseBetweenThemAssignsNone(t *testing.T) {
 	procedures := []contract.Procedure{
 		vectored("ANCOL5", []string{"05"}, []string{"ANCOL"}),
@@ -352,8 +335,7 @@ func TestSeveralDeparturesWithNothingToChooseBetweenThemAssignsNone(t *testing.T
 	assert.Equal(t, "nothing_filed", clearance.RouteNone)
 }
 
-// A procedure serves a runway, so a field nobody can choose a runway for gets
-// no procedure — and says so rather than picking one that serves another.
+// A procedure serves a runway, so a field with no runway in use assigns none.
 func TestWithNoRunwayInUseNoDepartureIsAssigned(t *testing.T) {
 	_, clearance := clearedOut(t, "",
 		[]contract.Procedure{vectored("ANCOL5", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -388,7 +370,8 @@ func TestWithoutTheConfigurationPortTheClearanceIsStillIssued(t *testing.T) {
 	assert.Contains(t, text, "cleared to Montreal Trudeau Intl airport")
 }
 
-// The name is said the way a controller says it, which is not how it is spelled.
+// The procedure's name is said the way a controller says it, not as it is
+// spelled.
 func TestTheProcedureNameIsSpokenRatherThanSpelled(t *testing.T) {
 	text, _ := clearedOut(t, "05",
 		[]contract.Procedure{vectored("BOMET8", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -397,15 +380,9 @@ func TestTheProcedureNameIsSpokenRatherThanSpelled(t *testing.T) {
 	require.NotContains(t, text, "BOMET8")
 }
 
-// CYOW4, from the file, on the flight that found this.
-//
-// Ottawa's departure is a vector SID and nothing else: a VA to 780 feet and
-// then a VM. It publishes no top altitude — 780 is where the first leg ends,
-// and its own doc comment says that is not an altitude anybody issues. The
-// Canadian profile nonetheless treated naming it as assigning a climb, so the
-// clearance carried no altitude, and the strip told Departure the climb was
-// published. The aircraft flew to the end of its SID cleared to nothing, and
-// the position it was handed to had nothing to confirm.
+// Ottawa's published departure is a vector SID: a VA leg to 780 feet, then a
+// VM. The 780 is where the first leg ends, not a top altitude, so the clearance
+// still has to assign a level.
 func TestTheOttawaVectorDepartureStillClearsTheAircraftToALevel(t *testing.T) {
 	procedures := navdata.ParseProcedures(
 		`SID:010,1,CYOW4,RW05, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,0710,    ,+,00780,     ,18000, ,   ,    ,   , , , ;
@@ -425,11 +402,8 @@ SID:020,1,CYOW4,RW05, , , , , E  , ,   ,VM, , , , , ,      ,    ,    ,0710,    ,
 		"the first leg's turn altitude is not an assignment")
 }
 
-// Out of Tokyo the clearance on BEKL4B carried no altitude and nothing to
-// expect: Japan has no national profile here and fell to the Canadian one,
-// whose SID carries its own climb (D60). A country with none is worked to ICAO,
-// where the SID is flown to a level this position assigns and the rest is
-// expected.
+// A country with no national profile is worked to ICAO, where the SID is flown
+// to a level this position assigns and the filed level is expected after it.
 func TestAnICAOClimbViaClearanceAssignsALevel(t *testing.T) {
 	climbVia := contract.Procedure{
 		Kind: contract.ProcedureSID, Ident: "PILOT4", Runways: []string{"05"},
@@ -445,9 +419,9 @@ func TestAnICAOClimbViaClearanceAssignsALevel(t *testing.T) {
 	assert.Positive(t, clearance.InitialFt)
 }
 
-// A vector SID under ICAO is cleared to a level the ordinary way, and the
-// level asked for is expected after departure where it is higher. "Climb to",
-// which is Doc 4444's, and not the FAA's "climb and maintain" (NAT-D1).
+// A vector SID under ICAO is cleared to an assigned level, and a higher
+// requested level is expected after departure. The words are Doc 4444's "climb
+// to", not the FAA's "climb and maintain".
 func TestAnICAOVectoredDepartureClimbsAndExpects(t *testing.T) {
 	text, clearance := clearedOutUnder(t, "JPN Japan", "05",
 		[]contract.Procedure{vectored("PILOT4", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -460,9 +434,9 @@ func TestAnICAOVectoredDepartureClimbsAndExpects(t *testing.T) {
 	}
 }
 
-// The UK says a flight level with no "to" before it, because "to" is "two" on
-// a radio (CAP 413), and records the standard on the clearance so that every
-// later saying of it is in the same words (NAT-D1).
+// The UK says a flight level with no "to" before it, because "to" sounds like
+// "two" (CAP 413). The standard is recorded on the clearance so that repeating
+// it later uses the same words.
 func TestAUKClearanceClimbsWithNoToBeforeAFlightLevel(t *testing.T) {
 	text, clearance := clearedOutUnder(t, "GBR United Kingdom", "05",
 		[]contract.Procedure{vectored("PILOT4", []string{"05"}, nil)}, contract.FlightPlan{})
@@ -472,7 +446,7 @@ func TestAUKClearanceClimbsWithNoToBeforeAFlightLevel(t *testing.T) {
 	assert.NotContains(t, text, "climb and maintain")
 }
 
-// Canada keeps its own: the SID carries the climb, and no level is spoken.
+// In Canada the SID carries the climb, and no level is spoken.
 func TestCanadaStillLetsTheSIDCarryTheClimb(t *testing.T) {
 	climbVia := contract.Procedure{
 		Kind: contract.ProcedureSID, Ident: "PILOT4", Runways: []string{"05"},
@@ -483,9 +457,8 @@ func TestCanadaStillLetsTheSIDCarryTheClimb(t *testing.T) {
 	assert.NotContains(t, text, "climb via SID to")
 }
 
-// BEKL4B out of Tokyo: at or above five thousand, nine, thirteen, and flight
-// level one seven zero at BEKLA. Under ICAO it is flown to FL170, and the
-// level filed is the one to expect.
+// Under ICAO a SID with published crossing altitudes is cleared to the highest
+// of them, FL170 here, and the filed level is the one to expect.
 func TestAnICAOClimbViaIsClearedToItsPublishedTop(t *testing.T) {
 	bekla := contract.Procedure{
 		Kind: contract.ProcedureSID, Ident: "PILOT4", Runways: []string{"05"},
@@ -509,9 +482,8 @@ func TestAnICAOClimbViaIsClearedToItsPublishedTop(t *testing.T) {
 	assert.Contains(t, text, "expect flight level two niner zero, one zero minutes after departure")
 }
 
-// A field departing 05 and 06L clears an aircraft that planned off 06L on the
-// departure off 06L, because the field is using its runway: the runway is
-// asked for with the plan the pilot filed (contract.RunwayQuery.Filed).
+// A field departing both 05 and 06L clears an aircraft that planned 06L on a
+// departure off 06L. The filed runway is passed in contract.RunwayQuery.Filed.
 func TestAPlannedRunwayInUseIsTheOneClearedOff(t *testing.T) {
 	fields, _ := departing(t, "05", nil)
 	both := fieldAsking(func(q contract.RunwayQuery) contract.RunwayInUse {

@@ -6,9 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// Out of Hanoi "climb, flight level, 150" came back from the judge as 150000
-// feet and was refused as no altitude (C69). A flight level written bare or a
-// thousand times over is still that flight level; a height in feet is itself.
+// The model may write a flight level bare ("150") or a thousand times over
+// ("150000"). Both are that flight level, and a height in feet is itself.
 func TestAFlightLevelIsReadHoweverTheSlotWroteIt(t *testing.T) {
 	for spoken, want := range map[string]int{
 		"15000": 15000, "150": 15000, "150000": 15000,

@@ -11,9 +11,8 @@ import (
 	webmodel "github.com/x-z7a/zoal-atc-console/internal/web/model"
 )
 
-// Metrics writes the Prometheus text format by hand: the alternative is a
-// dependency for a handful of gauges, and the format is a few lines of
-// printing.
+// Metrics writes the Prometheus text format by hand, which is simpler than a
+// dependency for a handful of gauges.
 func Metrics(c *gin.Context, metrics webmodel.Metrics) {
 	c.Header("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	c.String(http.StatusOK, "%s", Prometheus(metrics))

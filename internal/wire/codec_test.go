@@ -9,8 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The frames byte for byte, because a cockpit already flying reads these keys
-// in this order and cannot be told that one has moved.
+// The frames byte for byte, because shipped clients depend on these keys in
+// this order.
 func TestEveryFrameIsWrittenExactlyAsTheAircraftReadsIt(t *testing.T) {
 	for name, test := range map[string]struct {
 		frame Frame
@@ -185,8 +185,8 @@ func TestAMalformedFrameIsRefusedWhole(t *testing.T) {
 	}
 }
 
-// The two directions are two vocabularies: an aircraft that sends the console
-// one of its own frames has not issued a clearance.
+// The two directions have separate frame types: a console frame sent by an
+// aircraft is not a clearance.
 func TestAFrameGoingTheWrongWayIsUnknown(t *testing.T) {
 	reply := []byte(`{"type":"atc_reply","generation":1,"text":"cleared to land"}`)
 	frame, err := DecodeFromAircraft(reply)

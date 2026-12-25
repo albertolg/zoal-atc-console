@@ -11,7 +11,7 @@ import (
 )
 
 // Configured to vary, a sentence that carries no instruction is said the ways
-// the phrasebook allows, one per transmission; off, which is how every other
+// the phrasebook allows, one per transmission. Off, which is how every other
 // test here runs, it is said as written.
 func TestARadioCheckIsAnsweredTheWaysThePhrasebookAllows(t *testing.T) {
 	allowed := map[string]bool{

@@ -13,8 +13,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
 
-// A field's staffing is one record every console agrees on: a console that
-// read an older one cannot write over a newer one (#1094).
+// A field's staffing is one record every console agrees on: a console that read
+// an older one cannot write over a newer one.
 func TestStaffingIsReplacedOnlyFromTheRevisionRead(t *testing.T) {
 	ctx := t.Context()
 	client, err := redisstore.Open(ctx, redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})

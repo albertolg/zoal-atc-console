@@ -6,8 +6,8 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// The judge is told a heading and the arrival is a request only where nothing
-// could be being read back and Center can put the aircraft back on (#1391).
+// The judge is told that a heading or the arrival is a request only where no
+// readback is owed and Center can put the aircraft back on the arrival.
 func TestTheJudgeIsToldAnAircraftIsOffItsArrivalOnlyWhenItOwesNoReadback(t *testing.T) {
 	given := &Instruction{ID: "direct-1", Text: "proceed direct POKER"}
 	read := *given

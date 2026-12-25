@@ -33,8 +33,7 @@ func published(t *testing.T, streams *redisstore.Streams, stream string, count i
 	}
 }
 
-// The operational question a console cannot answer about itself: is work piling
-// up, and is anybody taking it.
+// Stats show whether work is piling up and whether anybody is taking it.
 func TestStatsReportDepthAndWhatAGroupHasNotFinished(t *testing.T) {
 	streams := statStreams(t)
 	published(t, streams, "stt-completed", 3)
@@ -62,8 +61,7 @@ func TestStatsReportDepthAndWhatAGroupHasNotFinished(t *testing.T) {
 	assert.Zero(t, stats[0].Groups[0].Pending, "finished work is not pending work")
 }
 
-// A console hosts a subset of components, so most streams it knows about have
-// never been written to. That is unremarkable rather than an error.
+// A stream that has never been written to is left out rather than an error.
 func TestAStreamNothingHasWrittenToIsNotReported(t *testing.T) {
 	streams := statStreams(t)
 	published(t, streams, "plugin-presence", 1)
@@ -75,8 +73,8 @@ func TestAStreamNothingHasWrittenToIsNotReported(t *testing.T) {
 	assert.Equal(t, "plugin-presence", stats[0].Stream)
 }
 
-// A stream with entries and no group at all is a queue nobody is reading, which
-// is exactly the shape of a console that looks healthy and does nothing.
+// A stream with entries and no group is a queue nobody is reading, and must
+// show up as one.
 func TestAStreamWithNoReaderIsStillReported(t *testing.T) {
 	streams := statStreams(t)
 	published(t, streams, "stt-completed", 2)

@@ -58,8 +58,8 @@ const (
 )
 
 // missedApproach is an arrival that did not land: the approach it was cleared
-// for is over, and it is this position's to sequence again. FromTower is the
-// tower handing it back, before the pilot has called here.
+// for is over, and this position sequences it again. FromTower is the tower
+// handing it back, before the pilot has called here.
 type missedApproach struct {
 	Runway    string `json:"runway,omitempty"`
 	FromTower bool   `json:"fromTower,omitempty"`
@@ -67,7 +67,7 @@ type missedApproach struct {
 	// away from traffic.
 	Cancelled bool `json:"cancelled,omitempty"`
 	// Climbing is an aircraft left on the published missed approach, or
-	// climbed, until it is above the highest sector altitude (A89).
+	// climbed, until it is above the highest sector altitude.
 	Climbing bool `json:"climbing,omitempty"`
 }
 
@@ -75,12 +75,8 @@ type emergencyDeclared struct {
 	Emergency Emergency `json:"emergency"`
 }
 
-// Clearance is the approach this aircraft was cleared for.
-//
-// Kind is only ever visual today. It is a field rather than an assumption
-// because the instrument approaches are the ones this console cannot clear yet,
-// and a record that does not say which was flown is a record nobody can read
-// afterwards.
+// Clearance is the approach this aircraft was cleared for. Kind is "visual" or
+// the kind of instrument approach.
 type Clearance struct {
 	ID   string `json:"id"`
 	Kind string `json:"kind"`
@@ -99,17 +95,17 @@ type Clearance struct {
 	ReadBack  bool  `json:"readBack,omitempty"`
 	Reminders uint8 `json:"reminders,omitempty"`
 	// Curved is an approach with no straight final, flown from where it is
-	// published to begin (A89).
+	// published to begin.
 	Curved bool `json:"curved,omitempty"`
 	// OffRoute is one that points the aircraft off every published route until
-	// it is on the approach: the turn onto final, or direct to From (A92).
+	// it is on the approach: the turn onto final, or direct to From.
 	OffRoute bool `json:"offRoute,omitempty"`
 	// From is the fix the approach is begun at, where the clearance names one,
 	// and FromFt the altitude to cross it at, where it gives one.
 	From   string `json:"from,omitempty"`
 	FromFt int    `json:"fromFt,omitempty"`
-	// At is when it was decided: a clearance the cockpit has said nothing
-	// about for long after that was never heard (unheardClearance).
+	// At is when it was decided. One the cockpit has said nothing about for
+	// long after that was never heard (unheard).
 	At time.Time `json:"at,omitzero"`
 }
 
@@ -145,11 +141,11 @@ type Assignment struct {
 	// Orbit is a three-sixty, which the aircraft is flying until it is back
 	// on HeadingTrueDeg.
 	Orbit bool `json:"orbit,omitempty"`
-	// Expedite is "expedite descent" said with it: an arrival handed over
-	// above the profile to its runway (A78).
+	// Expedite is "expedite descent" said with it, for an arrival handed over
+	// above the profile to its runway.
 	Expedite bool `json:"expedite,omitempty"`
-	// Check is the assignment said again to an aircraft not flying it, which
-	// is not said a third time (A83).
+	// Check is the assignment said again to an aircraft not flying it. It is
+	// not repeated a second time.
 	Check bool `json:"check,omitempty"`
 }
 
@@ -168,11 +164,9 @@ type Vectoring struct {
 	Ident      string `json:"ident"`
 	AltitudeFt int    `json:"altitudeFt,omitempty"`
 	// Visual is vectors for the visual approach, said as such. The final is
-	// still drawn off Ident, which is what a pilot who never sees the field
-	// is cleared for instead, so Ident alone cannot say which the pilot was
-	// told. Into Miami "request vectors to final", asked with no kind after
-	// "vectors for the visual", was answered "vectors ILS runway zero niner"
-	// (A53).
+	// still drawn from Ident, the instrument approach a pilot who never sees
+	// the field is cleared for instead, so Ident alone cannot say which the
+	// pilot was told.
 	Visual bool `json:"visual,omitempty"`
 	// Base is the turn onto a base leg given, for an aircraft at the end of
 	// the downwind still flying away from the field.
@@ -181,13 +175,13 @@ type Vectoring struct {
 	// the point it turns in at.
 	Corrections uint8 `json:"corrections,omitempty"`
 	// Extensions counts the times the arrival was sent away from the field to
-	// lose height before it could be turned in (A18).
+	// lose height before it could be turned in.
 	Extensions uint8 `json:"extensions,omitempty"`
-	// Orbited is the three-sixty given to an arrival still too high once
-	// the extensions were spent (A23). Once.
+	// Orbited is the three-sixty given, at most once, to an arrival still too
+	// high once the extensions were spent.
 	Orbited bool `json:"orbited,omitempty"`
-	// PointedOut is the field given by clock and distance to a pilot on
-	// vectors for the visual who has not reported it (A61). Once.
+	// PointedOut is the field given, at most once, by clock and distance to a
+	// pilot on vectors for the visual who has not reported it.
 	PointedOut   bool      `json:"pointedOut,omitempty"`
 	PointedOutAt time.Time `json:"pointedOutAt,omitzero"`
 	// InstrumentExpected is the pilot told to expect the instrument approach
@@ -195,13 +189,13 @@ type Vectoring struct {
 	// base turn (FAA JO 7110.65 4-7-10).
 	InstrumentExpected bool `json:"instrumentExpected,omitempty"`
 	// LeaderID is the arrival ahead on the same final, called as the traffic
-	// to follow and "report it in sight", with its type and when (A63). The
-	// pilot reporting it in sight is the other way to a visual (7-4-3 b).
+	// to follow and "report it in sight", with its type and when. The pilot
+	// reporting it in sight is the other way to a visual (7-4-3 b).
 	LeaderID       string    `json:"leaderId,omitempty"`
 	LeaderType     string    `json:"leaderType,omitempty"`
 	LeaderCalledAt time.Time `json:"leaderCalledAt,omitzero"`
 	// Toward is the fix the approach begins at that the aircraft is headed
-	// for, where its final curves (A89).
+	// for, where its final curves.
 	Toward string `json:"toward,omitempty"`
 }
 
@@ -213,7 +207,7 @@ type vectorsAmended struct {
 	// base again.
 	Extended bool `json:"extended,omitempty"`
 	// Again is the vectors begun again, with a downwind or a base, for an
-	// arrival the last did not bring onto final (A86).
+	// arrival the last did not bring onto final.
 	Again bool `json:"again,omitempty"`
 	// Orbit is a three-sixty to lose height where it is.
 	Orbit bool `json:"orbit,omitempty"`
@@ -234,43 +228,43 @@ type altitudeIssued struct {
 // State is private to Approach. No other controller may import or decode it.
 type State struct {
 	// Facility is the airport this record is about. A flight keeps one ID for
-	// the whole journey, so this position at the field it left and at the
-	// field it lands at share this record unless it says which it belongs to.
+	// the whole journey, so the record would otherwise carry over from the
+	// field it left to the field it lands at.
 	Facility string `json:"facility,omitempty"`
 	// LevelHeld is an arrival on vectors holding a level above the one it was
-	// assigned, and since when (A83).
+	// assigned, and since when.
 	LevelHeld *LevelHeld `json:"levelHeld,omitempty"`
-	// Wind is what the aircraft was last measured flying through, and
-	// Straight the heading it has been on since it was last turning (A87).
+	// Wind is what the aircraft was last found flying through, and Straight
+	// the heading it has been on since it was last turning.
 	Wind     *Wind     `json:"wind,omitempty"`
 	Straight *Straight `json:"straight,omitempty"`
-	// WantedFt is a level traffic kept the aircraft from. It is owed, and given
-	// without the pilot asking once the traffic is clear.
+	// WantedFt is a level traffic or the ground kept the aircraft from. It is
+	// owed, and given without the pilot asking once it is clear.
 	WantedFt int `json:"wantedFt,omitempty"`
-	// WantedOverGround is one only the ground ahead keeps from it: a descent on
-	// the way to an approach, over with the clearance for one (A91).
+	// WantedOverGround is set when only the ground ahead keeps WantedFt from
+	// it: a descent on the way to an approach, dropped with the clearance for
+	// one.
 	WantedOverGround bool `json:"wantedOverGround,omitempty"`
-	// TerrainAlert is the alert this aircraft was given for the ground, until it
-	// has flown clear of it (A92).
+	// TerrainAlert is the alert this aircraft was given for the ground, until
+	// it has flown clear of it.
 	TerrainAlert *TerrainAlert `json:"terrainAlert,omitempty"`
 	// AlertedTracks are the aircraft this one has had a safety alert about, so
 	// one encounter is one alert.
 	AlertedTracks []string `json:"alertedTracks,omitempty"`
-	// UrgentTracks are those of them the alert was urgent about (2-1-6): an
-	// encounter first worked by stopping short or calling the traffic may be
-	// alerted once more, when it comes inside a minute.
+	// UrgentTracks are those of them the alert was urgent about (2-1-6). An
+	// encounter first worked by stopping short or calling the traffic may
+	// still get one urgent alert.
 	UrgentTracks []string `json:"urgentTracks,omitempty"`
 	// AltimeterGiven is an arrival that has had the field's altimeter.
 	AltimeterGiven bool `json:"altimeterGiven,omitempty"`
-	// AlertedAt is when the latest of them was given.
+	// AlertedAt is when the latest alert was given.
 	AlertedAt time.Time `json:"alertedAt"`
-	// Assigned is the altitude given after the approach clearance.
+	// Assigned is the latest altitude, heading or speed instruction.
 	Assigned      *Assignment `json:"assigned,omitempty"`
 	SchemaVersion uint16      `json:"schemaVersion"`
-	// Asking is the transmission this controller heard, could not place,
-	// and stood the pilot by about. The words are kept because the
-	// activation that answers them is not the one that heard them:
-	// answering reasons, and that takes tens of seconds.
+	// Asking is the transmission this controller heard, could not place, and
+	// stood the pilot by about. The words are kept because answering them
+	// takes tens of seconds and happens in a later activation.
 	Asking     *answer.Question `json:"asking,omitempty"`
 	PilotTurns uint64           `json:"pilotTurns"`
 	LastIntent string           `json:"lastIntent,omitempty"`
@@ -282,12 +276,12 @@ type State struct {
 	// Transit is the facility at which this aircraft is passing through rather
 	// than arriving: cleared or filed to somewhere this position does not
 	// work, or handed here by a departure position. It is never sequenced
-	// there (A34).
+	// there.
 	Transit string `json:"transit,omitempty"`
-	// HandedArrival is the arrival the centre said it cleared the aircraft
-	// for when it handed it here, and HandedArrivalAt the facility it handed
-	// it to. It is preferred to the filed route's arrival, because a centre
-	// assigns the arrival that serves the runway in use (C61).
+	// HandedArrival is the arrival the centre said it cleared the aircraft for
+	// when it handed it here, and HandedArrivalAt the facility it handed it
+	// to. It is preferred to the filed route's arrival, because a centre
+	// assigns the arrival that serves the runway in use.
 	HandedArrival   string `json:"handedArrival,omitempty"`
 	HandedArrivalAt string `json:"handedArrivalAt,omitempty"`
 	// ReportedAltitudeFt is what the pilot said they were descending to. It is
@@ -296,26 +290,26 @@ type State struct {
 	// Runway is where the arrival says it is going, which is what a visual
 	// approach clearance names.
 	Runway string `json:"runway,omitempty"`
-	// FieldRunway is the runway the field was landing when this position
-	// chose Runway for the arrival, and empty when Runway is the one the
-	// pilot asked for. A runway chosen for the field follows the field when
-	// it turns round (#1230); one the pilot asked for is theirs.
+	// FieldRunway is the runway the field was landing when this position chose
+	// Runway for the arrival, and empty when Runway is the one the pilot asked
+	// for. Only a runway chosen for the field follows a change of the runway
+	// in use.
 	FieldRunway string `json:"fieldRunway,omitempty"`
 	// Unheard is what this position said of its own accord, until the cockpit
-	// says it played, and OwedSince when the first of a run of
-	// instructions that went out of date unsaid was decided (stale_decisions.go).
+	// says it played. OwedSince is when the first of a run of instructions
+	// that went out of date unsaid was decided (stale_decisions.go).
 	Unheard   []radarDecision `json:"unheard,omitempty"`
 	OwedSince time.Time       `json:"owedSince,omitzero"`
 	// Unplayed counts the instructions in a row that did not reach the
-	// cockpit, up to maxUnplayed (A88).
+	// cockpit, up to maxUnplayed.
 	Unplayed uint8 `json:"unplayed,omitempty"`
 	// FieldInSight is the pilot's own report, and 7-4-3 will not let a visual
 	// approach be issued without it.
 	FieldInSight bool `json:"fieldInSight,omitempty"`
 
 	Approach *Clearance `json:"approach,omitempty"`
-	// Withdrawn is a visual approach clearance the pilot never heard, owed
-	// to them again, and Resaid how many times one has been (A61).
+	// Withdrawn is a visual approach clearance the pilot never heard, owed to
+	// them again, and Resaid how many times one has been said again.
 	Withdrawn *Clearance `json:"withdrawn,omitempty"`
 	Resaid    uint8      `json:"resaid,omitempty"`
 	// SpeedKts is the speed this position has assigned and not ended: on the
@@ -323,8 +317,8 @@ type State struct {
 	// speed is only ever lower, because adjustments that alternately slow
 	// and speed an aircraft up are what 5-7-1 says to avoid.
 	SpeedKts int `json:"speedKts,omitempty"`
-	// SpeedAt is when SpeedKts was given, so a speed stands long enough not to
-	// be ended a breath after it was said (A58).
+	// SpeedAt is when SpeedKts was given, so a speed stands for a while before
+	// it is ended (speedStandsFor).
 	SpeedAt time.Time `json:"speedAt"`
 	// Vectoring is the approach an arrival is being vectored for, until the
 	// turn onto final clears it.
@@ -342,10 +336,10 @@ type State struct {
 	// pilot has called here about it.
 	MissedPending bool `json:"missedPending,omitempty"`
 	// BrokenOff is an approach this position cancelled with a climb away from
-	// traffic, and has not yet given anything in place of (#1403).
+	// traffic, and has not yet given anything in place of.
 	BrokenOff bool `json:"brokenOff,omitempty"`
 	// OnMissed is an aircraft not to be turned off the published missed
-	// approach yet (A89).
+	// approach yet.
 	OnMissed bool `json:"onMissed,omitempty"`
 	// Requested is the approach the pilot asked for by name.
 	Requested *Requested `json:"requested,omitempty"`
@@ -385,9 +379,8 @@ type radarContact struct {
 	FieldRunway string `json:"fieldRunway,omitempty"`
 }
 
-// runwayChanged is the field turning round under an arrival this position
-// chose the runway for: the new runway, and the vectors to the old final
-// ended.
+// runwayChanged is the field changing its runway in use under an arrival this
+// position chose the runway for. It also ends the vectors to the old final.
 type runwayChanged struct {
 	From   string `json:"from"`
 	Runway string `json:"runway"`
@@ -466,8 +459,8 @@ type deliveryRecorded struct {
 	At time.Time `json:"at,omitzero"`
 }
 
-// flightSessionEnded carries nothing: which session ended is the input's own
-// business, and everything about it is forgotten.
+// flightSessionEnded carries nothing: everything about the session is
+// forgotten.
 type flightSessionEnded struct{}
 
 // forgetOwedOverGround drops a descent the ground was holding: an approach
@@ -490,8 +483,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Facility != "" && s.Facility != payload.Facility {
 			// Another airport's position. Everything remembered was about the
-			// field the aircraft left — except a departure handed to this one
-			// before the pilot called it.
+			// field the aircraft left, except a transit or an arrival handed
+			// to this one before the pilot called it.
 			transit := s.Transit
 			arrival, arrivalAt := s.HandedArrival, s.HandedArrivalAt
 			*s = State{SchemaVersion: s.SchemaVersion}
@@ -522,16 +515,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleApproach, event); err != nil {
 			return err
 		}
-		// A new session in the same airframe is a different journey. All of
-		// it goes rather than chosen fields, because the failures this fixes
-		// were fields nobody thought to choose (Ground's G39 was the same
-		// shape).
+		// A new session in the same airframe is a different journey. The whole
+		// state is reset rather than chosen fields, so a field added later
+		// cannot leak into it.
 		*s = State{SchemaVersion: s.SchemaVersion}
 
 	case eventLanded:
-		// Chosen by what is kept, so nothing about the arrival is left behind by
-		// not being thought of. A question the pilot was stood by for is still
-		// owed an answer, and an emergency is not over for being on the ground.
+		// Built from what is kept, so a field added later is dropped by
+		// default. A question the pilot was stood by for is still owed an
+		// answer, and an emergency is not over for being on the ground.
 		*s = State{
 			SchemaVersion: s.SchemaVersion, Facility: s.Facility, Asking: s.Asking,
 			PilotTurns: s.PilotTurns, LastIntent: s.LastIntent, AlsoHeard: s.AlsoHeard,
@@ -735,11 +727,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// The clearance cancels every speed said before it; the one it
 		// restates is the one in force (5-7-1).
 		s.SpeedKts = clearance.SpeedKts
-		// The clearance carries its own altitude and heading; the vectors that
-		// led to it are done. So is a descent not yet read back: the pilot
-		// now flies the approach's altitudes, and the readback owed is the
-		// clearance's. Left outstanding, it took the readback of the
-		// clearance for its own, and the clearance was never read back.
+		// The clearance carries its own altitude and heading, so the vectors
+		// that led to it are done. So is a descent not yet read back: left
+		// outstanding, it would take the clearance's readback for its own.
 		s.Vectoring = nil
 		if s.Assigned != nil && (s.Assigned.HeadingDeg != 0 || !s.Assigned.ReadBack) {
 			s.Assigned = nil
@@ -798,9 +788,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if _, err := contract.DecodeEvent[fieldReported](contract.RoleApproach, event); err != nil {
 			return err
 		}
-		// The pilot has the airport. It is their report and nothing else that
-		// sets this, because 7-4-3 asks for their eyes rather than for a
-		// clearance to have been issued.
+		// Only the pilot's own report sets this: 7-4-3 requires them to have
+		// the airport in sight.
 		s.FieldInSight = true
 
 	case eventTransmissionConfirmed:
@@ -827,8 +816,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Approach != nil && s.Approach.ID == payload.ID {
 			// They never heard it, so they are not cleared for anything.
 			if s.Approach.Kind == "visual" {
-				// Their report of the field stands, so the clearance is
-				// still theirs to be given.
+				// Their report of the field stands, so the clearance is still
+				// owed to them.
 				withdrawn := *s.Approach
 				s.Withdrawn = &withdrawn
 			}
@@ -907,9 +896,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 				s.Assigned.Heard = true
 				if payload.At.After(s.Assigned.At) {
 					// The time to do it runs from when it was heard. Counted
-					// from when it was decided, an aircraft told its heading
-					// two minutes later was "not flying" it before it had
-					// begun to turn (A86).
+					// from the decision, a transmission that waited would make
+					// the aircraft look late before it had begun to turn.
 					s.Assigned.At = payload.At
 				}
 			}
@@ -918,7 +906,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if at := slices.IndexFunc(s.Unheard, func(d radarDecision) bool { return d.ID == payload.TransmissionID }); at >= 0 &&
 			!payload.Delivered && goneBackOn(s.Unheard[at], payload.Reason) {
-			// Gone back on next (eventUnsaid), which settles it.
+			// eventUnsaid follows and settles it.
 			if payload.Reason != contract.DeliveryStale && s.Unplayed < maxUnplayed {
 				s.Unplayed++
 			}
@@ -966,19 +954,16 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		// The approach is over. Nothing cleared for it stands, nobody else
-		// has the aircraft, and what was assigned on the way to it is gone.
-		// The channel it was handed to goes with the handoff: kept, the menu
-		// offered Tower's frequency to an aircraft nobody had sent there, and
-		// a pilot who took it reached a Tower that had handed them back
-		// (#1048).
+		// The approach is over. Nothing cleared for it stands, nobody else has
+		// the aircraft, and what was assigned on the way to it is gone. The
+		// channel goes with the handoff, so the menu does not offer a Tower
+		// that has handed the aircraft back.
 		s.OnMissed = payload.Climbing || payload.FromTower && s.Approach != nil && s.Approach.Curved
 		s.Approach, s.Vectoring, s.Assigned, s.HandedTo, s.HandedFrequencyHz = nil, nil, nil, "", 0
 		s.SpeedKts = 0
 		s.forgetOwedOverGround()
-		// The field was in sight for the approach that is over. Kept, it
-		// cleared the visual again a minute into the climb-out, from over
-		// the runway, beside the arrival that had sent this one round (A79).
+		// The field was in sight for the approach that is over. Kept, it would
+		// clear the visual again during the climb-out.
 		s.FieldInSight = false
 		s.MissedPending, s.BrokenOff = payload.FromTower, payload.Cancelled
 		if payload.Runway != "" {
@@ -1015,8 +1000,8 @@ type arrivalHanded struct {
 	Arrival  string `json:"arrival"`
 }
 
-// keepFieldRunway forgets that Runway was the field's when it is no longer
-// the runway the field was landing: a pilot who asked for another has it.
+// keepFieldRunway clears FieldRunway when Runway is no longer the runway the
+// field was landing, so a pilot who asked for another keeps it.
 func (s *State) keepFieldRunway() {
 	if s.FieldRunway != "" && contract.NormalizeRunway(s.FieldRunway) != contract.NormalizeRunway(s.Runway) {
 		s.FieldRunway = ""

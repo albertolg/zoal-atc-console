@@ -13,22 +13,17 @@ import (
 
 // Arrival sectors (docs/architecture/traffic-flow.md, 3).
 //
-// A field that publishes several Arrival frequencies under one name —
-// Toronto's 124.475, 125.4, 132.8 and 134.175 are all "TORONTO" — says
+// A field that publishes several Arrival frequencies under one name says
 // nothing about which works which aircraft, so its names cannot split it. A
-// real terminal splits its arrivals by the gate they come in over, the point
-// a STAR's transitions converge on: Toronto's corner posts, IMEBA, RAGID and
-// VIBLI to the northeast, LINNG to the southeast, NAKBO to the southwest and
-// BOXUM to the northwest. The gates are published (CIFP), so they are the
-// split: grouped around the field by the widest empty arcs between them, one
-// group per position in published order, and an aircraft takes the gate
-// nearest its own bearing from the field, which is the one it is coming over
-// whether or not it filed the STAR.
+// real terminal splits its arrivals by the gate they come in over, the point a
+// STAR's transitions converge on. The gates are published (CIFP), so they are
+// the split: grouped around the field by the widest empty arcs between them,
+// one group per position in published order. An aircraft takes the gate nearest
+// its own bearing from the field, whether or not it filed the STAR.
 //
-// Which published frequency works which corner is not in any file this
-// console reads. The assignment is the published order against the gates'
-// order round the field: consistent on every console and every day, and
-// nobody's real sectorisation.
+// Which published frequency works which corner is not in any file this console
+// reads. The assignment is the published order against the gates' order round
+// the field: the same on every console, and not the real sectorisation.
 
 // arrivalGate is one STAR's gate and its true bearing from the field.
 type arrivalGate struct {
@@ -159,11 +154,10 @@ type Fixes interface {
 // The dataset finds fixes, so a field it publishes is split by gate.
 var _ Fixes = (*navdata.Dataset)(nil)
 
-// byArrivalGate is the Arrival position an airborne aircraft is worked by at
-// a field whose several Approach positions are published under one name, so
-// that the names cannot split them: the one for the STAR gate it is coming
-// over. Where the names do differ, they are the split, and this
-// says nothing.
+// byArrivalGate is the Arrival position for an airborne aircraft at a field
+// whose several Approach positions are published under one name: the one for
+// the STAR gate it is coming over. Where the names differ, they are the split,
+// and this answers nothing.
 func (d *Directory) byArrivalGate(ctx context.Context, airport navdata.Airport, role contract.Role,
 	candidates []contract.StationView, at contract.AircraftState) (contract.StationView, bool) {
 	position := at.Position()
@@ -193,11 +187,10 @@ func (d *Directory) byArrivalGate(ctx context.Context, airport navdata.Airport, 
 
 // oneLabel is whether every position is published under the same label: the
 // source's own text, which is where a field writes a split ("Ground South",
-// "APP 2"). The spoken name is not, because its place is Navigraph's call name
-// for each channel. At O'Hare four Approach channels are all "APP", one is
-// said "O'hare Approach" and the rest "Chicago Approach", and comparing those
-// sent every arrival to the first channel however many positions were open.
-// A channel whose label the airport does not publish falls back to the names.
+// "APP 2"). The spoken name is not compared, because its place comes from
+// Navigraph's call name for each channel and may differ between positions with
+// one label. A channel whose label the airport does not publish falls back to
+// the names.
 func oneLabel(airport navdata.Airport, stations []contract.StationView) bool {
 	labels := make([]string, 0, len(stations))
 	for _, station := range stations {

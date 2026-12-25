@@ -31,10 +31,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Whole arrivals flown by this position over the installation's own ground and
-// with its own procedures, each twice: with the ground and without (A92). The
-// aircraft is motion's, which reads everything back and does it; there is no
-// wind and no other traffic.
+// These tests fly whole arrivals by this position over the installation's own
+// ground and with its own procedures, each twice: with the ground and without.
+// The aircraft is motion's, which reads everything back and does it; there is
+// no wind and no other traffic.
 
 // published is a dataset kept in memory for the length of the test.
 type published struct {
@@ -443,8 +443,7 @@ func TestArrivalsOverTheRealGround(t *testing.T) {
 		start: motion.State{Position: geo.At(-44.2090, 168.889), HeadingDeg: 216.6, AltitudeFt: 30360, GroundspeedKts: 400},
 		asks:  &zulu, asksAfter: 80 * time.Second,
 	}, {
-		// Where N508SB checked in on 16 December, and was turned to 235 and down
-		// to 11,000.
+		// A field in mountains with no instrument approach to the runway.
 		name: "N508SB", field: "MMTG", runway: "32", aircraft: "FA8X", clear: true,
 		start: motion.State{Position: geo.At(16.4133, -92.2140), HeadingDeg: 257, AltitudeFt: 19013, GroundspeedKts: 389},
 	}}

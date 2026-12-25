@@ -11,23 +11,19 @@ import (
 	redisgo "github.com/redis/go-redis/v9"
 )
 
-// The compare-and-set shapes more than one store needs.
+// The compare-and-set scripts more than one store needs.
 //
-// Whether something is free, and whether a record is newer than the one that
-// stands, cannot be asked in one round trip and answered in another: two
-// consoles would both be told yes. So each is one script, and the stores that
-// ask the same question share it. A store whose rule is its own — weather
-// refuses an observation no newer than the one it has, a flight plan compares
-// its filing time as text, the picture treats a corrupt record as an error —
-// keeps a script of its own, because those differences are decisions.
+// A check and the write that depends on it must be one script, or two consoles
+// could both pass the check. Stores with a different rule keep a script of
+// their own: weather refuses an observation no newer than the one it has, a
+// flight plan compares its filing time as text, and the picture treats a
+// corrupt record as an error.
 
 // takeHold is compare-and-set on the flight holding a key.
 //
-// The holder may re-take its own hold, which is what makes a reissued
-// clearance and a reclaimed turn safe: they extend one hold rather than
-// competing with it. Anybody else is refused and told who has it, because a
-// controller that cannot say why something is unavailable has nothing to tell
-// the pilot.
+// The holder may re-take its own hold, so a reissued clearance or a reclaimed
+// turn extends it. Anybody else is refused and told who has it, so the
+// controller can tell the pilot why it is unavailable.
 var takeHold = redisgo.NewScript(`
 local held = redis.call('GET', KEYS[1])
 if held then
@@ -40,10 +36,10 @@ redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[3])
 return {1, ARGV[1]}
 `)
 
-// dropIfField deletes a record only while the named field of it still has the
-// value the caller knows: a release from a flight that no longer holds a
-// runway must not free it for the one that does, and a withdrawal naming a
-// superseded clearance must leave its successor alone.
+// dropIfField deletes a record only while the named field still has the value
+// the caller knows: a late release must not free a runway another flight now
+// holds, and a withdrawal naming a superseded clearance must leave its
+// successor alone.
 var dropIfField = redisgo.NewScript(`
 local held = redis.call('GET', KEYS[1])
 if not held then
@@ -80,13 +76,12 @@ redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[3])
 return 1
 `)
 
-// hold takes a key for one flight until a moment, and answers with the hold
-// that stands: the caller's own, or the one that refused it. what names the
-// resource for an operator reading the error, and name the one being held.
+// hold takes a key for one flight until a moment, and returns the hold that
+// stands: the caller's own, or the one that refused it. what names the kind of
+// resource in errors, and name the one being held.
 //
-// It is a lease and not a stored flag: a console killed while holding a runway
-// never gets to give it back, and a runway nothing can release is a field that
-// stops working. Every hold carries its own expiry.
+// Every hold is a lease with its own expiry, so a console killed while holding
+// a runway does not block it for ever.
 func hold[T any](ctx context.Context, client *Client, what, name, key string,
 	record T, flightID string, until time.Time) (T, bool, error) {
 

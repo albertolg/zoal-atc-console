@@ -8,17 +8,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// handoff sends the arrival to Tower.
-//
-// It waits for two things: the approach clearance, because an aircraft still
-// being worked by this position has nothing to say to Tower yet, and the
-// distance, because the runway is Tower's to sequence and ten miles is where
-// that starts mattering.
+// handoff sends the arrival to Tower once its approach clearance is read back
+// and it is on its approach within towerHandoffNM. Before that it is still
+// being worked by this position and has nothing to say to Tower.
 func (m *Module) handoff(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.HandedTo != "" || state.Approach == nil || !state.Approach.ReadBack {
-		// Not before the clearance is read back. Into Miami "cleared ILS
-		// runway zero niner approach" was followed two seconds later by
-		// "contact Tower", before the pilot had said a word of it (A53).
+		// Not before the clearance is read back, or the pilot is sent away
+		// before answering it.
 		return contract.Outcome{}, false, nil
 	}
 	field, issue := m.field(ctx, input)
@@ -33,15 +29,13 @@ func (m *Module) handoff(ctx context.Context, rec *recorder, state State, input 
 		return contract.Outcome{}, false, nil
 	}
 	if miles, on, curved := m.onCurvedApproach(ctx, state, input); curved {
-		// Measured along the approach: at UGPED an arrival to Queenstown is
-		// seven miles from the field and thirty from the runway (A89).
+		// Measured along the approach, because a curved one can be near the
+		// field with many miles still to fly.
 		if !on || miles > towerHandoffNM {
 			return contract.Outcome{}, false, nil
 		}
 	} else if final, drawn := m.clearedFinal(ctx, state, input); drawn {
 		// An instrument approach is handed over once the aircraft is on it.
-		// Into Vancouver Tower was named in the same second as the ILS
-		// clearance, to an aircraft ten miles northeast and pointing away.
 		if !final.established(ownship) {
 			return contract.Outcome{}, false, nil
 		}
@@ -49,11 +43,8 @@ func (m *Module) handoff(ctx context.Context, rec *recorder, state State, input 
 		return contract.Outcome{}, false, nil
 	} else if final, drawn := m.visualFinal(ctx, state, input); drawn && near > visualHandoffAnywhereNM &&
 		!final.joining(ownship) {
-		// A visual is handed over on its final or turning onto it, not
-		// because it came within ten miles of the field on the way there.
-		// Into Santa Ana SKW3911 was handed to Tower ten miles west of the
-		// field, heading 061 for a join point north of it, and Tower
-		// cleared it to land from nine (A68).
+		// A visual is handed over on its final or turning onto it. Being within
+		// ten miles of the field on the way there is not enough.
 		return contract.Outcome{}, false, nil
 	}
 	return m.towerHandoff(ctx, rec, state, input)
@@ -65,8 +56,7 @@ func (m *Module) towerHandoff(ctx context.Context, rec *recorder, state State, i
 	tower, published := m.positionFor(ctx, input, contract.RoleTower)
 	channel := tower.FrequencyHz
 	if published == 0 {
-		// No Tower at this field. The arrival stays with this position, which
-		// is what an uncontrolled field means.
+		// No Tower at this field, so the arrival stays with this position.
 		return contract.Outcome{}, false, nil
 	}
 	rec.Add(eventHandedOff, handedOff{To: contract.RoleTower, FrequencyHz: channel})
@@ -81,22 +71,14 @@ func (m *Module) towerHandoff(ctx context.Context, rec *recorder, state State, i
 	return outcome, true, err
 }
 
-// channelFor is the frequency this console will actually answer on for a role
-// at this field.
+// channelFor is the frequency this console answers on for a role at this field,
+// and how many positions the field publishes for it.
 //
-// The first published position and not "the only one", which is the rule this
-// replaced. A field publishing several used to get no frequency at all, on the
-// argument that naming the wrong one is worse than naming none — and that is
-// true where a facility really works several sectors and this console might
-// pick the wrong one. It does not. Routing resolves an inbound call to the
-// first position published for a role, so the console staffs exactly one
-// frequency per role per field and every other one is silence.
-//
-// Toronto publishes two Tower positions and three Ground. A pilot told "contact
-// Tower" with no number at a field like that picks one, and has a fifty-fifty
-// chance of picking the one nothing is listening on — which is what happened,
-// and what this is for. Sending a pilot to the frequency this console answers
-// on is the only answer that is true about this console.
+// Where a field publishes several and nothing says which one works the
+// aircraft, it is the first. Routing resolves an inbound call to the first
+// position published for a role, so that is the one this console staffs. The
+// pilot must be given that number: told only "contact Tower", they may pick a
+// frequency nobody is listening on.
 func (m *Module) channelFor(ctx context.Context, input contract.Input, role contract.Role) (contract.FrequencyHz, int) {
 	station, count := m.positionFor(ctx, input, role)
 	return station.FrequencyHz, count
@@ -110,9 +92,6 @@ func (m *Module) positionFor(ctx context.Context, input contract.Input, role con
 	}
 	// The field's own answer first, where it publishes several positions for
 	// this role and its names say which part of the aerodrome each one works.
-	// A pilot sent to the sector that has them is the only answer that is both
-	// a real frequency and the right one; everything below is what to say when
-	// nothing published distinguishes them.
 	if station, found := contract.WorkingPosition(ctx, m.sectors, input.Station.Facility, role, input.World.Ownship); found {
 		return station, 1
 	}

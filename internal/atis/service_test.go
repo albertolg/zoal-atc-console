@@ -45,8 +45,7 @@ func lettersOver(t *testing.T, before, after contract.Observation) (string, stri
 	return first.Letter, second.Letter
 }
 
-// The numbers in minima are what a pilot may or may not fly in, so the letter
-// has to move on the metre that crosses one.
+// The letter moves on the metre that crosses a category boundary.
 func TestVisibilityCrossingAMinimumAdvancesTheLetter(t *testing.T) {
 	seeing := func(meters int) contract.Observation {
 		report := ottawa()
@@ -73,8 +72,8 @@ func TestVisibilityCrossingAMinimumAdvancesTheLetter(t *testing.T) {
 	}
 }
 
-// A ceiling is the same idea, and having none at all is a sky of its own: a
-// broken layer forming at any height is news to a pilot who was told of none.
+// A ceiling has categories too, and having none at all is one of them: a broken
+// layer forming at any height advances the letter.
 func TestACeilingCrossingAMinimumAdvancesTheLetter(t *testing.T) {
 	under := func(feet int) contract.Observation {
 		report := ottawa()
@@ -106,8 +105,8 @@ func TestACeilingCrossingAMinimumAdvancesTheLetter(t *testing.T) {
 	}
 }
 
-// A console wired without one of these would fail on the first pilot to ask.
-// It says so at startup instead, and says which one is missing.
+// A service missing a required port is refused at startup, naming the port,
+// rather than failing on the first pilot to ask.
 func TestAServiceMissingASourceIsRefusedByName(t *testing.T) {
 	weather := reporting(ottawa())
 	for name, build := range map[string]func() (*atis.Service, error){

@@ -92,8 +92,8 @@ func (f *facility) onStream(t *testing.T, stream string) []event.Delivery {
 	return entries
 }
 
-// A call the console could not take is refused. An answer of "accepted" is
-// what the cockpit starts saying the call on, and nobody would ever reply.
+// A call the console could not take is refused. The cockpit starts saying the
+// call aloud when the answer is "accepted", and nobody would ever reply.
 func TestACallThatCouldNotBeTakenIsRefused(t *testing.T) {
 	for name, tc := range map[string]struct {
 		action, payload, stream string

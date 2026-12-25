@@ -25,7 +25,7 @@ func answered(path string, handler gin.HandlerFunc) *httptest.ResponseRecorder {
 	return recorder
 }
 
-// A script reads JSON whatever happened, a person reads one line of text.
+// A script gets a JSON error, a person one line of text.
 func TestAFailureIsJSONForAScriptAndALineForAPerson(t *testing.T) {
 	failed := answered("/", func(c *gin.Context) {
 		view.Failed(c, http.StatusServiceUnavailable, errors.New(`dial "redis"`))

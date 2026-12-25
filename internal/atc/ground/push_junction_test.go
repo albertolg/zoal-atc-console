@@ -12,9 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// The fictional PUSH field: two stands whose lead-ins end on neighbouring
-// junctions of one taxiway, as Toronto's Ramp 248 and Gate 193 do on Delta
-// Victor.
+// pushPlaces are positions on the fictional PUSH field: two stands whose
+// lead-ins end on neighbouring junctions of one taxiway.
 //
 //	       Gate A          Gate B
 //	         |               |
@@ -82,13 +81,10 @@ func parkedAt(stand string) contract.WorldView {
 	}
 }
 
-// Into Toronto on 2 December FJO67M was pushed off Ramp 248 onto Delta Victor
-// with its nose toward the next junction, and sixteen seconds later ROU1701
-// was pushed off Gate 193 onto that junction. The two pushes held different
-// pavement, so neither refused the other, and the two aircraft finished 40
-// metres apart, each in the other's way, and never moved again. A push holds
-// the junction its nose is pointed at as well as the pavement it is pushed
-// over: that is where the aircraft goes next, and nobody else is put there.
+// A push holds the junction its nose will point at as well as the pavement it
+// is pushed over, because that is where the aircraft goes next. Otherwise a
+// second push onto that junction would leave the two aircraft blocking each
+// other.
 func TestNoPushEndsOnTheJunctionAnotherPushIsFacing(t *testing.T) {
 	ctx := context.Background()
 	zones := newAuthority()
@@ -109,7 +105,7 @@ func TestNoPushEndsOnTheJunctionAnotherPushIsFacing(t *testing.T) {
 	assert.Contains(t, held.Transmission.Text, "expect pushback", "not pushed into the first one's way")
 	assert.Empty(t, zones.places("rou1701"))
 
-	// The first one taxis, and its push's pavement goes back.
+	// The first aircraft taxis, and its push's pavement is released.
 	require.NoError(t, zones.Release(ctx, "PUSH", "fjo67m"))
 	approved, err := second.WorldChanged(ctx, contract.WorldPositionReport, "")
 	require.NoError(t, err)

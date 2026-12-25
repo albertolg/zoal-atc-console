@@ -15,7 +15,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// standBook is the shared stand authority, in memory.
+// standBook is an in-memory stand authority.
 type standBook struct {
 	mu    sync.Mutex
 	holds map[string]contract.StandHold
@@ -110,9 +110,8 @@ func landedAs(designator string) contract.WorldView {
 	return world
 }
 
-// Into CYUL the pilot asked to "taxi to gate" twice and had no gate to name.
-// A pilot who names no gate is given one the aircraft fits, without being
-// asked which, and it is held so nobody else is sent there.
+// A pilot who names no gate is given one the aircraft fits, without being asked
+// which, and it is held so nobody else is sent there.
 func TestAnArrivalWithNoGateIsGivenOneItFits(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	model := &speaking{turns: []judgementStub{
@@ -146,8 +145,8 @@ func TestASmallerAircraftIsGivenTheSmallerGate(t *testing.T) {
 	assert.Contains(t, given.Transmission.Text, "taxi to Gate 30")
 }
 
-// A gate the pilot names is checked: one the aircraft does not fit is said so,
-// and the aircraft is sent to one it does.
+// A named gate the aircraft does not fit is refused, and one that fits is
+// given.
 func TestANamedGateTooSmallIsRefusedWithOneThatFits(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	h := gatedGround(t, judging("taxi_request", 0.94, map[string]string{"destination": "gate 30"}), book)
@@ -160,8 +159,8 @@ func TestANamedGateTooSmallIsRefusedWithOneThatFits(t *testing.T) {
 	assert.Empty(t, book.holder("Gate 30"))
 }
 
-// A gate somebody else holds, or somebody is parked on, is occupied, and
-// another is named.
+// A gate another flight holds, or an aircraft is parked on, is occupied, and
+// another is given.
 func TestANamedGateSomebodyHasIsOccupied(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	_, _, err := book.Hold(context.Background(), contract.StandHold{
@@ -190,7 +189,6 @@ func TestANamedGateSomebodyHasIsOccupied(t *testing.T) {
 	assert.Contains(t, refused.Transmission.Text, "Gate 21 is occupied, taxi to Gate 20")
 }
 
-// A gate the aircraft fits and nobody has is simply where it goes, held.
 func TestANamedGateThatFitsIsHeld(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	h := gatedGround(t, judging("taxi_request", 0.94, map[string]string{"destination": "gate 21"}), book)
@@ -203,8 +201,8 @@ func TestANamedGateThatFitsIsHeld(t *testing.T) {
 	assert.Equal(t, "flight-1", book.holder("Gate 21"))
 }
 
-// replying is a model that says exactly these texts, in order, whatever it is
-// asked: the reply as it came back, not as a stub would write it.
+// replying is a model that returns exactly these texts in order, so a test can
+// supply malformed replies.
 type replying struct {
 	texts []string
 	said  int
@@ -216,9 +214,7 @@ func (r *replying) Invoke(_ context.Context, request contract.ModelRequest) (con
 	return contract.ModelResponse{RequestID: request.ID, Task: request.Task, Text: text}, nil
 }
 
-// Into Chicago "Request a gate. I don't have one" came back from the model as
-// a taxi request to a gate with a broken second act — `"slots:{}` — and Ground
-// answered "say again" (G61). The first act read cleanly; the gate is given.
+// A malformed second act does not discard a first act that parsed cleanly.
 func TestABrokenSecondActDoesNotLoseTheGateRequest(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	model := &replying{texts: []string{
@@ -234,8 +230,8 @@ func TestABrokenSecondActDoesNotLoseTheGateRequest(t *testing.T) {
 	assert.NotContains(t, given.Transmission.Text, "say again")
 }
 
-// A broken act behind the first that might have been an emergency is not cut
-// away: that turn is still "say again".
+// If the malformed act might have been an emergency, the turn is not trusted
+// and the pilot is asked to say again.
 func TestABrokenEmergencyBehindATaxiIsNotDropped(t *testing.T) {
 	model := &replying{texts: []string{
 		`{"intent":"taxi_request","confidence":0.94,"slots":{"destination":"gate"},"also":[{"intent":"distress","confidence":0.9,"slots:{}}]}`,
@@ -249,10 +245,7 @@ func TestABrokenEmergencyBehindATaxiIsNotDropped(t *testing.T) {
 	assert.Equal(t, contract.CategorySayAgain, result.Transmission.Category)
 }
 
-// Into Chicago "Please assign your gate" was read as a remark and answered
-// "Ground has no information on that" (G62), because Ground had asked "say
-// gate" and the answer named none. Ground no longer asks: the request that
-// names no gate is given one.
+// A pilot asking to be assigned a gate is given one, not asked to name it.
 func TestAPilotAskingToBeAssignedAGateIsGivenOne(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	model := &speaking{turns: []judgementStub{
@@ -268,9 +261,8 @@ func TestAPilotAskingToBeAssignedAGateIsGivenOne(t *testing.T) {
 	assert.NotContains(t, given.Transmission.Text, "stand by")
 }
 
-// Into VECC the pilot asked for gate 8, which the field does not publish, and
-// was asked "say destination" four times (#1101). A numbered gate the field
-// does not have is said so, and the aircraft is given one it fits.
+// A numbered gate the field does not publish is refused by name, and the
+// aircraft is given one it fits.
 func TestAGateTheFieldDoesNotPublishIsRefusedWithOneThatFits(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	h := gatedGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "gate 8"}), book)
@@ -284,8 +276,8 @@ func TestAGateTheFieldDoesNotPublishIsRefusedWithOneThatFits(t *testing.T) {
 	assert.Equal(t, "flight-1", book.holder("Gate 30"))
 }
 
-// With nowhere the aircraft fits either, the answer is "unable" naming the
-// place, never "say destination" and never a runway.
+// When no gate fits either, the answer is "unable" naming the place, never "say
+// destination" and never a runway.
 func TestAGateTheFieldDoesNotPublishWithNoneFreeIsUnable(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	for _, node := range gatedField().Nodes {
@@ -306,9 +298,8 @@ func TestAGateTheFieldDoesNotPublishWithNoneFreeIsUnable(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "unable taxi to gate 8")
 }
 
-// Into VECC the answer to "say destination" was "Gate 8", and the model filed
-// it as the origin, so the request still named nowhere and the arrival was
-// sent to runway 01L (#1101). The answer to that question is the destination.
+// A place given in answer to "say destination" is the destination, even when
+// the model files it as the origin.
 func TestTheAnswerToSayDestinationIsTheDestination(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	model := &speaking{turns: []judgementStub{
@@ -330,10 +321,8 @@ func TestTheAnswerToSayDestinationIsTheDestination(t *testing.T) {
 	assert.NotContains(t, given.Transmission.Text, "runway two five")
 }
 
-// An AI arrival parks and leaves two minutes later, and one that the real
-// pilots fly away from leaves before it parks. Either way its session ends,
-// and the gate it was sent to is somebody else's again at once: held for the
-// rest of its thirty minutes, it was refused to every arrival behind it.
+// When a session ends, its gate is released at once. Otherwise the hold would
+// run to its expiry and refuse the gate to every later arrival.
 func TestAnEndedSessionGivesItsGateBack(t *testing.T) {
 	book := &standBook{holds: map[string]contract.StandHold{}}
 	model := &speaking{turns: []judgementStub{
@@ -346,19 +335,16 @@ func TestAnEndedSessionGivesItsGateBack(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "flight-1", book.holder("Gate 21"))
 
-	// As activation delivers it: no facility and no frequency.
+	// Activation delivers a session end with no facility and no frequency.
 	result, err := h.SessionEnded(context.Background(), "ai_left_the_bubble")
 	require.NoError(t, err)
 	assert.Equal(t, "ground_flight_session_ended", result.Outcome.NoActionReason)
 	assert.Empty(t, book.holder("Gate 21"), "the gate goes back with the session")
 }
 
-// A gate Ground chooses is one the aircraft can be sent to now. Into Ottawa on
-// 29 November ACA252 asked for the gate and was given Gate 28, whose lead-in
-// Porter 277 held from a push: "hold position, traffic", naming nowhere, until
-// the pilot named another gate themselves. Gate 21's lead-in held by another
-// aircraft's push, the heavy is given Gate 20, the next that fits, and Gate 21
-// is left alone.
+// Ground chooses a gate the aircraft can be sent to now. With the lead-in to
+// Gate 21 held by another aircraft's push, the heavy is given Gate 20, the next
+// that fits, and Gate 21 is left unheld.
 func TestAGateWhoseLeadInSomebodyHoldsIsNotTheOneChosen(t *testing.T) {
 	ctx := context.Background()
 	book := &standBook{holds: map[string]contract.StandHold{}}
@@ -384,7 +370,7 @@ func TestAGateWhoseLeadInSomebodyHoldsIsNotTheOneChosen(t *testing.T) {
 	assert.Equal(t, "Gate 20", groundState(t, h).Stand)
 }
 
-// Where no gate can be reached now, the aircraft still gets the best one and
+// Where no gate can be reached now, the aircraft is given the best one and
 // waits for its pavement, rather than being told there is no gate.
 func TestWithEveryGateBlockedTheBestIsStillGiven(t *testing.T) {
 	ctx := context.Background()

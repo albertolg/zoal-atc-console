@@ -11,12 +11,12 @@ import (
 // codex is OpenAI's Codex CLI, through `codex exec --json`.
 type codex struct{}
 
-// codexTools are the features that give Codex something to act with. One a
-// later release no longer knows is an error that names it, at startup: better
-// than finding out that a renamed shell was left on.
+// codexTools are the features that give Codex something to act with. A Codex
+// release that does not know one fails with an error naming it, so a renamed
+// tool is found at startup rather than left on.
 //
-// code_mode_host is the one that matters most. The current models reach every
-// other tool through it, and without it each attempt fails closed.
+// code_mode_host matters most: the current models reach every other tool
+// through it, and without it each attempt fails closed.
 var codexTools = []string{
 	"code_mode_host", "shell_tool", "unified_exec", "view_image", "image_generation",
 	"apps", "plugins", "hooks", "browser_use", "computer_use", "goals", "sleep_tool",

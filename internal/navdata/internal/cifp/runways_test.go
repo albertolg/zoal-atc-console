@@ -17,7 +17,7 @@ const (
 )
 
 // runwayRow is Tuxtla's row with its end and its position replaced. The places
-// are made up: these tests are about the notation, not a field.
+// are made up.
 func runwayRow(end, position string) string {
 	return "RWY:" + end + ",     ,      ,01503, ,    , ,   ;" + position + ",0000;"
 }
@@ -69,8 +69,8 @@ func TestAnEndListedTwiceKeepsItsFirstPosition(t *testing.T) {
 	assert.InDelta(t, 16.571439, runways[0].Ends[0].LatitudeDeg, 1e-5)
 }
 
-// A threshold whose place cannot be read is no threshold: a runway drawn to
-// zero north, zero east is worse than a runway missing.
+// A threshold whose place cannot be read is no threshold, rather than one at
+// zero north, zero east.
 func TestAnEndWithNoReadablePositionMakesNoRunway(t *testing.T) {
 	require.Equal(t, []string{"15/33"}, runwayNames(tuxtla15, tuxtla33))
 	for name, row := range map[string]string{

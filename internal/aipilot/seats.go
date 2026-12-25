@@ -16,10 +16,10 @@ type SeatMenu struct {
 	Seen    time.Time       `json:"seen,omitzero"`
 }
 
-// seatFresh is how much longer ago than the channel's latest a seat's menu
-// may have been published and still be decided on. A position publishes
-// after every turn and every position report; one that has stopped has let
-// the aircraft go, and its last menu is not the channel's any more.
+// seatFresh is how much longer ago than the channel's latest a seat's menu may
+// have been published and still be decided on. A position publishes after every
+// turn and every position report, so one that has stopped has let the aircraft
+// go.
 const seatFresh = 2 * time.Minute
 
 // seatOf names the seat a menu is from.

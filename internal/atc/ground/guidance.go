@@ -9,19 +9,17 @@ import (
 )
 
 // Guidance is the taxi route Ground has cleared the aircraft along, for the
-// cockpit to light (#1041).
+// cockpit to light.
 //
-// Only a route the pilot has read back is lit, because the lights repeat the
-// instruction and an instruction not yet read back may still be corrected:
-// lighting it first would have the aircraft following a route Ground has not
-// confirmed it heard. Only the stretch to the hold short is lit, ending on its
-// stop bar, because that is as far as the aircraft is cleared; the rest comes
-// with the next instruction, and so do the next lights.
+// Only a route the pilot has read back is lit, because an instruction not yet
+// read back may still be corrected. Only the stretch to the hold short is lit,
+// ending on its stop bar, because that is as far as the aircraft is cleared;
+// the rest comes with the next instruction.
 //
 // The lights go out where Ground stops working the route: lent to Tower to
-// cross a runway (Tower clears that, in words), handed to Tower at the
-// departure end, held in position behind traffic until told to continue, at
-// the end of the taxi, and when the session ends.
+// cross a runway, handed to Tower at the departure end, held in position behind
+// traffic until told to continue, at the end of the taxi, and when the session
+// ends.
 func (m *Module) Guidance(ctx context.Context, turn contract.Turn) (contract.Guidance, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -70,8 +68,8 @@ func guidanceFor(field *diagram, instruction TaxiInstruction) contract.Guidance 
 	for i, id := range instruction.Path {
 		node, found := field.nodes[id]
 		if !found {
-			// A route through a place the diagram no longer has cannot be
-			// lit honestly: the lights would join its neighbours straight.
+			// Without a place the diagram no longer has, the lights would join
+			// its neighbours in a straight line.
 			return contract.Guidance{}
 		}
 		point := contract.GuidancePoint{Point: geo.At(node.LatitudeDeg, node.LongitudeDeg), Node: id}

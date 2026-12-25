@@ -11,16 +11,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Into Chicago on 28 November, ACA252 checked in at 2,000 feet five miles east
-// of O'Hare, on the centreline of 27R and tracking it, and was told to expect
-// the visual and report the field. Five seconds later, on a position report,
-// it was told "turn right heading zero seven five, vector for visual approach
-// runway two seven right": a half circle away from the runway, given to an
-// aircraft already on its final. The heading held the frequency long enough
-// that the visual clearance asked for after it had not played when the pilot
-// went to Tower, and Approach never handed the aircraft over (A69).
-//
-// An arrival already on the final it is expecting is given no vector to it.
+// An arrival that checks in already on the final it is expecting is given no
+// vector to it: any heading would turn it away from the runway.
 
 // The visual expected: nothing is said until the pilot reports the field, and
 // then the visual is cleared.

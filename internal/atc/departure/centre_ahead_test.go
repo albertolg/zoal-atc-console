@@ -14,10 +14,9 @@ import (
 
 const torontoCentreChannel contract.FrequencyHz = 124025000
 
-// nearTheBoundary is Ottawa's sky with the Toronto boundary drawn west of the
+// nearTheBoundary is Ottawa's sky with a centre boundary drawn west of the
 // field: Montreal Centre over the terminal area and east of the line, Toronto
-// Centre west of it. AC21 left Ottawa westbound with that line three miles
-// ahead.
+// Centre west of it.
 func nearTheBoundary(torontoBeyondNM float64) contract.Airspace {
 	montreal := terminal()
 	return contract.AirspaceFunc(func(ctx context.Context, latitude, longitude, altitudeFt float64) (contract.StationView, bool, error) {
@@ -51,9 +50,8 @@ func levelledAtTheTop(t *testing.T, sky contract.Airspace) *scenario.Harness {
 	return h
 }
 
-// The live flight: at the top of the terminal area with Montreal overhead and
-// Toronto a minute ahead. It goes to Toronto, not to Montreal for sixty seconds
-// of "radar contact".
+// At the top of the terminal area with Montreal overhead and Toronto a minute
+// ahead, the aircraft goes straight to Toronto.
 func TestAClimbOutOfTheTopIsHandedToTheCentreTheAircraftIsEntering(t *testing.T) {
 	h := levelledAtTheTop(t, nearTheBoundary(15))
 
@@ -87,8 +85,8 @@ func TestLeavingTheTerminalAreaSidewaysIsHandedToTheCentreAhead(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Toronto Center")
 }
 
-// A boundary the aircraft would only clip — Toronto a minute on, Montreal again
-// a minute after — is not a centre it is entering.
+// A boundary the aircraft would only clip, with Toronto a minute on and
+// Montreal again a minute after, is not a centre it is entering.
 func TestASliceOfAnotherCentreIsNotWhereTheAircraftIsGoing(t *testing.T) {
 	montreal := nearTheBoundary(15)
 	sliver := contract.AirspaceFunc(func(ctx context.Context, latitude, longitude, altitudeFt float64) (contract.StationView, bool, error) {
@@ -108,10 +106,8 @@ func TestASliceOfAnotherCentreIsNotWhereTheAircraftIsGoing(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "contact Montreal Center")
 }
 
-// A pilot handed on who calls again somewhere else is told where to go from
-// there. Off Vancouver, Boundary Bay Departure sent ACA252 to Victoria Approach
-// at 7,200 feet and, called again at 16,000 in the centre's sky, said "contact
-// Victoria Intl Approach" a second time.
+// A pilot already handed on who calls again from another controller's sky is
+// told where to go from there, not the old handoff.
 func TestAHandoffRepeatedLaterIsDecidedFromWhereTheAircraftIsNow(t *testing.T) {
 	h := levelledAtTheTop(t, nearTheBoundary(15))
 	h.World(out(12, 90, 11500))

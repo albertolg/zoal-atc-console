@@ -9,10 +9,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// stateSchema is 2 rather than 1 because a Tower that decided nothing shipped
-// first, and its private state was also version 1. A stored stub record must
-// not decode as a controller that believes it has cleared somebody onto a
-// runway.
+// stateSchema is 2 because an earlier Tower that decided nothing stored its
+// private state as version 1. A record from it must not decode as a controller
+// that believes it has cleared somebody onto a runway.
 const stateSchema uint16 = 2
 
 // Tower's own operating limits. Every one of them is a judgement about a piece
@@ -28,8 +27,8 @@ const (
 	maxReadbackReminders = 2
 
 	// departureHold is how long a takeoff clearance keeps the runway when
-	// nothing tells Tower the aircraft has gone. It is the backstop and not the
-	// mechanism: an aircraft observed airborne gives the runway back at once.
+	// nothing tells Tower the aircraft has gone. It is a backstop: an aircraft
+	// observed airborne gives the runway back at once.
 	departureHold = 3 * time.Minute
 	// arrivalHold is longer because a landing clearance is issued while the
 	// aircraft is still minutes from the threshold.
@@ -43,18 +42,14 @@ const (
 	// does not stop every departure.
 	occupiedMeters = 75
 	// vacatedMeters is how far clear an aircraft has to be before Tower calls
-	// the runway its own again. Wider than occupiedMeters on purpose: the
-	// runway must be properly clear, not marginally so.
+	// the runway its own again. It is wider than occupiedMeters so that the
+	// runway is properly clear, not marginally so.
 	vacatedMeters = 150
-	// onTheRunwayMeters is close enough to the centreline to be on the
-	// pavement rather than near it.
-	//
-	// Half of a wide runway is about 30 metres and a hold line stands back
-	// 75 or more, so this sits between them: an aircraft inside it is on the
-	// surface, and one at a holding position is not. It is deliberately not
-	// vacatedMeters, which answers the opposite question — far enough away to
-	// be done — and using one number for both is what made a crossing that had
-	// not started indistinguishable from one in progress.
+	// onTheRunwayMeters is close enough to the centreline to be on the pavement
+	// rather than near it. Half of a wide runway is about 30 metres and a hold
+	// line stands back 75 or more, so this sits between them. It is separate
+	// from vacatedMeters so that a crossing that has not started can be told
+	// from one in progress.
 	onTheRunwayMeters = 50
 	// staleObservation is how old a weather report may be and still be read
 	// onto a radio with a clearance.
@@ -64,11 +59,8 @@ const (
 // Timer kinds Tower schedules for itself.
 const timerReadbackOverdue = "tower.readback_overdue"
 
-// Coordination kinds Tower speaks.
-//
-// The first two are Ground's, and their names and payload shape belong to the
-// exchange rather than to either package: Ground asks before it puts an
-// aircraft on pavement it does not own, and this is the answer.
+// Coordination kinds Tower speaks and hears. Their names and payload shapes
+// belong to the exchange between the positions, not to this package.
 const (
 	coordinationGroundHandoff = "ground.handoff"
 	// coordinationApproachHandoff is Approach passing an arrival on. It
@@ -85,15 +77,12 @@ const (
 	handoffForMissedApproach = "missed_approach"
 )
 
-// Why Ground gave this position an aircraft.
+// Why Ground gave this position an aircraft. A departure is a transfer and this
+// position keeps it. A crossing is a loan: Tower puts the aircraft across the
+// runway and gives it back on the far side with the taxi unfinished.
 //
-// A departure is a transfer and this position keeps it. A crossing is a loan:
-// Tower owns the pavement, so it takes the aeroplane, says the words itself,
-// and gives it back on the far side with the taxi unfinished.
-//
-// An empty purpose is a departure, because that is what every handoff was
-// before this and an older Ground's coordination must not become a crossing
-// nobody asked for.
+// An empty purpose is a departure, so a payload without the field never becomes
+// a crossing nobody asked for.
 const (
 	handoffForDeparture = "departure"
 	handoffForCrossing  = "crossing"
@@ -102,24 +91,24 @@ const (
 // runwayCoordination is the payload Ground sends and expects back.
 type runwayCoordination struct {
 	// Purpose is handoffForDeparture or handoffForCrossing, and Destination is
-	// where the taxi was going when a crossing interrupted it — carried so the
-	// hand-back names the runway the aircraft is still heading for rather than
-	// the one it has just crossed.
+	// where the taxi was going when a crossing interrupted it, so the hand-back
+	// names the runway the aircraft is still heading for rather than the one it
+	// has just crossed.
 	Purpose     string `json:"purpose,omitempty"`
 	Destination string `json:"destination,omitempty"`
 	// Intersection is the taxiway of an intersection departure the pilot asked
 	// Ground for. Empty is a full-length departure.
 	Intersection string `json:"intersection,omitempty"`
-	// RequestID is which asking this answers, echoed back exactly as it
-	// arrived. A runway name is not an identity, and an answer that carried
-	// only one could be matched to the wrong request for the same pavement.
+	// RequestID is which request this answers, echoed back exactly as it
+	// arrived. A runway name alone could match the answer to the wrong request
+	// for the same pavement.
 	RequestID string `json:"requestId,omitempty"`
 	Runway    string `json:"runway"`
 	Callsign  string `json:"callsign,omitempty"`
 	Reason    string `json:"reason,omitempty"`
-	// SameFrequency and Ready are Ground on this position's own channel — a
-	// field publishing no Ground, worked by the tower controller — and the
-	// pilot at the hold line asking for the runway now.
+	// SameFrequency is Ground on this position's own channel: a field
+	// publishing no Ground, worked by the tower controller. Ready is the pilot
+	// at the hold line asking for the runway now.
 	SameFrequency bool `json:"sameFrequency,omitempty"`
 	Ready         bool `json:"ready,omitempty"`
 }
@@ -152,25 +141,26 @@ type Dependencies struct {
 	Stations contract.Stations
 
 	// Sectors is which of this field's positions for a role works an aircraft
-	// where it is, at a field that publishes several. It is optional: without
-	// it this position names the channel it always named.
+	// where it is, at a field that publishes several. Optional: without it the
+	// first published position is named.
 	Sectors contract.Sectors
 	// Weather is the field's own report, for the wind in a clearance.
 	Weather contract.Weather
 	// Field is how the field is being run. Tower owns the pavement, so the
 	// runway in use is the fact it answers a pilot who names none with.
 	Field contract.Configuration
-	// Wake is each aircraft type's published wake turbulence category. Optional:
-	// without it no departure waits for wake turbulence, as before.
+	// Wake is each aircraft type's published wake turbulence category.
+	// Optional: without it no departure waits for wake turbulence.
 	Wake contract.WakeCategories
 	// Telephony is each operator's published radio name, FAA JO 7340.2's, so a
 	// callsign is said the way it is said rather than the way it is written.
 	// Without it a callsign is spoken as written.
 	Telephony contract.Telephony
-	// Strips is the clearance each aircraft holds. Tower reads one thing off
-	// it: the departure frequency the pilot was given, which is the one it
-	// hands a departure to. Optional: without it the channel is found as it
-	// always was.
+	// Strips is the clearance each aircraft holds. Tower reads from it the
+	// departure frequency the pilot was given, the filed route and procedure,
+	// and whether the aircraft is IFR. Optional: without it the departure
+	// frequency comes from the published positions, and no release is asked
+	// for.
 	Strips contract.Strips
 	// Fixes places the first fix on the cleared route, which is the side a
 	// diverging initial heading turns toward. Optional: without it no heading
@@ -189,8 +179,8 @@ type Dependencies struct {
 	// "contact Departure".
 	Jurisdictions contract.Jurisdictions
 	// Terrain is the ground, for the alert to an aircraft about to come too
-	// close to it and for the heading given on a go-around. Optional: without it
-	// there is no alert, and the heading is given as it always was.
+	// close to it and for the heading given on a go-around. Optional: without
+	// it there is no alert, and the go-around heading is not checked.
 	Terrain contract.Terrain
 }
 
@@ -273,17 +263,11 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 }
 
 // currentRecord is what this position remembers about the aircraft, and the
-// event that started it again where what it remembered was about another
-// airport.
-//
-// A record about another airport is not this one's. Flown CYOW to CYYZ, the
-// aircraft called Toronto Tower on final for 05 and was told "contact Departure
-// one two eight point one seven five": Ottawa Tower had handed it to Departure
-// off 32 two hours before, and that was still what this position remembered
-// about it. The record now says which field it is about, and a call from
-// another field's tower starts from nothing. Only on the frequency: position
-// reports are filed under whichever airport is nearest, and passing one is not
-// working it.
+// event that started it again where the record was about another airport. A
+// flight keeps one ID for the whole journey, so without this the tower it lands
+// at would act on what the tower it left had done. The record only moves for an
+// aircraft on the frequency: position reports are filed under the nearest
+// airport, and passing one is not working it.
 func currentRecord(turn contract.Turn) (State, []contract.DomainEvent, error) {
 	state, err := decodeState(turn.State)
 	if err != nil {
@@ -299,19 +283,13 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 		return m.handlePilot(ctx, state, turn.StateVersion, turn.Input)
 	case contract.InputWorldChanged:
 		if ended := turn.Input.WorldEvent; ended != nil && ended.Kind == contract.WorldSessionEnded {
-			// The pilot pressed "new flight". A console knows a flight by its
-			// plugin installation, so the next journey arrives under the same
-			// flight ID, and everything this position remembers is about the
-			// last one. Out of Ottawa, Departure answered a check-in with
-			// "contact Toronto Center one two four point zero two five": the
-			// handoff it had given the same aircraft leaving Toronto an hour
-			// before.
+			// A flight ID follows the plugin installation, so the pilot's next
+			// journey arrives under the same ID and everything remembered here
+			// is about the last one.
 			//
-			// The runway this flight held goes back first, or every other
-			// aircraft wanting it waited out the hold's own expiry, up to
-			// eight minutes after an AI departure left mid-takeoff (#1085).
-			// An ended session reaches every position with no station, so
-			// the airport is the one this record says it is about.
+			// The runway this flight held is released first, or other aircraft
+			// would wait out the hold's expiry. An ended session arrives with
+			// no station, so the airport is the one on the record.
 			at := turn.Input
 			if at.Station.Facility == "" {
 				at.Station.Facility = state.Facility
@@ -358,9 +336,8 @@ func (*Module) Reduce(raw json.RawMessage, events []contract.DomainEvent) (json.
 	return encodeState(state), nil
 }
 
-// say builds a Tower transmission. Readback is decided by category through
-// Tower's own table, so nothing can transmit a clearance nobody has to repeat
-// back.
+// say builds a Tower transmission. The category decides through Tower's own
+// table whether a readback is required, so no clearance can go out without one.
 func say(input contract.Input, category contract.TransmissionCategory, words contract.Words) *contract.Transmission {
 	return contract.SayIn(contract.RoleTower, spokenFor(input), category, words, requiresReadback(category))
 }
@@ -380,20 +357,17 @@ func (r *recorder) coordinate(kind string, to contract.Role, payload runwayCoord
 	r.coordinateAt(kind, to, "", payload)
 }
 
-// coordinateAt hands the aircraft to the position the pilot was told to
-// contact, so the handoff reaches that one. Into Sydney on 10 November the
-// arrival's handoff named none. It went to the Ground that had worked the
-// aircraft out of Queenstown four hours before, and Sydney Ground, which the
-// pilot called a minute later, had never heard of it.
+// coordinateAt addresses a named position, so the handoff reaches the one the
+// pilot was told to contact. Without a station it can go to another position
+// that worked the aircraft earlier.
 func (r *recorder) coordinateAt(kind string, to contract.Role, station string, payload runwayCoordination) {
 	r.Tell(contract.CoordinationEffect{Kind: kind, From: contract.RoleTower, To: to, StationID: station}, payload)
 }
 
-// speak finishes the turn with something said on the radio.
-//
-// The words are said twice: in English, which is the transmission's Text and
-// what every check reads, and in the pilot's language where this position
-// speaks it, which is what they hear.
+// speak finishes the turn with something said on the radio. The words are kept
+// in English, which is the transmission's Text and what every check reads, and
+// in the pilot's language where this position speaks it, which is what they
+// hear.
 func (r *recorder) speak(input contract.Input, category contract.TransmissionCategory, words contract.Words, timers ...contract.TimerChange) (contract.Outcome, error) {
 	return r.instruct(input, category, words, nil, timers...)
 }

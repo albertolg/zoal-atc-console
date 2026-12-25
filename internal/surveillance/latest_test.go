@@ -12,13 +12,10 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/surveillance"
 )
 
-// A pilot whose link drops and who comes back somewhere else — a flight
-// reloaded at another field, or a reconnect after the aircraft has flown on —
-// is one aircraft, where they are now. The areas they left are rebuilt only
-// when somebody reports into them, so each keeps a copy of the pilot frozen
-// at the last rebuild, still marked connected, until its picture expires.
-// The dashboard took whichever picture sorted first and drew that copy: the
-// pilot where they had been, or not where they were.
+// A pilot whose link drops and who comes back somewhere else is one aircraft,
+// where they are now. The areas they left are rebuilt only when somebody
+// reports into them, so each keeps a copy of the pilot frozen at the last
+// rebuild, still marked connected, until its picture expires.
 func TestAReconnectedPilotIsWhereTheyAreNowAndOnlyThere(t *testing.T) {
 	t.Parallel()
 	f := newFacility(t, surveillance.WorkerConfig{})

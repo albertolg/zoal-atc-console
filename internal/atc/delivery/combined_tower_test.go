@@ -27,9 +27,8 @@ func towerWorksGround() contract.Stations {
 	})
 }
 
-// Into Hanoi, Delivery said "contact Ground one one eight point four", and
-// 118.4 is Noi Bai Tower: there is no Ground there, and a pilot calls whoever
-// answers a frequency by that position's name (D63).
+// Where the tower works ground control, the handoff names the tower. A pilot
+// calls whoever answers a frequency by that position's name.
 func TestTheHandoffNamesTheTowerThatWorksGround(t *testing.T) {
 	model := &speaking{turns: []judgementStub{{
 		Intent: "clearance_request", Confidence: 0.95,

@@ -39,12 +39,8 @@ type WorkerConfig struct {
 // Worker writes the record from the two places words exist.
 //
 // Both are read through their own consumer group, which takes nothing away from
-// the workers that act on the same streams: transcripts still reach routing and
-// outcomes still reach transmission. That is the difference between this and
-// the dashboard's rule against consumer groups — the dashboard follows a
-// diagnostic journal, while this is a durable projection a pilot reads back, and
-// losing lines out of it because a console restarted is not acceptable in the
-// way losing dashboard telemetry is.
+// the workers that act on the same streams. This is a durable projection, so
+// lines must survive a console restart.
 type Worker struct {
 	record    Log
 	stream    event.Stream
@@ -74,7 +70,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	streams := w.streams()
 	pace := w.config.Pace
 	// One wait shared between the streams, so a quiet one does not hold up a
-	// busy one for the whole of it.
+	// busy one.
 	pace.ReadBlock /= time.Duration(len(streams))
 	if pace.ReadBlock <= 0 {
 		pace.ReadBlock = time.Millisecond
@@ -98,17 +94,14 @@ const ConsumerGroup = "conversation-writers"
 // controllers said back as it went on the air.
 //
 // Not the controllers' outcome streams. An outcome is a decision, and on a busy
-// frequency it waits minutes in line before anybody says it; a line written
-// and shown from the decision put words on a pilot's HUD that the radio would
-// not say for three minutes (transmission.AiredStream).
+// frequency it can wait minutes before it is said, so a line written from it
+// would be shown long before the pilot hears it (transmission.AiredStream).
 func (w *Worker) streams() []string {
 	return []string{turn.CompletedStream, flight.SessionEndedStream, transmission.AiredStream}
 }
 
-// Process records one line. A message it cannot read is acknowledged rather
-// than dead-lettered: this is a record of work somebody else already did, and
-// refusing it here would raise an alarm about a queue that is not the one with
-// the problem.
+// Process records one line. A message it cannot read is acknowledged, not
+// dead-lettered: the component that acts on the stream reports the problem.
 func (w *Worker) Process(ctx context.Context, stream string, delivery event.Delivery) error {
 	if delivery.Event.Type == event.TypeFlightSessionEnded {
 		var ended flight.SessionEnded
@@ -128,8 +121,7 @@ func (w *Worker) Process(ctx context.Context, stream string, delivery event.Deli
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 	}
 	if err := w.record.Append(ctx, flightID, entryID, entry); err != nil {
-		// Unacknowledged, so another instance writes it. A missing line in a
-		// pilot's own record is the failure this whole package exists against.
+		// Unacknowledged, so another instance writes it.
 		return err
 	}
 	w.show(ctx, flightID, entry)
@@ -139,9 +131,9 @@ func (w *Worker) Process(ctx context.Context, stream string, delivery event.Deli
 	return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 }
 
-// overheard is the same line in the record of every other aircraft tuned to
-// the frequency it was said on and in range of it. A pilot's call is labelled with their
-// callsign, a controller's transmission with who it was for.
+// overheard is the same line in the record of every other aircraft tuned to the
+// frequency it was said on and in range of it. A pilot's call is labelled with
+// their callsign, a controller's transmission with who it was for.
 func (w *Worker) overheard(ctx context.Context, flightID, entryID string, entry Entry, channel contract.FrequencyHz) error {
 	if w.listeners == nil || channel == 0 {
 		return nil
@@ -176,15 +168,12 @@ func (w *Worker) overheard(ctx context.Context, flightID, entryID string, entry 
 
 // show puts one line in front of the pilot as it is said.
 //
-// The record alone is not enough, and the difference is the whole reason this
-// exists: the panel's radio log is fed by pushed events and by nothing else —
-// it never polls — so a console that only answers when asked leaves a pilot
-// watching an empty window while their clearance scrolls past in a log file.
+// The panel's radio log is fed only by pushed events, so the record alone would
+// leave its window empty.
 //
 // One entry per event, because that is what the page appends. Sent with no
-// epoch, so it reaches whoever holds the socket now rather than being fenced to
-// the connection that was open when the words were said: a record is not a
-// clearance, and a pilot who reconnected still wants to read it.
+// epoch, so it reaches whichever connection the pilot has now: a record is not
+// a clearance, and a pilot who reconnected still wants to read it.
 func (w *Worker) show(ctx context.Context, flightID string, entry Entry) {
 	body, err := json.Marshal(entry)
 	if err != nil {
@@ -194,11 +183,9 @@ func (w *Worker) show(ctx context.Context, flightID string, entry Entry) {
 	w.push(ctx, flightID, "conversation:"+flightID+":"+stamp+":"+entry.Kind,
 		wire.NewGUIEvent(PanelEvent, body))
 	if entry.Kind == SpeakerATC && !entry.Overheard {
-		// The same words again under the name the client watches for a toast.
-		// Not for somebody else's clearance: that is heard on the frequency,
-		// and a pop-up for every transmission to every aircraft is noise.
-		// A pilot with the panel closed is the case a notification is for, and
-		// it is the one case the radio log cannot cover.
+		// The same words again under the name the client watches for a toast,
+		// for a pilot with the panel closed. Not for overheard lines, which
+		// would raise a pop-up for every transmission on the frequency.
 		w.push(ctx, flightID, "conversation:"+flightID+":"+stamp+":notify",
 			wire.NewGUIEvent(SpokenEvent, body))
 	}
@@ -211,9 +198,8 @@ func (w *Worker) push(ctx context.Context, flightID, id string, frame wire.Frame
 		return
 	}
 	if _, err := w.stream.Publish(ctx, gateway.EgressStream(flightID), envelope); err != nil {
-		// Best effort on purpose. The line is already in the record, and
-		// failing the whole append because a panel did not see it would cost
-		// the pilot the thing that actually matters.
+		// Best effort: the line is already in the record, and failing here
+		// would only write it again.
 		w.log.Warn("radio line not shown to the pilot", "flight_id", flightID, "error", err)
 	}
 }
@@ -230,9 +216,8 @@ func (w *Worker) line(envelope event.Envelope) (string, string, Entry, contract.
 		}
 		text := strings.TrimSpace(completed.Transcript.Text)
 		if text == "" {
-			// A turn with no words in it. The pilot keyed up and said nothing,
-			// or said nothing the transcriber could hear; either way there is
-			// no line to show them.
+			// A turn with no words in it. Either the pilot said nothing or the
+			// transcriber heard nothing; there is no line to show.
 			return "", "", Entry{}, 0, false
 		}
 		entry := Entry{
@@ -254,8 +239,7 @@ func (w *Worker) line(envelope event.Envelope) (string, string, Entry, contract.
 		}
 		spoken := outcome.Outcome.Transmission
 		if spoken == nil || strings.TrimSpace(spoken.Said()) == "" {
-			// A controller that decided to say nothing is the common case and
-			// there is nothing to write down about it.
+			// A controller that decided to say nothing is the common case.
 			return "", "", Entry{}, 0, false
 		}
 		at := envelope.OccurredAt

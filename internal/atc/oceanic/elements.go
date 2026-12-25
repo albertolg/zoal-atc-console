@@ -27,7 +27,7 @@ func (l *Level) elements(input contract.Input) []contract.Element {
 	case observed > 0 && float64(l.AltitudeFt) < observed:
 		return []contract.Element{contract.Descend(altitude)}
 	}
-	// Up, or with no altitude reported: oceanic levels are requested
-	// climbs far more than descents.
+	// Up, or with no altitude reported. Most oceanic level requests are climbs,
+	// so that is the default.
 	return []contract.Element{contract.Climb(altitude)}
 }

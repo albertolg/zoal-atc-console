@@ -16,15 +16,13 @@ func Encode(v any) ([]byte, error) {
 	if err := enc.Encode(v); err != nil {
 		return nil, fmt.Errorf("wire: encode: %w", err)
 	}
-	// Encoder appends a newline. Harmless to the client's parser, but a frame
-	// is a document and trailing whitespace only makes golden tests noisy.
+	// Encoder appends a newline, which is not part of the frame.
 	return bytes.TrimRight(buf.Bytes(), "\n"), nil
 }
 
 // decode reads a frame's type and unmarshals it into the empty frame that
 // frameOf gives for that type. A type it gives nothing for is carried as
-// Unknown rather than refused, the navigation data offers of a plugin from
-// before 25 October among them.
+// Unknown, not refused.
 func decode(data []byte, frameOf func(kind string) Frame) (Frame, error) {
 	var probe struct {
 		Type string `json:"type"`

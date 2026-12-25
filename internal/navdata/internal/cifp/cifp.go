@@ -10,29 +10,25 @@ import (
 
 // The published instrument procedures, one file per airport in ARINC 424 rows.
 //
-// What is decoded here is what a controller says, and what it needs to know to
-// say it. The procedure's name, the runways it serves and its transitions, and
-// its legs: each fix, how the leg ends, the course it publishes and the altitude
-// restriction on it. A controller vectoring an aircraft off a SID has to know
-// which heading the vector leg publishes and which fix the aircraft rejoins
-// after it, and neither is in the identifier. DEDKI5 off 33L rejoins at VIVET;
-// read as a name alone, it sent an aircraft toward MIGLO and skipped four fixes
-// of its clearance.
+// What is decoded is what a controller says and what it needs to know to say
+// it: the procedure's name, the runways it serves, its transitions, and its
+// legs, with each fix, how the leg ends, the course it publishes and the
+// altitude restriction on it. A controller vectoring an aircraft off a SID has
+// to know which heading the vector leg publishes and which fix the aircraft
+// rejoins after it, and neither is in the identifier.
 //
-// The rest — the navaid a leg is referenced to, arc radii — is left in the file
-// until something consumes it.
+// The rest, such as the navaid a leg is referenced to and arc radii, is
+// ignored.
 
 // approachKinds maps an approach's route type to what a controller calls it.
 //
-// The file states the type in its own column rather than leaving it to be read
-// out of the name, and the two do not always agree: a circling VOR/DME approach
-// is identified VDMA and typed D. The column is the one that means it. A row
-// typed A is a transition onto the approach rather than the approach itself,
-// and says nothing about its kind.
-// Every letter here is one a current installation actually publishes. A letter
-// that is not, including the ones ARINC defines and this data does not use,
-// leaves the approach named and its type unstated rather than guessed: a
-// controller can say the identifier either way, and saying the wrong kind of
+// The type comes from its own column rather than the name, because the two do
+// not always agree: a circling VOR/DME approach is identified VDMA and typed D.
+// A row typed A is a transition onto the approach rather than the approach
+// itself, and says nothing about its kind.
+//
+// Every letter here is one a current installation publishes. Any other leaves
+// the approach named and its type unstated, because saying the wrong kind of
 // approach is worse than saying none.
 var approachKinds = map[byte]contract.ApproachKind{
 	'R': contract.ApproachRNAV,
@@ -56,9 +52,8 @@ var approachKinds = map[byte]contract.ApproachKind{
 
 // Parse reads one airport's CIFP file.
 //
-// Rows are grouped by procedure identifier rather than kept in file order: what
-// comes out is one entry per procedure with the runways and transitions it
-// names, which is the shape a controller asks a question in.
+// Rows are grouped by procedure identifier rather than kept in file order,
+// giving one entry per procedure with the runways and transitions it names.
 func Parse(text string) []contract.Procedure {
 	type collected struct {
 		procedure   contract.Procedure
@@ -117,9 +112,8 @@ func Parse(text string) []contract.Procedure {
 			entry.procedure.Approach = approachKind(strings.TrimSpace(fields[1]))
 		}
 
-		// The transition column names either a runway or an enroute fix. Which
-		// it is is the whole difference between "this procedure serves 07" and
-		// "this procedure begins at ELSUB".
+		// The transition column names either a runway or an enroute fix: a
+		// procedure that serves 07, or one that begins at ELSUB.
 		switch transition := strings.ToUpper(strings.TrimSpace(fields[3])); {
 		case transition == "ALL":
 			entry.procedure.AllRunways = true
@@ -219,9 +213,8 @@ func approachKind(routeType string) contract.ApproachKind {
 //
 // After the type letter comes the runway, then a parallel designator where
 // there is one, then a letter distinguishing this procedure from another of the
-// same type to the same runway. Both ways of writing that last part appear in
-// the same installation: Ottawa publishes R07-Y and New York publishes R04LY.
-// A circling approach names no runway at all, and neither does this.
+// same type to the same runway. That last part may be hyphenated or not, R07-Y
+// or R04LY. A circling approach names no runway, and gives false.
 func IdentRunway(ident string) (string, bool) {
 	body, _, _ := strings.Cut(ident, "-")
 	if len(body) < 3 {
@@ -271,9 +264,9 @@ func RunwayEnds(value string) []string {
 
 // publishedAltitude is the altitude a procedure row constrains, in feet.
 //
-// A row that says nothing about altitude says nothing here either. "Above"
-// constraints are the ones a departure climbs to; a "below" constraint is a
-// ceiling and not something to climb to, so it is left alone.
+// A row that says nothing about altitude gives zero. "Above" constraints are
+// the ones a departure climbs to; a "below" constraint is a ceiling, so it is
+// left out.
 func publishedAltitude(fields []string) int {
 	if len(fields) < 24 {
 		return 0
@@ -291,10 +284,9 @@ func publishedAltitude(fields []string) int {
 // procedure stops there and ATC takes over, which is what the FAA order calls a
 // radar vector segment.
 //
-// The heading legs that end on a condition — VA at an altitude, VI at an
-// intercept, VD at a distance — are published segments an aircraft flies on its
-// own, and are deliberately not this. Toronto's departures begin with a VA and
-// then hand over with a VM; only the second one is the vector segment.
+// The heading legs that end on a condition (VA at an altitude, VI at an
+// intercept, VD at a distance) are published segments an aircraft flies on its
+// own, and are not vectors.
 func vectoredLeg(path string) bool {
 	switch strings.ToUpper(strings.TrimSpace(path)) {
 	case "VM", "FM":
@@ -343,7 +335,7 @@ func sortedKeys(values map[string]bool) []string {
 // departure's 1 is a runway transition and an arrival's 1 is an enroute one.
 // The engine-out departures (route type 0) are not a way a controller clears
 // anybody, and are left out. A transition column that names a runway is a
-// runway transition whatever the number says, because that is what it is.
+// runway transition whatever the number says.
 func segmentOf(kind contract.ProcedureKind, routeType, transition string) (contract.SegmentKind, bool) {
 	upper := strings.ToUpper(transition)
 	if kind != contract.ProcedureApproach && (upper == "ALL" || len(RunwayEnds(upper)) > 0) {

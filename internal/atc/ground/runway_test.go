@@ -13,21 +13,21 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// taxiingToTwoFive puts an aircraft on the route that crosses runway 14, which
-// is where every runway question below starts.
+// taxiingToTwoFive hears a taxi request for runway 25, whose route crosses
+// runway 14, and then these turns.
 func taxiingToTwoFive(follow ...judgementStub) *speaking {
 	return taxiingToTwoFiveSaying(readbackVerdict{}, follow...)
 }
 
-// taxiingToTwoFiveSaying is taxiingToTwoFive for a scenario about a readback the
-// shared check did not accept.
+// taxiingToTwoFiveSaying is taxiingToTwoFive with the shared readback check's
+// verdict given.
 func taxiingToTwoFiveSaying(verdict readbackVerdict, follow ...judgementStub) *speaking {
 	return &speaking{readback: verdict, turns: append([]judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
 	}, follow...)}
 }
 
-// atTheHold is the shared opening: cleared to runway 25, stopped at runway 14.
+// atTheHold is an aircraft cleared to runway 25 and stopped at runway 14.
 func atTheHold(t *testing.T, model *speaking) *scenario.Harness {
 	t.Helper()
 	h := complexGround(t, model)
@@ -38,7 +38,7 @@ func atTheHold(t *testing.T, model *speaking) *scenario.Harness {
 	return h
 }
 
-// askingToCross is that opening plus the pilot requesting the crossing.
+// askingToCross is atTheHold after the pilot has requested the crossing.
 func askingToCross(t *testing.T) *scenario.Harness {
 	t.Helper()
 	h := atTheHold(t, taxiingToTwoFive(judgementStub{
@@ -49,8 +49,7 @@ func askingToCross(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// Ground owns no pavement, so it does not clear a crossing — and it no longer
-// speaks for the position that does either. The aircraft goes to Tower.
+// Ground neither clears a crossing nor relays one. The aircraft goes to Tower.
 func TestGroundNeverClearsACrossingOnItsOwnAuthority(t *testing.T) {
 	h := atTheHold(t, taxiingToTwoFive(judgementStub{
 		Intent: "crossing_request", Confidence: 0.95, Slots: map[string]string{"runway": "14"},
@@ -72,8 +71,8 @@ func TestGroundNeverClearsACrossingOnItsOwnAuthority(t *testing.T) {
 	assert.Equal(t, "25", asked["destination"], "where the taxi was going when it was interrupted")
 }
 
-// Tower will not take them, so they stay exactly where Ground put them. The
-// pilot is told nothing: they were never told they were going anywhere.
+// If Tower refuses, the aircraft stays at the hold line. The pilot is told
+// nothing, because they were never told they were going anywhere.
 func TestARefusedCrossingHandoffLeavesTheAircraftShort(t *testing.T) {
 	h := askingToCross(t)
 
@@ -86,8 +85,8 @@ func TestARefusedCrossingHandoffLeavesTheAircraftShort(t *testing.T) {
 	assert.Equal(t, "14", state.Taxi.HoldShort, "and still holding short of it")
 }
 
-// A runway in the way of somewhere else is a handoff too, and it happens when
-// the aircraft arrives whether or not the pilot says anything.
+// Arriving at a runway in the way offers the aircraft to Tower whether or not
+// the pilot says anything.
 func TestHoldingShortOfARunwayInTheWayHandsTheAircraftToTower(t *testing.T) {
 	h := atTheHold(t, taxiingToTwoFive())
 
@@ -130,8 +129,8 @@ func TestHoldingShortOfTheDepartureRunwayHandsTheAircraftToTower(t *testing.T) {
 	assert.True(t, groundState(t, h).HandedToTower)
 }
 
-// A field working several Tower positions with nothing to tell them apart is
-// named the first one, which this console answers on like the rest.
+// Where a field has several Tower positions and nothing to tell them apart, the
+// first one published is named.
 func TestAFieldWithSeveralTowersIsNamedWithTheFirstChannel(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 07"}},
@@ -171,15 +170,14 @@ func TestAircraftOnARunwayItWasToldToHoldShortOfGetsOneSafetyAlert(t *testing.T)
 	h.World(at("hold07"))
 	arrived, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
-	// Reaching the runway it was taxied to is the end of Ground's job, and it
-	// is not an incursion: the aircraft is exactly where it was told to be.
-	// Nothing is said yet — Tower is offered the aircraft first — so the answer
-	// here is the offer rather than the transfer.
+	// At the runway it was taxied to, the aircraft is where it was told to be,
+	// so this is not an incursion. It is offered to Tower first, and nothing is
+	// said yet.
 	assert.Nil(t, arrived.Transmission)
 	assert.Equal(t, "07", groundState(t, h).OfferedToTower)
 
-	// Nobody is hosting Tower in this scenario, so the wait runs out and the
-	// aircraft is sent rather than left at the line.
+	// No Tower answers in this scenario, so the wait runs out and the aircraft
+	// is sent rather than left at the line.
 	sent, err := h.TimerID(context.Background(), "handoff:07", "ground.handoff_overdue")
 	require.NoError(t, err)
 	require.NotNil(t, sent.Transmission)
@@ -257,10 +255,9 @@ func TestWorldChangeForAnAircraftOnAnotherFrequencyDecidesNothing(t *testing.T) 
 	assert.Equal(t, "aircraft_not_addressable_on_ground_frequency", result.NoActionReason)
 }
 
-// The whole slice, once, in the order a pilot flies it: a call from the gate at
-// the synthetic complex field to a handoff, across another runway on the way —
-// which is now two handoffs, because the runway in the way is Tower's too and
-// the aeroplane is lent out for it and given back.
+// One departure in order, from the first call at the gate to Tower. There are
+// two handoffs, because the runway in the way is Tower's too and the aircraft
+// is lent out to cross it and given back.
 func TestOneDepartureFromTheGateToTower(t *testing.T) {
 	h := complexGround(t, &speaking{turns: []judgementStub{
 		{Intent: "contact", Confidence: 0.96},
@@ -288,21 +285,19 @@ func TestOneDepartureFromTheGateToTower(t *testing.T) {
 			want: "TEST123, taxi to runway two five via Charlie, Alpha, Bravo, hold short of runway one four."},
 		{pilot: "runway two five, charlie alpha bravo, hold short one four, test one two three", where: "a1",
 			want: "TEST123, readback correct."},
-		// A runway in the way is Tower's, and so is the aeroplane while it
-		// crosses. Ground offers and says nothing: a transfer of
-		// communications belongs after the receiving controller has it.
+		// The runway in the way is Tower's, and so is the aircraft while it
+		// crosses. Ground offers it and says nothing until Tower accepts.
 		{pilot: "holding short runway one four", where: "hold14", want: ""},
 		{tower: towerSays("tower.handoff_accepted", "14"), where: "hold14",
 			want: "TEST123, contact Tower one one eight point eight."},
-		// Tower clears them across on its own frequency, in its own words.
-		// What comes back here is an aeroplane with the runway behind it.
+		// Tower clears the crossing on its own frequency and hands the aircraft
+		// back with the runway behind it.
 		{tower: towerSays("tower.handoff", "14"), where: "a3",
 			want: "TEST123, continue taxi to runway two five, hold short of runway two five."},
 		{pilot: "continue to two five, hold short two five, test one two three", where: "a3",
 			want: "TEST123, readback correct."},
-		// Reporting the hold short offers the aircraft to Tower and says nothing
-		// yet: a transfer of communications belongs after the receiving
-		// controller has it.
+		// The hold short report offers the aircraft to Tower, and nothing is
+		// said until Tower accepts.
 		{pilot: "holding short runway two five", where: "hold25", want: ""},
 		{tower: towerSays("tower.handoff_accepted", "25"), where: "hold25",
 			want: "TEST123, contact Tower one one eight point eight."},
@@ -334,9 +329,8 @@ func TestOneDepartureFromTheGateToTower(t *testing.T) {
 	assert.Equal(t, uint64(6), state.PilotTurns)
 }
 
-// A pilot who asks to taxi without naming a runway is asking for the one the
-// field is using, which is a fact about the field and not a choice Ground
-// makes. Until it existed, this cost a pilot a question on every flight.
+// A pilot who asks to taxi without naming a runway is given the one the field
+// is using.
 func TestADepartureWithNoRunwayIsTaxiedToTheOneInUse(t *testing.T) {
 	using := contract.ConfigurationFunc(func(_ context.Context, airport string) (contract.RunwayInUse, bool, error) {
 		assert.Equal(t, "FAA-COMPLEX", airport)
@@ -360,8 +354,7 @@ func TestADepartureWithNoRunwayIsTaxiedToTheOneInUse(t *testing.T) {
 	assert.Equal(t, "25", state.Taxi.Destination)
 }
 
-// A field whose flows and weather say nothing still gets the question, because
-// there is nothing published to send anybody to.
+// Where flows and weather give no runway in use, the pilot is asked.
 func TestAFieldWithNoAnswerStillAsksThePilot(t *testing.T) {
 	silent := contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
 		return contract.RunwayInUse{}, false, nil
@@ -381,7 +374,7 @@ func TestAFieldWithNoAnswerStillAsksThePilot(t *testing.T) {
 	assert.Nil(t, groundState(t, h).Taxi)
 }
 
-// An arrival is going to a stand, and the runway in use is not it.
+// An arrival is going to a stand, not to the runway in use.
 func TestAnArrivalIsNotTaxiedToTheRunwayInUse(t *testing.T) {
 	using := contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
 		return contract.RunwayInUse{Runway: "25"}, true, nil

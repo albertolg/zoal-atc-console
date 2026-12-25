@@ -85,12 +85,9 @@ func said(heading int) string {
 	return strings.Join(said, " ")
 }
 
-// Out of CYUL AC21 left 24L 1.2 minutes behind PD2466, a DH8D, three miles
-// behind it on a common course, and was a mile behind it at the same altitude
-// by Departure's first look: both flew the runway heading, and the faster one
-// closed. A departure with no procedure to fly is turned off the leader's
-// course with its takeoff clearance, toward its first fix (FAA JO 7110.65
-// 5-8-2, 5-8-3).
+// A departure with no procedure to fly is turned off a slower leader's course
+// with its takeoff clearance, toward its first fix (FAA JO 7110.65 5-8-2,
+// 5-8-3).
 func TestADepartureBehindAnotherOnTheSameCourseIsTurnedAway(t *testing.T) {
 	h := departingWith(t, "", fixOff(60))
 	h.World(departedAhead(holdingAs("A321"), 3.5, "DH8D"))
@@ -182,11 +179,9 @@ func sid(ident string, turnedTo int) contract.Procedure {
 	}
 }
 
-// The heading is the field's own where the field publishes one. A tower's
-// initial headings come from its letter of agreement, which no file carries;
-// the procedures published for the runway are written from the same agreement,
-// and their opening headings are the fan. The one nearest the route that
-// diverges from the leader is said exactly as published.
+// The heading comes from the opening headings of the procedures published for
+// the runway. The one nearest the route that diverges from the leader is said
+// exactly as published.
 func TestTheHeadingComesFromTheRunwaysPublishedFan(t *testing.T) {
 	right, left := runwayMagnetic()+35, runwayMagnetic()-40
 	h := departingWith(t, "", fixOff(60), sid("RIGHT1", right), sid("LEFT1", left))
@@ -250,11 +245,8 @@ func TestAJetWaitsLongerBehindASlowerAircraftOnTheSameCourse(t *testing.T) {
 	}
 }
 
-// Out of Haneda a jet ahead on the departure path, level at 160 knots, held a
-// jet behind it at six miles for minutes: three for the radar minimum and three
-// more for overtaking an aircraft that was about to accelerate to the same 250
-// knots (T31). A jet leader is taken at a jet's climb speed, so four miles
-// behind an A321 is enough on a common course.
+// A jet leader seen slow is taken at a jet's climb speed, because it will
+// accelerate, so four miles behind an A321 is enough on a common course.
 func TestASlowJetAheadIsNotOvertaken(t *testing.T) {
 	h := departingWith(t, "", nil)
 	h.World(departedAhead(holdingAs("A321"), 4, "A321"))

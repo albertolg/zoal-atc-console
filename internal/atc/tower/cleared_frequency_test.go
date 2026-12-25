@@ -23,7 +23,7 @@ func (b *oneStrip) Strip(_ context.Context, flightID string) (contract.Strip, bo
 	return strip, true, nil
 }
 
-// Ottawa with a second departure position, the way Montreal publishes two.
+// twoDeparturePositions is Ottawa with a second departure position.
 func twoDeparturePositions() contract.Stations {
 	return contract.StationsFunc(func(_ context.Context, icao string) ([]contract.StationView, error) {
 		views := positions[strings.ToUpper(strings.TrimSpace(icao))]
@@ -61,9 +61,8 @@ func handedOffWith(t *testing.T, cleared contract.FrequencyHz, facility string) 
 	return result.Transmission.Text
 }
 
-// Out of Montreal Delivery cleared AC21 with 120.425 and Tower, after takeoff,
-// sent it to 124.65. A departure is handed to the frequency its clearance
-// named: the pilot has it written down and set.
+// A departure is handed to the frequency its clearance named, not to the first
+// published one: the pilot has it written down and set.
 func TestADepartureIsHandedToTheFrequencyItWasCleared(t *testing.T) {
 	said := handedOffWith(t, 124650000, "CYOW")
 	assert.Contains(t, said, "one two four point six five")

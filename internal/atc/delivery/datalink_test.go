@@ -33,10 +33,10 @@ func departure(callsign string, datalink bool) contract.FlightView {
 	return contract.FlightView{ID: "flight-1", Callsign: callsign, Datalink: datalink, ActiveFrequencyHz: deliveryChannel}
 }
 
-// An airline departure whose cockpit takes datalink gets its clearance as a
-// PDC at a Canadian field: asked for, issued and acknowledged in text, none
-// of it on the air, and then sent to Ground as before. The clearance itself
-// and the readback it needs are what they always were.
+// An airline departure whose cockpit takes datalink gets its clearance as a PDC
+// at a Canadian field: asked for, issued and acknowledged in text with nothing
+// on the air, then sent to Ground as usual. The clearance and the readback it
+// needs are the same as by voice.
 func TestAnAirlineDepartureGetsItsClearanceByDatalink(t *testing.T) {
 	ctx := context.Background()
 	h := canadian(t, "CAN Canada")
@@ -75,9 +75,9 @@ func TestAnAirlineDepartureGetsItsClearanceByDatalink(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.ReadBack)
 }
 
-// The same departure is cleared by voice where it is not a PDC: a cockpit that
-// never said it takes datalink, a callsign that is not an airline's, or a
-// field outside North America's order.
+// The same departure is cleared by voice when the cockpit takes no datalink,
+// the callsign is not an airline's, or the field is in a country that issues no
+// PDC.
 func TestAClearanceIsSpokenWhereThereIsNoPDC(t *testing.T) {
 	ctx := context.Background()
 	for name, c := range map[string]struct {

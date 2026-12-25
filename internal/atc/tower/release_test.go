@@ -43,10 +43,8 @@ func underTheCentre(t *testing.T) *scenario.Harness {
 	return h
 }
 
-// Out of Thunder Bay AC4418 was cleared for takeoff with nobody above knowing
-// it was coming. An IFR departure from a field the centre works from above
-// waits at the line for the centre's release (FAA JO 7110.65 4-3-4), and goes
-// when it is given.
+// An IFR departure from a field the centre works from above waits at the line
+// for the centre's release (FAA JO 7110.65 4-3-4), and goes when it is given.
 func TestAnIFRDepartureHoldsForTheCentresRelease(t *testing.T) {
 	h := underTheCentre(t)
 	held, err := h.Pilot(context.Background(), "tower, test one two three, holding short two five, ready")

@@ -17,11 +17,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// Where the transponder code comes from, and what happens to it afterwards.
-//
-// It used to be derived from the flight, which meant one pilot was assigned one
-// code for every flight they ever made: the flight ID is the plugin's
-// installation ID and it names a configuration file.
+// Where the transponder code comes from, and when it is given back. It is
+// reserved from a pool because the flight ID names the plugin installation, so
+// a code derived from it would be the same for every flight that pilot makes.
 
 // pool is an in-memory allocator with the store's own rules.
 type pool struct {
@@ -133,8 +131,8 @@ func TestTheCodeInTheClearanceComesFromThePool(t *testing.T) {
 	assert.Equal(t, "flight-1", codes.holder(clearance.Squawk))
 }
 
-// A reissued clearance, a correction and a recovered turn all ask again, and
-// none of them may hand the pilot a second code.
+// A reissued clearance, a correction and a recovered turn all ask the pool
+// again, and all must get the same code.
 func TestAskingAgainKeepsTheCodeThePilotWroteDown(t *testing.T) {
 	codes := newPool()
 	model := requestingIFR()
@@ -153,8 +151,7 @@ func TestAskingAgainKeepsTheCodeThePilotWroteDown(t *testing.T) {
 	assert.Empty(t, codes.gaveBack(), "and nothing was released on the way")
 }
 
-// A pilot who gives the clearance back is not squawking its code, and the next
-// aircraft should be able to have it.
+// Cancelling a clearance frees its code for another aircraft.
 func TestCancellingGivesTheCodeBack(t *testing.T) {
 	codes := newPool()
 	model := requestingIFR()
@@ -174,8 +171,7 @@ func TestCancellingGivesTheCodeBack(t *testing.T) {
 	assert.Equal(t, clearance.Squawk, releasedCode(t, result))
 }
 
-// A clearance the aircraft never received was never issued, and the code it
-// named was never theirs.
+// A clearance the aircraft never received gives its code back.
 func TestAClearanceTheAircraftNeverHeardGivesItsCodeBack(t *testing.T) {
 	codes := newPool()
 	h := clearingWith(t, codes, requestingIFR())
@@ -190,7 +186,7 @@ func TestAClearanceTheAircraftNeverHeardGivesItsCodeBack(t *testing.T) {
 	assert.Empty(t, codes.holder(clearance.Squawk))
 }
 
-// The flight the code was reserved for is over.
+// A session that ends gives its code back.
 func TestASessionThatEndsGivesTheCodeBack(t *testing.T) {
 	codes := newPool()
 	h := clearingWith(t, codes, requestingIFR())
@@ -206,9 +202,8 @@ func TestASessionThatEndsGivesTheCodeBack(t *testing.T) {
 	assert.Equal(t, []string{clearance.Squawk}, codes.gaveBack())
 }
 
-// The flight ID is the plugin installation, not one flight. Releasing the code
-// at session end is only half the lifecycle: a new session for that same
-// installation must start at a new candidate or every flight gets 0260 again.
+// The flight ID names the plugin installation, not one flight, so a new session
+// for the same installation must start at a new candidate code.
 func TestANewSessionForTheSameInstallationGetsANewCode(t *testing.T) {
 	codes := newPool()
 	model := requestingIFR()
@@ -227,8 +222,8 @@ func TestANewSessionForTheSameInstallationGetsANewCode(t *testing.T) {
 	assert.NotEqual(t, first.Squawk, second.Squawk)
 }
 
-// A facility with nothing left to assign has no clearance to issue: a clearance
-// is issued to a code, and there is no element to leave out.
+// A clearance cannot be issued without a code, so a facility that has run out
+// tells the pilot to stand by.
 func TestAFacilityOutOfCodesStandsThePilotBy(t *testing.T) {
 	codes := newPool()
 	codes.full = true
@@ -241,9 +236,8 @@ func TestAFacilityOutOfCodesStandsThePilotBy(t *testing.T) {
 	assert.Nil(t, deliveryState(t, h).Clearance)
 }
 
-// A pool that cannot be reached is exactly what this controller did before one
-// existed. The clearance goes out on a derived code, and the record says the
-// code went out unreserved.
+// When the pool cannot be reached, the clearance goes out on a derived code and
+// the record says the code was not reserved.
 func TestAPoolThatCannotBeReachedStillClearsTheAircraft(t *testing.T) {
 	codes := newPool()
 	codes.failure = errors.New("redis is not answering")
@@ -260,7 +254,7 @@ func TestAPoolThatCannotBeReachedStillClearsTheAircraft(t *testing.T) {
 	assert.Equal(t, "redis is not answering", unreservedReason(t, result))
 }
 
-// A console with no pool configured clears aircraft the way it always did.
+// The pool is optional at construction.
 func TestAConsoleWithNoPoolStillClearsAircraft(t *testing.T) {
 	h := working(t, "CYOW", "CYOW_DEL", delivery.Dependencies{
 		Model: requestingIFR(), Airports: airports(), Stations: stations(),
@@ -271,8 +265,7 @@ func TestAConsoleWithNoPoolStillClearsAircraft(t *testing.T) {
 	assert.True(t, contract.DiscreteCode(clearance.Squawk))
 }
 
-// Two aircraft on one console, which is the case the derivation could not
-// handle at all: one installation ID is one code, for ever.
+// Two flights on one console get different codes.
 func TestTwoFlightsOnOneConsoleGetDifferentCodes(t *testing.T) {
 	codes := newPool()
 

@@ -10,10 +10,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// A request that reaches the model is a request somebody can go and read in the
-// rotating debug log and answer for. Every field the log needs is one the
-// request has to carry, so a request that cannot be answered after the fact is
-// refused before it is sent rather than after.
+// A request has to carry every field the debug log needs to trace it
+// afterwards, and is refused before it is sent if one is missing.
 func TestARequestIsRefusedUnlessItCouldBeAnsweredAfterwards(t *testing.T) {
 	whole := func() *contract.ModelRequest {
 		request := &contract.ModelRequest{
@@ -38,20 +36,17 @@ func TestARequestIsRefusedUnlessItCouldBeAnsweredAfterwards(t *testing.T) {
 			break_: func(request *contract.ModelRequest) { request.ID = "  " },
 			want:   "atc contract: model request id is required",
 		}, {
-			// A request no position owns cannot be given to a model service,
-			// and a position that is not one is a typo in the role.
+			// The position has to be a known role.
 			name:   "a position that is not one",
 			break_: func(request *contract.ModelRequest) { request.Role = "area 51" },
 			want:   `atc contract: unknown controller role "area 51"`,
 		}, {
-			// The task names what the model is for, so the log can be read by
-			// task. A typo here sends the request to a prompt nobody wrote.
+			// The task selects the prompt and is how the log is read.
 			name:   "a task nobody wrote a prompt for",
 			break_: func(request *contract.ModelRequest) { request.Task = "generate " },
 			want:   `atc contract: unknown model task "generate "`,
 		}, {
-			// Without the prompt version there is no way to tell which words
-			// produced a bad answer.
+			// The prompt version tells which wording produced a bad answer.
 			name:   "no prompt version",
 			break_: func(request *contract.ModelRequest) { request.PromptVersion = "" },
 			want:   "atc contract: model prompt version is required",
@@ -69,9 +64,7 @@ func TestARequestIsRefusedUnlessItCouldBeAnsweredAfterwards(t *testing.T) {
 	}
 }
 
-// A response is kept for the same reason a request is. The one field the log
-// cannot reconstruct is the hash of the prompt, because the prompt is gone by
-// the time the answer is bad.
+// A response has to be traceable to the prompt that produced it.
 func TestAResponseIsRefusedUnlessItCouldBeTracedBackToItsPrompt(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	completed := time.Date(2026, 12, 21, 18, 40, 12, 0, time.UTC)
@@ -118,13 +111,12 @@ func TestAResponseIsRefusedUnlessItCouldBeTracedBackToItsPrompt(t *testing.T) {
 			break_: func(response *contract.ModelResponse) { response.Model = " " },
 			want:   "atc contract: model response provider and model are required",
 		}, {
-			// Anything but sixty-four hex characters is not a hash of
-			// anything, and half a hash is not more useful than none.
+			// A hash is sixty-four hex characters.
 			name:   "a hash that is not a hash",
 			break_: func(response *contract.ModelResponse) { response.PromptSHA256 = "a3f1" },
 			want:   "atc contract: model response prompt hash is invalid",
 		}, {
-			// Without a time there is no latency to compare a retry against.
+			// Without a time the latency cannot be checked.
 			name:   "no time it came back",
 			break_: func(response *contract.ModelResponse) { response.CompletedAt = time.Time{} },
 			want:   "atc contract: model response completion time is required",
@@ -142,9 +134,8 @@ func TestAResponseIsRefusedUnlessItCouldBeTracedBackToItsPrompt(t *testing.T) {
 	}
 }
 
-// The open tier's whole turn is a call with nothing said: the sentence comes
-// after the tools have run, so a response with no text is a mistake only when
-// there is no call in it either.
+// A tool call comes back before any words do, so a response with no text is a
+// mistake only when it has no call either.
 func TestAConversationIsAResponseEvenBeforeItSaysAnything(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	response := &contract.ModelResponse{
@@ -165,8 +156,7 @@ func TestAConversationIsAResponseEvenBeforeItSaysAnything(t *testing.T) {
 	assert.EqualError(t, response.Validate(), "atc contract: model response text is required")
 }
 
-// The tasks are the prompts that exist. A role asking for one that is not on
-// the list is a role asking a model service for a prompt nobody wrote.
+// The tasks are the prompts that exist.
 func TestOnlyATaskThatHasAPromptCanBeAskedFor(t *testing.T) {
 	for _, task := range []contract.ModelTask{
 		contract.ModelTaskJudge, contract.ModelTaskGenerate, contract.ModelTaskReadback,
@@ -176,9 +166,7 @@ func TestOnlyATaskThatHasAPromptCanBeAskedFor(t *testing.T) {
 		assert.NoError(t, task.Validate())
 	}
 
-	// A near miss is a miss: the prompt a role is handed is looked up by the
-	// task exactly, so a role spelling the same task differently asks for
-	// nothing rather than for the prompt it meant.
+	// Tasks match exactly, so a near miss is unknown.
 	for _, task := range []contract.ModelTask{"", "read-back", "LOOKUP", "judge generate", "explain ", " readback"} {
 		assert.ErrorContains(t, task.Validate(), "unknown model task")
 	}

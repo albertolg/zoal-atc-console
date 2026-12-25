@@ -21,14 +21,11 @@ type Config struct {
 // Client is a namespaced Redis connection.
 //
 // It holds two connection pools. Every command goes through raw, except a
-// stream read that blocks waiting for entries, which goes through blocking.
-// A blocking read holds its connection for as long as it waits, and there is
-// one such reader for every aircraft the console flies as well as every
-// worker, so they grow with the traffic. Sharing one pool, on 27 November
-// sixty timetable aircraft and the workers held all eighty of go-redis's
-// default connections in XREADGROUP; lease renewals queued behind them, the
-// fleet's leases expired every minute, every aircraft vanished and came back,
-// and a pilot's reply waited half a minute for airtime that never cleared.
+// stream read that blocks waiting for entries, which goes through blocking. A
+// blocking read holds its connection for as long as it waits, and there is one
+// such reader per worker and per aircraft the console flies. In a shared pool
+// enough of them would take every connection, and lease renewals queued behind
+// them would expire.
 type Client struct {
 	raw      *redisgo.Client
 	blocking *redisgo.Client
@@ -37,9 +34,9 @@ type Client struct {
 }
 
 // blockingPoolSize caps the connections waiting in blocking stream reads.
-// Connections are opened only as readers need them; the cap is there so a
-// runaway cannot exhaust the server's clients, and it is well above one
-// reader per aircraft at the busiest bank flown.
+// Connections are opened only as readers need them; the cap keeps a runaway
+// from exhausting the server's clients, and is well above one reader per
+// aircraft and worker.
 const blockingPoolSize = 2048
 
 // Open connects and verifies Redis before returning. With no address it
@@ -74,9 +71,8 @@ func Open(ctx context.Context, cfg Config) (*Client, error) {
 }
 
 // InMemory reports whether this client's Redis lives inside this process.
-// Everything works, and nothing is shared or kept: a restart loses every
-// queued message, controller state and lease, and another console cannot
-// join it.
+// Nothing is then shared or kept: a restart loses every queued message,
+// controller state and lease, and another console cannot join it.
 func (c *Client) InMemory() bool { return c.memory != nil }
 
 // Addr is the address this client is connected to.
@@ -85,8 +81,8 @@ func (c *Client) Addr() string { return c.raw.Options().Addr }
 // Raw exposes the client only to infrastructure adapters.
 func (c *Client) Raw() *redisgo.Client { return c.raw }
 
-// blockingReads is the pool a stream read that blocks waits on, so a reader
-// never holds a connection a command is waiting for.
+// blockingReads is the pool blocking stream reads use, so a waiting reader
+// never holds a connection a command needs.
 func (c *Client) blockingReads() *redisgo.Client { return c.blocking }
 
 // Key builds a namespaced key from non-empty parts.

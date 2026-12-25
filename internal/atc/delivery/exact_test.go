@@ -12,12 +12,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// What a clearance has to come back with, and the difference between a pilot
-// who got it wrong and a transcriber that dropped a digit.
-//
-// Both used to produce "negative" and the entire clearance again. So did a
-// model that filled no slot at all, which is a readback that was perfectly
-// correct being refused because nothing had been extracted from it.
+// What a readback has to contain, and how a wrong element, a missing one and an
+// extraction that filled no slot are each answered.
 
 // readingBack issues a clearance at Ottawa and hands back the harness, the
 // clearance and the model, so a scenario can decide what the pilot says next.
@@ -51,13 +47,9 @@ func saysWith(t *testing.T, h *scenario.Harness, model *speaking, verdict readba
 	return result
 }
 
-// The finding as it happened. Whisper rendered "flight level two niner zero" as
-// "flight level 2900", the model reported 2900, and the console answered with
-// the whole clearance again because 2900 is not 29000.
-//
-// It is still not 29000 and the pilot is still corrected — 2-4-3 wants the item
-// to be correct and this console cannot tell a dropped digit from a pilot who
-// said two thousand nine hundred. What changed is the size of the answer.
+// A transcriber can drop a digit, and "flight level 2900" cannot be told from a
+// pilot who said it. 2-4-3 wants the item correct, so the pilot is corrected,
+// but only on the level.
 func TestATranscribedLevelThatLostADigitIsCorrectedOnTheLevelAlone(t *testing.T) {
 	h, _, model := readingBack(t)
 
@@ -71,8 +63,8 @@ func TestATranscribedLevelThatLostADigitIsCorrectedOnTheLevelAlone(t *testing.T)
 	assert.Equal(t, "altitude", rejectedElement(t, result))
 }
 
-// Asking is bounded. A model that never fills the slot would otherwise ask
-// forever, and the pilot would never get off the frequency.
+// Asking is bounded. A model that never fills the slot would otherwise keep the
+// pilot on the frequency for good.
 func TestAskingForAMissingElementIsBoundedAndThenRecorded(t *testing.T) {
 	h, clearance, model := readingBack(t)
 
@@ -95,8 +87,7 @@ func TestAskingForAMissingElementIsBoundedAndThenRecorded(t *testing.T) {
 	assert.False(t, state.HandedToGround)
 }
 
-// The limit was ignored entirely. A pilot who reads back a clearance to the
-// wrong airport has written down a flight to somewhere nobody cleared them.
+// A readback naming the wrong clearance limit is corrected.
 func TestAReadbackToTheWrongAirportIsCorrected(t *testing.T) {
 	h, clearance, model := readingBack(t)
 
@@ -110,8 +101,8 @@ func TestAReadbackToTheWrongAirportIsCorrected(t *testing.T) {
 	assert.Equal(t, "destination", rejectedElement(t, result))
 }
 
-// Naming the limit is not required by either order — the controller's duty is
-// that what came back is correct, not that everything came back.
+// Neither order requires the limit to be read back, only that whatever comes
+// back is correct.
 func TestAReadbackThatNamesNoAirportIsStillComplete(t *testing.T) {
 	h, clearance, model := readingBack(t)
 
@@ -123,16 +114,13 @@ func TestAReadbackThatNamesNoAirportIsStillComplete(t *testing.T) {
 	assert.True(t, deliveryState(t, h).Clearance.ReadBack)
 }
 
-// Said wrongly outranks not said at all. One of them is a pilot flying on a
-// clearance nobody gave them; the other has not finished talking.
+// An element said wrongly is answered before one not said at all.
 func TestAWrongElementIsAnsweredBeforeAMissingOne(t *testing.T) {
 	h, _, model := readingBack(t)
 
-	// The code is wrong and the level is absent. Which of those the shared
-	// check reports is its decision — a value said wrongly outranks one not
-	// said, and that rule lives in its prompt. What this proves is Delivery's
-	// half: told an element was said wrongly, it corrects that element rather
-	// than asking for the one that is also missing.
+	// The code is wrong and the level is absent. The shared check decides which
+	// to report. This proves Delivery's half: told an element was said wrongly,
+	// it corrects that one rather than asking for the missing one.
 	result := saysWith(t, h, model, readBackWrongly("squawk", clearanceCode(t, h), "1234"),
 		map[string]string{"squawk": "1234"})
 
@@ -140,8 +128,8 @@ func TestAWrongElementIsAnsweredBeforeAMissingOne(t *testing.T) {
 	assert.Equal(t, "squawk", rejectedElement(t, result))
 }
 
-// A correction sets its own deadline and the old one is still in flight.
-// Firing it would chase a pilot about a clearance they heard seconds ago.
+// A correction sets its own deadline while the old one is still in flight, and
+// the old one must not remind the pilot.
 func TestTheDeadlineFromASupersededClearanceRemindsNobody(t *testing.T) {
 	h, first, model := readingBack(t)
 	saysWith(t, h, model, readBackWrongly("squawk", first.Squawk, "1234"),
@@ -160,7 +148,7 @@ func TestTheDeadlineFromASupersededClearanceRemindsNobody(t *testing.T) {
 		"a stale deadline must not spend a reminder either")
 }
 
-// The deadline the correction set does remind, on the clearance that stands.
+// The deadline set by the correction does remind.
 func TestTheDeadlineTheCorrectionSetStillReminds(t *testing.T) {
 	h, first, model := readingBack(t)
 	saysWith(t, h, model, readBackWrongly("squawk", first.Squawk, "1234"),
@@ -176,8 +164,7 @@ func TestTheDeadlineTheCorrectionSetStillReminds(t *testing.T) {
 }
 
 // TC AIM RAC 6.1 takes the code as the acknowledgement for an ordinary
-// clearance and wants the level back when ATC has amended it. Delivery could not
-// tell the two apart until a clearance recorded that it replaced one.
+// clearance and wants the level back when ATC has amended it.
 func TestAnAmendedClearanceWantsItsLevelBackUnderTheCanadianOrder(t *testing.T) {
 	h, first, model := readingBack(t)
 	model.turns = append(model.turns, correctReadback(first))

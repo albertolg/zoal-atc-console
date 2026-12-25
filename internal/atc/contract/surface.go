@@ -8,7 +8,7 @@ import (
 )
 
 // SurfaceNodeKind is what a place on the field is for. A controller reasons
-// about the kind, never about the identifier the source data happened to use.
+// about the kind, never about the identifier in the source data.
 type SurfaceNodeKind string
 
 const (
@@ -65,18 +65,17 @@ type SurfaceEdge struct {
 	// OneWay marks a segment usable only in the From/To direction.
 	OneWay bool `json:"one_way,omitempty"`
 	// OnRunway marks a segment that is runway pavement. Taxiing along a runway
-	// is legal and sometimes the only way across a field, but it is never the
-	// first choice, and a controller that cannot tell the difference will route
-	// an aircraft down the active.
+	// is legal and sometimes the only way across a field, but never the first
+	// choice, so a route planner has to tell the two apart.
 	OnRunway bool `json:"on_runway,omitempty"`
 }
 
 // RunwayEnd is one landing direction, named as it is painted and charted.
 type RunwayEnd struct {
 	Ident string `json:"ident"`
-	// Former is the number the simulator's scenery still paints here, where
-	// the navigation cycle has renumbered the runway since. It is never said:
-	// it is how a pilot reading a sign is understood.
+	// Former is the number the simulator's scenery still paints here, where the
+	// navigation cycle has since renumbered the runway. It is never said; it is
+	// used to understand a pilot reading a sign.
 	Former       string  `json:"former,omitempty"`
 	LatitudeDeg  float64 `json:"latitude_deg"`
 	LongitudeDeg float64 `json:"longitude_deg"`
@@ -85,14 +84,12 @@ type RunwayEnd struct {
 // NormalizeRunway reduces the many ways a runway is written or transcribed to
 // one comparable form: "Runway 7 Left", "07L" and "rwy 7l" are all "07L".
 //
-// This is the identity of a name rather than a policy choice, which is why it
-// lives beside the data instead of inside one controller.
+// It identifies a name and makes no policy choice, so every controller shares
+// it.
 func NormalizeRunway(name string) string {
-	// Both ends written together stay a pair, each end with its own letter.
-	// "15L/33R" and "15R/33L" are two runways — Toronto's parallels — and a
-	// pair reduced to its digits named them both "15/33": one hold on the
-	// runway authority for two runways, and a crossing of one read as a
-	// departure from the other.
+	// Both ends written together stay a pair, each with its own letter.
+	// "15L/33R" and "15R/33L" are two parallel runways, and a pair reduced to
+	// its digits would give both one key.
 	if first, second, paired := strings.Cut(name, "/"); paired {
 		left, right := NormalizeRunway(first), NormalizeRunway(second)
 		if left == "" || right == "" {
@@ -119,9 +116,9 @@ func NormalizeRunway(name string) string {
 		}
 	}
 	if digits.Len() == 0 {
-		// No number, so no runway. "The active" and "runway centre" carry a
-		// letter this would otherwise keep, and a bare "C" must not compare
-		// equal to a runway anybody could be cleared onto.
+		// No number, so no runway: "the active" and "runway centre" would
+		// otherwise be reduced to a letter that could compare equal to
+		// something.
 		return ""
 	}
 	return padRunway(digits.String()) + suffix.String()
@@ -136,10 +133,9 @@ func padRunway(digits string) string {
 
 // Surface is one airport's movement area.
 //
-// It is a graph rather than a chart because that is the shape of the question a
-// ground controller answers: name the taxiways between where an aircraft is and
-// where it asked to go, and say where it has to stop. Whatever is needed only
-// to draw a map belongs to whatever draws maps.
+// It is a graph because a ground controller has to name the taxiways between
+// two places and say where the aircraft must stop. Anything needed only to draw
+// a map does not belong here.
 type Surface struct {
 	AirportID string        `json:"airport_id"`
 	Name      string        `json:"name,omitempty"`
@@ -163,9 +159,9 @@ func (s *Surface) FindRunway(name string) (Runway, bool) {
 	return Runway{}, false
 }
 
-// CurrentRunway is what a runway end is called now. A pilot who names one by
-// the number on the simulator's own signs, which the cycle has since changed,
-// means the end that number used to be; any other name is returned as it came.
+// CurrentRunway is what a runway end is called now. A former number still
+// painted in the simulator's scenery becomes the current one; any other name is
+// returned as it came.
 func (s *Surface) CurrentRunway(name string) string {
 	for _, runway := range s.Runways {
 		for _, end := range runway.Ends {
@@ -219,9 +215,8 @@ func (s *Surface) Validate() error {
 		}
 		if node.Kind == SurfaceRunwayHold {
 			if _, found := s.FindRunway(node.Runway); !found {
-				// A hold point protecting a runway the diagram does not contain
-				// is the one error that could put an aircraft on pavement
-				// nobody is watching.
+				// An unresolved hold point could let an aircraft onto a runway
+				// nobody is protecting.
 				return fmt.Errorf("atc contract: %s hold node %q protects unknown runway %q", s.AirportID, node.ID, node.Runway)
 			}
 		}
@@ -254,10 +249,9 @@ func checkPosition(airport, what string, latitude, longitude float64) error {
 
 // Surfaces is the airport-layout port a controller may hold.
 //
-// It is a port and not a field on WorldView on purpose. A diagram is large, it
-// changes on a navdata cycle rather than on a telemetry tick, and copying one
-// into every event envelope crossing Redis would bloat the streams and drown
-// the journal for a fact that did not change.
+// It is a port rather than a field on WorldView because a diagram is large and
+// changes with the navdata cycle, not with telemetry. Copying it into every
+// event envelope would bloat the streams for a fact that did not change.
 type Surfaces interface {
 	Surface(ctx context.Context, airportID string) (Surface, bool, error)
 }

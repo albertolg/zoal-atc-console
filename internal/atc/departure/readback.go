@@ -9,9 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
 )
 
-// requiresReadback is the category rule Departure applies to every transmission
-// this package builds, and it is the shared one: what has to come back is
-// decided by what kind of thing was said, not by the role that said it.
+// requiresReadback applies the shared rule: whether a transmission has to be
+// read back depends on its category, not on the role that said it.
 func requiresReadback(category contract.TransmissionCategory) bool {
 	return readback.Required(category)
 }
@@ -23,44 +22,27 @@ func alertReadBack(category contract.TransmissionCategory, elements []contract.E
 	return category == contract.CategorySafetyAlert && len(elements) > 0
 }
 
-// readback is where Departure finds out whether the pilot has the altitude it gave
-// them. A correct readback is answered with silence, which is what a radar
-// frequency sounds like.
+// readback checks whether the pilot has the instruction this position gave
+// them. A correct readback is answered with silence.
 //
-// What is compared is the transmission that went out against the transmission
-// that came back, and that comparison is the shared readback package's. This
-// role decides only what to do about the answer: Departure owns the correction,
-// the reissue and the timer, and owns them the same way whether the readback
-// was one element or twenty.
+// The shared readback package compares what went out with what came back. This
+// role decides what to do about the answer: the correction, the reissue and the
+// timer are its own.
 func (m *Module) readback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	said, waiting := outstanding(state)
 	if !waiting && !state.Identified {
 		// A first call from an aircraft this position has never spoken to is a
-		// check-in, whatever words the pilot used and whatever the model made
-		// of them. There is nothing outstanding for them to be repeating,
-		// because this controller has not said anything to them yet.
-		//
-		// The model reads a check-in that mentions a level as a readback of one
-		// — "departure, AC21, climbing five thousand via three thousand" — and
-		// that is a fair reading of the words in isolation. It is not a fair
-		// reading of the situation, and the situation is a fact this package
-		// holds rather than one the model has to get right. Answering "say
-		// again" to a pilot's opening call leaves them unidentified, and an
-		// unidentified aircraft gets no climb, no vector and no handoff: one
-		// misread word ends the whole flight's service.
+		// check-in: there is nothing for it to be reading back. The model can
+		// read "climbing five thousand" as a readback, and answering "say
+		// again" would leave the aircraft unidentified, with no climb, vector
+		// or handoff.
 		return m.identify(ctx, rec, state, input, judged)
 	}
 	if !waiting {
-		// Identified, and nothing outstanding to read back: the pilot is
-		// repeating something already read back. Out of Ottawa on 20 November
-		// AC42 read back the heading of "climb and maintain one three thousand,
-		// fly heading zero five five", heard the silence a correct readback
-		// gets, and read the whole of it back twice more; each was answered
-		// "say again", which is an invitation to read it back again, and the
-		// frequency went round that loop until the pilot gave up. A pilot
-		// repeating a readback is asking whether it was heard, so it is checked
-		// against what this position last said and answered.
+		// The pilot is repeating something already read back, which asks
+		// whether it was heard. "Say again" would invite another repeat, so it
+		// is checked against what this position last said and answered.
 		if last, said := lastSaid(state); said {
 			return m.repeatedReadback(ctx, rec, state, stateVersion, input, last)
 		}
@@ -90,23 +72,18 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 
 	default:
 		// The console does not know. A model that failed, timed out or answered
-		// below the confidence gate has not said the readback was wrong, and
-		// treating it as wrong reissues an instruction the pilot already has
-		// every time the provider is slow. Asking is the safe answer, and the
-		// readback timer is still running, so this stays bounded.
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// below the confidence gate has not said the readback was wrong, so the
+		// pilot is asked to repeat it and the instruction is not reissued. The
+		// clock restarts, so no reminder follows on top of that question.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(said.id, input.Since()))
 	}
 }
 
 // repeatedReadback answers a readback of an instruction already read back:
-// "readback correct" where it is right, so the pilot knows it was heard; the
-// instruction again, as a correction with a readback of its own, where it is
-// wrong; and nothing where the check could not say, because "say again" is
-// what started the loop and asking for the readback a third time is no answer.
+// "readback correct" where it is right; the instruction again, as a correction
+// with a readback of its own, where it is wrong; and nothing where the check
+// could not say, because "say again" would only prompt another repeat.
 func (m *Module) repeatedReadback(ctx context.Context, rec *recorder, state State, stateVersion uint64,
 	input contract.Input, last instruction) (contract.Outcome, error) {
 	verdict, err := readback.Check(ctx, readback.Request{
@@ -123,8 +100,8 @@ func (m *Module) repeatedReadback(ctx context.Context, rec *recorder, state Stat
 		return rec.speak(input, contract.CategoryAdvisory, readbackCorrectWords(input.Flight.Callsign))
 	case readback.Incorrect:
 		rec.Add(eventReadbackRejected, readbackRejected{ID: last.id, Expected: last.expected, Heard: verdict.Heard})
-		// Said again as though it had never been read back, which is what a
-		// wrong readback of it means.
+		// Reopened as though it had never been read back, so reissue says it
+		// again.
 		reopened := state
 		if climb := state.Climb; climb != nil && climb.ID == last.id {
 			copied := *climb
@@ -178,11 +155,10 @@ type instruction struct {
 	// heard is whether the cockpit has played it yet.
 	heard bool
 	// expected is this controller's own value for what the pilot got wrong, for
-	// the rejection record. Never the model's: the model reads the difference,
-	// and what was actually assigned is a fact this package holds.
+	// the rejection record. It is never taken from the model.
 	expected string
-	// vector and speed distinguish the three, because reissuing one is not
-	// reissuing another.
+	// vector and speed say which kind of instruction this is; neither set means
+	// a climb.
 	vector bool
 	speed  bool
 	// issued is when it was said, which bounds how long a missing delivery
@@ -192,16 +168,9 @@ type instruction struct {
 
 // outstanding is what Departure is waiting to hear back.
 //
-// There can be two. A climb and a vector are separate instructions with
-// separate timers, and a pilot can be sitting on both — and this used to look
-// only at the climb, so a pilot reading a heading back correctly was told to
-// say again, every time, for as long as they were being vectored. The heading
-// had been issued, the readback was right, and the console had no way to hear
-// it.
-//
-// The most recent one wins where both are outstanding. A pilot reads back what
-// they were just told, and when this position has said two things the second is
-// the one still in the air.
+// A climb, a vector and a speed are separate instructions with separate timers
+// and can all be outstanding. The most recent one wins, because a pilot reads
+// back what they were just told.
 func outstanding(state State) (instruction, bool) {
 	var latest instruction
 	var issued time.Time
@@ -231,11 +200,8 @@ func outstanding(state State) (instruction, bool) {
 }
 
 // awaiting is the instruction a readback timer was set for, with how many
-// reminders it has already had.
-//
-// By the timer's own ID rather than by whichever instruction the state happens
-// to hold, because a climb and a vector each set one and the wrong answer here
-// reminds a pilot about the wrong instruction.
+// reminders it has already had. It is matched by the timer's own ID, because
+// each instruction sets its own timer.
 func awaiting(state State, timerID string) (instruction, uint8, bool) {
 	if climb := state.Climb; climb != nil && !climb.ReadBack &&
 		readbacks.Arm(climb.ID, time.Time{}).ID == timerID {
@@ -264,16 +230,10 @@ func awaiting(state State, timerID string) (instruction, uint8, bool) {
 // reissue says the instruction again, as a new transmission with its own
 // readback still to come.
 //
-// Everything that went out in the transmission being corrected is said again,
-// under the new transmission's ID. The check-in's climb and vector are one
-// transmission with one readback, and reissuing only the one the readback was
-// checked against split them: out of CYUL the pilot heard "heading 280" as
-// "FL280", the correction re-keyed the heading alone, and the climb kept the
-// old ID with a clock of its own. Its reminder went out on top of the
-// correction, the two reminded together a half-minute later, the pilot's
-// correct readback then confirmed only the heading, and once the vector had
-// ended in a direct the pilot's readback of the direct was checked against
-// the climb's stale text and answered "negative… fly heading two eight zero".
+// Every record that went out in the transmission being corrected moves to the
+// new transmission's ID. A check-in's climb and vector share one transmission
+// and one readback; moving only one would leave the other with its own clock
+// and stale text to be checked against.
 func (*Module) reissue(rec *recorder, state State, said instruction, input contract.Input) (contract.Outcome, error) {
 	issued := input.TransmissionID()
 	again := func(id string) bool { return id == said.id }
@@ -305,15 +265,10 @@ func (*Module) reissue(rec *recorder, state State, said instruction, input contr
 		readbacks.Arm(issued, input.Since()))
 }
 
-// deliveryResultLostAfter is how long an instruction may go without the
-// cockpit saying whether it played before the answer is taken to be lost.
-//
-// The longest transmission plays in well under half a minute, and a result
-// that has not come in a minute after that never will. Out of Toronto the
-// aircraft reconnected three seconds after a correction was queued; neither it
-// nor the next transmission was ever acknowledged, and this position answered
-// "not yet heard" every twenty seconds for the rest of the climb: no reminder,
-// no readback, and a vector to TETAD that was never ended.
+// deliveryResultLostAfter is how long an instruction may go without the cockpit
+// saying whether it played before the result is taken to be lost. The longest
+// transmission plays in under half a minute, so a result still missing a minute
+// after that is not coming, for example because the aircraft reconnected.
 const deliveryResultLostAfter = 90 * time.Second
 
 // resultLost reports an instruction whose delivery result has not come and is

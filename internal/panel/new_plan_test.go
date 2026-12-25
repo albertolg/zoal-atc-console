@@ -54,10 +54,8 @@ func endedSessions(t *testing.T, f *facility) []flight.SessionEnded {
 	return out
 }
 
-// On 22 October the pilot loaded LOWW's plan and then KMIA's at the CYUL gate,
-// and every position still held the flight before. A different plan fetched on
-// the ground is a new flight, and the session ends as if "new flight" had been
-// pressed.
+// A different plan fetched on the ground is a new flight, and the session ends
+// as if "new flight" had been pressed.
 func TestADifferentPlanOnTheGroundStartsANewFlight(t *testing.T) {
 	source := &filed{plan: aPlan()}
 	f := newFacility(t, panel.WorkerConfig{Filed: source, Flights: atTheGate()})

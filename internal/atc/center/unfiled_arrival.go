@@ -10,25 +10,20 @@ import (
 
 // An arrival for an aircraft that filed none.
 //
-// Sydney to Sanya, CCA858 filed "… DONDA DCT LENKO DCT": no arrival, into a
-// field publishing twenty-five of them from three entry points. This position
-// said nothing about the route, descended the aircraft on a plain level, and
-// handed it to Approach at fifty miles still pointed at the middle of the
-// airport. A centre does not leave that to the terminal. FAA JO 7110.65 4-7-1
-// clears an arrival via a STAR and its transition where one is appropriate,
-// and lets one be assigned in lieu of the route filed (AIM 5-4-1: a pilot who
-// will not fly one says "NO STAR" in remarks, and nothing here can see
-// remarks). ICAO's standard arrival clearance carries the designator too.
+// FAA JO 7110.65 4-7-1 clears an arrival via a STAR and its transition where
+// one is appropriate, and lets one be assigned in lieu of the route filed (AIM
+// 5-4-1: a pilot who will not fly one says "NO STAR" in remarks, which this
+// position cannot see). ICAO's standard arrival clearance carries the
+// designator too.
 //
-// Which one is a choice and this position makes it the way a sector does: an
-// arrival that serves the runway the field is landing on, joined at the entry
-// point that costs the aircraft fewest miles off the line it is already flying
-// to the field. The route to it is "direct": "cleared direct DABUK, DABU one A
-// arrival, landing east". Nothing is chosen where the runway in use is not
-// known, because an arrival is chosen for a runway; nothing is chosen where
-// every entry point is a long way round, because then vectors from the
-// terminal are the shorter answer; and nothing changes once it is said, because
-// a second name for the same arrival in the next transmission is C62.
+// The arrival chosen serves the runway the field is landing on, and is joined
+// at the entry point that adds the fewest miles to the straight line to the
+// field. The route to it is "direct": "cleared direct DABUK, DABU one A
+// arrival, landing east".
+//
+// Nothing is chosen where the runway in use is not known, or where every entry
+// point is a long way round and vectors from the terminal are shorter. Once an
+// arrival is said it is kept, so the next transmission names the same one.
 
 // unfiledDetourMostNM is the most an assigned arrival may add to the miles the
 // aircraft would fly straight to the field. Past it the arrival is a long way

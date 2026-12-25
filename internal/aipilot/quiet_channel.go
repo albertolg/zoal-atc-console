@@ -10,12 +10,9 @@ import (
 )
 
 // GiveUpAfter is how long a call waits for a quiet channel before the pilot
-// stops listening for a gap and tries again later (Backoff). A readback never
-// gives up: the controller is waiting for it.
-//
-// It used to let the call go until the menu next changed. A position's menu
-// for an aircraft that has not called never changes, so under a bank of sixty
-// at Toronto fifty-four pilots gave up once and never called again.
+// stops listening for a gap and tries again later (Backoff). It retries on a
+// timer because the menu of a position the aircraft has not called may never
+// change. A readback never gives up: the controller is waiting for it.
 var GiveUpAfter = 20 * time.Second
 
 // lookAgain is the longest a pilot waiting on a busy channel goes without
@@ -33,11 +30,10 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 		channel := p.cockpit.Tuned(w.flightID)
 		site := p.site(ctx, w.flightID)
 		audible := p.cfg.Audible == nil || p.cfg.Audible(ctx, w.flightID, channel, now)
-		// The window kept for this aircraft's own readback is not a reason
-		// for it to wait (#1143). Nor, for a readback, is an instruction to a
-		// real pilot waiting for the channel: the answer to the last
-		// instruction comes before the next one, as on any frequency (#1211).
-		// Every other call waits behind that instruction.
+		// The window kept for this aircraft's own readback is not a reason for
+		// it to wait. Nor, for a readback, is an instruction to a real pilot
+		// waiting for the channel: the answer to the last instruction comes
+		// before the next one. Every other call waits behind that instruction.
 		quiet, err := now, error(nil)
 		if audible {
 			except := []string{frequency.ReadbackHolder(w.flightID)}
@@ -47,12 +43,12 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 			quiet, err = p.cfg.Occupancy.QuietFrom(ctx, channel, site, now, except...)
 		}
 		if err != nil {
-			// A record that cannot be read costs the courtesy, never the call.
+			// If the record cannot be read, call anyway rather than never.
 			p.log.Debug("ai pilot could not read the channel", "flight_id", w.flightID, "error", err)
 			quiet = now
 		}
 		if audible && !quiet.After(now) && !p.heard(ctx, channel, site) {
-			// Quiet by every voice's claim, and still playing somewhere.
+			// No voice claims the channel, but a cockpit is still playing one.
 			quiet = now.Add(lookAgain)
 		}
 		p.mu.Lock()
@@ -71,8 +67,8 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 				p.log.Info("ai pilot gave up on a busy channel", "flight_id", w.flightID,
 					"key", w.action.Item.Key, "retry_in", retry)
 			} else {
-				// Back when it falls quiet, and never later than a look a
-				// second from now: a claim can end early (a released
+				// Look again when it falls quiet, and never later than
+				// lookAgain from now: a claim can end early (a released
 				// push-to-talk), and a long one must still be given up on.
 				m.due = quiet.Add(Spread(w.flightID + ":" + w.action.Item.Key + ":" + quiet.String()))
 				if look := now.Add(lookAgain); m.due.After(look) {
@@ -97,7 +93,7 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 				p.log.Debug("ai pilot could not mark the channel", "flight_id", w.flightID, "error", err)
 			}
 		}
-		// Keyed up: the window kept for it is used (#1143).
+		// Keyed up: the window kept for its readback is used.
 		if err := p.cfg.Occupancy.Release(ctx, channel, frequency.ReadbackHolder(w.flightID)); err != nil {
 			p.log.Debug("ai pilot could not end its readback window", "flight_id", w.flightID, "error", err)
 		}
@@ -119,9 +115,9 @@ func (p *Pilots) site(ctx context.Context, flightID string) frequency.Site {
 	return record.Site()
 }
 
-// heard is whether everything said on a channel in range of site has played in every cockpit
-// that can still hear it. A record that cannot be read costs the courtesy,
-// never the call.
+// heard is whether everything said on a channel in range of site has played in
+// every cockpit that can still hear it. Listeners that cannot be read are taken
+// to be still listening.
 func (p *Pilots) heard(ctx context.Context, channel contract.FrequencyHz, site frequency.Site) bool {
 	if p.cfg.Hearings == nil {
 		return true

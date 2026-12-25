@@ -11,11 +11,10 @@ import (
 )
 
 // The readback window opens on the delivery result, when the pilot has heard
-// the words. Until then the menu offers no readback of an instruction that has
-// not played in the cockpit yet.
+// the words. Until then the menu offers no readback.
 
-// An instruction that has not played says so; one that has, or one the menu is
-// not holding a readback for, has.
+// An instruction counts as heard once it has played, or when the menu is
+// holding no readback for it.
 func TestAnInstructionIsHeardOnlyOnceTheCockpitPlayedIt(t *testing.T) {
 	played := contract.Phrase{Text: "climb and maintain flight level three eight zero"}
 	unplayed := contract.Phrase{Text: "cleared direct EASTB"}
@@ -28,8 +27,8 @@ func TestAnInstructionIsHeardOnlyOnceTheCockpitPlayedIt(t *testing.T) {
 	assert.False(t, owedHeard(assigned, played.Text), "the level has not been read back")
 	assert.True(t, owedHeard(State{Assigned: &Assignment{ID: "a", Phrase: played, Heard: true}}, played.Text))
 
-	// The text decides which instruction is meant: a level and a direct can be
-	// outstanding at once, and only one of them is the one being asked about.
+	// The text decides which instruction is meant, because a level and a direct
+	// can be outstanding at once.
 	both := State{
 		Assigned:        &Assignment{ID: "a", Phrase: played, Heard: true},
 		DirectClearance: &Instruction{ID: "d", Phrase: unplayed},
@@ -40,9 +39,8 @@ func TestAnInstructionIsHeardOnlyOnceTheCockpitPlayedIt(t *testing.T) {
 	assert.False(t, owedHeard(State{ArrivalClearance: &Instruction{ID: "r", Phrase: unplayed}}, unplayed.Text))
 }
 
-// The levels offered are the ones the pilot would ask for that differ from the
-// one they are at: the level they filed and the one set in the altitude window.
-// A level within five hundred feet of where they are is not a request.
+// The levels offered are the filed level and the one set in the altitude
+// window. A level within five hundred feet of the aircraft is not offered.
 func TestTheLevelsOfferedAreTheOnesThePilotWouldAskFor(t *testing.T) {
 	withPlan := &Module{plans: contract.FlightPlansFunc(func(context.Context, string) (contract.FlightPlan, bool, error) {
 		return contract.FlightPlan{CruiseAltitudeFt: 38000}, true, nil
@@ -65,8 +63,8 @@ func TestTheLevelsOfferedAreTheOnesThePilotWouldAskFor(t *testing.T) {
 		"no filed plan, but a window set")
 }
 
-// A level is offered to the hundred the window is set to, and a level nothing
-// was set to, or one the client sent as a NaN, is no level at all.
+// A level is rounded to the hundred feet the window is set in. Zero, a negative
+// or a non-finite value from the client is no level.
 func TestALevelIsRoundedToTheHundredAndANonsenseIsNoLevel(t *testing.T) {
 	for feet, want := range map[float64]int{
 		0: 0, -1000: 0, 23949: 23900, 23950: 24000, 38000: 38000, 12345.6: 12300,

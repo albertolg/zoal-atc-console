@@ -24,11 +24,9 @@ func headingWest(at time.Time, latitude, longitude float64) flight.Observation {
 	}
 }
 
-// Into Toronto on 26 November ACA252's downwind ran two miles inside where it
-// was planned, and Approach, which reads the heading, had no way to see the
-// aircraft going anywhere but where its nose pointed (#1052). A radar sees the
-// track: where the aircraft is against where it was a sweep ago (#1112). An
-// aircraft heading west and drifting south has a track south of west.
+// The track is where the aircraft is against where it was a sweep ago, as a
+// radar sees it, not where its nose points. An aircraft heading west and
+// drifting south has a track south of west.
 func TestTheGroundTrackIsWhereTheAircraftWentNotWhereItPointed(t *testing.T) {
 	projected := store(t)
 	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})

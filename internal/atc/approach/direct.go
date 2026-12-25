@@ -10,40 +10,34 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
-// Cleared direct to a fix on the approach.
+// Clearing an aircraft direct to a fix on the approach, to fly the rest as
+// published (FAA JO 7110.65 4-8-1, 5-9-4): "seven miles from FORRE, cleared
+// direct FORRE, cross FORRE at or above four thousand, cleared RNAV runway one
+// eight approach".
 //
-// Off a published arrival that joins the approach, every arrival was vectored,
-// and the vectors were a straight line from wherever the aircraft was to a
-// point beside final: never the approach the chart publishes (A47). A radar
-// controller has a second way onto an approach, which is to clear the aircraft
-// direct to a fix on it and let it fly the rest as published (FAA JO 7110.65
-// 4-8-1, 5-9-4): "seven miles from FORRE, cleared direct FORRE, cross FORRE at
-// or above four thousand, cleared RNAV runway one eight approach".
-//
-// 4-8-1 bounds it, and each bound is kept here:
+// 4-8-1 bounds it:
 //   - to an initial approach fix, or to the intermediate fix where the chart
-//     labels one and publishes no initial approach fix — the pilot cleared to
-//     an IF where an IAF exists must have been told to expect it, and this
+//     labels one and publishes no initial approach fix. A pilot cleared to an
+//     IF where an IAF exists must have been told to expect it, and this
 //     position says nothing of the kind in advance;
 //   - never to the final approach fix, and never to a fix that begins or lies
 //     within an RF leg;
 //   - at an intercept of ninety degrees or less to the course leaving the fix;
 //   - at an altitude that permits a normal descent to the final approach fix,
-//     which the order puts at 150 to 300 feet a mile, so never one the
-//     aircraft is too high to make from there;
+//     which the order puts at 150 to 300 feet a mile, so never one the aircraft
+//     is too high to make from there;
 //   - "cleared straight-in" where the chart has a procedure turn or a hold in
 //     lieu of one at the fix, because at ninety degrees or less it is not
 //     flown.
 //
-// And it is never a climb, never below the published sector altitude or the
+// It is also never a climb, never below the published sector altitude or the
 // lowest over the ground on the way to the fix (terrain.go), and only where the
-// altitude given is separated from every other aircraft along the way to the
-// fix (5-5-4). Anything else is vectors as before. The aircraft
-// is taken to be able to fly direct to a fix, as every airliner and most
-// light aircraft flying instruments can; nothing here says otherwise.
+// altitude given is separated from every other aircraft along the way (5-5-4).
+// Anything else is vectors. The aircraft is assumed able to fly direct to a
+// fix.
 //
 // An aircraft with an arrival to fly is vectored off it and not cleared direct,
-// unless its pilot asks to go direct (#1444).
+// unless its pilot asks to go direct.
 
 const (
 	// directLeastNM is the closest to a fix an aircraft is cleared direct to
@@ -160,13 +154,12 @@ func publishes(procedure contract.Procedure, runway string, role contract.FixRol
 	return false
 }
 
-// place is where each leg's fix is, in order; a leg with no fix takes the
-// place of the one before it. Not resolved where a fix cannot be found.
+// place is where each leg's fix is, in order; a leg with no fix takes the place
+// of the one before it. Not resolved where a fix cannot be found.
 //
-// The runway is written as a fix, "RW18", and is its own threshold. Looked up by
-// name it was whichever runway 18 anywhere has one in the file of fixes:
-// Winnipeg's was at Chambery, and runway 08R, which is at none, kept every
-// aircraft from being cleared direct to a fix on its approaches (#1444).
+// The runway is written as a fix, "RW18", and is its own threshold. It is never
+// looked up by name, because the same runway name exists at many fields and is
+// missing at some.
 func (m *Module) place(ctx context.Context, f final, legs []contract.ProcedureLeg) ([][2]float64, bool) {
 	points := make([][2]float64, len(legs))
 	latitude, longitude := f.thresholdLat, f.thresholdLon
@@ -215,7 +208,7 @@ func (m *Module) directTo(ctx context.Context, input contract.Input, f final, pr
 	}
 	cross := max(roundUpHundred(leg.AltitudeFt),
 		f.floorAt(ownship.LatitudeDeg, ownship.LongitudeDeg), f.floorAt(at[0], at[1]))
-	// And over the ground on the way there, which is no published route (A91).
+	// And over the ground on the way there, which is no published route.
 	way := wayTo(ownship, geo.At(at[0], at[1]))
 	needed := m.lowestOver(ctx, input, way.points())
 	raised := !m.clears(ctx, input, cross, needed)

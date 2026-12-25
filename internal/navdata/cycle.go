@@ -12,17 +12,16 @@ import (
 // Cycle is the navigation data cycle an installation is on.
 //
 // It is part of the dataset identity because two installations can hold
-// byte-identical scenery and different procedures, and a controller issuing a
-// clearance off last cycle's data is issuing a clearance that no longer exists.
+// byte-identical scenery and different procedures, and a clearance must not be
+// issued from an out-of-date procedure.
 type Cycle struct {
 	// AIRAC is the four-digit cycle, "2608" being the eighth cycle of 2026.
 	AIRAC    string `json:"airac,omitempty"`
 	Revision string `json:"revision,omitempty"`
 	Name     string `json:"name,omitempty"`
-	// ValidFrom and ValidTo are as written in cycle_info.txt, which is a human
-	// document. They are carried for operators to read, never parsed into a
-	// decision: an expired cycle is a thing to warn about, not a reason for a
-	// console to refuse to talk to a pilot already in the air.
+	// ValidFrom and ValidTo are as written in cycle_info.txt, for operators to
+	// read. They are never parsed into a decision: an expired cycle is worth a
+	// warning, not a reason to refuse to talk to a pilot in the air.
 	ValidFrom string `json:"valid_from,omitempty"`
 	ValidTo   string `json:"valid_to,omitempty"`
 }

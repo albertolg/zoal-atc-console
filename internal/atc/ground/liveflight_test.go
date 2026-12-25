@@ -14,14 +14,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
 
-// These three came off one live flight at CYOW. Each is written the way it
-// actually happened, because each was found by flying rather than by reading.
-
-// A pilot asked to push back and was told to taxi across the airport.
-//
-// The prompt listed "push back" under taxi_request, so the model was doing
-// exactly as it was told. A push is its own request: refused as the ramp's
-// business until #1068, approved by Ground since, and never a route.
+// A pushback request is its own act: Ground approves the push and never answers
+// with a taxi route.
 func TestAPushbackRequestIsNotAnsweredWithATaxiRoute(t *testing.T) {
 	h := complexGround(t, judging("pushback_request", 0.95, nil))
 	world := at("gate12")
@@ -44,12 +38,8 @@ func TestAPushbackRequestIsNotAnsweredWithATaxiRoute(t *testing.T) {
 	assert.Empty(t, result.Timers, "and no readback is being waited for")
 }
 
-// The pilot had no time to read back: the reminder arrived while the
-// instruction was still being spoken.
-//
-// The window was opened at the moment the turn was taken, and on the flight
-// that found this the language model alone took thirteen seconds of it — then
-// the transmission still had to reach the aeroplane and be read out loud.
+// The readback window allows for the time the transmission takes to say, so the
+// reminder cannot arrive while the instruction is still being spoken.
 func TestTheReadbackWindowStartsWhenThePilotCouldHaveHeardTheWords(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))
@@ -62,8 +52,8 @@ func TestTheReadbackWindowStartsWhenThePilotCouldHaveHeardTheWords(t *testing.T)
 	deadline := issued.Timers[0].Deadline
 	require.False(t, deadline.IsZero())
 
-	// The instruction is a dozen words and takes several seconds to say, so the
-	// pilot's window starts after that rather than instead of it.
+	// Speaking the instruction takes several seconds, and the pilot's window
+	// starts after that.
 	window := deadline.Sub(scenarioNow)
 	assert.Greater(t, window, 20*time.Second,
 		"the window is longer than the bare twenty seconds, because the words take time to say")
@@ -72,8 +62,8 @@ func TestTheReadbackWindowStartsWhenThePilotCouldHaveHeardTheWords(t *testing.T)
 	assert.NotEmpty(t, issued.Transmission.Text)
 }
 
-// The same failure from the other side: the aircraft is told to be told again
-// only once it has actually been given the words.
+// Delivery moves the readback deadline: the clock restarts when the instruction
+// has actually played.
 func TestDeliveryRestartsTheReadbackClock(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))
@@ -98,10 +88,8 @@ func TestDeliveryRestartsTheReadbackClock(t *testing.T) {
 		"a pilot who has only just been given the instruction has the full window to answer it")
 }
 
-// At CYOW the model took twenty-one seconds over the taxi request, the
-// decision-time deadline came due while the instruction was still playing, and
-// "verify taxi instructions" followed it straight away. A deadline that comes
-// due before the delivery result says nothing and waits for it.
+// A deadline that comes due before the delivery result says nothing and waits
+// for it, because the instruction may still be playing.
 func TestNoReadbackReminderBeforeTheInstructionHasPlayed(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))
@@ -131,16 +119,12 @@ func TestNoReadbackReminderBeforeTheInstructionHasPlayed(t *testing.T) {
 	assert.Contains(t, reminder.Transmission.Text, "verify taxi instructions")
 }
 
-// Ground refused a perfectly correct readback because the model had not put a
-// callsign in its slots — even though the pilot plainly said one.
-//
-// "Taxi to runway 07 via Bravo/Charty. Hold short of runway 32 AC21." came back
-// as a readback with a destination, a route and a hold short, and no callsign
-// slot. Absence of extraction is not absence of speech.
+// The pilot said the callsign but the model did not extract it into a slot. An
+// empty slot does not prove it was not said, so the words are checked too.
 func TestAReadbackIsAcceptedWhenThePilotSaidTheCallsignAndTheModelDidNotExtractIt(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 07"}},
-		// Exactly what the live model returned: everything but the callsign.
+		// Everything but the callsign.
 		{Intent: "readback", Confidence: 0.95, Slots: map[string]string{
 			"destination": "runway 07", "route": "charlie alpha", "hold_short": "07",
 		}},
@@ -161,8 +145,8 @@ func TestAReadbackIsAcceptedWhenThePilotSaidTheCallsignAndTheModelDidNotExtractI
 	assert.True(t, groundState(t, h).Taxi.ReadBack)
 }
 
-// The rule it enforces is still enforced: a readback with no callsign anywhere
-// in it is not this aircraft complying.
+// A readback with no callsign anywhere in it does not show that this aircraft
+// is complying.
 func TestAReadbackWithNoCallsignAtAllIsStillQueried(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 07"}},
@@ -185,9 +169,8 @@ func TestAReadbackWithNoCallsignAtAllIsStillQueried(t *testing.T) {
 	assert.False(t, groundState(t, h).Taxi.ReadBack)
 }
 
-// A callsign the transcriber wrote differently is the same callsign. The
-// comparison is on the reduced form, so spoken phonetics and digits match the
-// identity the simulator gave the flight.
+// Callsigns are compared in reduced form, so spoken phonetics and digits match
+// the identity the simulator gave the flight.
 func TestASpokenCallsignIsFoundHoweverItWasTranscribed(t *testing.T) {
 	for name, said := range map[string]string{
 		"digits":   "taxi to runway zero seven via charlie alpha, hold short zero seven, test 123",
@@ -214,8 +197,8 @@ func TestASpokenCallsignIsFoundHoweverItWasTranscribed(t *testing.T) {
 	}
 }
 
-// working is a field that publishes which runway it is using, the way a real
-// one does through its own flows and its own reported weather.
+// working is a configuration that reports this runway in use at the fictional
+// field.
 func working(runway string) contract.Configuration {
 	return contract.ConfigurationFunc(func(_ context.Context, airport string) (contract.RunwayInUse, bool, error) {
 		if airport != "FAA-COMPLEX" {
@@ -225,8 +208,7 @@ func working(runway string) contract.Configuration {
 	})
 }
 
-// complexGroundWorking is the fictional field with a runway in use, which is
-// what a controller has in front of it at any staffed airport.
+// complexGroundWorking is the fictional field with a runway in use.
 func complexGroundWorking(t *testing.T, model contract.LanguageModel, runway string) *scenario.Harness {
 	t.Helper()
 	return groundGiven(t, ground.Dependencies{
@@ -234,14 +216,9 @@ func complexGroundWorking(t *testing.T, model contract.LanguageModel, runway str
 	})
 }
 
-// A pilot who says only "ready for taxi" has made a complete and ordinary
-// request. Ground assigns the departure runway; the pilot does not have to know
-// it, and being asked for it is the console admitting it cannot read its own
-// field.
-//
-// This was found live: the model returned the words of the request as the
-// destination — destination "ready for taxi" — and Ground only consulted the
-// runway in use when the slot was empty, so it asked.
+// "Ready for taxi" is a complete request, and Ground assigns the runway in use.
+// The model sometimes returns the words of the request as the destination,
+// which must count as naming no place.
 func TestReadyForTaxiIsAnsweredWithTheRunwayInUse(t *testing.T) {
 	for name, slots := range map[string]map[string]string{
 		"no destination at all":       {"callsign": "test 123"},
@@ -264,10 +241,9 @@ func TestReadyForTaxiIsAnsweredWithTheRunwayInUse(t *testing.T) {
 	}
 }
 
-// The opposite case, and the reason the rule is not simply "fall back whenever
-// it does not resolve": a pilot who asked for a place this field does not have
-// is never sent to a runway instead. A numbered gate or stand that does not
-// exist is said so and another given (#1101); anywhere else is asked about.
+// A pilot who asks for a place this field does not have is never sent to a
+// runway instead. An unknown numbered gate or stand is refused by name;
+// anywhere else is asked about.
 func TestAPlaceThisFieldDoesNotHaveIsStillAskedAbout(t *testing.T) {
 	for name, want := range map[string][2]string{
 		"an unknown gate":  {"gate ninety nine", "there is no gate"},
@@ -290,9 +266,8 @@ func TestAPlaceThisFieldDoesNotHaveIsStillAskedAbout(t *testing.T) {
 	}
 }
 
-// A field that publishes no runway in use still has to ask. There is nothing to
-// send anybody to, and inventing one would be the console making up the way an
-// airport is being run.
+// With no runway in use published, Ground asks for the destination rather than
+// inventing one.
 func TestAFieldWithNoRunwayInUseStillAsks(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "ready for taxi"}))
 	h.World(at("gate12"))
@@ -303,9 +278,8 @@ func TestAFieldWithNoRunwayInUseStillAsks(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "say destination")
 }
 
-// An aircraft stopped at the hold line it was sent to has received the
-// instruction and complied with it. Ground asked for the readback twice anyway,
-// while the pilot sat at the line reporting exactly that.
+// An aircraft reporting at the hold line it was sent to has received the
+// instruction and complied, so the readback reminder is cancelled.
 func TestReportingTheHoldShortRetiresTheReadbackReminder(t *testing.T) {
 	model := &speaking{turns: []judgementStub{
 		{Intent: "taxi_request", Confidence: 0.95, Slots: map[string]string{"destination": "runway 25"}},
@@ -322,13 +296,13 @@ func TestReportingTheHoldShortRetiresTheReadbackReminder(t *testing.T) {
 	h.World(at("hold14"))
 	reported, err := h.Pilot(context.Background(), "holding short of runway one four, test one two three")
 	require.NoError(t, err)
-	// The aircraft goes to Tower for the crossing, which is the point of
-	// stopping there. Nothing is said until Tower agrees to take them.
+	// The aircraft is offered to Tower for the crossing, and nothing is said
+	// until Tower agrees to take it.
 	assert.Nil(t, reported.Transmission)
 	require.Len(t, reported.Coordination, 1)
 	assert.Equal(t, "ground.handoff", reported.Coordination[0].Kind)
 
-	// And the console stops asking about a readback it has been answered by.
+	// The readback reminder is cancelled.
 	var cancelled bool
 	for _, timer := range reported.Timers {
 		if timer.Cancel && timer.ID == issued.Transmission.ID+":readback" {
@@ -342,8 +316,8 @@ func TestReportingTheHoldShortRetiresTheReadbackReminder(t *testing.T) {
 	assert.False(t, state.Taxi.ReadBack, "and does not claim the pilot repeated them")
 }
 
-// Reporting a hold short at the runway Ground actually sent them to is the
-// handoff, not a crossing: the departure runway is Tower's.
+// A hold short report at the departure runway is the handoff to Tower, not a
+// crossing.
 func TestReachingTheDepartureRunwayHandsOverToTower(t *testing.T) {
 	h := complexGround(t, departingFrom14())
 	offered := taxiToHold14(t, h)
@@ -357,10 +331,8 @@ func TestReachingTheDepartureRunwayHandsOverToTower(t *testing.T) {
 	assert.True(t, groundState(t, h).HandedToTower)
 }
 
-// Arriving at the runway Ground taxied them to is something the console can
-// see. Waiting to be told leaves an aircraft parked at the hold line on a
-// frequency with nothing left to say to it, which is how this was found: the
-// pilot had to call Ground to be sent to Tower.
+// Ground sees the aircraft arrive at its departure runway and offers it to
+// Tower without waiting for a report.
 func TestArrivingAtTheDepartureRunwayHandsOverWithoutBeingAsked(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))
@@ -374,7 +346,7 @@ func TestArrivingAtTheDepartureRunwayHandsOverWithoutBeingAsked(t *testing.T) {
 	assert.Nil(t, arrived.Transmission, "Tower is offered the aircraft first")
 	assert.Equal(t, "07", groundState(t, h).OfferedToTower)
 
-	// Offered once, not once per telemetry tick.
+	// Offered once, not on every position report.
 	again, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	assert.Nil(t, again.Transmission)
@@ -386,9 +358,8 @@ func TestArrivingAtTheDepartureRunwayHandsOverWithoutBeingAsked(t *testing.T) {
 	assert.True(t, groundState(t, h).HandedToTower)
 }
 
-// A hold short on the way somewhere else is a handoff too, and it is a loan
-// rather than a transfer: Tower owns the pavement and says the words, and the
-// aeroplane comes back here with the taxi unfinished.
+// At a hold short on the way elsewhere the aircraft is lent to Tower for the
+// crossing, and comes back with the taxi unfinished.
 func TestArrivingAtACrossingOnTheWayLendsTheAircraftToTower(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 25"}))
 	h.World(at("gate12"))
@@ -409,9 +380,8 @@ func TestArrivingAtACrossingOnTheWayLendsTheAircraftToTower(t *testing.T) {
 	assert.False(t, groundState(t, h).HandedToTower, "a crossing does not end Ground's interest")
 }
 
-// An aeroplane still rolling toward the line has not finished arriving, and a
-// handoff spoken while it is moving is one the pilot answers and then has to
-// interrupt to stop.
+// An aircraft still rolling toward the line has not arrived, and a handoff
+// spoken then would interrupt the pilot while stopping.
 func TestAnAircraftStillRollingUpToTheLineIsNotHandedOver(t *testing.T) {
 	h := complexGround(t, judging("taxi_request", 0.95, map[string]string{"destination": "runway 07"}))
 	h.World(at("gate12"))
@@ -427,9 +397,8 @@ func TestAnAircraftStillRollingUpToTheLineIsNotHandedOver(t *testing.T) {
 	assert.False(t, groundState(t, h).HandedToTower)
 }
 
-// A field that publishes its tower from several positions has not published
-// several frequencies for it. Counting the entries rather than the numbers is
-// why an aircraft was told "contact Tower" and left to find 118.8 itself.
+// Several published tower positions may share one frequency. Channels are
+// counted, not entries, so the pilot is still given the number.
 func TestOneChannelPublishedTwiceIsStillOneChannel(t *testing.T) {
 	twice := contract.StationsFunc(func(_ context.Context, airport string) ([]contract.StationView, error) {
 		if airport != "FAA-COMPLEX" {
@@ -445,19 +414,10 @@ func TestOneChannelPublishedTwiceIsStillOneChannel(t *testing.T) {
 		"one number, however many positions name it")
 }
 
-// Two genuinely different tower frequencies, with nothing published to tell
-// them apart, still get a number: the first one.
-//
-// That is a reversal, taken at the user's direction after flying it twice. The
-// old rule named the role and no number on the grounds that choosing between
-// controllers belongs to the facility, and the premise is not true of this
-// console: routing assigns a transcript by the frequency the pilot keyed up on,
-// so both of these reach Tower, and there is no wrong one to be sent to. The
-// only pilot who cannot act on the answer is the one given none, which is what
-// happened.
-//
-// Where the names do carry the split, contract.Sectors answers first and this
-// is never reached.
+// With two different tower frequencies and nothing published to tell them
+// apart, the pilot is given the first. Routing goes by the frequency the pilot
+// transmits on, so either one reaches Tower. Where the station names carry the
+// split, contract.Sectors decides before this rule applies.
 func TestTwoDifferentChannelsGetTheFirstPublished(t *testing.T) {
 	differing := contract.StationsFunc(func(_ context.Context, airport string) ([]contract.StationView, error) {
 		if airport != "FAA-COMPLEX" {
@@ -481,12 +441,9 @@ func handedOffWith(t *testing.T, stations contract.Stations) string {
 	return handedOffWithAirspace(t, stations, nil)
 }
 
-// A field that publishes its tower on several different frequencies has not
-// said which one works this aircraft. The published boundary has: whoever owns
-// the sky the aeroplane is sitting in is the position it is being sent to.
-//
-// This is why a departure could name Tower's frequency while Ground, reading
-// the whole list of published positions, could only say "contact Tower".
+// Where a field publishes several tower frequencies, the published airspace
+// decides: the pilot is sent to the position whose boundary contains the
+// aircraft.
 func TestSeveralTowerChannelsAreSettledByTheBoundary(t *testing.T) {
 	two := contract.StationsFunc(func(_ context.Context, airport string) ([]contract.StationView, error) {
 		if airport != "FAA-COMPLEX" {
@@ -511,8 +468,7 @@ func TestSeveralTowerChannelsAreSettledByTheBoundary(t *testing.T) {
 		"the boundary names the tower that owns this piece of sky")
 }
 
-// A boundary that names somebody other than the role being handed to is not
-// about this handoff, and is not used for it.
+// A boundary that names another role is not used for a handoff to Tower.
 func TestABoundaryNamingAnotherRoleIsNotUsed(t *testing.T) {
 	two := contract.StationsFunc(func(_ context.Context, airport string) ([]contract.StationView, error) {
 		if airport != "FAA-COMPLEX" {

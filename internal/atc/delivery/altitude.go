@@ -8,62 +8,40 @@ import (
 
 // How high this facility may clear an aircraft off its own runway.
 //
-// The altitude element of a clearance is not a wish and not a copy of the
-// flight plan: it is authority to climb, and a facility may only give away sky
-// it holds. Ottawa Terminal tops out at 12,500 feet, so "cleared to Hamilton,
-// climb and maintain flight level three four zero" out of CYOW hands an
-// aircraft twenty-one thousand feet of Montreal Centre's airspace before it has
-// left the gate.
-//
-// 4-3-2 e is written for exactly this and in this order: e.2 assigns the level
-// the pilot asked for, and e.3 assigns one as near as possible to it and says
-// when to expect the rest. e.2 is first because it is right whenever the
-// requested level is available — which is what this now asks rather than
-// assumes.
-//
-// The old code assumed it always was, and said so: "Delivery assigns no
-// altitude of its own. Which level is available is a traffic and procedure
-// decision, and the console holds neither." Half of that has aged out.
-// Delivery still holds no traffic picture, so it does not pick a level to
-// separate anybody — but which sky this facility owns is published, and
-// contract.Airspace has answered it since the radar positions needed the same
-// question.
+// The altitude in a clearance is authority to climb, so a facility may only
+// assign airspace it owns. FAA 7110.65 4-3-2 e.2 assigns the level the pilot
+// asked for when it is available; e.3 assigns one as near to it as possible and
+// says when to expect the rest. Delivery has no traffic picture, so it never
+// picks a level to separate aircraft. It only reads the published boundaries
+// through contract.Airspace.
 
 const (
 	// levelStepFt is the granularity a level is assigned at. Altitudes are
-	// assigned in whole thousands, so a ceiling found any finer could not be
-	// said.
+	// assigned in whole thousands.
 	levelStepFt = 1000
-	// ceilingFloorFt is where the walk starts. Below the first thousand there
-	// is no clearance altitude worth issuing, and a field's own elevation is
-	// already above it in plenty of the world.
+	// ceilingFloorFt is where the walk starts for a field with no known
+	// elevation. No clearance altitude below it is worth issuing.
 	ceilingFloorFt = 1000
-	// maxCeilingProbes bounds the walk so a dataset with no boundary over a
-	// field costs a bounded scan rather than one to the top of the atmosphere.
+	// maxCeilingProbes bounds the walk when the dataset has no boundary over a
+	// field.
 	maxCeilingProbes = 45
 )
 
 // initialAltitude is the level this clearance assigns, and where it came from.
 //
 // Zero means the requested level is this facility's to give and the clearance
-// carries it whole, which is e.2 and the ordinary case at a field whose
-// airspace reaches the filed cruise. A non-zero answer is always lower than the
-// requested level.
+// carries it whole (e.2). A non-zero answer is always lower than the requested
+// level.
 //
-// Two facts can hold an aircraft down and the lower one wins. The airspace is
-// how high this facility may clear anybody; publishedFt is how high the
-// departure it is being cleared out on lets it go, where the procedure says. A
-// SID whose legs top out at or below a level is a SID an aircraft cannot fly
-// above it, and clearing one to the top of the terminal area over a published
-// "at or below nine thousand" contradicts the procedure in the same breath
-// that assigns it. Where the file publishes no such limit — Ottawa's CYOW4 is
-// a climb to 780 feet and then vectors — the airspace is the only fact there
-// is, and every clearance off that field still says twelve thousand.
+// The lower of two limits wins: the airspace this facility owns, and
+// publishedFt, the highest altitude the departure procedure allows. Clearing an
+// aircraft above publishedFt would contradict the procedure it is being
+// assigned. publishedFt is zero where the procedure publishes no limit.
 func (m *Module) initialAltitude(ctx context.Context, field contract.Airport, input contract.Input, requestedFt, publishedFt int) (int, string) {
 	ceiling, why := m.airspaceCeiling(ctx, field, input, requestedFt)
 	if publishedFt <= 0 || publishedFt >= requestedFt || float64(publishedFt) <= field.ElevationFt {
-		// Nothing published, nothing below what they asked for, or a number
-		// that is not a climb at all.
+		// No published limit, one that is not below the request, or one at or
+		// below the field itself.
 		return ceiling, why
 	}
 	if ceiling > 0 && ceiling <= publishedFt {
@@ -76,19 +54,13 @@ func (m *Module) initialAltitude(ctx context.Context, field contract.Airport, in
 // reach off this runway and onto this transition, or zero where it publishes
 // none.
 //
-// It is read from the legs' own restrictions: an "at", an "at or below" and the
-// top of a "between" each say the aircraft is not above that altitude there,
-// and the highest of them is where the procedure stops. A leg that ends on
-// reaching an altitude — a VA to 780 feet — is a climb through it rather than
-// a limit, so it is left out whatever rule the file printed beside it. And a
-// procedure that publishes a floor above its own highest limit climbs past it,
-// so it has no stop altitude to give: the limit was one fix's, not the
-// departure's.
+// It is the highest "at", "at or below" or top of a "between" among the legs. A
+// leg that ends on reaching an altitude is a climb through it and is left out.
+// A floor above that limit means the procedure climbs past it, so there is no
+// stop altitude.
 //
-// What this cannot read is the chart's own "maintain" line. ARINC 424 codes
-// restrictions at fixes and not the instruction printed in a SID's text, and
-// the simulator's data is that file — so Toronto's ANCOL5 says "at or below
-// flight level two two zero" at GGUCE and Ottawa's CYOW4 says nothing at all.
+// A "maintain" altitude printed only in the chart's text is not seen here,
+// because ARINC 424 codes restrictions at fixes.
 func publishedStop(procedure contract.Procedure, runway, transition string) int {
 	if procedure.Kind != contract.ProcedureSID {
 		return 0
@@ -115,10 +87,10 @@ func publishedStop(procedure contract.Procedure, runway, transition string) int 
 }
 
 // publishedTop is the highest altitude a departure procedure names off this
-// runway and onto this transition, at any rule: where an aircraft flying it is
-// at the end, so the lowest level it can be cleared to under ICAO's climb-via.
-// Zero where it names none. A leg that ends on reaching an altitude is a climb
-// through it and is left out.
+// runway and onto this transition, under any rule, or zero where it names none.
+// It is the lowest level an aircraft can be cleared to under ICAO's climb-via.
+// A leg that ends on reaching an altitude is a climb through it and is left
+// out.
 func publishedTop(procedure contract.Procedure, runway, transition string) int {
 	if procedure.Kind != contract.ProcedureSID {
 		return 0
@@ -143,17 +115,15 @@ func climbsToAnAltitude(path string) bool {
 // level is this facility's to give.
 func (m *Module) airspaceCeiling(ctx context.Context, field contract.Airport, input contract.Input, requestedFt int) (int, string) {
 	if m.airspace == nil || requestedFt <= 0 {
-		// No boundary to read. A console that cannot see one has no basis to
-		// hold an aircraft down, exactly as it has none to refuse a climb.
+		// Without boundary data there is no basis to hold an aircraft down.
 		return 0, ""
 	}
 	if field.LatitudeDeg == 0 && field.LongitudeDeg == 0 {
-		// Null island is the unset zero value, not a field, which is how the
-		// rest of this package reads it too.
+		// Zero coordinates mean the field's position is unset.
 		return 0, ""
 	}
 	if !m.beyondThisFacility(ctx, field, input, requestedFt) {
-		// e.2. They asked for a level this facility owns, so they get it.
+		// The requested level is this facility's to assign (e.2).
 		return 0, ""
 	}
 
@@ -167,16 +137,14 @@ func (m *Module) airspaceCeiling(ctx context.Context, field contract.Airport, in
 		case !m.beyondThisFacility(ctx, field, input, level):
 			ceiling = level
 		case ceiling > 0:
-			// Out the top of this facility's airspace. Everything above belongs
-			// to whoever owns the sky there.
+			// Everything above belongs to another facility.
 			return ceiling, "bounded_by_this_facility_airspace"
 		}
 		level += levelStepFt
 	}
 	if ceiling <= 0 {
-		// The boundary says this facility owns nothing over its own field at
-		// any level it could assign. That is a dataset this clearance cannot
-		// reason from, and the pilot's own request is the better answer.
+		// The data says this facility owns nothing over its own field, so it is
+		// not usable here and the pilot's request stands.
 		return 0, "no_assignable_level_over_this_field"
 	}
 	return ceiling, "bounded_by_this_facility_airspace"
@@ -185,25 +153,16 @@ func (m *Module) airspaceCeiling(ctx context.Context, field contract.Airport, in
 // beyondThisFacility reports whether a level over the field belongs to somebody
 // other than the facility issuing this clearance.
 //
-// Asked about the field rather than about the aircraft, because the aircraft is
-// on the ground at the gate and the question is about the column it will climb
-// through. Asked by facility rather than by position, because a clearance is
-// the facility's: Delivery, Tower and the terminal positions at one airport are
-// one facility's sky, and a departure clearance is not limited to the volume
-// the delivery controller personally works.
+// It asks about the column over the field, because the aircraft is still at the
+// gate. It compares facilities rather than positions, because Delivery, Tower
+// and the terminal positions at one airport share one facility's airspace.
 //
-// The terminal area counts whichever airport the boundary file filed it under.
-// One TRACON serves several fields and the file has to choose a name for the
-// volume: Ottawa's is published under CYND, the executive airport across the
-// river. Requiring the identifier to match would stop this walk at the top of
-// the tower's own control zone and clear a jet filed for the flight levels to
-// three thousand feet, which is not an initial climb, it is a mistake with an
-// altimeter setting after it. Departure learned the same lesson on the same
-// field and decides it the same way.
+// A terminal area counts whichever airport the boundary file names it after.
+// One TRACON serves several fields, and requiring its identifier to match would
+// stop the walk at the top of the tower's control zone.
 //
-// A level the boundary cannot answer for is not beyond it. A console that
-// cannot see a boundary has no basis to hold an aircraft down, which is the
-// same rule the radar positions apply to refusing a climb.
+// A level the boundary data cannot answer for is not treated as beyond the
+// facility.
 func (m *Module) beyondThisFacility(ctx context.Context, field contract.Airport, input contract.Input, altitudeFt int) bool {
 	there, found, err := m.airspace.Controller(ctx,
 		field.LatitudeDeg, field.LongitudeDeg, float64(altitudeFt))
@@ -224,12 +183,12 @@ func (m *Module) beyondThisFacility(ctx context.Context, field contract.Airport,
 	return true
 }
 
-// assigned is the level this clearance actually cleared the aircraft to, which
-// is what every position after this one works from.
+// assigned is the level the aircraft was cleared to, which later positions work
+// from.
 //
-// Under climb-via or a published climb the procedure assigns the levels and
-// this controller assigned none, so the strip carries the cruise as it always
-// did and the flags next to it say what kind of number it is.
+// Under climb-via or a published climb the procedure assigns the levels, so the
+// strip carries the cruise altitude and its flags say which kind of number it
+// is.
 func (c *Clearance) assigned() int {
 	if c.InitialFt > 0 && !c.ClimbVia && !c.PublishedClimb {
 		return c.InitialFt
@@ -237,8 +196,8 @@ func (c *Clearance) assigned() int {
 	return c.AltitudeFt
 }
 
-// assignedIsFlightLevel is how the assigned level is said, which follows which
-// level was assigned.
+// assignedIsFlightLevel reports whether the assigned level is said as a flight
+// level.
 func (c *Clearance) assignedIsFlightLevel() bool {
 	if c.InitialFt > 0 && !c.ClimbVia && !c.PublishedClimb {
 		return c.InitialFlightLevel
@@ -246,9 +205,8 @@ func (c *Clearance) assignedIsFlightLevel() bool {
 	return c.FlightLevel
 }
 
-// cruise is where the flight is going, when that is not where it was cleared
-// to. Zero when the two are the same, so a strip says nothing rather than
-// saying it twice.
+// cruise is the filed level when it is above the level the aircraft was cleared
+// to, and zero otherwise.
 func (c *Clearance) cruise() int {
 	if c.InitialFt > 0 && !c.ClimbVia && !c.PublishedClimb && c.AltitudeFt > c.InitialFt {
 		return c.AltitudeFt

@@ -108,7 +108,7 @@ func noSessionEnded(t *testing.T, streams *redisstore.Streams) {
 }
 
 // A console that stops hands its fleet over: the next flies each aircraft on
-// from where it was, under the same flight, and no session ends (#1079).
+// from where it was, under the same flight, and no session ends.
 func TestAStoppingConsoleHandsItsFleetOver(t *testing.T) {
 	prefix := redistest.Prefix(t)
 	a, b := newConsole(t, prefix, "console-a"), newConsole(t, prefix, "console-b")

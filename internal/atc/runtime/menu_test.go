@@ -92,9 +92,9 @@ func TestAMenuIsPublishedApartFromOutcomes(t *testing.T) {
 	require.NotNil(t, outcome.Outcome.Transmission, "the pressed radio check was answered with no model")
 	assert.Contains(t, outcome.Outcome.Transmission.Text, "TEST123")
 
-	// Ground's lights go out beside its menu, on a stream of their own: with
-	// no taxi cleared there is nothing lit, and that is published too, because
-	// it is how lights lit before go out (#1041).
+	// Guidance is published beside the menu, on a stream of its own. With no
+	// taxi cleared it is empty, and is published anyway because that is how
+	// lights already lit go out.
 	lights, err := streams.Tail(context.Background(), atcruntime.ControllerGuidanceStream, 10)
 	require.NoError(t, err)
 	require.Len(t, lights, 2, "after the request and after the pressed call")

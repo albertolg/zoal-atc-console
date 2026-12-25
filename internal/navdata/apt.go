@@ -24,27 +24,25 @@ type Airport struct {
 	ElevationFt  float64 `json:"elevation_ft"`
 	LatitudeDeg  float64 `json:"latitude_deg"`
 	LongitudeDeg float64 `json:"longitude_deg"`
-	// TransitionAltFt and TransitionLevelFt are published per airport and are
-	// the kind of value a controller must never guess at.
+	// TransitionAltFt and TransitionLevelFt are published per airport. Zero
+	// means the source gives none.
 	TransitionAltFt   float64 `json:"transition_alt_ft,omitempty"`
 	TransitionLevelFt float64 `json:"transition_level_ft,omitempty"`
 
-	// Origin and Label record which file won this airport, because a scenery
-	// package redrawing a field is a fact an operator needs to see.
+	// Origin and Label record which file won this airport, because an operator
+	// needs to see when a scenery package has redrawn a field.
 	Origin Origin `json:"origin"`
 	Label  string `json:"label"`
 
 	Frequencies []Frequency `json:"frequencies,omitempty"`
 	Stands      []Stand     `json:"stands,omitempty"`
 	Flows       []Flow      `json:"flows,omitempty"`
-	// Procedures are the published instrument procedures for this field, from
-	// its own CIFP file. They live on the airport rather than in a chunk of
-	// their own because that is how the source is organised — one file per
-	// airport — and because everything that asks for them has the airport in
-	// its hand already.
+	// Procedures are the published instrument procedures for this field. They
+	// live on the airport rather than in a chunk of their own because
+	// everything that asks for them already has the airport.
 	Procedures []contract.Procedure `json:"procedures,omitempty"`
-	// Surface is the taxi graph a ground controller works, derived here so the
-	// expensive part happens once per build and never in a pilot's turn.
+	// Surface is the taxi graph a ground controller works, derived once per
+	// build rather than in a pilot's turn.
 	Surface contract.Surface `json:"surface"`
 	// Localizers are the published localizers, from the Navigraph export
 	// where the installation has one.
@@ -83,9 +81,8 @@ type Flow struct {
 type FlowRule struct {
 	Runway string `json:"runway"`
 	// FrequencyHz is the departure frequency the field publishes for this
-	// runway in this flow: Montreal's 06 flow says 124.65 and its 24 flow
-	// 120.425, which is which of its two departure positions a departure off
-	// that runway calls.
+	// runway in this flow, which says which of several departure positions a
+	// departure off it calls. Zero where the row names none.
 	FrequencyHz contract.FrequencyHz `json:"frequency_hz,omitempty"`
 	Operations  []string             `json:"operations,omitempty"`
 	Classes     []string             `json:"classes,omitempty"`
@@ -109,17 +106,17 @@ type taxiEdge struct {
 	// taxiway is what a pilot is told to follow. It is often empty: short
 	// connectors between named taxiways carry no name at all.
 	taxiway string
-	// zones are the runways whose protected area this segment lies in. This is
-	// what makes a holding position findable: the hold line is painted where a
-	// segment inside the zone meets one outside it.
+	// zones are the runways whose protected area this segment lies in. The hold
+	// line is painted where a segment inside the zone meets one outside it.
 	zones []string
 }
 
-// ParseAirports reads every airport in one apt.dat.
+// ParseAirports reads every airport in one apt.dat into the map and returns how
+// many it added.
 //
-// Airports already present are not replaced, so a caller feeding custom scenery
-// before the global file gets the override behaviour X-Plane itself has: the
-// package an operator installed wins.
+// Airports already present are not replaced, so feeding custom scenery before
+// the global file gives X-Plane's own precedence: the package an operator
+// installed wins.
 func ParseAirports(text string, source Source, into map[string]*Airport) int {
 	added := 0
 	var block []string
@@ -214,8 +211,7 @@ func parseAirport(block []string, source Source) *Airport {
 			}
 		case "50", "51", "52", "53", "54", "55", "56":
 			// The pre-1050 rows carry the same meaning at a hundredth of the
-			// resolution. They are normalised onto the modern code so nothing
-			// downstream has to know two formats.
+			// resolution, so they are normalised onto the modern code.
 			if frequency, ok := parseFrequency(fields, "10"+fields[0], 100); ok {
 				airport.Frequencies = append(airport.Frequencies, frequency)
 			}
@@ -231,10 +227,7 @@ func parseAirport(block []string, source Source) *Airport {
 			// A zone row qualifies the edge above it. Only a departure or
 			// arrival zone is the runway's protected area, where its hold line
 			// is painted. An "ils" zone is the localizer's critical area, which
-			// at San Diego covers parallel taxiway Bravo a hundred metres from
-			// 09/27: read as the runway's, its edge became a hold short of 09
-			// with no way onto the runway, and an AI departure held there
-			// crossed the grass to line up.
+			// can cover a parallel taxiway with no way onto the runway.
 			if len(edges) > 0 && len(fields) >= 3 && fields[1] != "ils" {
 				edges[len(edges)-1].zones = append(edges[len(edges)-1].zones,
 					strings.Split(fields[2], ",")...)
@@ -248,8 +241,8 @@ func parseAirport(block []string, source Source) *Airport {
 				stand := &stands[len(stands)-1]
 				stand.Width = field(fields, 1)
 				// "none" is the file saying nothing about who uses the stand,
-				// and a blank is how that is kept. Kept as a word it read as a
-				// use of its own, and the stand ranked with the cargo ones.
+				// which is kept as a blank so it is not read as a use of its
+				// own.
 				if operation := field(fields, 2); operation != "none" {
 					stand.Operation = operation
 				}
@@ -326,8 +319,7 @@ func applyMetadata(airport *Airport, fields []string) {
 }
 
 // parseRunway reads a land runway. Both thresholds are named and positioned in
-// the same row, which is what makes a runway one piece of pavement with two
-// names rather than two runways.
+// the same row.
 func parseRunway(fields []string) (contract.Runway, bool) {
 	if len(fields) < 20 {
 		return contract.Runway{}, false
@@ -361,9 +353,8 @@ func parseFrequency(fields []string, code string, divisor float64) (Frequency, b
 	}
 	name := strings.Join(fields[2:], " ")
 	// Rounded, not truncated: 133200 / 1000 * 1e6 is 133199999.99999999 in
-	// floating point, and a channel one hertz off matches nothing the
-	// cockpit is tuned to (a pilot_menu for Minneapolis Clearance on
-	// 133199999 was never drawn on 133.200).
+	// floating point, and a channel one hertz off matches nothing the cockpit
+	// is tuned to.
 	hz := contract.FrequencyHz(math.Round(raw / divisor * 1_000_000))
 	if divisor == 100 {
 		// The older rows are in ten kilohertz, with the same rule for the last
@@ -400,9 +391,7 @@ func parseTaxiEdge(fields []string) (taxiEdge, bool) {
 	}
 	// Field four is the surface kind, and for a taxiway it carries the ICAO
 	// width class after an underscore: "taxiway_E" is a taxiway wide enough for
-	// a code E aircraft, not a taxiway named E. The name is the next field, and
-	// mistaking one for the other sends a pilot down a taxiway that is not
-	// there.
+	// a code E aircraft, not a taxiway named E. The name is the next field.
 	kind := field(fields, 4)
 	name := strings.TrimSpace(strings.Join(fields[min(5, len(fields)):], " "))
 	edge := taxiEdge{

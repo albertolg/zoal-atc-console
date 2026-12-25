@@ -8,9 +8,9 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
 )
 
-// requiresReadback is the category rule Center applies to every transmission
-// this package builds, and it is the shared one: what has to come back is
-// decided by what kind of thing was said, not by the role that said it.
+// requiresReadback is the category rule for every transmission this package
+// builds. It is the shared one: what has to come back depends on the kind of
+// thing said, not on the role that said it.
 func requiresReadback(category contract.TransmissionCategory) bool {
 	return readback.Required(category)
 }
@@ -25,11 +25,9 @@ func alertReadBack(category contract.TransmissionCategory, elements []contract.E
 // readback is where Center finds out whether the pilot has the level it gave
 // them. A correct readback is answered with silence.
 //
-// What is compared is the transmission that went out against the transmission
-// that came back, and that comparison is the shared readback package's. This
-// role decides only what to do about the answer: Center owns the correction,
-// the reissue and the timer, and owns them the same way whether the readback
-// was one element or twenty.
+// The comparison of what went out with what came back is the shared readback
+// package's. This role decides what to do about the answer: Center owns the
+// correction, the reissue and the timer.
 func (m *Module) readback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	if state.Assigned == nil && state.ArrivalClearance == nil && state.DirectClearance == nil {
@@ -37,15 +35,13 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 		// pilot is repeating.
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign))
 	}
-	// So is a direct, and it is checked against itself when it is the newest
-	// thing said.
+	// A direct is checked against itself when it is the newest thing said.
 	if direct := state.DirectClearance; direct != nil && !direct.ReadBack && state.LastIssued == direct.ID {
 		return m.arrivalReadback(ctx, rec, stateVersion, input, *direct)
 	}
-	// The arrival is an instruction of its own. "Cleared via the HABBS seven
-	// arrival" read back was checked against flight level three three zero —
-	// a climb given and read back half an hour earlier — and answered
-	// "negative, climb and maintain flight level three three zero", twice.
+	// The arrival is an instruction of its own. Checked against a level that
+	// was read back earlier, a correct readback of it would be answered
+	// "negative".
 	if arrival := state.ArrivalClearance; arrival != nil && !arrival.ReadBack &&
 		(state.LastIssued == arrival.ID || state.Assigned == nil || state.Assigned.ReadBack) {
 		return m.arrivalReadback(ctx, rec, stateVersion, input, *arrival)
@@ -55,10 +51,8 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 			return m.arrivalReadback(ctx, rec, stateVersion, input, *direct)
 		}
 		// Everything this position said has come back already. A pilot saying
-		// it again is asking whether it was heard, and silence leaves them
-		// asking: out of Ottawa on 20 November Departure's silence, then its
-		// "say again", had AC42 reading the same climb back three times
-		// (Departure P54).
+		// it again is asking whether it was heard, and silence would leave them
+		// asking.
 		return m.repeatedReadback(ctx, rec, state, stateVersion, input)
 	}
 	assignment := *state.Assigned
@@ -80,11 +74,9 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 
 	case readback.Incorrect:
 		if state.ViaSuspended {
-			// The level being read back wrong is one that only ever stood in
-			// for the arrival while traffic passed. With the traffic clear the
-			// arrival is the answer, not the level again: into Miami "descend
-			// via arrival" was answered "negative, descend and maintain flight
-			// level three three zero" twice, minutes after the A320 had gone.
+			// The level being read back wrong only stood in for the arrival
+			// while traffic passed. With the traffic clear, the arrival is
+			// given again and not the level.
 			if outcome, cleared, err := m.descendVia(ctx, rec, state, input); cleared || err != nil {
 				return outcome, err
 			}
@@ -103,12 +95,9 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 	default:
 		// The console does not know. A model that failed, timed out or answered
 		// below the confidence gate has not said the readback was wrong, and
-		// treating it as wrong reissues a level the pilot already has every
-		// time the provider is slow. Asking is the safe answer, and the
-		// readback timer is still running, so this stays bounded.
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// treating it as wrong would reissue a level the pilot may already
+		// have. The clock starts again, so the pilot is not reminded while
+		// answering "say again".
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(assignment.ID, input.Since()))
 	}
@@ -188,9 +177,8 @@ func (m *Module) arrivalReadback(ctx context.Context, rec *recorder, stateVersio
 		rec.Add(eventReadbackRejected, readbackRejected{ID: arrival.ID, Heard: verdict.Heard})
 		return rec.speak(input, contract.CategoryClearance, correctionWords(callsign, arrival.Words()))
 	default:
-		// The clock starts again: the pilot has just been asked to say it
-		// again, and reminding them on top of that answer is talking over
-		// them.
+		// The clock starts again, so the pilot is not reminded while answering
+		// "say again".
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(callsign),
 			readbacks.Arm(arrival.ID, input.Since()))
 	}

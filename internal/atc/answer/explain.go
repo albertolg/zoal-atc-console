@@ -13,37 +13,27 @@ import (
 
 // The question after "unable".
 //
-// The answer can conclude that a pilot wanted something no fact on this
-// position's sheet covers, and every role then said one fixed sentence:
-// "unable, Ground has no information on that". It is true, and it leaves the
-// pilot exactly where they were — they know what they cannot have and not what
-// they can do. A real controller saying unable says why, and what to do
-// instead: that is Tower's, ask for taxi first, say the level you want.
+// When a pilot wants something no fact on the sheet covers, "unable" alone does
+// not tell them what to do next. The role therefore offers an enumeration of
+// next steps it can give, each a key with a description, and the model returns
+// the one that fits. The words and every value in them are the role's, so
+// nothing the model wrote reaches a radio and a key authorizes nothing.
 //
-// So the role asks a second question of the same shape as the first. It offers
-// an enumeration of what this position can tell a pilot to do next, each a key
-// with a description, and the model returns which one fits. The words are the
-// role's and every value in them is looked up by the role, so nothing the
-// model wrote reaches a radio; a key is all that comes back, and a key
-// authorizes nothing.
-//
-// Unlike the first question this one is asked with the situation in front of
-// it — what the aircraft is doing, what it filed, and the last exchanges it
-// had with this console — because "can we go now" means a takeoff at the hold
-// line and a descent at cruise, and the transmission alone does not say which.
+// The question is asked with the whole situation: what the aircraft is doing,
+// what it filed and its last exchanges. "Can we go now" means a takeoff at the
+// hold line and a descent at cruise, and the transmission alone does not say
+// which.
 
 // ExplainPromptVersion changes whenever the explanation prompt does.
 const ExplainPromptVersion = "explain-v1"
 
-// explainConfidence is the gate. The same as the answer's, for the same
-// reason: the worst a wrong key does is send the pilot to the wrong next step,
-// in words that authorize nothing, and the floor below it is the sentence every
-// role said before this existed.
+// explainConfidence is the gate. It equals the answer's because a wrong key
+// only names the wrong next step, in words that authorize nothing. Below it the
+// role says its fixed sentence.
 const explainConfidence = 0.65
 
-// explainDeadline bounds the explanation. It is decoded as a judgement and
-// takes a second or two; a pilot who has been stood by through the answer's
-// reasoning is not kept waiting past this for the reason.
+// explainDeadline bounds the explanation, which normally takes a second or two.
+// The pilot has already waited through the answer's reasoning.
 const explainDeadline = 20 * time.Second
 
 // recentExchanges is how many earlier exchanges the explanation is shown.
@@ -72,8 +62,8 @@ type Situation struct {
 }
 
 // Situate gathers the situation for a stood-by question. The exchange the
-// question was asked in is left out: it is the transmission being explained,
-// and showing it twice tells the model nothing.
+// question was asked in is left out, because it is the transmission being
+// explained.
 func Situate(ctx context.Context, input contract.Input, asked Question,
 	plans contract.FlightPlans, exchanges contract.Exchanges) Situation {
 
@@ -134,10 +124,9 @@ type Explanation struct {
 	Confidence float64
 }
 
-// Explain asks which option fits. Like Ask it returns no error for anything
-// the model did: a provider that failed, an answer that would not parse, one
-// below the gate and one naming no offered key are all no explanation, and the
-// role says what it said before this existed.
+// Explain asks which option fits. Like Ask it returns no error for anything the
+// model did: a provider that failed, an answer that would not parse, one below
+// the gate and one naming no offered key are all an empty Explanation.
 func Explain(ctx context.Context, request ExplainRequest) (Explanation, error) {
 	if request.Model == nil {
 		return Explanation{}, fmt.Errorf("answer: language model is not configured")
@@ -190,8 +179,7 @@ func parseExplanation(text string, offered map[string]Fact) Explanation {
 }
 
 // composeExplanation writes the prompt. Everything variable goes in as JSON, so
-// a transcript or an earlier transmission cannot close a quote and answer for
-// the envelope.
+// transcribed words cannot close a quote and be read as instructions.
 func composeExplanation(request ExplainRequest) string {
 	options := make([]map[string]string, 0, len(request.Options))
 	for _, option := range request.Options {
@@ -221,8 +209,8 @@ func composeExplanation(request ExplainRequest) string {
 	return explainInstructions + "\n" + string(encoded)
 }
 
-// aircraft is the telemetry worth reasoning over, rounded so one prompt is not
-// a different prompt every tick for a number nobody needs to the foot.
+// aircraft is the telemetry worth reasoning over, rounded so that small
+// movements do not change the prompt.
 func aircraft(own contract.AircraftState) map[string]any {
 	state := map[string]any{
 		"on_ground":       own.OnGround,

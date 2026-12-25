@@ -15,19 +15,18 @@ import (
 
 // An aircraft on this frequency about to come too close to the ground.
 //
-// terrain.go looks at the ground when a heading or a level is given. This looks
-// at it on every position report, because an aircraft does not always fly what
-// it was given. The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6):
-// it is looked for before anything else, traffic included, and said alone, and
-// the rest is worked on the next report. It is said once, until the aircraft is
-// clear of the ground again. What counts as too close is the contract's
-// (contract.TerrainWatch).
+// terrain.go checks the ground when a heading or a level is given. This checks
+// it on every position report, because an aircraft does not always fly what it
+// was given. The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6): it is
+// looked for before anything else, traffic included, and said alone. It is said
+// once, until the aircraft is clear of the ground again. contract.TerrainWatch
+// decides what counts as too close.
 //
 // Who is navigating decides what is said (ICAO Doc 4444 15.7.4.2). On a heading
-// or a direct of this position's, the aircraft is where this position put it,
-// and it is told to climb at once to a safe level: an instruction, read back,
-// and its assigned level from then on. Any other is told of the warning and to
-// check its altitude, because its own procedure may already turn it away.
+// or a direct of this position's, the aircraft is told to climb at once to a
+// safe level: an instruction, read back, and its assigned level from then on.
+// Any other is told of the warning and to check its altitude, because its own
+// procedure may already turn it away.
 //
 // An aircraft in an emergency is warned like any other. One already handed on
 // is warned until it has left the frequency, and not climbed, because its level
@@ -60,8 +59,8 @@ type terrainAlerted struct {
 
 const (
 	// maxTerrainAlertAttempts is how often one alert is sent where the cockpit
-	// reports it never played. A cockpit that cannot speak at all would
-	// otherwise be sent one on every report.
+	// reports it never played, so a cockpit that cannot speak is not sent one
+	// on every report.
 	maxTerrainAlertAttempts = 2
 	// terrainAnswerWithin is how soon after the alert the pilot's next words
 	// are taken as the answer to it.
@@ -70,7 +69,7 @@ const (
 	// is taken to be about to happen. It is long enough to turn right round.
 	turnFlownWithin = time.Minute
 	// landingWithinNM is how near the field it is diverting to an aircraft is
-	// taken to be landing. Further out it has no business near the ground.
+	// taken to be landing. Further out it should not be near the ground.
 	landingWithinNM = 15.0
 )
 

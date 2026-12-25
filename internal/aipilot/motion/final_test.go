@@ -69,9 +69,8 @@ func lands(t *testing.T, s State, runway Runway) *Flight {
 	return f
 }
 
-// The live finding (#1054): a visual approach to 07 cleared east of the
-// field, heading away from it. The aircraft flew the runway course away for
-// fifty minutes; it joins the final from behind it now.
+// An approach to 07 cleared east of the field, heading away from it, joins the
+// final from behind rather than flying the runway course away.
 func TestAnApproachClearedFromTheFarSideJoinsTheFinal(t *testing.T) {
 	s := State{Position: Destination(runway07.Threshold, 70, 10), AltitudeFt: 3374, HeadingDeg: 57, GroundspeedKts: 250}
 	lands(t, s, runway07)
@@ -95,10 +94,9 @@ func TestAnApproachAheadOfTheThresholdTurnsStraightOn(t *testing.T) {
 var cyyz05 = Runway{Ident: "05", Threshold: At(43.6741405, -79.6640579),
 	CourseDeg: BearingDeg(At(43.6741405, -79.6640579), At(43.6951488, -79.633594)), ElevationFt: 541}
 
-// The live finding: ACA112 cleared for the ILS to Toronto's 05 six miles out
-// and a mile and a half right of the localizer. It was still 100 metres right
-// over the threshold, touched down 76 metres off the centreline of a runway 61
-// metres wide, and rolled out along the course that far off it.
+// Cleared for the approach six miles out and a mile and a half right of the
+// localizer, the aircraft is on the centreline by touchdown and rolls out along
+// it.
 func TestAFinalClearedOffTheLocalizerLandsOnTheCentreline(t *testing.T) {
 	for _, dt := range []float64{1, 2} {
 		start := Destination(Destination(cyyz05.Threshold, cyyz05.CourseDeg+180, 6), cyyz05.CourseDeg+90, 1.6)
@@ -128,12 +126,8 @@ func TestTheRolloutTracksTheCentreline(t *testing.T) {
 	assert.Less(t, math.Abs(CrossTrackNM(cyyz05.Threshold, end, f.State.Position))*MetresPerNM, 5.0)
 }
 
-// Into Burbank SWA2304 flew the whole final about 100 feet under the glide
-// path: within the band where the path's own rate was given, so it descended
-// parallel to the path and touched down some 160 metres before runway 08's
-// pavement began, where Tower read it as already off the runway. Below the
-// path inside the band it now descends more shallowly and meets the path, and
-// touches down beyond the threshold.
+// An aircraft below the glide path descends more shallowly until it meets the
+// path, rather than parallel to it, and touches down beyond the threshold.
 func TestAnArrivalBelowThePathMeetsItAndLandsOnTheRunway(t *testing.T) {
 	runway25 := Runway{Ident: "25", Threshold: final25.Threshold, CourseDeg: 250, ElevationFt: 374}
 	for _, below := range []float64{0, 60, 95, 120} {

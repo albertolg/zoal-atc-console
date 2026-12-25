@@ -6,25 +6,15 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// Somebody in trouble on the clearance delivery frequency.
+// An emergency declared on the clearance delivery frequency.
 //
-// It is a strange place to declare one and it happens: an aircraft finds smoke
-// at the gate, a passenger collapses before push, a crew reads the fuel and
-// stops. Whoever they are talking to is who they tell, and until now this
-// controller answered all of it with "say again" — because an emergency was not
-// one of the things it could hear.
+// Delivery acknowledges it, stops pursuing any unconfirmed clearance and asks
+// for the pilot's intentions. FAA 7110.65BB 10-2-1 a wants the aircraft's
+// identification and type, the nature of the emergency and the intentions; the
+// pilot has just given the nature, so the intentions are what is asked.
 //
-// What Delivery can do about it is small and it is not nothing. It can stop
-// trying to clear them anywhere, say it heard, and ask the one question the
-// book says to ask. 7110.65BB 10-2-1 a is the minimum a controller needs to
-// start helping: the aircraft's identification and type, the nature of the
-// emergency, and the pilot's intentions. The first is already known from the
-// flight, the second the pilot has just said; the third is the question.
-//
-// Nothing here coordinates, alerts a facility or rolls equipment, and this file
-// does not pretend otherwise. Those are 10-1-3's "maximum assistance" and they
-// need a facility this console does not model yet. What it must not do is
-// answer a mayday with a beacon code.
+// Nothing here alerts a facility or sends equipment (10-1-3), which this
+// console does not model.
 
 // emergency is what Delivery does when a pilot says something is wrong.
 func (*Module) emergency(rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
@@ -36,10 +26,8 @@ func (*Module) emergency(rec *recorder, state State, input contract.Input, judge
 		Distress: distress, Problem: problem,
 	})
 
-	// A clearance is withdrawn rather than left standing. A pilot who has
-	// declared is not departing on the clearance they were copying, and a
-	// console that keeps chasing them for a readback is talking over an
-	// emergency it is supposed to be helping with.
+	// A pilot who has declared is not departing on a clearance they were still
+	// copying, and must not be prompted for its readback.
 	var timers []contract.TimerChange
 	if state.Clearance != nil && !state.Clearance.ReadBack {
 		clearance := *state.Clearance

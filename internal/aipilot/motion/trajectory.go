@@ -10,10 +10,10 @@ type Sample struct {
 	State State
 }
 
-// Trajectory is an aircraft's recent and coming samples, in time order: the
-// simulation runs ahead of the clock (docs/architecture/traffic.md, D7), so a
-// trajectory holds the seconds already computed and not yet lived. Nothing is
-// ever taken back: a sample appended is final.
+// Trajectory is an aircraft's recent and coming samples, in time order. The
+// simulation runs ahead of the clock (docs/architecture/traffic.md, "Time"), so
+// a trajectory holds seconds already computed and not yet reached. A sample
+// appended is final.
 type Trajectory struct {
 	samples []Sample
 }
@@ -21,16 +21,13 @@ type Trajectory struct {
 // Keep is how far behind its newest sample a trajectory keeps samples.
 const Keep = 5 * time.Second
 
-// Append adds a sample. One not after the newest is ignored: the past is
-// final. Samples older than the new one by more than Keep are dropped, but
-// the newest sample at or before newest-Keep is kept, so At can still
-// interpolate across the start of the window.
+// Append adds a sample. One not after the newest is ignored, because the past
+// is final. Samples older than the new one by more than Keep are dropped.
 func (t *Trajectory) Append(s Sample) {
 	if len(t.samples) > 0 && !s.At.After(t.samples[len(t.samples)-1].At) {
 		return
 	}
 	t.samples = append(t.samples, s)
-	// Remove samples that are too old
 	keepTime := s.At.Add(-Keep)
 	for len(t.samples) > 0 && t.samples[0].At.Before(keepTime) {
 		t.samples = t.samples[1:]
@@ -38,11 +35,9 @@ func (t *Trajectory) Append(s Sample) {
 }
 
 // At is the state at a moment, interpolated linearly between the two samples
-// around it: position by latitude and longitude, altitude, groundspeed and
-// vertical speed, turn rate, attitude and configuration linearly, the heading the short way round (AngleDiff,
-// Wrap360), OnGround taken from the earlier sample. A moment exactly at a
-// sample is that sample's state. Before the first sample or after the last:
-// false.
+// around it. The heading turns the short way round, and OnGround and Backward
+// are the earlier sample's. A moment exactly at a sample is that sample's
+// state. Before the first sample or after the last: false.
 func (t *Trajectory) At(at time.Time) (State, bool) {
 	if len(t.samples) == 0 {
 		return State{}, false
@@ -51,7 +46,6 @@ func (t *Trajectory) At(at time.Time) (State, bool) {
 		return State{}, false
 	}
 
-	// Find the two samples that bracket `at`
 	var left, right int
 	for i := range t.samples {
 		if t.samples[i].At.Equal(at) {
@@ -65,11 +59,10 @@ func (t *Trajectory) At(at time.Time) (State, bool) {
 	}
 
 	if left == right {
-		// Should not happen due to earlier check, but just in case
+		// Unreachable: the moment is strictly between two samples here.
 		return State{}, false
 	}
 
-	// Interpolate between the two samples
 	t1 := t.samples[left].At
 	t2 := t.samples[right].At
 	frac := float64(at.Sub(t1)) / float64(t2.Sub(t1))

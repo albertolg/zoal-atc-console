@@ -12,10 +12,9 @@ import (
 )
 
 // A sector keeps an aircraft that has crossed into another of its own centre's
-// until it hands it on, while the pilot is still on its channel. Asked of the
-// sky alone, the sector the aircraft just left would never hear of it again
-// and could not tell the pilot where to go. Once the pilot has changed channel,
-// or the sky belongs to another centre, the sector there has it.
+// sectors until it hands it on, while the pilot is still on its channel. Once
+// the pilot has changed channel, or the sky belongs to another centre, the
+// sector there has it.
 func TestASectorKeepsAnAircraftStillOnItsChannelAcrossItsCentresBoundary(t *testing.T) {
 	sector := func(id, facility string, channel contract.FrequencyHz) contract.StationView {
 		return contract.StationView{ID: id, Facility: facility, Role: contract.RoleCenter, FrequencyHz: channel}
@@ -48,9 +47,9 @@ func TestASectorKeepsAnAircraftStillOnItsChannelAcrossItsCentresBoundary(t *test
 	}
 }
 
-// A centre's reminder is that centre's to give, whoever is on the radio by
-// then. Over its own sky it fires there on its channel; anywhere else it still
-// fires there, on none, so the centre keeps its record and speaks to nobody.
+// A centre's reminder fires at that centre, whoever is on the radio by then.
+// Over its own sky it fires on its channel; anywhere else it fires on none, so
+// the centre keeps its record and speaks to nobody.
 func TestACentresReminderFiresAtThatCentre(t *testing.T) {
 	onRadio := contract.StationView{ID: "CZUL_CTR", Facility: "CZUL", Role: contract.RoleCenter, FrequencyHz: groundChannel}
 	overhead := contract.StationView{ID: "CZYZ_CTR", Facility: "CZYZ", Role: contract.RoleCenter, FrequencyHz: centreChannel}

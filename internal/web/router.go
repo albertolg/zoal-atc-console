@@ -30,8 +30,7 @@ import (
 )
 
 func init() {
-	// Release mode: no route table printed at start, no debug warnings. The
-	// console's own log says what it serves.
+	// Release mode: no route table printed at start, no debug warnings.
 	gin.SetMode(gin.ReleaseMode)
 }
 
@@ -44,7 +43,7 @@ type Router struct {
 	Token string
 
 	// Dashboard is the board's read model, and Throttle what counts a client
-	// reading it with no token set (#1183).
+	// reading it with no token set.
 	Dashboard *dashboard.Dashboard
 	Throttle  *middleware.Throttle
 
@@ -67,7 +66,7 @@ func New(cfg Router, log *slog.Logger) *gin.Engine {
 		log = slog.Default()
 	}
 	engine := gin.New()
-	// A wrong method is a 405, as it was under the standard library's mux.
+	// A wrong method is a 405, not a 404.
 	engine.HandleMethodNotAllowed = true
 	engine.Use(gin.CustomRecoveryWithWriter(io.Discard, func(c *gin.Context, recovered any) {
 		log.Error("http handler panicked", "method", c.Request.Method, "path", c.Request.URL.Path, "panic", recovered)
@@ -76,8 +75,8 @@ func New(cfg Router, log *slog.Logger) *gin.Engine {
 
 	operator := middleware.Credential(cfg.Token)
 
-	// Public: the pilot's guide moved to the plugin repository, and /docs is
-	// still the address pilots were given.
+	// Public: the pilot's guide is published from the plugin repository, and
+	// /docs is the address pilots were given.
 	engine.GET("/docs", controller.Guide)
 	engine.GET("/docs/:slug", controller.Guide)
 

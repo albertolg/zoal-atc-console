@@ -11,8 +11,8 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
-// A refresh is the pilot saying "this one now": whichever console writes last,
-// every one of them clears the aircraft to where the newest plan goes.
+// Whichever console writes last, every one of them clears the aircraft to where
+// the newest plan goes.
 func TestTheNewestFiledPlanIsTheOneCleared(t *testing.T) {
 	first, second := redisClients(t)
 	a, b := redisstore.NewFlightPlanStore(first, 0), redisstore.NewFlightPlanStore(second, 0)

@@ -8,20 +8,18 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// observeStep is one thing Approach may say watching the radar, and whether it
-// said it.
+// observeStep is one thing Approach may say from watching the radar. The bool
+// reports whether it said it.
 type observeStep func(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error)
 
-// observe is Approach watching the radar rather than answering a call.
-//
-// An arrival that has been cleared for its approach and is close enough belongs
-// to the runway, and traffic near any identified aircraft is worth calling.
+// observe is Approach watching the radar rather than answering a call. It says
+// at most one thing, so the order of the steps is their priority.
 func (m *Module) observe(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	if !input.OnFrequency() {
 		return contract.Outcome{NoActionReason: "aircraft_not_addressable_on_approach_frequency"}, nil
 	}
 	rec := &recorder{}
-	// The ground before anything else, and alone (terrain_alert.go).
+	// Terrain comes before everything else (terrain_alert.go).
 	if outcome, said, err := m.terrainAlert(ctx, rec, &state, input); said || err != nil {
 		return outcome, err
 	}
@@ -60,8 +58,8 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		noteWind(rec, state, input)
 	}
 	if state.sinceTerrainAlert(input.Since()) && state.Emergency == nil {
-		// Climbing away from the ground, or checking. A turn or an approach
-		// with a descent in it waits until that is over.
+		// Climbing away from the ground, or checking. A turn, or an approach
+		// with a descent in it, waits until that is over.
 		return rec.Silent("approach_ground_first")
 	}
 	if settling(state, input) {
@@ -76,7 +74,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		return rec.Silent("approach_climbing_away_from_traffic")
 	}
 	if transit {
-		// Climbed through this sky toward the level it filed (A76).
+		// Climb it through this airspace toward its filed level.
 		if outcome, climbed, err := m.climbThrough(ctx, rec, state, input); climbed || err != nil {
 			return outcome, err
 		}
@@ -88,11 +86,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 		steps = append(steps, m.clearVisualWhenClose, m.towardPublished, m.turnOntoFinal, m.turnAgain)
 		if state.HandedTo == "" {
-			// After the turns, which look at the ground themselves.
+			// After the turns, which check terrain themselves.
 			steps = append(steps, m.keepClear)
 		}
-		// The traffic to follow is offered before the field is given up on
-		// (A63).
+		// Offer the traffic to follow before giving up on the field being
+		// reported in sight.
 		steps = append(steps, m.slowDown, m.startVectors, m.pointOutLeader, m.pointOutField, m.giveAltimeter)
 		for _, step := range steps {
 			if outcome, said, err := step(ctx, rec, state, input); said || err != nil {
@@ -114,17 +112,16 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		trafficWords(input.Flight.Callsign, where, track))
 }
 
-// handleTimer is Approach noticing that a clearance it issued has not been read
-// back.
+// handleTimer acts on a deadline this position set: an unanswered handoff, an
+// answer it owes, or a clearance not read back.
 func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	switch input.Timer.Kind {
 	case timerHandoffAnswerDue:
 		return m.offerUnanswered(ctx, state, input)
 	case timerAnswerDue:
-		// The one timer here that is not a deadline about the pilot. It is
-		// this controller's own note that it owes somebody an answer, and it
-		// comes due immediately: the waiting it exists for is the model's.
+		// Not a deadline about the pilot: it is this controller's own note
+		// that it owes an answer, and it comes due immediately.
 		return m.answering(ctx, rec, state, stateVersion, input)
 
 	case timerReadbackOverdue:
@@ -135,26 +132,20 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			return rec.Silent("approach_readback_already_complete")
 		}
 		if input.Timer.ID != contract.ReadbackTimerID(state.Approach.ID) {
-			// A deadline set for an instruction since replaced. Into Chicago the
-			// timers of a safety alert, a descent and two headings each fired
-			// as "verify readback" of the approach clearance that replaced them:
-			// four reminders in ten seconds about a clearance twelve seconds old
-			// (A24).
+			// The deadline was set for an instruction that has since been
+			// replaced, so it says nothing about the clearance now
+			// outstanding.
 			return rec.Silent("approach_reminder_superseded")
 		}
-		// The cockpit has not said the words have played yet. The deadline set
-		// when this position decided was running while the model thought and
-		// the reply queued; at CYOW Ground's ran out two seconds before its
-		// instruction finished playing, and "verify" followed it at once.
-		// Nobody can be late reading back what they have not heard. The
-		// delivery result restarts the clock with the full window; this only
-		// keeps a lost result from leaving the instruction unwatched.
+		// The cockpit has not reported that the words have played, and a pilot
+		// cannot be late reading back what they have not heard. The delivery
+		// result restarts the clock with the full window; re-arming here only
+		// keeps a lost result from leaving the clearance unwatched.
 		if !state.Approach.Heard {
 			if unheard(*state.Approach, input.Since()) {
-				// No word from the cockpit about it at all: it was never
-				// played, and nothing will ever say so. Into Minneapolis
-				// this re-armed every twenty seconds until the aircraft
-				// had landed, and the arrival was never handed to Tower.
+				// No delivery result at all: it was never played, and nothing
+				// will ever say so. Withdraw it, or this would re-arm forever
+				// and hold up the handoff to Tower.
 				rec.Add(eventApproachWithdrawn, approachWithdrawn{
 					ID: state.Approach.ID, Reason: "no_delivery_result",
 				})
@@ -163,10 +154,9 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			return rec.Silent("approach_clearance_not_yet_heard",
 				readbacks.Arm(state.Approach.ID, input.Since()))
 		}
-		// The pilot is already answering: a transmission of theirs has been
-		// captured since this deadline was set and is still being transcribed
-		// or judged. Reminding them now would be answering somebody
-		// mid-sentence, so the clock is restarted and nothing is said.
+		// The pilot is already answering: a transmission captured since this
+		// deadline was set is still being transcribed or judged. Restart the
+		// clock rather than talk over it.
 		if input.PilotIsAnswering(input.Timer.ArmedAtTurn) {
 			return rec.Silent("approach_pilot_is_already_answering",
 				readbacks.Arm(state.Approach.ID, input.Since()))
@@ -188,18 +178,10 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 	}
 }
 
-// One instruction at a time.
-//
-// Into Chicago this position spoke five times in eighteen seconds: a safety
-// alert's "descend and maintain one one thousand", then "descend and maintain
-// four thousand", "turn left heading zero seven five" twice and the approach
-// clearance. Every one was decided on a world tick two seconds after the last,
-// before the one before it had played in the cockpit, let alone been read back
-// or flown. The aircraft was still on its old heading, so the extension for
-// being too high was given again, the extensions ran out, and it was turned
-// onto the ILS at 13,000 feet seventeen miles out (A22). A controller gives an
-// instruction, hears it read back and watches the aircraft do it before giving
-// the next one; only a safety alert interrupts.
+// One instruction at a time. World ticks come faster than an instruction can
+// be played, read back and flown, so deciding on every tick would repeat or
+// contradict instructions the aircraft has not had time to act on. Only a
+// safety alert interrupts.
 
 const (
 	// settleWindow is how long an instruction not yet read back holds the
@@ -208,11 +190,12 @@ const (
 	// turningWindow is how long an aircraft is given to roll out on a heading
 	// before this position decides anything from its heading again.
 	turningWindow = 90 * time.Second
-	// onHeadingDeg is an aircraft that has turned to what it was given.
+	// onHeadingDeg is how close to its assigned heading an aircraft must be to
+	// count as having turned to it.
 	onHeadingDeg = 20.0
 	// alertHold is how long a safety alert's resolution stands before the
-	// encounter may be called over. Into Chicago it ended four seconds after
-	// it was said, and the descent it stopped was given straight back (A25).
+	// encounter may be called over, so the descent it stopped is not given
+	// straight back.
 	alertHold = time.Minute
 )
 
@@ -224,7 +207,8 @@ func settling(state State, input contract.Input) bool {
 		return false
 	}
 	if waitingToBeSaid(state, input) {
-		// Still in line for the channel. Another now would be said behind it.
+		// Still queued for the channel; another instruction would play behind
+		// it.
 		return true
 	}
 	since := input.Since().Sub(assigned.At)
@@ -232,8 +216,8 @@ func settling(state State, input contract.Input) bool {
 		return true
 	}
 	if assigned.Orbit {
-		// Turning all the way round: its heading says nothing about whether
-		// it has done what it was told until the turn is flown.
+		// In a full turn its heading says nothing about whether it has done
+		// what it was told until the turn is flown.
 		return since < orbitWindow
 	}
 	return assigned.HeadingDeg > 0 && since < turningWindow &&
