@@ -632,7 +632,7 @@ func (m *Module) interceptOver(ctx context.Context, input contract.Input, f fina
 // that leads onto it is tried before any vector is (vectorToFinal).
 func (m *Module) publishedInstead(ctx context.Context, rec *recorder, input contract.Input, f final,
 	preface contract.Words) (contract.Outcome, bool, error) {
-	if _, _, crowded := f.gapAhead(input); crowded || f.procedure.Ident == "" {
+	if _, _, crowded := f.gapAhead(m.gapFor(ctx, input, f)); crowded || f.procedure.Ident == "" {
 		return contract.Outcome{}, false, nil
 	}
 	join, joins := m.directToFix(ctx, input, f, f.procedure, f.runway, "")

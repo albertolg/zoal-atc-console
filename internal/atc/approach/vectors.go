@@ -64,7 +64,7 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 		rec.Add(eventFieldRunway, runwayChosen{Runway: runway})
 	}
 	visual := state.Requested == nil && m.visualExpected(ctx, input, field)
-	if !state.BrokenOff && onFinal(input, final) {
+	if !state.BrokenOff && onFinal(m.gapFor(ctx, input, final), final) {
 		return m.clearOnFinal(rec, input, final, procedure, runway, visual)
 	}
 	// Nobody asked, so use what the identification said to expect: the visual
@@ -132,7 +132,7 @@ func (m *Module) flyingArrival(ctx context.Context, state State, input contract.
 func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, input contract.Input, f final, procedure contract.Procedure, runway string, preface contract.Words, visual bool) (contract.Outcome, bool, error) {
 	// Nobody is put onto the final, by any route, with somebody too close
 	// ahead on it (final_gap.go).
-	_, _, crowded := f.gapAhead(input)
+	_, _, crowded := f.gapAhead(m.gapFor(ctx, input, f))
 	if join, joins := m.joinsFromArrival(ctx, input, f.field, runway, procedure, handedArrival(state, f.field.ICAO)); joins && !crowded {
 		outcome, err := m.clearFromArrival(ctx, rec, input, f, join, runway, preface)
 		return outcome, true, err

@@ -299,7 +299,7 @@ func (m *Module) visualHeld(ctx context.Context, input contract.Input, runway st
 	if !turningOn && f.pastJoining(ownship) {
 		return true
 	}
-	if _, _, gapAheadClose := f.gapAhead(input); gapAheadClose {
+	if _, _, gapAheadClose := f.gapAhead(m.gapFor(ctx, input, f)); gapAheadClose {
 		return true
 	}
 	for _, track := range input.World.Tracks {

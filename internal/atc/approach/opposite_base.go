@@ -105,7 +105,7 @@ func (m *Module) expectedFinal(ctx context.Context, state State, input contract.
 
 // baseWaits reports a base that would turn this arrival toward another at its
 // own altitude coming in ahead of it from the other side, or in too close to
-// one on the final or turning onto it.
+// one on the final, turning onto it, or turned in toward it from this side.
 func (m *Module) baseWaits(ctx context.Context, state State, input contract.Input, f final) bool {
 	ownship := input.World.Ownship
 	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
@@ -114,7 +114,7 @@ func (m *Module) baseWaits(ctx context.Context, state State, input contract.Inpu
 		// carried past the last base.
 		return false
 	}
-	if f.turnsInClose(input) {
+	if f.turnsInClose(m.gapFor(ctx, input, f)) || m.followsClose(ctx, input, f) {
 		return true
 	}
 	leader, opposite := m.oppositeAhead(ctx, input, f)
@@ -127,7 +127,7 @@ func (m *Module) baseWaits(ctx context.Context, state State, input contract.Inpu
 // the final the other still is, and however far out the two are, because a base may
 // be given past the last base whoever is opposite (baseWaits).
 func (m *Module) turnOnWaits(ctx context.Context, state State, input contract.Input, f final) bool {
-	if _, _, crowded := f.gapAhead(input); crowded {
+	if _, _, crowded := f.gapAhead(m.gapFor(ctx, input, f)); crowded {
 		return true
 	}
 	if state.Emergency != nil {

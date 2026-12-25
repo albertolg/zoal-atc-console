@@ -1,6 +1,7 @@
 package approach
 
 import (
+	"context"
 	"math"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -32,6 +33,9 @@ const (
 	// it. Toronto's 33L and 33R are a mile apart.
 	parallelFinalNM = 0.75
 	alignedDeg      = 15.0
+	// independentFt is how far apart two parallels have to be for approaches to
+	// them to be flown independently (FAA JO 7110.65 5-9-7).
+	independentFt = 4300.0
 )
 
 // descendingTo is a track that is landing on this runway from out miles along
@@ -118,4 +122,84 @@ func (f *final) joinsWith(ownship contract.AircraftState, track contract.Track) 
 	}
 	// Established on a parallel runway's final is not on this one.
 	return off > alignedDeg || math.Abs(left) < parallelFinalNM
+}
+
+// gapFor is the picture the gap on a final is judged from: every track but the
+// ones landing on a parallel far enough away for approaches independent of this
+// one, with a thousand feet between them and this arrival. Those are separated
+// from it while either turns on, and by their own final after that (FAA JO
+// 7110.65 5-9-7). An aircraft whose runway is not known counts as landing on this
+// one.
+func (m *Module) gapFor(ctx context.Context, input contract.Input, f final) contract.Input {
+	ownship := input.World.Ownship
+	tracks := make([]contract.Track, 0, len(input.World.Tracks))
+	for _, track := range input.World.Tracks {
+		// Compared in the hundreds of feet the radar shows.
+		apart := math.Round(math.Abs(track.AltitudeFtMSL-ownship.AltitudeFtMSL)/100) * 100
+		if apart >= parallelRiseFt && f.joinsWith(ownship, track) && m.independent(ctx, input, f, m.landingOn(ctx, input, track)) {
+			continue
+		}
+		tracks = append(tracks, track)
+	}
+	input.World.Tracks = tracks
+	return input
+}
+
+// independent is whether a runway is a parallel at least independentFt from this
+// final.
+func (m *Module) independent(ctx context.Context, input contract.Input, f final, runway string) bool {
+	if runway == "" || runway == f.runway || m.surfaces == nil {
+		return false
+	}
+	surface, found, err := m.surfaces.Surface(ctx, input.Station.Facility)
+	if err != nil || !found {
+		return false
+	}
+	for _, end := range parallelEnds(surface, f) {
+		if contract.NormalizeRunway(end.Ident) == runway {
+			_, left := f.position(end.LatitudeDeg, end.LongitudeDeg)
+			return math.Abs(left)*metersPerNauticalMile/0.3048 >= independentFt
+		}
+	}
+	return false
+}
+
+// landingOn is the runway the field gives another arrival, which is the one its
+// own controller asks for (contract.Configuration); empty where it is not known.
+func (m *Module) landingOn(ctx context.Context, input contract.Input, track contract.Track) string {
+	if m.inUse == nil || track.FlightID == "" {
+		return ""
+	}
+	query := contract.FiledQuery(ctx, m.plans, track.FlightID, input.Station.Facility, contract.RunwayQuery{
+		Operation: contract.RunwayArrival, FlightID: track.FlightID, AircraftType: track.AircraftType})
+	use, known, err := m.inUse.InUse(ctx, input.Station.Facility, query)
+	if err != nil || !known {
+		return ""
+	}
+	return contract.NormalizeRunway(use.Runway)
+}
+
+// followsClose is an arrival to this runway already turned in from this one's side,
+// that will reach it less than finalGapNM ahead. A base given behind it ends in an
+// extension.
+//
+// turnsInClose sees only aircraft already close beside the final, and this one may
+// be at the start of its base. One still on its downwind holds nobody: which of two
+// there is ahead changes with every turn. One from the other side is
+// oppositeAhead's.
+func (m *Module) followsClose(ctx context.Context, input contract.Input, f final) bool {
+	ownship := input.World.Ownship
+	_, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	own := f.ownMiles(ownship)
+	for _, other := range m.sequence(ctx, input, f) {
+		if other.miles >= own || own-other.miles >= finalGapNM {
+			continue
+		}
+		_, across := f.position(other.track.LatitudeDeg, other.track.LongitudeDeg)
+		turnedIn := math.Abs(angleBetween(other.track.GroundTrackDeg, f.trueCourse)) <= convergingDeg
+		if turnedIn && math.Signbit(across) == math.Signbit(left) && m.landingOn(ctx, input, other.track) == f.runway {
+			return true
+		}
+	}
+	return false
 }

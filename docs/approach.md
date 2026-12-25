@@ -3691,3 +3691,33 @@ instrument approach instead.
 **Tests.** `TestNoVisualIsClearedToAnAircraftFlyingPastTheField`,
 `TestALostVisualIsNotSaidAgainPastTheField`, `TestTheVisualComesWithTheTurnFromABaseLeadingAway`, `TestAVisualIsClearedOnTheDownwind`. Not verified in the
 simulator.
+
+## A106: turned in, sent back out, and turned in again (#1518)
+
+**What happened.** Two simulated flights of O'Hare, 25 December 2026, landing 27R, 27C and 28C. Of 64
+arrivals that came within 40 miles in the second, 36 were never cleared for an approach in 75 minutes. They
+were given a base, sent back out for want of a gap on the final, and given a base again, on a channel in use
+four fifths of the time. Of the turns back out, 26 of 105 in one flight and 37 of 109 in the other had only
+aircraft for another runway in the way.
+
+**Why.** Two things, both in how the gap is judged.
+
+1. An aircraft turning on to a parallel a mile away was taken for one joining this final.
+2. A base looked for the gap only among aircraft within four miles beside the final. One just turned in
+   farther out was not seen until the base had been given.
+
+**What changed** (`final_gap.go`). An aircraft the field gives another runway does not hold the gap, where that
+runway is a parallel at least 4,300 feet away and the two are a thousand feet apart (`gapFor`, 7110.65 5-9-7).
+At the same altitude it still does, and so does one whose runway is not known. A base also waits for an arrival
+to this runway already turned in from the same side that will reach it less than four miles ahead
+(`followsClose`).
+
+**What it is worth.** Asked again about the decisions in those two flights, the first rule frees 17 of 105 and
+25 of 109 of the turns back out. The second holds 28 bases that ended in one, and 5 that led to a clearance.
+
+**Left as it is.** Most turns back out are for an arrival to the same runway. Traffic alerts take up to a third
+of the channel, nearly all with no instruction, because two aircraft level at 4,000 feet are offered only a
+descent.
+
+**Tests.** `TestAnArrivalToAnotherParallelDoesNotHoldTheTurnOntoFinal`,
+`TestABaseWaitsForTheArrivalJustAheadFromTheSameSide`. Not flown, and not verified in the simulator.

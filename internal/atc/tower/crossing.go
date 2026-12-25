@@ -54,10 +54,10 @@ type refusal struct {
 
 // crossingRefusal asks what a crossing needs answered and takes the runway if
 // nothing prevents it. Surveillance says what is on the pavement and on final,
-// the surface says whether there is room on the other side, and the authority
-// says whether the runway has already been given away: one can be visibly clear
-// and belong to an aircraft cleared onto it seconds ago (7110.65 3-9-6,
-// 3-10-3).
+// and whether another aircraft is ahead in the line, the surface says whether
+// there is room on the other side, and the authority says whether the runway has
+// already been given away: one can be visibly clear and belong to an aircraft
+// cleared onto it seconds ago (7110.65 3-9-6, 3-10-3).
 func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement) (refusal, bool) {
 	if track, busy := m.occupant(ctx, on.runway, input); busy {
 		rec.Add(eventRunwayRefused, runwayRefused{
@@ -70,6 +70,13 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 			Pavement: on.name, Reason: "traffic_on_final", HeldBy: arriving.Callsign,
 		})
 		return refusal{reason: "traffic_on_final", words: finalWords(meters)}, true
+	}
+	if track, queued := queuedToCross(on, input); queued {
+		rec.Add(eventRunwayRefused, runwayRefused{
+			Pavement: on.name, Reason: "behind_another", HeldBy: track.Callsign,
+		})
+		// The one ahead may be departing or crossing, so no reason is said.
+		return refusal{reason: "behind_another"}, true
 	}
 	if track, standing := noRoomBeyond(surface, on, input); standing {
 		rec.Add(eventRunwayRefused, runwayRefused{
