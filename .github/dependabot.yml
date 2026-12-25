@@ -1,0 +1,17 @@
+# Looks for updates every 24 hours and opens pull requests: one per ecosystem
+# for its minor and patch updates, and one for each major update. "daily" would
+# skip weekends.
+#
+# Go and npm updates are made in the private repository go.mod and internal/ are
+# synced from: one merged here would be undone by the next sync.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 9 * * *"
+      timezone: America/New_York
+    groups:
+      actions:
+        update-types: [minor, patch]
