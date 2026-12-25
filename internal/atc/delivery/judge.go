@@ -13,10 +13,8 @@ const (
 	judgePromptVersion = "delivery-judge-v13"
 	minimumConfidence  = 0.65
 	// judgeAttempts is how many times one transmission is put to the model
-	// before this controller gives up and says the safe thing. Two: an answer
-	// that could not be read is a provider that did not answer, and asking
-	// again costs one call, while a second unreadable answer is a model that is
-	// not going to produce one.
+	// before the pilot is asked to say it again. Only an unreadable answer is
+	// retried.
 	judgeAttempts = 2
 )
 
@@ -25,14 +23,10 @@ const (
 type intent string
 
 const (
-	// intentDistress and intentUrgency are what a pilot in trouble says.
-	//
-	// Two rather than one because the book distinguishes them — 7110.65BB
-	// 10-1-1 b, Mayday for distress and Pan-Pan for urgency — and because only
-	// distress has the right of way over all other air traffic (2-1-4 a).
-	// Neither depends on the pilot using the word: 10-1-1 c says that when the
-	// words are not used and you believe an emergency exists, you handle it as
-	// one. Smoke in the cockpit is distress whether or not anybody said Mayday.
+	// intentDistress and intentUrgency are an emergency, Mayday and Pan-Pan
+	// (7110.65 10-1-1 b). Only distress has the right of way over all other
+	// traffic (2-1-4 a). Neither needs the pilot to use the word: 10-1-1 c has
+	// a controller who believes an emergency exists handle it as one.
 	intentDistress intent = "distress"
 	intentUrgency  intent = "urgency"
 
@@ -40,84 +34,49 @@ const (
 	intentContact          intent = "contact"
 	intentClearanceRequest intent = "clearance_request"
 	intentVFRRequest       intent = "vfr_request"
-	// intentClearanceDetail is the pilot answering something Delivery asked.
-	// It exists because a clearance takes two facts the pilot supplies and they
-	// rarely arrive together: without it, "charlie yankee uniform lima" on its
-	// own is a transmission this controller has no way to hear.
+	// intentClearanceDetail is the pilot answering something Delivery asked: a
+	// destination or an altitude on its own, with no request around it.
 	intentClearanceDetail intent = "clearance_detail"
 	// intentDepartureRequest is the pilot asking for a departure procedure by
-	// name, or for none. 4-3-2 c makes both theirs to ask: a SID is assigned
-	// unless "the pilot has indicated that he/she does not wish to use a SID",
-	// and the note under it expects a pilot who does not want the SID issued,
-	// "or any other SID published for that location", to say so. Out of San
-	// Francisco "request SFO5 departure" had no act to land on, came back
-	// other_role, and the pilot was sent to Ground with an unread clearance
-	// (D66).
+	// name, or for none. 7110.65 4-3-2 c lets a pilot ask for either.
 	intentDepartureRequest intent = "departure_request"
 	intentReadback         intent = "readback"
 	intentSquawkReport     intent = "squawk_report"
-	// intentCancel is the pilot giving a clearance back. It is theirs to give:
-	// 7110.65BB 2-1-4's note records that cancelling an IFR flight plan is
-	// solely the pilot's prerogative, so there is nothing here to approve or
-	// refuse — only to hear, and to stop believing.
+	// intentCancel is the pilot giving a clearance back. Cancelling IFR is
+	// solely the pilot's prerogative (7110.65 2-1-4, note), so it is never
+	// approved or refused.
 	intentCancel intent = "cancel"
-	// intentUnable is the pilot refusing something that was issued. It is not a
-	// readback and it is not a new request: it says the clearance in force is
-	// one they cannot take, and until this existed it was "say again".
+	// intentUnable is the pilot refusing something that was issued: the
+	// clearance in force is one they cannot take.
 	intentUnable intent = "unable"
-	// intentQuestion is the pilot asking about the clearance they hold. The
-	// live transcript that started this hardening pass ended with one — "what
-	// is the departure frequency and initial climb attitude?" — and got "say
-	// again", because a question was not something this controller could hear.
+	// intentQuestion is the pilot asking about the clearance they hold.
 	intentQuestion intent = "question"
-	// intentOffProcedure is a pilot saying something clear that this seat has
-	// no procedural act for — a remark, an observation, a question about
-	// something other than their clearance, or information they are
-	// volunteering.
-	//
-	// It exists because `unknown` was not catching them. Measured against the
-	// production prompt, "sorry about that, we had the wrong headset plugged
-	// in" and "we may need a few extra minutes at the gate" both came back
-	// `contact`, and a question about the weather came back `other_role` — all
-	// defensible readings of the descriptions below, and all of them answers
-	// that are wrong in a worse way than "say again": "go ahead" invites a
-	// transmission the pilot has already made, and a redirect sends them to
-	// Ground, who has no more of an answer.
-	//
-	// So this is the act that makes the answering pass reachable, and the
-	// `contact` description is narrowed alongside it. Naming what a pilot did
-	// is the whole of what it does; what this controller can report about it is
-	// decided afterwards, from its own facts.
+	// intentOffProcedure is a pilot saying something clear that this position
+	// has no procedure for: a remark, an observation, or a question about
+	// something other than their clearance. It is kept apart from contact,
+	// which is answered "go ahead", and from other_role, which redirects the
+	// pilot. What to reply is decided afterwards from this position's own
+	// facts.
 	intentOffProcedure intent = "off_procedure"
-	// intentAcknowledgement is a pilot saying they heard. It needs no answer,
-	// which is not the same as needing "say again": one is a controller letting
-	// a finished exchange finish, the other invites them to repeat it.
+	// intentAcknowledgement is a pilot saying they heard. It gets no reply.
 	intentAcknowledgement intent = "acknowledgement"
-	// intentOtherRole is a request this position cannot grant. Understanding it
-	// and saying who can is a different thing from not understanding it.
+	// intentOtherRole is a request that was understood and belongs to another
+	// position.
 	intentOtherRole intent = "other_role"
 	intentUnknown   intent = "unknown"
 )
 
-// JudgePromptVersion names the prompt a judgement was made under. It is
-// exported so an acceptance run against a real model can record which prompt it
-// passed: the answer is only evidence about the words that produced it.
+// JudgePromptVersion names the prompt a judgement was made under, so an
+// acceptance run against a real model can record which prompt it passed.
 func JudgePromptVersion() string { return judgePromptVersion }
 
 func (i intent) accepted() bool { return i.priority() > 0 }
 
 // priority is the order this controller acts in when one transmission carried
-// more than one thing.
+// more than one thing, highest first. Zero is not an accepted intent.
 //
-// It is deterministic, and it lives here rather than in the prompt, because
-// which act a controller answers first is not a judgement about language. An
-// aircraft in distress has the right of way over all other air traffic
-// (7110.65BB 2-1-4 a). A pilot who says "cleared as filed, squawk four two
-// three one — and we have smoke in the cockpit" must not be answered with
-// "readback correct", and whether they are is not something to leave to
-// whichever act a model happened to name first.
-//
-// Zero is not an intent this controller accepts at all.
+// The order is fixed in code rather than left to the model, so an emergency in
+// the same breath as a readback is always answered first (7110.65 2-1-4 a).
 func (i intent) priority() int {
 	switch i {
 	case intentDistress:
@@ -127,39 +86,31 @@ func (i intent) priority() int {
 	case intentReadback:
 		return 50
 	case intentUnable:
-		// With the readback, above anything that would issue something new. A
-		// pilot who says they cannot take what they have is answered before a
-		// controller starts giving them more.
+		// Above anything that would issue something new.
 		return 45
 	case intentSquawkReport:
 		return 40
 	case intentCancel:
-		// Below a refusal and above a request. Cancelling is the pilot deciding
-		// what happens to what they hold, which comes before asking for
-		// anything else in the same breath.
+		// Below a refusal and above a request.
 		return 35
 	case intentClearanceRequest, intentVFRRequest, intentClearanceDetail, intentDepartureRequest:
 		return 30
 	case intentOtherRole:
 		return 26
 	case intentQuestion:
-		// Information, which is where the order puts it: after anything that
-		// changes what an aircraft holds, before anything that changes nothing.
+		// After anything that changes what the aircraft holds.
 		return 25
 	case intentRadioCheck:
 		return 20
 	case intentAcknowledgement:
 		return 15
 	case intentOffProcedure:
-		// Above contact and below everything that is a request or an answer.
-		// A pilot who opens with their callsign and then says something else
-		// has said something else, and answering "go ahead" to it is the
-		// failure this act was added for.
+		// Above contact, so that a pilot who opens with their callsign and then
+		// says something else is not answered "go ahead".
 		return 12
 	case intentContact:
-		// Weakest on purpose. Contact is by definition an opening call that
-		// asks for nothing yet, so if the same breath carried anything else,
-		// the call was not asking for nothing.
+		// An opening call asks for nothing yet, so anything else in the same
+		// transmission outranks it.
 		return 10
 	case intentUnknown:
 		return 1
@@ -187,25 +138,17 @@ func (i intent) changesTheClearance() bool {
 // already said before it reaches a radio.
 type judgement = contract.Act[intent]
 
-// maxActs bounds how many things one transmission is allowed to be.
-//
-// A pilot saying four separate things in one breath on a delivery frequency is
-// a transcription that has run together, not four acts; taking the first three
-// is better than either refusing the turn or letting a long one become a list.
+// maxActs bounds how many acts one transmission may be read as. More than this
+// is usually several transmissions transcribed as one.
 const maxActs = 3
 
 // hearing is everything one transmission turned out to be, in the order this
-// controller will deal with them (contract.Heard).
+// controller will deal with them (contract.Heard), such as "cleared as filed,
+// squawk four two three one; what was the departure frequency?".
 //
-//	cleared as filed, squawk four two three one; what was the departure frequency?
-//	mayday, smoke in the cockpit, shutting down at the gate
-//
-// The acts behind the first leave "slots" out when there is nothing to put in
-// it, which is not a style preference. Asked to write an empty object inside
-// that list the model produced `"slots:{}` — a key missing its closing quote —
-// often enough to lose whole transmissions. A console does not repair broken
-// model output, it refuses it, so the fix is to stop asking for the token that
-// comes out broken.
+// The prompt tells the model to omit "slots" from a secondary act that has
+// none, because models often write an empty object there as invalid JSON and a
+// broken answer is refused whole.
 type hearing struct {
 	contract.Heard[intent]
 	// ambiguous records that the pilot asked for two things this controller
@@ -222,16 +165,12 @@ func (h *hearing) everything() []string {
 	return append([]string{string(h.primary().Intent)}, h.Also()...)
 }
 
-// answerable reports whether an act can be answered on its own terms, which is
-// what promoting it out of the list means.
+// answerable reports whether an act can be answered on its own terms, and so
+// may be promoted ahead of the act the model put first.
 //
-// Two cannot. A readback and a squawk report are checked against the code that
-// was issued, and one promoted without a code to check would be answered
-// "negative" for having been read back correctly — a correction the pilot did
-// nothing to earn. The prompt asks for slots on a secondary act only where
-// there is something to put in them, so this is the ordinary case rather than a
-// failure, and leaving such an act where the model put it costs nothing: it is
-// still recorded, and the act that outranks it is still answered.
+// A readback or squawk report is checked against the issued code. Promoted
+// without a code, it would be answered "negative" although the pilot made no
+// mistake, so it stays where the model put it.
 func answerable(act judgement) bool {
 	switch act.Intent {
 	case intentReadback, intentSquawkReport:
@@ -241,14 +180,9 @@ func answerable(act judgement) bool {
 	}
 }
 
-// incompatible reports two acts this controller must not choose between.
-//
-// Narrow on purpose. Most pairs are fine and merely ordered: a question behind
-// a readback is answered later, a level behind a request refines it. What is
-// not fine is being asked for an IFR clearance and a VFR departure in the same
-// breath, because acting on either one is picking which rules this flight is
-// leaving under — and that is the pilot's to say, not a controller's to infer
-// and not a model's to rank.
+// incompatible reports two acts this controller must not choose between: an IFR
+// clearance and a VFR departure asked for together. Which rules a flight leaves
+// under is the pilot's to say. Any other pair is answered in priority order.
 func (h *hearing) incompatible() bool {
 	kinds := map[intent]bool{h.Act.Intent: h.Act.Intent.changesTheClearance()}
 	for _, other := range h.Others {
@@ -268,9 +202,8 @@ type judgeContext struct {
 }
 
 func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, input contract.Input) (hearing, error) {
-	// A call made by pressing one of this position's buttons is already
-	// understood: the key names the act. One it no longer offers is judged by
-	// its words, as a typed turn is.
+	// A pressed button names its act by key, so no model is needed. A key no
+	// longer offered is judged by its words, as a typed turn is.
 	if heard, ok := m.pressed(ctx, state, input); ok {
 		return heard, nil
 	}
@@ -284,11 +217,9 @@ func (m *Module) judge(ctx context.Context, state State, stateVersion uint64, in
 	if err != nil {
 		return hearing{}, fmt.Errorf("delivery: encode judge context: %w", err)
 	}
-	// The transmission again, on its own line and last, in the "Pilot:" form
-	// the examples are written in. Inside the facts alone it was read as a
-	// briefing: into Vancouver, "Standby AC21" came back "the actual pilot
-	// transmission is missing from your prompt" and was answered "say again".
-	// Departure found the same on three of four turns of a departure.
+	// The transmission is repeated on its own line at the end, in the "Pilot:"
+	// form of the examples. Given only inside the facts, the model can miss it
+	// and report that no transmission was supplied.
 	spoken, err := json.Marshal(strings.TrimSpace(input.Transcript.Text))
 	if err != nil {
 		return hearing{}, fmt.Errorf("delivery: encode transcript: %w", err)
@@ -420,20 +351,11 @@ the only thing you are being asked about. Reply with the JSON object and nothing
 
 Pilot: ` + string(spoken)
 
-	// Asked twice at most, and only when the answer could not be read.
-	//
-	// A provider that returns no JSON object at all has not judged anything —
-	// it has failed to answer, the way a dropped connection fails to answer —
-	// and the safe outcome for that is "say again". Which is correct, and is
-	// also what a pilot declaring an emergency gets, because "say again" is
-	// what every unreadable turn becomes. The configured model does this on
-	// roughly one call in seventy, which is rare enough to look like nothing
-	// and often enough to land on a mayday.
-	//
-	// So an unreadable answer is asked again once, under an ID of its own so
-	// the shared completion cache does not hand back the same unreadable text.
-	// A provider error is not retried: that is a timeout or an outage, and
-	// internal/llm already bounds those.
+	// An unreadable answer is asked again once, because its safe outcome is
+	// "say again" and the transmission may be an emergency. InvokeReadable
+	// gives the retry its own ID, so the completion cache does not return the
+	// same text. A provider error is not retried here: internal/llm bounds
+	// those.
 	return contract.InvokeReadable(ctx, m.model, contract.ModelRequest{
 		ID:   input.EventID + ":delivery:judge:" + fmt.Sprint(stateVersion),
 		Role: contract.RoleDelivery, Task: contract.ModelTaskJudge,
@@ -442,15 +364,9 @@ Pilot: ` + string(spoken)
 	}, judgeAttempts, parseJudgement)
 }
 
-// parseJudgement reads the first object in what the model wrote.
-//
-// The prompt asks for exactly one object and most of the time that is what
-// arrives, sometimes inside a fence. But a model that has been asked to reason
-// about a hard case will occasionally think out loud — prose, a candidate
-// answer, a correction, a second candidate — and everything from the first
-// brace to the last one is then a span of several objects and English, which
-// parses as nothing. Nothing here repairs anything: an object that is not
-// valid JSON still fails, which is what it should do.
+// parseJudgement reads the first JSON object in what the model wrote, which may
+// also hold a code fence, prose or further candidate answers. Invalid JSON is
+// refused, never repaired.
 func parseJudgement(text string) (hearing, error) {
 	objects := contract.JSONObjects(text)
 	if len(objects) == 0 {
@@ -462,9 +378,8 @@ func parseJudgement(text string) (hearing, error) {
 	}
 	heard := hearing{Heard: read}
 	if heard.incompatible() && !heard.primary().Intent.urgent() {
-		// Two things this controller must not choose between. Somebody in
-		// trouble is still answered first: an emergency does not become
-		// ambiguous because the same breath also asked for a clearance.
+		// An emergency is still answered first, whatever else was asked for
+		// with it.
 		heard.ambiguous = "delivery_incompatible_requests"
 	}
 	return heard, nil

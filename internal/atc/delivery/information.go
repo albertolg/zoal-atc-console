@@ -9,31 +9,26 @@ import (
 
 // Whether the pilot has the current terminal information.
 //
-// Four answers and they are all different, which is the whole of this file.
-// v1 had a currency flag and a prompt and no way to tell them apart, and the
-// one that matters is the one it is easiest to get wrong: a console that cannot
-// see an ATIS has not learned that the field has none. "Ottawa has no ATIS" is
-// a statement about a facility and this controller may only make it when the
-// field's own published data says so.
+// A console that cannot read an ATIS has not learned that the field has none,
+// so the two are separate answers. Only the field's published data allows this
+// controller to say there is no ATIS.
 //
-// 2-9-2 c.2 is the sentence for the case underneath: a pilot who cannot get the
-// service is given the conditions instead. Delivery's share of 3-9-1 is the
-// altimeter and it already says that on every clearance, so a pilot who reports
-// no ATIS is not left with nothing.
+// A pilot who cannot get the ATIS is given the conditions instead (7110.65
+// 2-9-2 c.2). Delivery's part of those is the altimeter setting, which every
+// clearance already carries.
 
 // information is what this position knows about the field's broadcast.
 type information int
 
 const (
-	// informationUnknown: the console could not find out. Say nothing about the
-	// ATIS at all — not that it exists, not that it does not.
+	// informationUnknown: the console could not find out, so nothing is said
+	// about the ATIS.
 	informationUnknown information = iota
-	// informationNone: the field publishes no ATIS frequency. The only case in
-	// which a controller may say the field has none.
+	// informationNone: the field publishes no ATIS frequency. It is the only
+	// case in which a controller may say the field has none.
 	informationNone
-	// informationUnreadable: the field broadcasts one and this console cannot
-	// say what is on it. A pilot may be asked to have it; their letter cannot
-	// be checked.
+	// informationUnreadable: the field broadcasts one and this console does not
+	// know its contents. The pilot's letter cannot be checked.
 	informationUnreadable
 	// informationCurrent: the pilot reported the letter being broadcast.
 	informationCurrent
@@ -52,8 +47,7 @@ func (m *Module) checkInformation(ctx context.Context, input contract.Input, sta
 	}
 	broadcast, published, err := m.information.Current(ctx, input.Station.Facility)
 	if err != nil {
-		// The source being unavailable is this console's problem and never a
-		// statement about the field.
+		// A source that cannot be reached says nothing about the field.
 		return informationUnknown, contract.Broadcast{}
 	}
 	if !published {
@@ -72,13 +66,9 @@ func (m *Module) checkInformation(ctx context.Context, input contract.Input, sta
 	}
 }
 
-// advise reports whether the clearance should ask the pilot to have the current
-// information, and under which letter.
-//
-// Only where there is a letter to have and the pilot has not got it. A pilot
-// who reported the current one is not asked again, a field with no ATIS has
-// nothing to advise, and a console that cannot see one says nothing rather than
-// asking a pilot to go and listen to a broadcast it cannot confirm exists.
+// advise reports whether the clearance should ask the pilot to get the current
+// information, and under which letter. It does so only where a current letter
+// is known and the pilot has not reported it.
 func (m *Module) advise(ctx context.Context, input contract.Input, stated string) (string, bool) {
 	state, broadcast := m.checkInformation(ctx, input, stated)
 	switch state {

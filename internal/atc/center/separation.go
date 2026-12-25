@@ -358,7 +358,7 @@ func (m *Module) resolved(ctx context.Context, state State, input contract.Input
 }
 
 // atLevelFt is how near a level an aircraft's Mode C has to be for it to be
-// at that level: the tolerance 7110.65 5-2-17 validates a readout by.
+// at that level: the tolerance 7110.65 5-2-15 validates a readout by.
 const atLevelFt = 300.0
 
 // verbTo is what an aircraft at altitudeFt is told to do to be at a level.

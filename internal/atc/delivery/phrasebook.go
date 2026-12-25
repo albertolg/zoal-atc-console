@@ -6,12 +6,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The sentences Delivery says that carry no instruction, and the other ways it
-// says them. A long flight hears "roger", "stand by" and "contact" dozens of
-// times, and a frequency where every one of them is the same four words
-// sounds like a recording. Only those vary: every value a pilot acts on is
-// said in the state's own words by phraseology.go, and the book can neither
-// add a number nor drop one (contract.Phrasebook).
+// Alternative wordings for the sentences Delivery says that carry no
+// instruction, such as "roger" and "stand by", so that a frequency does not
+// sound like a recording. Every value a pilot acts on is worded by
+// phraseology.go, and the book can neither add a number nor drop one
+// (contract.Phrasebook).
 
 //go:embed phrasebook.txt
 var phrasebookText string

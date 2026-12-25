@@ -9,11 +9,10 @@ import (
 
 // What Delivery tells a pilot to do instead of "unable" alone.
 //
-// When the answer places a request on nothing this position holds, Delivery
-// asks which of its next steps fits — with the aircraft's state, its plan and
-// the last exchanges in front of the model — and says its own sentence for the
-// one chosen. Every frequency in it is the published one, looked up here; none
-// of it authorizes anything.
+// When nothing this position holds covers a request, the model chooses which of
+// these next steps fits, given the aircraft's state, its plan and the recent
+// exchanges, and Delivery says its own sentence for the one chosen. Frequencies
+// are the published ones, looked up here. None of it authorizes anything.
 
 // The next steps Delivery can name, as keys.
 const (
@@ -78,7 +77,7 @@ func (m *Module) elsewhereOn(ctx context.Context, input contract.Input, key stri
 }
 
 // heldElsewhere is the reply to a request Delivery holds nothing for: the next
-// step, or the sentence it always said.
+// step chosen, or the general sentence where none was.
 func (m *Module) heldElsewhere(ctx context.Context, state State, stateVersion uint64,
 	input contract.Input, asked answer.Question, situation answer.Situation, reason string) answer.Reply {
 

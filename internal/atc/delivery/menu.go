@@ -10,8 +10,7 @@ import (
 
 // What a pilot can say to Delivery by pressing a button
 // (docs/architecture/pilot-menu.md). Each key is Delivery's own and stands for
-// an act its judge would otherwise have had to hear: a press of one it still
-// offers is that act, understood, and no model is asked.
+// one intent, so a press of an item still offered needs no model.
 const (
 	menuClearance  = "clearance_ifr"
 	menuVFR        = "vfr_departure"
@@ -75,12 +74,11 @@ func (m *Module) Menu(ctx context.Context, turn contract.Turn) (contract.Menu, e
 	return menu, nil
 }
 
-// departingHere is whether the aircraft could be departing this field, as
-// the clearance's own gate reads it (placed): an aircraft this console sees
-// airborne or on the ground at another airport is offered no departure from
-// here. At LaGuardia, JZA536, on the channel Billy Bishop's Ground and
-// Delivery share with LaGuardia Ground, was offered Billy Bishop's IFR
-// clearance as the call expected, and asked for it (#1295).
+// departingHere reports whether the aircraft could be departing this field, by
+// the same check the clearance makes (placed). Positions of different airports
+// can share a channel, so an aircraft airborne or on the ground elsewhere is
+// offered no departure from here. It is true where the field cannot be looked
+// up.
 func (m *Module) departingHere(ctx context.Context, input contract.Input) bool {
 	field, issue := m.field(ctx, input)
 	if issue != "" {
@@ -98,8 +96,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) co
 		menu.NextFrequencyHz = state.GroundHz
 	}
 	if clearance := state.Clearance; clearance != nil && !clearance.ReadBack && !state.HandedToGround {
-		// The clearance is outstanding, so saying it back is what this
-		// position is waiting for.
+		// The clearance is still to be read back.
 		instruction := m.owedReadback(ctx, &recorder{}, state, input)
 		item := readback.Item(instruction, callsign)
 		// A clearance taken by datalink is acknowledged by datalink: the
@@ -116,8 +113,8 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) co
 	if here && state.Clearance == nil {
 		request := station + ", " + callsign + ", request IFR clearance"
 		if filed, found := m.filed(ctx, input); found && strings.TrimSpace(filed.Destination) != "" {
-			// Said the way the clearance limit is: CYYZ is "Charlie Yankee
-			// Yankee Zulu", never four letters for the voice to run together.
+			// Spelled as the clearance limit is, "Charlie Yankee Yankee Zulu",
+			// so that the voice does not run the letters together.
 			request += " to " + spokenIdentifier(filed.Destination).In(contract.LanguageEnglish)
 		}
 		menu.Items = append(menu.Items,
