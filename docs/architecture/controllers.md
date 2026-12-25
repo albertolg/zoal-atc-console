@@ -1,6 +1,6 @@
 # Self-contained controller architecture
 
-`cmd/console` is the only executable and the composition root: every process
+`cmd/console` is the only service and the composition root: every process
 hosts every component, and scaling out is running more consoles against one
 Redis. Even in one process the components communicate through the same
 Redis-backed event contracts a split deployment uses. Its aircraft-facing
@@ -77,7 +77,7 @@ supplies tools can reach it — Center is the first.
 Every package below is implemented.
 
 ```text
-cmd/console/               the only executable and composition root; every
+cmd/console/               the only service and composition root; every
                            process hosts every component
 
 internal/

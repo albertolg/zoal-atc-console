@@ -28,7 +28,6 @@ Targets fall into four groups:
 | An X-Plane 12 installation (`XPLANE`, default `~/X-Plane 12`) | Every target that runs a console (`run`, `run-pair`, `dev`, `replay`), plus `test-xplane` and `timetable`. |
 | A language model: Ollama at `LLM_URL` with `LLM_MODEL` installed, or the `codex`/`copilot` CLI logged in on this machine | Running a console verifies the model at startup: `run`, `run-pair`, `replay`, `test-model`, `compare-models`. `dev` takes Ollama only — a container has neither CLI nor its login. |
 | The plugin repository (`ZOAL_ATC_PLUGIN`, default `~/git/zoal-atc`) and a C++ compiler | `test-plugin`, `measure-traffic`. |
-| The research repository (`RESEARCH`, default `~/git/flight-data-research`) | `timetable` — and `standalone`, which refuses to build without the exported timetable. |
 | Node | `dashboard` (`npm ci` + `npm run build`), and `standalone`'s PDF guide (`npx marked`). |
 | Google Chrome | `standalone` only: `scripts/markdown-pdf.sh` prints the install guide with headless Chrome (override the path with `CHROME`). |
 | cmake | `measure-traffic`, which builds the plugin's own measurement tool. |
@@ -95,9 +94,9 @@ These produce numbers for decisions and assets for the build, not verdicts.
 | `make fsm` | Reads every controller's state machine out of its source into `docs/controller-fsm/data.js` (stamped with the current commit); open `docs/controller-fsm/index.html`. Run it after controller changes and commit the result. |
 | `make redis` | Starts the Redis every live console shares (Docker Compose, `REDIS`, default 127.0.0.1:6379) and waits for it to answer. |
 | `make redis-test` | Starts the tests' throwaway Redis: container `zoal-atc-redis-test` on `TEST_REDIS` (default 127.0.0.1:6380), no persistence, a 1 GB memory ceiling, nothing outliving a test. `test`, `race`, `test-load` and `gate` start it for you. |
-| `make timetable` | Exports the research flight database (`RESEARCH/data/flights.sqlite`) as the console's timetable (`TIMETABLE`), routed against `XPLANE`'s navdata so the AI flights file a SID, STAR and route. Missing means the console flies no traffic — and `standalone` refuses to build. |
+| `make timetable` | Records the newest `DAYS` days of adsb.lol's ADS-B into the console's timetable (`TIMETABLE`), routed against `XPLANE`'s navdata so the AI flights file a SID, STAR and route. Some 3.5 GB of download and a few minutes a day; days it already has are left. A running console flies the new file once it is restarted. |
 | `make dashboard` | Rebuilds the React dashboard into `internal/web/view/static`, which Go embeds into the binary (`npm ci` first when the lockfile is newer). The bundle is committed so `make build` needs no Node — which also means a frontend change without this target silently embeds a stale bundle. Run it and commit the result. |
-| `make standalone` | Builds `dist/zoal-atc-console.zip`: static, stripped binaries for macOS arm64, Windows amd64 and Linux amd64, a start file per system, `config.yaml`, the timetable, and the install guide as Markdown and PDF — a console for a person with no Docker, no Redis and no repository (`deploy/standalone`). Needs `TIMETABLE`; the PDF needs Node and Chrome. The programs are not signed, and the guide says what that asks of the person. |
+| `make standalone` | Builds `dist/zoal-atc-console.zip`: static, stripped binaries for macOS arm64, Windows amd64 and Linux amd64, a start file per system, `config.yaml`, the timetable, and the install guide as Markdown and PDF — a console for a person with no Docker, no Redis and no repository (`deploy/standalone`). Where there is no `TIMETABLE` it runs `make timetable` first, which needs `XPLANE`. The PDF needs Node and Chrome. The programs are not signed, and the guide says what that asks of the person. |
 
 ## Variables
 
@@ -121,8 +120,8 @@ adds its own layers — a flag wins over the environment, the environment over
 | `TERRAIN` | `~/.cache/zoal-atc/terrain` | What has been read from the scenery mesh, 60 KB a degree square, kept across runs. |
 | `DASHBOARD_TOKEN` | *(empty)* | The dashboard's basic-auth password. Empty leaves the board open — loopback only, with a warning in the log — because it shows every transcript, position and clearance the facility can see. `run`, `run-pair` and `dev` all pass it through, in the environment rather than on a command line. |
 | `RECORDINGS` | `~/atc-flights` | Where every flight session is recorded, one directory per "new flight". `replay` and `catalog-candidates` read it; `RECORDINGS=` turns recording off. |
-| `RESEARCH` | `~/git/flight-data-research` | The research repository holding the flight database. |
-| `TIMETABLE` | `$(RESEARCH)/data/timetable.sqlite` | The exported timetable the console's AI traffic flies. |
+| `TIMETABLE` | `~/.cache/zoal-atc/timetable/timetable.sqlite`, or the research repository's export where there is one | The recorded traffic the console flies. |
+| `DAYS` | `1` | How many of the newest days `make timetable` records, 1 to 7. |
 
 ### The model
 

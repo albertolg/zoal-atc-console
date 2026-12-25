@@ -99,3 +99,14 @@ func TestOnlyARunwayThatCouldExistIsReadAsOne(t *testing.T) {
 		assert.Equal(t, want, cifp.RunwayEnds(value), "%q", value)
 	}
 }
+
+// An end is a threshold with its elevation, whether or not the other end is
+// published, and a blank elevation is sea level.
+func TestThresholds(t *testing.T) {
+	got := cifp.Thresholds("RWY:RW33 ,-0061,      ,01508, ,ITGZ,1,   ;N16330799,W093011170,0000;\r\n" +
+		"RWY:RW09L,     ,      ,     , ,    , ,   ;N45000000,E010300000,0000;\nRWY:RW27,,,00001;nowhere;\n")
+	if len(got) != 2 || got[0].Ident != "33" || got[0].ElevationFt != 1508 ||
+		got[1] != (cifp.Threshold{Ident: "09L", LatitudeDeg: 45, LongitudeDeg: 10.5}) {
+		t.Fatalf("read %+v", got)
+	}
+}

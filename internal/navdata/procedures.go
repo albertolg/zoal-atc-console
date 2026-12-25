@@ -12,3 +12,10 @@ func ParseProcedures(text string) []contract.Procedure { return cifp.Parse(text)
 
 // ParseRunways reads the runways one airport's CIFP file publishes.
 func ParseRunways(text string) []contract.Runway { return cifp.Runways(text) }
+
+// Threshold is one published runway end and its elevation.
+type Threshold = cifp.Threshold
+
+// ParseThresholds reads every runway end one airport's CIFP file publishes,
+// with its elevation.
+func ParseThresholds(text string) []Threshold { return cifp.Thresholds(text) }

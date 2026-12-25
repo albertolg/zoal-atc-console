@@ -141,7 +141,7 @@ worker decisions and failures. Colocated instances use distinct file paths.
 
 ## `cmd/console`
 
-The only executable and the only place adapters meet the components that use
+The only service and the only place adapters meet the components that use
 them. The components a turn crosses — surveillance, routing, activation,
 transmission, conversation and one runtime worker per role — are started by
 `internal/pipeline`, which the replay of a recorded flight starts too; what
@@ -237,7 +237,7 @@ machine; set your own.
 
 ### One binary, every component
 
-`cmd/console` is the only executable and composition root. Every process hosts
+`cmd/console` is the only service and composition root. Every process hosts
 every component — navdata, gateway, flights, surveillance, weather, routing,
 controllers, activation, transmission, conversation, panel, recording and
 dashboard — and scaling out is running more of them against one Redis. Scaling

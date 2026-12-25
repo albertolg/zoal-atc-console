@@ -67,7 +67,8 @@ calling, runs that controller, and gets the reply back to the right cockpit.
 
 ## The mental model in five rules
 
-**1. One binary, many workers.** `cmd/console` is the only executable. It
+**1. One binary, many workers.** `cmd/console` is the only one that serves
+(`cmd/timetable` makes a file for it, offline). It
 starts every component as a goroutine. Running more consoles against the same
 Redis is how the system scales out and survives a crash.
 
@@ -131,6 +132,7 @@ internal/pipeline      starts the components a turn crosses, live and in replay
 internal/fleet         the aircraft the console flies itself: which, where and when
 internal/aipilot       the pilot and cockpit of one of them
 internal/timetable     the recorded day of airline flights they are taken from
+internal/timetable/build  makes it from adsb.lol, against the navdata (cmd/timetable)
 
 internal/atc/contract  controller interface, input/outcome types, read-only ports
 internal/atc/runtime   state load, execute, commit, publish; one worker per role

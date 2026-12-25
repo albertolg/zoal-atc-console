@@ -35,7 +35,7 @@ same menu a real pilot presses. It hears the controller's transmission on the
 same egress stream, reads it back the same way and flies what it was told. The
 controllers cannot tell it from a real pilot, and they are not allowed to try.
 Which flights exist, and when, comes from a real day of ADS-B data
-(`~/git/flight-data-research`). Only the sky within 30 NM of a real pilot is
+(`internal/timetable/build`). Only the sky within 30 NM of a real pilot is
 flown. The aircraft's next two seconds are computed ahead of time, so a cockpit
 draws it from known future positions and never has to guess. Real pilots' own
 telemetry is relayed as it arrives, and their cockpits smooth it.
@@ -60,7 +60,7 @@ Each of these is argued in the section named.
 ## Shape
 
 ```text
- flight-data-research                        console (any instance, against one Redis)
+ internal/timetable/build                    console (any instance, against one Redis)
  ┌───────────────────┐   timetable.sqlite   ┌──────────────────────────────────────────────────────────┐
  │ adsb.lol day  ──► │ ───────────────────► │ timetable ──► traffic: bubble + spawner                   │
  │ flights, routes,  │   (exported, versioned│                  │ spawn / despawn                        │
@@ -373,15 +373,24 @@ exploration unchanged.
 
 ## Where the flights come from
 
-`~/git/flight-data-research` extracts real flights from days of adsb.lol
-ADS-B history (ODbL 1.0) into SQLite, with callsign, operator, type,
-registration, origin, destination, takeoff and landing time, and the recorded
-track. `match_routes.py` turns a track into the SID, fixes and STAR flown, and
-on CYOW–CYYZ it matched 15 of 15 each way against the published mandatory
-routes.
+The console flies a **timetable**: real flights from days of adsb.lol ADS-B
+history (ODbL 1.0), with callsign, operator, type, registration, origin,
+destination, take-off time, filed route and the recorded track.
+`internal/timetable` reads it. `cmd/timetable` (`make timetable`) makes it,
+offline, with `internal/timetable/build`; the console never does. It needs an
+X-Plane installation, whose navdata the routes are read from: a cycle installed
+in `Custom Data` wins over X-Plane's own, file by file, and the tool says which
+it used. The navdata cannot be redistributed, so CI cannot make a timetable.
 
-The console does not read that research database. The research repo exports
-a **timetable**, and the console reads only that:
+A build streams each day's archive, some 3.5 GB, without keeping it, and
+replaces the file a day at a time. A day takes the place of its weekday and
+leaves the others. A running console flies the new file once it is restarted. A
+flight's ID is its aircraft and take-off minute, so it is the same in every
+build. Measured on 12 December 2026 (3 of 12 processors, archive already on
+disk): 89 seconds, 330 MB of memory, 39,315 flights, 37,782 of them routed.
+
+The research repository (`~/git/flight-data-research`) is where this was worked
+out, in Python, and its exports are the same schema and still read.
 
 ```text
 timetable.sqlite
