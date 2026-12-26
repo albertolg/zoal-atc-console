@@ -115,8 +115,8 @@ func (d *diagram) standAt(ownship contract.AircraftState) (contract.SurfaceNode,
 }
 
 // leadIn is the way off a stand behind an aircraft facing headingDeg: from
-// the stand along the segments to the first junction, never further than
-// pushMaxMeters. Nothing where the way off is ahead of the nose, which is a
+// the stand along the segments to the first junction, or to where the taxi
+// line ends (lineEnds), never further than pushMaxMeters. Nothing where the way off is ahead of the nose, which is a
 // stand the aircraft taxis out of.
 func (d *diagram) leadIn(stand contract.SurfaceNode, headingDeg float64) ([]string, bool) {
 	behind, worst := "", -1.0
@@ -153,6 +153,9 @@ func (d *diagram) leadIn(stand contract.SurfaceNode, headingDeg float64) ([]stri
 			break
 		}
 		next := onward[0]
+		if lineEnds(d.nodes[path[len(path)-2]], d.nodes[at], d.nodes[next]) {
+			break
+		}
 		node := d.nodes[at]
 		nodePosition := node.Position()
 		nextNode := d.nodes[next]
@@ -163,6 +166,20 @@ func (d *diagram) leadIn(stand contract.SurfaceNode, headingDeg float64) ([]stri
 		path = append(path, next)
 	}
 	return path, true
+}
+
+// pushCornerDeg is how sharply the only way on has to turn, from the way the
+// push arrives, for the push to end there.
+const pushCornerDeg = 60
+
+// lineEnds is whether the lead-in meets a taxiway where its line stops: no
+// junction, only the line turning sharply away to one side. The aircraft is
+// swung there, tail past the end of the line, and taxis off along it. Pushed on
+// along the line instead, it would have to turn right round to leave. A turn
+// past pushTurnDeg is a hairpin, which a push cannot be swung to face.
+func lineEnds(from, at, next contract.SurfaceNode) bool {
+	turn := headingDifference(bearingBetween(from, at), bearingBetween(at, next))
+	return turn > pushCornerDeg && turn <= pushTurnDeg
 }
 
 // pushOff plans the push for an aircraft standing on a stand: back along the
