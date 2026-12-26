@@ -247,6 +247,29 @@ ground, which is the one place it is where the aircraft is talking. "New
 flight" forgets custody, because one flight ID spans every flight an
 installation makes. `docs/nearest-airport-audit.md` is why.
 
+**An outcome that did nothing does not take an aircraft from the position the
+pilot is talking to.** Every committed outcome used to write its position into
+the record. A position report is placed before the pilot calls the next position
+and answered after it, so the position they had left answered with silence and
+was the owner again. In a simulated O'Hare (kord/21, 25 December 2026) `KORD_GND_2`
+approved DAL2570's pushback at minute 130.8, a report still with `KORD_GND` was
+answered "not on my frequency" at 131.2, and every report went to `KORD_GND`
+from then on: "ready to taxi" was never offered, and the aircraft stood until the
+recording ended 26 minutes later. ENY4196 stood the same way for 69 minutes in
+kord/20, its pushback held and never released. Ground's owner went back like
+that 25 times in kord/21 and 15 in kord/20. The others were put right within 1.3
+minutes, all but one only because the delivery result of the new position's
+first words wrote it back.
+
+So an outcome with no words, events, coordination or queries leaves the record
+alone while the pilot is on the recorded position's channel, within its reach,
+and not on the channel of the position that decided it. The role still hears
+about the aircraft. A position that takes an aircraft without a word (an accepted
+handoff, an arrival Tower expects) records an event, so it becomes the owner as
+before, and so does the first position to work a flight. With the pilot on
+neither channel, the record follows the outcome as before. The outcome's reason
+text is not read: it belongs to the role.
+
 ## `internal/activation`
 
 Carries every controller effect that is not a transmission, and every wake-up
@@ -270,7 +293,7 @@ real pilot, `controller-input-<role>` for an aircraft the console flies.
 
 | Loop | Reads | Produces |
 | --- | --- | --- |
-| `followOutcomes` → `Outcome` | every `controller-outcome-<role>` | Stores or cancels timers. Carries each coordination effect to its target role. Records interest and custody. |
+| `followOutcomes` → `Outcome` | every `controller-outcome-<role>` | Stores or cancels timers. Carries each coordination effect to its target role. Records interest, and custody unless the outcome did nothing and the pilot is talking to another position. |
 | `fireTimers` → `FireDue` | Redis timers, once per second | A `timer_fired` input for each deadline that has passed. |
 | `followTelemetry` → `Reported` | `plugin-telemetry` | A `world_changed` input per interested role, at most one per two seconds per flight. |
 | `followSessions` → `Ended` | `flight-session-ended` | A `world_changed` input of kind `session_ended` to every role. |
@@ -358,6 +381,7 @@ acknowledgement. It never chooses or rewrites words.
 | [`airtime.go`](../../internal/transmission/airtime.go) | `Airtime`, `Waiting`, `Duty`. |
 | [`voice.go`](../../internal/transmission/voice.go) | `Accent`, `AccentOf`, `VoicesFor`, the `Voices` port. |
 | [`partyline.go`](../../internal/transmission/partyline.go) | Sends each transmission to other aircraft tuned to the same frequency. |
+| [`recent_flights.go`](../../internal/transmission/recent_flights.go) | The list of flights the stations waiting for a channel share. |
 | [`acknowledge.go`](../../internal/transmission/acknowledge.go) | `FollowAcknowledgements`: `delivery-result` back to the role as an input. |
 
 ### Sending
@@ -384,10 +408,18 @@ acknowledgement. It never chooses or rewrites words.
    `StaleAt` has passed is not said: it goes back to the role as a failed
    delivery, `contract.DeliveryStale`, and the role decides again. A
    `DutySeparation` one goes back at once, wherever it is in line. Any other is
-   dropped only when it is reached, and in order: Departure's reminders rely on
-   that (`docs/departure.md`, P63). A station
+   dropped only when it is reached, and in order. The "verify readback" reminders
+   of all seven roles rely on that: a dropped one is decided again at once, in the
+   first one's place in line, only if the readback is still owed
+   (`docs/departure.md` P63, `docs/approach.md` A120, `docs/tower.md` T84,
+   `docs/ground.md` G115, `docs/center.md` C109, `docs/delivery.md` D68,
+   `docs/oceanic.md` O3). A station
    left with something waiting is tried again every 200 ms; one with nothing in
-   line is not looked at.
+   line is not looked at. Each look asks whether a real pilot hears the channel,
+   and the stations share one list of flights for it, up to 200 ms old. Reading
+   it for each station was four in five of all the lists at a simulated O'Hare.
+   Only "somebody hears it" is taken from the shared list. "Nobody does" lets a
+   transmission go at once, so it is read afresh.
 4. `send` applies the addressability gate: the flight must be connected and
    observed on the station's frequency within 10 s, or still connected with
    reports that stopped while tuned to it, for up to 30 s more. If not, the
@@ -422,6 +454,17 @@ role's own timer covers that case.
 Roles commit meaning on this input. A readback window starts when the pilot
 has heard the instruction, and a clearance strip is posted when the aircraft
 has the clearance.
+
+One goroutine reads the results, and the cockpits' reports of what they have
+overheard come on the same stream. An aircraft the console flies acts only once
+those reports are read, so a slow result holds back both the aircraft and the
+controller. A result to an instruction needs the list of flights, to know
+whether a real pilot hears the channel, and so does each step of a drain. Until
+25 December 2026 `flight.Flights.List` asked Redis for the lease and the plan of
+each flight in turn, two calls for every flight heard from in the last half
+hour. At a simulated O'Hare calls then waited 40 to 60 seconds with their
+channel held. It now reads all the leases together and all the plans together.
+Never put a call to Redis for each flight on this path.
 
 `make test-load` exercises this package with a bank of aircraft on one
 frequency.

@@ -37,7 +37,7 @@ func (w *Worker) clear(ctx context.Context, addressee, station string, channel c
 		return true
 	}
 	now := w.config.Now()
-	if !w.audible(ctx, addressee, channel, now) {
+	if !w.stillAudible(ctx, addressee, channel, now) {
 		// Only the console's own aircraft hear it: it goes as soon as it is
 		// decided.
 		return true

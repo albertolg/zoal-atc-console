@@ -20,7 +20,7 @@ func (m *Module) sayHandoffAgain(ctx context.Context, rec *recorder, state State
 		return outcome, err
 	}
 	if repeated {
-		rec.Add(eventHandoffRepeated, handoffRepeated{At: input.Since()})
+		rec.Add(eventHandoffRepeated, handoffRepeated{At: input.Since(), ID: input.TransmissionID()})
 	}
 	return rec.instruct(input, contract.CategoryInstruction, kept(state.Handoff, state.HandoffSaid),
 		contract.ContactElements(state.HandedTo, state.HandoffHz, input.Station.FrequencyHz))

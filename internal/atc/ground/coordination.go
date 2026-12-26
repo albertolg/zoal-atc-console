@@ -173,6 +173,9 @@ func coordinatedReason(event contract.CoordinationEvent) string {
 func (m *Module) handleDelivery(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
+	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
+		return outcome, err
+	}
 
 	switch {
 	case !result.Delivered && state.Correction != nil && state.Correction.ID == result.TransmissionID:

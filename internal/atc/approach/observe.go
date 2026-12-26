@@ -175,11 +175,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if state.Approach.Reminders >= maxReadbackReminders {
 			return rec.Silent("approach_readback_unacknowledged")
 		}
-		clearance := *state.Approach
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: clearance.ID})
-		return rec.speak(input, contract.CategoryClearance,
-			verifyReadbackWords(input.Flight.Callsign, clearance.Words()),
-			readbacks.Arm(clearance.ID, input.Since()))
+		return remind(rec, state, input)
 
 	default:
 		return rec.Silent("approach_timer_not_recognised")

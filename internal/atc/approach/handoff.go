@@ -4,9 +4,36 @@ import (
 	"context"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
+
+// contactAhead is how far up the line "contact Tower" goes: past the headings,
+// levels and answers of the last minute and a half. It is decided ten miles out,
+// three and a half minutes from the runway, and nobody else can clear the aircraft
+// to land. It is less than turnOnAhead, so a turn onto final already waiting is
+// said first, as is any instruction for separation (contract.Separating).
+const contactAhead = 90 * time.Second
+
+// contactPlace is when "contact Tower" takes its place in line. It is behind
+// whatever this aircraft was told and has not heard: once on Tower's frequency it
+// would never hear it.
+func contactPlace(state State, input contract.Input) time.Time {
+	place := input.Since().Add(-contactAhead)
+	behind := func(told radarDecision) {
+		if told.Instructs && !told.Since.Before(place) {
+			place = told.Since.Add(time.Millisecond)
+		}
+	}
+	for _, told := range state.Unheard {
+		behind(told)
+	}
+	if state.Answered != nil {
+		behind(*state.Answered)
+	}
+	return place
+}
 
 // handoff sends the arrival to Tower once its approach clearance is read back
 // and it is on its approach within towerHandoffNM. Before that it is still
@@ -68,7 +95,11 @@ func (m *Module) towerHandoff(ctx context.Context, rec *recorder, state State, i
 	outcome, err := rec.instruct(input, contract.CategoryInstruction,
 		contactWords(input.Flight.Callsign, line("position_tower"), channel, m.standard(ctx, input)),
 		contract.ContactElements(string(contract.RoleTower), channel, input.Station.FrequencyHz))
-	return outcome, true, err
+	if err != nil {
+		return contract.Outcome{}, true, err
+	}
+	outcome.Transmission.OwedSince = contactPlace(state, input)
+	return outcome, true, nil
 }
 
 // channelFor is the frequency this console answers on for a role at this field,

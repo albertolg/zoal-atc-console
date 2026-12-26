@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
@@ -214,6 +215,7 @@ func (*Module) correct(rec *recorder, input contract.Input, clearance Clearance,
 	reissued := clearance
 	reissued.ID = input.TransmissionID()
 	reissued.Heard, reissued.ReadBack, reissued.Reminders = false, false, 0
+	reissued.ReminderOwedSince = time.Time{}
 	reissued.Corrected = string(wrong)
 	reissued.AskedFor = ""
 	rec.Add(eventClearanceIssued, clearanceIssued{Clearance: reissued})

@@ -12,6 +12,7 @@ import (
 
 	redisgo "github.com/redis/go-redis/v9"
 
+	"github.com/x-z7a/zoal-atc-console/internal/flight"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 )
 
@@ -217,15 +218,40 @@ func (s *OwnershipStore) Holder(ctx context.Context, flightID string) (console s
 	if err != nil {
 		return "", 0, false
 	}
-	id, rest, found := strings.Cut(value, ":")
-	if !found {
-		return value, 0, true
+	console, epoch = holderOf(value)
+	return console, epoch, true
+}
+
+// Holders is Holder for many flights in one round trip. A flight nobody holds
+// is left out.
+func (s *OwnershipStore) Holders(ctx context.Context, flightIDs []string) (map[string]flight.Holding, error) {
+	pipe := s.redis.Raw().Pipeline()
+	leases := make([]*redisgo.StringCmd, len(flightIDs))
+	for i, id := range flightIDs {
+		leases[i] = pipe.Get(ctx, s.leaseKey(id))
 	}
-	parsed, err := strconv.ParseUint(rest, 10, 64)
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redisgo.Nil) {
+		return nil, fmt.Errorf("redis ownership: holders of %d flights: %w", len(flightIDs), err)
+	}
+	holders := make(map[string]flight.Holding, len(flightIDs))
+	for i, id := range flightIDs {
+		if value, err := leases[i].Result(); err == nil {
+			console, epoch := holderOf(value)
+			holders[id] = flight.Holding{Console: console, Epoch: epoch}
+		}
+	}
+	return holders, nil
+}
+
+// holderOf reads a lease as held writes it. An epoch that cannot be read is
+// zero.
+func holderOf(value string) (console string, epoch uint64) {
+	console, rest, _ := strings.Cut(value, ":")
+	epoch, err := strconv.ParseUint(rest, 10, 64)
 	if err != nil {
-		return id, 0, true
+		return console, 0
 	}
-	return id, parsed, true
+	return console, epoch
 }
 
 // RecordHeard stores when this console last heard each flight's aircraft, under

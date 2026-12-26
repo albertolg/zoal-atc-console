@@ -45,6 +45,14 @@ func (*heldBy) Holder(context.Context, string) (string, uint64, bool) {
 	return "console-a", 1, true
 }
 
+func (*heldBy) Holders(_ context.Context, flightIDs []string) (map[string]flight.Holding, error) {
+	holders := map[string]flight.Holding{}
+	for _, id := range flightIDs {
+		holders[id] = flight.Holding{Console: "console-a", Epoch: 1}
+	}
+	return holders, nil
+}
+
 // report runs one position report through the projector and returns every
 // panel event it produced, by name.
 func (f *tiles) report(t *testing.T, state *wire.TelemetrySnapshot) map[string]json.RawMessage {
@@ -137,6 +145,16 @@ type lease map[string]bool
 
 func (l lease) Holder(_ context.Context, flightID string) (string, uint64, bool) {
 	return "console-a", 1, l[flightID]
+}
+
+func (l lease) Holders(_ context.Context, flightIDs []string) (map[string]flight.Holding, error) {
+	holders := map[string]flight.Holding{}
+	for _, id := range flightIDs {
+		if l[id] {
+			holders[id] = flight.Holding{Console: "console-a", Epoch: 1}
+		}
+	}
+	return holders, nil
 }
 
 // The bay is the aircraft connected now, counted at most once in BayFor however

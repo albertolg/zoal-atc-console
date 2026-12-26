@@ -41,6 +41,7 @@ const (
 	eventTrafficCalled         = "center.traffic_called"
 	eventHandedOff             = "center.handed_off"
 	eventHandoffRepeated       = "center.handoff_repeated"
+	eventHandoffSettled        = "center.handoff_settled"
 	eventHandoffWithdrawn      = "center.handoff_withdrawn"
 	eventEmergencyDeclared     = "center.emergency_declared"
 	eventDescentQueried        = "center.descent_queried"
@@ -175,6 +176,9 @@ type State struct {
 	// and DirectClearance the transmission that did, for its readback.
 	Direct          string       `json:"direct,omitempty"`
 	DirectClearance *Instruction `json:"directClearance,omitempty"`
+	// Reminding is the last reminder about each instruction still to be read back,
+	// until word of it comes (reminder.go).
+	Reminding []Reminder `json:"reminding,omitempty"`
 	// RouteBefore is the route as it was before the last arrival or direct
 	// cleared, until that has played (route_unheard.go).
 	RouteBefore *routeBefore `json:"routeBefore,omitempty"`
@@ -195,11 +199,13 @@ type State struct {
 	// HandoffSaid is Handoff in every other language.
 	HandoffSaid map[contract.Language]string `json:"handoffSaid,omitempty"`
 	// HandedFrequencyHz is the channel the handoff named, HandedAt when it was
-	// last said and HandoffRepeats how often it has been said again to a pilot
-	// who did not change.
+	// last heard, or decided while nobody knows, and HandoffRepeats how often it
+	// has been said again to a pilot who did not change.
 	HandedFrequencyHz contract.FrequencyHz `json:"handedFrequencyHz,omitempty"`
 	HandedAt          time.Time            `json:"handedAt"`
 	HandoffRepeats    int                  `json:"handoffRepeats,omitempty"`
+	// HandedID is that call while nobody knows yet whether the pilot heard it.
+	HandedID string `json:"handedId,omitempty"`
 	// HandoffReceivedAt is when another centre's handoff of this aircraft
 	// arrived here, and NoContactCalls and NoContactAt how often and when this
 	// position has since told that centre the pilot never called.
@@ -477,15 +483,24 @@ type handedOff struct {
 	// frequency change after it was given hears the same one again.
 	Words string                       `json:"words,omitempty"`
 	Said  map[contract.Language]string `json:"said,omitempty"`
-	// At is when it was said, so a pilot still here a minute later is told
-	// again.
+	// At is when it was decided. The minute a pilot has to change runs from
+	// hearing it (handoffSettled).
 	At time.Time `json:"at"`
+	// ID is the transmission that said it, empty where nothing was said.
+	ID string `json:"id,omitempty"`
 }
 
 // handoffRepeated is the handoff said again to a pilot who stayed on this
 // frequency.
 type handoffRepeated struct {
 	At time.Time `json:"at"`
+	ID string    `json:"id,omitempty"`
+}
+
+// handoffSettled is word of whether the pilot heard the handoff.
+type handoffSettled struct {
+	At        time.Time `json:"at"`
+	Delivered bool      `json:"delivered,omitempty"`
 }
 
 // handoffWithdrawn is a handoff to another centre this position no longer
@@ -499,7 +514,7 @@ type handoffWithdrawn struct {
 // aircraft again.
 func (s *State) withdrawHandoff() {
 	s.HandedTo, s.HandedFrom, s.Handoff, s.HandoffSaid, s.HandoffHz = "", "", "", nil, 0
-	s.HandedFrequencyHz, s.HandedAt, s.HandoffRepeats = 0, time.Time{}, 0
+	s.HandedFrequencyHz, s.HandedAt, s.HandoffRepeats, s.HandedID = 0, time.Time{}, 0, ""
 	s.Offers.Transferred()
 }
 
@@ -701,6 +716,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Assigned.Reminders++
 		}
 
+	case eventReminderDecided:
+		payload, err := contract.DecodeEvent[Reminder](contract.RoleCenter, event)
+		if err != nil {
+			return err
+		}
+		s.reminding(payload)
+
+	case eventReminderSettled:
+		payload, err := contract.DecodeEvent[reminderSettled](contract.RoleCenter, event)
+		if err != nil {
+			return err
+		}
+		s.reminderSettled(payload)
+
 	case eventTrafficCalled:
 		payload, err := contract.DecodeEvent[trafficCalled](contract.RoleCenter, event)
 		if err != nil {
@@ -822,7 +851,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.HandedFrom = payload.From
 		s.Handoff, s.HandoffSaid, s.HandoffHz = payload.Words, payload.Said, payload.FrequencyHz
 		s.HandedFrequencyHz = payload.FrequencyHz
-		s.HandedAt = payload.At
+		s.HandedAt, s.HandedID = payload.At, payload.ID
 		s.HandoffRepeats = 0
 		s.Offers.Transferred()
 
@@ -845,8 +874,19 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.HandedAt = payload.At
+		s.HandedAt, s.HandedID = payload.At, payload.ID
 		s.HandoffRepeats++
+
+	case eventHandoffSettled:
+		payload, err := contract.DecodeEvent[handoffSettled](contract.RoleCenter, event)
+		if err != nil {
+			return err
+		}
+		s.HandedAt, s.HandedID = payload.At, ""
+		if !payload.Delivered {
+			// Said again on the next report.
+			s.HandedAt = payload.At.Add(-handoffRepeatAfter)
+		}
 
 	case eventNoContactCalled:
 		payload, err := contract.DecodeEvent[noContactCalled](contract.RoleCenter, event)

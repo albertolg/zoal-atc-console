@@ -542,6 +542,7 @@ func (f *Flight) advance(dt float64) {
 		if f.now.Paused {
 			steer.Stop, steer.Done = true, false
 		}
+		f.countPileUp(dt)
 		if !steer.Done && (f.closingOn() || f.givingWay()) {
 			steer.Stop = true
 		}

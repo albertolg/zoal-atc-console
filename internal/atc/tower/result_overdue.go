@@ -2,6 +2,7 @@ package tower
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -15,12 +16,16 @@ import (
 // the runway is kept for as long as that lasts, and a clearance is said again, or
 // taken back out loud, only to an aircraft that has stopped.
 
-// resultDue is how long this position waits to be told what became of a clearance,
-// and how long one waiting for its channel can still be said (Transmission.StaleAt).
-// They are one time so that a clearance said again is never followed by the first
-// one, still in line. Of 4,130 instructions in 18 recorded flights the slowest
-// result took 185 seconds, 139 of them in line.
-const resultDue = 4 * time.Minute
+const (
+	// clearanceSayable is how long a clearance waiting for its channel can still be
+	// said (Transmission.StaleAt). Of 4,130 instructions in 18 recorded flights the
+	// longest wait was 139 seconds.
+	clearanceSayable = 4 * time.Minute
+	// resultDue is how long this position waits to be told what became of one. It is
+	// longer, so that one said again is never followed by the first, still in line,
+	// and so that one said at the last moment is not said again for a late result.
+	resultDue = clearanceSayable + lateResult
+)
 
 // maxRepeatsShort is how often a departure still short of the runway is given its
 // clearance again. After that it is taken back, so that others get the runway.
@@ -33,6 +38,18 @@ const eventClearanceUnresolved = "tower.clearance_unresolved"
 // resultOverdue reports a clearance whose result has not come in resultDue.
 func (c *Clearance) resultOverdue(at time.Time) bool {
 	return c != nil && !c.Heard && (c.Unresolved || !at.Before(c.SaidAt.Add(resultDue)))
+}
+
+// earlierPlayed is a clearance said again whose earlier transmission turns out to have
+// played: the pilot has it, and what becomes of the later one changes nothing. The
+// second return is false for any other result.
+func (r *recorder) earlierPlayed(input contract.Input, clearance *Clearance, result contract.DeliveryResult) (contract.Outcome, bool, error) {
+	if clearance == nil || clearance.Heard || !result.Delivered || !slices.Contains(clearance.Earlier, result.TransmissionID) {
+		return contract.Outcome{}, false, nil
+	}
+	r.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: clearance.ID})
+	out, err := r.Silent("tower_clearance_delivered", readbacks.Arm(clearance.ID, input.Since()))
+	return out, true, err
 }
 
 // giveClearance records a clearance onto a runway and says it.
@@ -53,8 +70,9 @@ func (r *recorder) giveAgain(input contract.Input, clearance Clearance, words co
 	if clearance.OwedSince.IsZero() {
 		clearance.OwedSince = clearance.SaidAt
 	}
+	clearance.Earlier = append(slices.Clone(clearance.Earlier), clearance.ID)
 	clearance.ID, clearance.Phrase = input.TransmissionID(), contract.PhraseOf(words)
-	clearance.Reminders, clearance.Unresolved = 0, false
+	clearance.Reminders, clearance.Overdue, clearance.Unresolved = 0, 0, false
 	clearance.Repeats++
 	return r.giveClearance(input, clearance)
 }

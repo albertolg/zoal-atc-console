@@ -31,6 +31,16 @@ func (h holding) Holder(_ context.Context, flightID string) (string, uint64, boo
 	return "console", 1, h[flightID]
 }
 
+func (h holding) Holders(_ context.Context, flightIDs []string) (map[string]flight.Holding, error) {
+	holders := map[string]flight.Holding{}
+	for _, id := range flightIDs {
+		if h[id] {
+			holders[id] = flight.Holding{Console: "console", Epoch: 1}
+		}
+	}
+	return holders, nil
+}
+
 // A rollout closes the pilot's socket and the client redials seconds later. A
 // tick in between still counts the pilot, so the aircraft around them are not
 // let go.

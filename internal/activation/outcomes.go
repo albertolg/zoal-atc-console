@@ -39,10 +39,7 @@ func (w *Worker) Outcome(ctx context.Context, stream string, delivery event.Deli
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 	}
 
-	// Every committed outcome shows that this role is working this aircraft,
-	// and from which facility. That decides who hears about the aircraft
-	// moving, including after it has flown beyond its field.
-	if err := w.interest.Note(ctx, outcome.FlightID, outcome.Role, outcome.Facility, outcome.StationID); err != nil {
+	if err := w.note(ctx, outcome); err != nil {
 		return err
 	}
 	if err := w.awaiting(ctx, outcome); err != nil {
@@ -77,6 +74,37 @@ func (w *Worker) Outcome(ctx context.Context, stream string, delivery event.Deli
 		}
 	}
 	return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
+}
+
+// note records that this role is working this aircraft, and from which
+// position. That decides who hears about the aircraft moving, including after
+// it has flown beyond its field.
+//
+// Every committed outcome shows it, but one that did nothing does not take the
+// aircraft from the position the pilot is talking to. A report placed with the
+// position they have just left is still answered, with silence, after the new
+// one has spoken.
+func (w *Worker) note(ctx context.Context, outcome atcruntime.OutcomeEvent) error {
+	facility, stationID := outcome.Facility, outcome.StationID
+	if stationID != "" && didNothing(&outcome.Outcome) {
+		elsewhere, err := w.facts.talkingToAnother(ctx, outcome.FlightID, outcome.Role, stationID)
+		if err != nil {
+			return err
+		}
+		if elsewhere {
+			// The role still hears about the aircraft; its position stays.
+			facility, stationID = "", ""
+		}
+	}
+	return w.interest.Note(ctx, outcome.FlightID, outcome.Role, facility, stationID)
+}
+
+// didNothing is an outcome that said nothing, recorded nothing and asked
+// nobody anything. A position that takes an aircraft without a word, such as
+// one accepting a handoff or expecting an arrival, records that it did.
+func didNothing(outcome *contract.Outcome) bool {
+	return outcome.Transmission == nil && len(outcome.Events) == 0 &&
+		len(outcome.Coordination) == 0 && len(outcome.Queries) == 0
 }
 
 // carry puts one controller's coordination in front of another controller,

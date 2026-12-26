@@ -1,7 +1,9 @@
 package fleet
 
 import (
+	"bytes"
 	"context"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -53,6 +55,12 @@ type flown struct {
 	who traffic.Participant
 	// drawnAt is when it was last written for drawing.
 	drawnAt time.Time
+	// unclaimed is an aircraft the fleet keeps and this console has not
+	// boarded: it is flown on for the others to see, and reported and drawn by
+	// nobody here.
+	unclaimed bool
+	// saved is the save an unclaimed one is flown on from.
+	saved []byte
 }
 
 // boundFor is where a flight in the air is going, and where it is; false for
@@ -137,18 +145,20 @@ func (f *sky) occupied(spot motion.Point) bool {
 	return false
 }
 
-// IDs is every flight flown.
+// IDs is every flight this console flies. An unclaimed one is not.
 func (f *sky) IDs() []string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]string, 0, len(f.flights))
-	for id := range f.flights {
-		out = append(out, id)
+	for id, flown := range f.flights {
+		if !flown.unclaimed {
+			out = append(out, id)
+		}
 	}
 	return out
 }
 
-// has is whether this console flies a flight.
+// has is whether a flight is in this console's sky, unclaimed ones too.
 func (f *sky) has(flightID string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -226,23 +236,46 @@ func (f *sky) run(ctx context.Context) error {
 		case <-drawing.C:
 			f.draw(ctx)
 		case now := <-ticker.C:
-			f.mu.Lock()
-			f.keepDistance()
-			for _, flown := range f.flights {
-				// Up to Lead ahead of the clock, a step at a time: what is
-				// computed is appended and final.
-				target := now.Add(Lead)
-				for flown.simulated.Before(target) {
-					step := min(f.every, target.Sub(flown.simulated))
-					flown.flight.Advance(step.Seconds())
-					flown.simulated = flown.simulated.Add(step)
-					flown.trajectory.Append(motion.Sample{At: flown.simulated, State: flown.flight.State})
-				}
-				if flown.flight.Phase == motion.PhaseAirborne {
-					flown.departed = true
-				}
+			f.flyTo(now.Add(Lead))
+		}
+	}
+}
+
+// flyTo flies every aircraft up to a moment, a step at a time: what is computed
+// is appended and final.
+//
+// They are flown together, the ones furthest behind first, and each sees the
+// others as they were a step ago. An aircraft flown through the seconds it
+// missed on its own would meet the others where they stood before or after it:
+// UAL2771 had not been taken over yet when SKW5402, 65 metres behind it, was
+// flown through it.
+func (f *sky) flyTo(target time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for {
+		next := target
+		for _, flown := range f.flights {
+			if flown.simulated.Before(next) {
+				next = flown.simulated
 			}
-			f.mu.Unlock()
+		}
+		if !next.Before(target) {
+			return
+		}
+		if next = next.Add(f.every); next.After(target) {
+			next = target
+		}
+		f.keepDistance()
+		for _, flown := range f.flights {
+			if !flown.simulated.Before(next) {
+				continue
+			}
+			flown.flight.Advance(next.Sub(flown.simulated).Seconds())
+			flown.simulated = next
+			flown.trajectory.Append(motion.Sample{At: next, State: flown.flight.State})
+			if flown.flight.Phase == motion.PhaseAirborne {
+				flown.departed = true
+			}
 		}
 	}
 }
@@ -250,7 +283,8 @@ func (f *sky) run(ctx context.Context) error {
 // keepDistance gives every flight the others on the ground around it, as they
 // were last stepped, so a taxi stops behind the aircraft ahead. A parked
 // aircraft of the fleet's is left out: one standing on another's stand would
-// hold it short of the gate forever.
+// hold it short of the gate forever. An unclaimed one counts like any other:
+// whoever flies it, it is there.
 //
 // A real pilot is included wherever they are, parked or not: an AI aircraft
 // stopped short of an occupied gate can be sorted out on the radio, and one
@@ -258,25 +292,38 @@ func (f *sky) run(ctx context.Context) error {
 // the fleet's own, which at taxi speed is well inside the distance a taxi
 // stops behind.
 func (f *sky) keepDistance() {
-	ground := make(map[string]motion.Neighbour, len(f.flights))
+	type onGround struct {
+		id string
+		motion.Neighbour
+	}
+	ground := make([]onGround, 0, len(f.flights))
 	for id, flown := range f.flights {
 		if flown.flight.State.OnGround && flown.flight.Phase != motion.PhaseParked {
-			ground[id] = flown.flight.Neighbour()
+			ground = append(ground, onGround{id, flown.flight.Neighbour()})
 		}
 	}
 	for id, flown := range f.flights {
-		others := make([]motion.Neighbour, 0, len(ground))
-		near := func(n motion.Neighbour) bool {
+		if !flown.flight.State.OnGround {
+			flown.flight.Traffic(nil)
+			continue
+		}
+		var others []motion.Neighbour
+		near := func(n *motion.Neighbour) bool {
+			// By latitude alone first: every step asks this of every pair.
+			if math.Abs(n.State.Position.LatitudeDeg-flown.flight.State.Position.LatitudeDeg)*60*motion.MetresPerNM > 3*motion.FollowM {
+				return false
+			}
 			return motion.DistanceNM(n.State.Position, flown.flight.State.Position)*motion.MetresPerNM <= 2*motion.FollowM
 		}
-		for other, neighbour := range ground {
-			if other != id && near(neighbour) {
-				others = append(others, neighbour)
+		for i := range ground {
+			if other := &ground[i]; other.id != id && near(&other.Neighbour) {
+				others = append(others, other.Neighbour)
+				others[len(others)-1].First = other.id < id
 			}
 		}
-		for _, pilot := range f.pilots {
-			if near(pilot) {
-				others = append(others, pilot)
+		for i := range f.pilots {
+			if near(&f.pilots[i]) {
+				others = append(others, f.pilots[i])
 			}
 		}
 		flown.flight.Traffic(others)
@@ -289,6 +336,18 @@ func (f *sky) seePilots(pilots []motion.Neighbour) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.pilots = pilots
+}
+
+// alone clears the real pilots from an empty sky, and reports whether it is
+// empty.
+func (f *sky) alone() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.flights) > 0 {
+		return false
+	}
+	f.pilots = nil
+	return true
 }
 
 // flownState is what the fleet keeps of one aircraft it flies: the flight as
@@ -317,20 +376,96 @@ func (f *sky) state(flightID string) (flownState, bool) {
 		Base: flown.base, Who: flown.who}, true
 }
 
-// resume flies a flight on from where another console left it. Its clock is
-// the moment its state was for, so the next step computes the seconds nobody
-// flew it and brings it to where it would have been. Nothing already drawn is
-// taken back.
-func (f *sky) resume(flightID string, s flownState) error {
+// restored is a flight as another console left it. Its clock is the moment its
+// state was for, so the next steps compute the seconds nobody flew it and bring
+// it to where it would have been. Nothing already drawn is taken back.
+func (f *sky) restored(s *flownState) (*flown, error) {
 	flight, err := motion.Restore(s.Flight, f.places)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
 	entry := &flown{flight: flight, origin: s.Origin, destination: s.Destination, departed: s.Departed,
 		base: s.Base, who: s.Who, simulated: s.Simulated}
 	entry.trajectory.Append(motion.Sample{At: s.Simulated, State: flight.State})
+	return entry, nil
+}
+
+// keptFlight is a flight the fleet keeps, and the save it was read from.
+type keptFlight struct {
+	flown flownState
+	saved []byte
+}
+
+// expect puts every aircraft the fleet keeps and this console has not boarded
+// in the sky, all at once, and takes out the unclaimed ones no longer kept. One
+// already there from the same save flies on as it is. One that cannot be
+// restored is left out, for whoever claims it to give up.
+//
+// pilots is every real pilot on the ground now. A console that has just taken
+// the fleet has seen none of them, and is about to fly its taxis through all the
+// seconds they missed.
+func (f *sky) expect(kept map[string]keptFlight, pilots []motion.Neighbour) {
+	arriving := map[string]*flown{}
+	for id, k := range kept {
+		if f.fliesFrom(id, k.saved) {
+			continue
+		}
+		if entry, err := f.restored(&k.flown); err == nil {
+			entry.unclaimed, entry.saved = true, k.saved
+			arriving[id] = entry
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(kept) > 0 {
+		f.pilots = pilots
+	}
+	for id, flown := range f.flights {
+		if _, still := kept[id]; flown.unclaimed && !still {
+			delete(f.flights, id)
+		}
+	}
+	for id, entry := range arriving {
+		if have, found := f.flights[id]; !found || have.unclaimed {
+			f.flights[id] = entry
+		}
+	}
+}
+
+// fliesFrom is whether an unclaimed flight is flown on from this save.
+func (f *sky) fliesFrom(flightID string, saved []byte) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	return found && flown.unclaimed && flown.saved != nil && bytes.Equal(flown.saved, saved)
+}
+
+// resume makes a flight another console left this console's own. One expected
+// from the same save has been flown on with the others already, and stays where
+// that brought it.
+func (f *sky) resume(flightID string, s *flownState, saved []byte) error {
+	entry, err := f.restored(s)
+	if err != nil {
+		return err
+	}
+	onItsWay := f.fliesFrom(flightID, saved)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if flown, found := f.flights[flightID]; found && onItsWay {
+		entry = flown
+	}
+	entry.unclaimed, entry.saved = false, nil
 	f.flights[flightID] = entry
 	return nil
+}
+
+// unclaim is a flight this console no longer has aboard, or could not board. It
+// stays in the sky for the others to keep clear of, until expect finds it is no
+// longer kept.
+func (f *sky) unclaim(flightID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if flown, found := f.flights[flightID]; found {
+		flown.unclaimed, flown.saved = true, nil
+	}
 }

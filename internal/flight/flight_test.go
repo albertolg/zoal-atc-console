@@ -28,6 +28,16 @@ func (l *lease) Holder(context.Context, string) (string, uint64, bool) {
 	return l.console, l.epoch, l.held
 }
 
+func (l *lease) Holders(_ context.Context, flightIDs []string) (map[string]flight.Holding, error) {
+	holders := map[string]flight.Holding{}
+	for _, id := range flightIDs {
+		if l.held {
+			holders[id] = flight.Holding{Console: l.console, Epoch: l.epoch}
+		}
+	}
+	return holders, nil
+}
+
 func store(t *testing.T) *redisstore.FlightStore {
 	t.Helper()
 	client, err := redisstore.Open(t.Context(), redisstore.Config{
@@ -228,6 +238,16 @@ func (f filedCallsigns) Callsign(_ context.Context, flightID string) (string, bo
 	return callsign, found, nil
 }
 
+func (f filedCallsigns) Callsigns(_ context.Context, flightIDs []string) (map[string]string, error) {
+	callsigns := map[string]string{}
+	for _, id := range flightIDs {
+		if callsign, found := f[id]; found {
+			callsigns[id] = callsign
+		}
+	}
+	return callsigns, nil
+}
+
 // Everything a controller is told about its own aircraft must survive the
 // store: indicated airspeed, pressure altitude, which a flight level is
 // compared with, and the aircraft type on the ownship.
@@ -336,6 +356,16 @@ type leases map[string]string
 func (l leases) Holder(_ context.Context, flightID string) (string, uint64, bool) {
 	console, held := l[flightID]
 	return console, 7, held
+}
+
+func (l leases) Holders(_ context.Context, flightIDs []string) (map[string]flight.Holding, error) {
+	holders := map[string]flight.Holding{}
+	for _, id := range flightIDs {
+		if console, held := l[id]; held {
+			holders[id] = flight.Holding{Console: console, Epoch: 7}
+		}
+	}
+	return holders, nil
 }
 
 // Everybody listed carries what one flight asked for by name does: who holds

@@ -327,10 +327,14 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 }
 
 // recordLevels writes every level this outcome assigned into the shared record
-// every other position separates from.
+// every other position separates from, and gives up the level of an aircraft it
+// handed on.
 func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome contract.Outcome) {
 	for _, feet := range levelsIssued(outcome) {
 		contract.RecordLevel(ctx, m.levels, input, contract.RoleDeparture, feet, levelLifetime)
+	}
+	if slices.ContainsFunc(outcome.Events, func(e contract.DomainEvent) bool { return e.Kind == eventHandedOff }) {
+		m.releaseLevel(ctx, input)
 	}
 }
 

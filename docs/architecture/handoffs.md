@@ -61,6 +61,9 @@ controller accepts it, and only then are communications transferred.
    before: the `<role>.handoff` coordination, the record and "contact X".
    Activation's custody and handed-channel records happen at this step, when
    the pilot is actually told.
+   An answer to a position report from the position they left, still in line, does
+   not take the aircraft back once the pilot is on the new channel
+   (`docs/development/routing-and-delivery.md`, "Custody, not geography").
 4. **Refused.** The offering position keeps the aircraft and works it. It does
    not offer it to the same position again for `contract.HandoffRefusalHold`
    (two minutes), because the aircraft keeps moving and the answer can change.

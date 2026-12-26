@@ -161,6 +161,25 @@ steps compute the seconds nobody flew it and nothing drawn is taken back.
   flights forgot something they had heard or said.
 - What was saved is read again once the aircraft's lease is held, because the
   last console saves just before releasing it.
+- **Aircraft taken over are flown on together** (`sky.expect`, `sky.flyTo`).
+  Boarding a fleet of 150 takes two to ten seconds. Each aircraft used to be
+  flown through all the seconds it had missed as soon as it was boarded, among
+  only those boarded before it. At minute 96 of kord/21 (25 December) SKW5402
+  was boarded 2.4 s before UAL2771, which stood 65 m ahead at 27L's hold line,
+  and was flown through it. All 19 pairs that stood within 25 m of each other
+  for over a minute in kord/20 and kord/21 first did so as the fleet was taken
+  over. Now every aircraft kept is put in the sky before the first is
+  boarded, and the missed seconds are flown a step at a time by all of them,
+  the ones furthest behind first. Each ends where it would have been without a
+  handover. The real pilots on the ground are read first, since a console that
+  has just taken the fleet has seen none.
+- **A neighbour another console still flies is seen too.** Until this console
+  holds an aircraft's lease the aircraft is unclaimed: in the sky for the others
+  to stop behind, flown on from its newest save (at most about 2 s old while
+  its console is well), and neither reported nor drawn here. An aircraft whose
+  own lease lapsed is unclaimed until it is boarded again. One no longer kept
+  leaves the sky, so nothing waits for an aircraft that has gone. One that
+  cannot be read or flown on is given up, and costs the others nothing.
 - A console that is killed hands over nothing. Its leases lapse in 15 s and
   the next holder adopts from the last save.
 - A save older than 5 minutes is not flown on. Its record is dropped, and the
@@ -240,6 +259,16 @@ path, so it is cheap and runs in the gate) for every explored flight.
   reads where every real pilot on the ground is once a second. At
   Minneapolis on 10 December FFT2166, shown only the fleet's own aircraft,
   taxied into DAL506 waiting at the 30L hold line.
+- It leaves a pile-up (`motion/pileup.go`). Two aircraft within 20 m of each
+  other, centre to centre, are on top of each other: a taxi stops 50 m and more
+  behind another, so only a fault puts them there. Keeping their distance then
+  holds them there. The one behind waits for the one in front, which waits for a
+  clearance the one behind is to get first; UAL2771 stood an hour that way.
+  After a minute in one, an aircraft no longer waits for the others in it that
+  stand still, and goes when its own clearance lets it. It still holds short,
+  and still waits for every aircraft outside the pile-up, for one in it that
+  moves, and for a real pilot wherever they are: a person can taxi clear, and
+  must not be driven through. Two that could both leave go one at a time.
 - It flies the missed approach published for the approach it was cleared for.
 - A pilot with no progress for ten minutes (no new state, no press, no
   movement) is **stalled**. So is a flight in the air more than 50 NM from

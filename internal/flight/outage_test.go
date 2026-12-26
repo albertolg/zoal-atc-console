@@ -132,6 +132,22 @@ func TestAStoreThatCannotBeReadIsNotAnEmptySky(t *testing.T) {
 	require.ErrorIs(t, err, errDown)
 }
 
+// unknownHolders is an ownership whose leases cannot be read.
+type unknownHolders struct{ lease }
+
+func (*unknownHolders) Holders(context.Context, []string) (map[string]flight.Holding, error) {
+	return nil, errDown
+}
+
+// Leases that cannot be read are a failure too, and not a list of flights that
+// have all gone: what is said to one would count as heard by nobody.
+func TestLeasesThatCannotBeReadAreNotEverybodyGone(t *testing.T) {
+	projected := store(t)
+	require.NoError(t, projected.Opened(t.Context(), "N172SP", "install-1", 0, time.Now()))
+	_, err := flight.New(projected, &unknownHolders{}, flight.FlightsConfig{}).List(t.Context())
+	require.ErrorIs(t, err, errDown)
+}
+
 // A plan that cannot be read, or names nothing, costs the filed callsign and
 // never the flight: it is worked under the simulator's.
 func TestAPlanThatCannotNameAFlightLeavesTheSimulatorsCallsign(t *testing.T) {

@@ -63,7 +63,7 @@ func (f *Flight) givingWay() bool {
 func (f *Flight) joinBusy(join Point) bool {
 	for _, neighbour := range f.traffic {
 		other := neighbour.State
-		if !other.OnGround {
+		if !other.OnGround || f.drivesOutOf(neighbour) {
 			continue
 		}
 		away := DistanceNM(other.Position, join) * MetresPerNM

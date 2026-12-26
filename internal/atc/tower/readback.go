@@ -77,8 +77,9 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 func (c *Clearance) reissued(input contract.Input) Clearance {
 	again := *c
 	again.ID = input.TransmissionID()
-	again.Heard, again.ReadBack, again.Reminders = false, false, 0
+	again.Heard, again.ReadBack, again.Reminders, again.Overdue = false, false, 0, 0
 	again.SaidAt, again.OwedSince, again.Repeats, again.Unresolved = input.Since(), time.Time{}, 0, false
+	again.Earlier = nil
 	return again
 }
 
@@ -136,12 +137,14 @@ func (m *Module) crossingReadback(ctx context.Context, rec *recorder, state Stat
 	}
 	switch verdict.Result {
 	case readback.Correct:
+		m.crossingHeard(ctx, rec, state, input)
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: crossing.Issued, ReadBack: true})
 		return rec.Silent("tower_crossing_read_back", readbacks.Cancel(crossing.Issued))
 	case readback.Incorrect:
 		rec.Add(eventReadbackRejected, readbackRejected{
 			ID: crossing.Issued, Expected: crossing.Runway, Heard: verdict.Heard,
 		})
+		rec.Add(eventCrossingRepeated, crossingRepeated{ID: input.TransmissionID()})
 		out, err := rec.speak(input, contract.CategoryClearance, correctionWords(callsign, crossing.Words()))
 		return saidWhileHeld(out, crossing.HoldUntil), err
 	default:

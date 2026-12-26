@@ -255,6 +255,7 @@ func TestOverdueReadbackIsAskedAboutTwiceAndThenLeftAlone(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, result.Transmission, "reminder %d", reminder)
 		assert.Contains(t, result.Transmission.Text, "verify readback. cleared visual approach")
+		require.NoError(t, h.Played(context.Background()))
 	}
 
 	result, err := h.Advance(readbackWindow).TimerID(context.Background(), approachState(t, h).Approach.ID+":readback", "approach.readback_overdue")

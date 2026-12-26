@@ -303,6 +303,7 @@ type transmissionPending struct {
 	Kind     pendingKind `json:"kind"`
 	At       time.Time   `json:"at"`
 	Previous *Clearance  `json:"previous,omitempty"`
+	For      string      `json:"for,omitempty"`
 }
 
 // transmissionFailed is the radio saying a transmission did not arrive. Kind
@@ -566,7 +567,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.awaiting(Pending{
-			ID: payload.ID, Kind: payload.Kind, At: payload.At, Previous: payload.Previous,
+			ID: payload.ID, Kind: payload.Kind, At: payload.At, Previous: payload.Previous, For: payload.For,
 		})
 
 	case eventClearanceVoid:
@@ -587,6 +588,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// Settled first, so a result that arrives twice compensates once.
 		if entry, found := s.settled(payload.ID); found {
 			s.compensate(entry)
+			s.reminderSettled(entry, payload.Reason == contract.DeliveryStale)
 		}
 
 	case eventTransmissionConfirmed:
@@ -594,7 +596,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.settled(payload.ID)
+		if entry, found := s.settled(payload.ID); found {
+			s.reminderSettled(entry, false)
+		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID {
 			s.Clearance.Heard = true
 			s.Clearance.Reminders = 0

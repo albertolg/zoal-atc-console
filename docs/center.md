@@ -3030,3 +3030,72 @@ cleared is kept until the words have played, and put back if they never do
 is. A level given in the meantime stands.
 
 **Tests.** `TestAnArrivalNobodyHeardIsGivenAgain`. Not verified in the simulator.
+
+## C109 — "verify readback" said after the readback
+
+**What happened.** Simulated O'Hare, 25 December 2026, two flights together:
+
+| | O'Hare before minute 72 | after it, when calls reached the cockpit late |
+| --- | --- | --- |
+| Reminders said | 58 | 115 |
+| After the pilot had read back | 31 | 74 |
+
+Those 105 took 524 seconds of the channel.
+
+**Why.** A reminder waited in line like any other call, and nothing looked again when it was reached. The second about a level
+was decided while the first was still in line.
+
+**What changed** (`reminder.go`). What Departure does since P63, without its marker:
+- A reminder may be said for ten seconds after it was decided. One reached later is dropped, and Center looks again at
+  once. A pilot who has read back hears nothing. Nor does one whose instruction was replaced, or that was handed on. One who has not
+  is reminded, from the first reminder's place in line.
+- One in line at a time. The next window opens when it has been said, and one that was dropped does not count toward the
+  two.
+- A pilot who is answering just then is waited for, as before.
+- With no word of a reminder for four minutes, the next is decided without it.
+- A level is reminded of twice, and an arrival or a direct once, as before.
+
+**When things happen**, from the pilot hearing the words (H), with a reminder that takes five seconds to say:
+
+| | Free channel, before and now | Calls wait 60 s, before | Calls wait 60 s, now |
+| --- | --- | --- | --- |
+| First reminder decided | H + 20 s | H + 20 s | H + 20 s |
+| First reminder said | H + 20 s | H + 80 s, read back or not | from H + 80 s, if still owed |
+| Second reminder decided | H + 45 s | H + 45 s | from H + 105 s |
+| Second reminder said | H + 45 s | H + 105 s, read back or not | from H + 165 s, if still owed |
+
+Nothing waits for a reminder here. An instruction not read back holds a handoff for 45 seconds from when it was issued, as before.
+
+**Checked against the recordings.** Of the 105 said after the readback, 96 were reached more than ten seconds after they were
+decided, and would not have been said.
+
+**Left as it is.** A readback made within the ten seconds, or in the moments the reminder is on its way to the cockpit, can
+still be followed by it.
+
+**Tests.** `reminder_test.go`. Not verified in the simulator.
+
+## C110 — told again to contact the next position, before the first time was said
+
+**What happened.** Simulated O'Hare, 25 December 2026. ENY3549 was handed on at minute 92.1 and told again at 93.2 and
+94.2. The first of the three was heard at 127.7, and there was no repeat left for a pilot who had missed it. In two flights
+Center handed on 989 aircraft and said it again 421 times. In 385 of those the pilot had heard none of it yet. Before minute
+72, with the channels less full, it was 21 of 22.
+
+**Why.** The minute a pilot has to change frequency was counted from the decision and not from the hearing.
+
+**What changed** (`handoff_repeat.go`).
+- The minute runs from when the pilot heard the handoff (`State.HandedID`, `center.handoff_settled`). Nothing is said again
+  while the call may still be in line. A repeat is waited for in the same way.
+- One that did not play is said again on the next report. It took a minute.
+- With no word of it for four minutes it is said again. It took a minute here too.
+- The next position telling this one that the pilot has not called does not add another while the first is in line. It asks
+  a second and last time two minutes later, which is past the four minutes, so that one is always answered.
+
+A pilot who asks for the frequency is still told at once. On a free channel a repeat comes a minute after the words were
+said, a few seconds later than before.
+
+**Checked against the recordings**, with the frequency each aircraft was on when the new rule first looks. Of the 989 handed on,
+68 were still on Center's frequency then and would be told again, 64 of them after minute 72. The aircraft were flown as they
+heard the old calls, so this is an estimate.
+
+**Tests.** `handoff_waiting_test.go`. Not verified in the simulator.

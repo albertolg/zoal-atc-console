@@ -83,6 +83,7 @@ func (m *Module) handOver(ctx context.Context, rec *recorder, state State, input
 	rec.Add(eventHandedOff, handedOff{
 		To: to.Role, Station: to.ID, From: input.Station.ID,
 		FrequencyHz: to.FrequencyHz, Words: contact.Text, Said: contact.Said, At: input.Since(),
+		ID: input.TransmissionID(),
 	})
 	rec.coordinate(coordinationHandoff, to.Role, to.ID,
 		handoffOf(state, input, m.assignedAltitude(ctx, state, input)))

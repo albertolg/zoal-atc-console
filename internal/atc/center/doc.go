@@ -34,6 +34,7 @@
 //   - deviation.go, resume.go, on_course.go: off the route and back onto it
 //   - course.go, radar.go: the geometry of both
 //   - plan.go: what this position intends next, drawn on the dashboard
+//   - reminder.go: "verify readback", said only while it is still owed
 //
 // Other traffic and emergencies
 //   - separation.go: the minima, safety alerts and owed levels

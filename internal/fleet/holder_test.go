@@ -48,7 +48,7 @@ func newConsole(t *testing.T, prefix, name string) aConsole {
 		Sleep: func(context.Context, time.Duration) error { return nil }},
 		aipilot.PilotsConfig{Fly: flying.obey}, slog.Default())
 	require.NoError(t, err)
-	holding := newHolder(own, newRoster(store, slog.Default()), cockpit, pilots, flying, nil, nil)
+	holding := newHolder(own, newRoster(store, slog.Default()), cockpit, pilots, flying, nil, nil, nil)
 	holding.renewEvery = leaseFor / 4
 	return aConsole{cockpit: cockpit, pilots: pilots, fleet: flying, holder: holding, streams: streams}
 }

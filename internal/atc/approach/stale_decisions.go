@@ -224,9 +224,11 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 				life = calledFor
 			}
 		case eventApproachCleared:
-			if state.Vectoring == nil {
+			payload, err := contract.DecodeEvent[approachCleared](contract.RoleApproach, event)
+			if state.Vectoring == nil && (err != nil || payload.Clearance.HeadingDeg == 0) {
 				// A clearance with no turn in it is true wherever the aircraft
-				// is.
+				// is. One with a turn is not, whether or not the aircraft was on
+				// vectors.
 				return 0, false
 			}
 			life, instructs = turnedOnFor, true
@@ -266,25 +268,44 @@ func clearanceWaiting(state State, input contract.Input) bool {
 }
 
 const (
-	// mostUnheard bounds what is kept to go back to, and longestUnheard for
-	// how long: a transmission is dropped by then, or its console is gone.
+	// mostUnheard bounds what is kept to go back to, instructions and calls each,
+	// and longestUnheard for how long: a transmission is dropped by then, or its
+	// console is gone.
 	mostUnheard    = 4
 	longestUnheard = 5 * time.Minute
 )
 
-// decided keeps a decision to go back to until word of it comes.
+// decided keeps a decision to go back to until word of it comes. Traffic is
+// called several times a minute, and an instruction makes room only for another
+// one: forgotten, it could not be put back when it goes out of date.
 func (s *State) decided(decision radarDecision) {
 	s.Unheard = slices.DeleteFunc(slices.Clone(s.Unheard), func(d radarDecision) bool {
 		// No word came of it, and none will.
 		return decision.At.Sub(d.At) > longestUnheard
 	})
-	if len(s.Unheard) >= mostUnheard {
-		s.Unheard = slices.Clone(s.Unheard[1:])
+	alike := func(d radarDecision) bool { return d.Instructs == decision.Instructs }
+	kept := 0
+	for _, d := range s.Unheard {
+		if alike(d) {
+			kept++
+		}
+	}
+	if kept >= mostUnheard {
+		oldest := slices.IndexFunc(s.Unheard, alike)
+		s.Unheard = slices.Delete(s.Unheard, oldest, oldest+1)
 	}
 	s.Unheard = append(s.Unheard, decision)
 	if decision.Instructs {
 		s.OwedSince = time.Time{}
 	}
+}
+
+// lastInstructed reports that nothing decided after an instruction, and still to
+// be heard, instructs the aircraft. What took the first one's place in line would
+// be said before it.
+func (s *State) lastInstructed(decision radarDecision) bool {
+	return (s.Answered == nil || !s.Answered.At.After(decision.At)) &&
+		!slices.ContainsFunc(s.Unheard, func(d radarDecision) bool { return d.Instructs && d.At.After(decision.At) })
 }
 
 // unsettled is a decision that no word has come of yet.
