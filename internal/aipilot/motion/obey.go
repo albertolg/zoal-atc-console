@@ -1,6 +1,8 @@
 package motion
 
 import (
+	"math"
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -25,7 +27,8 @@ type Places interface {
 	// the same way; false where it publishes none.
 	MissedApproach(airport, name, runway string) ([]Leg, bool)
 	// HoldShort is where along a taxi route the aircraft stops for each of
-	// the runways named: the route point at that runway's holding position.
+	// the runways named: the route point at that runway's holding position. The
+	// nth naming of a runway is the nth time the route goes over it.
 	HoldShort(airport string, route []Point, runways []string) []Point
 	// Variation is the magnetic variation at a point, east positive: true =
 	// magnetic + variation.
@@ -38,6 +41,70 @@ type Places interface {
 // LandingDecisionFt is how far above the runway an aircraft with no landing
 // clearance goes around.
 const LandingDecisionFt = 200.0
+
+// nearHoldM is how near its hold line an aircraft can be cleared to cross before it
+// has stopped there: Ground sends it to Tower from as far (ground.arrivedMeters).
+const nearHoldM = 150.0
+
+// mostCrossings is more times than one route goes over the same runway.
+const mostCrossings = 8
+
+// releasedShortOf is whether the aircraft has been let past its hold short of this
+// runway and has not passed it yet.
+func (f *Flight) releasedShortOf(airport, runway string, places Places) bool {
+	if places == nil || f.taxi == nil || f.taxi.now.Hold == 0 {
+		return false
+	}
+	last := f.taxi.now.Holds[f.taxi.now.Hold-1]
+	return f.taxi.shortOf(f.State, last) && slices.Contains(f.linesOf(airport, runway, places), last)
+}
+
+// linesOf is where the route holds short of a runway, each time it goes over it.
+// It is asked for more often than the taxi has holds: the first time over may have
+// no line drawn.
+func (f *Flight) linesOf(airport, runway string, places Places) []Point {
+	return places.HoldShort(airport, f.taxi.now.Route, slices.Repeat([]string{runway}, mostCrossings))
+}
+
+// cross lets the aircraft past its next hold short, where that is of the runway
+// it is cleared to cross. A hold for another runway stands, and so does the next
+// one for this runway while the aircraft is still going over it the time before:
+// that is the same crossing said again. With no places to tell whose line it is,
+// the clearance is for the next one.
+func (f *Flight) cross(airport, runway string, places Places) {
+	if places == nil {
+		f.Release()
+		return
+	}
+	if f.taxi == nil || f.taxi.now.Hold >= len(f.taxi.now.Holds) {
+		return
+	}
+	taxi := &f.taxi.now
+	lines, next := f.linesOf(airport, runway, places), taxi.Holds[taxi.Hold]
+	if !slices.Contains(lines, next) || f.releasedShortOf(airport, runway, places) {
+		return
+	}
+	if taxi.Hold > 0 && slices.Contains(lines, taxi.Holds[taxi.Hold-1]) && !f.backAt(airport, runway, next, places) {
+		return
+	}
+	f.Release()
+}
+
+// backAt is whether an aircraft that has been over a runway is at its next hold
+// short of it: stopped there, or clear of the runway on that side and as near as
+// Ground offers it to Tower from.
+func (f *Flight) backAt(airport, name string, hold Point, places Places) bool {
+	if f.taxi.Holding() {
+		return true
+	}
+	runway, known := places.Runway(airport, name)
+	if !known || DistanceNM(f.State.Position, hold)*MetresPerNM > nearHoldM {
+		return false
+	}
+	far := Destination(runway.Threshold, runway.CourseDeg, 1)
+	here, line := CrossTrackNM(runway.Threshold, far, f.State.Position), CrossTrackNM(runway.Threshold, far, hold)
+	return here*line > 0 && math.Abs(here) >= math.Abs(line)
+}
 
 // Obey is the aircraft doing what a transmission it read back instructed
 // (contract/uplink.go), at an airport it is at or bound for. An element it
@@ -62,7 +129,13 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 				f.GiveWay(*e.GiveWayAt)
 			}
 		case contract.ElementHoldPosition:
-			f.now.Paused = true
+			f.HoldPosition()
+		case contract.ElementHoldShort:
+			// After "cross": the crossing is taken back. Any other hold short the
+			// taxi has already.
+			if f.releasedShortOf(airport, e.Runway, places) {
+				f.taxi.now.Hold--
+			}
 		case contract.ElementContinueTaxi:
 			// The taxi already given, hold shorts and all: it lifts a hold
 			// position and never a hold short, which would send the aircraft
@@ -70,8 +143,12 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			f.now.Paused = false
 		case contract.ElementCrossRunway:
 			f.now.Paused = false
-			f.Release()
+			f.cross(airport, e.Runway, places)
 		case contract.ElementLineUpAndWait:
+			if f.Phase == PhaseTakeoff || !f.State.OnGround {
+				// Too late: it is on its way.
+				continue
+			}
 			if runway, ok := places.Runway(airport, e.Runway); ok {
 				f.LineUp(runway)
 			}

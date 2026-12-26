@@ -130,6 +130,7 @@ func TestOneOfTwoLevelArrivalsIsClimbed(t *testing.T) {
 	require.NotNil(t, said)
 	assert.Regexp(t, `^N102, traffic, .+, five thousand, E75L, climb and maintain six thousand\.$`, said.Text)
 	assert.Equal(t, contract.CategoryInstruction, said.Category)
+	assert.True(t, said.Separates, "it goes ahead of routine calls")
 	assert.Equal(t, p.at.Add(calledFor), said.StaleAt, "not said late, into whoever has come to 6,000 since")
 	assert.Equal(t, 5000, state.WantedFt, "its own level is owed")
 	assert.Equal(t, p.at, state.ClimbedAt)

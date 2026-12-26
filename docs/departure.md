@@ -2091,3 +2091,104 @@ low pressure, so every one of them now uses `AircraftState.AboveSeaFt`.
   read for them.
 
 Tests: `terrain_alert_test.go`. Not verified in the simulator.
+
+## P63 — "verify readback" for a call the pilot had not heard
+
+Simulated flight kord/19 out of O'Hare, 25 December 2026. 127.4 was jammed: half of
+Departure's calls waited 49 seconds or more for the channel, and one in twenty over
+six minutes. Departure said 135 reminders, 15.6 of its 64.8 minutes of speech.
+
+| Of the 135 | |
+| --- | --- |
+| Decided before the pilot had heard the call | 78, and 75 of them before it was on the air |
+| Said after this position had confirmed the readback | 49 |
+| Said after the aircraft was handed on, or the instruction replaced | 65 |
+
+Lindbergh 4538 checked in at minute 31.9 and was answered at once. The answer was
+said at 34.1. "Verify readback" was decided at 33.5 and 33.9, and both were said
+after it.
+
+**Cause.** A call with no delivery result after 90 seconds was taken for a lost one
+(13 November: an aircraft that reconnects can get no result). The 90 seconds also ran
+while the call waited in line. No result was lost in this flight. The reminder then
+waited in the same line, and nothing looked again when it was reached.
+
+**Closed by** `departure/reminder.go`. A position is not told when a call goes on the
+air, and can take nothing out of the line. It is told when something out of date was
+dropped (`DeliveryStale`), and that is enough:
+
+- After 90 seconds with no result, the reminder is put in line already out of date. It
+  is never said. The line is in order, so word that it was dropped means the call has
+  had its turn. If the call's result has still not come a readback window later, plus
+  the time the call takes to say, the call is lost and is said again, from that
+  reminder's place in line.
+- With no word of either for ten minutes, it is said again anyway.
+- A reminder to be said stands for ten seconds. Reached later, it is dropped and does
+  not count toward the two. Departure looks again at once: silence if the readback
+  is in, the instruction was replaced or the aircraft was handed on; otherwise the
+  reminder again from the first one's place in line.
+- One reminder about an instruction is in line at a time. The next window opens when
+  it has played.
+
+Worked over the recording, about 27 of the 135 are still owed, 3.1 minutes of speech.
+In a model of the channel that replays the same calls, the wait for Departure's other
+calls goes from 163 to 43 seconds at the median and from 554 to 218 at the 95th
+percentile. The model waits longer than the flight did, so only the direction and
+rough size are to be relied on.
+
+**Left out.**
+
+- A shorter limit in place of the marker: no limit tells a line of nine minutes from a
+  lost call.
+- Waiting for the result without a limit, as Ground and Tower do: a call really lost
+  is then never said again.
+
+**Not done.**
+
+- A readback made in the ten seconds a reminder stands, or not yet transcribed when it
+  is reached, can still be followed by it.
+- A lost call on a quiet channel is said again after about two and a half minutes,
+  where it was a minute and a half.
+- Departure's headings and levels have no lifetime as Approach's do
+  (`approach/stale_decisions.go`): Blue Streak 5580's turn for traffic was said a
+  minute and a half after it was decided.
+
+Tests: `reminder_test.go`. Not verified in the simulator.
+
+## P64 — a turn for traffic said minutes after it was decided
+
+Simulated flight kord/19 out of O'Hare, 25 December 2026. Departure gave 62 ordinary
+turns and levels for traffic, 46 of them turns. All were said, half of them more than
+91 seconds after they were decided, one in twenty more than 297 seconds, the last after
+447. Blue Streak 5580's turn was decided at minute 30.7 and said at 32.2, after a newer
+safety alert.
+
+**Cause.** They waited in line with every routine call, and nothing said how long they
+were right for.
+
+**Closed by**
+
+- They go ahead of routine calls and wait for a clear channel
+  (`transmission.DutySeparation`, `docs/approach.md` A115).
+- A turn is right for 60 seconds and a level for 90, as Approach's are. One still
+  waiting then is not said.
+- What it replaced goes back on the record: the climb, the vector, the level owed. Its
+  traffic counts as not worked, so the next report decides again from where the
+  aircraft is, in the first one's place in line (`departure/separation_unheard.go`).
+
+Worked over the moments the channel was free in the recording, 44 of the 62 are said, half
+within 24 seconds and none later than 60. The other 18 go out of date and are decided
+again, which the count does not follow. Turns and levels said after a newer alert to the
+same aircraft go from 8 to 4. Other calls wait longer: handoffs 422 seconds for 394 at the
+95th percentile.
+
+**Not done.**
+
+- An alert does not take back a turn still in line. The alert may give no instruction of
+  its own, and the turn is then the only one.
+- Overtaking in trail (`spacing.go`) keeps its place with routine calls. It acts up to
+  five minutes ahead.
+- Center's levels for traffic go ahead too, and have no lifetime. In kord/19 the latest
+  of 21 was said after 54 seconds.
+
+Tests: `TestATurnForTrafficNeverSaidIsWorkedOutAgain`. Not verified in the simulator.

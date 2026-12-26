@@ -92,6 +92,7 @@ func NewPilots(own gateway.Ownership, stream event.Stream, aboard CockpitConfig,
 		return nil, nil, err
 	}
 	pilots.cockpit = cockpit
+	cockpit.answered, cockpit.left = pilots.answered, pilots.left
 	return pilots, cockpit, nil
 }
 
@@ -115,6 +116,9 @@ type pilotMind struct {
 	// runs from; shown when the last menu did, which a call's runs from.
 	heard, shown time.Time
 	heardID      string
+	// window is the channel that may be held for its readback of what it last
+	// heard, zero once it has given that back (readback_window.go).
+	window contract.FrequencyHz
 	// owed is the elements heard and not yet acted on.
 	owed []contract.Element
 	// due is when the action decided last becomes due; zero for none.
@@ -178,12 +182,18 @@ func (p *Pilots) ReadyAt(flightID string, at time.Time) {
 	p.mindOf(flightID).readyAt = at
 }
 
+// heardID names one transmission a pilot heard.
+func heardID(flightID string, generation uint64) string {
+	return flightID + ":" + strconv.FormatUint(generation, 10)
+}
+
 // Heard is the cockpit's Heard hook: a transmission the pilot heard play.
 func (p *Pilots) Heard(h Heard) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	m := p.mindOf(h.FlightID)
-	m.heard, m.heardID = h.At, h.FlightID+":"+strconv.FormatUint(h.Generation, 10)
+	m.heard, m.heardID = h.At, heardID(h.FlightID, h.Generation)
+	m.window = h.FrequencyHz
 	m.mind.Heard++
 	m.owed = append(m.owed, h.Elements...)
 	for _, element := range h.Elements {

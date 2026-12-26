@@ -2,6 +2,7 @@ package activation
 
 import (
 	"context"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
@@ -16,6 +17,7 @@ type facts struct {
 	station  Stations
 	world    surveillance.PictureSource
 	interest Interest
+	now      func() time.Time
 }
 
 // assemble builds the shared half of a controller input.
@@ -161,6 +163,10 @@ func (f *facts) at(ctx context.Context, flightID string, role contract.Role, sta
 }
 
 func (f *facts) inputAt(ctx context.Context, record flight.Record, station contract.StationView) contract.Input {
+	return inputOf(record, station, f.picture(ctx, record))
+}
+
+func inputOf(record flight.Record, station contract.StationView, world contract.WorldView) contract.Input {
 	return contract.Input{
 		Flight: contract.FlightView{
 			ID:                record.ID,
@@ -173,7 +179,7 @@ func (f *facts) inputAt(ctx context.Context, record flight.Record, station contr
 			Datalink:      record.Can(wire.CapabilityDatalink),
 		},
 		Station: station,
-		World:   f.picture(ctx, record),
+		World:   world,
 	}
 }
 
@@ -182,7 +188,7 @@ func (f *facts) inputAt(ctx context.Context, record flight.Record, station contr
 func (f *facts) picture(ctx context.Context, record flight.Record) contract.WorldView {
 	view, _ := surveillance.Around(ctx, f.world, surveillance.Subject{
 		FlightID:   record.ID,
-		ObservedAt: record.ObservedAt, Ownship: record.Ownship,
+		ObservedAt: record.ObservedAt, Ownship: record.Ownship, Now: f.now(),
 	})
 	return view
 }

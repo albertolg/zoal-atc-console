@@ -20,6 +20,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if out, seen, err := m.seenGoingAround(ctx, state, input); seen || err != nil {
 		return out, err
 	}
+	if held := state.HeldShort; held.cancelled() != nil && state.Clearance == nil && input.World.Ownship.OnGround {
+		if out, decided, err := m.departureTakenBack(ctx, input, *held); decided || err != nil {
+			return out, err
+		}
+	}
 	if standing := state.Clearance; standing != nil && standing.Kind == ClearanceLineUp && state.HoldsPavement == "" {
 		return m.waitingOnTheRunway(ctx, state, input, *standing)
 	}
@@ -114,6 +119,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 
 	case purposeDeparture:
 		if input.World.Ownship.OnGround {
+			if standing := state.Clearance; standing != nil && standing.Kind == ClearanceTakeoff {
+				if out, cancelled, err := m.clearedBehind(ctx, rec, input, surface, on, *standing); cancelled || err != nil {
+					return out, err
+				}
+			}
 			m.spotUntilEntered(ctx, input, on, meters)
 			return rec.Silent("tower_departure_still_on_the_ground")
 		}
@@ -297,6 +307,9 @@ func saidRunway(state State) string {
 	if state.Clearance != nil && samePavement(state.Clearance.Pavement, state.HoldsPavement) {
 		return state.Clearance.Runway
 	}
+	if state.HeldShort != nil && samePavement(state.HeldShort.Pavement, state.HoldsPavement) {
+		return state.HeldShort.Runway
+	}
 	if state.HoldsPavement != "" {
 		return state.HoldsPavement
 	}
@@ -408,6 +421,13 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 	if !resolved {
 		return rec.Silent("tower_cannot_place_the_runway_it_lined_up")
 	}
+	if out, cancelled, err := m.clearedBehind(ctx, rec, input, surface, on, waiting); cancelled || err != nil {
+		return out, err
+	}
+	if _, ahead := onTheWay(wayToTheLine(surface, on, input.World.Ownship), on, input); ahead {
+		// Not on the runway yet, with somebody in front of it.
+		return rec.Silent("tower_line_up_behind_another")
+	}
 	if _, busy := m.occupantAhead(ctx, on, input); busy {
 		return rec.Silent("tower_line_up_runway_still_occupied")
 	}
@@ -417,6 +437,9 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 	initial, _ := m.divergingHeading(ctx, input, on)
 	if _, behind := m.wakeAhead(ctx, input, on, initial); behind {
 		return rec.Silent("tower_line_up_wake_turbulence")
+	}
+	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
+		return rec.Silent("tower_line_up_traffic_not_seen_lately")
 	}
 	if _, taken, _ := m.take(ctx, input, on, purposeDeparture, departureHold); !taken {
 		return rec.Silent("tower_line_up_runway_still_held")
@@ -450,14 +473,15 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	if !resolved {
 		return rec.Silent("tower_cannot_place_the_runway_it_held_short")
 	}
-	if meters, measurable := metersFromRunway(on.runway, input.World.Ownship); !measurable || meters > heldShortMeters {
+	if meters, measurable := metersFromRunway(on.runway, input.World.Ownship); !measurable ||
+		(meters > heldShortMeters && notAtTheLineYet(surface, on, input.World.Ownship)) {
 		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_departure_not_at_the_runway")
 	}
 	if stillOnItsWay(on, input.World.Ownship) {
 		return rec.Silent("tower_held_departure_not_at_the_end_yet")
 	}
-	if _, queued := queuedBehind(on, inThisLine(surface, on, input)); queued {
+	if _, queued := aheadInLine(surface, on, input); queued {
 		// Second at the line: the one ahead goes first.
 		return rec.Silent("tower_held_departure_behind_another")
 	}
@@ -469,6 +493,9 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 			return m.lineUp(ctx, rec, state, input, on, track.Callsign)
 		}
 		return rec.Silent("tower_held_departure_runway_occupied")
+	}
+	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
+		return rec.Silent("tower_held_departure_traffic_not_seen_lately")
 	}
 	initial, _ := m.divergingHeading(ctx, input, on)
 	if leader, behind := m.wakeAhead(ctx, input, on, initial); behind {
@@ -527,13 +554,16 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		}
 		return rec.Silent("tower_continuing_arrival_runway_occupied")
 	}
-	if _, _, ahead := landingAhead(on, m.landingHere(ctx, surface, on, input)); ahead {
+	if _, _, ahead := landingAhead(on, byNow(on, m.landingHere(ctx, surface, on, input))); ahead {
 		// The arrival ahead has not landed yet.
 		return rec.Silent("tower_continuing_arrival_traffic_ahead")
 	}
 	if tooFarToLand(on, input.World.Ownship) {
 		// Not near enough the runway to be cleared onto it yet.
 		return rec.Silent("tower_continuing_arrival_still_far_out")
+	}
+	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeArrival); unsure {
+		return rec.Silent("tower_continuing_arrival_traffic_not_seen_lately")
 	}
 	if _, claimed := m.claimSpot(ctx, input, on.spoken, purposeArrival, arrivalHold); !claimed {
 		// A departure is lined up and waiting, and goes first.

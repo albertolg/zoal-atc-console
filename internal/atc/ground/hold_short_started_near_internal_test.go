@@ -70,3 +70,8 @@ func TestARouteLeavingALineIsNotHeldAtIt(t *testing.T) {
 	path := poe2267(t, field)
 	assert.Equal(t, "32", holdShortFor(field, "n226", path, field.nodes["s6"], "25"))
 }
+
+// holdShortFor is the first runway a route is held short of.
+func holdShortFor(field *diagram, origin string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, flow string) string {
+	return field.holdPoints(nodeIDs(origin, path), arrival, flow)[0].Runway
+}

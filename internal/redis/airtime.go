@@ -36,7 +36,8 @@ return redis.call('DEL', KEYS[1])
 `)
 
 // nextAirtime reads the front of a station's queue, but only for the console
-// that holds the station.
+// that holds the station. Where the front is for separation and the station has
+// said its run of those, it is the first routine transmission instead.
 //
 // The check and the read are one script because a lease that lapsed between
 // them would let two consoles transmit on one frequency.
@@ -44,23 +45,55 @@ var nextAirtime = redisgo.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return {0, ''}
 end
-local front = redis.call('ZRANGE', KEYS[2], 0, 0)
+local front = redis.call('ZRANGE', KEYS[2], 0, 0, 'WITHSCORES')
 if #front == 0 then
   return {1, ''}
+end
+if tonumber(front[2]) >= tonumber(ARGV[2]) and tonumber(front[2]) < tonumber(ARGV[3]) and
+    tonumber(redis.call('GET', KEYS[4]) or '0') >= tonumber(ARGV[4]) then
+  local routine = redis.call('ZRANGEBYSCORE', KEYS[2], ARGV[3], '+inf', 'WITHSCORES', 'LIMIT', 0, 1)
+  if #routine > 0 then
+    front = routine
+  end
 end
 local body = redis.call('HGET', KEYS[3], front[1])
 if not body then
   redis.call('ZREM', KEYS[2], front[1])
   return {1, ''}
 end
-return {1, body}
+return {1, body, front[2]}
+`)
+
+// separationsInLine is the bodies of what is in the separation part of a
+// station's queue, for the holder only.
+var separationsInLine = redisgo.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return {}
+end
+local bodies = {}
+for _, id in ipairs(redis.call('ZRANGEBYSCORE', KEYS[2], ARGV[2], '(' .. ARGV[3])) do
+  bodies[#bodies + 1] = redis.call('HGET', KEYS[3], id) or nil
+end
+return bodies
 `)
 
 // spokenAirtime removes one transmission from the queue and records that it was
-// said, for the holder only.
+// said, for the holder only. It also counts the separation instructions taken out
+// in a row, which a routine transmission ends. One carried up the line by a
+// separation instruction, or an alert, does neither.
 var spokenAirtime = redisgo.NewScript(`
 if redis.call('GET', KEYS[1]) ~= ARGV[1] then
   return 0
+end
+local place = tonumber(redis.call('ZSCORE', KEYS[2], ARGV[2]) or '0')
+if place >= tonumber(ARGV[5]) then
+  redis.call('DEL', KEYS[5])
+elseif place >= tonumber(ARGV[4]) then
+  local ok, body = pcall(cjson.decode, redis.call('HGET', KEYS[3], ARGV[2]) or '{}')
+  if ok and body.duty == tonumber(ARGV[6]) then
+    redis.call('INCR', KEYS[5])
+    redis.call('PEXPIRE', KEYS[5], ARGV[3])
+  end
 end
 redis.call('ZREM', KEYS[2], ARGV[2])
 redis.call('HDEL', KEYS[3], ARGV[2])
@@ -79,14 +112,34 @@ return 1
 // produce the same outcome, and the second may arrive after the first has been
 // transmitted and dequeued. It is kept for as long as an unsaid transmission
 // would be.
+//
+// A separation instruction carries what was decided earlier for its aircraft
+// up the line with it, in the order it was in, a fraction of a millisecond
+// ahead each. Only when it joins the line: on a redelivery, what was decided
+// after it could be there too. An advisory to an aircraft the console flies
+// tells it to do nothing, and stays.
 var waitAirtime = redisgo.NewScript(`
 if redis.call('SISMEMBER', KEYS[3], ARGV[1]) == 1 then
   return 0
 end
-redis.call('ZADD', KEYS[1], 'NX', ARGV[2], ARGV[1])
+local joined = redis.call('ZADD', KEYS[1], 'NX', ARGV[2], ARGV[1])
 redis.call('HSETNX', KEYS[2], ARGV[1], ARGV[3])
 redis.call('PEXPIRE', KEYS[1], ARGV[4])
 redis.call('PEXPIRE', KEYS[2], ARGV[4])
+if joined == 1 and ARGV[5] ~= '' then
+  local waiting = redis.call('ZRANGEBYSCORE', KEYS[1], ARGV[7], '(' .. ARGV[8], 'WITHSCORES')
+  local earlier = {}
+  for i = 1, #waiting, 2 do
+    local ok, body = pcall(cjson.decode, redis.call('HGET', KEYS[2], waiting[i]) or '{}')
+    if ok and body.decided and body.decided.flight_id == ARGV[5] and
+        tonumber(waiting[i + 1]) % tonumber(ARGV[7]) <= tonumber(ARGV[6]) then
+      earlier[#earlier + 1] = waiting[i]
+    end
+  end
+  for i, id in ipairs(earlier) do
+    redis.call('ZADD', KEYS[1], string.format('%.6f', tonumber(ARGV[2]) - (#earlier - i + 1) / 64), id)
+  end
+end
 return 1
 `)
 
@@ -140,15 +193,37 @@ func (s *AirtimeStore) saidKey(station string) string {
 	return s.redis.Key("airtime-said", stationTag(station))
 }
 
+// runKey is how many separation instructions a station has said since its last
+// routine transmission.
+func (s *AirtimeStore) runKey(station string) string {
+	return s.redis.Key("airtime-separations", stationTag(station))
+}
+
 // score orders the queue by duty first, then by when the turn behind it
 // happened.
 //
 // Both fit exactly in a float64: a duty is a small integer and the time is
 // milliseconds since the epoch, so scores stay on the order of 1e13, far below
 // the 9e15 above which a float64 cannot represent every integer.
+//
+// DutySeparation sits half way between the first two duties, where a console
+// that has never heard of it finds it in the right place.
 func score(duty transmission.Duty, at time.Time) float64 {
-	return float64(duty)*1e13 + float64(at.UnixMilli())
+	if duty == transmission.DutySeparation {
+		return separationFloor + float64(at.UnixMilli())
+	}
+	return float64(duty)*routineFloor + float64(at.UnixMilli())
 }
+
+// Where the parts of a station's queue begin: separation instructions with what
+// they carry, routine transmissions, and advisories to the console's aircraft.
+const (
+	separationFloor = 0.5e13
+	routineFloor    = 1e13
+	advisoryFloor   = float64(transmission.DutySimulatedAdvisory) * routineFloor
+)
+
+func number(value float64) string { return strconv.FormatFloat(value, 'f', -1, 64) }
 
 func (s *AirtimeStore) Wait(ctx context.Context, waiting transmission.Waiting) error {
 	if err := waiting.Validate(); err != nil {
@@ -158,12 +233,17 @@ func (s *AirtimeStore) Wait(ctx context.Context, waiting transmission.Waiting) e
 	if err != nil {
 		return fmt.Errorf("redis airtime: encode %s: %w", waiting.ID, err)
 	}
+	carriesFor := ""
+	if waiting.Duty == transmission.DutySeparation {
+		carriesFor = waiting.Decided.FlightID
+	}
 	err = waitAirtime.Run(ctx, s.redis.Raw(),
 		[]string{s.queueKey(waiting.Station), s.bodyKey(waiting.Station), s.saidKey(waiting.Station)},
 		waiting.ID,
-		strconv.FormatFloat(score(waiting.Duty, waiting.QueuedAt), 'f', -1, 64),
+		number(score(waiting.Duty, waiting.QueuedAt)),
 		string(body),
 		s.retain.Milliseconds(),
+		carriesFor, waiting.Decided.OccurredAt.UnixMilli(), number(routineFloor), number(advisoryFloor),
 	).Err()
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis airtime: queue %s for %s: %w", waiting.ID, waiting.Station, err)
@@ -234,12 +314,12 @@ func (s *AirtimeStore) Claim(ctx context.Context, station, consumer string, leas
 
 func (s *AirtimeStore) Next(ctx context.Context, station, consumer string) (transmission.Waiting, bool, error) {
 	result, err := nextAirtime.Run(ctx, s.redis.Raw(),
-		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station)},
-		consumer).Slice()
+		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station), s.runKey(station)},
+		consumer, number(separationFloor), number(routineFloor), transmission.MostSeparationsRunning).Slice()
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return transmission.Waiting{}, false, fmt.Errorf("redis airtime: read %s: %w", station, err)
 	}
-	if len(result) != 2 {
+	if len(result) < 2 {
 		return transmission.Waiting{}, false, fmt.Errorf("redis airtime: read %s returned %d values", station, len(result))
 	}
 	if holds, _ := result[0].(int64); holds != 1 {
@@ -255,13 +335,43 @@ func (s *AirtimeStore) Next(ctx context.Context, station, consumer string) (tran
 	if err := json.Unmarshal([]byte(body), &waiting); err != nil {
 		return transmission.Waiting{}, false, fmt.Errorf("redis airtime: decode a queued transmission on %s: %w", station, err)
 	}
+	if len(result) > 2 {
+		place, err := strconv.ParseFloat(fmt.Sprint(result[2]), 64)
+		if err != nil {
+			return transmission.Waiting{}, false, fmt.Errorf("redis airtime: read a place in line on %s: %w", station, err)
+		}
+		if place >= separationFloor && place < routineFloor {
+			// Carried up the line, it is said with the duty of what carried it.
+			waiting.Duty = transmission.DutySeparation
+		}
+	}
 	return waiting, true, nil
+}
+
+func (s *AirtimeStore) Separations(ctx context.Context, station, consumer string) ([]transmission.Waiting, error) {
+	bodies, err := separationsInLine.Run(ctx, s.redis.Raw(),
+		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station)},
+		consumer, number(separationFloor), number(routineFloor)).StringSlice()
+	if err != nil && !errors.Is(err, redisgo.Nil) {
+		return nil, fmt.Errorf("redis airtime: read the separation instructions on %s: %w", station, err)
+	}
+	var out []transmission.Waiting
+	for _, body := range bodies {
+		var waiting transmission.Waiting
+		// One that cannot be read is reported when it is reached (Next). One
+		// carried here keeps its own duty, and is not for separation.
+		if json.Unmarshal([]byte(body), &waiting) == nil && waiting.Duty == transmission.DutySeparation {
+			out = append(out, waiting)
+		}
+	}
+	return out, nil
 }
 
 func (s *AirtimeStore) Spoken(ctx context.Context, station, consumer, id string) error {
 	err := spokenAirtime.Run(ctx, s.redis.Raw(),
-		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station), s.saidKey(station)},
-		consumer, id, s.retain.Milliseconds()).Err()
+		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station), s.saidKey(station), s.runKey(station)},
+		consumer, id, s.retain.Milliseconds(),
+		number(separationFloor), number(routineFloor), int(transmission.DutySeparation)).Err()
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis airtime: clear %s on %s: %w", id, station, err)
 	}

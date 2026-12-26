@@ -11,19 +11,28 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	atcruntime "github.com/x-z7a/zoal-atc-console/internal/atc/runtime"
 	"github.com/x-z7a/zoal-atc-console/internal/event"
+	channel "github.com/x-z7a/zoal-atc-console/internal/frequency"
+	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
+	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 )
 
 // decideTransmission is decide, with everything else the role says about it.
 func (f *frequency) decideTransmission(id string, at time.Time, transmission contract.Transmission) {
 	f.t.Helper()
+	f.decideFor(airtimeFlight, id, at, transmission)
+}
+
+// decideFor is decideTransmission to a named aircraft.
+func (f *frequency) decideFor(flightID, id string, at time.Time, transmission contract.Transmission) {
+	f.t.Helper()
 	transmission.ID, transmission.Role = id, contract.RoleGround
 	transmission.StationID, transmission.FrequencyHz = airtimeStation, airtimeChannel
 	envelope, err := event.New(id, event.TypeControllerOutcome, at, atcruntime.OutcomeEvent{
-		InputEventID: id + ":input", Role: contract.RoleGround, FlightID: airtimeFlight, StationID: airtimeStation,
+		InputEventID: id + ":input", Role: contract.RoleGround, FlightID: flightID, StationID: airtimeStation,
 		Outcome: contract.Outcome{Transmission: &transmission},
 	})
 	require.NoError(f.t, err)
-	envelope.FlightID, envelope.StationID = airtimeFlight, airtimeStation
+	envelope.FlightID, envelope.StationID = flightID, airtimeStation
 	require.NoError(f.t, f.worker.Process(f.t.Context(), atcruntime.ControllerOutcomeStream(contract.RoleGround), event.Delivery{Event: envelope}))
 }
 
@@ -50,6 +59,33 @@ func TestWordsOutOfDateAreNotSaidAndTheRoleIsTold(t *testing.T) {
 	require.NoError(t, json.Unmarshal(told[0].Event.Payload, &input))
 	require.NotNil(t, input.Delivery)
 	assert.Equal(t, contract.DeliveryResult{TransmissionID: "vector", Reason: contract.DeliveryStale}, *input.Delivery)
+}
+
+// An instruction for separation that goes out of date while a pilot is talking
+// goes back to its role then, not when the channel is free.
+func TestASeparationInstructionOutOfDateIsToldWhileTheChannelIsBusy(t *testing.T) {
+	occupancy := redisstore.NewOccupancyStore(sharedRedis(t))
+	at := time.Now().UTC().Truncate(time.Millisecond)
+	f := newFrequency(t, func(cfg *transmission.WorkerConfig) {
+		cfg.Occupancy, cfg.Now = occupancy, func() time.Time { return at }
+	})
+	require.NoError(t, occupancy.Occupy(t.Context(), airtimeChannel, channel.Site{}, channel.PilotHolder("pilot"), at.Add(time.Hour)))
+	climb := climbForTraffic
+	climb.StaleAt = at.Add(45 * time.Second)
+	f.decideFor("another", "routine", at.Add(-time.Second), contract.Transmission{Category: contract.CategoryInstruction, Text: "routine"})
+	f.decideTransmission("climb", at, climb)
+	at = at.Add(46 * time.Second)
+	f.decideFor("another", "more", at, contract.Transmission{Category: contract.CategoryInstruction, Text: "more"})
+
+	assert.Empty(t, f.spoken())
+	stream := atcruntime.InputStreamFor(contract.RoleGround, airtimeFlight)
+	require.NoError(t, f.streams.EnsureGroup(t.Context(), stream, "stale-test"))
+	told, err := f.streams.ReadNew(t.Context(), stream, "stale-test", "reader", 8, 50*time.Millisecond)
+	require.NoError(t, err)
+	require.Len(t, told, 1)
+	var input contract.Input
+	require.NoError(t, json.Unmarshal(told[0].Event.Payload, &input))
+	assert.Equal(t, contract.DeliveryResult{TransmissionID: "climb", Reason: contract.DeliveryStale}, *input.Delivery)
 }
 
 // A vector worked out again because the last went stale keeps that one's place

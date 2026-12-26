@@ -47,10 +47,16 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		// Nobody heard it, so it is still to be said (terrain_alert.go).
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
+	if outcome, unsaid, err := separationResult(rec, state, input); unsaid || err != nil {
+		return outcome, err
+	}
 	if speed := state.Speed; speed != nil && speed.ID == result.TransmissionID && !result.Delivered {
 		// A speed the pilot never heard is not being flown.
 		rec.Add(eventSpeedWithdrawn, vectorEnded{ID: result.TransmissionID})
 		return rec.Silent("departure_speed_not_delivered", readbacks.Cancel(result.TransmissionID))
+	}
+	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
+		return outcome, err
 	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if result.Delivered && issuedHere(state, result.TransmissionID) &&

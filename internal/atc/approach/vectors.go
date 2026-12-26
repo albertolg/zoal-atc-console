@@ -220,7 +220,11 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	if descending {
 		// As far down as is separated along the heading it is about to fly,
 		// not the one it is flying now.
-		altitude = m.separatedDescent(ctx, rec, state, input, f, heading, join, needFt)
+		going := state
+		if onBase {
+			going = givenBase(state)
+		}
+		altitude = m.separatedDescent(ctx, rec, going, input, f, heading, join, needFt)
 		descending = altitude > 0
 	}
 	left, climbed := f.leftBelowJoin(state, input), false
@@ -485,7 +489,11 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 		// Held above where the approach is joined, every base is too high and
 		// earns an extension, and every extension comes back to a base. So the
 		// descent goes with the heading, as far down as is separated along it.
-		if level := m.separatedDescent(ctx, rec, state, input, f, trueHeading, join, needFt); level > 0 &&
+		going := state
+		if amended.Base {
+			going = givenBase(state)
+		}
+		if level := m.separatedDescent(ctx, rec, going, input, f, trueHeading, join, needFt); level > 0 &&
 			float64(level) < input.World.Ownship.AltitudeFtMSL-100 {
 			assignment.AltitudeFt = level
 			assignment.Phrase = contract.PhraseOf(together(input.Flight.Callsign, assignment.Words(),

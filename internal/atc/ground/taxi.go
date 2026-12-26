@@ -202,8 +202,8 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	if destination.place.Runway && !strings.Contains(destination.place.Label, "/") {
 		flow = destination.place.Label
 	}
-	holdShort := holdShortFor(field, origin.ID, path, arrival, flow)
-	reservedTo := reserveUpTo(field, places, path, arrival, destination.place, holdShort)
+	holds := field.holdPoints(places, arrival, flow)
+	reservedTo := reserveUpTo(field, places, path, arrival, destination.place, holds)
 	reservation, authoritative := m.reserveRoute(ctx, input, places, reservedTo)
 	if authoritative && !reservation.Granted {
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
@@ -261,21 +261,22 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		Intersection:      destination.place.At,
 		Inbound:           arrival.Kind == contract.SurfaceParking,
 		Path:              places,
-		HoldShort:         holdShort,
 		Flow:              flow,
 		FieldRunway:       fieldRunway,
 		Reserved:          input.Since(),
 		ReservedTo:        reservedTo,
+		AskedAt:           input.Since(),
 	}
+	instruction.setHolds(holds)
 	instruction.Route, instruction.AlongRunways = field.routeLegs(origin.ID, path)
 	instruction.Phrase = contract.PhraseOf(taxiWords(callsign, destination.place, instruction.Route,
-		instruction.AlongRunways, instruction.HoldShort, follow))
+		instruction.AlongRunways, runwaysOf(holds), follow))
 	if refusal != nil {
 		instruction.Phrase = contract.PhraseOf(because(callsign, refusal, instruction.Words()))
 	}
 
 	instruction.IssuedAtTurn = input.Flight.TurnsCaptured
-	taxi := taxiElement(field, instruction, instruction.HoldShort)
+	taxi := taxiElement(field, instruction, runwaysOf(holds))
 	// Where to give way, for an aircraft that flies the element rather than
 	// hears the words.
 	taxi.GiveWayAt = giveWayAt
@@ -294,7 +295,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	if state.Taxi != nil && state.Taxi.ID != instruction.ID {
 		timers = append([]contract.TimerChange{cancelReadbackTimer(state.Taxi.ID)}, timers...)
 	}
-	return rec.instruct(input, contract.CategoryInstruction, instruction.Words(), instruction.taxiElements(instruction.HoldShort), timers...)
+	return rec.instruct(input, contract.CategoryInstruction, instruction.Words(), instruction.taxiElements(), timers...)
 }
 
 func assembleTaxiConversation(state State, input contract.Input, judged judgement) TaxiConversation {
@@ -376,29 +377,27 @@ func (m *Module) progressiveRequest(ctx context.Context, rec *recorder, state St
 	return rec.speak(input, contract.CategoryInstruction, words)
 }
 
-// holdShortFor is where the instruction stops: at the first runway the route
-// meets, or at the destination runway, because neither is Ground's to give. It
-// is "" where the route meets none and ends elsewhere. An aircraft standing at
-// a hold line and sent over the runway it protects is held there.
-func holdShortFor(field *diagram, origin string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, flow string) string {
-	if crossing, found := field.crossingLine(origin, path, arrival); found {
-		return field.flowEnd(crossing.Runway, flow)
-	}
-	if arrival.Kind == contract.SurfaceRunwayHold {
-		return field.flowEnd(arrival.Runway, flow)
-	}
-	return ""
-}
-
 // crossingLine is the hold line of the first runway a route has to cross, which
 // is where it begins for an aircraft standing at the line it is sent over.
 func (d *diagram) crossingLine(origin string, path []contract.SurfaceEdge, arrival contract.SurfaceNode) (contract.SurfaceNode, bool) {
-	if at := d.nodes[origin]; at.Kind == contract.SurfaceRunwayHold && origin != arrival.ID {
-		if runway, known := d.surface.FindRunway(at.Runway); known && d.entersFrom(nodeIDs(origin, path), 0, runway) {
-			return at, true
-		}
+	if origin != arrival.ID && d.crossesFromStart(nodeIDs(origin, path)) {
+		return d.nodes[origin], true
 	}
 	return d.firstCrossing(origin, path, arrival.ID)
+}
+
+// crossesFromStart reports a route that begins at a hold line and goes over its
+// runway from there.
+func (d *diagram) crossesFromStart(path []string) bool {
+	if len(path) < 2 {
+		return false
+	}
+	at := d.nodes[path[0]]
+	if at.Kind != contract.SurfaceRunwayHold {
+		return false
+	}
+	runway, known := d.surface.FindRunway(at.Runway)
+	return known && d.entersFrom(path, 0, runway)
 }
 
 // locate is where Ground believes the aircraft is standing. Telemetry comes

@@ -82,10 +82,10 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		// said. It is the answer to the pilot's first call here.
 		words := taxi.Words()
 		rec.Add(eventTaxiResumed, taxiResumed{
-			NextHoldShort: taxi.HoldShort, TransmissionID: input.TransmissionID(), Phrase: taxi.Phrase,
+			NextHoldShort: taxi.HoldShort, Holds: taxi.holds(), TransmissionID: input.TransmissionID(), Phrase: taxi.Phrase,
 			IssuedAtTurn: input.Flight.TurnsCaptured,
 		})
-		return rec.instruct(input, contract.CategoryInstruction, words, taxi.taxiElements(taxi.HoldShort),
+		return rec.instruct(input, contract.CategoryInstruction, words, taxi.taxiElements(),
 			readbackTimer(input.TransmissionID(), input.Since(), words))
 	}
 

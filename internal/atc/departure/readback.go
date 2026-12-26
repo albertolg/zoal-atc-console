@@ -265,14 +265,14 @@ func (*Module) reissue(rec *recorder, state State, said instruction, input contr
 		readbacks.Arm(issued, input.Since()))
 }
 
-// deliveryResultLostAfter is how long an instruction may go without the cockpit
-// saying whether it played before the result is taken to be lost. The longest
+// deliveryResultLateAfter is how long an instruction may go without the cockpit
+// saying whether it played before this position finds out why. The longest
 // transmission plays in under half a minute, so a result still missing a minute
-// after that is not coming, for example because the aircraft reconnected.
-const deliveryResultLostAfter = 90 * time.Second
+// after that is either not coming, for example because the aircraft reconnected,
+// or about a call still in line for the channel (reminder.go).
+const deliveryResultLateAfter = 90 * time.Second
 
-// resultLost reports an instruction whose delivery result has not come and is
-// not coming. It is reminded about like any other, which says it again.
-func resultLost(said instruction, now time.Time) bool {
-	return !said.issued.IsZero() && now.Sub(said.issued) >= deliveryResultLostAfter
+// resultLate reports an instruction whose delivery result should have come by now.
+func resultLate(said instruction, now time.Time) bool {
+	return !said.issued.IsZero() && now.Sub(said.issued) >= deliveryResultLateAfter
 }

@@ -82,13 +82,13 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		return rec.instruct(input, contract.CategoryInstruction,
 			holdShortWords(callsign, on.spoken, finalWords(meters)), holdShort(on.spoken))
 	}
-	if ahead, queued := queuedBehind(on, inThisLine(surface, on, input)); queued {
+	if ahead, queued := aheadInLine(surface, on, input); queued {
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "departure_ahead", HeldBy: ahead.Callsign})
 		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "departure_ahead"})
 		return rec.instruct(input, contract.CategoryInstruction,
 			holdShortWords(callsign, on.spoken, reasonTrafficDeparting), holdShort(on.spoken))
 	}
-	if stillOnItsWay(on, input.World.Ownship) {
+	if notAtTheLineYet(surface, on, input.World.Ownship) {
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "not_at_the_end_yet"})
 		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "not_at_the_end_yet"})
 		return rec.instruct(input, contract.CategoryInstruction,
@@ -107,6 +107,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "occupied"})
 		return rec.instruct(input, contract.CategoryInstruction,
 			holdShortWords(callsign, on.spoken, reasonTrafficOnRunway), holdShort(on.spoken))
+	}
+	if track, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
+		return holdForUnseen(rec, input, on, track)
 	}
 	// A departure ahead on the same course is one this aircraft could close on
 	// once both are airborne. A diverging heading (FAA JO 7110.65 5-8-3)
@@ -187,9 +190,21 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 		samePavement(state.Clearance.Pavement, on.name)
 	toldToHold := state.HeldShort != nil && samePavement(state.HeldShort.Pavement, on.name) &&
 		input.Kind != contract.InputPilotTranscript
+	if cancelled := state.HeldShort.cancelled(); cancelled != nil && cancelled.Kind == ClearanceTakeoff {
+		// The next instruction onto the runway after a cancelled takeoff is a
+		// takeoff clearance: "line up" could be taken for the first one again.
+		if toldToHold {
+			return rec.Silent("tower_held_departure_takeoff_cancelled")
+		}
+		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: reasonNoLineUpAfterCancelledTakeoff, HeldBy: behind})
+		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: reasonNoLineUpAfterCancelledTakeoff})
+		return rec.instruct(input, contract.CategoryInstruction,
+			holdShortWords(callsign, on.spoken, reasonTrafficDeparting), holdShort(on.spoken))
+	}
 	if !standingLineUp {
 		landing := input
-		if surface, issue := m.field(ctx, input); issue == "" {
+		surface, issue := m.field(ctx, input)
+		if issue == "" {
 			landing = m.departingHere(ctx, surface, on, input)
 		}
 		if arriving, meters, inbound := arrivalToDepartureEnd(on, landing, landingClearanceMeters); inbound {
@@ -200,6 +215,12 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 			rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "traffic_on_final"})
 			return rec.instruct(input, contract.CategoryInstruction,
 				holdShortWords(callsign, on.spoken, finalWords(meters)), holdShort(on.spoken))
+		}
+		if track, unsure := m.notSeenLately(ctx, surface, on, input, purposeLineUp); unsure {
+			if toldToHold {
+				return rec.Silent("tower_held_departure_traffic_not_seen_lately")
+			}
+			return holdForUnseen(rec, input, on, track)
 		}
 	}
 	if standing, taken := m.takeSpot(ctx, input, on.spoken); !taken {

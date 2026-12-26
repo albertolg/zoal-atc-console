@@ -103,7 +103,7 @@ func (j *journal) Publish(_ context.Context, stream string, envelope event.Envel
 
 func fields(t *testing.T, weather contract.Weather, decisions Decisions, cfg Config, airports ...*navdata.Airport) *Fields {
 	t.Helper()
-	f, err := New(stored(t, airports...), weather, decisions, cfg)
+	f, err := New(stored(t, airports...), weather, decisions, cfg, nil)
 	require.NoError(t, err)
 	return f
 }
@@ -111,9 +111,9 @@ func fields(t *testing.T, weather contract.Weather, decisions Decisions, cfg Con
 func TestAConsoleMissingWhatDecidesARunwayIsRefused(t *testing.T) {
 	dataset := stored(t)
 	for name, build := range map[string]func() (*Fields, error){
-		"no dataset":      func() (*Fields, error) { return New(nil, &sky{}, &memoryDecisions{}, Config{}) },
-		"no observations": func() (*Fields, error) { return New(dataset, nil, &memoryDecisions{}, Config{}) },
-		"no decisions":    func() (*Fields, error) { return New(dataset, &sky{}, nil, Config{}) },
+		"no dataset":      func() (*Fields, error) { return New(nil, &sky{}, &memoryDecisions{}, Config{}, nil) },
+		"no observations": func() (*Fields, error) { return New(dataset, nil, &memoryDecisions{}, Config{}, nil) },
+		"no decisions":    func() (*Fields, error) { return New(dataset, &sky{}, nil, Config{}, nil) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := build()

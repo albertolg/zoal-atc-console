@@ -41,13 +41,13 @@ func (m *Module) landingHere(ctx context.Context, surface contract.Surface, on p
 
 // departingHere is landingHere for a departure, which goes beside an arrival to
 // the parallel only where the two runways are far enough apart and the weather
-// is good enough to see.
+// is good enough to see. Arrivals not seen lately are where they can be by now.
 func (m *Module) departingHere(ctx context.Context, surface contract.Surface, on pavement, input contract.Input) contract.Input {
 	apart := besideMeters
 	if !m.visual(ctx, input) {
 		apart = math.Inf(1)
 	}
-	return m.withoutOthersFinals(ctx, surface, on, input, apart)
+	return byNow(on, m.withoutOthersFinals(ctx, surface, on, input, apart))
 }
 
 // withoutOthersFinals drops the airborne traffic too high to land here, and what

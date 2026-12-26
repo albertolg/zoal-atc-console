@@ -19,6 +19,7 @@ internal.
 | `Stream` | The port workers use: `EnsureGroup`, `Publish`, `ReadNew`, `ClaimStale`, `Ack`. |
 | `Delivery` | One stream entry: the Redis entry ID plus the envelope. |
 | `Subscription` | The loop a worker reads its stream with: stale work first, then new, at the `Pace` its config embeds. |
+| `Subscription.FollowByFlight` | The same loop with different flights handled side by side ([`by_flight.go`](../../internal/event/by_flight.go)). |
 | `FlowSource`, `FlowRecord` | Read-only access to the diagnostic journal for the dashboard. |
 | `SchemaAhead`, `UnsupportedSchema` | How a worker refuses a version it does not know, with a reason an operator can act on. |
 
@@ -35,6 +36,18 @@ written once; what a worker does with an entry, and when it acknowledges, stays
 the worker's. The controller runtime and the gateway's egress pump keep loops of
 their own — one dispatches into per-flight lanes, the other writes to a socket
 and must not stop for a failed read.
+
+`Follow` handles one entry after another. `FollowByFlight` handles a bounded
+number of flights at once, for a stream with an entry per aircraft every couple
+of seconds. A handler is given everything waiting for one flight, in order, and
+is never called twice at once for the same flight. What one console has read and
+not finished is bounded too, and stopping waits for every call to return.
+
+`event.Late` is how a worker says it is behind: it counts what waited more than
+five seconds on its stream, or was passed over, and logs the count and the
+oldest at most every ten seconds. Streams keep a bounded number of entries, so
+one far enough behind loses some: with `Subscription.Log` set, `Follow` logs an
+error when the stream dropped entries its group had not read.
 
 ## `internal/redis`
 

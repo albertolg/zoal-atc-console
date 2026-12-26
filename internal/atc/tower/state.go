@@ -72,6 +72,8 @@ type HeldShort struct {
 	Pavement string `json:"pavement"`
 	// ReadBack is the pilot having said the hold short back.
 	ReadBack bool `json:"readBack,omitempty"`
+	// Cancelled is the clearance taken back from it, until it is cleared again.
+	Cancelled *CancelledDeparture `json:"cancelled,omitempty"`
 }
 
 // Continuing is an arrival this position told to continue because the runway
@@ -369,6 +371,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 	if handled, err := s.applyRelease(event); handled {
 		return err
 	}
+	if handled, err := s.applyDepartureCancelled(event); handled {
+		return err
+	}
 	switch event.Kind {
 	case eventFacilityWorked:
 		payload, err := contract.DecodeEvent[facilityWorked](contract.RoleTower, event)
@@ -418,7 +423,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.HeldShort = &HeldShort{Runway: payload.Runway, Pavement: payload.Pavement}
+		s.heldShortAgain(payload)
 
 	case eventGaveWay:
 		payload, err := contract.DecodeEvent[GaveWay](contract.RoleTower, event)
@@ -520,6 +525,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.HoldsPavement == payload.Pavement {
 			s.HoldsPavement = ""
 			s.HoldPurpose = ""
+		}
+		if cancelled := s.HeldShort.cancelled(); cancelled != nil && payload.Reason == reasonDepartureCancelled {
+			cancelled.Returned = true
 		}
 		if payload.Reason == reasonCrossingComplete {
 			// Across and off the pavement: the crossing is over. Kept, it would

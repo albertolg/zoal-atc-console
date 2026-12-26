@@ -96,6 +96,13 @@ func (m *Module) safetyAlertTurnWords(ctx context.Context, input contract.Input,
 func levelsIssued(outcome contract.Outcome) []int {
 	var out []int
 	for _, event := range outcome.Events {
+		if event.Kind == eventSeparationUnsaid {
+			// The level the aircraft is left with once an unheard one is put back.
+			if payload, err := contract.DecodeEvent[separationUnsaid](contract.RoleDeparture, event); err == nil {
+				out = append(out, payload.AltitudeFt)
+			}
+			continue
+		}
 		if event.Kind != eventClimbIssued {
 			continue
 		}

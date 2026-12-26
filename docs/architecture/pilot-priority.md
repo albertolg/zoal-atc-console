@@ -124,7 +124,8 @@ The cost is up to 10 s of silence on a busy frequency after each spoken call.
 
 ## What does not change
 
-- **Safety alerts and emergencies go first**, including one to an AI aircraft (FAA JO 7110.65 2-1-2).
+- **Safety alerts and emergencies go first**, including one to an AI aircraft (FAA JO 7110.65 2-1-2). So, after them,
+  does an ordinary instruction that keeps two aircraft apart (`transmission.DutySeparation`). It waits for a clear channel.
 - **Who goes first on the airport.** Runway order, taxi reservations and arrival sequence stay as they are. A real
   pilot eighth in line for departure is answered sooner and is still eighth.
 - **Order among real pilots.** They are served in the order they called.

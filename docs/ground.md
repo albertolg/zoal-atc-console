@@ -3762,3 +3762,244 @@ one. A pushed aircraft whose way is reserved by a stream still has no place in l
 that has formed.
 
 **Tests.** `push_facing_test.go`, on the recorded positions. Not verified in the simulator.
+
+## G109: handed to Tower beside a hold line the route only goes past
+
+**What happened.** Simulated O'Hare, 25 December 2026, minute 13.5. SKW553U was taxiing to 27L by Golf and Papa Papa
+and was told "hold position, E170 ahead". 22 seconds later Ground handed it to Tower as a departure, 1,390 metres before
+the end of its route. ENY3453 taxied on, but the "continue taxi" that follows was never said, because an aircraft with
+Tower is not Ground's to move. Tower waited for it to reach the end. It stood there for the 166 minutes left of the run,
+with seven others behind it.
+
+**Why.** A stopped aircraft within 150 metres of a hold line for its runway has arrived. G53 left out the lines off
+its route, and counted every line on it. Golf goes past one of 27L's, 110 metres from where SKW553U stopped.
+
+**What changed** (`goesPast` in `observe.go`). For a departure on its route, a hold line does not count when the route
+only goes past it. It still counts when
+- it is the line the route ends at, which for an intersection departure is the one at the intersection;
+- the aircraft is within 300 metres of that line;
+- the route goes on from it onto the runway or to the other side, even round the end. The aircraft holds short there,
+  and only Tower can take it on.
+
+An aircraft that has left its route, a crossing of another runway, and a pilot who reports holding short are decided as
+before. An aircraft stopped in a long line stays with Ground until it has moved up to within 150 metres of the end.
+
+**Checked.** The diagrams of 14 airports, O'Hare, Los Angeles and Ottawa among them, with a route from the stands to each
+runway end: wherever the console's own pilot stops, the aircraft is still handed over. Counting only the lines the
+route goes onto the pavement from would have left some at Dallas and Minneapolis that go round the end of the runway.
+
+In 29 recordings at O'Hare, Los Angeles and Ottawa, 1,084 handoffs for departure were decided again. 13 change.
+SKW553U's would come about three minutes later, at the end. The other 12 are at Los Angeles, where Bravo goes past a line for
+25R 2,060 metres before the end. The pilot of those days stopped at it (#1529). In the recording made since, three of the
+four flights take that way, and go on to the end before they are handed over.
+
+**Left as it is.** An aircraft held for traffic near the end, or at a runway it has to cross, is still handed to Tower
+while it is held.
+
+**Tests.** `arrival_route_test.go`. Not verified in the simulator.
+
+## G112: a new route given at the hold line, and never offered to Tower
+
+**What happened.** Simulated O'Hare, 25 December 2026. UAL1793 landed on 27C and was sent back over it on Foxtrot
+Foxtrot. It stopped at the line at minute 53, held for traffic on the other side. At minute 60 Ground gave it
+a new route from there, "hold short of runway two seven center", which it read back. It was never sent to Tower, and
+was still at the line when the run ended at minute 180.
+
+| Aircraft | Stood from | Why |
+| --- | --- | --- |
+| UAL1793 | minute 53 | at the line, with Ground, never offered to Tower |
+| UAL1181 | minute 53 | with Tower, held as the second in the line for the crossing |
+| SKW6198 | minute 68 | behind it, the same |
+| UAL2070 | minute 90 | behind them |
+
+**Why.** Ground offers an aircraft to Tower when it stops at a hold line on its route. The place a route begins
+did not count, because an aircraft that turns back from a line, or has just come off the runway over one, has that
+line behind it. The new route began at the line UAL1793 was standing at. The first route, from Echo, had it further
+on, and an aircraft on such a route is offered. A pilot who calls holding short is offered either way.
+
+**What changed.** The line a route begins at counts when the route goes over the runway from there
+(`crossesFromStart`). That is the test that already made it the line to hold short of.
+
+**Safe because** it only makes the offer. Tower still decides the crossing, with the checks it makes for everybody,
+and nothing is said to the pilot until Tower has accepted. A line the route leads away from still does not count.
+
+**Not the same.** ENY3960 and ENY4023, held about 90 minutes in the run before, were at 28R on November. They were
+behind SKW5825, a departure at the next entry whose place on the runway was held for UAL751, itself further back.
+That is Tower's order for departures.
+
+**Tests.** `TestAnAircraftWhoseRouteBeginsAtTheLineIsOfferedForTheCrossing` on the recorded position, and
+`TestAnArrivalIsNotOfferedAtTheLineItCameOffTheRunwayOver`. Not verified in the simulator.
+
+## G108: told to give way to the aircraft behind it
+
+**What happened.** Simulated O'Hare, 25 December 2026. Three arrivals on 27C came off on Echo two, one behind another.
+
+| Aircraft | Where | What held it |
+| --- | --- | --- |
+| RPA3653 | the hold line, from minute 86 | nothing from Ground: see below |
+| SKW4991 | 65 metres behind it, from minute 89 | RPA3653, and from minute 94 "hold position" for UAL2465 |
+| UAL2465 | 65 metres behind that, from minute 94 | SKW4991 |
+
+UAL2465 stood 31 metres from the centreline of a runway 61 metres wide, with its tail on it. Tower kept the runway for
+it, rightly. For the 86 minutes left 26 arrivals called for 27C, and none was cleared to land.
+
+**Why.** An arrival gives way to an aircraft standing on its route. What is left of a route begins at a place behind the
+aircraft, so UAL2465 counted as standing on SKW4991's. It was still with Tower and had no route, so it did not
+count as a queue either. SKW4991 could not go until UAL2465 did, and UAL2465 was waiting for SKW4991.
+
+**What changed.** An arrival does not give way to a stopped aircraft that it has already passed: one behind its tail
+that is not near any of the route still to go (`behindOnRoute`).
+
+**Safe because** both have to be true. One anywhere on the way ahead still stops it, also round a corner, and so does
+one behind an aircraft that faces the wrong way and has to turn round. A moving aircraft is judged as before.
+
+**This alone would not have cleared the exit.** RPA3653 stood first and had been told to continue. The simulated pilot
+stopped at the wrong line. Its route began at the hold line it had just come off the runway over, n391, and crossed 27C
+later on Foxtrot Foxtrot, at n411. "Hold short of runway two seven center" is about n411, but `Places.HoldShort` in
+`internal/navdata` takes the first of two lines equally near the route, which is n391. That is outside Ground, and is
+left for a decision.
+
+**Tests.** `TestAnArrivalDoesNotGiveWayToTheAircraftBehindIt`, on the recorded positions. Not verified in the simulator.
+
+## G110: "hold position" and "continue taxi" said minutes after both were pointless
+
+**What happened.** Simulated O'Hare, 25 December 2026, with the Ground channels jammed. AAL463 was told to hold at
+22:57:03, to continue at :05, to hold at :07 and to continue at :11, and heard the four at 23:04:05, :16, :26 and :36.
+Of 234 holds behind traffic or short of a stand, the way had cleared before 133 were said. Aircraft waited 556
+aircraft-minutes for a "continue taxi" already decided.
+
+**Why.** Each was put in line for the channel on its own. Nothing asked whether the one before had been said.
+
+**What changed** (`hold_heard.go`). After a "hold position" for traffic ahead, or short of the stand, Ground says nothing
+more about it until the pilot has heard it. Then it says one "continue taxi", if the way is clear.
+
+- The "continue taxi" takes the place in line it has been owed since the way cleared, and never goes ahead of anything
+  said to that aircraft since.
+- Traffic that appears meanwhile needs no words: the hold on its way stops the aircraft for that as well.
+- A hold reported not heard is said again if the aircraft is still closing. If the way is clear it is sent on once.
+- Word that never comes is waited for four minutes, as for "contact Tower" (G104). Nothing in this package can tell a
+  call still in line from a lost result. The "continue taxi" said then is behind the hold if that is still in line.
+- An arrival giving way takes its pavement back as soon as the way clears, not when it is told to go on, because one that
+  has not heard the hold is still rolling.
+
+**Estimated** by putting the recorded calls through a model of the channel. The model waits longer than the recording
+did, so only the difference means anything.
+
+| Ground channel | Wait before, median and 95th percentile | After |
+| --- | --- | --- |
+| 121.675 | 311 s, 855 s | 129 s, 500 s |
+| 121.75 | 227 s, 490 s | 123 s, 286 s |
+| 121.9 | 145 s, 576 s | 30 s, 332 s |
+
+123 calls fewer, about 25 minutes of channel. On the quieter flight before, 4 calls fewer.
+
+**Left as it is.** The hold itself is still said when its reason has gone: taking back a call in line needs a change to
+the contract and to transmission. An aircraft off its route is not given a new one while a hold is on its way to it,
+though one heading for a runway is still stopped at once. A runway alert does not stop a "continue taxi" owed
+for traffic from being said after it, as before.
+
+**Tests.** `hold_heard_test.go`. Not verified in the simulator.
+
+## G111: stopped, sent on, and stopped again seconds later
+
+**What happened.** Simulated O'Hare, 25 December 2026. Of 204 aircraft held for traffic and sent on, 82 were sent on within
+ten seconds of being stopped, and 34 were stopped again within ten seconds of being sent on.
+
+**Why.** An aircraft is held under 120 metres and sent on at 250, but the 250 was seldom what ended a hold. One report
+on which nobody counted as ahead ended it as well:
+
+| What ended the hold | All | Within ten seconds |
+| --- | --- | --- |
+| The aircraft ahead was out of the 45 degrees that count | 85 | 43 |
+| The gap reached 250 metres | 53 | 4 |
+| The lane an arrival gave way at was clear | 44 | 32 |
+| The aircraft ahead was off the route | 11 | 1 |
+| It was more than 500 metres off | 5 | 0 |
+| Its report was old, or it had gone | 5 | 1 |
+| Not settled by the recording | 1 | 1 |
+
+An aircraft turning ahead is out of the 45 degrees for a few seconds and then in them again.
+
+**What changed** (`way_clear.go`). The way has to have been clear for ten seconds before "continue taxi".
+
+- An old report never counts as clear. It keeps a hold for two minutes, as long as surveillance keeps the aircraft, so a
+  hold cannot last for one that has gone (G84). As before, it never begins a hold.
+- An old report of an aircraft already passed keeps nothing, whichever way it was last moving (G108).
+- Neither distance changed.
+
+**Why ten seconds.** From the recorded decisions, and at most this long extra for each aircraft sent on:
+
+| Seconds | Pairs saved, of 204 | Extra time held | For each pair |
+| --- | --- | --- | --- |
+| 4 | 12 | 13 min | 64 s |
+| 6 | 19 | 19 min | 58 s |
+| 8 | 26 | 24 min | 55 s |
+| 10 | 34 | 28 min | 50 s |
+| 15 | 45 | 40 min | 53 s |
+| 20 | 52 | 51 min | 58 s |
+
+A pair takes about 25 seconds of a channel on which everybody else is waiting. Past ten seconds the holds saved are mostly
+new ones. In a model of the channel the median wait goes from 311 to 238 seconds on 121.675, from 227 to 154 on 121.75
+and from 145 to 53 on 121.9. On the quieter flight before, 4 pairs of 68 are saved.
+
+**Why two aircraft cannot be left waiting for each other.** The ten seconds count what the picture shows and not what the
+other aircraft was told. Two that have stopped do not move in the picture, so a way that is clear stays clear and both are
+sent on ten seconds later. Traffic that comes back does not restart the wait to be routed round it (`breakHeadOn`).
+Walked through the recorded positions, two aircraft are held for each other 5 times without the change, for 8 seconds
+at most, and 9 times with it, for 18 at most. The standoffs of G105 to G107 were of pushes and of taxis not yet given,
+which this does not touch.
+
+**Tests.** `way_clear_test.go`. Not verified in the simulator.
+
+## G113: over a runway without a clearance, on a route given by Ground
+
+**What happened.** Simulated O'Hare, 25 December 2026. Two arrivals were sent to a hangar over 27L on Foxtrot Foxtrot,
+round on Golf, back over 27L on Sierra Sierra, and over 27C on Victor Victor.
+
+| Aircraft | 27L | 27L again | 27C |
+| --- | --- | --- | --- |
+| RPA3690 | cleared by Tower, minute 70 | not cleared, minute 72.0 | not cleared, minute 73.8 |
+| UAL2771 | cleared by Tower, minute 78 | not cleared, minute 79.4 | not cleared, minute 81.2 |
+
+UAL529 was cleared to land on 27C. Tower sent it around at minute 81.1, 5 kilometres from UAL2771 and about 370 feet up.
+In this run and an earlier one, no other aircraft taxied onto a runway without a clearance.
+
+**Why.** There were two causes.
+
+- The next hold short after a crossing was looked for at another runway only. The hold lines of the runway just crossed
+  were passed over, since a diagram has one on each side. So nobody was told about the second time over 27L.
+- "Hold short of runway two seven center" was decided when Tower gave the aircraft back, and said when the pilot called.
+  UAL2771 called two minutes later. An aircraft does not stop after a crossing, and it was at the line half a minute
+  after that.
+
+**What changed.** Every hold short is given with the route: "hold short of runway two seven left, hold short of runway
+two seven left again, hold short of runway two seven center" (FAA JO 7110.65 3-7-2 a). Each is a place on the route
+(`crossingLines`), so a runway met twice is held short of twice, and is offered to Tower each time at its own line. The
+aircraft is not offered for the first crossing until the pilot has read the route back with its hold shorts. One
+standing there is asked again every two minutes. After a crossing the rest of them are said again, and nothing depends
+on that being heard in time.
+
+"Continue taxi" after a hold for traffic now names the hold short still in force: "continue taxi, hold short of runway
+two seven left." It can wait for the channel until the aircraft is at the line, where the bare words could be taken as
+leave to cross. A hold for traffic also ends when Tower gives the aircraft back from a crossing. It was kept before, and
+the aircraft then heard a "continue taxi" for a hold it had long left.
+
+The simulated pilot stops at each line too. A runway named again in the taxi is the next time over it
+(`Places.HoldShort`), and "cross runway" lets it past the next line only where that is a line of the runway named.
+
+**Safe because** it only adds stops. The first hold short of a route is the one it was, on every recorded route. An
+aircraft coming off a runway that it holds short of next is not told to hold position until it points at it again.
+
+**Who hears it.** Of 566 different recorded routes 26 go over more than one runway, and those get the longer words.
+
+**Going there and back.** A route takes the way with the fewest crossings that does not turn the aircraft round. Both
+aircraft had stopped past Echo pointing south, and there was no other way on from there. The same is true of the other
+recorded routes that cross one runway twice.
+
+**Left as it is.** A runway with no hold line drawn where the route goes over it is still not held short of. That is 4
+of the 566: Sioux Falls 15/33, Bagotville 11/29, Montreal 10/28, and Los Angeles 24L for an aircraft placed just past
+the line.
+
+**Tests.** `every_crossing_held_test.go`, on the recorded route, `flown_there_and_back_test.go`, where the simulated
+pilot flies it, and `TestARunwayLeftOutOfAReadbackIsSeen`. Not verified
+in the simulator.

@@ -68,10 +68,9 @@ func TestATaxiingAircraftIsStoppedBehindTrafficAndSentOnWithRoom(t *testing.T) {
 		assert.NotContains(t, waiting.Transmission.Text, "continue", "not room enough yet")
 	}
 
-	going, err := h.World(along(t, 300, false)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
-	require.NoError(t, err)
+	going := clearForLongEnough(t, h, along(t, 300, false))
 	require.NotNil(t, going.Transmission)
-	assert.Equal(t, "TEST123, continue taxi.", going.Transmission.Text)
+	assert.Equal(t, "TEST123, continue taxi, hold short of runway one four.", going.Transmission.Text)
 	assert.Empty(t, groundState(t, h).SpacingHeld)
 }
 
@@ -123,17 +122,33 @@ func TestGroundSaysNothingAboutSpacingOnceTowerHasTheAircraft(t *testing.T) {
 	assert.Nil(t, after.Transmission, "Tower's aircraft now")
 }
 
-// heldForSpacing is a taxiing aircraft stopped behind traffic, whose later
-// calls get these judgements.
+// heldForSpacing is a taxiing aircraft stopped behind traffic, which has heard
+// so, and whose later calls get these judgements.
 func heldForSpacing(t *testing.T, next ...judgementStub) *scenario.Harness {
 	t.Helper()
 	h := taxiing(t, next...)
+	heard(t, h, toldToHold(t, h))
+	return h
+}
+
+// toldToHold stops a taxiing aircraft behind traffic, and is the transmission
+// that does. Nothing has said yet whether the pilot heard it.
+func toldToHold(t *testing.T, h *scenario.Harness) string {
+	t.Helper()
 	held, err := h.World(along(t, 80, true)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, held.Transmission)
 	require.Equal(t, "TEST123, hold position, A339 ahead.", held.Transmission.Text)
 	require.Equal(t, "ac23", groundState(t, h).SpacingHeld)
-	return h
+	return held.Transmission.ID
+}
+
+// heard is the cockpit reporting that a transmission has played.
+func heard(t *testing.T, h *scenario.Harness, id string) {
+	t.Helper()
+	result, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: id, Delivered: true})
+	require.NoError(t, err)
+	require.Nil(t, result.Transmission)
 }
 
 // A spacing hold read back needs no answer, even when the words are damaged.
@@ -159,17 +174,16 @@ func TestASpacingHoldReadBackLeavesTheMenu(t *testing.T) {
 	assert.False(t, owed, "a hold read back is not offered to read back again")
 }
 
-// A target that has stopped reporting is not traffic ahead, so the hold ends
-// when it goes stale.
+// A target that has stopped reporting, and does not say since when, is not
+// traffic ahead, so the hold ends.
 func TestAHoldForTrafficThatHasGoneEnds(t *testing.T) {
 	h := heldForSpacing(t)
 
 	gone := along(t, 80, false)
 	gone.Tracks[0].Class = contract.TrackStaleParticipant
-	going, err := h.World(gone).WorldChanged(context.Background(), contract.WorldPositionReport, "")
-	require.NoError(t, err)
+	going := clearForLongEnough(t, h, gone)
 	require.NotNil(t, going.Transmission)
-	assert.Equal(t, "TEST123, continue taxi.", going.Transmission.Text)
+	assert.Equal(t, "TEST123, continue taxi, hold short of runway one four.", going.Transmission.Text)
 }
 
 // An aircraft standing beside the lane, at a gate or off the route, is not in
@@ -194,19 +208,18 @@ func TestTrafficBesideTheRouteDoesNotStopATaxi(t *testing.T) {
 // it said so, and the aircraft stood there with a queue behind it.
 func TestContinueTaxiThatWasNotHeardIsSaidAgain(t *testing.T) {
 	h := heldForSpacing(t)
-	going, err := h.World(along(t, 300, false)).WorldChanged(t.Context(), contract.WorldPositionReport, "")
-	require.NoError(t, err)
+	going := clearForLongEnough(t, h, along(t, 300, false))
 	require.NotNil(t, going.Transmission)
-	require.Equal(t, "TEST123, continue taxi.", going.Transmission.Text)
+	require.Equal(t, "TEST123, continue taxi, hold short of runway one four.", going.Transmission.Text)
 
-	_, err = h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: going.Transmission.ID, Reason: "not listening"})
+	_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: going.Transmission.ID, Reason: "not listening"})
 	require.NoError(t, err)
 	require.Equal(t, "ac23", groundState(t, h).SpacingHeld, "still held")
 
 	again, err := h.World(along(t, 300, false)).WorldChanged(t.Context(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, again.Transmission)
-	assert.Equal(t, "TEST123, continue taxi.", again.Transmission.Text)
+	assert.Equal(t, "TEST123, continue taxi, hold short of runway one four.", again.Transmission.Text)
 
 	_, err = h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: again.Transmission.ID, Delivered: true})
 	require.NoError(t, err)

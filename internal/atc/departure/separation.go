@@ -223,6 +223,9 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		// spacing opens however the other aircraft's altitude changes, which a
 		// level has to guess at.
 		if turn, turned := m.resolutionTurn(ctx, state, input, target, other); turned {
+			if !urgent {
+				separating(rec, state, input, other.Track.ID)
+			}
 			rec.Add(eventSafetyAlert, event)
 			rec.Add(eventVectorIssued, vectorIssued{Vector: turn})
 			words := m.safetyAlertTurnWords(ctx, input, where, other.Track, turn)
@@ -231,7 +234,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			}
 			outcome, err := rec.instruct(input, category, words, turn.elements(),
 				readbacks.Arm(turn.ID, input.Since()))
-			return outcome, true, err
+			return perishable(state, input, outcome, turnedFor), true, err
 		}
 		// A level only against traffic whose level is known; otherwise the
 		// alert alone.
@@ -250,6 +253,9 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			outcome, err := rec.speak(input, contract.CategoryAdvisory, trafficWords(input.Flight.Callsign, where, other.Track))
 			return outcome, true, err
 		}
+		if !urgent {
+			separating(rec, state, input, other.Track.ID)
+		}
 		rec.Add(eventSafetyAlert, event)
 		text := m.safetyAlertWords(ctx, input, where, other.Track, level, climbing)
 		if level == 0 {
@@ -266,7 +272,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		// What is read back, reminded and corrected is the instruction, not the
 		// alert, whose traffic position goes out of date in seconds.
 		outcome, err := m.issueAlertLevel(ctx, rec, input, category, level, climbing, text)
-		return outcome, true, err
+		return perishable(state, input, outcome, levelledFor), true, err
 	}
 	return contract.Outcome{}, false, nil
 }

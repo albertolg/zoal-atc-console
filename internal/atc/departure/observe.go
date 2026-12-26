@@ -184,8 +184,9 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		// set when this position decided, so it also ran while the reply was
 		// queued. The delivery result restarts the clock with the full window;
 		// arming it here only keeps a lost result from leaving the instruction
-		// unwatched.
-		if !said.heard && !resultLost(said, input.Since()) {
+		// unwatched. Once the result is late, remind finds out whether the call is
+		// lost or still in line.
+		if !said.heard && !resultLate(said, input.Since()) {
 			return rec.Silent("departure_instruction_not_yet_heard",
 				readbacks.Arm(said.id, input.Since()))
 		}
@@ -207,10 +208,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			// navigation, both of which are safe.
 			return rec.Silent("departure_readback_unacknowledged")
 		}
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: said.id})
-		return rec.speak(input, contract.CategoryInstruction,
-			verifyReadbackWords(input.Flight.Callsign, said.text.Words()),
-			readbacks.Arm(said.id, input.Since()))
+		return remind(rec, state, said, input)
 
 	default:
 		return rec.Silent("departure_timer_not_recognised")

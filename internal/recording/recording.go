@@ -91,6 +91,7 @@ type Worker struct {
 	config   WorkerConfig
 	log      *slog.Logger
 	streams  []string
+	late     event.Late
 }
 
 func NewWorker(sessions Sessions, plans Plans, stream event.Stream, cfg WorkerConfig, log *slog.Logger) (*Worker, error) {
@@ -106,7 +107,9 @@ func NewWorker(sessions Sessions, plans Plans, stream event.Stream, cfg WorkerCo
 	if err := os.MkdirAll(cfg.Dir, 0o755); err != nil {
 		return nil, fmt.Errorf("recording: %w", err)
 	}
-	cfg.Pace = cfg.Pace.Or(64)
+	// The streams are read in turn, and a pass waits a moment on each quiet one,
+	// so a busy one is read by the hundred.
+	cfg.Pace = cfg.Pace.Or(512)
 	if log == nil {
 		log = slog.Default()
 	}
@@ -133,10 +136,50 @@ func (w *Worker) Run(ctx context.Context) error {
 		})
 	}
 	return event.FollowEach(ctx, w.stream, subscriptions, func(from event.Subscription) event.Handler {
-		return event.Each(func(ctx context.Context, delivery event.Delivery) error {
-			return w.Process(ctx, from.Stream, delivery)
-		})
+		return func(ctx context.Context, deliveries []event.Delivery) error {
+			return w.processAll(ctx, from.Stream, deliveries)
+		}
 	})
+}
+
+// processAll writes what is to be recorded, one at a time and in order, and
+// acknowledges the rest together: with the console flying its own aircraft,
+// nearly everything is the rest.
+func (w *Worker) processAll(ctx context.Context, stream string, deliveries []event.Delivery) error {
+	var passed []string
+	for _, delivery := range deliveries {
+		if !recordable(stream, delivery.Event) {
+			passed = append(passed, delivery.EntryID)
+			continue
+		}
+		if err := w.Process(ctx, stream, delivery); err != nil {
+			return errors.Join(err, w.acknowledge(ctx, stream, passed))
+		}
+	}
+	if err := w.acknowledge(ctx, stream, passed); err != nil {
+		return err
+	}
+	now := time.Now()
+	w.late.Finished(deliveries, now)
+	w.late.Say(now, w.log, "flight recordings are behind: events waited to be written")
+	return nil
+}
+
+func (w *Worker) acknowledge(ctx context.Context, stream string, entries []string) error {
+	if len(entries) == 0 {
+		return nil
+	}
+	return w.stream.Ack(ctx, stream, ConsumerGroup, entries...)
+}
+
+// recordable is whether an event belongs in a recording: one about a flight a
+// person flies. An aircraft the console flies follows the timetable, so there is
+// nothing to record, and its sessions would push real pilots' recordings out of
+// the Keep.
+func recordable(stream string, envelope event.Envelope) bool {
+	_, recorded := Recorded[stream]
+	flightID := flightOf(envelope)
+	return recorded && flightID != "" && !flight.Simulated(flightID)
 }
 
 // Process writes one event into its flight's recording.
@@ -146,14 +189,10 @@ func (w *Worker) Run(ctx context.Context) error {
 // console or another writes it on the next pass.
 func (w *Worker) Process(ctx context.Context, stream string, delivery event.Delivery) error {
 	envelope := delivery.Event
-	flightID := flightOf(envelope)
-	name, recorded := Recorded[stream]
-	// An aircraft the console flies follows the timetable, so there is nothing
-	// to record, and its sessions would push real pilots' recordings out of the
-	// Keep.
-	if flightID == "" || !recorded || flight.Simulated(flightID) {
+	if !recordable(stream, envelope) {
 		return w.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID)
 	}
+	flightID, name := flightOf(envelope), Recorded[stream]
 	at := envelope.OccurredAt
 	var ended *flight.SessionEnded
 	if stream == flight.SessionEndedStream {

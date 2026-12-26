@@ -1,6 +1,9 @@
 package motion
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Taxi speeds and distances.
 const (
@@ -256,6 +259,14 @@ func (t *Taxi) Release() {
 		t.now.Hold++
 	}
 	t.now.Holding = false
+}
+
+// shortOf is whether a hold short on the route is still ahead of the aircraft. One
+// stopped at it can already be on the leg after it, turning there.
+func (t *Taxi) shortOf(s State, hold Point) bool {
+	return slices.Contains(t.now.Route[t.now.Next:], hold) ||
+		(DistanceNM(s.Position, hold)*MetresPerNM <= HoldShortStopM &&
+			math.Abs(AngleDiff(s.HeadingDeg, BearingDeg(s.Position, hold))) < 90)
 }
 
 // Remaining is the route still to taxi and the hold shorts not yet released.

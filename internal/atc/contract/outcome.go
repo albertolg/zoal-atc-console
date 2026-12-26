@@ -79,6 +79,21 @@ type Transmission struct {
 	// aircraft on a busy channel is not sent to the back of it every time its
 	// vector is worked out afresh.
 	OwedSince time.Time `json:"owed_since,omitzero"`
+	// Separates is an ordinary instruction, not a safety alert, that keeps the
+	// aircraft apart from other traffic: a climb, descent, turn or stop for a
+	// predicted loss of separation. It goes ahead of routine calls in its
+	// station's line and still waits for the channel to be clear.
+	Separates bool `json:"separates,omitempty"`
+}
+
+// Separating marks what was decided as an instruction given to keep the
+// aircraft apart from other traffic. A safety alert is left as it is: it waits
+// for nothing.
+func Separating(outcome Outcome) Outcome {
+	if said := outcome.Transmission; said != nil && said.Category == CategoryInstruction {
+		said.Separates = true
+	}
+	return outcome
 }
 
 // DeliveryStale is the DeliveryResult reason for a transmission never said

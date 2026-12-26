@@ -37,11 +37,12 @@ func TestTheProjectionKeepsATrailUntilTheSessionEnds(t *testing.T) {
 			FlightID: "flyer", ObservedAt: start.Add(time.Duration(i) * 2 * time.Second),
 			State: &wire.TelemetrySnapshot{LatitudeDeg: 45.3 + float64(i)/100, LongitudeDeg: -75.7, AltitudeFtMSL: 1000, COM1FreqMHz: 118.8},
 		})
+		// One at a time, as they are flown: reports that wait together are one.
+		require.Eventually(t, func() bool {
+			trail, err := trails.Trail(t.Context(), "flyer")
+			return err == nil && len(trail) == i+1
+		}, 5*time.Second, 20*time.Millisecond)
 	}
-	require.Eventually(t, func() bool {
-		trail, err := trails.Trail(t.Context(), "flyer")
-		return err == nil && len(trail) == 3
-	}, 5*time.Second, 20*time.Millisecond)
 
 	publish(t, streams, flight.SessionEndedStream, "ended", event.TypeFlightSessionEnded,
 		flight.SessionEnded{FlightID: "flyer", At: time.Now().UTC()})

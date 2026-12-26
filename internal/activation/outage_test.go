@@ -249,7 +249,11 @@ func TestWhatCanNeverBeCarriedIsLetPast(t *testing.T) {
 			return worker.Outcome(ctx, "controller-outcome-ground", delivery)
 		}
 	}
-	reports := func(worker *activation.Worker) func(context.Context, event.Delivery) error { return worker.Reported }
+	reports := func(worker *activation.Worker) func(context.Context, event.Delivery) error {
+		return func(ctx context.Context, delivery event.Delivery) error {
+			return worker.Reported(ctx, []event.Delivery{delivery})
+		}
+	}
 	sessions := func(worker *activation.Worker) func(context.Context, event.Delivery) error { return worker.Ended }
 	runways := func(worker *activation.Worker) func(context.Context, event.Delivery) error { return worker.Turned }
 

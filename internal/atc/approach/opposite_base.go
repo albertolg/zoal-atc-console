@@ -66,14 +66,18 @@ func (m *Module) oppositeAhead(ctx context.Context, input contract.Input, f fina
 
 // stepped is how low an arrival may be brought: a thousand feet above where
 // its approach is joined while another turns in ahead of it from the other
-// side, and the joining altitude itself otherwise or where it is already below
-// the step.
+// side or while it waits for its base near one already down (waitsAbove), and the
+// joining altitude itself otherwise or where it is already below the step.
 func (m *Module) stepped(ctx context.Context, state State, input contract.Input, f final, joinFt int) int {
 	above := joinFt + oppositeBaseFt
 	if assigned, known := assignedLevel(state); (known && assigned < above) || input.World.Ownship.AltitudeFtMSL < float64(above) {
 		return joinFt
 	}
 	if _, opposite := m.oppositeAhead(ctx, input, f); opposite {
+		return above
+	}
+	if standing := input.World.Ownship.AltitudeFtMSL >= float64(above+partWayMarginFt) || assignedLevelIs(state, above); standing &&
+		m.waitsAbove(ctx, state, input, f) {
 		return above
 	}
 	return joinFt

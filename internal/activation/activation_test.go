@@ -518,17 +518,35 @@ func TestReportsInsideOneWindowBecomeOneWorldChange(t *testing.T) {
 	assert.Len(t, out.inputs(t, contract.RoleGround), 2, "the next window is a new one")
 }
 
-// A report taken over from a console that stopped can be old. If the aircraft
-// has reported since, a controller is not shown where it was.
-func TestAReportOlderThanTheFlightsOwnIsNotAWorldChange(t *testing.T) {
+// A report can wait: in a console that is behind, or with one that stopped. The
+// flight is still shown, where it is now and dated when it was there, and not
+// again for the reports that waited behind it.
+func TestAReportThatWaitedShowsWhereTheFlightIsNow(t *testing.T) {
 	worker, out, _, noted := console(t)
 	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "", ""))
 
 	require.NoError(t, worker.Reported(context.Background(), telemetry(flying.Add(-time.Hour))))
-	assert.Empty(t, out.inputs(t, contract.RoleGround))
+	inputs := out.inputs(t, contract.RoleGround)
+	require.Len(t, inputs, 1)
+	assert.Equal(t, flying, inputs[0].OccurredAt)
 
-	require.NoError(t, worker.Reported(context.Background(), telemetry(flying)))
+	for _, ago := range []time.Duration{time.Minute, 0} {
+		require.NoError(t, worker.Reported(context.Background(), telemetry(flying.Add(-ago))))
+	}
 	assert.Len(t, out.inputs(t, contract.RoleGround), 1)
+}
+
+// The flight's record is read off the same stream by another consumer, so it can
+// be behind the report. What it shows is not passed off as newer than it is.
+func TestAPositionIsNeverDatedLaterThanItWasObserved(t *testing.T) {
+	worker, out, _, noted := console(t)
+	require.NoError(t, noted.Note(context.Background(), "flight-a", contract.RoleGround, "", ""))
+
+	require.NoError(t, worker.Reported(context.Background(), telemetry(flying.Add(20*time.Second))))
+
+	inputs := out.inputs(t, contract.RoleGround)
+	require.Len(t, inputs, 1)
+	assert.Equal(t, flying, inputs[0].OccurredAt)
 }
 
 // Two consoles following the same aircraft in the same window produce the same
@@ -605,14 +623,14 @@ func TestATimerForAFlightThatIsGoneIsDroppedRatherThanFired(t *testing.T) {
 
 func quiet() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard, nil)) }
 
-func telemetry(at time.Time) event.Delivery {
+func telemetry(at time.Time) []event.Delivery {
 	report := gateway.TelemetryReport{
 		FlightID:   "flight-a",
 		ObservedAt: at,
 	}
 	envelope, _ := event.New("telemetry-"+at.Format(time.RFC3339Nano),
 		event.TypePluginTelemetry, at, report)
-	return event.Delivery{EntryID: "1-0", Event: envelope}
+	return []event.Delivery{{EntryID: "1-0", Event: envelope}}
 }
 
 // byField is a published-position directory that answers per airport, so the

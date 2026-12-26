@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -198,4 +199,43 @@ func TestAnAircraftTheConsoleFliesIsNotRecorded(t *testing.T) {
 	pending, err := streams.ClaimStale(ctx, gateway.TelemetryStream, recording.ConsumerGroup, "probe", 0, 10)
 	require.NoError(t, err)
 	assert.Empty(t, pending, "the AI flights' events are acknowledged, not left pending")
+}
+
+// acks counts the calls that acknowledge something.
+type acks struct {
+	*redisstore.Streams
+	calls atomic.Int32
+}
+
+func (a *acks) Ack(ctx context.Context, stream, group string, ids ...string) error {
+	a.calls.Add(1)
+	return a.Streams.Ack(ctx, stream, group, ids...)
+}
+
+// What is not recorded is passed over together. One call to Redis for each
+// report of an aircraft the console flies left a busy field's recorder
+// thousands of events behind.
+func TestWhatIsNotRecordedIsPassedOverTogether(t *testing.T) {
+	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	streams := &acks{Streams: redisstore.NewStreams(client)}
+	start := time.Date(2026, 12, 25, 21, 0, 0, 0, time.UTC)
+	for i := range 300 {
+		envelope := tick(t, fmt.Sprint("ai-", i), start)
+		envelope.FlightID = flight.SimulatedPrefix + "tt:1122:1795737204"
+		_, err := streams.Publish(t.Context(), gateway.TelemetryStream, envelope)
+		require.NoError(t, err)
+	}
+	_, err = streams.Publish(t.Context(), gateway.TelemetryStream, tick(t, "real", start))
+	require.NoError(t, err)
+	dir := t.TempDir()
+	worker, err := recording.NewWorker(redisstore.NewRecordingSessionStore(client, time.Hour), &plans{}, streams,
+		recording.WorkerConfig{Dir: dir, Consumer: "console-a", ReadBlock: 60 * time.Millisecond}, nil)
+	require.NoError(t, err)
+	recordUntilDrained(t, streams.Streams, worker)
+	assert.LessOrEqual(t, streams.calls.Load(), int32(4))
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	assert.Len(t, entries, 1, "the pilot's own report is still recorded")
 }

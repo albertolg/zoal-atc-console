@@ -49,8 +49,9 @@ const (
 // aircraft gets depends on the classes a use accepts, the procedure it flies
 // and, for a departure, where it is. The flow is the field's, decided once from
 // its weather and recorded, so that it turns only when the wind has
-// convincingly moved. The runway depends on the query and that flow and nothing
-// else, so every role and every console agrees about one aircraft. A change of
+// convincingly moved. The runway depends on the query, that flow and the field's
+// record of a runway an aircraft has stopped on, and nothing else, so every role
+// and every console agrees about one aircraft. A change of
 // flow moves an aircraft that has not yet been given a runway; a role that has
 // given one keeps it in its own state until it sees the field has turned.
 type RunwayQuery struct {

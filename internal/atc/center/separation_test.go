@@ -183,6 +183,7 @@ func TestALossStillAWayOffIsPreventedRatherThanAlerted(t *testing.T) {
 	assert.Equal(t, "TEST123, traffic, twelve o'clock, two five miles, flight level three five zero, A339, descend and maintain flight level three four zero.",
 		result.Transmission.Text)
 	assert.Equal(t, contract.CategoryInstruction, result.Transmission.Category)
+	assert.True(t, result.Transmission.Separates, "it goes ahead of routine calls")
 	require.Len(t, result.Transmission.Elements, 1)
 
 	// The traffic then descends into the level this aircraft was given.
@@ -192,6 +193,7 @@ func TestALossStillAWayOffIsPreventedRatherThanAlerted(t *testing.T) {
 	require.NotNil(t, alert.Transmission)
 	assert.Contains(t, alert.Transmission.Text, "traffic alert, twelve o'clock")
 	assert.Equal(t, contract.CategorySafetyAlert, alert.Transmission.Category)
+	assert.False(t, alert.Transmission.Separates)
 }
 
 // Of two aircraft this position works, only one is moved.

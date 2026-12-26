@@ -59,6 +59,9 @@ func guidanceFor(field *diagram, instruction TaxiInstruction) contract.Guidance 
 	if instruction.HoldShort != "" {
 		for i, id := range instruction.Path {
 			node, found := field.nodes[id]
+			if instruction.HoldLine != "" && i < instruction.passedLines() {
+				continue
+			}
 			if found && node.Kind == contract.SurfaceRunwayHold && samePavement(field, node.Runway, instruction.HoldShort) {
 				stop = i
 				break

@@ -100,6 +100,11 @@ type Cockpit struct {
 	stream event.Stream
 	cfg    CockpitConfig
 	log    *slog.Logger
+	// answered is told that the menu just taken off the radio is the
+	// position's answer to the aircraft having heard a generation, and left
+	// that an aircraft's session has ended. Both are the pilots' (NewPilots).
+	answered func(ctx context.Context, flightID string, generation uint64)
+	left     func(ctx context.Context, flightID string)
 
 	mu       sync.Mutex
 	flights  map[string]*boarded
@@ -322,6 +327,9 @@ func (c *Cockpit) leave(ctx context.Context, flightID, reason string, end bool) 
 	<-b.done
 	var err error
 	if end {
+		if c.left != nil {
+			c.left(ctx, flightID)
+		}
 		err = c.endSession(ctx, flightID, b.opened, reason)
 	}
 	now := c.cfg.Now()

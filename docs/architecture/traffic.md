@@ -211,6 +211,13 @@ already checked by the explorer: **a flight pressing only `Readback` and
 path, so it is cheap and runs in the gate) for every explored flight.
 
 **Its own airmanship**, not ATC's job and not optional:
+- "Hold position" and "line up and wait" end a takeoff clearance it has not
+  used. Short of the hold line it is back on its taxi and stops there; past
+  the line it stops where it is, on the runway or not. Lined up, it waits as
+  it did. On its takeoff roll it goes. It moves onto the runway or takes off
+  again only when it is told to.
+- A crossing cancelled with "hold short of" the same runway is taken back,
+  and the same crossing said twice lets it past one hold short, not two.
 - It does not take off without a takeoff clearance. Without a landing
   clearance it goes around at 200 ft above the field and presses the
   go-around call if the menu offers it.
@@ -848,6 +855,17 @@ D10 is what makes the frequency feel busy instead of broken.
   itself is never held up by it (`QuietFrom`'s `except`), and keying up, by
   push-to-talk, button or AI press, ends it. A real pilot slower than the
   window is reminded, as on a real frequency.
+  An AI pilot with nothing to read back gives the window back. In a simulated
+  O'Hare of 25 December, 3,319 of 5,864 windows were never used: every "contact"
+  and pushback, most holds and most "continue taxi" offer no readback button,
+  and the silence was a quarter of the time calls waited on Ground and
+  Departure. The pilot decides on the menu that follows the delivery result,
+  which the console marks with the generation just heard (`MenuEvent.Heard`,
+  `Egress.Heard`) and sends even when unchanged. An earlier menu says nothing
+  about those words. If that menu does not come, the window runs out as
+  before. An aircraft that leaves gives it back too, but one handed to another
+  console does not. Nothing outside the pilot's own side knows which kind of
+  pilot it is, and a real pilot always has the full window.
 - **A real pilot's instruction is next (#1211).** Into Chicago on 28
   November Approach's "make left three-sixty" for ACA252 waited 56 seconds
   on a channel the AI traffic kept busy, and was flown from where the
@@ -864,6 +882,14 @@ D10 is what makes the frequency feel busy instead of broken.
   either, because the answer to the last instruction comes before the next.
   Nothing is cut off: a voice already on the air finishes, and a real pilot
   whose reports have stopped (paused) holds nothing.
+- **An instruction for separation is ahead of both.** At a simulated O'Hare on
+  25 December, 94 of 183 climbs and descents for traffic went out of date behind
+  routine calls and were never said. An ordinary instruction that keeps two
+  aircraft apart now goes ahead of every routine one, whoever is flying either
+  (`transmission.DutySeparation`). It still waits for a clear channel and for
+  readbacks, holds the channel as above, and only a safety alert talks over
+  anybody. A real pilot's routine instruction can so wait behind one to an
+  aircraft the console flies, and never behind more than four in a row.
 - **Real pilots hear AI pilots.** Today other pilots are read and not heard,
   because the client can only speak text. An AI pilot's call *is* text (the
   menu item's `Sentence`), so `internal/transmission` speaks it to every real

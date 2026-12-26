@@ -27,6 +27,8 @@ func TestACockpitIsSentOnlyMenusThatAreNewToIt(t *testing.T) {
 	}
 	wanted := menu(4*time.Second, "taxi")
 	wanted.Wanted = true
+	heard := menu(4500*time.Millisecond, "taxi")
+	heard.Heard = 7
 	otherRole := menu(0, "taxi")
 	otherRole.Role = contract.RoleTower
 	otherChannel := menu(0, "taxi")
@@ -44,6 +46,7 @@ func TestACockpitIsSentOnlyMenusThatAreNewToIt(t *testing.T) {
 		{menu(3*time.Second, "taxi"), false, "offering what it already offers"},
 		{menu(2*time.Second, "pushback"), false, "older than one withheld as unchanged, so still out of date"},
 		{wanted, true, "asked for, so sent though unchanged"},
+		{heard, true, "after something was heard, so sent though unchanged"},
 		{menu(5*time.Second, "pushback"), true, "a new offer"},
 		{menu(6*time.Second, "taxi"), true, "changed back is changed"},
 		{menu(7*time.Second, ""), true, "nothing to compare"},

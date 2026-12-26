@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -43,9 +42,7 @@ type Worker struct {
 	stream   event.Stream
 	config   WorkerConfig
 	log      *slog.Logger
-
-	mu       sync.Mutex
-	reported map[string]int64
+	behind   *behind
 }
 
 func NewWorker(flights Flights, stations Stations, pictures surveillance.PictureSource, timers Timers, interest Interest,
@@ -73,9 +70,9 @@ func NewWorker(flights Flights, stations Stations, pictures surveillance.Picture
 		log = slog.Default()
 	}
 	return &Worker{
-		facts:  facts{flights: flights, station: stations, world: pictures, interest: interest},
+		facts:  facts{flights: flights, station: stations, world: pictures, interest: interest, now: cfg.Now},
 		timers: timers, interest: interest, stream: stream, config: cfg, log: log,
-		reported: map[string]int64{},
+		behind: newBehind(),
 	}, nil
 }
 

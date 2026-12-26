@@ -23,10 +23,13 @@ import (
 // neither takes the flow's first. It finds nothing for a query about the field,
 // or a flow with no use for the operation.
 //
+// avoided is the ends to leave out, where that leaves one its class may use. Nil
+// leaves out none.
+//
 // comesFrom is where an arrival filed to come from, asked for only when there is
 // a choice of runway left. Nil says nothing.
 func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQuery, class string,
-	comesFrom func() (geo.Point, bool)) (navdata.FlowRule, bool) {
+	avoided func(end string) bool, comesFrom func() (geo.Point, bool)) (navdata.FlowRule, bool) {
 	if query.Operation == contract.RunwayForField || flowName == "" {
 		return navdata.FlowRule{}, false
 	}
@@ -70,6 +73,9 @@ func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQue
 			}
 			return false
 		})
+	}
+	if avoided != nil {
+		narrow(func(rule navdata.FlowRule) bool { return !avoided(rule.Runway) })
 	}
 	if name := strings.TrimSpace(query.Procedure); name != "" {
 		for _, procedure := range airport.Procedures {

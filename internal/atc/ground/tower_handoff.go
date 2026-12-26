@@ -81,6 +81,9 @@ func (m *Module) requestCrossing(ctx context.Context, rec *recorder, state State
 	destination, intersection := "", ""
 	var reservedTo *string
 	if state.Taxi != nil {
+		if state.Taxi.owesHoldShorts() {
+			return m.askAgain(rec, *state.Taxi, input, also...)
+		}
 		field, _ := m.field(ctx, input)
 		clear := false
 		if reservedTo, clear = m.takeOnward(ctx, input, field, *state.Taxi, runway); !clear {

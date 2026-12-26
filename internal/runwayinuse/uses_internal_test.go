@@ -40,7 +40,7 @@ func TestAHubsJetsAreSharedOverTheRunwaysItReallyUses(t *testing.T) {
 	landed := map[string]int{}
 	for i := range 300 {
 		use, picked := pickUse(corrected, "Easterly flow",
-			contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: fmt.Sprintf("flight-%d", i)}, "jets", nil)
+			contract.RunwayQuery{Operation: contract.RunwayArrival, FlightID: fmt.Sprintf("flight-%d", i)}, "jets", nil, nil)
 		require.True(t, picked)
 		landed[use.Runway]++
 	}
@@ -51,7 +51,7 @@ func TestAHubsJetsAreSharedOverTheRunwaysItReallyUses(t *testing.T) {
 
 	for runway, frequency := range map[string]contract.FrequencyHz{"08R": 125700000, "09L": 125650000} {
 		use, picked := pickUse(corrected, "Easterly flow",
-			contract.RunwayQuery{Operation: contract.RunwayDeparture, Runway: runway}, "jets", nil)
+			contract.RunwayQuery{Operation: contract.RunwayDeparture, Runway: runway}, "jets", nil, nil)
 		require.True(t, picked)
 		assert.Equal(t, runway, use.Runway)
 		assert.Equal(t, frequency, use.FrequencyHz)

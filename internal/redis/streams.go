@@ -319,6 +319,31 @@ func (s *Streams) ExpireStream(ctx context.Context, stream string, ttl time.Dura
 	return nil
 }
 
+// Dropped is how many entries were trimmed off a stream since a group last read
+// it, that the group had not read: those added since, less those still there.
+// Zero for a group that has read nothing yet, which lost nothing it was there
+// for.
+func (s *Streams) Dropped(ctx context.Context, stream, group string) (int64, error) {
+	// The stream first: a read between the two makes the answer too small and
+	// never too large.
+	info, err := s.redis.Raw().XInfoStream(ctx, s.key(stream)).Result()
+	if err != nil {
+		return 0, fmt.Errorf("redis streams: inspect %s: %w", stream, err)
+	}
+	groups, err := s.redis.Raw().XInfoGroups(ctx, s.key(stream)).Result()
+	if err != nil {
+		return 0, fmt.Errorf("redis streams: inspect the groups of %s: %w", stream, err)
+	}
+	for _, read := range groups {
+		if read.Name == group && read.EntriesRead > 0 {
+			return max(info.EntriesAdded-read.EntriesRead-info.Length, 0), nil
+		}
+	}
+	return 0, nil
+}
+
+var _ event.Dropper = (*Streams)(nil)
+
 func (s *Streams) Ack(ctx context.Context, stream, group string, entryIDs ...string) error {
 	if len(entryIDs) == 0 {
 		return nil

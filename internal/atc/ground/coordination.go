@@ -99,26 +99,30 @@ func (m *Module) backFromTower(ctx context.Context, rec *recorder, state State, 
 		// Without the diagram Ground cannot say what is left of the route, and
 		// a resumed taxi could run to another runway.
 		rec.Add(eventSurfaceUnavailable, surfaceUnavailable{Airport: input.Station.Facility, Reason: issue})
-		rec.Add(eventTaxiResumed, taxiResumed{Crossed: crossed})
+		rest := *state.Taxi
+		rest.setHolds(holdsAfter(nil, state.Taxi, crossed))
+		rec.Add(eventTaxiResumed, taxiResumed{Crossed: crossed, NextHoldShort: rest.HoldShort, Holds: rest.holds()})
 		return rec.Silent("ground_surface_unavailable")
 	}
 
-	next := nextHoldAfter(field, state, crossed)
-	callsign := input.Flight.Callsign
-	words := continueTaxiWords(callsign, *state.Taxi, next)
-	rec.Add(eventTaxiResumed, taxiResumed{
-		Crossed: crossed, NextHoldShort: next,
-		TransmissionID: input.TransmissionID(), Phrase: contract.PhraseOf(words),
-		IssuedAtTurn: input.Flight.TurnsCaptured,
-		Unspoken:     !input.OnFrequency(),
-	})
+	rest := *state.Taxi
+	rest.setHolds(holdsAfter(field, state.Taxi, crossed))
+	resumed := taxiResumed{Crossed: crossed, NextHoldShort: rest.HoldShort, Holds: rest.holds()}
+	if again := rest.pastTheRunway(field, crossed); again != nil {
+		rest.Taxi, resumed.Taxi = again, again
+	}
+	words := continueTaxiWords(input.Flight.Callsign, rest, runwaysOf(rest.holds()))
+	resumed.TransmissionID, resumed.Phrase = input.TransmissionID(), contract.PhraseOf(words)
+	resumed.IssuedAtTurn, resumed.Unspoken = input.Flight.TurnsCaptured, !input.OnFrequency()
+	rec.Add(eventTaxiResumed, resumed)
 	if !input.OnFrequency() {
 		// Handed back but not on this frequency yet. The taxi is resumed in
-		// state because the aircraft is Ground's again, but nothing is said;
-		// the pilot still has the instruction they read back.
+		// state because the aircraft is Ground's again, but nothing is said:
+		// the pilot has the hold shorts still ahead from the route they read
+		// back.
 		return rec.Silent("aircraft_not_addressable_on_ground_frequency")
 	}
-	return rec.instruct(input, contract.CategoryInstruction, words, state.Taxi.taxiElements(next),
+	return rec.instruct(input, contract.CategoryInstruction, words, rest.taxiElements(),
 		readbackTimer(input.TransmissionID(), input.Since(), words))
 }
 
@@ -140,67 +144,6 @@ func (m *Module) keptByTower(rec *recorder, state State, event contract.Coordina
 	}
 	rec.Add(eventHandedToTower, handedToTower{Runway: destination, Purpose: handoffForDeparture})
 	return rec.Silent("ground_aircraft_kept_by_tower_to_depart")
-}
-
-// nextHoldAfter is where the aircraft stops once it is across this runway. The
-// rest of the committed route is walked from the hold it is leaving, because a
-// route can meet a second runway and clearing the first says nothing about it.
-func nextHoldAfter(field *diagram, state State, crossed string) string {
-	if state.Taxi == nil {
-		return ""
-	}
-	instruction := *state.Taxi
-	remaining := remainingPath(field, instruction, crossed)
-	if len(remaining) == 0 {
-		if instruction.DestinationRunway {
-			return instruction.Destination
-		}
-		return ""
-	}
-	// Holds for the runway being crossed are skipped: a diagram may carry one
-	// on each side of the pavement, and the aircraft must not be stopped again
-	// right after crossing.
-	for _, id := range nodeIDs(remaining[0].From, remaining)[1:] {
-		node, found := field.nodes[id]
-		if !found || node.Kind != contract.SurfaceRunwayHold || samePavement(field, node.Runway, crossed) {
-			continue
-		}
-		if id == instruction.DestinationNode {
-			break
-		}
-		return field.flowEnd(node.Runway, instruction.Flow)
-	}
-	if arrival, found := field.nodes[instruction.DestinationNode]; found && arrival.Kind == contract.SurfaceRunwayHold {
-		return field.flowEnd(arrival.Runway, instruction.Flow)
-	}
-	return ""
-}
-
-// remainingPath is the committed route from the hold the aircraft is leaving to
-// where it was sent.
-func remainingPath(field *diagram, instruction TaxiInstruction, crossed string) []contract.SurfaceEdge {
-	start := -1
-	for i, id := range instruction.Path {
-		node, found := field.nodes[id]
-		if found && node.Kind == contract.SurfaceRunwayHold && samePavement(field, node.Runway, crossed) {
-			start = i
-			break
-		}
-	}
-	if start < 0 || start >= len(instruction.Path)-1 {
-		return nil
-	}
-	var remaining []contract.SurfaceEdge
-	for i := start; i < len(instruction.Path)-1; i++ {
-		taxiway, known := field.taxiwayBetween(instruction.Path[i], instruction.Path[i+1])
-		if !known {
-			return nil
-		}
-		remaining = append(remaining, contract.SurfaceEdge{
-			From: instruction.Path[i], To: instruction.Path[i+1], Taxiway: taxiway,
-		})
-	}
-	return remaining
 }
 
 func coordinatedRunway(event contract.CoordinationEvent) (string, bool) {
@@ -257,6 +200,12 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		})
 		return rec.Silent("ground_contact_tower_settled")
 
+	case state.HoldID != "" && state.HoldID == result.TransmissionID:
+		// The next report sends the aircraft on where the way is clear, or stops
+		// it again where it was not heard and the aircraft is still closing.
+		rec.Add(eventHoldSettled, holdSettled{Delivered: result.Delivered})
+		return rec.Silent("ground_hold_settled")
+
 	case !result.Delivered && state.RouteWatch.ContinueID == result.TransmissionID:
 		// Still holding, and said again on the next report.
 		watch := state.RouteWatch
@@ -269,6 +218,8 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		// The pilot is still holding, having read the hold back. Said again on
 		// the next report that finds room.
 		rec.Add(eventSpacingHeld, spacingHeld{TrackID: state.ResumedFrom, At: input.Since()})
+		// The way had been clear for long enough when that was decided.
+		rec.Add(eventWayClear, wayClear{Since: input.Since().Add(-clearFor)})
 		rec.Add(eventHoldReadBack, holdReadBack{})
 		return rec.Silent("ground_continue_taxi_not_delivered")
 

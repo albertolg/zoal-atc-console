@@ -109,9 +109,7 @@ func (p *Pilots) onAQuietChannel(ctx context.Context, now time.Time, ready []wor
 			}
 		}
 		// Keyed up: the window kept for its readback is used.
-		if err := p.cfg.Occupancy.Release(ctx, channel, frequency.ReadbackHolder(w.flightID)); err != nil {
-			p.log.Debug("ai pilot could not end its readback window", "flight_id", w.flightID, "error", err)
-		}
+		p.endWindow(ctx, w.flightID, channel)
 		out = append(out, w)
 	}
 	return out

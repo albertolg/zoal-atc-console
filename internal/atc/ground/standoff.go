@@ -3,6 +3,7 @@ package ground
 import (
 	"context"
 	"hash/fnv"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -154,7 +155,7 @@ func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input 
 // never end. One holding this route the same way is a queue and is waited for
 // however long it takes.
 func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
-	if state.Taxi == nil || state.SpacingHeld == "" || state.RampHeld != "" ||
+	if state.Taxi == nil || state.SpacingHeld == "" || state.RampHeld != "" || !state.ClearSince.IsZero() ||
 		state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" || state.Emergency {
 		return contract.Outcome{}, false, nil
 	}
@@ -288,32 +289,35 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		return contract.Outcome{}, false, nil
 	}
 	instruction := *state.Taxi
-	callsign := input.Flight.Callsign
 	remaining := pathAhead(field, input, instruction.Path)
-	out, meters, found := m.comingOut(ctx, field, input, instruction, remaining)
+	out, meters, found := m.comingOut(ctx, field, input, instruction, remaining, reportsCount(state.RampHeld != ""))
 
 	if state.RampHeld == "" {
 		if !found {
 			return contract.Outcome{}, false, nil
 		}
 		m.releaseAhead(ctx, input, field, instruction.Path)
-		rec.Add(eventSpacingHeld, spacingHeld{TrackID: out.ID, Meters: meters, At: input.Since(), Ramp: true})
-		if state.SpacingHeld == out.ID {
-			// Already told to hold for this aircraft: the hold stands, and only
-			// what ends it changes.
+		if state.SpacingHeld == out.ID || state.SpacingHeld != "" && holdWaiting(state, input) {
+			// Already told to hold, for this aircraft or in words still on their
+			// way to the pilot: the hold stands, and only what ends it changes.
+			rec.Add(eventSpacingHeld, spacingHeld{TrackID: out.ID, Meters: meters, At: input.Since(), Ramp: true})
 			outcome, err := rec.Silent("ground_ramp_held")
 			return outcome, true, err
 		}
-		words := line("hold_position_traffic_ahead")
-		if described := strings.TrimSpace(out.AircraftType); described != "" {
-			words = line("hold_position_ahead", "traffic", described)
-		}
-		outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, words),
-			[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
+		outcome, err := sayHold(rec, input, out, meters, true)
 		return outcome, true, err
 	}
 
 	if found {
+		if !state.ClearSince.IsZero() {
+			// Traffic again, and way is given again.
+			m.releaseAhead(ctx, input, field, instruction.Path)
+			notClear(rec, state, input, out, meters, true)
+		}
+		if holdUnheard(state, input) && ownship.GroundspeedKts > spacingMovingKts {
+			outcome, err := sayHold(rec, input, out, meters, true)
+			return outcome, true, err
+		}
 		if waited(state.RampHeldAt, input, true) && standingStill(out, input) {
 			if outcome, decided, err := m.reroute(ctx, rec, state, input, destinationSlot(instruction), []contract.Track{out}, "ramp"); decided || err != nil {
 				return outcome, true, err
@@ -322,22 +326,28 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		outcome, err := rec.Silent("ground_ramp_held")
 		return outcome, true, err
 	}
-	reservation, authoritative := m.reserveRoute(ctx, input, remaining, instruction.ReservedTo)
-	if authoritative && !reservation.Granted {
-		outcome, err := rec.Silent("ground_ramp_held")
-		return outcome, true, err
+	if state.ClearSince.IsZero() {
+		// Taken when the way clears and not when the aircraft is sent on: it may
+		// not have heard the hold yet, and still be rolling.
+		reservation, authoritative := m.reserveRoute(ctx, input, remaining, instruction.ReservedTo)
+		if authoritative && !reservation.Granted {
+			outcome, err := rec.Silent("ground_ramp_held")
+			return outcome, true, err
+		}
+		rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
 	}
-	rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
-	rec.Add(eventSpacingResumed, spacingResumed{ID: input.TransmissionID()})
-	outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, line("continue_taxi")),
-		[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
+	if !longClear(rec, state, input) || holdWaiting(state, input) {
+		return contract.Outcome{}, false, nil
+	}
+	outcome, err := sayContinue(rec, state, input, 0)
 	return outcome, true, err
 }
 
 // comingOut is the nearest aircraft an arrival has to give way to: one on the
 // stand it was sent to, one coming down its route the other way, or one
-// standing on its route that is not queued the same way.
-func (m *Module) comingOut(ctx context.Context, field *diagram, input contract.Input, instruction TaxiInstruction, remaining []string) (contract.Track, float64, bool) {
+// standing on its route ahead that is not queued the same way. A report older than
+// oldest does not count.
+func (m *Module) comingOut(ctx context.Context, field *diagram, input contract.Input, instruction TaxiInstruction, remaining []string, oldest time.Duration) (contract.Track, float64, bool) {
 	ownship := input.World.Ownship
 	stand, standKnown := field.nodes[instruction.DestinationNode]
 	var nearest contract.Track
@@ -346,7 +356,7 @@ func (m *Module) comingOut(ctx context.Context, field *diagram, input contract.I
 		if track.FlightID == input.Flight.ID || !onSurfaceWith(track, ownship) {
 			continue
 		}
-		if track.Observed() && !track.Fresh(input.Since(), trafficFreshness) {
+		if track.Observed() && !track.Fresh(input.Since(), oldest) {
 			continue
 		}
 		position := contract.AircraftState{LatitudeDeg: track.LatitudeDeg, LongitudeDeg: track.LongitudeDeg, OnGround: true}
@@ -370,11 +380,16 @@ func (m *Module) comingOut(ctx context.Context, field *diagram, input contract.I
 		stopped := track.Motion != contract.MotionMoving
 		switch {
 		case onStand:
+		case track.Observed() && !track.Fresh(input.Since(), trafficFreshness) && behindOnRoute(field, ownship, track, remaining):
+			// Whichever way it was moving when it was last seen.
+			continue
 		case !stopped:
 			if track.GroundspeedKts < opposingKts || !opposed(track.GroundTrackDeg, heading) {
 				continue
 			}
 		case parkedBeside(field, track, remaining):
+			continue
+		case behindOnRoute(field, ownship, track, remaining):
 			continue
 		case m.goesThisWay(ctx, input, track, remaining):
 			continue
@@ -384,6 +399,59 @@ func (m *Module) comingOut(ctx context.Context, field *diagram, input contract.I
 		}
 	}
 	return nearest, best, found
+}
+
+// behindOnRoute reports a target this aircraft has already taxied past: behind
+// its tail, and nowhere near any of the route still to go. The part of a route
+// not yet passed begins at a place behind the aircraft (pathAhead), so a target
+// back there is on it. Where either cannot be told it is not behind.
+func behindOnRoute(field *diagram, ownship contract.AircraftState, track contract.Track, path []string) bool {
+	here, there := ownship.Position(), track.Position()
+	east, north := here.OffsetMeters(there)
+	bearing := math.Atan2(east, north) * 180 / math.Pi
+	if off := math.Abs(math.Remainder(bearing-ownship.HeadingDeg, 360)); off <= 90 {
+		return false
+	}
+	places := make([]geo.Point, len(path))
+	for i, id := range path {
+		node := field.nodes[id]
+		places[i] = node.Position()
+	}
+	on, onMeters := -1, float64(pavementMeters)
+	for i := 0; i+1 < len(places); i++ {
+		if meters := here.MetersFromSegment(places[i], places[i+1]); meters < onMeters {
+			on, onMeters = i, meters
+		}
+	}
+	if on < 0 {
+		return false
+	}
+	for i := on; i+1 < len(places); i++ {
+		from, to := places[i], places[i+1]
+		if there.MetersFromSegment(from, to) > pavementMeters {
+			continue
+		}
+		reached := 0.0
+		if i == on {
+			reached = metersDown(from, to, here)
+		}
+		if metersDown(from, to, there) > reached {
+			return false
+		}
+	}
+	return true
+}
+
+// metersDown is how far down the line from one place to the next a third is,
+// negative for one before it starts.
+func metersDown(from, to, at geo.Point) float64 {
+	east, north := from.OffsetMeters(to)
+	length := math.Hypot(east, north)
+	if length == 0 {
+		return 0
+	}
+	atEast, atNorth := from.OffsetMeters(at)
+	return (atEast*east + atNorth*north) / length
 }
 
 // releaseAhead gives back the pavement ahead of an aircraft that has stopped

@@ -288,7 +288,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 		outcome, err := rec.instruct(input, category, text, assignment.elements(input),
 			readbacks.Arm(assignment.ID, input.Since()))
-		return outcome, true, err
+		return contract.Separating(outcome), true, err
 	}
 	return contract.Outcome{}, false, nil
 }

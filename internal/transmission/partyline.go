@@ -29,7 +29,8 @@ type Listeners interface {
 // Only what is said in range of the addressee, or by the station itself,
 // counts (frequency.Site).
 //
-// An instruction to a real pilot is not held up by the channel kept for one
+// An instruction to a real pilot, or one that keeps any aircraft apart from
+// traffic, is not held up by the channel kept for one
 // (frequency.NextUpHolder); anything else is.
 func (w *Worker) clear(ctx context.Context, addressee, station string, channel contract.FrequencyHz, duty Duty) bool {
 	if channel == 0 {
@@ -44,7 +45,7 @@ func (w *Worker) clear(ctx context.Context, addressee, station string, channel c
 	site := w.siteOf(ctx, addressee, station)
 	if w.occupancy != nil {
 		var except []string
-		if duty == DutyRoutine {
+		if duty.ahead() {
 			except = append(except, frequency.AnyNextUp)
 		}
 		if quiet, err := w.occupancy.QuietFrom(ctx, channel, site, now, except...); err == nil && quiet.After(now) {

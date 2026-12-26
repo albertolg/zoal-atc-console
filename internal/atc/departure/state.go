@@ -120,8 +120,13 @@ type State struct {
 	// UrgentTracks are those of them alerted about for unsafe proximity
 	// (2-1-6). One kept apart with an ordinary instruction first may still be
 	// alerted about, once, if that did not do it.
-	UrgentTracks  []string `json:"urgentTracks,omitempty"`
-	SchemaVersion uint16   `json:"schemaVersion"`
+	UrgentTracks []string `json:"urgentTracks,omitempty"`
+	// Separations are the turns and levels given for traffic that no word has
+	// come of, and SeparationOwed when the first of a run dropped unsaid was
+	// decided (separation_unheard.go).
+	Separations    []separationDecision `json:"separations,omitempty"`
+	SeparationOwed time.Time            `json:"separationOwed,omitzero"`
+	SchemaVersion  uint16               `json:"schemaVersion"`
 	// Asking is the transmission this controller heard, could not place, and
 	// told the pilot to stand by about. It is kept because a later activation
 	// answers it.
@@ -172,6 +177,10 @@ type State struct {
 	// SpacedTracks are the leaders this aircraft was overtaking that this
 	// position has already acted on, so one encounter is one remedy.
 	SpacedTracks []string `json:"spacedTracks,omitempty"`
+
+	// Reminding is the last reminder about each instruction still to be read back,
+	// while it has one (reminder.go).
+	Reminding []Reminder `json:"reminding,omitempty"`
 
 	DepartureRunway string `json:"departureRunway,omitempty"`
 	HandedTo        string `json:"handedTo,omitempty"`
@@ -487,6 +496,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		s.reminderDone(payload.ID, payload.ReadBack)
 		// By ID, so the right one of two outstanding instructions is marked.
 		if s.Climb != nil && s.Climb.ID == payload.ID {
 			s.Climb.Heard = true
@@ -544,6 +554,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Speed != nil && s.Speed.ID == payload.ID {
 			s.Speed.Reminders++
 		}
+
+	case eventReminderDecided:
+		payload, err := contract.DecodeEvent[Reminder](contract.RoleDeparture, event)
+		if err != nil {
+			return err
+		}
+		s.reminding(payload)
+
+	case eventReminderSettled:
+		payload, err := contract.DecodeEvent[reminderSettled](contract.RoleDeparture, event)
+		if err != nil {
+			return err
+		}
+		s.reminderSettled(payload)
 
 	case eventAltitudeQueried:
 		payload, err := contract.DecodeEvent[altitudeQueried](contract.RoleDeparture, event)
@@ -648,6 +672,21 @@ func (s *State) apply(event contract.DomainEvent) error {
 		} else {
 			s.LastDeliveryFailure = payload.Reason
 		}
+		s.separationHeard(payload)
+
+	case eventSeparationDecided:
+		payload, err := contract.DecodeEvent[separationDecision](contract.RoleDeparture, event)
+		if err != nil {
+			return err
+		}
+		s.separationDecided(payload)
+
+	case eventSeparationUnsaid:
+		payload, err := contract.DecodeEvent[separationUnsaid](contract.RoleDeparture, event)
+		if err != nil {
+			return err
+		}
+		s.separationUnsaid(payload.ID)
 
 	case eventEmergencyDeclared:
 		payload, err := contract.DecodeEvent[emergencyDeclared](contract.RoleDeparture, event)

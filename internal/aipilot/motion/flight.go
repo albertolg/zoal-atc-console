@@ -229,8 +229,10 @@ const LineUpRollM = 60.0
 // route first and enters abeam its end. The line-up authorises it past one hold
 // short, this runway's: the one it is stopped at or, still taxiing, the last on
 // the route. Any before that is a crossing and still stops it.
+//
+// It ends a take-off clearance not used yet: the aircraft lines up and waits.
 func (f *Flight) LineUp(runway Runway) {
-	f.now.Runway = runway
+	f.now.Runway, f.now.Rolling, f.now.LineUpHold = runway, false, nil
 	var route, holds []Point
 	from := f.State.Position
 	if f.Phase == PhaseTaxiing && f.taxi != nil && !f.now.LiningUp {
@@ -241,9 +243,14 @@ func (f *Flight) LineUp(runway Runway) {
 		switch {
 		case len(holds) == 0:
 		case f.taxi.Holding():
-			holds = holds[1:]
+			f.now.LineUpHold, holds = &holds[0], holds[1:]
 		default:
-			holds = holds[:len(holds)-1]
+			f.now.LineUpHold, holds = &holds[len(holds)-1], holds[:len(holds)-1]
+		}
+	} else if f.Phase == PhaseStopped && f.taxi != nil {
+		// At the end of its taxi, which can be the hold line itself.
+		if _, left := f.taxi.Remaining(); len(left) > 0 {
+			f.now.LineUpHold = &left[len(left)-1]
 		}
 	}
 	far := Destination(runway.Threshold, runway.CourseDeg, 1)
@@ -251,6 +258,24 @@ func (f *Flight) LineUp(runway Runway) {
 	route = append(route, entry, Destination(entry, runway.CourseDeg, LineUpRollM/MetresPerNM))
 	f.taxi = NewTaxi(route, holds)
 	f.steerer, f.Phase, f.now.Paused, f.now.LiningUp = f.taxi, PhaseTaxiing, false, true
+}
+
+// HoldPosition stops a taxi or a pushback where it is. It ends a take-off clearance
+// not used yet: one short of the runway's hold line is back on its taxi, to stop
+// there, and one past it stays where it stops until it is cleared again. An aircraft
+// lined up waits as it did, and one on its take-off roll goes.
+func (f *Flight) HoldPosition() {
+	f.now.Paused, f.now.Rolling = true, false
+	hold := f.now.LineUpHold
+	if f.Phase != PhaseTaxiing || !f.now.LiningUp || hold == nil || !f.taxi.shortOf(f.State, *hold) {
+		return
+	}
+	// The last two points are the way onto the runway (LineUp).
+	taxi := &f.taxi.now
+	taxi.Route = taxi.Route[:len(taxi.Route)-2]
+	taxi.Next = min(taxi.Next, len(taxi.Route))
+	taxi.Holds = append(taxi.Holds, *hold)
+	f.now.LiningUp, f.now.LineUpHold = false, nil
 }
 
 // TakeOff rolls, lifts off at the rotate speed and climbs out on the runway

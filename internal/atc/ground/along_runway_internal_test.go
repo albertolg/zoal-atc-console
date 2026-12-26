@@ -54,7 +54,7 @@ func TestALegAlongARunwayIsSaidAsTheRunway(t *testing.T) {
 	}
 
 	hold := holdShortFor(field, "n226", path, field.nodes["s6"], "25")
-	words := taxiWords("POE2267", place{Label: "Cargo Gate 40"}, route, along, hold, nil)
+	words := taxiWords("POE2267", place{Label: "Cargo Gate 40"}, route, along, []string{hold}, nil)
 	assert.Equal(t, "POE2267, taxi to Cargo Gate 40 via Echo, runway three two, Charlie, Bravo, hold short of runway three two.",
 		words.In(contract.LanguageEnglish))
 

@@ -24,7 +24,7 @@ type MenuFenceStore struct {
 func NewMenuFenceStore(client *Client) *MenuFenceStore { return &MenuFenceStore{redis: client} }
 
 // sendMenu drops a menu decided before the slot's newest and, unless it was
-// asked for or carries no fingerprint, one offering what the slot was last
+// asked for, follows something the pilot heard or carries no fingerprint, one offering what the slot was last
 // sent. A menu withheld as unchanged still moves the slot's time on, so an
 // older one arriving after it is still out of date.
 var sendMenu = redisgo.NewScript(`
@@ -48,7 +48,7 @@ func (s *MenuFenceStore) Send(ctx context.Context, menu atcruntime.MenuEvent) (b
 	}
 	field := string(menu.Role) + "|" + strconv.FormatInt(int64(menu.FrequencyHz), 10)
 	wanted := "0"
-	if menu.Wanted {
+	if menu.Wanted || menu.Heard != 0 {
 		wanted = "1"
 	}
 	sent, err := sendMenu.Run(ctx, s.redis.Raw(), []string{s.redis.Key("controller-menu-sent", menu.FlightID)},

@@ -293,7 +293,8 @@ A projection that answers "who is flying and what are they tuned to".
   `plugin-presence`, `plugin-telemetry` and `stt-completed` and writes the
   record through `flight.Store`. The store must ignore an observation older
   than the one it holds, because the streams are not ordered against each
-  other.
+  other. Position reports are taken in for different flights side by side, and
+  the reports waiting for one flight as one, the newest.
 
 `FlightsConfig.Filed` lets a filed plan's callsign override the simulator's,
 since the strip is what the controller and pilot both use.

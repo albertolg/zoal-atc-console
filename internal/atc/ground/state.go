@@ -63,6 +63,8 @@ const (
 	eventQuestionPrepared      = "ground.question_prepared"
 	eventSpacingHeld           = "ground.taxi_spacing_held"
 	eventSpacingResumed        = "ground.taxi_spacing_resumed"
+	eventWayClear              = "ground.way_ahead_clear"
+	eventHoldSettled           = "ground.hold_settled"
 	eventHoldReadBack          = "ground.hold_read_back"
 	eventTaxiRouteRenewed      = "ground.taxi_route_renewed"
 	eventTaxiRerouted          = "ground.taxi_rerouted"
@@ -97,6 +99,19 @@ type TaxiInstruction struct {
 	AlongRunways []string `json:"alongRunways,omitempty"`
 	Path         []string `json:"path,omitempty"`
 	HoldShort    string   `json:"holdShort,omitempty"`
+	// HoldLine is the place on Path of the hold line HoldShort is about. Empty
+	// is the runway the taxi ends at.
+	HoldLine string `json:"holdLine,omitempty"`
+	// Later is the hold shorts after that one, given with the route. Each is in
+	// force from then on, and becomes HoldShort once the runway before it has
+	// been crossed.
+	Later []HoldPoint `json:"later,omitempty"`
+	// HoldsReadBack is whether the pilot has read this route back with all its
+	// hold shorts, which saying the rest of it again after a crossing does not
+	// undo.
+	HoldsReadBack bool `json:"holdsReadBack,omitempty"`
+	// AskedAt is when the pilot was last given these words or asked for them.
+	AskedAt time.Time `json:"askedAt,omitzero"`
 	// Flow is the runway end the aircraft's traffic is moving toward: the
 	// runway it was sent to, or the one the field was using when it was sent
 	// somewhere else. Every runway the route meets is named by the end
@@ -130,8 +145,8 @@ type TaxiInstruction struct {
 }
 
 // taxiElement is a taxi instruction as an element: where to, the way, the
-// taxiways said and the runway to stop before.
-func taxiElement(field *diagram, i TaxiInstruction, holdShort string) contract.Element {
+// taxiways said and the runways to stop before.
+func taxiElement(field *diagram, i TaxiInstruction, holdShort []string) contract.Element {
 	e := contract.Element{Kind: contract.ElementTaxi, Taxiways: i.Route}
 	if i.DestinationRunway {
 		e.Runway = i.Destination
@@ -141,8 +156,8 @@ func taxiElement(field *diagram, i TaxiInstruction, holdShort string) contract.E
 	} else {
 		e.Fix = i.Destination
 	}
-	if holdShort != "" {
-		e.HoldShort = []string{holdShort}
+	if len(holdShort) > 0 {
+		e.HoldShort = holdShort
 	}
 	for _, id := range i.Path {
 		if node, found := field.nodes[id]; found {
@@ -152,16 +167,16 @@ func taxiElement(field *diagram, i TaxiInstruction, holdShort string) contract.E
 	return e
 }
 
-// taxiElements is the instruction's element with the hold short it now
+// taxiElements is the instruction's element with the hold shorts it now
 // carries, or none for an instruction from before elements were kept.
-func (i *TaxiInstruction) taxiElements(holdShort string) []contract.Element {
+func (i *TaxiInstruction) taxiElements() []contract.Element {
 	if i.Taxi == nil {
 		return nil
 	}
 	e := *i.Taxi
 	e.HoldShort = nil
-	if holdShort != "" {
-		e.HoldShort = []string{holdShort}
+	if holds := i.holds(); len(holds) > 0 {
+		e.HoldShort = runwaysOf(holds)
 	}
 	return []contract.Element{e}
 }
@@ -240,6 +255,15 @@ type State struct {
 	// routes it round an aircraft that never moves (breakHeadOn). Zero is a
 	// hold of unknown age and counts as old enough.
 	SpacingHeldAt time.Time `json:"spacingHeldAt"`
+	// HoldID is the "hold position" that said so while nobody knows yet whether
+	// the pilot heard it, HoldAt when it was decided, and HoldUnheard whether
+	// they are known not to have (hold_heard.go).
+	HoldID      string    `json:"holdId,omitempty"`
+	HoldAt      time.Time `json:"holdAt,omitzero"`
+	HoldUnheard bool      `json:"holdUnheard,omitempty"`
+	// ClearSince is since when the way ahead of a held aircraft has been clear.
+	// Zero is traffic still there.
+	ClearSince time.Time `json:"clearSince,omitzero"`
 	// ResumedID is the last transmission that ended such a hold, and ResumedFrom
 	// the aircraft it was behind, so a pilot who never heard it is still held.
 	ResumedID   string `json:"resumedId,omitempty"`
@@ -456,7 +480,8 @@ type readbackRejected struct {
 	Heard    string `json:"heard,omitempty"`
 }
 type readbackOverdue struct {
-	ID string `json:"id"`
+	ID string    `json:"id"`
+	At time.Time `json:"at,omitzero"`
 }
 type holdShortAcknowledged struct {
 	Runway string `json:"runway"`
@@ -470,10 +495,14 @@ type taxiResumed struct {
 	Crossed string `json:"crossed"`
 	// NextHoldShort is where the rest of the route stops: another runway the
 	// route meets, the destination runway, or nothing.
-	NextHoldShort  string `json:"nextHoldShort,omitempty"`
-	Unspoken       bool   `json:"unspoken,omitempty"`
-	IssuedAtTurn   uint64 `json:"issuedAtTurn,omitempty"`
-	TransmissionID string `json:"transmissionId,omitempty"`
+	NextHoldShort string `json:"nextHoldShort,omitempty"`
+	// Holds is NextHoldShort with its place on the route, and those after it.
+	Holds []HoldPoint `json:"holds,omitempty"`
+	// Taxi is the element for the rest of the route, where that is not the whole.
+	Taxi           *contract.Element `json:"taxi,omitempty"`
+	Unspoken       bool              `json:"unspoken,omitempty"`
+	IssuedAtTurn   uint64            `json:"issuedAtTurn,omitempty"`
+	TransmissionID string            `json:"transmissionId,omitempty"`
 	contract.Phrase
 }
 type incursionObserved struct {
@@ -546,6 +575,14 @@ type handoffSettled struct {
 
 type coordinationSeen struct {
 	Kind string `json:"kind"`
+}
+
+// endSpacingHold is an aircraft no longer held for traffic on its way.
+func (s *State) endSpacingHold() {
+	s.SpacingHeld, s.SpacingHeldAt = "", time.Time{}
+	s.HoldID, s.HoldAt, s.HoldUnheard, s.ClearSince = "", time.Time{}, false, time.Time{}
+	s.RampHeld, s.RampHeldAt = "", time.Time{}
+	s.HoldReadBack = false
 }
 
 // flightSessionEnded carries nothing. It exists so the reset is recorded in the
@@ -735,9 +772,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// The hold is over: this is what it was holding the aircraft for.
 		s.HeldForTraffic, s.Held = "", false
 		// And any hold on the way: a new route is the instruction to taxi.
-		s.SpacingHeld, s.SpacingHeldAt = "", time.Time{}
-		s.RampHeld, s.RampHeldAt = "", time.Time{}
-		s.HoldReadBack = false
+		s.endSpacingHold()
 		s.AlertedRunway = ""
 		s.ProgressiveStep = 0
 		// Issuing a taxi is this position taking the aircraft, so everything
@@ -780,6 +815,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Taxi != nil && s.Taxi.ID == payload.ID {
 			s.Taxi.Path = payload.Path
 			s.Taxi.Reserved, s.Taxi.ReservedTo = payload.Reserved, payload.ReservedTo
+			if len(payload.Holds) > 0 {
+				s.Taxi.setHolds(payload.Holds)
+			}
 			if payload.Taxi != nil {
 				s.Taxi.Taxi = payload.Taxi
 			}
@@ -799,7 +837,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Taxi.Heard = true
 			s.Taxi.Reminders = 0
 			if payload.ReadBack {
-				s.Taxi.ReadBack = true
+				s.Taxi.ReadBack, s.Taxi.HoldsReadBack = true, true
 			}
 		}
 
@@ -857,6 +895,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Taxi != nil && s.Taxi.ID == payload.ID {
 			s.Taxi.Reminders++
+			s.Taxi.AskedAt = payload.At
 		}
 
 	case eventHoldShortAcknowledged:
@@ -907,7 +946,27 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if payload.Ramp {
 			s.RampHeld, s.RampHeldAt = payload.TrackID, payload.At
 		}
-		s.HoldReadBack = false
+		s.ClearSince = time.Time{}
+		if payload.ID != "" {
+			s.HoldID, s.HoldAt, s.HoldUnheard = payload.ID, payload.At, false
+			s.HoldReadBack = false
+		}
+
+	case eventWayClear:
+		payload, err := contract.DecodeEvent[wayClear](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		if s.SpacingHeld != "" {
+			s.ClearSince = payload.Since
+		}
+
+	case eventHoldSettled:
+		payload, err := contract.DecodeEvent[holdSettled](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.HoldID, s.HoldUnheard = "", !payload.Delivered
 
 	case eventTaxiRerouted:
 		if _, err := contract.DecodeEvent[taxiRerouted](contract.RoleGround, event); err != nil {
@@ -932,10 +991,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.ResumedID, s.ResumedFrom = payload.ID, s.SpacingHeld
-		s.SpacingHeld = ""
-		s.SpacingHeldAt = time.Time{}
-		s.RampHeld, s.RampHeldAt = "", time.Time{}
-		s.HoldReadBack = false
+		s.endSpacingHold()
 
 	case eventHoldReadBack:
 		if _, err := contract.DecodeEvent[holdReadBack](contract.RoleGround, event); err != nil {
@@ -1029,12 +1085,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Taxi == nil {
 			break
 		}
+		// Across a runway, so no longer holding for traffic on the near side, and
+		// with nothing to continue from.
+		s.endSpacingHold()
+		s.ResumedID, s.ResumedFrom = "", ""
 		// Back from across a runway, which Tower may have put it over by another
 		// taxiway than the route's.
 		s.RouteWatch = RouteWatch{}
 		// The instruction is the same one; what changed is where it stops and
 		// that the remainder has been spoken again, so it needs a new readback.
+		s.Taxi.setHolds(payload.Holds)
 		s.Taxi.HoldShort = payload.NextHoldShort
+		if payload.Taxi != nil {
+			s.Taxi.Taxi = payload.Taxi
+		}
 		s.Taxi.Holding = false
 		if payload.TransmissionID != "" {
 			s.Taxi.ID = payload.TransmissionID
@@ -1083,6 +1147,19 @@ type spacingHeld struct {
 	// Ramp is a hold short of the stand for a departure coming out of it,
 	// which ends when the departure has gone rather than when there is room.
 	Ramp bool `json:"ramp,omitempty"`
+	// ID is the transmission that said so. Empty is a hold already given, now
+	// standing for this aircraft.
+	ID string `json:"id,omitempty"`
+}
+
+// wayClear is the way ahead of a held aircraft found clear.
+type wayClear struct {
+	Since time.Time `json:"since"`
+}
+
+// holdSettled is word of whether the pilot heard the hold.
+type holdSettled struct {
+	Delivered bool `json:"delivered,omitempty"`
 }
 
 // holdReadBack is the standing "hold position" read back correctly.

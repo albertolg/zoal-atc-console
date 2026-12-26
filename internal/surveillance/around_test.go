@@ -88,3 +88,30 @@ func TestAPictureArrivesWithoutTheFlightsOwnTrack(t *testing.T) {
 	assert.Equal(t, contract.MotionMoving, view.Tracks[0].Motion)
 	assert.Equal(t, now.Add(time.Second), view.ObservedAt, "the newer of the two observations")
 }
+
+// A picture assembled late calls everybody on it current, and the tracks on it
+// say otherwise.
+func TestTrafficOnALatePictureIsStale(t *testing.T) {
+	now := time.Now()
+	source := pictures{found: true, picture: surveillance.Picture{
+		FacilityID: "CYYZ", Revision: 4, ObservedAt: now.Add(-40 * time.Second),
+		Tracks: []surveillance.Track{
+			{ID: "late", FlightID: "late", Class: contract.TrackParticipant, ObservedAt: now.Add(-48 * time.Second)},
+			{ID: "recent", FlightID: "recent", Class: contract.TrackParticipant, ObservedAt: now.Add(-10 * time.Second)},
+		},
+	}}
+	fresh, waited := subject(), subject()
+	fresh.ObservedAt = now
+	waited.ObservedAt, waited.Now = now.Add(-40*time.Second), now
+	for name, of := range map[string]surveillance.Subject{
+		"beside a fresh report of its own": fresh, "with everything late but the clock": waited,
+	} {
+		t.Run(name, func(t *testing.T) {
+			view, err := surveillance.Around(t.Context(), &source, of)
+			require.NoError(t, err)
+			require.Len(t, view.Tracks, 2)
+			assert.Equal(t, contract.TrackStaleParticipant, view.Tracks[0].Class)
+			assert.Equal(t, contract.TrackParticipant, view.Tracks[1].Class)
+		})
+	}
+}
