@@ -77,9 +77,7 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 		Runway: on.spoken, Pavement: on.name,
 		Phrase: contract.PhraseOf(landingWords(callsign, on.spoken, m.wind(ctx, input), kind)),
 	}
-	rec.Add(eventClearanceIssued, clearanceIssued{Clearance: clearance})
-	return rec.instruct(input, contract.CategoryClearance, clearance.Words(), clearance.elements(),
-		readbacks.Arm(clearance.ID, input.Since()))
+	return rec.giveClearance(input, clearance)
 }
 
 // arrivalKind is what the pilot asked to do with the runway. A pilot who asked
@@ -207,7 +205,8 @@ func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State,
 	if roger {
 		flyKey, contactKey = "roger_fly", "roger_fly_contact"
 	}
-	channel, _ := m.channelFor(ctx, input, contract.RoleApproach)
+	channel, _ := m.channelOf(ctx, input, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility,
+		Role: contract.RoleApproach, At: input.World.Ownship, GoAround: true})
 	if channel == 0 {
 		return rec.instruct(input, contract.CategoryInstruction, address(callsign, line(flyKey, "instruction", fly)), goAround(), timers...)
 	}

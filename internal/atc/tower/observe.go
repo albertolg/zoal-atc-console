@@ -117,6 +117,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	case purposeDeparture:
 		if input.World.Ownship.OnGround {
 			if standing := state.Clearance; standing != nil && standing.Kind == ClearanceTakeoff {
+				if !standing.Heard {
+					if out, decided, err := m.takeoffUnresolved(ctx, rec, state, input, surface, on, meters); decided || err != nil {
+						return out, err
+					}
+				}
 				if out, cancelled, err := m.clearedBehind(ctx, rec, input, surface, on, *standing); cancelled || err != nil {
 					return out, err
 				}
@@ -130,7 +135,14 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	case purposeArrival:
 		if !input.World.Ownship.OnGround {
 			noteOnFinal(rec, state, on, input)
-			return m.watchApproach(ctx, rec, state, input, on, meters)
+			out, err := m.watchApproach(ctx, rec, state, input, on, meters)
+			if err != nil || out.Transmission != nil {
+				return out, err
+			}
+			if again, said, err := m.landingUnresolved(ctx, rec, state, input, surface, on); said || err != nil {
+				return again, err
+			}
+			return out, nil
 		}
 		// Once it is on the ground, the next departure may line up behind it as
 		// it rolls out.
@@ -355,8 +367,12 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		}
 		// The cockpit has not reported the words played, and nobody can be late
 		// reading back what they have not heard. The delivery result restarts
-		// the clock with the full window. Arming it again here keeps a lost
-		// result from leaving the clearance unwatched.
+		// the clock with the full window. One that never comes is acted on by
+		// the position reports (result_overdue.go), which say where the aircraft
+		// is.
+		if state.Clearance.resultOverdue(input.Since()) {
+			return rec.Silent("tower_clearance_result_overdue")
+		}
 		if !state.Clearance.Heard {
 			return rec.Silent("tower_clearance_not_yet_heard",
 				readbacks.Arm(state.Clearance.ID, input.Since()))
@@ -398,6 +414,14 @@ const reasonCrossingComplete = "crossing_complete"
 // the runway.
 func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input contract.Input, waiting Clearance) (contract.Outcome, error) {
 	rec := &recorder{}
+	if !waiting.Heard {
+		surface, issue := m.field(ctx, input)
+		on, resolved := runwayFor(surface, State{ExpectedRunway: waiting.Pavement}, waiting.Runway, "")
+		if issue != "" || !resolved {
+			return rec.Silent("tower_line_up_not_read_back")
+		}
+		return m.lineUpUnresolved(ctx, rec, state, input, surface, on)
+	}
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 	}
@@ -477,6 +501,13 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	}
 	if stillOnItsWay(on, input.World.Ownship) {
 		return rec.Silent("tower_held_departure_not_at_the_end_yet")
+	}
+	if cancelled := held.Cancelled; cancelled != nil && cancelled.Unresolved && !cancelled.Heard {
+		if meters, _ := metersFromRunway(on.runway, input.World.Ownship); meters > onTheRunwayMeters {
+			// Nothing it was told is known to have been heard, so the runway is
+			// not kept for it again until something is.
+			return rec.Silent("tower_held_departure_has_heard_nothing")
+		}
 	}
 	if _, queued := aheadInLine(surface, on, input); queued {
 		// Second at the line: the one ahead goes first.
@@ -579,9 +610,7 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		ID: input.TransmissionID(), Kind: kind, Runway: on.spoken, Pavement: on.name,
 		Phrase: contract.PhraseOf(landingWords(input.Flight.Callsign, on.spoken, m.wind(ctx, input), kind)),
 	}
-	rec.Add(eventClearanceIssued, clearanceIssued{Clearance: clearance})
-	return rec.instruct(input, contract.CategoryClearance, clearance.Words(), clearance.elements(),
-		readbacks.Arm(clearance.ID, input.Since()))
+	return rec.giveClearance(input, clearance)
 }
 
 // rollingOut is whether a landed arrival still needs this position's runway: it

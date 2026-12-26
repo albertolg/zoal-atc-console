@@ -38,6 +38,10 @@ type SectorQuery struct {
 	// one time how busy the channels are may choose between them. A question
 	// about a frequency leaves it false.
 	Handoff bool
+	// GoAround is Tower sending an arrival that did not land back to Approach,
+	// which goes to the position that last worked it. A departure sent to
+	// Approach leaves it false.
+	GoAround bool
 }
 
 // SectorsFunc adapts a function, for tests and small compositions.

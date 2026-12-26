@@ -243,6 +243,13 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
 		return rec.Silent("tower_clearance_delivered", restart...)
 	}
+	if state.Clearance.Repeats > 0 || result.Reason == contract.DeliveryStale {
+		// Said before with nothing heard of it, so the pilot may have it, or left
+		// unsaid while the channel was busy. The runway stays theirs, and the next
+		// report decides what to say.
+		rec.Add(eventClearanceUnresolved, transmissionConfirmed{ID: result.TransmissionID})
+		return rec.Silent("tower_clearance_unresolved", readbacks.Cancel(result.TransmissionID))
+	}
 	rec.Add(eventClearanceWithdrawn, clearanceWithdrawn{
 		ID: result.TransmissionID, Reason: result.Reason,
 	})

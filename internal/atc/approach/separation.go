@@ -159,6 +159,13 @@ func (m *Module) resolution(ctx context.Context, input contract.Input, found enc
 	return 0, climbing
 }
 
+// meeting is a loss foreseen with another aircraft, and where that one is now.
+type meeting struct {
+	other otherAircraft
+	found encounter
+	where relative
+}
+
 // safetyAlert is FAA JO 7110.65 2-1-6: an aircraft coming into unsafe
 // proximity to another is told so at once, with a level that resolves it where
 // there is one. One alert per encounter. A loss of separation that is not that
@@ -174,6 +181,8 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		alertsEnded(rec, state, m.foresee(ctx, state, input, contract.EncounterOverAt(target, state.WantedFt)), others)
 	}
 	planned := m.foresee(ctx, state, input, target)
+	// A turn for one waits until nobody else needs an alert or a level.
+	var turnFor []meeting
 	for _, other := range others {
 		urgentAlready := slices.Contains(state.UrgentTracks, other.Track.ID)
 		if urgentAlready {
@@ -190,19 +199,23 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 				return outcome, true, err
 			}
 			if m.theirsToWork(ctx, input, other) {
+				// The turn is for whichever both positions agree on, which may be this one.
+				turnFor = append(turnFor, meeting{other, found, where})
 				continue
 			}
 			if alerted(state, other.Track.ID) {
 				// Already worked: stopped short of it, or told about it.
-				// Inside a minute it is climbed over.
+				// Inside a minute it is climbed over, or turned.
 				if outcome, said, err := m.climbOver(ctx, rec, state, input, other, found, where); said || err != nil {
 					return outcome, true, err
 				}
+				turnFor = append(turnFor, meeting{other, found, where})
 				continue
 			}
 			if outcome, said, err := m.plannedStop(ctx, rec, state, input, other, found, where, target); said || err != nil {
 				return outcome, true, err
 			}
+			turnFor = append(turnFor, meeting{other, found, where})
 			continue
 		}
 		level, climbing := m.resolution(ctx, input, found)
@@ -254,6 +267,11 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		outcome, err := m.issueAlertLevel(ctx, rec, input, contract.CategorySafetyAlert, level, climbing, text)
 		return outcome, true, err
 	}
+	for _, met := range turnFor {
+		if outcome, said, err := m.turnAway(ctx, rec, state, input, met.other, met.found, met.where); said || err != nil {
+			return outcome, true, err
+		}
+	}
 	return contract.Outcome{}, false, nil
 }
 
@@ -278,7 +296,7 @@ func breakingOff(state State, input contract.Input) bool {
 // only it says "traffic alert" and "immediately". Any other predicted loss is
 // planned around with ordinary instructions: stop the climb or descent short
 // of the traffic, say why, and give the rest when it is clear (5-5-4), climb
-// over it, or call it.
+// over it, turn clear of it, or call it.
 const imminentHorizon = time.Minute
 
 const (
@@ -289,6 +307,8 @@ const (
 	alertAdvised = "advised"
 	// alertClimbed is a climb over it, said as an ordinary instruction.
 	alertClimbed = "climbed"
+	// alertTurned is a turn clear of it (traffic_turn.go), said the same way.
+	alertTurned = "turned"
 )
 
 // climbOver takes an aircraft up out of a loss less than a minute away, as an
@@ -349,10 +369,13 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 			return outcome, said, err
 		}
 		if state.Called(other.Track.ID) {
-			// Called already, and nothing to give: the encounter stays open
+			// Called already, and no level to give: the encounter stays open
 			// and quiet until it is over or inside a minute.
 			rec.Add(eventSafetyAlert, event)
 			return contract.Outcome{}, false, nil
+		}
+		if outcome, said, err := m.turnAway(ctx, rec, state, input, other, found, where); said || err != nil {
+			return outcome, said, err
 		}
 		rec.Add(eventSafetyAlert, event)
 		rec.Add(eventTrafficCalled, trafficCalled{TrackID: other.Track.ID, Clock: where.Clock, DistanceNM: where.DistanceNM})

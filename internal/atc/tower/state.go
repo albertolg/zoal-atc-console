@@ -148,6 +148,15 @@ type Clearance struct {
 	Heard     bool           `json:"heard,omitempty"`
 	ReadBack  bool           `json:"readBack,omitempty"`
 	Reminders uint8          `json:"reminders,omitempty"`
+	// SaidAt is when it was decided. Without a result by resultDue after that it
+	// is not known whether the pilot heard it (result_overdue.go).
+	SaidAt time.Time `json:"saidAt,omitzero"`
+	// OwedSince is when it was first decided, and Repeats how often it was said
+	// again because nothing said it was heard.
+	OwedSince time.Time `json:"owedSince,omitzero"`
+	Repeats   uint8     `json:"repeats,omitempty"`
+	// Unresolved is that without waiting for resultDue: it was not said this time.
+	Unresolved bool `json:"unresolved,omitempty"`
 }
 
 // awaited is its transmission while that still wants reading back.
@@ -492,6 +501,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 				s.Unheard = &Unheard{Kind: s.Clearance.Kind, Runway: s.Clearance.Runway}
 			}
 			s.Clearance = nil
+		}
+
+	case eventClearanceUnresolved:
+		payload, err := contract.DecodeEvent[transmissionConfirmed](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Clearance != nil && s.Clearance.ID == payload.ID {
+			s.Clearance.Unresolved = true
 		}
 
 	case eventReadbackRejected:

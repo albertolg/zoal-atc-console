@@ -30,8 +30,9 @@
 //     field turning round), announce.go (telling the frequency).
 //   - Sequence and separation: speed.go, final_gap.go (room ahead on the
 //     final), opposite_base.go, separation.go, separation_levels.go,
-//     level_climb.go (one of two level with each other), planned_path.go
-//     (where each aircraft will be).
+//     level_climb.go (one of two level with each other), traffic_turn.go (one of
+//     two turned clear of the other), planned_path.go (where each aircraft will
+//     be).
 //   - Not landing here: transit.go, transit_arrival.go, transit_climb.go,
 //     departures.go.
 //   - Other positions: handoff.go (to Tower), handoff_offer.go, coordination.go,

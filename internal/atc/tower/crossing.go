@@ -125,8 +125,9 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 		PastEnd: pastTheEnd(on.runway, input.World.Ownship), At: placeOf(input.World.Ownship),
 		HoldUntil: input.Since().Add(crossingHold),
 	})
-	return rec.instruct(input, contract.CategoryClearance, words, (&Crossing{Runway: on.spoken, HoldShort: next}).elements(),
+	out, err := rec.instruct(input, contract.CategoryClearance, words, (&Crossing{Runway: on.spoken, HoldShort: next}).elements(),
 		readbacks.Arm(input.TransmissionID(), input.Since()))
+	return saidWhileHeld(out, input.Since().Add(crossingHold)), err
 }
 
 // Crossing to depart from the next runway.

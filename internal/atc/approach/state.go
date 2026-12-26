@@ -52,6 +52,7 @@ const (
 	eventAltimeterGiven        = "approach.altimeter_given"
 	eventLeaderReported        = "approach.leader_reported"
 	eventLevelHeld             = "approach.level_held"
+	eventAlongFinal            = "approach.along_final"
 	eventLeavingNoted          = "approach.leaving_noted"
 	eventWindNoted             = "approach.wind_noted"
 	eventApproachRequested     = "approach.approach_requested"
@@ -198,6 +199,10 @@ type Vectoring struct {
 	// Toward is the fix the approach begins at that the aircraft is headed
 	// for, where its final curves.
 	Toward string `json:"toward,omitempty"`
+	// AwayAt is when the arrival was turned for traffic, until it is given its
+	// next heading, and AwayFrom the track it was turned for (traffic_turn.go).
+	AwayAt   time.Time `json:"awayAt,omitzero"`
+	AwayFrom string    `json:"awayFrom,omitempty"`
 }
 
 // vectorsAmended is a heading given on vectors already under way: the base
@@ -220,6 +225,9 @@ type vectorsAmended struct {
 	// Leader is the arrival ahead called as the traffic to follow, at At.
 	Leader     string `json:"leader,omitempty"`
 	LeaderType string `json:"leaderType,omitempty"`
+	// Away is the track the arrival was turned clear of, at At. It will need a base
+	// again.
+	Away string `json:"away,omitempty"`
 }
 
 type altitudeIssued struct {
@@ -262,6 +270,13 @@ type State struct {
 	AlertedAt time.Time `json:"alertedAt"`
 	// ClimbedAt is when it was last climbed for traffic level with it.
 	ClimbedAt time.Time `json:"climbedAt,omitzero"`
+	// TurnedAt is when it was last turned for traffic, and TurnsAway how often.
+	TurnedAt  time.Time `json:"turnedAt,omitzero"`
+	TurnsAway uint8     `json:"turnsAway,omitempty"`
+	// AlongFinal is an arrival on a final or about to be, and LeftFinalAt when it
+	// last left one.
+	AlongFinal  bool      `json:"alongFinal,omitempty"`
+	LeftFinalAt time.Time `json:"leftFinalAt,omitzero"`
 	// Assigned is the latest altitude, heading or speed instruction.
 	Assigned      *Assignment `json:"assigned,omitempty"`
 	SchemaVersion uint16      `json:"schemaVersion"`
@@ -595,7 +610,16 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Vectoring != nil {
+			if payload.Leader == "" && !payload.PointedOut {
+				// Any other heading ends a turn for traffic.
+				s.Vectoring.AwayAt, s.Vectoring.AwayFrom = time.Time{}, ""
+			}
 			switch {
+			case payload.Away != "":
+				s.Vectoring.Base = false
+				s.Vectoring.AwayAt, s.Vectoring.AwayFrom = payload.At, payload.Away
+				s.TurnedAt = payload.At
+				s.TurnsAway++
 			case payload.Leader != "":
 				s.Vectoring.LeaderID, s.Vectoring.LeaderType = payload.Leader, payload.LeaderType
 				s.Vectoring.LeaderCalledAt = payload.At
@@ -802,6 +826,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.Leaving = payload.Leaving
+
+	case eventAlongFinal:
+		payload, err := contract.DecodeEvent[alongFinal](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.noteAlong(payload)
 
 	case eventLeaderReported:
 		if _, err := contract.DecodeEvent[leaderReported](contract.RoleApproach, event); err != nil {

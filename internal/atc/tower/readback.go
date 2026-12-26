@@ -2,6 +2,7 @@ package tower
 
 import (
 	"context"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/readback"
@@ -77,6 +78,7 @@ func (c *Clearance) reissued(input contract.Input) Clearance {
 	again := *c
 	again.ID = input.TransmissionID()
 	again.Heard, again.ReadBack, again.Reminders = false, false, 0
+	again.SaidAt, again.OwedSince, again.Repeats, again.Unresolved = input.Since(), time.Time{}, 0, false
 	return again
 }
 
@@ -140,7 +142,8 @@ func (m *Module) crossingReadback(ctx context.Context, rec *recorder, state Stat
 		rec.Add(eventReadbackRejected, readbackRejected{
 			ID: crossing.Issued, Expected: crossing.Runway, Heard: verdict.Heard,
 		})
-		return rec.speak(input, contract.CategoryClearance, correctionWords(callsign, crossing.Words()))
+		out, err := rec.speak(input, contract.CategoryClearance, correctionWords(callsign, crossing.Words()))
+		return saidWhileHeld(out, crossing.HoldUntil), err
 	default:
 		// The clock restarts so the reminder does not talk over the pilot's
 		// answer.

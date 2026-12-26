@@ -14,6 +14,12 @@ import (
 // sent to. Naming no frequency would leave the pilot to pick one nothing is
 // listening on.
 func (m *Module) channelFor(ctx context.Context, input contract.Input, role contract.Role) (contract.FrequencyHz, int) {
+	return m.channelOf(ctx, input, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility, Role: role, At: input.World.Ownship})
+}
+
+// channelOf is channelFor for a whole query, which a go-around marks as one.
+func (m *Module) channelOf(ctx context.Context, input contract.Input, query contract.SectorQuery) (contract.FrequencyHz, int) {
+	role := query.Role
 	if m.stations == nil || input.Station.Facility == "" {
 		return 0, 0
 	}
@@ -27,7 +33,7 @@ func (m *Module) channelFor(ctx context.Context, input contract.Input, role cont
 	}
 	// Next, the position whose published sector covers the aircraft, where the
 	// field publishes several and their names distinguish them.
-	if station, found := contract.WorkingPosition(ctx, m.sectors, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility, Role: role, At: input.World.Ownship}); found {
+	if station, found := contract.WorkingPosition(ctx, m.sectors, query); found {
 		return station.FrequencyHz, 1
 	}
 	positions := contract.PositionsFor(ctx, m.stations, input.Station.Facility, role)
