@@ -253,7 +253,9 @@ type State struct {
 	HandedID string `json:"handedId,omitempty"`
 	// SpacingHeld is the aircraft this one was stopped behind on the taxiway,
 	// until there is room to continue.
-	SpacingHeld string `json:"spacingHeld,omitempty"`
+	SpacingHeld  string     `json:"spacingHeld,omitempty"`
+	Merge        *mergeHold `json:"merge,omitempty"`
+	ResumedMerge *mergeHold `json:"resumedMerge,omitempty"`
 	// SpacingHeldAt is when it was stopped there, which decides when Ground
 	// routes it round an aircraft that never moves (breakHeadOn). Zero is a
 	// hold of unknown age and counts as old enough.
@@ -582,6 +584,7 @@ type coordinationSeen struct {
 
 // endSpacingHold is an aircraft no longer held for traffic on its way.
 func (s *State) endSpacingHold() {
+	s.Merge = nil
 	s.SpacingHeld, s.SpacingHeldAt = "", time.Time{}
 	s.HoldID, s.HoldAt, s.HoldUnheard, s.ClearSince = "", time.Time{}, false, time.Time{}
 	s.RampHeld, s.RampHeldAt = "", time.Time{}
@@ -776,6 +779,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.HeldForTraffic, s.Held = "", false
 		// And any hold on the way: a new route is the instruction to taxi.
 		s.endSpacingHold()
+		s.ResumedFrom, s.ResumedID, s.ResumedMerge = "", "", nil
 		s.AlertedRunway = ""
 		s.ProgressiveStep = 0
 		// Issuing a taxi is this position taking the aircraft, so everything
@@ -957,6 +961,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		s.Merge = payload.Merge
 		s.SpacingHeld = payload.TrackID
 		s.SpacingHeldAt = payload.At
 		s.RampHeld, s.RampHeldAt = "", time.Time{}
@@ -1007,6 +1012,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
+		s.ResumedMerge = s.Merge
 		s.ResumedID, s.ResumedFrom = payload.ID, s.SpacingHeld
 		s.endSpacingHold()
 
@@ -1105,7 +1111,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// Across a runway, so no longer holding for traffic on the near side, and
 		// with nothing to continue from.
 		s.endSpacingHold()
-		s.ResumedID, s.ResumedFrom = "", ""
+		s.ResumedID, s.ResumedFrom, s.ResumedMerge = "", "", nil
 		// Back from across a runway, which Tower may have put it over by another
 		// taxiway than the route's.
 		s.RouteWatch = RouteWatch{}
@@ -1158,9 +1164,10 @@ func (s *State) apply(event contract.DomainEvent) error {
 
 // spacingHeld is a taxiing aircraft stopped behind another on the taxiway.
 type spacingHeld struct {
-	TrackID string    `json:"trackId"`
-	Meters  float64   `json:"meters"`
-	At      time.Time `json:"at"`
+	Merge   *mergeHold `json:"merge,omitempty"`
+	TrackID string     `json:"trackId"`
+	Meters  float64    `json:"meters"`
+	At      time.Time  `json:"at"`
 	// Ramp is a hold short of the stand for a departure coming out of it,
 	// which ends when the departure has gone rather than when there is room.
 	Ramp bool `json:"ramp,omitempty"`

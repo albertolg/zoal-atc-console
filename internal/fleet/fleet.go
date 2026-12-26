@@ -106,7 +106,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	cfg.Run("ai fleet", flying.run)
 	// Its taxis keep their distance from the real pilots on the ground too.
 	cfg.Run("ai fleet: real pilots on the ground", watchPilots(flights, flying))
-	piloting := aipilot.PilotsConfig{Fly: flying.obey, Arrived: flying.arrived,
+	piloting := aipilot.PilotsConfig{Fly: flying.obey, Arrived: flying.arrived, StoppedForTraffic: flying.stoppedForTraffic,
 		Occupancy: redisstore.NewOccupancyStore(cfg.Shared),
 		// A pilot keys up only once everything said on the channel has been
 		// heard.

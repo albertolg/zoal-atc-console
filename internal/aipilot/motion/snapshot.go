@@ -62,6 +62,9 @@ type TaxiSnapshot struct {
 	// whether the aircraft has gone on past waiting for it (Flight.GiveWay).
 	GiveWay *Point `json:"give_way,omitempty"`
 	GaveWay bool   `json:"gave_way,omitempty"`
+	// Passing is the aircraft Ground confirmed is holding at the other entrance.
+	Passing            string  `json:"passing,omitempty"`
+	TrafficStopSeconds float64 `json:"traffic_stop_seconds,omitempty"`
 }
 
 // PushSnapshot is a Push's every field: the push keeps itself as one.

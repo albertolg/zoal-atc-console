@@ -165,7 +165,7 @@ func pilotsOnGround(records []flight.Record, now time.Time) []motion.Neighbour {
 		if flight.Simulated(record.ID) || !here(record, now) || !o.OnGround || o.LatitudeDeg == 0 && o.LongitudeDeg == 0 {
 			continue
 		}
-		out = append(out, motion.Neighbour{Piloted: true, State: motion.State{
+		out = append(out, motion.Neighbour{FlightID: record.ID, Piloted: true, State: motion.State{
 			Position: motion.At(o.LatitudeDeg, o.LongitudeDeg), AltitudeFt: o.AltitudeFtMSL,
 			HeadingDeg: o.HeadingDeg, GroundspeedKts: o.GroundspeedKts, OnGround: true,
 		}})

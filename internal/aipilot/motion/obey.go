@@ -140,6 +140,12 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			// The taxi already given, hold shorts and all: it lifts a hold
 			// position and never a hold short, which would send the aircraft
 			// across the runway it was told to hold short of.
+			if e.Passing != "" {
+				if e.GiveWayAt == nil || f.taxi == nil || f.taxi.now.GiveWay == nil || *e.GiveWayAt != *f.taxi.now.GiveWay {
+					continue // an instruction for a previous junction
+				}
+				f.taxi.now.Passing = e.Passing
+			}
 			f.now.Paused = false
 		case contract.ElementCrossRunway:
 			f.now.Paused = false

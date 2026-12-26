@@ -34,6 +34,8 @@ type Action struct {
 	Readback bool
 }
 
+const trafficReport = "holding_for_traffic"
+
 // Decide is the next thing the pilot does, if anything, in the order a pilot
 // does it: read back what is owed, go where it was told, then make the call
 // the position expects. Nothing on a menu that is not the tuned position's,
@@ -58,6 +60,10 @@ func Decide(mind Mind) (Action, bool) {
 		return Action{}, false
 	}
 	for _, item := range menu.Items {
+		if item.Key == trafficReport && menu.Role == contract.RoleGround && mind.StoppedForTraffic &&
+			!mind.TrafficReported {
+			return Action{Kind: Press, Item: item, Role: menu.Role}, true
+		}
 		if !item.Expected {
 			continue
 		}
@@ -147,6 +153,9 @@ func Repeat(mind Mind, now time.Time) (Mind, bool) {
 		return mind, false
 	}
 	mind.Pressed = false
+	if mind.PressedKey == trafficReport {
+		mind.TrafficReported = false
+	}
 	mind.Repeats++
 	return mind, true
 }

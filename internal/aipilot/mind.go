@@ -38,6 +38,9 @@ type Mind struct {
 	PressedKey   string    `json:",omitempty"`
 	PressedHeard uint64    `json:",omitempty"`
 	Repeats      int       `json:",omitempty"`
+	// TrafficReported is cleared once this traffic stop ends.
+	StoppedForTraffic bool `json:"-"`
+	TrafficReported   bool `json:",omitempty"`
 	// Echoes is how often it has made its last call again after the position
 	// answered it and still offered the same call (Echoing).
 	Echoes int `json:",omitempty"`
@@ -69,6 +72,9 @@ func (m *Mind) Pressing(action Action) Mind {
 		next.ReadBack, next.ReadBackHeard = action.Item.Key, next.Heard
 	}
 	if action.Kind == Press {
+		if action.Item.Key == trafficReport {
+			next.TrafficReported = true
+		}
 		switch {
 		case action.Item.Key != next.PressedKey || action.Readback:
 			next.Repeats, next.Echoes = 0, 0

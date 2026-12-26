@@ -73,3 +73,24 @@ func TestAJoinWithNothingComingIsNotWaitedAt(t *testing.T) {
 	}
 	assert.LessOrEqual(t, stopped, 2, "only the start")
 }
+
+func TestAMergeReleaseOnlyPassesTheNamedAircraftHoldingClear(t *testing.T) {
+	f, join, _ := gatesLane(true)
+	waiting := Neighbour{FlightID: "yielding", State: State{OnGround: true, Position: metres(join, 90, 52)}}
+	f.Traffic([]Neighbour{waiting})
+	f.Advance(1)
+	f.HoldPosition()
+	wrongJoin := metres(join, 0, 100)
+	goOn := contract.Element{Kind: contract.ElementContinueTaxi, GiveWayAt: &wrongJoin, Passing: "yielding"}
+	f.Obey([]contract.Element{goOn}, "", nil)
+	require.True(t, f.now.Paused)
+	goOn.GiveWayAt = &join
+	f.Obey([]contract.Element{goOn}, "", nil)
+	require.False(t, f.now.Paused)
+	require.False(t, f.joinBusy(join))
+	f.Traffic([]Neighbour{waiting, {FlightID: "third", State: waiting.State}})
+	require.True(t, f.joinBusy(join))
+	waiting.State.Position = join
+	f.Traffic([]Neighbour{waiting})
+	require.True(t, f.joinBusy(join), "occupied pavement")
+}

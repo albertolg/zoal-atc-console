@@ -137,6 +137,9 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return m.holdShortReport(ctx, rec, state, input, judged)
 
 	case intentUnable:
+		if slot(judged, "element") == "traffic" && canReportTraffic(state, input) {
+			return m.trafficReport(ctx, rec, state, input)
+		}
 		return m.unable(rec, state, input, judged)
 
 	case intentQuestion:

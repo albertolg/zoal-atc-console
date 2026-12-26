@@ -36,12 +36,19 @@ func holdUnheard(state State, input contract.Input) bool {
 
 // sayHold is "hold position" for the aircraft ahead.
 func sayHold(rec *recorder, input contract.Input, ahead contract.Track, meters float64, ramp bool) (contract.Outcome, error) {
+	return holdForTrack(rec, input, ahead, meters, ramp, nil)
+}
+
+func holdForTrack(rec *recorder, input contract.Input, ahead contract.Track, meters float64, ramp bool, merge *mergeHold) (contract.Outcome, error) {
 	rec.Add(eventSpacingHeld, spacingHeld{
-		TrackID: ahead.ID, Meters: meters, At: input.Since(), Ramp: ramp, ID: input.TransmissionID(),
+		Merge: merge, TrackID: ahead.ID, Meters: meters, At: input.Since(), Ramp: ramp, ID: input.TransmissionID(),
 	})
 	words := line("hold_position_traffic_ahead")
 	if described := strings.TrimSpace(ahead.AircraftType); described != "" {
 		words = line("hold_position_ahead", "traffic", described)
+	}
+	if merge != nil {
+		words = line("hold_position_traffic")
 	}
 	return rec.instruct(input, contract.CategoryInstruction, address(input.Flight.Callsign, words),
 		[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
