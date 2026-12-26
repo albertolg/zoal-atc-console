@@ -220,7 +220,7 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		state.Taxi != nil && state.SpacingHeld == "":
 		// The pilot is still holding, having read the hold back. Said again on
 		// the next report that finds room.
-		rec.Add(eventSpacingHeld, spacingHeld{TrackID: state.ResumedFrom, At: input.Since()})
+		rec.Add(eventSpacingHeld, spacingHeld{TrackID: state.ResumedFrom, Merge: state.ResumedMerge, At: input.Since()})
 		// The way had been clear for long enough when that was decided.
 		rec.Add(eventWayClear, wayClear{Since: input.Since().Add(-clearFor)})
 		rec.Add(eventHoldReadBack, holdReadBack{})

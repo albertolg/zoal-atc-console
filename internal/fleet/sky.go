@@ -208,6 +208,14 @@ func (f *sky) arrived(flightID string) bool {
 	return found && flown.departed && flown.flight.Arrived()
 }
 
+// stoppedForTraffic is what the pilot can report from the motion of its own aircraft.
+func (f *sky) stoppedForTraffic(flightID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	return found && flown.flight.StoppedForTraffic()
+}
+
 // obey is the pilots' Fly hook: what an AI pilot read back, flown. Until it
 // has departed the instructions are about its origin; after, its
 // destination.
@@ -301,7 +309,9 @@ func (f *sky) keepDistance() {
 	ground := make([]onGround, 0, len(f.flights))
 	for id, flown := range f.flights {
 		if flown.flight.State.OnGround && flown.flight.Phase != motion.PhaseParked {
-			ground = append(ground, onGround{id, flown.flight.Neighbour()})
+			n := flown.flight.Neighbour()
+			n.FlightID = id
+			ground = append(ground, onGround{id, n})
 		}
 	}
 	for id, flown := range f.flights {

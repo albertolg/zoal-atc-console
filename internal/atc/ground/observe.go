@@ -83,6 +83,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, decided, err := watchWrongRunway(rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}
+	if state.Merge != nil && !state.HandedToTower && state.AwayAtTower == "" && state.OfferedToTower == "" {
+		return m.watchMerge(ctx, rec, field, state, input)
+	}
 	if outcome, decided, err := m.watchRamp(ctx, rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}

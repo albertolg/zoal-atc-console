@@ -67,6 +67,12 @@ func (f *Flight) joinBusy(join Point) bool {
 			continue
 		}
 		away := DistanceNM(other.Position, join) * MetresPerNM
+		// Ground named one stationary aircraft holding short on the other leg.
+		// Traffic on the junction itself or on our route still stops the taxi.
+		if neighbour.FlightID != "" && neighbour.FlightID == f.taxi.now.Passing &&
+			other.GroundspeedKts == 0 && away >= GiveWayStopM-5 {
+			continue
+		}
 		if away <= giveWayAtM {
 			return true
 		}

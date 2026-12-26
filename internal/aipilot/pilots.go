@@ -3,6 +3,7 @@ package aipilot
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -51,8 +52,9 @@ type PilotsConfig struct {
 	// a position may offer pushback to an aircraft on a stand without knowing
 	// it has just arrived, and pressing it would fly the flight again.
 	// Optional: nil is never.
-	Arrived func(flightID string) bool
-	Now     func() time.Time
+	Arrived           func(flightID string) bool
+	StoppedForTraffic func(flightID string) bool
+	Now               func() time.Time
 }
 
 // Pilots flies the radio of every AI aircraft aboard one cockpit: it keeps
@@ -259,7 +261,9 @@ func (p *Pilots) tick(ctx context.Context) {
 	// Asked before taking p.mu: the position comes from whoever flies the
 	// aircraft, under a lock of its own.
 	stopped, arrived := map[string]bool{}, map[string]bool{}
+	blocked := map[string]bool{}
 	for id := range aboard {
+		blocked[id] = p.cfg.StoppedForTraffic != nil && p.cfg.StoppedForTraffic(id)
 		stopped[id] = p.cockpit.Stopped(id, now)
 		arrived[id] = p.cfg.Arrived != nil && p.cfg.Arrived(id)
 	}
@@ -291,7 +295,17 @@ func (p *Pilots) tick(ctx context.Context) {
 		} else {
 			m.mind.Menu = nil
 		}
-		if (m.mind.Menu == nil || m.mind.Menu.FrequencyHz != m.mind.Tuned) && now.Sub(m.asked) >= askEvery {
+		m.mind.StoppedForTraffic = blocked[id]
+		// A stand-by answer may outlast the original traffic picture.
+		stillWaiting := m.mind.PressedKey == trafficReport && m.mind.Heard > m.mind.PressedHeard &&
+			now.Sub(m.mind.PressedAt) >= RepeatMax
+		if !blocked[id] || stillWaiting {
+			m.mind.TrafficReported = false
+		}
+		// A pilot restored with a menu from an older console can ask for the new call.
+		missingReport := blocked[id] && m.mind.Menu != nil && m.mind.Menu.Role == contract.RoleGround &&
+			!slices.ContainsFunc(m.mind.Menu.Items, func(i panel.PilotMenuItem) bool { return i.Key == trafficReport })
+		if (m.mind.Menu == nil || m.mind.Menu.FrequencyHz != m.mind.Tuned || missingReport) && now.Sub(m.asked) >= askEvery {
 			m.asked = now
 			asking = append(asking, id)
 		}

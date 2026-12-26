@@ -15,6 +15,7 @@ package motion
 // before this aircraft when both are: whoever shows aircraft to each other
 // says so, the same way round for both.
 type Neighbour struct {
+	FlightID   string
 	State      State
 	Ahead      []Point
 	Piloted    bool

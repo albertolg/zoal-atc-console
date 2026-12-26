@@ -460,7 +460,7 @@ Slots, all optional strings, omitted when the pilot did not say them:
 - "hold_short": the runway named in a readback's hold-short element.
 - "problem": what is wrong, in the pilot's own words, on a distress or urgency act.
 - "element": the part named in a question or inability. Use only "route", "destination",
-  "hold_short", or "crossing". Omit it for a request to repeat the whole instruction or
+  "hold_short", "crossing", or "traffic" for a pilot stopped for traffic requesting instructions. Omit it for a request to repeat the whole instruction or
   when the pilot did not identify a part.
 - "callsign": the callsign the pilot used for themselves, as said: "Test 123",
   "test one two three", "November one two three". "Tree", "fife" and "niner" are how

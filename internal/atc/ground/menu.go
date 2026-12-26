@@ -141,6 +141,10 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 				intentHoldShortReport, contract.Slots{"runway": runway})
 		}
 	}
+	if canReportTraffic(state, input) {
+		offer("holding_for_traffic", "Holding for traffic", station+", "+callsign+", holding position for traffic, request instructions",
+			intentUnable, contract.Slots{"element": "traffic"})
+	}
 	if taxi == nil && state.Pushback == nil {
 		if field, issue := m.field(ctx, input); field != nil && issue == "" {
 			if _, needed := m.pushOff(ctx, field, input); needed {

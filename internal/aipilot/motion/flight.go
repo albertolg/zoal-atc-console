@@ -187,6 +187,12 @@ func (f *Flight) Taxi(route, holdShort []Point) {
 	f.now.ToStand, f.now.AtStand = false, false
 }
 
+// StoppedForTraffic reports a sustained motion stop on an otherwise clear taxi
+// instruction. An assigned hold position or runway hold short needs no report.
+func (f *Flight) StoppedForTraffic() bool {
+	return f.Phase == PhaseTaxiing && f.taxi != nil && !f.now.Paused && f.taxi.now.TrafficStopSeconds >= 30
+}
+
 // Arrived is a flight that has landed and taxied in to a stand: its flying
 // is over, and its pilot has nothing more to ask for.
 func (f *Flight) Arrived() bool {
@@ -543,7 +549,13 @@ func (f *Flight) advance(dt float64) {
 			steer.Stop, steer.Done = true, false
 		}
 		f.countPileUp(dt)
-		if !steer.Done && (f.closingOn() || f.givingWay()) {
+		blocked := !steer.Stop && !steer.Done && (f.closingOn() || f.givingWay())
+		if blocked && f.State.GroundspeedKts == 0 {
+			f.taxi.now.TrafficStopSeconds += dt
+		} else {
+			f.taxi.now.TrafficStopSeconds = 0
+		}
+		if blocked {
 			steer.Stop = true
 		}
 		f.State = Step(f.State, Steering(Targets{}, steer), f.Perf, dt)

@@ -144,3 +144,22 @@ func TestAReadbackHeldBackLeavesTheRest(t *testing.T) {
 	assert.True(t, ok)
 	assert.Equal(t, "taxi_departure", action.Item.Key)
 }
+
+func TestAPilotReportsASustainedTrafficStopOnGround(t *testing.T) {
+	report := panel.PilotMenuItem{Key: "holding_for_traffic"}
+	mind := aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 1, report)}
+	_, ok := aipilot.Decide(mind)
+	assert.False(t, ok)
+	mind.StoppedForTraffic = true
+	action, ok := aipilot.Decide(mind)
+	assert.True(t, ok)
+	assert.Equal(t, report.Key, action.Item.Key)
+	mind = mind.Pressing(action)
+	mind.Menu = menuOn(ground, 2, report)
+	_, ok = aipilot.Decide(mind)
+	assert.False(t, ok, "one report during the stop")
+	mind.Menu = menuOn(ground, 3, report, readback)
+	action, ok = aipilot.Decide(mind)
+	assert.True(t, ok)
+	assert.True(t, action.Readback)
+}

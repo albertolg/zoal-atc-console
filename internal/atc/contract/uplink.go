@@ -149,7 +149,9 @@ type Element struct {
 	// GiveWayAt is a point on Route where another aircraft's taxi joins this
 	// one's and goes first: "give way to the E75L". The aircraft stops short
 	// of it until that traffic is past.
-	GiveWayAt *geo.Point  `json:"give_way_at,omitempty"`
+	GiveWayAt *geo.Point `json:"give_way_at,omitempty"`
+	// Passing identifies the aircraft holding clear of GiveWayAt for a continue taxi.
+	Passing   string      `json:"passing,omitempty"`
 	Squawk    string      `json:"squawk,omitempty"`
 	Frequency FrequencyHz `json:"frequency_hz,omitempty"`
 	// Station is the published position a frequency belongs to.
