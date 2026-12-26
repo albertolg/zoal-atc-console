@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
@@ -73,7 +74,7 @@ func (s *holder) run(ctx context.Context) error {
 	for {
 		select {
 		case <-ctx.Done():
-			s.handOver(context.WithoutCancel(ctx), aipilot.ReasonConsoleStopping, true)
+			s.handOver(context.WithoutCancel(ctx), aipilot.ReasonConsoleStopping)
 			return nil
 		case <-ticker.C:
 			s.tick(ctx)
@@ -103,21 +104,22 @@ func (s *holder) tick(ctx context.Context) {
 			return
 		}
 		if len(lost) > 0 {
-			// Another console has the fleet: what this one saved is what it
-			// flies on from, and nothing saved now would be taken.
-			s.log.Warn("fleet lease lost; another console flies the ai fleet")
-			s.handOver(ctx, "fleet_lost", false)
+			// It lapsed, or another console has the fleet. Either way each
+			// aircraft goes as it is now, not as it was last saved: a console
+			// slow enough to lose the lease was slow to save too.
+			s.log.Warn("fleet lease lost")
+			s.handOver(context.WithoutCancel(ctx), "fleet_lost")
 			return
 		}
 		s.renewed = now
 	}
-	s.letGoLost()
+	s.letGoLost(context.WithoutCancel(ctx), now)
 	s.adopt(ctx, now)
 	s.serveRequests(ctx)
 	if now.Sub(s.saved) >= saveEvery {
 		if !s.save(ctx, now) {
 			s.log.Warn("ai fleet saved by a newer holder; handing it over")
-			s.handOver(ctx, "fleet_superseded", false)
+			s.handOver(context.WithoutCancel(ctx), "fleet_superseded")
 			return
 		}
 		s.saved = now
@@ -130,16 +132,46 @@ func (s *holder) tick(ctx context.Context) {
 	}
 }
 
-// letGoLost forgets every aircraft whose own lease the cockpit lost: another
-// console flies it now.
-func (s *holder) letGoLost() {
+// letGoLost lets go every aircraft whose own lease the cockpit lost. Where
+// another console took it, that console flies it now. Where the lease only
+// lapsed, it is saved as it is, and adopted again like any other nobody flies.
+func (s *holder) letGoLost(ctx context.Context, now time.Time) {
 	aboard := map[string]bool{}
 	for _, id := range s.cockpit.Aboard() {
 		aboard[id] = true
 	}
+	var lost []string
 	for _, id := range s.fleet.IDs() {
-		if aboard[id] {
-			continue
+		if !aboard[id] {
+			lost = append(lost, id)
+		}
+	}
+	if len(lost) > 0 {
+		s.letGo(ctx, lost, "lease_lost", now)
+	}
+}
+
+// letGo saves each aircraft as this console leaves it and gives up its lease,
+// so whichever console flies it on has everything its pilot was told. The order
+// matters: the pilots stop first, or something heard, tuned or flown after the
+// save is lost with the controller believing it done; and the lease goes last,
+// so nobody adopts an aircraft before its save is written.
+//
+// One that another console may have flown meanwhile is not saved: its state
+// here is the older one.
+func (s *holder) letGo(ctx context.Context, flightIDs []string, reason string, now time.Time) {
+	release := s.pilots.Hold()
+	defer release()
+	newest := s.cockpit.Still(ctx, flightIDs)
+	who := s.aircraft()
+	for _, id := range flightIDs {
+		if aircraft, known := who[id]; known && newest[id] {
+			s.saveOne(ctx, aircraft, now)
+		}
+	}
+	for _, id := range flightIDs {
+		if err := s.cockpit.Drop(ctx, id, reason); err != nil {
+			s.log.Warn("ai aircraft not handed over", "flight_id", id, "error", err)
 		}
 		s.forget(id)
 	}
@@ -182,25 +214,20 @@ func (s *holder) serveRequests(ctx context.Context) {
 	}
 }
 
-// handOver lets the whole fleet go to whichever console claims it next,
-// saving each aircraft first where this console still may. No flight ends.
-func (s *holder) handOver(ctx context.Context, reason string, saveFirst bool) {
+// handOver lets the whole fleet go to whichever console claims it next, each
+// aircraft as it is now (letGo). No flight ends.
+func (s *holder) handOver(ctx context.Context, reason string) {
 	lease, held := s.held()
 	if !held {
 		return
 	}
-	if saveFirst {
-		s.save(ctx, s.now())
-	}
-	for _, id := range s.cockpit.Aboard() {
-		if err := s.cockpit.Drop(ctx, id, reason); err != nil {
-			s.log.Warn("ai aircraft not handed over", "flight_id", id, "error", err)
-		}
-		s.forget(id)
-	}
+	flying := s.cockpit.Aboard()
 	for _, id := range s.fleet.IDs() {
-		s.forget(id)
+		if !slices.Contains(flying, id) {
+			flying = append(flying, id)
+		}
 	}
+	s.letGo(ctx, flying, reason, s.now())
 	if s.spawner != nil {
 		s.spawner.reset()
 	}

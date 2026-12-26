@@ -117,9 +117,8 @@ func TestTheSectorThatWorksTheAircraftIsNamedOverTheFirstPublished(t *testing.T)
 			{ID: "CYYZ_GND_N", Facility: "CYYZ", Role: contract.RoleGround, FrequencyHz: 121650000, Name: "Ground North"},
 		}, nil
 	})
-	northApron := contract.SectorsFunc(func(_ context.Context, facility string,
-		role contract.Role, _ contract.AircraftState) (contract.StationView, bool, error) {
-		if role != contract.RoleGround {
+	northApron := contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+		if query.Role != contract.RoleGround {
 			return contract.StationView{}, false, nil
 		}
 		return contract.StationView{

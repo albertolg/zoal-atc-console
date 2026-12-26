@@ -33,6 +33,7 @@ func (c *console) controllerDependencies(data published, language contract.Langu
 	sectors, err := routing.NewDirectory(data.dataset, routing.DirectoryConfig{
 		SectorModel: language,
 		Staffing:    redisstore.NewStaffingStore(c.redis), Load: redisstore.NewOccupancyStore(c.redis),
+		Handoffs: redisstore.NewCustodyStore(c.redis),
 	})
 	if err != nil {
 		return roles.Dependencies{}, err

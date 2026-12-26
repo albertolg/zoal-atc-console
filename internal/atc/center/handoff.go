@@ -335,14 +335,15 @@ func (m *Module) arrivalPosition(ctx context.Context, input contract.Input, fiel
 	if m.stations == nil || field.ICAO == "" || !within(input.World.Ownship, field, approachRangeNM) {
 		return contract.StationView{}, false
 	}
-	approach, published := m.published(ctx, field.ICAO, contract.RoleApproach, input.World.Ownship)
+	approach, published := m.positionOf(ctx, contract.SectorQuery{Flight: input.Flight.ID, Facility: field.ICAO,
+		Role: contract.RoleApproach, At: input.World.Ownship, Handoff: true})
 	if published && approach.FrequencyHz != 0 && approach.ID != input.Station.ID {
 		return approach, true
 	}
 	// No approach control: this centre is the approach controller, and the
 	// arrival goes to the tower on final. The tower's own zone is too small to
 	// wait for.
-	tower, found := m.published(ctx, field.ICAO, contract.RoleTower, input.World.Ownship)
+	tower, found := m.published(ctx, field.ICAO, contract.RoleTower, input)
 	if !found || tower.FrequencyHz == 0 || !within(input.World.Ownship, field, towerRangeNM) {
 		return contract.StationView{}, false
 	}
@@ -372,16 +373,19 @@ func (m *Module) frequencyChange(ctx context.Context, rec *recorder, state State
 // Where the field does not say which position works the aircraft, it is the
 // first one published, because routing resolves an inbound call to that one:
 // the console staffs exactly one frequency per role per field.
-func (m *Module) published(ctx context.Context, airportID string, role contract.Role,
-	arriving contract.AircraftState) (contract.StationView, bool) {
+func (m *Module) published(ctx context.Context, airportID string, role contract.Role, input contract.Input) (contract.StationView, bool) {
+	return m.positionOf(ctx, contract.SectorQuery{Flight: input.Flight.ID, Facility: airportID, Role: role, At: input.World.Ownship})
+}
 
+// positionOf is published for a whole query, which a handoff marks as one.
+func (m *Module) positionOf(ctx context.Context, query contract.SectorQuery) (contract.StationView, bool) {
 	// The field's own answer first. A large destination splits approach across
 	// several positions and publishes which part of its airspace each one
 	// works.
-	if station, found := contract.WorkingPosition(ctx, m.sectors, airportID, role, arriving); found {
+	if station, found := contract.WorkingPosition(ctx, m.sectors, query); found {
 		return station, true
 	}
-	positions := contract.PositionsFor(ctx, m.stations, airportID, role)
+	positions := contract.PositionsFor(ctx, m.stations, query.Facility, query.Role)
 	if len(positions) == 0 {
 		return contract.StationView{}, false
 	}

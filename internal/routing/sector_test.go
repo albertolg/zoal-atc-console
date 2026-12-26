@@ -125,8 +125,7 @@ func offField(bearingDeg, meters float64, onGround bool) contract.AircraftState 
 
 func TestTheSouthApronIsGroundSouth(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
-	station, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	station, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, contract.FrequencyHz(121900000), station.FrequencyHz)
@@ -137,8 +136,7 @@ func TestTheSouthApronIsGroundSouth(t *testing.T) {
 // where the aeroplane is arrives as words rather than as coordinates.
 func TestTheQuestionCarriesThePublishedNamesAndAPlace(t *testing.T) {
 	model := &answering{reply: "121650000", confidence: 0.9}
-	_, _, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	_, _, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(0, 1500, true)})
 	require.NoError(t, err)
 	require.Len(t, model.prompts, 1)
 
@@ -159,9 +157,9 @@ func TestTheQuestionCarriesThePublishedNamesAndAPlace(t *testing.T) {
 func TestTheSameCornerOfTheFieldAsksTheSameQuestion(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
 	d := sectored(t, model)
-	_, _, err := d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(182, 1400, true))
+	_, _, err := d.Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(182, 1400, true)})
 	require.NoError(t, err)
-	_, _, err = d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(178, 1600, true))
+	_, _, err = d.Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(178, 1600, true)})
 	require.NoError(t, err)
 
 	require.Len(t, model.ids, 2)
@@ -176,9 +174,9 @@ func TestTheSameCornerOfTheFieldAsksTheSameQuestion(t *testing.T) {
 func TestTheOtherEndOfTheFieldAsksADifferentQuestion(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
 	d := sectored(t, model)
-	_, _, err := d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	_, _, err := d.Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err)
-	_, _, err = d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	_, _, err = d.Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(0, 1500, true)})
 	require.NoError(t, err)
 
 	require.Len(t, model.ids, 2)
@@ -189,8 +187,7 @@ func TestTheOtherEndOfTheFieldAsksADifferentQuestion(t *testing.T) {
 // no split with a low confidence, and that is no answer.
 func TestNamesThatCarryNoSplitAnswerNothing(t *testing.T) {
 	model := &answering{reply: "128800000", confidence: 0.1}
-	_, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleDeparture, offField(90, 2000, false))
+	_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleDeparture, At: offField(90, 2000, false)})
 	require.NoError(t, err)
 	assert.False(t, found, "the caller falls back to the channel it would have named")
 }
@@ -199,8 +196,7 @@ func TestNamesThatCarryNoSplitAnswerNothing(t *testing.T) {
 // however confidently it was said.
 func TestAFrequencyThatIsNotPublishedIsNotAnAnswer(t *testing.T) {
 	model := &answering{reply: "124025000", confidence: 0.99}
-	_, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err)
 	assert.False(t, found)
 }
@@ -209,8 +205,7 @@ func TestAFrequencyThatIsNotPublishedIsNotAnAnswer(t *testing.T) {
 // caller has its fallback.
 func TestAProviderThatFailsCostsNothing(t *testing.T) {
 	model := &answering{fail: fmt.Errorf("ollama unreachable")}
-	_, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err, "a controller never sees this as a failure")
 	assert.False(t, found)
 }
@@ -218,8 +213,7 @@ func TestAProviderThatFailsCostsNothing(t *testing.T) {
 // One position for the role is not a question, so nothing is asked.
 func TestOnePositionIsNeverAskedAbout(t *testing.T) {
 	model := &answering{reply: "118350000", confidence: 0.99}
-	_, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleTower, offField(180, 1500, true))
+	_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleTower, At: offField(180, 1500, true)})
 	require.NoError(t, err)
 	assert.False(t, found)
 	assert.Zero(t, model.calls, "no provider call at an ordinary field")
@@ -229,7 +223,7 @@ func TestOnePositionIsNeverAskedAbout(t *testing.T) {
 func TestNoModelAsksNobody(t *testing.T) {
 	d, err := routing.NewDirectory(pearson(), routing.DirectoryConfig{})
 	require.NoError(t, err)
-	_, found, err := d.Working(context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	_, found, err := d.Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err)
 	assert.False(t, found)
 }
@@ -237,8 +231,7 @@ func TestNoModelAsksNobody(t *testing.T) {
 // The field's own split says nothing about an aircraft well away from it.
 func TestAnAircraftWellAwayFromTheFieldIsNotPlaced(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
-	_, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(180, 40000, false))
+	_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 40000, false)})
 	require.NoError(t, err)
 	assert.False(t, found)
 	assert.Zero(t, model.calls)
@@ -251,8 +244,7 @@ func TestABrokenPositionIsNotPlaced(t *testing.T) {
 		{LatitudeDeg: 0, LongitudeDeg: 0, OnGround: true},
 		{},
 	} {
-		_, found, err := sectored(t, model).Working(
-			context.Background(), "CYYZ", contract.RoleGround, broken)
+		_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: broken})
 		require.NoError(t, err)
 		assert.False(t, found)
 	}
@@ -262,8 +254,7 @@ func TestABrokenPositionIsNotPlaced(t *testing.T) {
 // A field the dataset does not have cannot place an aircraft.
 func TestAnUnknownFieldAnswersNothing(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 0.92}
-	_, found, err := sectored(t, model).Working(
-		context.Background(), "CYOW", contract.RoleGround, offField(180, 1500, true))
+	_, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYOW", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err)
 	assert.False(t, found)
 	assert.Zero(t, model.calls)
@@ -276,8 +267,7 @@ func sinDeg(degrees float64) float64 { return math.Sin(degrees * math.Pi / 180) 
 // schema line asks for.
 func TestAFrequencyAnsweredAsANumberIsTheSameAnswer(t *testing.T) {
 	model := &answering{reply: "121900000", confidence: 1.0, bare: true}
-	station, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	station, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, contract.FrequencyHz(121900000), station.FrequencyHz)
@@ -287,8 +277,7 @@ func TestAFrequencyAnsweredAsANumberIsTheSameAnswer(t *testing.T) {
 // braces.
 func TestAFencedReplyIsStillRead(t *testing.T) {
 	model := &answering{reply: "121650000", confidence: 0.95, fenced: true}
-	station, found, err := sectored(t, model).Working(
-		context.Background(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	station, found, err := sectored(t, model).Working(context.Background(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(0, 1500, true)})
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, contract.FrequencyHz(121650000), station.FrequencyHz)
@@ -300,13 +289,13 @@ func TestAQuestionTheProviderFailedIsNotAskedAgainAtOnce(t *testing.T) {
 	model := &answering{fail: fmt.Errorf("deadline exceeded")}
 	directory := sectored(t, model)
 	for range 3 {
-		_, found, err := directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+		_, found, err := directory.Working(t.Context(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 		require.NoError(t, err)
 		assert.False(t, found)
 	}
 	assert.Equal(t, 1, model.calls)
 
-	_, _, err := directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(0, 1500, true))
+	_, _, err := directory.Working(t.Context(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(0, 1500, true)})
 	require.NoError(t, err)
 	assert.Equal(t, 2, model.calls, "the other end of the field is another question")
 }
@@ -317,8 +306,8 @@ func TestAQuestionItsCallerAbandonedIsAskedAgain(t *testing.T) {
 	directory := sectored(t, model)
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, _, _ = directory.Working(ctx, "CYYZ", contract.RoleGround, offField(180, 1500, true))
-	_, _, _ = directory.Working(t.Context(), "CYYZ", contract.RoleGround, offField(180, 1500, true))
+	_, _, _ = directory.Working(ctx, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
+	_, _, _ = directory.Working(t.Context(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(180, 1500, true)})
 	assert.Equal(t, 2, model.calls)
 }
 
@@ -326,8 +315,7 @@ func TestAQuestionItsCallerAbandonedIsAskedAgain(t *testing.T) {
 // building the aircraft is parked on, so the question leaves it out.
 func TestAnAircraftInTheMiddleOfTheFieldIsGivenNoCompassPoint(t *testing.T) {
 	model := &answering{reply: "119100000", confidence: 0.9}
-	station, found, err := sectored(t, model).Working(
-		t.Context(), "CYYZ", contract.RoleGround, offField(45, 300, true))
+	station, found, err := sectored(t, model).Working(t.Context(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(45, 300, true)})
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Equal(t, "Ground Center", station.Name)

@@ -13,6 +13,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
@@ -127,10 +128,89 @@ func TestAFleetLeaseRedisDidNotAnswerAboutChangesNothing(t *testing.T) {
 	assert.True(t, a.holder.renewed.IsZero(), "due again on the next tick, not a third of a lease later")
 }
 
+// lapse is a lease running out with nobody to take it.
+func (l *flownLeases) lapse(t *testing.T, flightID string) {
+	t.Helper()
+	console, epoch, held := l.Holder(t.Context(), flightID)
+	require.True(t, held)
+	require.NoError(t, l.Release(t.Context(), gateway.Lease{FlightID: flightID, Epoch: epoch, Console: console}))
+}
+
+// A console too slow to renew its leases is too slow to save as well: at
+// O'Hare on 25 December each aircraft was flown on from a save 36 seconds old,
+// had forgotten what it was told since, and jumped back. Whichever lease
+// lapsed, the aircraft is flown on as it was when it was let go.
+func TestALapsedLeaseLosesNothingThePilotWasTold(t *testing.T) {
+	for _, lapsed := range []string{"the fleet's", "the aircraft's", "both"} {
+		t.Run(lapsed, func(t *testing.T) {
+			a, leases := newFlownConsole(t, redistest.Prefix(t), "console-a")
+			a.holder.tick(t.Context())
+			a.flownBoard(t, taxiing)
+			a.holder.saved = time.Time{}
+			a.holder.tick(t.Context())
+
+			// Everything from here on is later than the last save.
+			a.holder.saved = time.Now().Add(time.Hour)
+			require.True(t, a.cockpit.Tune(taxiing.FlightID, 118_800_000))
+			require.True(t, a.cockpit.Squawk(taxiing.FlightID, "4776"))
+			cleared := []contract.Element{contract.Actionless(contract.ElementHoldPosition)}
+			a.pilots.Heard(aipilot.Heard{FlightID: taxiing.FlightID, Generation: 3, At: time.Now(), Elements: cleared})
+			fly(a, 300*time.Millisecond)
+			was, _ := a.fleet.state(taxiing.FlightID)
+			if lapsed != "the fleet's" {
+				leases.lapse(t, taxiing.FlightID)
+			}
+			if lapsed == "the aircraft's" {
+				ctx, stop := context.WithCancel(t.Context())
+				defer stop()
+				go func() { _ = a.cockpit.Run(ctx) }()
+				require.Eventually(t, func() bool { return len(a.cockpit.Aboard()) == 0 }, 5*time.Second, 10*time.Millisecond)
+			} else {
+				leases.lapse(t, fleetLeaseID)
+				a.holder.renewed = time.Time{}
+				a.holder.tick(t.Context())
+				require.False(t, a.holder.Holding())
+			}
+
+			a.holder.tick(t.Context())
+			require.Equal(t, []string{taxiing.FlightID}, a.cockpit.Aboard())
+			radio, _ := a.cockpit.Radio(taxiing.FlightID)
+			assert.Equal(t, aipilot.Radio{Tuned: 118_800_000, Squawk: 4776}, radio)
+			mind, _ := a.pilots.Snapshot(taxiing.FlightID)
+			assert.Equal(t, cleared, mind.Owed, "still to do what it was told")
+			state, _ := a.fleet.state(taxiing.FlightID)
+			assert.False(t, state.Simulated.Before(was.Simulated), "flown on from where it was, not from its last save")
+			noSessionEnded(t, a.streams)
+		})
+	}
+}
+
+// An aircraft another console flew while this one had lost its lease is that
+// console's, even after it let the aircraft go again: what this one remembers
+// is the older state, and is not saved over it.
+func TestAnAircraftFlownElsewhereMeanwhileIsNotSavedBack(t *testing.T) {
+	prefix := redistest.Prefix(t)
+	a, leases := newFlownConsole(t, prefix, "console-a")
+	_, other := newFlownConsole(t, prefix, "console-b")
+	a.holder.tick(t.Context())
+	a.flownBoard(t, taxiing)
+	leases.lapse(t, taxiing.FlightID)
+	_, err := other.Claim(t.Context(), taxiing.FlightID)
+	require.NoError(t, err)
+	other.lapse(t, taxiing.FlightID)
+
+	a.holder.handOver(t.Context(), "fleet_lost")
+	still, err := a.holder.store.Kept(t.Context(), taxiing.FlightID)
+	require.NoError(t, err)
+	assert.False(t, still)
+	_, _, held := leases.Holder(t.Context(), taxiing.FlightID)
+	assert.False(t, held, "and its lease is left free")
+}
+
 // A console whose fleet lease another took lets every aircraft go without
-// ending a flight, and leaves what was saved as it was: the new holder flies
-// on from that.
-func TestAConsoleThatLostTheFleetLetsItGoUnsaved(t *testing.T) {
+// ending a flight. Nobody else can have flown one whose own lease it still
+// held, so each is saved as it is for the new holder, whose lease stands.
+func TestAConsoleThatLostTheFleetLeavesItToTheNewHolder(t *testing.T) {
 	prefix := redistest.Prefix(t)
 	a, _ := newFlownConsole(t, prefix, "console-a")
 	b, taking := newFlownConsole(t, prefix, "console-b")
@@ -148,7 +228,8 @@ func TestAConsoleThatLostTheFleetLetsItGoUnsaved(t *testing.T) {
 	assert.Empty(t, a.fleet.IDs())
 	saved, err := b.holder.store.Load(t.Context())
 	require.NoError(t, err)
-	assert.Empty(t, saved, "nothing saved over the new holder")
+	require.Len(t, saved, 1)
+	assert.Equal(t, lease.Epoch, saved[0].Epoch, "saved as the old holder's, so the new one's next save replaces it")
 	_, _, stillHeld := taking.Holder(t.Context(), fleetLeaseID)
 	assert.True(t, stillHeld, "and the new holder's lease is not given away")
 	noSessionEnded(t, b.streams)
@@ -213,7 +294,7 @@ func TestAnAircraftTheCockpitLostIsForgottenAlone(t *testing.T) {
 	a.holder.spawner.adopt(taxiing.FlightID, spawnedAs{Timetable: 7})
 	require.NoError(t, a.cockpit.Drop(t.Context(), taxiing.FlightID, "lease_lost"))
 
-	a.holder.letGoLost()
+	a.holder.letGoLost(t.Context(), time.Now())
 	assert.Equal(t, []string{scheduled.FlightID}, a.fleet.IDs())
 	assert.Equal(t, map[string]aipilot.Aircraft{scheduled.FlightID: scheduled}, a.holder.aircraft())
 	_, thinking := a.pilots.Snapshot(taxiing.FlightID)
@@ -267,7 +348,7 @@ func TestOperatorRequestsWaitOutARedisThatIsAway(t *testing.T) {
 func TestAConsoleWithoutTheFleetHandsNothingOver(t *testing.T) {
 	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
 	a.flownBoard(t, scheduled)
-	a.holder.handOver(t.Context(), aipilot.ReasonConsoleStopping, true)
+	a.holder.handOver(t.Context(), aipilot.ReasonConsoleStopping)
 	assert.Equal(t, []string{scheduled.FlightID}, a.cockpit.Aboard())
 }
 
@@ -287,7 +368,7 @@ func TestAHandoverRedisDoesNotHearStillLetsTheFleetGo(t *testing.T) {
 
 	unheard, cancel := context.WithCancel(t.Context())
 	cancel()
-	a.holder.handOver(unheard, "fleet_lost", false)
+	a.holder.handOver(unheard, "fleet_lost")
 	assert.False(t, a.holder.Holding())
 	assert.Empty(t, a.cockpit.Aboard())
 	assert.Empty(t, a.fleet.IDs())

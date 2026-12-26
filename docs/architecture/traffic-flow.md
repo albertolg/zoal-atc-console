@@ -125,6 +125,8 @@ sector, and names only the open positions; combined, it names the first publishe
   the field, as every arrival handed to Approach is. Until 25 December 2026 it was the first published, so
   a split moved nobody. In a simulated Los Angeles all three Approach positions opened and 124.5 kept every
   arrival, with up to 100 instructions in ten minutes going out of date before they could be said.
+- **Arrivals split by gate** are shared by load as well, at the first handoff only
+  (#1574): `docs/development/routing-and-delivery.md`, "Sharing arrivals by load".
 - **Real pilots** are named the same positions as AI aircraft.
 - A record or a load that cannot be read names every published position, which is what a controller named
   before this existed.
