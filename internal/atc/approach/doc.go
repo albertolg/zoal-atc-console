@@ -38,5 +38,6 @@
 //   - Other positions: handoff.go (to Tower), handoff_offer.go, coordination.go,
 //     inquiry.go (Center on the landline), landed.go (down, and Ground's).
 //   - What is said and whether it was heard: altimeter.go, standard.go,
-//     stale_decisions.go (decided, and not said in time), emergency.go.
+//     stale_decisions.go (decided, and not said in time), reminder.go (the same for
+//     "verify readback"), emergency.go.
 package approach

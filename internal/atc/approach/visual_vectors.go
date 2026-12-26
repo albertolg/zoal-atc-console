@@ -65,12 +65,13 @@ func (m *Module) visualOnTurn(ctx context.Context, state State, input contract.I
 func (m *Module) turnOnVisual(ctx context.Context, rec *recorder, input contract.Input, f final, runway string) (contract.Outcome, error) {
 	ownship := input.World.Ownship
 	heading := f.interceptHeading(ownship)
+	assigned := f.interceptHeadingAssigned(heading)
 	clearance := Clearance{
-		ID: input.TransmissionID(), Kind: "visual", Runway: runway,
+		ID: input.TransmissionID(), Kind: "visual", Runway: runway, HeadingDeg: assigned,
 		SpeedKts: m.finalSpeed(ctx, input, f), At: input.Since(),
 	}
 	clearance.Phrase = contract.PhraseOf(visualInterceptWords(input.Flight.Callsign,
-		turnWord(ownship.HeadingDeg, heading), f.interceptHeadingAssigned(heading), clearance.SpeedKts, runway))
+		turnWord(ownship.HeadingDeg, heading), assigned, clearance.SpeedKts, runway))
 	rec.Add(eventApproachCleared, approachCleared{Clearance: clearance})
 	return rec.instruct(input, contract.CategoryClearance, clearance.Words(), clearance.elements(),
 		readbacks.Arm(clearance.ID, input.Since()))

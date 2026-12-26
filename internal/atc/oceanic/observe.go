@@ -99,11 +99,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if state.Assigned.Reminders >= maxReadbackReminders {
 			return rec.Silent("oceanic_readback_unacknowledged")
 		}
-		level := *state.Assigned
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: level.ID})
-		return rec.speak(input, contract.CategoryInstruction,
-			verifyReadbackWords(input.Flight.Callsign, level.words()),
-			readbacks.Arm(level.ID, input.Since()))
+		return remind(rec, state, input)
 
 	default:
 		return rec.Silent("oceanic_timer_not_recognised")

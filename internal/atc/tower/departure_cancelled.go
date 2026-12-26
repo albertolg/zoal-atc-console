@@ -29,20 +29,10 @@ const (
 
 // CancelledDeparture is a takeoff or line-up clearance this position took back.
 type CancelledDeparture struct {
-	// ID is the transmission that said so, empty while the aircraft is not on
-	// this frequency to be told.
-	ID string `json:"id,omitempty"`
-	// Phrase is what has to be read back.
-	contract.Phrase
+	Cancellation
 	Kind ClearanceKind `json:"kind"`
-	// HoldUntil is how long the runway is kept for telling the pilot, and
-	// SayAgainAt when it is said again if nothing reports it played.
-	HoldUntil  time.Time `json:"holdUntil"`
-	SayAgainAt time.Time `json:"sayAgainAt"`
-	// Failed is the cockpit reporting it did not play, or nobody there to tell.
-	Failed   bool `json:"failed,omitempty"`
-	Heard    bool `json:"heard,omitempty"`
-	ReadBack bool `json:"readBack,omitempty"`
+	// HoldUntil is how long the runway is kept for telling the pilot.
+	HoldUntil time.Time `json:"holdUntil"`
 	// Returned is the runway given back.
 	Returned bool `json:"returned,omitempty"`
 	// Unresolved is a clearance taken back because nothing said whether it was
@@ -101,26 +91,20 @@ func (m *Module) clearedBehind(ctx context.Context, rec *recorder, input contrac
 // sayDepartureCancelled tells the pilot, or records that they are still to be told.
 func sayDepartureCancelled(rec *recorder, input contract.Input, runway, pavementName, heldBy string, cancelled CancelledDeparture, timers ...contract.TimerChange) (contract.Outcome, error) {
 	takeoff, callsign := cancelled.Kind == ClearanceTakeoff, input.Flight.Callsign
-	cancelled.ID = input.TransmissionID()
-	cancelled.Phrase = contract.PhraseOf(cancelDepartureWords(callsign, runway, takeoff, nil))
-	cancelled.SayAgainAt = input.Since().Add(departureCancelledHold)
-	cancelled.Failed, cancelled.Heard, cancelled.ReadBack = false, false, false
+	cancelled.saidIn(input, cancelDepartureWords(callsign, runway, takeoff, nil))
 	reason := reasonTrafficDeparting
 	if cancelled.Unresolved {
 		reason = nil
 	}
-	addressable := input.OnFrequency()
-	if !addressable {
-		cancelled.ID, cancelled.Failed = "", true
-	}
 	rec.Add(eventDepartureCancelled, departureCancelled{
 		Runway: runway, Pavement: pavementName, HeldBy: heldBy, Cancelled: cancelled,
 	})
-	if !addressable {
+	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}
-	return rec.instruct(input, contract.CategoryInstruction,
+	out, err := rec.instruct(input, contract.CategoryInstruction,
 		cancelDepartureWords(callsign, runway, takeoff, reason), stopShort(runway), timers...)
+	return cancelled.limited(input, out), err
 }
 
 // departureTakenBack is a departure on the ground whose clearance was cancelled. The
@@ -146,8 +130,7 @@ func (m *Module) departureTakenBack(ctx context.Context, input contract.Input, h
 			cancelled.Returned = true
 		}
 	}
-	if !cancelled.Heard && !moving && input.OnFrequency() &&
-		(cancelled.Failed || !input.Since().Before(cancelled.SayAgainAt)) {
+	if !moving && input.OnFrequency() && cancelled.due(input.Since()) {
 		out, err := sayDepartureCancelled(rec, input, held.Runway, held.Pavement, "", cancelled)
 		return out, true, err
 	}
@@ -192,7 +175,7 @@ func (m *Module) departureCancellationReadback(ctx context.Context, rec *recorde
 // second return is false for the result of any other transmission.
 func departureCancellationDelivered(rec *recorder, state State, result contract.DeliveryResult) (contract.Outcome, bool, error) {
 	cancelled := state.HeldShort.cancelled()
-	if cancelled == nil || cancelled.ID == "" || cancelled.ID != result.TransmissionID {
+	if cancelled == nil || !cancelled.saidBy(result.TransmissionID) {
 		return contract.Outcome{}, false, nil
 	}
 	// The runway goes back on the next report that shows the aircraft still
@@ -222,9 +205,8 @@ func (s *State) applyDepartureCancelled(event contract.DomainEvent) (bool, error
 		if err != nil {
 			return true, err
 		}
-		if cancelled := s.HeldShort.cancelled(); cancelled != nil && cancelled.ID == payload.ID {
-			cancelled.Failed = event.Kind == eventDepartureCancellationUnheard
-			cancelled.Heard = !cancelled.Failed
+		if cancelled := s.HeldShort.cancelled(); cancelled != nil && cancelled.saidBy(payload.ID) {
+			cancelled.result(payload.ID, event.Kind != eventDepartureCancellationUnheard)
 			if event.Kind == eventDepartureCancellationReadBack {
 				cancelled.ReadBack, s.HeldShort.ReadBack = true, true
 			}

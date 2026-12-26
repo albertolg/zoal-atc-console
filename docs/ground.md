@@ -4003,3 +4003,52 @@ the line.
 **Tests.** `every_crossing_held_test.go`, on the recorded route, `flown_there_and_back_test.go`, where the simulated
 pilot flies it, and `TestARunwayLeftOutOfAReadbackIsSeen`. Not verified
 in the simulator.
+
+## G115: "verify taxi instructions" said after the readback
+
+**What happened.** Simulated O'Hare, 25 December 2026, two flights together:
+
+| | O'Hare before minute 72 | after it, when calls reached the cockpit late |
+| --- | --- | --- |
+| Reminders said | 36 | 97 |
+| After the pilot had read back | 16 | 65 |
+
+Those 81 took 909 seconds of the channel. A reminder is a whole taxi instruction, eleven seconds on average.
+
+**Why.** A reminder waited in line like any other call, and nothing looked again when it was reached. The second was decided
+while the first was still in line.
+
+**What changed** (`reminder.go`). What Departure does since P63, without its marker:
+- A reminder may be said for ten seconds after it was decided. One reached later is dropped, and Ground looks again at
+  once. A pilot who has read back hears nothing. Nor does one whose instruction was replaced, or that is Tower's by now. One who has not
+  is reminded, from the first reminder's place in line.
+- One in line at a time. The next window opens when it has been said, and one that was dropped does not count toward the
+  two.
+- A pilot who is answering just then is waited for, as before.
+- With no word of a reminder for four minutes, the next is decided without it.
+- An aircraft standing at the first of several runways is asked for its hold shorts without a limit (G113). One of those
+  dropped unsaid is said again even where the two reminders of the clock are spent.
+- A pilot who asks for the crossing and still owes the hold shorts is asked at once, in the place of a reminder already in
+  line.
+
+**When things happen**, from the pilot hearing the words (H), with a reminder that takes five seconds to say:
+
+| | Free channel, before and now | Calls wait 60 s, before | Calls wait 60 s, now |
+| --- | --- | --- | --- |
+| First reminder decided | H + 20 s | H + 20 s | H + 20 s |
+| First reminder said | H + 20 s | H + 80 s, read back or not | from H + 80 s, if still owed |
+| Second reminder decided | H + 45 s | H + 45 s | from H + 105 s |
+| Second reminder said | H + 45 s | H + 105 s, read back or not | from H + 165 s, if still owed |
+
+After two, nothing follows: the hold short stands either way. At the first of several runways the asking goes on every two
+minutes, as before, but not while one is in line.
+
+**Checked against the recordings.** Of the 81 said after the readback, 79 were reached more than ten seconds after they were
+decided, and would not have been said.
+
+**Left as it is.** A readback made within the ten seconds, or in the moments the reminder is on its way to the cockpit, can
+still be followed by it.
+An aircraft at the first of several runways whose reminder is lost without a result is asked again after four minutes, where
+it was two.
+
+**Tests.** `reminder_test.go`. Not verified in the simulator.

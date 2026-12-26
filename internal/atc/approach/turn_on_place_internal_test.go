@@ -25,16 +25,32 @@ var ils28C = contract.Procedure{
 // first time in the recorded flight, and what is said to it.
 func skw5674(t *testing.T, state State, at time.Time) (*contract.Transmission, State) {
 	t.Helper()
+	cleared, state := arrivalTo28C(t, state, at, onItsBase, nil)
+	require.NotNil(t, cleared)
+	require.NotNil(t, state.Approach, "%s", cleared.Text)
+	return cleared, state
+}
+
+// onItsBase is where SKW5674 was, 16.7 miles out and flying south to the final.
+var onItsBase = contract.AircraftState{LatitudeDeg: 41.98192, LongitudeDeg: -87.520022, AltitudeFtMSL: 4000,
+	HeadingDeg: 180.7, GroundTrackDeg: 180.7, GroundTrackKnown: true, GroundspeedKts: 210, IndicatedAirspeedKts: 210}
+
+// arrivalTo28C is one report of an arrival to 28C, and what is said to it.
+func arrivalTo28C(t *testing.T, state State, at time.Time, ownship contract.AircraftState, weather contract.Weather) (*contract.Transmission, State) {
+	t.Helper()
 	m := ohareApproach(givenRunway{"skw5674": "28C"})
+	m.weather = weather
+	m.stations = contract.StationsFunc(func(context.Context, string) ([]contract.StationView, error) {
+		return []contract.StationView{{ID: "KORD_TWR", Facility: "KORD", Role: contract.RoleTower, FrequencyHz: 127925000}}, nil
+	})
 	m.airports = contract.AirportsFunc(func(context.Context, string) (contract.Airport, bool, error) {
 		return contract.Airport{ICAO: "KORD", Country: "United States", LatitudeDeg: 41.9786, LongitudeDeg: -87.9048, ElevationFt: 680,
 			TransitionAltitudeFt: 18000, MagneticVariationDeg: 3, MagneticVariationKnown: true, Procedures: []contract.Procedure{ils28C}}, true, nil
 	})
-	input := contract.Input{EventID: "report", OccurredAt: at,
+	input := contract.Input{EventID: "report " + at.Format(time.TimeOnly), OccurredAt: at,
 		Flight:  contract.FlightView{ID: "skw5674", Callsign: "SKW5674", ActiveFrequencyHz: 119000000},
 		Station: contract.StationView{ID: "KORD_APP", Facility: "KORD", Role: contract.RoleApproach, FrequencyHz: 119000000},
-		World: contract.WorldView{Ownship: contract.AircraftState{LatitudeDeg: 41.98192, LongitudeDeg: -87.520022, AltitudeFtMSL: 4000,
-			HeadingDeg: 180.7, GroundTrackDeg: 180.7, GroundTrackKnown: true, GroundspeedKts: 210, IndicatedAirspeedKts: 210}}}
+		World:   contract.WorldView{Ownship: ownship}}
 	outcome, err := m.observe(t.Context(), state, input)
 	require.NoError(t, err)
 	outcome, err = perishable(state, input, outcome)
@@ -43,8 +59,6 @@ func skw5674(t *testing.T, state State, at time.Time) (*contract.Transmission, S
 	require.NoError(t, err)
 	state, err = decodeState(after)
 	require.NoError(t, err)
-	require.NotNil(t, outcome.Transmission)
-	require.NotNil(t, state.Approach, "%s", outcome.Transmission.Text)
 	return outcome.Transmission, state
 }
 

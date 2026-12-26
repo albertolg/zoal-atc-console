@@ -384,8 +384,8 @@ func (r *recorder) speak(input contract.Input, category contract.TransmissionCat
 func (r *recorder) instruct(input contract.Input, category contract.TransmissionCategory, words contract.Words, elements []contract.Element, timers ...contract.TimerChange) (contract.Outcome, error) {
 	transmission := contract.Instructing(say(input, category, words), elements...)
 	if category == contract.CategoryClearance {
-		// Not said once this position would say it again (result_overdue.go).
-		transmission.StaleAt = input.Since().Add(resultDue)
+		// Out of line before this position would say it again (result_overdue.go).
+		transmission.StaleAt = input.Since().Add(clearanceSayable)
 	}
 	return r.Transmit(transmission, contract.AllowForSaying(transmission.Said(), timers, timerReadbackOverdue)...)
 }

@@ -85,6 +85,9 @@ type State struct {
 	AltitudeQueried bool `json:"altitudeQueried,omitempty"`
 
 	Assigned *Level `json:"assigned,omitempty"`
+	// Reminding is the last reminder about the assigned level, until word of it comes
+	// (reminder.go).
+	Reminding *Reminder `json:"reminding,omitempty"`
 
 	HandedTo string `json:"handedTo,omitempty"`
 	// HandedFrequencyHz is the channel the handoff named, which the cockpit
@@ -255,6 +258,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Assigned != nil && s.Assigned.ID == payload.ID {
 			s.Assigned.Reminders++
 		}
+
+	case eventReminderDecided:
+		payload, err := contract.DecodeEvent[Reminder](contract.RoleOceanic, event)
+		if err != nil {
+			return err
+		}
+		s.Reminding = &payload
+
+	case eventReminderSettled:
+		payload, err := contract.DecodeEvent[reminderSettled](contract.RoleOceanic, event)
+		if err != nil {
+			return err
+		}
+		s.reminderSettled(payload)
 
 	case eventHandedOff:
 		payload, err := contract.DecodeEvent[handedOff](contract.RoleOceanic, event)

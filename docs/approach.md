@@ -4171,3 +4171,156 @@ ones among them. The arrivals turned lose separation 15 times, for 112 as flown.
 
 **Tests.** `traffic_turn_internal_test.go`, `next_step_internal_test.go`. Not flown at O'Hare, and not verified in the
 simulator.
+
+## A117: traffic calls that made an instruction forgotten
+
+**What happened.** Simulated O'Hare, run 20 of 25 December 2026, before the channel was slow. UAL1005 was cleared for 28C at
+minute 48.2 and called four aircraft in the fifteen seconds after. The clearance was out of date in the line half a minute
+later. It was taken back, but the heading and the vectors before it were not put back.
+
+**Why.** Approach remembers the last four things it said and has no word of, to go back to what the aircraft had if one is
+never said. The fifth pushed out the oldest, whatever it was. Four traffic calls are enough. In run 20 three instructions never said
+had been pushed out before minute 72, and in run 21 six. In the rest of run 21, on full channels, it was 106.
+
+**What changed** (`stale_decisions.go`, `decided`). Four instructions and four calls are remembered, each apart. A call makes
+room only for another call. Nothing remembered before is now forgotten.
+
+**What pilots hear.** Nothing new. An arrival whose clearance or heading was never said is worked from what it had, and the next
+one keeps its place in line.
+
+**What it is worth.** Generated arrivals at Washington and O'Hare, the same 1,440 streams of 27,000 arrivals before and after, 640 of
+them with every call taking twice as long. 26,990 landed before and 26,997 after, and 37,634 pairs came within three miles against
+37,389. No harm, and no gain that chance could not give.
+
+**Test.** `TestTrafficCallsDoNotMakeAClearanceForgotten`.
+
+## A118: a turn onto final with no vectors on record never went out of date
+
+**What happened.** The turn onto final is dropped if it is not said within 30 seconds (A104). Some were not dropped at all.
+
+| | Turn decided | Heard after | Where it was then |
+| --- | --- | --- | --- |
+| UAL1005, run 20 | "turn left heading three zero zero", three miles south of 28C's final | 98 s | flying north, 4 miles past the final |
+| | "turn right heading two four five", twice | 93 and 189 s | the second when it was on the final |
+| UAL2488, run 21 | cleared ten times from minute 80.9 to 92.0 | the last three 926 to 998 s | 13 to 22 miles past the field |
+
+Up to minute 72 of the two runs this was so for ten turns, and two of them were heard more than 90 seconds late. After it, in run
+21, for 14, all heard more than two minutes late. How late they were is the channel. That they were said at all is not.
+
+**Why.** Only an arrival with vectors on record was taken to be told a turn. Two others are: one with none that is placed to join,
+and one whose clearance was taken back by the readback clock after 60 seconds in line. For an instrument approach the vectors went back
+on record, and for a visual they did not. The visual was then said again as it was, with the heading from where the aircraft had been.
+
+**What changed** (`Clearance.HeadingDeg`, `lifeOf`, `state.go`). A clearance with a heading in it is right for 30 seconds, whatever
+is on record. A visual with a turn in it that is taken back is not said again as it was. The next report decides from where the aircraft is:
+the visual with no heading if it can fly it from there, or a turn, or vectors round again.
+
+**What happens when the 30 seconds run out.** The record is as it was before the turn, and the next report decides again,
+in the place in line the first one had. So the second is among the first to be said. Within ten miles on its final, an aircraft with no vectors on
+record is cleared with no heading, and that never goes out of date. In a line longer than a minute the clock takes the clearance back
+before the line has reached it. The next one then stands where the first did (`lastInstructed`). At the back of the line each would be taken back
+in its turn, and none ever said. If the aircraft was told something else since, the next one waits behind that.
+
+**What pilots hear.** A turn onto final from where they are, or none. A visual with a heading in it that was not heard comes again as the visual
+alone, or with another heading.
+
+**What it is worth.** The same 1,440 streams, over A117. Turns onto final heard more than 31 seconds after they were decided went from 823
+of 29,012 to 2 of 28,705. 26,997 landed both times, and 37,389 pairs within three miles became 37,193, which is chance.
+
+**Left as it is.** A clearance given in answer to a pilot is said however late, a turn in it or not. So is "cleared direct" to a
+fix, and a visual with no heading.
+
+**Tests.** `turn_on_again_internal_test.go`.
+
+## A119: "contact Tower" heard at the runway
+
+**What happened.** Simulated O'Hare, run 21 of 25 December 2026, before the channel was slow. UAL1857, UAL2164 and UAL1113 were on their finals,
+cleared, and sent to Tower ten miles out. They heard it 173, 201 and 182 seconds later, less than a mile from the runway. Tower had no
+time to clear them to land and sent all three around.
+
+**Why.** The words are decided ten miles out, three and a half minutes from the runway at 170 knots. They joined the back of the line, behind
+every heading, speed and level already waiting. In run 20 eight waited over two minutes and just landed.
+
+**What changed** (`handoff.go`, `contactPlace`). "Contact Tower" takes a place in line 90 seconds earlier than it was decided.
+
+- **After the aircraft's own.** If it has been told something it has not heard, "contact Tower" goes just behind that. On Tower's frequency it
+  would never hear it.
+- **What it can delay.** Each heading, speed, level or answer decided in the 90 seconds before it, by one call: 5 seconds as spoken at O'Hare, 6 at the
+  longest. Each arrival is sent to Tower once.
+- **What it cannot.** Safety alerts and instructions for separation go first, whenever they were decided. A turn onto final has a place two minutes early
+  (A111). It is behind "contact Tower" only if it was decided more than half a minute after it.
+
+**What pilots hear.** "Contact Tower" sooner on a busy channel, and the same words.
+
+**What it is worth on the recordings.** The calls as they were said, with "contact Tower" given the earlier place, first 72 minutes:
+
+| | Run 20 (37) | with it | Run 21 (37) | with it |
+| --- | --- | --- | --- | --- |
+| Waited, median | 59 s | 12 s | 31 s | 8 s |
+| Longest | 172 s | 97 s | 201 s | 97 s |
+| Over 90 seconds | 12 | 1 | 6 | 1 |
+| Over two minutes | 8 | none | 3 | none |
+
+**What it is worth on generated arrivals.** 1,377 streams of 24,762 arrivals, 640 of them with every call taking twice as long. The time "contact
+Tower" waited fell by 44%, and arrivals that heard it within three miles of the runway from 224 to 68. Landings were 24,759 and 24,753.
+Pairs under a mile and a half and 500 feet, by field:
+
+| | Before A117 | With A118 | With A119 |
+| --- | --- | --- | --- |
+| Washington | 6,128 | 6,224 | 5,872 |
+| O'Hare | 8,517 | 8,058 | 8,556 |
+
+The rise at O'Hare against A118 alone (z 3.5) did not repeat. On 240 O'Hare streams not used before, with an arrival every thirty seconds and
+pairs counted until one of the two lands, there were 8,132 before and 8,128 after. A rise of more than 4% is ruled out.
+
+**A side effect.** On a slow channel in visual weather, an aircraft that has just reported the field in sight can hear "contact Tower" without the
+"roger" first: calls dropped because it had already left went from 24 to 356 over 80 streams. Of 72 looked at, 66 were a plain "roger" and 6
+traffic calls. None was an instruction.
+
+**Left as it is.** It is still said only once. An aircraft that comes to the runway with no word from Tower goes around, as before. The other handoffs, to
+Center and Departure, keep their place.
+
+**Tests.** `tower_place_internal_test.go`.
+
+## A120: "verify readback" said after the readback
+
+**What happened.** Simulated O'Hare, 25 December 2026, two flights together:
+
+| | O'Hare before minute 72 | after it, when calls reached the cockpit late |
+| --- | --- | --- |
+| Reminders said | 27 | 106 |
+| After the pilot had read back | 21 | 85 |
+
+Those 106 took 1,202 seconds of the channel. AAL2999 was reminded at minutes 75.9 and 76.4, read its clearance back at 78.6, and
+heard both reminders more than ten minutes after that.
+
+**Why.** A reminder waited in line like any other call, and nothing looked again when it was reached. The second was decided
+while the first was still in line.
+
+**What changed** (`reminder.go`). What Departure does since P63, without its marker:
+- A reminder may be said for ten seconds after it was decided. One reached later is dropped, and Approach looks again at
+  once. A pilot who has read back hears nothing. Nor does one whose instruction was replaced, withdrawn or handed on. One who has not
+  is reminded, from the first reminder's place in line.
+- One in line at a time. The next window opens when it has been said, and one that was dropped does not count toward the
+  two.
+- A pilot who is answering just then is waited for, as before.
+- With no word of a reminder for four minutes, the next is decided without it.
+
+**When things happen**, from the pilot hearing the words (H), with a reminder that takes five seconds to say:
+
+| | Free channel, before and now | Calls wait 60 s, before | Calls wait 60 s, now |
+| --- | --- | --- | --- |
+| First reminder decided | H + 20 s | H + 20 s | H + 20 s |
+| First reminder said | H + 20 s | H + 80 s, read back or not | from H + 80 s, if still owed |
+| Second reminder decided | H + 45 s | H + 45 s | from H + 105 s |
+| Second reminder said | H + 45 s | H + 105 s, read back or not | from H + 165 s, if still owed |
+
+Nothing waits for a reminder here. After two the clearance stands, and the handoff to Tower was never held for them.
+
+**Checked against the recordings.** Of the 106 said after the readback, 104 were reached more than ten seconds after they were
+decided, and would not have been said.
+
+**Left as it is.** A readback made within the ten seconds, or in the moments the reminder is on its way to the cockpit, can
+still be followed by it.
+
+**Tests.** `reminder_test.go`. Not verified in the simulator.

@@ -98,6 +98,8 @@ type Worker struct {
 	// because a combined position binds several of them to one station, and that
 	// station's frequency is one frequency.
 	stations stations
+	// recent is the list of flights the stations waiting for a channel share.
+	recent recentFlights
 	// draining is one lock per station, for this console's own goroutines.
 	//
 	// The airtime lease keeps two consoles off one frequency, and its holder

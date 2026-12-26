@@ -41,6 +41,7 @@ func atTheLine(t *testing.T) (*scenario.Harness, *authority, contract.AircraftSt
 	own := besideRunway25(185, 130)
 	h, runways, said := crossing25(t, own)
 	require.Contains(t, said, "cross runway two five")
+	delivered(t, h, towerState(t, h).Crossing.Issued, true)
 	return h, runways, own
 }
 
@@ -119,17 +120,17 @@ func TestACancelledCrossingNotDeliveredIsSaidAgain(t *testing.T) {
 	assert.Equal(t, crossingCancelled, again.Transmission.Text)
 	assert.True(t, held25(runways), "not heard, so nobody else has it")
 
-	// Never heard, and never moved: the runway is not kept for ever, and the
-	// pilot is still told.
-	delivered(t, h, again.Transmission.ID, false)
-	third := reportAfter(t, h, 2*time.Minute)
-	require.NotNil(t, third.Transmission)
-	assert.Equal(t, crossingCancelled, third.Transmission.Text)
+	// It heard the crossing and never this, so it may still go.
+	for range 5 {
+		delivered(t, h, again.Transmission.ID, false)
+		again = reportAfter(t, h, time.Minute)
+		require.NotNil(t, again.Transmission)
+		assert.Equal(t, crossingCancelled, again.Transmission.Text)
+		assert.True(t, held25(runways))
+	}
+	delivered(t, h, again.Transmission.ID, true)
+	reportAfter(t, h, 5*time.Second)
 	assert.False(t, held25(runways))
-	delivered(t, h, third.Transmission.ID, false)
-	fourth := reportAfter(t, h, 5*time.Second)
-	require.NotNil(t, fourth.Transmission, "and not cleared again before it has heard")
-	assert.Equal(t, crossingCancelled, fourth.Transmission.Text)
 }
 
 func TestACrossingAircraftOnTheMoveIsNotCancelled(t *testing.T) {
@@ -143,14 +144,14 @@ func TestACrossingAircraftOnTheMoveIsNotCancelled(t *testing.T) {
 }
 
 // Cancelled as it began to move: it is on the runway, so the crossing is watched to
-// its end, whether or not the runway had already gone back.
+// its end, however long it has not heard that.
 func TestACancelledCrossingThatWentAnywayIsWatchedAcross(t *testing.T) {
-	for name, wait := range map[string]time.Duration{"held": 5 * time.Second, "gone back": 2 * time.Minute} {
+	for name, wait := range map[string]time.Duration{"soon": 5 * time.Second, "later": 2 * time.Minute} {
 		t.Run(name, func(t *testing.T) {
 			h, runways, id := cancelledAtTheLine(t)
 			delivered(t, h, id, false)
 			reportAfter(t, h, wait)
-			require.Equal(t, name == "held", held25(runways))
+			require.True(t, held25(runways))
 
 			on := besideRunway25(185, 10)
 			on.GroundspeedKts = 15
@@ -314,6 +315,7 @@ func TestACancelledCrossingStillPastTheEndHasNotGone(t *testing.T) {
 	own := besideRunway25(-31, 142)
 	h, runways, said := crossing25(t, own)
 	require.Contains(t, said, "cross runway two five")
+	delivered(t, h, towerState(t, h).Crossing.Issued, true)
 	reportAfter(t, h, 5*time.Second)
 	require.Nil(t, reportAfter(t, h, 80*time.Second).Transmission)
 	cancelled := reportAfter(t, h, 80*time.Second)
@@ -336,6 +338,7 @@ func TestACancelledCrossingToTheDepartureRunwayIsKeptToDepart(t *testing.T) {
 		_, err := h.Coordination(t.Context(), lentToCross("15", "19"))
 		require.NoError(t, err)
 		checksIn(t, h.World(atNational("juliett line for 15", 0)))
+		delivered(t, h, towerState(t, h).Crossing.Issued, true)
 		reportAfter(t, h, 80*time.Second)
 		cancelled := reportAfter(t, h, 80*time.Second)
 		require.NotNil(t, cancelled.Transmission)
@@ -506,7 +509,7 @@ func TestACrossingIsNeverSaidAfterItsRunwayHasGoneBack(t *testing.T) {
 }
 
 func TestACrossingTooLateToSayIsGivenAgain(t *testing.T) {
-	h, runways, _ := atTheLine(t)
+	h, runways, _ := unheardAtTheLine(t)
 	_, err := h.Delivery(t.Context(), contract.DeliveryResult{
 		TransmissionID: towerState(t, h).Crossing.Issued, Reason: contract.DeliveryStale,
 	})

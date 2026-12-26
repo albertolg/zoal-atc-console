@@ -125,6 +125,7 @@ const pilotsOnGroundEvery = time.Second
 // every pilotsOnGroundEvery, until the context ends. A console not flying the
 // fleet reads nothing. A failed read leaves the last positions standing.
 func watchPilots(flights *flight.Flights, fleet *sky) func(context.Context) error {
+	look := lookForPilots(flights)
 	return func(ctx context.Context) error {
 		ticker := time.NewTicker(pilotsOnGroundEvery)
 		defer ticker.Stop()
@@ -132,18 +133,26 @@ func watchPilots(flights *flight.Flights, fleet *sky) func(context.Context) erro
 			select {
 			case <-ctx.Done():
 				return nil
-			case now := <-ticker.C:
-				if len(fleet.IDs()) == 0 {
-					fleet.seePilots(nil)
+			case <-ticker.C:
+				if fleet.alone() {
 					continue
 				}
-				records, err := flights.List(ctx)
-				if err != nil {
-					continue
+				if pilots, err := look(ctx); err == nil {
+					fleet.seePilots(pilots)
 				}
-				fleet.seePilots(pilotsOnGround(records, now))
 			}
 		}
+	}
+}
+
+// lookForPilots reads where the real pilots on the ground are now.
+func lookForPilots(flights *flight.Flights) func(context.Context) ([]motion.Neighbour, error) {
+	return func(ctx context.Context) ([]motion.Neighbour, error) {
+		records, err := flights.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return pilotsOnGround(records, time.Now()), nil
 	}
 }
 

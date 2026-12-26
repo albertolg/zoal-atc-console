@@ -396,12 +396,14 @@ func TestAHandoffThePilotDidNotTakeIsSaidAgain(t *testing.T) {
 	require.Contains(t, first.Transmission.Text, "contact Toronto Terminal")
 
 	for i, miles := range []float64{36, 34} {
+		require.NoError(t, h.Played(context.Background()))
 		h.Advance(time.Minute).World(near(miles, 14000))
 		repeated, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 		require.NoError(t, err)
 		require.NotNil(t, repeated.Transmission, "repeat %d", i+1)
 		assert.Equal(t, first.Transmission.Text, repeated.Transmission.Text)
 	}
+	require.NoError(t, h.Played(context.Background()))
 	h.Advance(time.Minute).World(near(32, 13000))
 	done, err := h.WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)

@@ -57,14 +57,14 @@ func TestATakeoffClearanceNothingWasHeardOfIsSaidAgainOnTheRunway(t *testing.T) 
 	require.Equal(t, clearedFrom27L, cleared.Transmission.Text)
 	first := cleared.Transmission
 
-	silentFor(t, h, 3*time.Minute+30*time.Second)
+	silentFor(t, h, 5*time.Minute+30*time.Second)
 	kept, _ := runways.held("KORD", "9R/27L")
 	assert.True(t, kept.Until.After(first.StaleAt), "it may be about to roll")
 	again := reportAfter(t, h, 30*time.Second)
 	require.NotNil(t, again.Transmission)
 	assert.Equal(t, clearedFrom27L, again.Transmission.Text)
 	assert.Equal(t, 4*time.Minute, first.StaleAt.Sub(again.Transmission.OwedSince), "in the first one's place in line")
-	assert.Equal(t, 4*time.Minute, again.Transmission.StaleAt.Sub(first.StaleAt), "which is no longer said if it is still there")
+	assert.Equal(t, 6*time.Minute, again.Transmission.StaleAt.Sub(first.StaleAt), "which left it two minutes ago")
 
 	delivered(t, h, again.Transmission.ID, true)
 	assert.True(t, towerState(t, h).Clearance.Heard)
@@ -74,7 +74,7 @@ func TestATakeoffClearanceNothingWasHeardOfIsSaidAgainOnTheRunway(t *testing.T) 
 func TestALateResultIsNotAMissingOne(t *testing.T) {
 	h, _ := clearedAtTheLine(t)
 	id := towerState(t, h).Clearance.ID
-	silentFor(t, h, 3*time.Minute)
+	silentFor(t, h, 5*time.Minute)
 	delivered(t, h, id, true)
 	silentFor(t, h, 10*time.Minute)
 	assert.Equal(t, id, towerState(t, h).Clearance.ID)
@@ -97,18 +97,23 @@ func TestADepartureThatMovesKeepsTheRunwayAndIsToldNothing(t *testing.T) {
 // this aircraft again before it has heard something.
 func TestTheRunwayIsNotKeptForADepartureThatNeverHears(t *testing.T) {
 	h, runways := clearedAtTheLine(t)
-	again := reportAfter(t, h, 4*time.Minute)
+	again := reportAfter(t, h, 6*time.Minute)
 	require.NotNil(t, again.Transmission)
 	require.Equal(t, clearedFrom27L, again.Transmission.Text)
 
-	cancelled := reportAfter(t, h, 4*time.Minute)
+	cancelled := reportAfter(t, h, 6*time.Minute)
 	require.NotNil(t, cancelled.Transmission)
 	assert.Equal(t, takenBackTakeoff27L, cancelled.Transmission.Text)
 	pavement, spot := has27L(runways)
 	assert.True(t, pavement && spot, "until it has had the time to hear that")
 
+	require.Nil(t, reportAfter(t, h, 2*time.Minute).Transmission)
+	pavement, spot = has27L(runways)
+	assert.False(t, pavement || spot)
+	wait := 4 * time.Minute
 	for range 5 {
-		said := reportAfter(t, h, 2*time.Minute)
+		said := reportAfter(t, h, wait)
+		wait = 6*time.Minute - time.Second
 		require.NotNil(t, said.Transmission)
 		assert.Equal(t, takenBackTakeoff27L, said.Transmission.Text)
 		pavement, spot = has27L(runways)
@@ -127,7 +132,7 @@ func TestTheRunwayIsNotKeptForADepartureThatNeverHears(t *testing.T) {
 func TestTheRunwayIsNotKeptForADepartureThatLeftTheFrequency(t *testing.T) {
 	h, runways := clearedAtTheLine(t)
 	h.Tune(groundChannel)
-	silentFor(t, h, 4*time.Minute)
+	silentFor(t, h, 6*time.Minute)
 	pavement, _ := has27L(runways)
 	assert.True(t, pavement, "it may still go")
 	silentFor(t, h, 2*time.Minute)
@@ -139,7 +144,7 @@ func TestTheRunwayIsNotKeptForADepartureThatLeftTheFrequency(t *testing.T) {
 // the runway back under an aircraft that is going.
 func TestASecondClearanceThatDidNotPlayDoesNotGiveTheRunwayBack(t *testing.T) {
 	h, runways := clearedAtTheLine(t)
-	again := reportAfter(t, h, 4*time.Minute)
+	again := reportAfter(t, h, 6*time.Minute)
 	require.NotNil(t, again.Transmission)
 	moving := asa583
 	moving.GroundspeedKts = 10
@@ -173,14 +178,14 @@ func TestALineUpNothingWasHeardOfIsSaidAgainAndThenTakenBack(t *testing.T) {
 	h, runways := towerAt27L(t)
 	require.Equal(t, linedUp27L, ready27L(t, h, behindARoll(asa583)).Text)
 	h.World(seenFrom(asa583))
-	silentFor(t, h, 3*time.Minute+30*time.Second)
+	silentFor(t, h, 5*time.Minute+30*time.Second)
 	_, spot := has27L(runways)
 	assert.True(t, spot, "it may be about to enter")
 	again := reportAfter(t, h, 30*time.Second)
 	require.NotNil(t, again.Transmission)
 	assert.Equal(t, linedUp27L, again.Transmission.Text)
 
-	cancelled := reportAfter(t, h, 4*time.Minute)
+	cancelled := reportAfter(t, h, 6*time.Minute)
 	require.NotNil(t, cancelled.Transmission)
 	assert.Equal(t, takenBackLineUp27L, cancelled.Transmission.Text)
 	reportAfter(t, h, 2*time.Minute)
@@ -194,7 +199,7 @@ func TestAnAircraftOnTheRunwayIsNotToldToHoldShortOfIt(t *testing.T) {
 	require.Equal(t, linedUp27L, ready27L(t, h, behindARoll(asa583)).Text)
 	h.World(seenFrom(ual436))
 	for range 3 {
-		again := reportAfter(t, h, 4*time.Minute)
+		again := reportAfter(t, h, 6*time.Minute)
 		require.NotNil(t, again.Transmission)
 		assert.Equal(t, linedUp27L, again.Transmission.Text)
 	}
@@ -207,7 +212,7 @@ func TestALandingClearanceNothingWasHeardOfIsSaidAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
 	require.Contains(t, result.Transmission.Text, "cleared to land")
-	silentFor(t, h, 3*time.Minute+30*time.Second)
+	silentFor(t, h, 5*time.Minute+30*time.Second)
 
 	busy := reportAfter(t, h.World(withTraffic(at("fivemile25", false), "threshold25", "ACA1")), 30*time.Second)
 	require.Nil(t, busy.Transmission, "not while there is traffic on the runway")
@@ -216,4 +221,44 @@ func TestALandingClearanceNothingWasHeardOfIsSaidAgain(t *testing.T) {
 	assert.Equal(t, result.Transmission.Text, again.Transmission.Text)
 	_, held := runways.held("CYOW", "07/25")
 	assert.True(t, held)
+}
+
+// UAL1357 was given its takeoff clearance a third time as the second had just played,
+// and was in the air before that was said. With calls slow, a result came up to 75
+// seconds after the clearance could last have been said.
+func TestAClearancePlayedAtTheLastMomentIsNotSaidAgain(t *testing.T) {
+	h, _ := clearedAtTheLine(t)
+	id := towerState(t, h).Clearance.ID
+	silentFor(t, h, 5*time.Minute+30*time.Second)
+	delivered(t, h, id, true)
+	silentFor(t, h, 10*time.Minute)
+}
+
+// Said again, and then the first turns out to have played. The second one's own result
+// changes nothing after that.
+func TestAnEarlierClearanceThatPlayedLateIsHeard(t *testing.T) {
+	for _, played := range []bool{true, false} {
+		h, runways := clearedAtTheLine(t)
+		first := towerState(t, h).Clearance.ID
+		again := reportAfter(t, h, 6*time.Minute)
+		require.NotNil(t, again.Transmission)
+		delivered(t, h, first, true)
+		assert.True(t, towerState(t, h).Clearance.Heard)
+		delivered(t, h, again.Transmission.ID, played)
+		silentFor(t, h, 10*time.Minute)
+		pavement, _ := has27L(runways)
+		assert.True(t, pavement)
+	}
+}
+
+// One transmission reported as played and then as not played does not take the runway
+// from an aircraft that has heard its clearance.
+func TestAClearanceThatPlayedIsNotWithdrawnByASecondResult(t *testing.T) {
+	h, runways := clearedAtTheLine(t)
+	id := towerState(t, h).Clearance.ID
+	delivered(t, h, id, true)
+	delivered(t, h, id, false)
+	pavement, _ := has27L(runways)
+	assert.True(t, pavement)
+	assert.NotNil(t, towerState(t, h).Clearance)
 }

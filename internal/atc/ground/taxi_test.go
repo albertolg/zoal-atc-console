@@ -197,6 +197,7 @@ func TestReadbackReminderIsRepeatedAndThenBounded(t *testing.T) {
 		assert.Equal(t,
 			"TEST123, verify taxi instructions. taxi to runway zero seven via Charlie, Alpha, hold short of runway zero seven.",
 			result.Transmission.Text)
+		require.NoError(t, h.Played(context.Background()))
 	}
 
 	result, err := h.TimerID(context.Background(), timerID, "ground.readback_overdue")

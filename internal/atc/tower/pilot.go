@@ -124,6 +124,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		case interpreted == intentCrossingRequest:
 			// Asked again, usually across the clearance itself, so the crossing
 			// already given is repeated.
+			rec.Add(eventCrossingRepeated, crossingRepeated{ID: input.TransmissionID()})
 			out, err := rec.instruct(input, contract.CategoryClearance, crossing.Words(), crossing.elements())
 			return saidWhileHeld(out, crossing.HoldUntil), err
 		}

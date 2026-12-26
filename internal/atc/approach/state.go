@@ -89,6 +89,9 @@ type Clearance struct {
 	// SpeedKts is a speed restated with the clearance, which cancels any
 	// assigned before it (FAA JO 7110.65 5-7-1); zero for none.
 	SpeedKts int `json:"speedKts,omitempty"`
+	// HeadingDeg is the heading its words turn the aircraft to, for the turn onto
+	// final; zero for a clearance with no turn in it.
+	HeadingDeg int `json:"headingDeg,omitempty"`
 	// Following is the arrival ahead a visual approach was cleared behind,
 	// the pilot having reported it in sight (7-4-3 b); empty for the field.
 	Following string `json:"following,omitempty"`
@@ -329,6 +332,9 @@ type State struct {
 	FieldInSight bool `json:"fieldInSight,omitempty"`
 
 	Approach *Clearance `json:"approach,omitempty"`
+	// Reminding is the last reminder about the approach clearance, until word of it comes
+	// (reminder.go).
+	Reminding *Reminder `json:"reminding,omitempty"`
 	// Withdrawn is a visual approach clearance the pilot never heard, owed to
 	// them again, and Resaid how many times one has been said again.
 	Withdrawn *Clearance `json:"withdrawn,omitempty"`
@@ -762,6 +768,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.Runway = clearance.Runway
 		s.keepFieldRunway()
 		s.Withdrawn, s.GivenUp, s.Leaving = nil, nil, nil
+		s.OwedSince = time.Time{}
 		if payload.Again {
 			s.Resaid++
 		}
@@ -875,19 +882,28 @@ func (s *State) apply(event contract.DomainEvent) error {
 			// They never heard it, so they are not cleared for anything.
 			gone := *s.Approach
 			s.GivenUp = &gone
-			if s.Approach.Kind == "visual" {
+			if gone.Kind == "visual" && gone.HeadingDeg == 0 {
 				// Their report of the field stands, so the clearance is still
-				// owed to them.
+				// owed to them. One with a turn in it is not said again as it was,
+				// because the turn was from where they were then: the next report
+				// decides (clearVisualWhenClose, startVectors).
 				withdrawn := *s.Approach
 				s.Withdrawn = &withdrawn
 			}
 			s.Approach = nil
-			if decision, waiting := s.unsettled(payload.ID); waiting && gone.Kind != "visual" && s.Vectoring == nil {
+			decision, waiting := s.unsettled(payload.ID)
+			if waiting && gone.Kind != "visual" && s.Vectoring == nil {
 				// It is still flying the vectors the clearance ended.
 				s.Vectoring = decision.Before.Vectoring
 				if s.Assigned == nil {
 					s.Assigned = decision.Before.Assigned
 				}
+			}
+			if waiting && s.lastInstructed(decision) {
+				// It is still in line, and will be dropped there. The next one goes
+				// where it was: at the back of a long line each would be taken back
+				// before it was reached, and none ever said.
+				s.OwedSince = decision.Since
 			}
 		}
 
@@ -904,6 +920,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Approach != nil && s.Approach.ID == payload.ID {
 			s.Approach.Reminders++
 		}
+
+	case eventReminderDecided:
+		payload, err := contract.DecodeEvent[Reminder](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.Reminding = &payload
+
+	case eventReminderSettled:
+		payload, err := contract.DecodeEvent[reminderSettled](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.reminderSettled(payload)
 
 	case eventTrafficCalled:
 		payload, err := contract.DecodeEvent[trafficCalled](contract.RoleApproach, event)

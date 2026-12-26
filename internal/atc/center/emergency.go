@@ -162,7 +162,7 @@ func (m *Module) landing(ctx context.Context, rec *recorder, state State, input 
 			line("contact_on", "position", spokenPosition(m.calledAs(ctx, to)),
 				"frequency", frequency(to.FrequencyHz, input.Station.Standard())))...))
 		said := contract.PhraseOf(words)
-		handed.Words, handed.Said = said.Text, said.Said
+		handed.Words, handed.Said, handed.ID = said.Text, said.Said, input.TransmissionID()
 	}
 	rec.Add(eventHandedOff, handed)
 	// The receiver is told what every other handoff tells it: who sent the

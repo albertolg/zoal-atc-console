@@ -90,3 +90,29 @@ func (s *FlightPlanStore) Get(ctx context.Context, flightID string) (flightplan.
 	}
 	return plan, true, nil
 }
+
+// Callsigns is what the plans of many flights call them, in one round trip. A
+// flight with no plan, one that names nothing or one that cannot be decoded is
+// left out.
+func (s *FlightPlanStore) Callsigns(ctx context.Context, flightIDs []string) (map[string]string, error) {
+	pipe := s.redis.Raw().Pipeline()
+	plans := make([]*redisgo.StringCmd, len(flightIDs))
+	for i, id := range flightIDs {
+		plans[i] = pipe.Get(ctx, s.key(id))
+	}
+	if _, err := pipe.Exec(ctx); err != nil && !errors.Is(err, redisgo.Nil) {
+		return nil, fmt.Errorf("redis flight plan: read %d callsigns: %w", len(flightIDs), err)
+	}
+	callsigns := make(map[string]string, len(flightIDs))
+	for i, id := range flightIDs {
+		body, err := plans[i].Result()
+		if err != nil {
+			continue
+		}
+		var plan flightplan.Plan
+		if json.Unmarshal([]byte(body), &plan) == nil && plan.Callsign != "" {
+			callsigns[id] = plan.Callsign
+		}
+	}
+	return callsigns, nil
+}

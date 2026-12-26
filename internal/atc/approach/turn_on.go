@@ -171,14 +171,15 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 func (m *Module) turnOn(ctx context.Context, rec *recorder, input contract.Input, f final, procedure contract.Procedure, runway string, preface contract.Words) (contract.Outcome, error) {
 	ownship := input.World.Ownship
 	heading := f.interceptHeading(ownship)
+	assigned := f.interceptHeadingAssigned(heading)
 	maintain, _ := m.interceptOver(ctx, input, f)
 	clearance := Clearance{
 		ID: input.TransmissionID(), Kind: string(procedure.Approach),
 		Ident: procedure.Ident, Runway: runway, SpeedKts: m.finalSpeed(ctx, input, f),
-		At: input.Since(), OffRoute: true,
+		HeadingDeg: assigned, At: input.Since(), OffRoute: true,
 	}
 	clearance.Phrase = contract.PhraseOf(interceptWords(input.Flight.Callsign, turnWord(ownship.HeadingDeg, heading),
-		f.interceptHeadingAssigned(heading), maintain, clearance.SpeedKts, procedure, runway, m.airportFor(ctx, input)))
+		assigned, maintain, clearance.SpeedKts, procedure, runway, m.airportFor(ctx, input)))
 	rec.Add(eventApproachCleared, approachCleared{Clearance: clearance})
 	return rec.instruct(input, contract.CategoryClearance, contract.Prefaced(clearance.Words(), preface), clearance.elements(),
 		readbacks.Arm(clearance.ID, input.Since()))

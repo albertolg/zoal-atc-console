@@ -81,11 +81,17 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	if alert := state.TerrainAlert; alert != nil && alert.ID == result.TransmissionID && !result.Delivered {
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
+	if state.HandedID != "" && state.HandedID == result.TransmissionID {
+		rec.Add(eventHandoffSettled, handoffSettled{At: input.Since(), Delivered: result.Delivered})
+	}
 	if !result.Delivered && state.RouteBefore != nil && state.RouteBefore.ID == result.TransmissionID {
 		// An arrival or a direct the pilot never heard, with any level said in
 		// the same words, is worked out again on the next report.
 		rec.Add(eventRouteWithdrawn, altitudeWithdrawn{ID: result.TransmissionID, Reason: result.Reason})
 		return rec.Silent("center_route_not_delivered", readbacks.Cancel(result.TransmissionID))
+	}
+	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
+		return outcome, err
 	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if result.Delivered && clearedHere(state, result.TransmissionID) &&

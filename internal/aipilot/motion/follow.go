@@ -10,11 +10,17 @@ package motion
 // whichever way it faces and whichever of the two is nearer the junction.
 //
 // LiningUp is one taxiing onto the runway it departs from.
+//
+// DrivingOut is one leaving a pile-up (pileup.go), and First whether it goes
+// before this aircraft when both are: whoever shows aircraft to each other
+// says so, the same way round for both.
 type Neighbour struct {
-	State    State
-	Ahead    []Point
-	Piloted  bool
-	LiningUp bool
+	State      State
+	Ahead      []Point
+	Piloted    bool
+	LiningUp   bool
+	DrivingOut bool
+	First      bool
 }
 
 // Neighbour is this aircraft as the others around it see it.
@@ -23,6 +29,7 @@ func (f *Flight) Neighbour() Neighbour {
 	if f.Phase == PhaseTaxiing && f.taxi != nil {
 		n.Ahead = f.taxi.ahead(f.State.Position, FollowM)
 		n.LiningUp = f.now.LiningUp
+		n.DrivingOut = f.drivingOut()
 	}
 	return n
 }
@@ -75,7 +82,7 @@ func (f *Flight) closingOn() bool {
 	}
 	for _, neighbour := range f.traffic {
 		other := neighbour.State
-		if !other.OnGround {
+		if !other.OnGround || f.drivesOutOf(neighbour) {
 			continue
 		}
 		if !neighbour.Piloted && abs(AngleDiff(other.HeadingDeg, f.State.HeadingDeg)) > followSameWayDeg &&

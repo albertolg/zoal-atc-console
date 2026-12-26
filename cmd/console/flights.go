@@ -17,19 +17,19 @@ func (c *console) flights() (*flight.Flights, *redisstore.OwnershipStore, error)
 	flights := flight.New(redisstore.NewFlightStore(c.redis, 0), ownership, flight.FlightsConfig{
 		// The strip outranks the simulator. On a frequency with several pilots
 		// on it, being called the wrong thing is the same as not being called.
-		Filed: filedCallsigns(redisstore.NewFlightPlanStore(c.redis, 0)),
+		Filed: &filedCallsigns{redisstore.NewFlightPlanStore(c.redis, 0)},
 	})
 	return flights, ownership, nil
 }
 
 // filedCallsigns is what a pilot's plan says they are called, for the projection
 // that decides who a controller is talking to.
-func filedCallsigns(store *redisstore.FlightPlanStore) flight.Filed {
-	return flight.FiledFunc(func(ctx context.Context, flightID string) (string, bool, error) {
-		plan, found, err := store.Get(ctx, flightID)
-		if err != nil || !found {
-			return "", false, err
-		}
-		return plan.Callsign, plan.Callsign != "", nil
-	})
+type filedCallsigns struct{ *redisstore.FlightPlanStore }
+
+func (f *filedCallsigns) Callsign(ctx context.Context, flightID string) (string, bool, error) {
+	plan, found, err := f.Get(ctx, flightID)
+	if err != nil || !found {
+		return "", false, err
+	}
+	return plan.Callsign, plan.Callsign != "", nil
 }

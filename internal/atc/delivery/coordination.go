@@ -63,8 +63,14 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		return rec.Silent("delivery_replacement_not_delivered",
 			cancelReadbackTimer(result.TransmissionID))
 
+	case pendingReminder:
+		if result.Reason == contract.DeliveryStale {
+			return reminderUnsaid(rec, state, pending, input)
+		}
+		return rec.Silent("delivery_transmission_not_delivered")
+
 	default:
-		// A handoff, a query or a reminder. The reducer restores each one, and
+		// A handoff or a query. The reducer restores each one, and
 		// none has a deadline to cancel.
 		return rec.Silent("delivery_transmission_not_delivered")
 	}

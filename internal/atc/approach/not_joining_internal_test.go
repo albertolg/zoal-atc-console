@@ -2,6 +2,7 @@ package approach
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -204,6 +205,26 @@ func TestAClearanceWithdrawnUnheardLeavesTheVectors(t *testing.T) {
 		assert.Equal(t, 240, a.state.Assigned.HeadingDeg)
 		a.neverSaid(t, "clearance")
 	}
+}
+
+// UAL1005 was cleared, and called four aircraft in the fifteen seconds after. The
+// calls pushed the clearance out of what is remembered, and it was out of date half a
+// minute later. It was then cleared again as an aircraft on no vectors.
+func TestTrafficCallsDoNotMakeAClearanceForgotten(t *testing.T) {
+	a := turnedOn(t)
+	for i := range 2 * mostUnheard {
+		at := a.input.OccurredAt.Add(time.Duration(i+1) * time.Second)
+		a.reduce(t, event(t, eventRadarDecided, radarDecision{ID: fmt.Sprintf("call %d", i), At: at, Since: at, Calls: true, Before: a.state.worked()}))
+	}
+	assert.Len(t, a.state.Unheard, 1+mostUnheard, "the calls are bounded")
+	assert.Equal(t, "clearance", a.state.Unheard[0].ID)
+
+	a.neverSaid(t, "clearance")
+	assert.Nil(t, a.state.Approach)
+	require.NotNil(t, a.state.Vectoring, "it is still on the vectors it had")
+	require.NotNil(t, a.state.Assigned)
+	assert.Equal(t, 240, a.state.Assigned.HeadingDeg)
+	assert.False(t, a.state.OwedSince.IsZero(), "and keeps its place in line")
 }
 
 func TestALevelTakenBackLeavesTheClearanceAsHeard(t *testing.T) {

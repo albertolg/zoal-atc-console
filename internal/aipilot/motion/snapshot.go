@@ -149,6 +149,9 @@ type Progress struct {
 	// AtStand one that has: a landed flight there is done flying.
 	ToStand bool `json:"to_stand,omitempty"`
 	AtStand bool `json:"at_stand,omitempty"`
+	// PiledS is how many seconds the aircraft has been in a pile-up
+	// (pileup.go).
+	PiledS float64 `json:"piled_s,omitempty"`
 	// Dressed is a flight whose attitude and configuration have been set
 	// (settle). A snapshot without them restores as false, and the flight is
 	// settled before it moves.

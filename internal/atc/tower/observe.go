@@ -167,7 +167,8 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 // expired. An aircraft waiting at its line stays where it is, and one still
 // taxiing up to it is getting closer.
 func leftTheLine(crossing Crossing, meters float64) bool {
-	return crossing.Issued != "" && meters > heldShortMeters && meters > crossing.IssuedMeters+vacatedMeters
+	given := crossing.Issued != "" || crossing.Cancelled != nil
+	return given && meters > heldShortMeters && meters > crossing.IssuedMeters+vacatedMeters
 }
 
 // released gives the pavement back and sends the aircraft to whoever has it
@@ -387,16 +388,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if !input.OnFrequency() {
 			return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 		}
-		if state.Clearance.Reminders >= maxReadbackReminders {
-			// The clearance stands and the runway stays theirs until it expires
-			// or they use it.
-			return rec.Silent("tower_readback_unacknowledged")
-		}
-		clearance := *state.Clearance
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: clearance.ID})
-		return rec.speak(input, contract.CategoryClearance,
-			verifyReadbackWords(input.Flight.Callsign, clearance.Words()),
-			readbacks.Arm(clearance.ID, input.Since()))
+		return remind(rec, state, input)
 
 	default:
 		return rec.Silent("tower_timer_not_recognised")
@@ -425,11 +417,12 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency")
 	}
-	if !waiting.ReadBack && waiting.Reminders < maxReadbackReminders {
+	if !waiting.ReadBack && waiting.Overdue < maxReadbackReminders {
 		// One clearance at a time. A line-up readback arriving after the
 		// takeoff clearance would be checked against the takeoff and rejected.
-		// A pilot who never reads it back is cleared once the reminders are
-		// spent, rather than held on the runway forever.
+		// A pilot who never reads it back is cleared once the time for two
+		// reminders has gone, said or not: a busy channel does not hold the
+		// runway for longer than a quiet one.
 		return rec.Silent("tower_line_up_not_read_back")
 	}
 	// Still waiting there: the spot stays this aircraft's.
@@ -658,8 +651,14 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input con
 	if !input.World.Ownship.OnGround {
 		return rec.Silent("tower_held_crossing_not_on_the_ground")
 	}
-	if cancelled := crossing.Cancelled; cancelled != nil && input.Since().Before(cancelled.ClearAgainAt) {
-		return rec.Silent("tower_cancelled_crossing_did_not_go")
+	if cancelled := crossing.Cancelled; cancelled != nil {
+		if !cancelled.NeverCleared && input.Since().Before(cancelled.ClearAgainAt) {
+			return rec.Silent("tower_cancelled_crossing_did_not_go")
+		}
+		if len(cancelled.Awaiting) > 0 && input.Since().Before(cancelled.SayAgainAt) {
+			// Still to be said or on its way: one thing at a time.
+			return rec.Silent("tower_crossing_cancellation_still_awaited")
+		}
 	}
 	surface, issue := m.field(ctx, input)
 	if issue != "" {

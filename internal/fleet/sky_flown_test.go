@@ -125,7 +125,7 @@ func TestAFlightTakenOverIsWhereItWasLeftUntilItIsStepped(t *testing.T) {
 	left, ok := a.state("ai:over")
 	require.True(t, ok)
 	left.Simulated = time.Now().Add(-10 * time.Second)
-	require.NoError(t, b.resume("ai:over", left))
+	require.NoError(t, b.resume("ai:over", &left, nil))
 
 	at, ok := b.Position("ai:over")
 	require.True(t, ok)
@@ -146,7 +146,7 @@ func TestAFlightThatCannotBeRestoredIsNotFlown(t *testing.T) {
 	f.remove("ai:over")
 	saved.Flight.Steerer = &motion.SteererSnapshot{Kind: "from a later build"}
 
-	require.Error(t, f.resume("ai:over", saved))
+	require.Error(t, f.resume("ai:over", &saved, nil))
 	assert.False(t, f.has("ai:over"))
 }
 
@@ -171,7 +171,7 @@ func TestAFlightHasArrivedOnceItDepartedLandedAndParked(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newSky(&nowhere{}, nil)
-			require.NoError(t, f.resume("ai:in", c.state))
+			require.NoError(t, f.resume("ai:in", &c.state, nil))
 			assert.Equal(t, c.arrived, f.arrived("ai:in"))
 		})
 	}

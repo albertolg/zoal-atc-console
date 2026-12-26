@@ -167,8 +167,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 				return rec.Silent("center_pilot_is_already_answering",
 					readbacks.Arm(arrival.ID, input.Since()))
 			}
-			return rec.speak(input, contract.CategoryClearance,
-				verifyReadbackWords(input.Flight.Callsign, arrival.Words()))
+			return remind(rec, state, input, arrival.ID, arrival.Words(), contract.CategoryClearance)
 		}
 		if state.Assigned == nil || state.Assigned.ReadBack {
 			return rec.Silent("center_readback_already_complete")
@@ -201,9 +200,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			return rec.Silent("center_readback_unacknowledged")
 		}
 		assignment := *state.Assigned
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: assignment.ID})
-		return rec.speak(input, contract.CategoryInstruction,
-			verifyReadbackWords(input.Flight.Callsign, assignment.Words()),
+		return remind(rec, state, input, assignment.ID, assignment.Words(), contract.CategoryInstruction,
 			readbacks.Arm(assignment.ID, input.Since()))
 
 	default:

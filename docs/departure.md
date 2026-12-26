@@ -2192,3 +2192,73 @@ same aircraft go from 8 to 4. Other calls wait longer: handoffs 422 seconds for 
   of 21 was said after 54 seconds.
 
 Tests: `TestATurnForTrafficNeverSaidIsWorkedOutAgain`. Not verified in the simulator.
+
+## P66 — levelled at the top of Departure's airspace, waiting for Center
+
+Simulated flights kord/20 and kord/21 out of O'Hare, 25 December 2026, minutes 0 to 45,
+before calls reached the cockpit late. Departure gives 10,000 feet at most there. In
+kord/21, 24 of 28 departures levelled at it.
+
+**Cause.** `topOfClimb` handed an aircraft on 1,000 feet below its level: 26 seconds at
+the 2,200 feet a minute they climb at. What has to happen before Center's climb is
+heard, at the median:
+
+| | kord/21 | kord/20 | Los Angeles (klax/9) |
+| --- | --- | --- | --- |
+| Offer to answer | 0 s | 0 s | 0 s |
+| "Contact" waits for the channel | 34 s | 36 s | 1 s |
+| It is said | 5 s | 5 s | 6 s |
+| Frequency changed, check-in, Center decides | 13 s | 14 s | 10 s |
+| Center's climb is said | 6 s | 6 s | 6 s |
+
+On a free channel that is what 1,000 feet allows for: at Los Angeles Center's climb was
+heard about ten seconds before the aircraft levelled. At O'Hare the wait for the channel
+was left out. `handoffLead`, the look ahead for a centre's sky, plays no part: an
+aircraft levelling at 10,000 never leaves Departure's.
+
+**Closed by** `departure/handoff_lead.go`
+
+- Departure notes how long its last instruction took to reach the pilot. That and 20
+  seconds for the rest, 90 at most, is how long before the top the aircraft is offered,
+  at the rate it is climbing. The 1,000 feet stays as the least.
+- Sooner than the 1,000 feet, only an aircraft Departure has finished with: its level
+  and heading read back, nothing given for traffic or the ground in force or owed, and
+  no loss of separation predicted on the way to its level or for three minutes along it.
+  And only to a centre, which does not refuse an aircraft still in Departure's sky.
+- An aircraft handed on keeps its level in the shared record, no longer as this
+  position's. Two aircraft of one position are kept apart by moving one of them, chosen
+  by flight ID or by which is behind. Departure moves nobody it has handed on, but still
+  counted that aircraft as its own, so where it was the one chosen neither was moved
+  short of unsafe proximity, until Center gave it a level. The one Departure still has is
+  now moved. This was so before, for as long as "contact" waited.
+
+Worked over the recordings, with every call waiting as long as it did, time spent level
+at the top goes from 14.2 to 7.8 minutes over 28 aircraft in kord/21, and from 33.5 to
+25.8 over 38 in kord/20. Half are offered 16 and 7 seconds sooner, one in ten 50 and 61.
+One aircraft in each flight is kept for traffic. Los Angeles does not change.
+
+No words change. "Contact" comes a little lower in the climb.
+
+**Left out.** A fixed minute more: Los Angeles does not need it.
+
+**Not done.**
+
+- The last call's wait is a guess at the next one's. Where the channel fills up in
+  between, the aircraft still levels, which is most of what is left.
+- An aircraft given no level or heading by Departure has no call to measure, and is
+  handed on at 1,000 feet as before.
+- Within the 1,000 feet an aircraft is handed on whatever is near it, as before.
+- Once Center has one of a pair and Departure the other, each works its own and both may
+  move: Center keeps five miles and Departure's turn gives three. That was so for any
+  such pair, except that one chosen by Departure's rule was left to Center until Center
+  gave it a level. That exception is gone. One rule for a pair of two positions would
+  belong in `atc/contract`.
+- Center's climb comes with its answer to the check-in, a second after it is decided.
+  Nothing there can come sooner.
+- "Radar contact" is 37% of what Departure says in kord/21 and 46% in kord/20, about ten
+  seconds each. FAA JO 7110.65 5-3-6 asks for the position after identifying turns or the
+  methods of 5-3-3 (ident, a change of code, standby), and not for a departure identified
+  within a mile of the runway end. Leaving it out where it is not asked for would save
+  about three seconds a call. The purpose of a vector has to stay (5-6-2).
+
+Tests: `handoff_lead_test.go`, `test/scenario/handed_pair_test.go`. Not verified in the simulator.

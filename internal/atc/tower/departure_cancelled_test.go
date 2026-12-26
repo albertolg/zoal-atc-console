@@ -101,9 +101,22 @@ func TestACancellationNotHeardIsSaidAgainAndTheRunwayStillGoesBack(t *testing.T)
 	pavement, spot := has27L(runways)
 	assert.True(t, pavement && spot)
 
-	require.NotNil(t, reportAfter(t, h, 2*time.Minute).Transmission, "nothing said whether that one played")
+	require.Nil(t, reportAfter(t, h, 2*time.Minute).Transmission, "nothing said whether that one played, and it still may")
 	pavement, spot = has27L(runways)
 	assert.False(t, pavement || spot)
+	require.NotNil(t, reportAfter(t, h, 4*time.Minute).Transmission)
+}
+
+// With calls slow, the result of the first comes after it was said again.
+func TestADepartureCancellationHeardLateIsHeard(t *testing.T) {
+	h, _, cancelled := cancelledBehind(t)
+	silentFor(t, h, 5*time.Minute+30*time.Second)
+	again := reportAfter(t, h, 30*time.Second).Transmission
+	require.NotNil(t, again)
+	assert.True(t, cancelled.StaleAt.Before(again.StaleAt.Add(-4*time.Minute)), "the first is no longer in line")
+	assert.False(t, again.OwedSince.After(cancelled.OwedSince), "in its place")
+	delivered(t, h, cancelled.ID, true)
+	silentFor(t, h, 10*time.Minute)
 }
 
 // The pilot calling ready again does not make this position forget the runway is

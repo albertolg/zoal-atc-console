@@ -3294,3 +3294,25 @@ asked for its menu, because the channel is one it works and it has worked
 the flight before. Whether custody should need the aircraft within that
 position's reach on a field's surface channel is a question for
 `routing.Directory.Calling` and activation, and is left on #1295.
+
+## D68 — "verify clearance readback" said after the readback
+
+**What was wrong.** In two simulated O'Hare flights on 25 December 2026 Delivery said 11 reminders, 10 of them after the
+pilot had read back. All were after minute 72, when the channels were jammed. A reminder is the whole clearance, 22 seconds
+of the channel. It waited in line like any other call, and nothing looked again when it was reached.
+
+**What changed** (`reminder.go`). What Departure does since P63, without its marker. A reminder may be said for ten seconds
+after it was decided. One reached later is dropped, and Delivery looks again at once: a pilot who has read back hears nothing,
+and one who has not is reminded from the first reminder's place in line. One that was dropped does not count toward the two.
+
+**When things happen.** On a free channel nothing changes: a reminder 30 seconds after the pilot heard the clearance, and
+another 30 seconds after the first has been said. Where calls wait 60 seconds, the first is decided at 30 seconds and said from
+90, as before, if it is still owed. Delivery already waited for one to be said before it decided the next.
+
+**Left as it is.**
+- "Read back squawk", the reminder for one element, may still be said late. It is an advisory, and to an aircraft the console
+  flies one with a lifetime goes behind everything else in line (`transmission.DutySimulatedAdvisory`). It is two seconds long,
+  and was not said once in either flight.
+- A readback made within the ten seconds can still be followed by the reminder.
+
+Tests: `reminder_test.go`. Not verified in the simulator.

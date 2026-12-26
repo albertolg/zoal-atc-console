@@ -226,7 +226,7 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		var reservedTo *string
 		if arrival.purpose == handoffForCrossing {
 			if instruction.owesHoldShorts() {
-				outcome, err := m.askForHoldShorts(rec, instruction, input)
+				outcome, err := m.askForHoldShorts(rec, state, input)
 				return outcome, true, err
 			}
 			taken, clear := m.takeOnward(ctx, input, field, instruction, arrival.runway)
@@ -251,20 +251,16 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 // read back what it was told. It is not offered to Tower: once across, it could
 // be at the next line before anything more can be said to it. The readback timer
 // asks a few times only, so one still waiting here is asked again now and then.
-func (m *Module) askForHoldShorts(rec *recorder, instruction TaxiInstruction, input contract.Input) (contract.Outcome, error) {
+func (m *Module) askForHoldShorts(rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
+	instruction := *state.Taxi
+	if state.reminderInLine(input.Since()) {
+		return rec.Silent("ground_reminder_waiting_for_the_channel")
+	}
 	if input.Since().Sub(instruction.AskedAt) < holdAskAfter || input.PilotIsAnswering(instruction.IssuedAtTurn) &&
 		input.Since().Sub(instruction.AskedAt) < 2*holdAskAfter {
 		return rec.Silent("ground_crossing_waits_for_the_hold_shorts_to_be_read_back")
 	}
-	return m.askAgain(rec, instruction, input)
-}
-
-// askAgain says the taxi again and asks for it back.
-func (m *Module) askAgain(rec *recorder, instruction TaxiInstruction, input contract.Input, also ...contract.TimerChange) (contract.Outcome, error) {
-	rec.Add(eventReadbackOverdue, readbackOverdue{ID: instruction.ID, At: input.Since()})
-	asking := verifyReadbackWords(input.Flight.Callsign, instruction.Words())
-	return rec.speak(input, contract.CategoryInstruction, asking,
-		append(also, readbackTimer(instruction.ID, input.Since(), asking))...)
+	return m.askAgain(rec, state, input)
 }
 
 // watchParked ends a taxi to a stand, or anywhere that is not a runway, once
@@ -434,13 +430,16 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			// Tower's aircraft now, so its taxi readback is not chased.
 			return rec.Silent("ground_handed_to_tower")
 		}
-		if state.Taxi.Reminders >= maxReadbackReminders {
+		if state.reminderInLine(input.Since()) {
+			return rec.Silent("ground_reminder_waiting_for_the_channel",
+				readbackTimer(state.Taxi.ID, input.Since(), state.Taxi.Words()))
+		}
+		if state.Taxi.Reminders >= maxReadbackReminders && !state.reminderOwed() {
 			// Reminders are bounded. The hold short stands whether or not it
 			// was read back.
 			return rec.Silent("ground_readback_unacknowledged")
 		}
-		instruction := *state.Taxi
-		return m.askAgain(rec, instruction, input)
+		return m.askAgain(rec, state, input)
 
 	case timerHandoffOverdue:
 		if state.HandedToTower || state.OfferedToTower == "" {

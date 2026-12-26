@@ -159,6 +159,7 @@ func TestAnAircraftIsNotOfferedForTheFirstCrossingUntilItHasReadBackTheRest(t *t
 		require.NoError(t, err)
 		require.NotNil(t, said.Transmission)
 		assert.Contains(t, said.Transmission.Text, "hold short of runway two seven left again")
+		require.NoError(t, h.Played(t.Context()))
 		assert.Empty(t, groundState(t, h).OfferedToTower)
 	}
 	readItBack(t, h)

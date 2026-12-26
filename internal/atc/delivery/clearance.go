@@ -141,6 +141,9 @@ type Clearance struct {
 	// Each has its own limit.
 	Reminders uint8 `json:"reminders,omitempty"`
 	Asked     uint8 `json:"asked,omitempty"`
+	// ReminderOwedSince is when the first of a run of reminders still unsaid was
+	// decided, which is the place in line of the next (reminder.go).
+	ReminderOwedSince time.Time `json:"reminderOwedSince,omitzero"`
 	// Unacknowledged records that this controller stopped asking for a readback.
 	// The clearance stands, but later positions must not treat it as read back.
 	Unacknowledged bool `json:"unacknowledged,omitempty"`

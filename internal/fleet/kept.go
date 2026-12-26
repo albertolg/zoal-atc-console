@@ -7,7 +7,9 @@ import (
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
+	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
 
 // kept is what the fleet keeps of one aircraft: enough for another console
@@ -37,6 +39,11 @@ func (s *holder) giveUpOn(ctx context.Context, flightID string, epoch uint64, ca
 // adopt flies on every saved aircraft nobody flies. One whose lease another
 // console still holds is tried again next tick: the console that let it go
 // releases it, and one that died lets it lapse.
+//
+// Boarding a whole fleet takes seconds, so first every one of them is put in the
+// sky, all together, and flown on from its save. The ones boarded first then
+// have the others around them, and so does an aircraft whose neighbour another
+// console is still flying: that one is where its newest save has it.
 func (s *holder) adopt(ctx context.Context, now time.Time) {
 	saved, err := s.store.Load(ctx)
 	if err != nil {
@@ -52,6 +59,8 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 		return
 	}
 	epoch := lease.Epoch
+	var boarding []redisstore.KeptAircraft
+	who, expected := map[string]kept{}, map[string]keptFlight{}
 	for _, record := range saved {
 		if aboard[record.FlightID] {
 			continue
@@ -68,6 +77,19 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			s.giveUpOn(ctx, record.FlightID, epoch, err)
 			continue
 		}
+		boarding = append(boarding, record)
+		who[record.FlightID], expected[record.FlightID] = k, keptFlight{flown: k.Flown, saved: record.Body}
+	}
+	var pilots []motion.Neighbour
+	if len(boarding) > 0 && s.look != nil {
+		if pilots, err = s.look(ctx); err != nil {
+			s.log.Warn("kept ai aircraft wait: real pilots not read", "error", err)
+			return
+		}
+	}
+	s.fleet.expect(expected, pilots)
+	for _, record := range boarding {
+		k := who[record.FlightID]
 		// What is flown on is read again once the lease is held (Resume): the
 		// console letting the aircraft go saves it just before.
 		err := s.cockpit.Resume(ctx, k.Aircraft, s.fleet.position(record.FlightID), func(ctx context.Context) (aipilot.Radio, error) {
@@ -82,7 +104,7 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			if err := json.Unmarshal(newest.Body, &k); err != nil {
 				return aipilot.Radio{}, errors.Join(errCannotFlyOn, err)
 			}
-			if err := s.fleet.resume(newest.FlightID, k.Flown); err != nil {
+			if err := s.fleet.resume(newest.FlightID, &k.Flown, newest.Body); err != nil {
 				return aipilot.Radio{}, errors.Join(errCannotFlyOn, err)
 			}
 			if k.Mind != nil {
@@ -92,12 +114,16 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			return k.Radio, nil
 		})
 		if err != nil {
-			s.fleet.remove(record.FlightID)
 			s.pilots.Forget(record.FlightID)
+			// Whoever flies it, it is still there, unless nobody ever will.
+			s.fleet.unclaim(record.FlightID)
 			switch {
 			case errors.Is(err, errCannotFlyOn):
+				s.fleet.remove(record.FlightID)
 				s.giveUpOn(ctx, record.FlightID, epoch, err)
-			case !errors.Is(err, gateway.ErrFlightOwned) && !errors.Is(err, errNotKept):
+			case errors.Is(err, errNotKept):
+				s.fleet.remove(record.FlightID)
+			case !errors.Is(err, gateway.ErrFlightOwned):
 				s.log.Warn("kept ai aircraft not boarded", "flight_id", record.FlightID, "error", err)
 			}
 			continue

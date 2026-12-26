@@ -62,9 +62,11 @@ func TestACentreToldThePilotNeverCalledSaysTheHandoffAgain(t *testing.T) {
 		first := handedToApproach(t, h)
 		require.Contains(t, first.Transmission.Text, "contact Toronto Terminal")
 		for _, miles := range []float64{36, 34, 32} {
+			require.NoError(t, h.Played(context.Background()))
 			_, err := h.Advance(time.Minute).World(near(miles, 14000)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 			require.NoError(t, err)
 		}
+		require.NoError(t, h.Played(context.Background()))
 		if !here {
 			h.Tune(124025000)
 		}

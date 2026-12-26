@@ -64,13 +64,15 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		// A vector or a speed has played. It must be recorded as heard, because
 		// the readback reminder waits for that. A climb said in the same
 		// transmission is confirmed below, and the reducer marks both by ID.
-		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
+		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID,
+			TookSeconds: callTook(state, result.TransmissionID, input.Since())})
 	}
 	if state.Climb == nil || state.Climb.ID != result.TransmissionID {
 		return rec.Silent("departure_delivery_result_recorded", restart...)
 	}
 	if result.Delivered {
-		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
+		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID,
+			TookSeconds: callTook(state, result.TransmissionID, input.Since())})
 		return rec.Silent("departure_climb_delivered", restart...)
 	}
 	rec.Add(eventClimbWithdrawn, climbWithdrawn{ID: result.TransmissionID, Reason: result.Reason})

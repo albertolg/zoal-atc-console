@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/x-z7a/zoal-atc-console/internal/flight"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
@@ -264,4 +265,31 @@ func TestOwnershipWithNoRedisIsAnErrorAndNotAnAnswer(t *testing.T) {
 	require.Error(t, err)
 	require.Error(t, store.RecordHeard(ctx, gateway.Heard{Lease: lease, At: time.Now()}))
 	require.Error(t, store.Release(ctx, lease))
+}
+
+func TestHoldersOfManyFlightsAreTheHoldersOfEach(t *testing.T) {
+	client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = client.Close() })
+	a, err := redisstore.NewOwnershipStore(client, "console-a", 0)
+	require.NoError(t, err)
+	b, err := redisstore.NewOwnershipStore(client, "console-b", 0)
+	require.NoError(t, err)
+	first, err := a.Claim(t.Context(), "one")
+	require.NoError(t, err)
+	require.NoError(t, a.Release(t.Context(), first))
+	_, err = b.Claim(t.Context(), "one")
+	require.NoError(t, err)
+	_, err = a.Claim(t.Context(), "two")
+	require.NoError(t, err)
+
+	holders, err := a.Holders(t.Context(), []string{"one", "nobody", "two"})
+	require.NoError(t, err)
+	assert.Equal(t, map[string]flight.Holding{
+		"one": {Console: "console-b", Epoch: 2}, "two": {Console: "console-a", Epoch: 1},
+	}, holders)
+
+	require.NoError(t, client.Close())
+	_, err = a.Holders(t.Context(), []string{"one"})
+	require.Error(t, err)
 }

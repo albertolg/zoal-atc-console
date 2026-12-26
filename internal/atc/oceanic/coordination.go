@@ -31,6 +31,9 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 func (*Module) handleDelivery(state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	result := rec.Delivery(eventDeliveryRecorded, input)
+	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
+		return outcome, err
+	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if state.Assigned == nil || state.Assigned.ID != result.TransmissionID {
 		return rec.Silent("oceanic_delivery_result_recorded", restart...)

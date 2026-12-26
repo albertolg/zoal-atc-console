@@ -220,6 +220,9 @@ type State struct {
 	EmergencyProblem string        `json:"emergencyProblem,omitempty"`
 
 	Taxi *TaxiInstruction `json:"taxi,omitempty"`
+	// Reminding is the last reminder about the taxi, until word of it comes
+	// (reminder.go).
+	Reminding *Reminder `json:"reminding,omitempty"`
 	// Pushback is the push approved off the stand, or held for traffic, until
 	// the taxi that follows it.
 	Pushback *PushbackApproval `json:"pushback,omitempty"`
@@ -897,6 +900,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Taxi.Reminders++
 			s.Taxi.AskedAt = payload.At
 		}
+
+	case eventReminderDecided:
+		payload, err := contract.DecodeEvent[Reminder](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.Reminding = &payload
+
+	case eventReminderSettled:
+		payload, err := contract.DecodeEvent[reminderSettled](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.reminderSettled(payload)
 
 	case eventHoldShortAcknowledged:
 		payload, err := contract.DecodeEvent[holdShortAcknowledged](contract.RoleGround, event)
