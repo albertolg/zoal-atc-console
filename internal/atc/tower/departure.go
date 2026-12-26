@@ -62,8 +62,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 				return m.cross(ctx, rec, state, input, judged.Slot("runway"))
 			}
 			// The crossing is already issued, so it is said again.
-			return rec.instruct(input, contract.CategoryClearance, state.Crossing.Words(), state.Crossing.elements(),
+			out, err := rec.instruct(input, contract.CategoryClearance, state.Crossing.Words(), state.Crossing.elements(),
 				readbacks.Arm(state.Crossing.Issued, input.Since()))
+			return saidWhileHeld(out, state.Crossing.HoldUntil), err
 		}
 	}
 	if standing := state.Clearance; standing != nil && standing.Kind == ClearanceTakeoff &&
@@ -162,9 +163,7 @@ func (m *Module) clearForTakeoff(ctx context.Context, rec *recorder, state State
 		Initial: initial,
 		Phrase:  contract.PhraseOf(takeoffWords(input.Flight.Callsign, departingFrom(state, on), m.wind(ctx, input), initial)),
 	}
-	rec.Add(eventClearanceIssued, clearanceIssued{Clearance: clearance})
-	return rec.instruct(input, contract.CategoryClearance, clearance.Words(), clearance.elements(),
-		readbacks.Arm(clearance.ID, input.Since()))
+	return rec.giveClearance(input, clearance)
 }
 
 // lineUp puts a departure on the runway behind the one still using it.
@@ -243,9 +242,7 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 		Runway: on.spoken, Pavement: on.name,
 		Phrase: contract.PhraseOf(lineUpWords(input.Flight.Callsign, departingFrom(state, on))),
 	}
-	rec.Add(eventClearanceIssued, clearanceIssued{Clearance: clearance})
-	return rec.instruct(input, contract.CategoryClearance, clearance.Words(), clearance.elements(),
-		readbacks.Arm(clearance.ID, input.Since()))
+	return rec.giveClearance(input, clearance)
 }
 
 // departingFrom is the runway a departure is cleared on, with the intersection

@@ -93,6 +93,11 @@ func (d *Directory) Working(ctx context.Context, query contract.SectorQuery) (co
 	if len(candidates) == 1 {
 		return candidates[0], true, nil
 	}
+	if role == contract.RoleApproach && query.GoAround {
+		if last, ok := d.lastApproach(ctx, query.Flight, candidates); ok {
+			return last, true, nil
+		}
+	}
 	airport, found, err := d.fields.Airport(ctx, facility)
 	if err != nil || !found || airport == nil {
 		return contract.StationView{}, false, err

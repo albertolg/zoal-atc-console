@@ -56,6 +56,32 @@ func (d *Directory) toldApproach(ctx context.Context, flightID string, published
 	return contract.StationView{}, false
 }
 
+// lastApproach is the open position that last worked the flight as Approach:
+// who a go-around goes back to. The aircraft is over the field, so its bearing
+// from it says which runway it was landing on, not which gate it came over.
+func (d *Directory) lastApproach(ctx context.Context, flightID string, open []contract.StationView) (contract.StationView, bool) {
+	if d.handoffs == nil || flightID == "" {
+		return contract.StationView{}, false
+	}
+	worked, err := d.handoffs.WorkedStations(ctx, flightID)
+	if err != nil {
+		return contract.StationView{}, false
+	}
+	return oneOf(open, worked)
+}
+
+// oneOf is the position among open that worked names. The record keeps one
+// position for each role, the last to decide anything about the flight, so
+// among one role's positions there is at most one.
+func oneOf(open []contract.StationView, worked []string) (contract.StationView, bool) {
+	for _, station := range open {
+		if slices.Contains(worked, station.ID) {
+			return station, true
+		}
+	}
+	return contract.StationView{}, false
+}
+
 // handedByLoad is the position an aircraft being handed to Approach goes to,
 // where its gate says `gate`.
 //
@@ -73,10 +99,8 @@ func (d *Directory) handedByLoad(ctx context.Context, flightID string, airport n
 	if err != nil || len(worked) == 0 {
 		return gate
 	}
-	for _, station := range open {
-		if slices.Contains(worked, station.ID) {
-			return station
-		}
+	if working, ok := oneOf(open, worked); ok {
+		return working
 	}
 	site, now := frequency.FieldSite(geo.At(airport.LatitudeDeg, airport.LongitudeDeg)), d.clock()
 	held, err := d.load.Busy(ctx, gate.FrequencyHz, site, splitWindow, now)

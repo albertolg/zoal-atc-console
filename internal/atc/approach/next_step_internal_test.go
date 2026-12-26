@@ -141,6 +141,11 @@ func followedByAnother(t *testing.T, busy bool) {
 			a.state.WantedFt = 4000
 			a.told(Assignment{AltitudeFt: 5000})
 		},
+		"a turn for traffic now gone": func(a *flownOn, track float64) {
+			a.state.TurnedAt, a.state.TurnsAway = a.input.OccurredAt, 1
+			a.state.Vectoring.AwayAt, a.state.Vectoring.AwayFrom = a.input.OccurredAt, "gone"
+			a.told(Assignment{HeadingDeg: fiveDegrees(track - 3), HeadingTrueDeg: track, AltitudeFt: 4000})
+		},
 		"a climb to where its final is joined": func(a *flownOn, _ float64) {
 			a.input.World.Ownship.AltitudeFtMSL = 3000
 			a.told(Assignment{AltitudeFt: 4000})

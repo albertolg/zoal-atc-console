@@ -45,6 +45,9 @@ type CancelledDeparture struct {
 	ReadBack bool `json:"readBack,omitempty"`
 	// Returned is the runway given back.
 	Returned bool `json:"returned,omitempty"`
+	// Unresolved is a clearance taken back because nothing said whether it was
+	// heard (result_overdue.go), not because of another aircraft.
+	Unresolved bool `json:"unresolved,omitempty"`
 }
 
 // awaited is its transmission while that still wants reading back.
@@ -102,6 +105,10 @@ func sayDepartureCancelled(rec *recorder, input contract.Input, runway, pavement
 	cancelled.Phrase = contract.PhraseOf(cancelDepartureWords(callsign, runway, takeoff, nil))
 	cancelled.SayAgainAt = input.Since().Add(departureCancelledHold)
 	cancelled.Failed, cancelled.Heard, cancelled.ReadBack = false, false, false
+	reason := reasonTrafficDeparting
+	if cancelled.Unresolved {
+		reason = nil
+	}
 	addressable := input.OnFrequency()
 	if !addressable {
 		cancelled.ID, cancelled.Failed = "", true
@@ -113,7 +120,7 @@ func sayDepartureCancelled(rec *recorder, input contract.Input, runway, pavement
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}
 	return rec.instruct(input, contract.CategoryInstruction,
-		cancelDepartureWords(callsign, runway, takeoff, reasonTrafficDeparting), stopShort(runway), timers...)
+		cancelDepartureWords(callsign, runway, takeoff, reason), stopShort(runway), timers...)
 }
 
 // departureTakenBack is a departure on the ground whose clearance was cancelled. The

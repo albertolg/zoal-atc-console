@@ -486,3 +486,33 @@ func TestAHeldCrossingMovingUpInTheLineStillWaits(t *testing.T) {
 	require.NotNil(t, cleared.Transmission)
 	assert.Contains(t, cleared.Transmission.Text, "cross runway two five")
 }
+
+// A crossing still waiting for its channel when it is taken back is not said after the
+// runway has gone to somebody else. The soonest that can be is when it is refused the
+// second time it is looked at.
+func TestACrossingIsNeverSaidAfterItsRunwayHasGoneBack(t *testing.T) {
+	own, ahead := besideRunway25(185, 130), besideRunway25(120, 130)
+	h, runways := ottawa(t, judging("crossing_request", 0.95, map[string]string{"runway": "25"}))
+	_, err := h.Coordination(t.Context(), lentToCross("25", "14"))
+	require.NoError(t, err)
+	crossing := checksIn(t, h.World(contract.WorldView{Ownship: own})).Transmission
+	require.Contains(t, crossing.Text, "cross runway two five")
+	h.World(stoppedAt(contract.WorldView{Ownship: own}, [2]float64{ahead.LatitudeDeg, ahead.LongitudeDeg}, "SKW3841"))
+	require.Equal(t, crossingCancelled, reportAfter(t, h, 76*time.Second).Transmission.Text)
+
+	kept, held := runways.held("CYOW", "07/25")
+	require.True(t, held)
+	assert.True(t, crossing.StaleAt.Before(kept.Until))
+}
+
+func TestACrossingTooLateToSayIsGivenAgain(t *testing.T) {
+	h, runways, _ := atTheLine(t)
+	_, err := h.Delivery(t.Context(), contract.DeliveryResult{
+		TransmissionID: towerState(t, h).Crossing.Issued, Reason: contract.DeliveryStale,
+	})
+	require.NoError(t, err)
+	again := reportAfter(t, h, time.Second)
+	require.NotNil(t, again.Transmission)
+	assert.Contains(t, again.Transmission.Text, "cross runway two five")
+	assert.True(t, held25(runways))
+}

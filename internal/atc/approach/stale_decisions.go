@@ -82,6 +82,8 @@ type worked struct {
 	UrgentTracks  []string    `json:"urgentTracks,omitempty"`
 	AlertedAt     time.Time   `json:"alertedAt,omitzero"`
 	ClimbedAt     time.Time   `json:"climbedAt,omitzero"`
+	TurnedAt      time.Time   `json:"turnedAt,omitzero"`
+	TurnsAway     uint8       `json:"turnsAway,omitempty"`
 	CalledTracks  []string    `json:"calledTracks,omitempty"`
 	TrafficCalled uint8       `json:"trafficCalled,omitempty"`
 }
@@ -93,6 +95,7 @@ func (s *State) worked() worked {
 		WantedFt: s.WantedFt, OverGround: s.WantedOverGround, SpeedKts: s.SpeedKts, SpeedAt: s.SpeedAt, BrokenOff: s.BrokenOff,
 		MissedPending: s.MissedPending, FieldInSight: s.FieldInSight, Altimeter: s.AltimeterGiven,
 		AlertedTracks: s.AlertedTracks, UrgentTracks: s.UrgentTracks, AlertedAt: s.AlertedAt, ClimbedAt: s.ClimbedAt,
+		TurnedAt: s.TurnedAt, TurnsAway: s.TurnsAway,
 		CalledTracks: s.CalledTracks, TrafficCalled: s.TrafficCalled,
 	}
 }
@@ -215,8 +218,9 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 		case eventHandedOff, eventRunwayChanged, eventEmergencyDeclared, eventPassingThrough:
 			return 0, false
 		case eventSafetyAlert:
-			// A climb for traffic level with it goes to a level others use.
-			if payload, err := contract.DecodeEvent[safetyAlert](contract.RoleApproach, event); err == nil && payload.FromLevel {
+			// A climb for traffic level with it goes to a level others use, and a turn
+			// is clear of where they were.
+			if payload, err := contract.DecodeEvent[safetyAlert](contract.RoleApproach, event); err == nil && (payload.FromLevel || payload.Kind == alertTurned) {
 				life = calledFor
 			}
 		case eventApproachCleared:
@@ -356,6 +360,9 @@ func (s *State) unsay(gone unsaid) {
 	}
 	s.AlertedTracks, s.UrgentTracks = slices.Clone(before.AlertedTracks), slices.Clone(before.UrgentTracks)
 	s.AlertedAt, s.ClimbedAt = before.AlertedAt, before.ClimbedAt
+	if s.TurnedAt.Equal(decision.At) {
+		s.TurnedAt, s.TurnsAway = before.TurnedAt, before.TurnsAway
+	}
 	s.CalledTracks, s.TrafficCalled = slices.Clone(before.CalledTracks), before.TrafficCalled
 }
 

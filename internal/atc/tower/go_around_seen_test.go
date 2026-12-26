@@ -106,3 +106,48 @@ func TestALandingIsNotAGoAround(t *testing.T) {
 		})
 	}
 }
+
+// The question that sends a go-around to Approach says it is one and whose,
+// whether Tower sees it or the pilot reports it.
+func TestAGoAroundAsksForThePositionThatWorkedTheFlight(t *testing.T) {
+	ctx := context.Background()
+	for name, goAround := range map[string]func(*scenario.Harness) error{
+		"seen": func(h *scenario.Harness) error {
+			_, err := h.World(over(900, 600)).WorldChanged(ctx, contract.WorldPositionReport, "")
+			return err
+		},
+		"reported": func(h *scenario.Harness) error {
+			_, err := h.World(at("shortfinal25", false)).Pilot(ctx, "going around")
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var asked []contract.SectorQuery
+			h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
+				Model: &speaking{turns: []judgementStub{
+					{Intent: "inbound_report", Confidence: 0.95, Slots: map[string]string{"runway": "25", "position": "final", "request": "full_stop"}},
+					{Intent: "going_around", Confidence: 0.95},
+				}},
+				Surfaces: surfaces(), Runways: newAuthority(), Stations: stations(),
+				Weather: reporting(observedAt, contract.Wind{DirectionDeg: 250, SpeedKts: 8}),
+				Airports: contract.AirportsFunc(func(_ context.Context, icao string) (contract.Airport, bool, error) {
+					return contract.Airport{ICAO: "CYOW", ElevationFt: ottawaElevationFt}, strings.EqualFold(icao, "CYOW"), nil
+				}),
+				Sectors: contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+					if query.Role == contract.RoleApproach {
+						asked = append(asked, query)
+					}
+					return contract.StationView{}, false, nil
+				}),
+			})
+			_, err := h.World(at("fivemile25", false)).Pilot(ctx, "five mile final runway two five")
+			require.NoError(t, err)
+			require.Empty(t, asked)
+
+			require.NoError(t, goAround(h))
+			require.Len(t, asked, 1)
+			assert.True(t, asked[0].GoAround)
+			assert.NotEmpty(t, asked[0].Flight)
+		})
+	}
+}

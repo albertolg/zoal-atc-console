@@ -4108,3 +4108,66 @@ aircraft that were no threat to it.
 the time spoken on O'Hare's Approach channels, and advisories 14% (#1518).
 
 **Tests.** `waiting_level_test.go`. Not flown at O'Hare, and not verified in the simulator.
+
+## A116: no way out for two arrivals but a level
+
+**What happened.** Simulated O'Hare, run 20 of 25 December 2026, before minute 96. Of 160 pairs of arrivals that came close,
+41 were seen 15 seconds or more ahead and nobody was given anything to do. 28 of those came inside 1.5 miles and 500 feet.
+192 of the 213 safety alerts heard told the pilot of the traffic and no more. RPA3448 and UAL1113, for 28C, were called to
+each other, then alerted, and passed 0.18 miles apart at 4,000 feet.
+
+**Why.** Approach could only give a level. Where the level above was taken, or the one to climb had been climbed already, the
+traffic was called and the two flew on.
+
+**What changed** (`traffic_turn.go`). Where no level is given for a loss less than a minute away, one of the two is turned,
+by 30, 45, 60 or 90 degrees, away from the traffic first: "N102, traffic, eleven o'clock, six miles, four thousand, E75L,
+turn right heading zero five zero". It goes ahead of routine calls (`contract.Separating`), and is not said more than 45
+seconds late.
+
+- **The heading** keeps the arrival 3 miles or a thousand feet from everybody for two and a half minutes, whether they fly on
+  or join the final. It does not come within a mile of a final, its own or a parallel's, or cross one. The ground allows it
+  at the level the arrival has. If there is none, the traffic is called as before.
+- **One of the two, never both.** Two positions see the same two aircraft and nothing of each other's decision. So it is the
+  one with the higher flight ID (A107), except that nobody is turned off a final: if that one is flying down a final, it is
+  the other. If the one to turn may not be, neither is. What counts as on a final is wider for an arrival's own controller
+  than for the other's, and lasts two minutes after it leaves one, so their pictures may be some seconds apart.
+- **Not turned:** one cleared for its approach, on a final or about to be, in distress, on a missed approach, in a
+  three-sixty, on a curved approach, or with an instruction still to be said. Nor one whose traffic is not Approach's:
+  Departure turns its own.
+- **The way back.** It is held on the heading for 40 seconds, and then until the way back is clear of that traffic for a
+  minute, two minutes at the most. Then it is given the downwind or the base from where it is, as an arrival sent back out
+  is. It is turned for traffic once in three minutes, and three times at the most.
+
+No alert or level waits for a turn. One already owed for any other aircraft is said first.
+
+**What it is worth.** 800 generated streams, 100 of each kind, none used to choose the change:
+
+| | Washington before | with it | O'Hare before | with it |
+| --- | --- | --- | --- | --- |
+| Pairs inside 3 miles and 1,000 feet | 9,602 | 7,807 | 13,528 | 11,970 |
+| Inside 1.5 miles | 5,050 | 3,752 | 6,826 | 5,959 |
+| Inside 1.5 miles and 500 feet | 4,436 | 3,214 | 6,273 | 5,448 |
+| Safety alerts | 14,539 | 11,352 | 20,236 | 18,065 |
+| Arrivals that reached Tower | 6,600 of 6,600 | 6,600 | 8,400 of 8,400 | 8,400 |
+| Lost | 0 | 0 | 0 | 0 |
+| Minutes to reach Tower, each | 20.0 | 20.2 | 17.0 | 17.5 |
+
+All eight kinds of stream had fewer close and severe pairs; in the quietest O'Hare one the severe ones are no more than
+chance. 8,590 turns were given. No pair was ever turned for each other.
+
+On the recording, asked again with the tracks as they were flown: 26 turns, which bear on 45 of the 139 pairs that were not a
+matter of the recording itself. Heard 8 seconds after they were decided, they keep 42 of the 45 apart, 23 of the 25 severe
+ones among them. The arrivals turned lose separation 15 times, for 112 as flown. Heard after 35 seconds it is 26 of the 45.
+
+**Left as it is.**
+
+- RPA3448 is not turned: no heading was clear for two and a half minutes. Allowing one clear for 90 seconds turns it, and
+  keeps 48 of 50 apart on the recording, but the streams then had 4% more severe pairs.
+- SKW5997 and UAL763, the same day, are not either. UAL763 was cleared, and the loss was first seen 40 seconds ahead, when it
+  is a safety alert. Turning an arrival within the alert was tried. Hardly any heading is clear by then, and nothing was
+  gained.
+- Two arrivals both cleared still have only a level. So does a pair whose higher flight ID is cleared and not yet on the
+  final: the other's controller cannot see that it is cleared. It takes the shared fact A110 asks for.
+
+**Tests.** `traffic_turn_internal_test.go`, `next_step_internal_test.go`. Not flown at O'Hare, and not verified in the
+simulator.
