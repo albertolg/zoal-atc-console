@@ -95,6 +95,20 @@ func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input co
 	return m.cancelCrossing(ctx, rec, input, on, crossing, reason)
 }
 
+// crossingSaidLate is how long after its first hold runs out a crossing may still be
+// said. One taken back unheard has the runway for two minutes from 45 seconds before
+// that, so the words are out while it is still held.
+const crossingSaidLate = 30 * time.Second
+
+// saidWhileHeld marks a crossing not to be said once its runway can have gone back
+// (Transmission.StaleAt).
+func saidWhileHeld(outcome contract.Outcome, holdUntil time.Time) contract.Outcome {
+	if outcome.Transmission != nil && !holdUntil.IsZero() {
+		outcome.Transmission.StaleAt = holdUntil.Add(crossingSaidLate)
+	}
+	return outcome
+}
+
 // cancelCrossing takes the crossing back. The runway stays held while the pilot
 // is told.
 func (m *Module) cancelCrossing(ctx context.Context, rec *recorder, input contract.Input, on pavement, crossing Crossing, reason string) (contract.Outcome, error) {

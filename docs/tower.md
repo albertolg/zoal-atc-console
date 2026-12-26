@@ -2205,3 +2205,54 @@ its route and Tower does not. If the handoff said that another crossing follows,
 diagram, but that is a change to Ground too.
 
 **Tests.** `third_runway_test.go`, on the recorded positions. Not verified in the simulator.
+
+## T83: nobody ever said whether the takeoff clearance was heard
+
+**What happened.** Simulated O'Hare, 25 December 2026, minute 119.8. UAL436, lined up on 27L, was cleared for takeoff.
+Its cockpit was dropped while the words were being said, so it was never reported as played or as not played. The
+readback timer started again 171 times without a word, and the clearance stood. UAL436 stood on 27L for the other 60
+minutes, and nobody else was cleared to take off from it. The Mac was overloaded from minute 96, but a console that is
+killed or a real pilot's lost connection does the same.
+
+**Why.** Tower waited for the result with no limit. A clearance is reminded of only once it was heard, and one not yet
+heard is not said again to a pilot who does not call.
+
+**What Tower can know.** Not whether a call is still in line, only that it has heard nothing of it. So a clearance now
+says until when it may be said (`Transmission.StaleAt`). After that no result means that it was said and the report is
+lost, or that it never will be said. It never means that the pilot did not hear it.
+
+**What changed** (`result_overdue.go`).
+- A takeoff, line-up or landing clearance without a result after four minutes is unresolved. It may not be said later
+  than that either, so the first one never follows the second. The second has the first one's place in line.
+- An aircraft that is moving is told nothing and keeps the runway. The runway is held again on every report while
+  nothing is known. Before, that hold ran out after three minutes.
+- A departure stopped on the runway is given its clearance again, as often as needed, once what a takeoff clearance
+  needs is still so. It is never told to hold short.
+- One stopped short of the runway is given it again once. After that, or at once if it could not be given now or the
+  aircraft is on another frequency, it is taken back as in T80: "cancel takeoff clearance, hold position, hold short of
+  runway two seven left". The runway goes back two minutes later if the aircraft is still stopped. It is not cleared
+  again by itself until it has heard something. A pilot who calls is answered.
+- An arrival still in the air is cleared to land again, unless there is traffic on the runway.
+- A second clearance reported as not played does not give the runway back: the first may have been heard. Nor does one
+  that was too late to say. The next report decides.
+- A crossing may be said for two and a half minutes. T73 takes back one that does not start, heard or not, and the
+  runway can go to somebody else from 3 minutes 15 on. One said after that would have been across a runway given away.
+
+**Why four minutes.** In 18 recorded O'Hare flights Tower said 4,130 such instructions. Half had their result in 11
+seconds, 99 in 100 in 58, 999 in 1,000 in 143, and the slowest in 185. The longest wait in line was 139 seconds, and
+the longest from the channel to the result 56.
+
+**Checked against the recordings.** In those 18 flights the rule acts once, on UAL436 at minute 123.8, when it was
+still stopped on 27L with nothing ahead of it. No clearance that was said would have been too late.
+
+**Left as it is.**
+- A hold short, or "continue", is not said again. Neither holds a runway, and the aircraft is worked on every report
+  until it is cleared. SKW4680 lost a "continue" in this flight, called again and was cleared to land. ENY3695 lost a
+  hold short, called again and heard the next one. It then stood behind another aircraft to the end.
+- "Contact Ground" is not either. SKW4651 lost it at Moline after crossing 13, at minute 119.8, and stood on Tower's
+  frequency for the rest of the flight. It holds no runway.
+- A first takeoff clearance reported as not played is still withdrawn, and the pilot has to call.
+- "Go around" without a result is not said again.
+
+**Tests.** `result_overdue_test.go`, with UAL436's recorded position, and two in `crossing_hold_test.go`. Not verified
+in the simulator.

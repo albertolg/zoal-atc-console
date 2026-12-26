@@ -88,14 +88,16 @@ this order:
 1. **Already told.** The flight's last handoff named an Approach position at this
    field, and it has not been handed away since: that position, open or not.
    Tower's handoff of a go-around names only a channel, so it is matched by that.
-2. **Being handed over now** (`SectorQuery.Handoff`, which only Center sets, for
+2. **Going around** (`SectorQuery.GoAround`, which only Tower sets): the open
+   position that last worked the flight. Closed, or none on record: the gate.
+3. **Being handed over now** (`SectorQuery.Handoff`, which only Center sets, for
    an arrival or an emergency landing), at a field split by gate:
    an open position that has worked the flight keeps it. An offer counts as
    work, so one waiting for its answer is not made again to somebody else
    because the load moved. Otherwise the gate's position, unless its channel was
    held at least 50% of the last five minutes (`reliefBusy`) and 30 points more
    than the quietest open one (`reliefMargin`), which then gets the aircraft.
-3. **Anything else**, such as a go-around, a departure sent to Approach, the
+4. **Anything else**, such as a departure sent to Approach, the
    landline or a pilot asking for a frequency: the gate, and never the load.
 
 The record is the custody activation keeps in Redis (`DirectoryConfig.Handoffs`),
@@ -122,6 +124,30 @@ the console flies are answered alike. Departure is not shared this way.
 | Most at once | 16, 6, 8, 8 | 12, 8, 8, 12 | 16, 5, 8, 15 | 9, 8, 7, 14 |
 | Close pairs across two positions | 107 of 147 | 104 | 71 of 129 | 83 |
 | Handoffs moved | | 15 of 57 | | 17 of 59 |
+
+**Why a go-around goes back.** It is over the airport, about a mile from its
+centre, so its bearing says which runway it was landing on and not which gate it
+came over. In kord/19 from minute 96, Tower sent 27 of 30 to 124.35, at bearings
+of 44 to 64 degrees, and 124.35 had 37 aircraft at once. The same replay with the
+load rule on, without and then with go-arounds returning:
+
+| | kord/19 to 96 | with | kord/19 from 96 | with | kord/20 to 96 | with | kord/20 from 96 | with |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Go-arounds sent to each | 0, 1, 5, 3 | 3, 0, 0, 6 | 0, 1, 27, 2 | 7, 8, 3, 12 | 0, 0, 4, 5 | 2, 4, 2, 1 | 0, 0, 7, 5 | 4, 2, 1, 5 |
+| Most at once | 9, 7, 7, 14 | 9, 7, 7, 13 | 10, 7, 31, 15 | 10, 11, 19, 21 | 12, 8, 8, 12 | 13, 8, 9, 8 | 7, 4, 10, 11 | 6, 5, 11, 11 |
+| Sent to a channel held 50% or more | 3 of 9 | 7 of 9 | 27 of 30 | 18 of 30 | 5 of 9 | 4 of 9 | 5 of 12 | 1 of 12 |
+
+It needs the load rule: without it, 124.7 would have had 35 at once in kord/19.
+kord/20 from minute 96 is not clean, because the Mac was overloaded.
+
+"Last worked" is the custody record's one entry for Approach, the position whose
+Approach controller last committed a decision about the flight. A position that
+was only phoned or offered the aircraft is overwritten by the one that then works
+it. In all 65 go-arounds Tower handed to Approach in the two recordings, at every
+field, that entry was the position that last spoke to the aircraft on Approach. One thing can
+make it wrong: a late delivery result for an earlier position writes that
+position back, which was seen after an aircraft changed Approach position. The aircraft then goes to a
+position that worked it before the last one.
 
 A margin of 40 points moved about as many. One of 20 moved 19 and 22, and put 88
 of kord/19's pairs across two positions.

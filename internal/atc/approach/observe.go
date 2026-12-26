@@ -44,6 +44,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	// Separation before anything advisory (FAA JO 7110.65 2-1-6, 5-5-4).
 	if state.HandedTo == "" {
+		if !transit {
+			state = m.noteAlongFinal(ctx, rec, state, input)
+		}
 		if outcome, said, err := m.safetyAlert(ctx, rec, state, input); said || err != nil {
 			return outcome, err
 		}
@@ -85,7 +88,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		if state.HandedTo == "" {
 			steps = append(steps, m.followRunwayChange, m.vectorAgain, m.owedLevel, m.offVectors)
 		}
-		steps = append(steps, m.clearVisualWhenClose, m.towardPublished, m.turnOntoFinal, m.turnAgain)
+		steps = append(steps, m.clearVisualWhenClose, m.towardPublished, m.turnOntoFinal, m.turnBack, m.turnAgain)
 		if state.HandedTo == "" {
 			// After the turns, which check terrain themselves.
 			steps = append(steps, m.keepClear, m.climbToJoin)
@@ -93,6 +96,10 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		// Offer the traffic to follow before giving up on the field being
 		// reported in sight.
 		steps = append(steps, m.slowDown, m.startVectors, m.pointOutLeader, m.pointOutField, m.giveAltimeter)
+		if m.keptAway(ctx, state, input) {
+			// Turned for traffic, and nothing turns it back into it.
+			steps = []observeStep{m.owedLevel, m.keepClear}
+		}
 		for _, step := range steps {
 			if outcome, said, err := step(ctx, rec, state, input); said || err != nil {
 				return outcome, err
