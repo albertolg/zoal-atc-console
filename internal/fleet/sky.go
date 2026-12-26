@@ -55,6 +55,8 @@ type flown struct {
 	who traffic.Participant
 	// drawnAt is when it was last written for drawing.
 	drawnAt time.Time
+	// drawnStill is whether it was standing still then.
+	drawnStill bool
 	// unclaimed is an aircraft the fleet keeps and this console has not
 	// boarded: it is flown on for the others to see, and reported and drawn by
 	// nobody here.

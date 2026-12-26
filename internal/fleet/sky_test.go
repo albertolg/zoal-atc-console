@@ -85,6 +85,8 @@ func TestAnAIAircraftIsDrawnAsOftenAsWhatItIsDoingNeeds(t *testing.T) {
 
 	parked := motion.Parked(stand, 160, 374, perf)
 	assert.Equal(t, drawEveryStill, drawInterval(parked), "standing still")
+	assert.Equal(t, drawEveryMoving, dueIn(parked, false), "just stopped: said at once")
+	assert.Equal(t, drawEveryStill, dueIn(parked, true), "still since it was last written")
 
 	pushed := motion.Parked(stand, 160, 374, perf)
 	pushed.Pushback([]motion.Point{stand, motion.Destination(stand, 340, 0.03)}, 70)

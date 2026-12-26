@@ -13,7 +13,8 @@ import (
 // (docs/architecture/traffic.md, "How often: measured"). Once a second is
 // enough for the cockpit's smoother; a pushback turns more abruptly and gets
 // two. Standing still, five seconds is well inside the fifteen a cockpit waits
-// before it drops a target. Each sample is Lead ahead of the clock, so a
+// before it drops a target; the report that it has stopped is not held back
+// that long (dueIn). Each sample is Lead ahead of the clock, so a
 // cockpit always holds the next one.
 const (
 	drawEvery       = 500 * time.Millisecond
@@ -32,6 +33,18 @@ func drawInterval(f *motion.Flight) time.Duration {
 	default:
 		return drawEveryMoving
 	}
+}
+
+// dueIn is how long after the last write a flight is written again. One that
+// has stopped since then is written as soon as a moving one would be: a cockpit
+// otherwise carries it on at the speed it last had, and draws it jumping back
+// when the stop arrives.
+func dueIn(f *motion.Flight, drawnStill bool) time.Duration {
+	interval := drawInterval(f)
+	if interval == drawEveryStill && !drawnStill {
+		return drawEveryMoving
+	}
+	return interval
 }
 
 // identify is how a flown flight is drawn.
@@ -74,10 +87,11 @@ func (f *sky) draw(ctx context.Context) {
 		}
 		// A tick's slack, so a flight due every drawEvery is not skipped
 		// for being a millisecond early.
-		if now.Sub(flown.drawnAt) < drawInterval(flown.flight)-drawEvery/4 {
+		if now.Sub(flown.drawnAt) < dueIn(flown.flight, flown.drawnStill)-drawEvery/4 {
 			continue
 		}
 		flown.drawnAt = now
+		flown.drawnStill = drawInterval(flown.flight) == drawEveryStill
 		p := flown.who
 		p.State, p.ObservedAt = drawnState(newest.State), newest.At
 		out = append(out, p)
