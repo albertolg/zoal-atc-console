@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/event"
@@ -41,6 +42,7 @@ type Projector struct {
 	log      *slog.Logger
 	trails   Trails
 	airports Airports
+	late     event.Late
 }
 
 func NewProjector(store Store, stream event.Stream, cfg ProjectorConfig, log *slog.Logger) (*Projector, error) {
@@ -74,23 +76,97 @@ func (p *Projector) Run(ctx context.Context) error {
 	return event.Together(ctx, loops...)
 }
 
+// reportLanes is how many flights' position reports are taken in at once.
+const reportLanes = 16
+
 func (p *Projector) follow(ctx context.Context, stream string) error {
-	return (&event.Subscription{
+	reading := event.Subscription{
 		Stream: stream, Group: ConsumerGroup,
 		Consumer: p.config.Consumer + "-" + stream, Pace: p.config.Pace,
-	}).Follow(ctx, p.stream, func(ctx context.Context, deliveries []event.Delivery) error {
+	}
+	if stream == gateway.TelemetryStream {
+		// One entry per aircraft every two seconds, and only one flight's need
+		// be in order. Nothing is lost between two writers of one record: each
+		// stream writes fields of its own, and the store refuses a position,
+		// a turn count or a connection older than the one it holds.
+		return reading.FollowByFlight(ctx, p.stream, reportLanes, gateway.ReportedFlight, p.observeNewest)
+	}
+	return reading.Follow(ctx, p.stream, func(ctx context.Context, deliveries []event.Delivery) error {
 		return p.applyAll(ctx, stream, deliveries)
 	})
+}
+
+// observeNewest takes the last of one flight's waiting position reports into
+// its record, so that a projection that has fallen behind has as much to do as
+// there are flights and not as there are reports. The record is where the
+// flight is now; what is lost of where it was is a dot on its trail.
+func (p *Projector) observeNewest(ctx context.Context, deliveries []event.Delivery) error {
+	entries := make([]string, 0, len(deliveries))
+	var newest Observation
+	var from string
+	for _, delivery := range deliveries {
+		entries = append(entries, delivery.EntryID)
+		if delivery.Event.Type != event.TypePluginTelemetry {
+			continue
+		}
+		var report gateway.TelemetryReport
+		err := json.Unmarshal(delivery.Event.Payload, &report)
+		var observation Observation
+		if err == nil {
+			observation, err = observationFrom(report)
+		}
+		if err != nil {
+			p.skipped(gateway.TelemetryStream, delivery.Event.ID, err)
+			continue
+		}
+		if from == "" || observation.ObservedAt.After(newest.ObservedAt) {
+			newest, from = observation, delivery.Event.ID
+		}
+	}
+	if from != "" {
+		if err := p.observe(ctx, newest); err != nil {
+			p.skipped(gateway.TelemetryStream, from, err)
+		}
+	}
+	if err := p.stream.Ack(ctx, gateway.TelemetryStream, ConsumerGroup, entries...); err != nil {
+		return err
+	}
+	now := time.Now()
+	p.late.Finished(deliveries, now)
+	p.late.Say(now, p.log, "flight records are behind: position reports waited to be read")
+	return nil
+}
+
+func (p *Projector) observe(ctx context.Context, observation Observation) error {
+	observation.AirportID = p.currentAirport(ctx, observation.AirportID)
+	if err := p.store.Observe(ctx, observation); err != nil {
+		return err
+	}
+	if p.trails != nil {
+		own := observation.Ownship
+		// The trail is a picture for an operator; one it cannot extend
+		// costs a dot on a map, never the flight record.
+		if err := p.trails.Extend(ctx, observation.FlightID, TrailPoint{
+			At: observation.ObservedAt, LatitudeDeg: own.LatitudeDeg, LongitudeDeg: own.LongitudeDeg,
+			AltitudeFtMSL: own.AltitudeFtMSL, GroundspeedKts: own.GroundspeedKts, OnGround: own.OnGround,
+		}); err != nil {
+			p.log.Debug("flight trail not extended", "flight_id", observation.FlightID, "error", err)
+		}
+	}
+	return nil
+}
+
+// skipped says an entry was not applied. One that cannot be read must not wedge
+// the queue behind it: it is logged and acknowledged, and the next report
+// re-establishes the truth.
+func (p *Projector) skipped(stream, eventID string, err error) {
+	p.log.Warn("flight projection skipped an entry", "stream", stream, "event_id", eventID, "error", err)
 }
 
 func (p *Projector) applyAll(ctx context.Context, stream string, deliveries []event.Delivery) error {
 	for _, delivery := range deliveries {
 		if err := p.apply(ctx, delivery.Event); err != nil {
-			// One undecodable entry must not wedge the queue behind it. It is
-			// logged and acknowledged, and the next report re-establishes the
-			// truth.
-			p.log.Warn("flight projection skipped an entry",
-				"stream", stream, "event_id", delivery.Event.ID, "error", err)
+			p.skipped(stream, delivery.Event.ID, err)
 		}
 		if err := p.stream.Ack(ctx, stream, ConsumerGroup, delivery.EntryID); err != nil {
 			return err
@@ -137,32 +213,6 @@ func (p *Projector) apply(ctx context.Context, envelope event.Envelope) error {
 			keyed = Keyed{FrequencyHz: radio.FrequencyHz, At: radio.ObservedAt}
 		}
 		return p.store.Captured(ctx, completed.FlightID, completed.Ordinal, keyed)
-
-	case event.TypePluginTelemetry:
-		var report gateway.TelemetryReport
-		if err := json.Unmarshal(envelope.Payload, &report); err != nil {
-			return err
-		}
-		observation, err := observationFrom(report)
-		if err != nil {
-			return err
-		}
-		observation.AirportID = p.currentAirport(ctx, observation.AirportID)
-		if err := p.store.Observe(ctx, observation); err != nil {
-			return err
-		}
-		if p.trails != nil {
-			own := observation.Ownship
-			// The trail is a picture for an operator; one it cannot extend
-			// costs a dot on a map, never the flight record.
-			if err := p.trails.Extend(ctx, observation.FlightID, TrailPoint{
-				At: observation.ObservedAt, LatitudeDeg: own.LatitudeDeg, LongitudeDeg: own.LongitudeDeg,
-				AltitudeFtMSL: own.AltitudeFtMSL, GroundspeedKts: own.GroundspeedKts, OnGround: own.OnGround,
-			}); err != nil {
-				p.log.Debug("flight trail not extended", "flight_id", observation.FlightID, "error", err)
-			}
-		}
-		return nil
 
 	case event.TypeFlightSessionEnded:
 		if p.trails == nil {

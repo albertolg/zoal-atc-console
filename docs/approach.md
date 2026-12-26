@@ -4016,3 +4016,95 @@ corrected. Reports lost before Approach are not Approach's to mend.
 
 **Tests.** `not_joining_internal_test.go`, and the case of an approach not flown in `next_step_internal_test.go`. Not verified in
 the simulator.
+
+## A115: a climb or descent for traffic, never said
+
+**What happened.** Simulated O'Hare, run 19 of 25 December 2026. Of 183 climbs and descents given to keep an arrival apart
+from traffic, 94 were never said. Each is right for 45 to 90 seconds, and went out of date in the line behind headings,
+speeds and traffic calls. Those that were said had waited 24 seconds at the median. The 491 safety alerts went out at once.
+
+**Why.** Only a safety alert had a place of its own in the line. A climb said as an ordinary instruction (a planned
+stop, a climb over the traffic) ranked with every other call to an aircraft the console flies.
+
+**What changed.** Such an instruction is marked (`contract.Separating`) and goes ahead of routine calls and advisories. It
+still waits for the channel to be clear. The rule is the transmission package's, for any position that marks one: Departure
+and Center do as well (`docs/development/routing-and-delivery.md`). Two things come with it:
+
+- An earlier heading, speed or level the same arrival has not heard goes up the line with it and is said first. In the run
+  that was so for 85 of 192. Left behind, "descend and maintain five" would have followed "climb and maintain seven".
+- After four of them in a row a routine call is next.
+
+One that still goes out of date goes back to Approach at once, wherever it is in line. Approach puts the record back and
+decides again on the next report.
+
+**What it is worth.** The moments the channel was free in the recording, given out again in the new order. Of 98 Approach
+instructions with a separation event that were dropped, 83 are said, at a median of 17 seconds and 54 at the 95th percentile.
+13 are not needed, because the one before was said. 2 still go out of date. What routine calls lose: 64 more of 2,358 routine
+instructions go out of date and are decided again, and 11 more of 193 approach clearances (53 for 42). All 143 handoffs are said,
+at 175 seconds for 129 at the 95th percentile. With four times as many separation instructions, all 143 still are.
+
+**Left as it is.** A correction or a reminder of one of these is routine. A spacing turn or speed for the sequence is not
+separation, and keeps its place.
+
+**Tests.** `planned_stop_test.go`, `level_climb_internal_test.go`; `separation_test.go` and `stale_test.go` in
+`internal/transmission`; `airtime_test.go` in `internal/redis`. Not verified in the simulator.
+
+## A114: arrivals waiting for their base, level with the ones turning in
+
+**What happened.** Simulated O'Hare, run 19 of 25 December 2026, the first with controllers seeing current positions. 219
+pairs of arrivals to one runway came inside 3 miles and 1,000 feet for 12 seconds or more, 186 of them to 27C. 188 pairs were
+level with each other, 144 of them at the 5,000 feet where 27C is joined.
+
+**Why.** Each pair was put down to the first of these that fits, from its last three minutes. "On time" means heard ten seconds
+after it was decided, and flown from there with the other aircraft where it was. Flown with what was heard, when it was heard,
+the same model gives the loss in 147 of the 219. Among those 147 the shares are much the same.
+
+| | All 219 | The 147 |
+| --- | --- | --- |
+| A turn, a level or a clearance decided 20 seconds or more before, said late or never, would have kept them apart | 141 (64%) | 89 (61%) |
+| Level with each other, called as traffic, no way out given | 50 (23%) | 41 (28%) |
+| Level with each other, and not called | 13 (6%) | 7 (5%) |
+| Not level | 12 (5%) | 7 (5%) |
+| An instruction heard and not flown | 3 (1%) | 3 (2%) |
+
+- **The channel is the largest cause.** In 132 of the 141 one instruction was enough, and in 101 of those it was never said.
+  But in 72 of the 132 it would have brought the aircraft within 3 miles of another arrival. So with a free channel some
+  60 to 70 pairs go, not 141.
+- **27C was shut from minute 95 to the end.** UAL2465 landed and stopped 99 feet from the centreline, behind SKW4991, which
+  Ground had told to hold. 28 approaches were sent around for it, nobody else landed on 27C, and it was still being given to new
+  arrivals. 133 of the 219 pairs came after that. For each flight hour the rate was the same before.
+- **Cleared side by side.** 9 of 157 clearances were given with another arrival already cleared, level and within four miles
+  to go. GJS4402 and SKW5976 were, 25 seconds apart, on two positions. It takes the shared fact A110 asks for.
+
+**What changed** (`waiting_level.go`). An arrival that has not been given its base waits a thousand feet above where its final
+is joined while another to its runway is down there within six miles. The rest of the descent comes with the base, or as soon
+as the other has gone. It takes no more transmissions.
+
+- One established on the final keeps nobody up. Nor does one the field gives another runway.
+- An aircraft in distress does not wait. Nor does one less than a thousand feet above the waiting level, or on a curved approach.
+- Not where a parallel is joined a thousand feet higher (A103): at O'Hare that leaves out 27R and 28C, whose arrivals would wait
+  level with the ones turning in to 27C.
+
+**What it is worth.** 1,500 generated streams into Washington, none used to choose the change:
+
+| | Before | With it |
+| --- | --- | --- |
+| Pairs inside 3 miles | 31,167 | 29,697 |
+| Inside 1.5 miles | 16,406 | 15,741 |
+| Inside 1 mile | 11,125 | 10,673 |
+| Safety alerts | 46,650 | 45,061 |
+| Arrivals that reached Tower, of 19,800 | 19,794 | 19,795 |
+
+All five kinds of stream had fewer pairs at each distance. In the quietest the difference is no more than chance.
+
+On run 19 it is worth little: with the recorded tracks and the higher level, 6 pairs to one runway go and 1 comes. Most there
+had been given their base, were sent back out at 5,000 feet, or had gone around.
+
+**Tried and taken out.** Every arrival kept up until its base, whoever is near: on the busiest kind fewer reached Tower, 1,202 of
+1,440 in the hour against 1,300. Counting one on the final as well took more pairs off, but the arrival then stayed high beside
+aircraft that were no threat to it.
+
+**Left as it is.** One sent back out from its turn stays at the altitude of the join. Alerts that give no instruction took 15% of
+the time spoken on O'Hare's Approach channels, and advisories 14% (#1518).
+
+**Tests.** `waiting_level_test.go`. Not flown at O'Hare, and not verified in the simulator.

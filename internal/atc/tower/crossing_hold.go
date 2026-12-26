@@ -127,7 +127,7 @@ func (*Module) sayCancelled(rec *recorder, input contract.Input, crossing Crossi
 	if !addressable {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}
-	return rec.instruct(input, contract.CategoryInstruction, words, cancelCrossing(crossing.Runway), timers...)
+	return rec.instruct(input, contract.CategoryInstruction, words, stopShort(crossing.Runway), timers...)
 }
 
 // cancelling is an aircraft stopped short of the runway whose crossing was

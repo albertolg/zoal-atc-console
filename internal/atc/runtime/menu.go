@@ -46,6 +46,11 @@ type MenuEvent struct {
 	// Wanted is a menu the cockpit asked for, by tuning, reconnecting or
 	// retrying. It is always sent, because that cockpit may have none.
 	Wanted bool `json:"wanted,omitempty"`
+	// Heard is the generation of the transmission the pilot had just heard
+	// when this menu was decided, zero for a menu after anything else. It is
+	// always sent too: it says whether the position wants those words read
+	// back, and a menu withheld as unchanged would not say so.
+	Heard uint64 `json:"heard,omitempty"`
 }
 
 // menuFingerprint identifies a position's offer to a flight.
@@ -151,6 +156,9 @@ func (w *Worker) publishMenu(ctx context.Context, envelope event.Envelope, input
 		FrequencyHz: input.Station.FrequencyHz, StateVersion: version,
 		Menu: menu, At: w.now(),
 		Fingerprint: fingerprint, Wanted: input.Kind == contract.InputMenuWanted,
+	}
+	if input.Delivery != nil && input.Delivery.Delivered {
+		payload.Heard = input.Delivery.Generation
 	}
 	out, err := event.New(input.EventID+":menu", event.TypeControllerMenu, w.now(), payload)
 	if err != nil {

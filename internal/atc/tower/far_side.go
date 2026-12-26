@@ -249,12 +249,7 @@ func runwayBetween(surface contract.Surface, crossing, next pavement, from, to g
 			strings.EqualFold(runway.Name(), next.runway.Name()) {
 			continue
 		}
-		way := contract.Runway{Ends: []contract.RunwayEnd{
-			{LatitudeDeg: from.LatitudeDeg, LongitudeDeg: from.LongitudeDeg},
-			{LatitudeDeg: to.LatitudeDeg, LongitudeDeg: to.LongitudeDeg},
-		}}
-		if sideOf(runway, from)*sideOf(runway, to) < 0 &&
-			sideOf(way, runway.Ends[0].Position())*sideOf(way, runway.Ends[1].Position()) < 0 {
+		if goesAcross(runway, from, to) {
 			return true
 		}
 	}
@@ -296,20 +291,7 @@ func farSide(surface contract.Surface, runway contract.Runway, here geo.Point) [
 	if !found {
 		return nil
 	}
-	nodes := make(map[string]contract.SurfaceNode, len(surface.Nodes))
-	for _, node := range surface.Nodes {
-		nodes[node.ID] = node
-	}
-	next := map[string][]string{}
-	for _, edge := range surface.Edges {
-		if edge.OnRunway {
-			continue
-		}
-		next[edge.From] = append(next[edge.From], edge.To)
-		if !edge.OneWay {
-			next[edge.To] = append(next[edge.To], edge.From)
-		}
-	}
+	nodes, next := taxiways(surface)
 	way := wayAcross(runway, nodes, next, near)
 	if way == nil {
 		return nil
@@ -331,18 +313,32 @@ func farSide(surface contract.Surface, runway contract.Runway, here geo.Point) [
 	return append(out, onwards(runway, nodes, next, used, way[len(way)-1])...)
 }
 
+// taxiways is the field's taxiways: every place on them, and where each leads.
+func taxiways(surface contract.Surface) (nodes map[string]contract.SurfaceNode, next map[string][]string) {
+	nodes = make(map[string]contract.SurfaceNode, len(surface.Nodes))
+	for _, node := range surface.Nodes {
+		nodes[node.ID] = node
+	}
+	next = map[string][]string{}
+	for _, edge := range surface.Edges {
+		if edge.OnRunway {
+			continue
+		}
+		next[edge.From] = append(next[edge.From], edge.To)
+		if !edge.OneWay {
+			next[edge.To] = append(next[edge.To], edge.From)
+		}
+	}
+	return nodes, next
+}
+
 // wayAcross is the shortest taxi from this hold line over the runway to the
 // first one on the other side.
 func wayAcross(runway contract.Runway, nodes map[string]contract.SurfaceNode, next map[string][]string, near contract.SurfaceNode) []string {
 	side := sideOf(runway, near.Position())
 	meters, before, done := map[string]float64{near.ID: 0}, map[string]string{}, map[string]bool{}
 	for {
-		at, best := "", math.Inf(1)
-		for id, so := range meters {
-			if !done[id] && (so < best || (so == best && id < at)) {
-				at, best = id, so
-			}
-		}
+		at, best := nearestLeft(meters, done)
 		if at == "" || best > farLineMeters {
 			return nil
 		}

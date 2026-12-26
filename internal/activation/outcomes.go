@@ -15,7 +15,7 @@ func (w *Worker) followOutcomes(ctx context.Context, role contract.Role) error {
 	stream := atcruntime.ControllerOutcomeStream(role)
 	return (&event.Subscription{
 		Stream: stream, Group: ConsumerGroup,
-		Consumer: w.config.Consumer + "-" + string(role), Pace: w.config.Pace,
+		Consumer: w.config.Consumer + "-" + string(role), Pace: w.config.Pace, Log: w.log,
 	}).Follow(ctx, w.stream, event.Each(func(ctx context.Context, delivery event.Delivery) error {
 		return w.Outcome(ctx, stream, delivery)
 	}))

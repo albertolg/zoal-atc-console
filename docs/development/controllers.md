@@ -586,7 +586,9 @@ Role-specific files carry that role's domain, one subject to a file:
 
 - Delivery's `clearance.go`, `destination.go`, `beacon.go` and `strip.go`;
 - Ground's `taxi.go`, `route.go` and `authority.go` (taxi routing and surface
-  zones), `standoff.go` (two aircraft nose to nose) and `tower_handoff.go`;
+  zones), `standoff.go` (two aircraft nose to nose), `hold_heard.go` (a hold
+  behind traffic, and whether it was heard), `way_clear.go` (when a held aircraft
+  may go on) and `tower_handoff.go`;
 - Tower's `departure.go`, `arrival.go` and `crossing.go` (what each is
   cleared to do), `runway.go` (which runway a turn is about),
   `runway_hold.go` (who it has been given to) and `runway_traffic.go` (what is

@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"log/slog"
 	"time"
 )
 
@@ -47,6 +48,37 @@ type Subscription struct {
 	Group    string
 	Consumer string
 	Pace
+	// Log, where set, is told when the stream dropped entries before this group
+	// had read them (sayDropped).
+	Log *slog.Logger
+}
+
+// Dropper is a stream that keeps a bounded number of entries, and can say how
+// many it has dropped that a group will now never read.
+type Dropper interface {
+	Dropped(ctx context.Context, stream, group string) (int64, error)
+}
+
+// droppedEvery is how often a consumer asks whether it is losing entries.
+const droppedEvery = 10 * time.Second
+
+// sayDropped is asked before a pass, because the pass moves the group on past
+// what it lost. The count is what was dropped since the group last read, so it
+// is the least that was lost and not the total.
+func (s *Subscription) sayDropped(ctx context.Context, port Stream) {
+	dropper, ok := port.(Dropper)
+	if !ok {
+		return
+	}
+	dropped, err := dropper.Dropped(ctx, s.Stream, s.Group)
+	if err != nil {
+		s.Log.Debug("not known whether the stream dropped entries unread", "stream", s.Stream, "group", s.Group, "error", err)
+		return
+	}
+	if dropped > 0 {
+		s.Log.Error("the stream dropped entries before they were read; what they asked for is lost",
+			"stream", s.Stream, "group", s.Group, "at_least", dropped)
+	}
 }
 
 // Handler is given the entries one read returned, in order. Returning an error
@@ -93,7 +125,12 @@ func (s *Subscription) Follow(ctx context.Context, port Stream, handle Handler, 
 		}
 		return err
 	}
+	var asked time.Time
 	for ctx.Err() == nil {
+		if s.Log != nil && time.Since(asked) >= droppedEvery {
+			s.sayDropped(ctx, port)
+			asked = time.Now()
+		}
 		err := s.Pass(ctx, port, handle)
 		for _, step := range after {
 			if err != nil {

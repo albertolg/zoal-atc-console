@@ -254,6 +254,9 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 	if err != nil {
 		return contract.Outcome{}, err
 	}
+	if outcome, err = afterWhatWasSaid(state, turn.Input, outcome); err != nil {
+		return contract.Outcome{}, err
+	}
 	return outcome.Following(moved), nil
 }
 

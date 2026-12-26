@@ -37,6 +37,9 @@ type Decision struct {
 	// and Confirmed how many in a row have.
 	Candidate *Choice `json:"candidate,omitempty"`
 	Confirmed int     `json:"confirmed,omitempty"`
+	// Pavement is what has been seen on the runways (blocked.go). Settle carries
+	// it over unread.
+	Pavement Pavement `json:"pavement,omitzero"`
 }
 
 // Changeover is the field turning from one configuration to another.
@@ -66,7 +69,7 @@ func Settle(current Decision, held bool, fresh Choice, chosen bool,
 		if !chosen {
 			return Decision{}, false, nil
 		}
-		return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt}, true, nil
+		return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt, Pavement: current.Pavement}, true, nil
 	}
 	if !reported || !observation.ObservedAt.After(current.BasedOn) {
 		return current, false, nil
@@ -107,7 +110,7 @@ func Settle(current Decision, held bool, fresh Choice, chosen bool,
 		}
 	}
 	change := &Changeover{From: current.Choice, To: fresh, At: observation.ObservedAt}
-	return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt}, true, change
+	return Decision{Choice: fresh, BasedOn: observation.ObservedAt, Since: observation.ObservedAt, Pavement: current.Pavement}, true, change
 }
 
 // hoursOver reports that the field publishes the named flow, and not for this

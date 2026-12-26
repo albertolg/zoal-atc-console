@@ -2043,3 +2043,99 @@ departure. RPA4393's ran out at about minute 80, UAL2744 was offered and cleared
 taxied through RPA4393 and AAL1792. That is Ground's.
 
 **Tests.** `entry_line_test.go`, on the recorded positions. Not verified in the simulator.
+
+## T79: cleared to land behind an aircraft that an old picture showed behind it
+
+**What happened.** Simulated O'Hare, 25 December 2026, minute 173.5. UAL1928 was cleared to land on 27R from
+3.4 miles, with SKW5977 on the same final 1.1 miles ahead of it and not cleared. The console was behind. UAL1928's own
+position was four seconds old and the others were about 48. SKW5977 was then 4.1 miles out, so it counted as behind.
+
+Looked for in the recordings, there are two more. UAL2465 was cleared across 27C with UAL2771 2.8 miles out. The
+flight before, UAL2414 was cleared across 27C with SKW6300 1.3 miles out, 5.5 in a picture some 108 seconds old.
+
+**Why.** Tower took every aircraft to be where it was last seen. Surveillance marks an aircraft as stale after 15
+seconds, but when it builds the picture, so a picture that is late as a whole marks nobody. The picture's own time is no
+help: it is the newer of its own and this aircraft's report. Each track does say when it was seen.
+
+**What changed** (`old_picture.go`). Before a runway is given to anybody, an aircraft seen more than ten seconds ago
+is judged by where it can be by now, at the speed it had.
+- On the final, it is moved in as far as it can have flown. An arrival behind it is told to continue, and a departure
+  or a crossing is held, by the same distances as before. One that may have landed since stays on the final until a
+  picture shows it down.
+- Turning onto the final, it counts when it has had the time to turn, at three degrees a second, and fly there. One
+  climbing, or lined up with another runway, does not.
+- Taxiing at the runway, it may be on it. One stopped short is taken to be there still, because it needs a clearance to
+  go on and the runway authority knows of that. So is the next in the line behind the one that is waiting.
+
+That is asked for a landing clearance, a takeoff clearance, line up and wait and a crossing, on the call and on every report,
+and when the runway is taken again for a crossing that has not started. "Go around" is decided before it, as it was.
+The pilot is told "continue" or "hold short", with traffic only where some was seen on the final.
+
+**Why ten seconds.** The console's own aircraft report every two seconds. In the recordings of real pilots 99 reports
+in 100 come within 1.1 seconds. The picture is rebuilt every second. That is under five seconds in all, and
+a console carrying 150 flights at its limit had 95 in 100 under nine. In ten an arrival flies less than half a mile,
+which T74 allows for.
+
+**What ends the wait.** The next picture that shows the aircraft landed and off the runway, gone or stopped. The
+clearance then follows without a call. In a picture that stays late it follows as late as the picture is. An aircraft
+that has gone quiet is dropped by surveillance after two minutes. Where arrivals follow each other closer than the picture is
+late, a crossing or a departure waits for a gap or for the console to catch up.
+
+**Checked against the recordings** of the last two O'Hare flights, with the age of the picture estimated for every ten
+minutes from what Tower decided. No clearance given on a picture up to eight seconds old is delayed. In the later flight, 7
+of 307 are, by 2 to 106 seconds, besides UAL1928's, which is not given. In the earlier one, whose picture was up to 112
+seconds old for the last 50 minutes, 32 of 294 are, by 2 to 140 seconds, and two are not given: UAL2414's, and a landing
+behind an aircraft that had just gone around.
+
+**Left as it is.**
+- The input does not say when the picture was built. With no picture at all, or one from before an aircraft first
+  reported, Tower sees nobody and cannot tell.
+- The order in a line, the room beyond a crossing and the distance behind a departure are judged by where aircraft were
+  seen.
+- An aircraft turning onto the final toward a departure is looked for in the last three miles of it, not ten.
+
+**Tests.** `old_picture_test.go`, with the recorded positions. Not verified in the simulator.
+
+## T80: cleared for takeoff from the back of the line
+
+**What happened.** Simulated O'Hare, 25 December 2026, minute 89.4. UAL2297 called ready on Bravo, taxiing to 27L,
+and was cleared for takeoff. ASA583, SKW5475 and UAL751 stood in front of it on Papa Papa and had not called yet.
+UAL2297 stopped behind them. ASA583, at the hold line, called at 92.0 and was told "hold short, traffic departing" for
+UAL2297. Nobody left 27L for the last 90 minutes, with eight in the line. The flight before had it twice: UAL751,
+cleared 507 metres from 28R, held SKW5825, and UAL321, cleared 1,346 metres from 27L, held UAL1511.
+
+**Why.** `queuedBehind` looks for a line within 450 metres of the runway (T69). UAL2297 was 501 metres from it. Farther
+away nobody was ahead, and the runway was free. T67 holds one far from the end, but only on the taxiway beside the
+runway. T78's rule had no part in it. Then nothing took the clearance back: the line-up spot is renewed on every
+report until the aircraft is on the runway.
+
+**What changed.**
+- `notAtTheLineYet`: a departure more than 300 metres from its runway, and not at a hold line for it, is told to hold
+  short. It is cleared when it gets nearer, without calling again. That is the distance it was already worked from.
+- `aheadInLine`: besides those `queuedBehind` finds within 150 metres, anybody on the taxiway between the aircraft and
+  the nearest hold line for its runway is ahead of it, whether or not they have called. The field's diagram gives the
+  way. One at another entry is not on it, so T78 stands.
+- `departure_cancelled.go`: a departure cleared for takeoff that has stopped short of the runway behind an aircraft
+  standing in its way is told "cancel takeoff clearance, hold position, hold short of runway two seven left, traffic
+  departing" (FAA JO 7110.65 3-9-11). The runway and the spot go back once the pilot has heard it and is still stopped.
+  Not heard, it is said again, and they go back after two minutes, as for a crossing (T73). While the aircraft moves
+  they are kept. It is then an ordinary departure held short. The same goes for "line up and wait".
+
+**No line up after a cancelled takeoff.** The next instruction onto the runway is a takeoff clearance. "Line up and
+wait" could be taken for the first clearance again. An aircraft the console flies does take it so: `Rolling` in
+`internal/aipilot/motion` outlives "hold position", and it would roll from the line up. That is not Tower's to fix.
+
+**One ahead that never calls.** Those behind it on the same taxiway wait as long as it stands there, because they
+cannot pass. They hold neither the runway nor the spot meanwhile, so the other entries go on, and one that leaves or is
+no longer seen lets them go.
+
+**Checked against the recordings** of seven O'Hare flights. All three clearances above are held. Of the others
+given at O'Hare, the last two flights lose none, but for UAL2495's, given 325 metres out and half a minute later now.
+In no flight do two aircraft wait for each other by the new rule.
+
+**Left as it is.**
+- A departure first in its line that is cleared and does not go keeps the runway.
+- A crossing looks for the line only within 150 metres (T72).
+
+**Tests.** `line_ahead_test.go` and `departure_cancelled_test.go`, with the recorded positions. Not verified in the
+simulator.

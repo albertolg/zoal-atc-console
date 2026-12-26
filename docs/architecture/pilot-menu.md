@@ -103,7 +103,9 @@ it offered. A menu decided earlier is out of date and dropped, because two
 consoles carry menus side by side (#1349). A menu offering what the slot was
 last sent is withheld unless the cockpit asked for it
 (`MenuEvent.Fingerprint`, taken before the pilot's words are varied, and
-`MenuEvent.Wanted`). A cruising aircraft's every position report is a turn,
+`MenuEvent.Wanted`) or it is the menu decided as the pilot finished hearing a
+transmission (`MenuEvent.Heard`), which says whether those words are to be
+read back. A cruising aircraft's every position report is a turn,
 and on 5 December the same Shannon Control menu went to one cockpit every
 second and a half, 1,466 times in 36 minutes. The cockpit asks again on every
 retune, on reconnecting, and every two seconds while it has no buttons, so a

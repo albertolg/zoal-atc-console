@@ -138,6 +138,54 @@ func TestADepartureIsTurnedAwayFromTrafficInGoodTime(t *testing.T) {
 	assert.Contains(t, result.Transmission.Text, "turn right heading")
 	assert.NotContains(t, result.Transmission.Text, "immediately")
 	assert.Equal(t, contract.CategoryInstruction, result.Transmission.Category)
+	assert.True(t, result.Transmission.Separates, "it goes ahead of routine calls")
+}
+
+// At a simulated O'Hare a turn for traffic waited a minute and a half for the
+// channel and was said after a newer alert. Out of date, it is not said: the
+// heading is off the record, and the next report turns the aircraft from where it
+// is, in the first one's place in line.
+func TestATurnForTrafficNeverSaidIsWorkedOutAgain(t *testing.T) {
+	h := separatedDeparture(t, &levelBook{levels: map[string]contract.LevelAssignment{}})
+	seen := func(out contract.WorldView, miles float64) contract.WorldView {
+		at := out.Ownship.Position()
+		there := at.Ahead(45, miles, time.Hour)
+		out.Tracks = []contract.Track{{
+			ID: "oncoming", Class: contract.TrackParticipant, AircraftType: "DH8D",
+			LatitudeDeg: there.LatitudeDeg, LongitudeDeg: there.LongitudeDeg,
+			AltitudeFtMSL: 5000, GroundTrackDeg: 225, GroundspeedKts: 220, Motion: contract.MotionMoving,
+		}}
+		return out
+	}
+	observe := func(view contract.WorldView) *contract.Transmission {
+		t.Helper()
+		result, err := h.World(view).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		return result.Transmission
+	}
+	before := departureState(t, h)
+	turn := observe(seen(out(6, 45, 5000), 10))
+	require.NotNil(t, turn)
+	require.NotNil(t, departureState(t, h).Vector)
+	require.False(t, turn.StaleAt.IsZero(), "it is right for only so long")
+
+	h.Advance(61 * time.Second)
+	_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: turn.ID, Reason: contract.DeliveryStale})
+	require.NoError(t, err)
+	state := departureState(t, h)
+	assert.Equal(t, before.Vector, state.Vector, "a turn nobody heard was never given")
+	assert.Equal(t, before.Climb, state.Climb)
+	assert.Empty(t, state.AlertedTracks)
+
+	again := observe(seen(out(6.5, 45, 5000), 9))
+	require.NotNil(t, again)
+	assert.Contains(t, again.Text, "turn right heading")
+	assert.True(t, again.Separates)
+	assert.Equal(t, turn.StaleAt.Add(-time.Minute), again.OwedSince, "it keeps the first one's place in line")
+
+	require.NoError(t, h.Played(t.Context()))
+	assert.Empty(t, departureState(t, h).Separations)
+	assert.NotNil(t, departureState(t, h).Vector)
 }
 
 // A part-way level the aircraft is almost at is no level: climbing through

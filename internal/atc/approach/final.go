@@ -63,6 +63,9 @@ type final struct {
 	// parallelFt is how much higher than that final is joined, to keep clear of
 	// arrivals turning on to a parallel (riseFor).
 	parallelFt int
+	// parallelAbove is a parallel landed on too whose final is joined higher than
+	// this one.
+	parallelAbove bool
 	// joinGroundFt is the lowest altitude over the ground where final is
 	// joined, and walledIn a final no altitude inside the window joins clear of
 	// it (overJoin).
@@ -133,7 +136,7 @@ func (m *Module) finalFor(ctx context.Context, input contract.Input, runway stri
 				f = m.alongPublished(ctx, f)
 			}
 			f.steep = m.steepDescentOf(ctx, f)
-			f.parallelFt = m.riseFor(ctx, input, surface, f)
+			f.parallelFt, f.parallelAbove = m.riseFor(ctx, input, surface, f)
 			return m.overJoin(ctx, input, f), true
 		}
 	}

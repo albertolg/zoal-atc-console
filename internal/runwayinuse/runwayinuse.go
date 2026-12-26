@@ -8,7 +8,8 @@
 // convincingly moved rather than with each report, and every console reads the
 // one decision. Which runway of that configuration an aircraft gets is worked
 // out for the aircraft (pickUse), because that is a question about the
-// aircraft.
+// aircraft. An arrival is not given a runway an aircraft has stopped on
+// (blocked.go).
 //
 // It is a facility fact rather than a controller's opinion, so every role asks
 // here (contract.Configuration) and gets one answer.
@@ -17,7 +18,9 @@ package runwayinuse
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"strings"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
@@ -40,6 +43,11 @@ type Config struct {
 	// Changed is told when an observation turns a field, once, by the console
 	// whose decision was recorded (PublishChanges). Nil tells nobody.
 	Changed func(context.Context, Change)
+	// Pictures is the traffic a stopped aircraft is seen on a runway in
+	// (blocked.go). Nil never looks.
+	Pictures Pictures
+	// Now is the clock Pictures are dated by.
+	Now func() time.Time
 }
 
 // Fields answers which runway each field is using, for the aircraft asking
@@ -50,15 +58,22 @@ type Fields struct {
 	observations contract.Weather
 	decisions    Decisions
 	config       Config
+	log          *slog.Logger
 }
 
 var _ contract.Configuration = (*Fields)(nil)
 
-func New(dataset *navdata.Dataset, observations contract.Weather, decisions Decisions, cfg Config) (*Fields, error) {
+func New(dataset *navdata.Dataset, observations contract.Weather, decisions Decisions, cfg Config, log *slog.Logger) (*Fields, error) {
 	if dataset == nil || observations == nil || decisions == nil {
 		return nil, fmt.Errorf("runwayinuse: a dataset, observations and recorded decisions are required")
 	}
-	return &Fields{dataset: dataset, observations: observations, decisions: decisions, config: cfg}, nil
+	if cfg.Now == nil {
+		cfg.Now = func() time.Time { return time.Now().UTC() }
+	}
+	if log == nil {
+		log = slog.Default()
+	}
+	return &Fields{dataset: dataset, observations: observations, decisions: decisions, config: cfg, log: log}, nil
 }
 
 func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQuery) (contract.RunwayInUse, bool, error) {
@@ -73,13 +88,14 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 	}
 	choice, chosen := Select(observation, reported, airport.Flows, airport.Surface.Runways,
 		calmWindPreferred(icao, ApproachPreference(airport.Procedures)))
-	choice, chosen, err = f.decide(ctx, icao, choice, chosen, observation, reported, airport)
+	decided, chosen, err := f.decide(ctx, icao, choice, chosen, observation, reported, airport)
 	if err != nil {
 		return contract.RunwayInUse{}, false, err
 	}
 	if !chosen {
 		return contract.RunwayInUse{}, false, nil
 	}
+	choice = decided.Choice
 	inUse := contract.RunwayInUse{
 		Runway: choice.Ident, Flow: choice.Flow, Reason: choice.Reason,
 		DepartureFrequencyHz: departureFrequency(airport.Flows, choice.Flow, choice.Ident),
@@ -89,7 +105,18 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 	if f.config.Classes != nil && strings.TrimSpace(query.AircraftType) != "" {
 		class = f.config.Classes(ctx, strings.TrimSpace(query.AircraftType))
 	}
-	if use, picked := pickUse(airport, choice.Flow, query, class, f.comesFrom(ctx, airport, query)); picked {
+	comesFrom := f.comesFrom(ctx, airport, query)
+	if use, picked := pickUse(airport, choice.Flow, query, class, nil, comesFrom); picked {
+		if query.Operation == contract.RunwayArrival {
+			on := f.pavement(ctx, icao, airport, decided)
+			avoided := func(end string) bool { return on.avoids(pavementOf(airport, end), query.FlightID) }
+			if avoided(use.Runway) {
+				if other, _ := pickUse(airport, choice.Flow, query, class, avoided, comesFrom); other.Runway != use.Runway {
+					inUse.Reason += ", an aircraft had stopped on " + use.Runway
+					use = other
+				}
+			}
+		}
 		inUse.Runway = use.Runway
 		inUse.Reason += ", " + string(query.Operation) + " runway for this aircraft"
 		if query.Operation == contract.RunwayDeparture && use.FrequencyHz != 0 {
@@ -103,21 +130,21 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 // observation. Two consoles weighing one observation reach one decision, so
 // the one that loses the race reads the winner's.
 func (f *Fields) decide(ctx context.Context, icao string, fresh Choice, chosen bool,
-	observation contract.Observation, reported bool, airport *navdata.Airport) (Choice, bool, error) {
+	observation contract.Observation, reported bool, airport *navdata.Airport) (Decision, bool, error) {
 	for range 3 {
 		current, revision, held, err := f.decisions.Decided(ctx, icao)
 		if err != nil {
-			return Choice{}, false, err
+			return Decision{}, false, err
 		}
 		next, write, change := Settle(current, held, fresh, chosen, observation, reported, airport.Flows, airport.Surface.Runways)
 		if !write {
 			// Either the decision has weighed this observation already, or
 			// there is none and nothing to make one from.
-			return next.Choice, next.Ident != "", nil
+			return next, next.Ident != "", nil
 		}
 		recorded, err := f.decisions.Decide(ctx, icao, revision, next)
 		if err != nil {
-			return Choice{}, false, err
+			return Decision{}, false, err
 		}
 		if !recorded {
 			continue
@@ -128,9 +155,9 @@ func (f *Fields) decide(ctx context.Context, icao string, fresh Choice, chosen b
 				Flow: change.To.Flow, Reason: change.To.Reason, At: change.At,
 			})
 		}
-		return next.Choice, true, nil
+		return next, true, nil
 	}
 	// Three races lost in a row: answer this observation's own choice and let
 	// the next question settle it.
-	return fresh, chosen, nil
+	return Decision{Choice: fresh}, chosen, nil
 }

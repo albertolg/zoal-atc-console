@@ -45,7 +45,7 @@ func landings(t *testing.T, airport *navdata.Airport, flow string, bearingDeg fl
 	counts := map[string]int{}
 	for i := range 300 {
 		use, picked := pickUse(airport, flow, contract.RunwayQuery{Operation: contract.RunwayArrival,
-			FlightID: fmt.Sprintf("flight-%d", i)}, "", func() (geo.Point, bool) { return field.Destination(bearingDeg, 100), true })
+			FlightID: fmt.Sprintf("flight-%d", i)}, "", nil, func() (geo.Point, bool) { return field.Destination(bearingDeg, 100), true })
 		require.True(t, picked)
 		counts[use.Runway]++
 	}

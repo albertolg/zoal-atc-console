@@ -4,11 +4,21 @@ import (
 	"context"
 	"encoding/json"
 	"strconv"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/event"
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
+)
+
+const (
+	// reportLanes is how many flights' reports are carried at once. Nearly all
+	// of the work is waiting on Redis.
+	reportLanes = 16
+	// reportWithin is how long one flight may take. One that takes longer gives
+	// its lane up, and its reports are claimed again later.
+	reportWithin = 5 * time.Second
 )
 
 // followTelemetry turns an aircraft moving into something the controllers
@@ -17,75 +27,116 @@ func (w *Worker) followTelemetry(ctx context.Context) error {
 	return (&event.Subscription{
 		Stream: gateway.TelemetryStream, Group: TelemetryGroup,
 		Consumer: w.config.Consumer + "-telemetry", Pace: w.config.Pace,
-	}).Follow(ctx, w.stream, event.Each(w.Reported))
+	}).FollowByFlight(ctx, w.stream, reportLanes, gateway.ReportedFlight, func(ctx context.Context, deliveries []event.Delivery) error {
+		carrying, cancel := context.WithTimeout(ctx, reportWithin)
+		defer cancel()
+		if err := w.Reported(carrying, deliveries); err != nil && ctx.Err() == nil {
+			// Left unacknowledged, and claimed again. One flight that cannot be
+			// carried does not stop the others.
+			w.behind.failed(len(deliveries), err)
+		}
+		w.behind.log(w.config.Now(), w.log)
+		return nil
+	})
 }
 
-// Reported turns one position report into a world change, at most one per
-// interval per flight. The event ID is built from the interval, so two consoles
-// following the same aircraft in the same window produce the same input, which
-// the controller runtime deduplicates.
-func (w *Worker) Reported(ctx context.Context, delivery event.Delivery) error {
-	stream := gateway.TelemetryStream
-	if delivery.Event.Type != event.TypePluginTelemetry {
-		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
+// Reported turns one flight's waiting position reports into a world change, at
+// most one per interval.
+//
+// A report says that the flight moved; what the controllers are shown is its
+// record, as it is now. Several reports waiting therefore become one world
+// change, one that waited long never shows where the aircraft was, and none is
+// dropped for being old, however far behind this console is.
+//
+// The event ID is built from the interval, so two consoles following the same
+// aircraft in the same window produce the same input, which the controller
+// runtime deduplicates.
+func (w *Worker) Reported(ctx context.Context, deliveries []event.Delivery) error {
+	entries := make([]string, 0, len(deliveries))
+	var newest gateway.TelemetryReport
+	var parent event.Envelope
+	for _, delivery := range deliveries {
+		entries = append(entries, delivery.EntryID)
+		var report gateway.TelemetryReport
+		if delivery.Event.Type != event.TypePluginTelemetry ||
+			json.Unmarshal(delivery.Event.Payload, &report) != nil || report.FlightID == "" {
+			continue
+		}
+		w.behind.reported(report.FlightID, w.window(report.ObservedAt), report.ObservedAt, w.config.Now())
+		if newest.FlightID == "" || report.ObservedAt.After(newest.ObservedAt) {
+			newest, parent = report, delivery.Event
+		}
 	}
-	var report gateway.TelemetryReport
-	if err := json.Unmarshal(delivery.Event.Payload, &report); err != nil || report.FlightID == "" {
-		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
+	if newest.FlightID != "" && !w.behind.told(newest.FlightID, w.window(newest.ObservedAt)) {
+		if err := w.moved(ctx, newest, parent); err != nil {
+			return err
+		}
 	}
-	bucket := report.ObservedAt.UnixMilli() / w.config.WorldInterval.Milliseconds()
-	if w.told(report.FlightID, bucket) {
-		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
-	}
-	// A report taken over from a console that stopped can be old. If the
-	// aircraft has reported since, a controller is not shown where it was.
-	record, found, err := w.facts.flights.Get(ctx, report.FlightID)
-	if err != nil {
-		return err
-	}
-	if found && record.ObservedAt.Sub(report.ObservedAt) > w.config.WorldInterval {
-		return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
-	}
+	return w.stream.Ack(ctx, gateway.TelemetryStream, TelemetryGroup, entries...)
+}
+
+func (w *Worker) window(at time.Time) int64 {
+	return at.UnixMilli() / w.config.WorldInterval.Milliseconds()
+}
+
+// moved puts the flight as it is now in front of every role working it. The
+// flight and the traffic around it are read once and are the same for every
+// role; which station it is for is not.
+func (w *Worker) moved(ctx context.Context, report gateway.TelemetryReport, parent event.Envelope) error {
 	roles, err := w.interest.Roles(ctx, report.FlightID)
 	if err != nil {
 		return err
 	}
+	var record flight.Record
+	found := false
+	if len(roles) > 0 {
+		if record, found, err = w.facts.flights.Get(ctx, report.FlightID); err != nil {
+			return err
+		}
+	}
+	if !found {
+		w.behind.unworked(report.FlightID)
+		return nil
+	}
+	// The input is dated when what it shows was observed, never later.
+	seen := record.ObservedAt
+	if seen.IsZero() {
+		seen = report.ObservedAt
+	}
+	at := report.ObservedAt
+	if seen.After(at) {
+		at = seen
+	}
+	window := w.window(at)
+	if w.behind.told(report.FlightID, window) {
+		return nil
+	}
+	var world *contract.WorldView
 	for _, role := range roles {
-		input, ready, err := w.facts.assemble(ctx, report.FlightID, role)
+		station, found, err := w.facts.resolve(ctx, record, role)
 		if err != nil {
 			return err
 		}
-		if !ready {
+		if !found {
 			continue
 		}
-		input.EventID = report.FlightID + ":world:" + strconv.FormatInt(bucket, 10)
+		if world == nil {
+			around := w.facts.picture(ctx, record)
+			world = &around
+		}
+		input := inputOf(record, station, *world)
+		input.EventID = report.FlightID + ":world:" + strconv.FormatInt(window, 10)
 		input.Kind = contract.InputWorldChanged
-		input.OccurredAt = report.ObservedAt
+		input.OccurredAt = seen
 		input.WorldEvent = &contract.WorldEvent{Kind: contract.WorldPositionReport}
-		if err := w.publish(ctx, input, delivery.Event); err != nil {
+		if err := w.publish(ctx, input, parent); err != nil {
 			return err
 		}
 	}
 	// Marked only after publishing, so a report that failed on the way is not
 	// taken for one already carried when it is delivered again.
-	w.tell(report.FlightID, bucket)
-	return w.stream.Ack(ctx, stream, TelemetryGroup, delivery.EntryID)
-}
-
-// told reports whether this flight has already had a world change published
-// for this window by this console.
-func (w *Worker) told(flightID string, bucket int64) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	last, seen := w.reported[flightID]
-	return seen && last >= bucket
-}
-
-// tell records that it has.
-func (w *Worker) tell(flightID string, bucket int64) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.reported[flightID] = max(w.reported[flightID], bucket)
+	w.behind.tell(report.FlightID, window, w.config.Now())
+	return nil
 }
 
 // followSessions carries the pilot saying the journey is over to the roles that

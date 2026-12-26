@@ -12,6 +12,9 @@ type Subject struct {
 	FlightID   string
 	ObservedAt time.Time
 	Ownship    contract.AircraftState
+	// Now is what the traffic's age is judged against, on the clock the reports
+	// are dated by. Zero is the newest time the aircraft and its picture give.
+	Now time.Time
 }
 
 // PictureSource reads one area's picture. It is read-only because the
@@ -29,6 +32,10 @@ type PictureSource interface {
 //
 // The picture is the area the aircraft is in, which holds every reporter within
 // reach of it (area.go).
+//
+// A track no report has renewed for DefaultParticipantFreshness is stale here
+// whatever it was when the picture was assembled, because the picture may be
+// late itself.
 //
 // With no picture the view still carries the aircraft itself. The returned
 // error is a picture that could not be read, for a caller that wants to log it;
@@ -48,9 +55,16 @@ func Around(ctx context.Context, pictures PictureSource, subject Subject) (contr
 	if picture.ObservedAt.After(view.ObservedAt) {
 		view.ObservedAt = picture.ObservedAt
 	}
+	now := view.ObservedAt
+	if subject.Now.After(now) {
+		now = subject.Now
+	}
 	for _, track := range picture.Tracks {
 		if track.FlightID == subject.FlightID {
 			continue
+		}
+		if track.Class == contract.TrackParticipant && track.Age(now) > DefaultParticipantFreshness {
+			track.Class = contract.TrackStaleParticipant
 		}
 		view.Tracks = append(view.Tracks, track.Track)
 	}

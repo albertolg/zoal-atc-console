@@ -42,6 +42,11 @@ type Egress struct {
 	// cockpit the console flies acknowledges it at once rather than after
 	// the time it takes to say. The socket pump never writes it.
 	Unheard bool `json:"unheard,omitempty"`
+	// Heard is, on a position's menu, the generation of the transmission it
+	// was decided after (atcruntime.MenuEvent.Heard), so a cockpit the console
+	// flies knows whether those words are to be read back. The socket pump
+	// never writes it.
+	Heard uint64 `json:"heard,omitempty"`
 }
 
 const (
@@ -79,7 +84,20 @@ func NewInstructionEnvelope(id string, occurredAt time.Time, flightID string, ep
 // the console flies, which waits for the real pilots on the channel to hear it
 // before it acts on it (Egress.Hearing, frequency.Hearings).
 func NewAwaitedEnvelope(id string, occurredAt time.Time, flightID string, epoch uint64, frame wire.Frame, uplink []contract.Element, hearing string, unheard bool) (event.Envelope, error) {
-	if strings.TrimSpace(flightID) == "" {
+	return egressEnvelope(id, occurredAt, frame, Egress{
+		FlightID: flightID, Epoch: epoch, Uplink: uplink, Hearing: hearing, Unheard: unheard,
+	})
+}
+
+// NewMenuEnvelope is NewEgressEnvelope for a position's menu, which holds on
+// whatever connection comes next and says what the pilot had just heard
+// (Egress.Heard).
+func NewMenuEnvelope(id string, occurredAt time.Time, flightID string, frame wire.Frame, heard uint64) (event.Envelope, error) {
+	return egressEnvelope(id, occurredAt, frame, Egress{FlightID: flightID, Heard: heard})
+}
+
+func egressEnvelope(id string, occurredAt time.Time, frame wire.Frame, egress Egress) (event.Envelope, error) {
+	if strings.TrimSpace(egress.FlightID) == "" {
 		return event.Envelope{}, fmt.Errorf("gateway: egress needs a flight")
 	}
 	if frame == nil {
@@ -95,13 +113,12 @@ func NewAwaitedEnvelope(id string, occurredAt time.Time, flightID string, epoch 
 		return event.Envelope{}, fmt.Errorf("gateway: %s frame is %d bytes, over the client's %d limit",
 			frame.FrameType(), len(encoded), MaxFrameToAircraft)
 	}
-	envelope, err := event.New(id, event.TypePluginEgress, occurredAt, Egress{
-		FlightID: flightID, Epoch: epoch, Frame: encoded, Uplink: uplink, Hearing: hearing, Unheard: unheard,
-	})
+	egress.Frame = encoded
+	envelope, err := event.New(id, event.TypePluginEgress, occurredAt, egress)
 	if err != nil {
 		return event.Envelope{}, err
 	}
-	envelope.FlightID = flightID
+	envelope.FlightID = egress.FlightID
 	return envelope, nil
 }
 

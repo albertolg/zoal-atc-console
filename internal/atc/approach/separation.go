@@ -396,6 +396,9 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 	if !m.levelIsMine() || m.steppedAbove(ctx, state, input, wanted) {
 		return contract.Outcome{}, false, nil
 	}
+	if wanted = m.waitingLevel(ctx, state, input, wanted); assignedLevelIs(state, wanted) {
+		return contract.Outcome{}, false, nil
+	}
 	going := m.goingTo(ctx, state, input)
 	mountains := state.WantedOverGround && m.terrain != nil && m.belowSectors(ctx, input)
 	if mountains && going > wanted && going-wanted < leastStepFt {
@@ -462,7 +465,9 @@ func (m *Module) stepTowardOwed(ctx context.Context, rec *recorder, state State,
 		return contract.Outcome{}, false, nil
 	}
 	floor := m.descentFloor(ctx, state, input)
-	level, exact := m.clearLevelOver(ctx, input, m.raisedOver(ctx, input, wanted, floor), floor)
+	lowest := m.waitingLevel(ctx, state, input, wanted)
+	level, exact := m.clearLevelOver(ctx, input, m.raisedOver(ctx, input, lowest, floor), floor)
+	exact = exact && lowest == wanted
 	if level == 0 || level > assigned-1000 || !m.levelIsMine() {
 		return contract.Outcome{}, false, nil
 	}

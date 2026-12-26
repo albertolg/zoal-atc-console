@@ -17,6 +17,12 @@ func previousLevel(state State) int {
 	return level
 }
 
+// assignedLevelIs reports the level an aircraft was last given.
+func assignedLevelIs(state State, feet int) bool {
+	level, known := assignedLevel(state)
+	return known && level == feet
+}
+
 func assignedLevel(state State) (int, bool) {
 	if state.Assigned != nil && state.Assigned.AltitudeFt > 0 {
 		return state.Assigned.AltitudeFt, true
@@ -37,8 +43,9 @@ func (m *Module) issueLevel(ctx context.Context, rec *recorder, input contract.I
 func (m *Module) issueAlertLevel(ctx context.Context, rec *recorder, input contract.Input, category contract.TransmissionCategory, level int, climbing bool, spoken contract.Words, timers ...contract.TimerChange) (contract.Outcome, error) {
 	assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: level, Phrase: contract.PhraseOf(m.levelWords(ctx, input, level, climbing)), At: input.Since()}
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
-	return rec.instruct(input, category, spoken,
+	outcome, err := rec.instruct(input, category, spoken,
 		[]contract.Element{m.levelElement(ctx, input, level)}, append(timers, readbacks.Arm(assignment.ID, input.Since()))...)
+	return contract.Separating(outcome), err
 }
 
 func (m *Module) levelWords(ctx context.Context, input contract.Input, level int, climbing bool) contract.Words {

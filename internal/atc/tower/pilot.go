@@ -103,6 +103,10 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		(interpreted == intentReadback || interpreted == intentOffProcedure) {
 		return m.cancellationReadback(ctx, rec, *crossing, stateVersion, input)
 	}
+	if held := state.HeldShort; held.cancelled().awaited() != "" &&
+		(interpreted == intentReadback || interpreted == intentOffProcedure) {
+		return m.departureCancellationReadback(ctx, rec, *held, stateVersion, input)
+	}
 
 	// An aircraft Ground lent this position is here to cross, so checking in at
 	// the hold line is as good as asking.

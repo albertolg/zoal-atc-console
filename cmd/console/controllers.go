@@ -41,9 +41,10 @@ func (c *console) controllerDependencies(data published, language contract.Langu
 	// The field's runways are decided once and recorded, and a change is
 	// carried to every position working an aircraft there (#1230).
 	field, err := runwayinuse.New(data.dataset, weather, redisstore.NewRunwayDecisionStore(c.redis), runwayinuse.Config{
-		Classes: runwayinuse.AircraftClasses(aircraft.Doc8643(), aircraft.FAACharacteristics()),
-		Changed: runwayinuse.PublishChanges(c.streams, c.log),
-	})
+		Classes:  runwayinuse.AircraftClasses(aircraft.Doc8643(), aircraft.FAACharacteristics()),
+		Changed:  runwayinuse.PublishChanges(c.streams, c.log),
+		Pictures: redisstore.NewSurveillancePictureStore(c.redis, 0),
+	}, c.log)
 	if err != nil {
 		return roles.Dependencies{}, err
 	}

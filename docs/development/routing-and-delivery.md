@@ -182,6 +182,7 @@ that is not a pilot speaking.
 | [`outcomes.go`](../../internal/activation/outcomes.go) | What a committed outcome sets off: coordination carried, interest and custody recorded. |
 | [`timers.go`](../../internal/activation/timers.go) | The `Timer` type, the `Timers` port, and firing what is due. |
 | [`world.go`](../../internal/activation/world.go) | The aircraft moved, or its session ended. |
+| [`behind.go`](../../internal/activation/behind.go) | Which windows of each flight's movement have been shown, and saying so when some are passed over. |
 | [`runway.go`](../../internal/activation/runway.go) | A field changed runway, told to every role working an aircraft there. |
 | [`facts.go`](../../internal/activation/facts.go) | Builds an input's flight, station and world view, for all of the above. |
 | [`resolve.go`](../../internal/activation/resolve.go) | Which station an activation is for: custody, airspace, then the airport. |
@@ -203,6 +204,19 @@ Design points:
   role, timer ID and deadline; a coordination input's from the producing input
   and the effect index; a world change's from the flight and the time window.
   A repeat is deduplicated by the runtime rather than doubled.
+- **Every flight is seen, however far behind the console is.** Different
+  flights' reports are carried side by side, 16 at a time. A report only says
+  that the flight moved: the input shows the flight's record as it is now, dated
+  when that was observed, so several reports waiting become one input and none
+  is dropped for being old. One that cannot be carried is claimed again later
+  and stops nobody else. A console passing windows over logs how many, and how
+  late the oldest was, every ten seconds. Until 25 December 2026 reports were
+  carried one at a time and dropped once two seconds old: at O'Hare at three
+  times real speed (75 reports a second at real speed) 18 to 28% were carried,
+  and Tower heard nothing about some arrivals for the whole of their final.
+- **The input is only as new as the record.** `flight` and `surveillance` read
+  the same reports, also side by side; if they fall behind, inputs are frequent
+  and old. All three say in the log when they are behind.
 - **Timers live in Redis** because the console that set one may not be running
   when it comes due. A due timer is cleared only after its input is published.
 - **Interest is derived.** A role that has committed an outcome for a flight
@@ -262,7 +276,8 @@ acknowledgement. It never chooses or rewrites words.
 | File | Contents |
 | --- | --- |
 | [`transmission.go`](../../internal/transmission/transmission.go) | Ports: `Generations`, `Ledger`; the `Record` kept per queued transmission. |
-| [`worker.go`](../../internal/transmission/worker.go) | `Worker.Process` (queue for airtime), `drain` (speak in turn), `send` (the gates and the egress publish). |
+| [`worker.go`](../../internal/transmission/worker.go) | `take` (queue for airtime), `drain` (speak in turn), `send` (the gates and the egress publish). |
+| [`stations.go`](../../internal/transmission/stations.go) | `speak`: which stations have something waiting, each drained by one goroutine and apart from the reading. |
 | [`airtime.go`](../../internal/transmission/airtime.go) | `Airtime`, `Waiting`, `Duty`. |
 | [`voice.go`](../../internal/transmission/voice.go) | `Accent`, `AccentOf`, `VoicesFor`, the `Voices` port. |
 | [`partyline.go`](../../internal/transmission/partyline.go) | Sends each transmission to other aircraft tuned to the same frequency. |
@@ -270,17 +285,32 @@ acknowledgement. It never chooses or rewrites words.
 
 ### Sending
 
-1. `Process` reads an outcome. No transmission means acknowledge and move on.
+1. `takeAll` reads outcomes, a loop per role. Those that say nothing, over
+   98% of them, are acknowledged together.
 2. With an arbiter configured (`Arbitrated`), the transmission joins its
    station's queue in Redis and the outcome is acknowledged. The queue now
    owns the work, so a console that dies before speaking leaves enough for
    another to finish.
 3. `drain` claims the station's microphone (a short lease), then says queued
    transmissions one at a time. `DutyImmediate` (safety alerts and emergency
-   assistance) goes before `DutyRoutine`, and `DutySimulatedAdvisory` (traffic
-   called to an aircraft the console flies) after everything. One whose
+   assistance) goes first and waits for nothing. `DutySeparation` is next: an
+   ordinary climb, descent, turn or stop given to keep the aircraft apart from
+   traffic (`contract.Transmission.Separates`). It waits for a clear channel
+   like any other. It takes what its own aircraft was told earlier and has not
+   heard up the line with it, to be said just before it, so an older level is
+   never the last thing the pilot hears. After four of them in a row
+   (`MostSeparationsRunning`) a routine call is next, so clearances and
+   handoffs are always said. Then come `DutyRoutine` (real pilots),
+   `DutySimulated`, and `DutySimulatedAdvisory` (traffic called to an aircraft
+   the console flies). The order is the queue's score, not the duty's number:
+   the numbers are in recorded flights and never change. One whose
    `StaleAt` has passed is not said: it goes back to the role as a failed
-   delivery, `contract.DeliveryStale`, and the role decides again.
+   delivery, `contract.DeliveryStale`, and the role decides again. A
+   `DutySeparation` one goes back at once, wherever it is in line. Any other is
+   dropped only when it is reached, and in order: Departure's reminders rely on
+   that (`docs/departure.md`, P63). A station
+   left with something waiting is tried again every 200 ms; one with nothing in
+   line is not looked at.
 4. `send` applies the addressability gate: the flight must be connected and
    observed on the station's frequency within 10 s, or still connected with
    reports that stopped while tuned to it, for up to 30 s more. If not, the
@@ -295,6 +325,14 @@ acknowledgement. It never chooses or rewrites words.
    (`<transmission>:egress`).
 8. Other aircraft on the same frequency receive the same words with no
    generation, so only the addressee acknowledges.
+
+Reading never waits for speaking. Until 25 December 2026 each role's loop asked
+for the microphone of every station the console had ever queued for between two
+reads. With 165 of them, in a simulated O'Hare flight, Center's and Approach's
+outcomes waited up to ten minutes. Streams keep 20,000 entries, so 464
+transmissions were trimmed unread, 15 of them safety alerts, and nothing said
+so. A loop that is late now logs it, and so does one whose stream dropped
+entries it had not read (`Subscription.Log`).
 
 ### Acknowledging
 

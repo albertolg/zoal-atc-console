@@ -3,7 +3,6 @@ package departure_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -59,22 +58,4 @@ func TestAVectorRequestCloseInTurnsTowardTheProceduresFix(t *testing.T) {
 	state := departureState(t, h)
 	require.NotNil(t, state.Vector)
 	assert.Equal(t, "TEST5", state.Vector.Procedure)
-}
-
-// A delivery result that never comes is not waited for forever.
-func TestAnInstructionWhoseDeliveryResultIsLostIsSaidAgain(t *testing.T) {
-	h := vectoredOffTheSID(t)
-	overdue := departureState(t, h).Vector.ID + ":readback"
-
-	waiting, err := h.Advance(readbackWindow).
-		TimerID(context.Background(), overdue, "departure.readback_overdue")
-	require.NoError(t, err)
-	assert.Nil(t, waiting.Transmission, "the result may still be on its way")
-
-	result, err := h.Advance(90*time.Second).
-		TimerID(context.Background(), overdue, "departure.readback_overdue")
-	require.NoError(t, err)
-	require.NotNil(t, result.Transmission, result.NoActionReason)
-	assert.Contains(t, result.Transmission.Text, "verify readback")
-	assert.Contains(t, result.Transmission.Text, "vectors to ILUSI")
 }

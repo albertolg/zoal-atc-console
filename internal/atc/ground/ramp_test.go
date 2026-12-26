@@ -171,12 +171,12 @@ func TestAnArrivalGivesWayToADepartureComingOutOfTheLane(t *testing.T) {
 
 	require.NotEmpty(t, zones.placesAt("RAMP", "flight-1"), "what it stands on stays held")
 
+	heard(t, h, held.Transmission.ID)
 	still, err := h.World(onRamp("w", "l1", 0, pushed)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	assert.Nil(t, still.Transmission, "told once")
 
-	gone, err := h.World(onRamp("w", "l1", 0)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
-	require.NoError(t, err)
+	gone := clearForLongEnough(t, h, onRamp("w", "l1", 0))
 	require.NotNil(t, gone.Transmission)
 	assert.Equal(t, "TEST123, continue taxi.", gone.Transmission.Text)
 	assert.Empty(t, groundState(t, h).RampHeld)

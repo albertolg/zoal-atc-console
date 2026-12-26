@@ -159,6 +159,7 @@ func TestAMenuIsPushedToTheCockpit(t *testing.T) {
 			{Key: "readback:abc", Label: "Read back", Sentence: "taxi via A, AC21", Readback: true},
 		}},
 	}
+	menu.Heard = 7
 	envelope, err := event.New("in-1:menu", event.TypeControllerMenu, time.Now().UTC(), menu)
 	require.NoError(t, err)
 	require.NoError(t, carrier.Process(t.Context(), event.Delivery{EntryID: "1-0", Event: envelope}))
@@ -173,6 +174,7 @@ func TestAMenuIsPushedToTheCockpit(t *testing.T) {
 	pushed, ok := frame.(*wire.GUIEvent)
 	require.True(t, ok, "expected a gui_event, got %T", frame)
 	assert.Equal(t, panel.MenuEvent, pushed.Event)
+	assert.Equal(t, uint64(7), out.Heard, "beside the frame, which does not change")
 	assert.JSONEq(t, `{"frequencyHz":121900000,"role":"ground","station":"CYOW_GND","revision":4,
 		"nextFrequencyHz":118800000,"items":[{"key":"readback:abc","label":"Read back",
 		"sentence":"taxi via A, AC21","readback":true}]}`, string(pushed.Payload))

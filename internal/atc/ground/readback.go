@@ -3,6 +3,7 @@ package ground
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -83,6 +84,8 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 			!repeatsRoute(instruction.Text, input.Transcript.Text) {
 			verdict.Result, verdict.Element = readback.Incorrect, "taxi_route"
 			verdict.Expected, verdict.Heard = strings.Join(instruction.Route, " "), heard
+		} else if input.Transcript.Selection == nil && droppedHolds(instruction, input.Transcript.Text) {
+			verdict.Result, verdict.Element, verdict.Missing = readback.Incorrect, "hold_short", true
 		}
 	}
 
@@ -122,7 +125,7 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 		reissued := instruction
 		reissued.ID = input.TransmissionID()
 		reissued.Heard, reissued.ReadBack, reissued.Holding, reissued.Reminders = false, false, false, 0
-		reissued.IssuedAtTurn = input.Flight.TurnsCaptured
+		reissued.IssuedAtTurn, reissued.AskedAt = input.Flight.TurnsCaptured, input.Since()
 		rec.Add(eventTaxiIssued, taxiIssued{Instruction: reissued})
 		// What is said back is Ground's own instruction, never the model's
 		// account of it, and the clock allows for the whole correction.
@@ -218,10 +221,11 @@ func (m *Module) resumePastHold(ctx context.Context, rec *recorder, instruction 
 		return contract.Outcome{}, false, nil
 	}
 	crossed := instruction.HoldShort
-	next := nextHoldAfter(field, State{Taxi: &instruction}, crossed)
-	words := continueTaxiWords(input.Flight.Callsign, instruction, next)
+	rest := instruction
+	rest.setHolds(holdsAfter(field, &instruction, crossed))
+	words := continueTaxiWords(input.Flight.Callsign, rest, runwaysOf(rest.holds()))
 	rec.Add(eventTaxiResumed, taxiResumed{
-		Crossed: crossed, NextHoldShort: next,
+		Crossed: crossed, NextHoldShort: rest.HoldShort, Holds: rest.holds(),
 		TransmissionID: input.TransmissionID(), Phrase: contract.PhraseOf(words),
 		IssuedAtTurn: input.Flight.TurnsCaptured,
 	})
@@ -234,8 +238,16 @@ func (m *Module) resumePastHold(ctx context.Context, rec *recorder, instruction 
 // pastHold reports that the aircraft is on the route beyond every hold line for
 // the runway it was told to hold short of, and clear of that runway.
 func pastHold(field *diagram, instruction TaxiInstruction, position contract.AircraftState) bool {
+	// The lines before the next hold short, where there is one: the route may
+	// come back to this runway.
+	path := instruction.Path
+	if len(instruction.Later) > 0 {
+		if next := slices.Index(path, instruction.Later[0].Line); next >= 0 {
+			path = path[:next]
+		}
+	}
 	last := -1
-	for i, id := range instruction.Path {
+	for i, id := range path {
 		if node, found := field.nodes[id]; found && node.Kind == contract.SurfaceRunwayHold &&
 			samePavement(field, node.Runway, instruction.HoldShort) {
 			last = i

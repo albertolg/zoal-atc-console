@@ -25,21 +25,22 @@ const (
 // riseFor is how much higher than published an arrival joins this runway's final:
 // nothing for the leftmost of the parallels being landed on, a thousand feet for the
 // next, and so on across. Every arrival gives one runway one answer, because it is
-// the field's configuration and not the traffic that decides.
-func (m *Module) riseFor(ctx context.Context, input contract.Input, surface contract.Surface, f final) int {
+// the field's configuration and not the traffic that decides. ParallelAbove is a
+// neighbour joined that much higher than this one.
+func (m *Module) riseFor(ctx context.Context, input contract.Input, surface contract.Surface, f final) (feet int, parallelAbove bool) {
 	if m.inUse == nil || !hasParallel(surface, f) {
-		return 0
+		return 0, false
 	}
 	use, known, err := m.inUse.InUse(ctx, input.Station.Facility, contract.ArrivalQuery(input))
 	if err != nil || !known {
-		return 0
+		return 0, false
 	}
 	landing := map[string]bool{}
 	for _, end := range use.Arrivals {
 		landing[contract.NormalizeRunway(end)] = true
 	}
 	if !landing[f.runway] {
-		return 0
+		return 0, false
 	}
 	var across []float64
 	for _, end := range parallelEnds(surface, f) {
@@ -56,7 +57,7 @@ func (m *Module) riseFor(ctx context.Context, input contract.Input, surface cont
 			place++
 		}
 	}
-	return place % 2 * parallelRiseFt
+	return place % 2 * parallelRiseFt, place%2 == 0 && len(across) > 0
 }
 
 // hasParallel is whether another runway end points this final's way.

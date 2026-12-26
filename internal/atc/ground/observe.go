@@ -3,7 +3,7 @@ package ground
 import (
 	"context"
 	"math"
-	"strings"
+	"slices"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
@@ -68,8 +68,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	// Released by observed progress, not on a timer, because Ground cannot know
 	// how long a taxi takes.
 	m.releasePassed(ctx, input, field, instruction.Path)
-	if state.RampHeld == "" {
-		// An arrival giving way has given its pavement ahead back on purpose.
+	if state.RampHeld == "" || !state.ClearSince.IsZero() {
+		// An arrival giving way has given its pavement ahead back on purpose,
+		// until the way is clear.
 		m.renewRoute(ctx, rec, input, field, instruction)
 	}
 
@@ -188,9 +189,15 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		state.SpacingHeld == ""
 	onPath := make(map[string]bool, len(instruction.Path))
 	for i, id := range instruction.Path {
-		// Where a route begins is not where it arrives: a route that turns back
-		// from a hold line has that line on it.
-		if i > 0 || len(instruction.Path) == 1 {
+		// Where a route begins is not where it arrives, unless it goes over the
+		// runway from there: a route that turns back from a hold line, or leads
+		// away from the one an arrival came off over, has that line on it.
+		// One it has been over is behind it, though the route may come back to
+		// that runway.
+		if i < instruction.passedLines() {
+			continue
+		}
+		if i > 0 || len(instruction.Path) == 1 || field.crossesFromStart(instruction.Path) {
 			onPath[id] = true
 		}
 	}
@@ -204,7 +211,8 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		}
 		nearest := math.MaxFloat64
 		for _, hold := range field.holdsFor(runway, arrival.runway) {
-			if !onPath[hold.ID] && !offRoute {
+			if !offRoute && (!onPath[hold.ID] ||
+				arrival.purpose == handoffForDeparture && goesPast(field, instruction, runway, hold, input.World.Ownship)) {
 				continue
 			}
 			meters := ownshipPosition.SurfaceMeters(hold.Position())
@@ -217,6 +225,10 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		}
 		var reservedTo *string
 		if arrival.purpose == handoffForCrossing {
+			if instruction.owesHoldShorts() {
+				outcome, err := m.askForHoldShorts(rec, instruction, input)
+				return outcome, true, err
+			}
 			taken, clear := m.takeOnward(ctx, input, field, instruction, arrival.runway)
 			if !clear {
 				// It waits at the line, and is offered once there is a way on.
@@ -233,6 +245,26 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		return outcome, true, err
 	}
 	return contract.Outcome{}, false, nil
+}
+
+// askForHoldShorts is an aircraft at the first of several runways that has not
+// read back what it was told. It is not offered to Tower: once across, it could
+// be at the next line before anything more can be said to it. The readback timer
+// asks a few times only, so one still waiting here is asked again now and then.
+func (m *Module) askForHoldShorts(rec *recorder, instruction TaxiInstruction, input contract.Input) (contract.Outcome, error) {
+	if input.Since().Sub(instruction.AskedAt) < holdAskAfter || input.PilotIsAnswering(instruction.IssuedAtTurn) &&
+		input.Since().Sub(instruction.AskedAt) < 2*holdAskAfter {
+		return rec.Silent("ground_crossing_waits_for_the_hold_shorts_to_be_read_back")
+	}
+	return m.askAgain(rec, instruction, input)
+}
+
+// askAgain says the taxi again and asks for it back.
+func (m *Module) askAgain(rec *recorder, instruction TaxiInstruction, input contract.Input, also ...contract.TimerChange) (contract.Outcome, error) {
+	rec.Add(eventReadbackOverdue, readbackOverdue{ID: instruction.ID, At: input.Since()})
+	asking := verifyReadbackWords(input.Flight.Callsign, instruction.Words())
+	return rec.speak(input, contract.CategoryInstruction, asking,
+		append(also, readbackTimer(instruction.ID, input.Since(), asking))...)
 }
 
 // watchParked ends a taxi to a stand, or anywhere that is not a runway, once
@@ -311,7 +343,8 @@ func watchHoldShort(rec *recorder, field *diagram, state State, instruction Taxi
 		return contract.Outcome{}, false, nil
 	}
 	switch {
-	case meters <= incursionMeters && !sameRunway(state.AlertedRunway, instruction.HoldShort):
+	case meters <= incursionMeters && !sameRunway(state.AlertedRunway, instruction.HoldShort) &&
+		!comingOff(field, instruction, runway, input.World.Ownship):
 		rec.Add(eventIncursionObserved, incursionObserved{Runway: instruction.HoldShort})
 		outcome, err := rec.speak(input, contract.CategorySafetyAlert,
 			holdPositionWords(input.Flight.Callsign, instruction.HoldShort))
@@ -364,7 +397,6 @@ func indexOf(path []string, id string) int {
 // handleTimer is Ground acting on a deadline that has passed.
 func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
-	callsign := input.Flight.Callsign
 	switch input.Timer.Kind {
 	case timerAnswerDue:
 		// Not a deadline about the pilot: Ground's own note that it owes an
@@ -408,10 +440,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			return rec.Silent("ground_readback_unacknowledged")
 		}
 		instruction := *state.Taxi
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: instruction.ID})
-		asking := verifyReadbackWords(callsign, instruction.Words())
-		return rec.speak(input, contract.CategoryInstruction, asking,
-			readbackTimer(instruction.ID, input.Since(), asking))
+		return m.askAgain(rec, instruction, input)
 
 	case timerHandoffOverdue:
 		if state.HandedToTower || state.OfferedToTower == "" {
@@ -471,16 +500,22 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 	if !ownship.OnGround || !ownshipPosition.Usable() {
 		return contract.Outcome{}, false, nil
 	}
-	callsign := input.Flight.Callsign
 	ahead, meters, found := trafficAhead(field, state, input)
 	if state.SpacingHeld != "" {
-		if found && meters < spacingResumeMeters {
+		if !found || meters >= spacingResumeMeters {
+			if !longClear(rec, state, input) || holdWaiting(state, input) {
+				return contract.Outcome{}, false, nil
+			}
+			outcome, err := sayContinue(rec, state, input, meters)
+			return outcome, true, err
+		}
+		// Traffic again needs no words where the hold is still on its way: that
+		// stops the aircraft for this as well.
+		notClear(rec, state, input, ahead, meters, false)
+		if !holdUnheard(state, input) {
 			return contract.Outcome{}, false, nil
 		}
-		rec.Add(eventSpacingResumed, spacingResumed{Meters: meters, ID: input.TransmissionID()})
-		outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, line("continue_taxi")),
-			[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
-		return outcome, true, err
+		// Perhaps never told to hold, and so stopped now if it is still closing.
 	}
 	if ownship.GroundspeedKts <= spacingMovingKts || !found || meters >= spacingHoldMeters {
 		return contract.Outcome{}, false, nil
@@ -491,20 +526,15 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 		// Tower, not to hold.
 		return contract.Outcome{}, false, nil
 	}
-	rec.Add(eventSpacingHeld, spacingHeld{TrackID: ahead.ID, Meters: meters, At: input.Since()})
-	words := line("hold_position_traffic_ahead")
-	if described := strings.TrimSpace(ahead.AircraftType); described != "" {
-		words = line("hold_position_ahead", "traffic", described)
-	}
-	outcome, err := rec.instruct(input, contract.CategoryInstruction, address(callsign, words), []contract.Element{contract.Actionless(contract.ElementHoldPosition)})
+	outcome, err := sayHold(rec, input, ahead, meters, false)
 	return outcome, true, err
 }
 
 // trafficAhead is the nearest aircraft on the ground ahead of this one along
 // its heading, and how far. A target whose reports have stopped does not count,
-// and with a cleared route only a target on it does. Otherwise an aircraft
-// would be held behind one that has gone, is parked beside the lane, or is
-// waiting on this one.
+// except for a while toward a hold already given (reportsCount), and with a
+// cleared route only a target on it does. Otherwise an aircraft would be held
+// behind one that has gone, is parked beside the lane, or is waiting on this one.
 func trafficAhead(field *diagram, state State, input contract.Input) (contract.Track, float64, bool) {
 	ownship := input.World.Ownship
 	var route []string
@@ -517,8 +547,7 @@ func trafficAhead(field *diagram, state State, input contract.Input) (contract.T
 		if !track.OnGround || track.FlightID == input.Flight.ID {
 			continue
 		}
-		if track.Class == contract.TrackStaleParticipant ||
-			(track.Observed() && !track.Fresh(input.Since(), trafficFreshness)) {
+		if !currentEnough(track, input, reportsCount(state.SpacingHeld != "")) {
 			continue
 		}
 		if field != nil && route != nil {
@@ -593,6 +622,21 @@ func nearDestination(field *diagram, instruction TaxiInstruction, ownship contra
 	}
 	ownshipPosition := ownship.Position()
 	return ownshipPosition.SurfaceMeters(node.Position()) <= atRunwayMeters
+}
+
+// goesPast reports a hold line for the departure runway that the route only goes
+// by on its way to the line it ends at. An aircraft stopped there has not arrived.
+// Within reach of the end any line counts. So does one the route goes on from to
+// the runway or its other side, even round the end of it: the aircraft holds short
+// there.
+func goesPast(field *diagram, instruction TaxiInstruction, runway contract.Runway, hold contract.SurfaceNode, ownship contract.AircraftState) bool {
+	if _, charted := field.nodes[instruction.DestinationNode]; !charted ||
+		hold.ID == instruction.DestinationNode || nearDestination(field, instruction, ownship) {
+		return false
+	}
+	at := slices.Index(instruction.Path, hold.ID)
+	return at >= 0 && !field.entersFrom(instruction.Path, at, runway) &&
+		field.staysBeside(instruction.Path[at:], runway)
 }
 
 // watchRunwayChange sends a departure taxiing to the runway in use to the new

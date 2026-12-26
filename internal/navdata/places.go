@@ -2,6 +2,7 @@ package navdata
 
 import (
 	"context"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -26,9 +27,12 @@ const placesTimeout = 2 * time.Second
 // point must be to be taken for it, where the route has none closer.
 const holdShortMatchM = 30.0
 
-// onHoldLineM is how much further from a holding position the end of a route may
-// be than an earlier point and still be the one it is held at.
+// onHoldLineM is how much further from a holding position a later point of a route
+// may be than an earlier one and still be the one it is held at.
 const onHoldLineM = 1.0
+
+// defaultHalfWidthM is half the width of a runway whose width is not known.
+const defaultHalfWidthM = 22.5
 
 // Places is the simulator's data as an aircraft the console flies needs it
 // (motion.Places): runway ends, fixes, procedures resolved to positions and
@@ -216,17 +220,25 @@ func thresholdNamed(runways []contract.Runway, ident string) (motion.Point, bool
 // HoldShort is, for each runway named in order, the point of route at that
 // runway's holding position: the route point nearest a surface node of kind
 // contract.SurfaceRunwayHold naming either end of that runway, within
-// holdShortMatchM metres of it. Of two points equally near, the first is where
-// the aircraft stops. Runways with no such point are left out. An unknown
-// airport gives nil.
+// holdShortMatchM metres of it. Runways with no such point are left out. An
+// unknown airport gives nil.
 //
 // It is the nearest rather than the first within reach, because a route passes
 // junctions metres from hold lines it never takes, and an aircraft stopped
 // short of its own hold line is never handed to Tower.
 //
+// A route that goes over the runway is held before it first does, at the last
+// hold line on the way there. An arrival's route can begin at the line it came
+// off the runway over, and cross the runway somewhere else: O'Hare's 27C, off on
+// Echo two and back over on Foxtrot Foxtrot. A line past the runway is never
+// taken.
+//
 // A route that ends at a hold line of the runway is held there, though it taxies
 // over another on the way: Los Angeles's Bravo runs through one of 25R's a mile
-// from the end. One that crosses the runway first is held before it crosses.
+// from the end.
+//
+// A runway named again is held short of again, before the next time the route
+// goes over it. Named more often than that, it gives nothing more.
 func (p *Places) HoldShort(airport string, route []motion.Point, runways []string) []motion.Point {
 	ctx, cancel := context.WithTimeout(context.Background(), placesTimeout)
 	defer cancel()
@@ -235,6 +247,7 @@ func (p *Places) HoldShort(airport string, route []motion.Point, runways []strin
 		return nil
 	}
 	var out []motion.Point
+	named := map[string]int{}
 	for _, name := range runways {
 		// Every holding position of the pavement, whichever end it is named by:
 		// a runway has a hold line at each taxiway that meets it.
@@ -245,23 +258,45 @@ func (p *Places) HoldShort(airport string, route []motion.Point, runways []strin
 				holds = append(holds, motion.At(node.LatitudeDeg, node.LongitudeDeg))
 			}
 		}
-		nearest, stop, found := holdShortMatchM, 0, false
-		for i, point := range route {
-			metres := nearestM(point, holds)
-			if metres < nearest {
-				nearest, stop, found = metres, i, true
-			}
-		}
-		if !found {
+		pavement := pavementKey(ends)
+		rest, crossed := afterCrossings(apt.Surface.Runways, name, route, named[pavement])
+		if !crossed {
 			continue
 		}
-		last := len(route) - 1
-		if nearestM(route[last], holds) <= nearest+onHoldLineM && !crosses(apt.Surface.Runways, name, route[stop:]) {
-			stop = last
+		short, crossing := beforeCrossing(apt.Surface.Runways, name, rest)
+		if named[pavement]++; named[pavement] > 1 && !crossing {
+			continue
 		}
-		out = append(out, route[stop])
+		if stop, found := holdLineOn(short, crossing, holds); found {
+			out = append(out, short[stop])
+		}
 	}
 	return out
+}
+
+// holdLineOn is which point of a route is at one of these hold lines: the last of
+// those nearest one, where the route goes over the runway after them.
+func holdLineOn(short []motion.Point, crossing bool, holds []motion.Point) (int, bool) {
+	nearest, stop, found := holdShortMatchM, 0, false
+	for i, point := range short {
+		metres := nearestM(point, holds)
+		if metres < nearest {
+			nearest, stop, found = metres, i, true
+		}
+	}
+	if !found {
+		return 0, false
+	}
+	for i := len(short) - 1; i > stop; i-- {
+		if nearestM(short[i], holds) <= nearest+onHoldLineM {
+			return i, true
+		}
+		if !crossing {
+			// Only the end of it counts, not a line further along.
+			break
+		}
+	}
+	return stop, true
 }
 
 // nearestM is how far p is from the nearest of holds, in metres.
@@ -273,22 +308,82 @@ func nearestM(p motion.Point, holds []motion.Point) float64 {
 	return nearest
 }
 
-// crosses is whether a route goes from one side of a runway, named by either
-// end, to the other.
-func crosses(runways []contract.Runway, name string, route []motion.Point) bool {
-	for _, runway := range runways {
-		if len(runway.Ends) != 2 || !pavementEnds([]contract.Runway{runway}, name)[contract.NormalizeRunway(runway.Ends[0].Ident)] {
+// beforeCrossing is a route as far as the last point before it first goes over a
+// runway, named by either end, and whether it does; the whole route where it does
+// not. One that begins on the runway is leaving it, and goes over it only where it
+// comes back.
+func beforeCrossing(runways []contract.Runway, name string, route []motion.Point) ([]motion.Point, bool) {
+	for i := range runways {
+		runway := &runways[i]
+		if len(runway.Ends) != 2 || !pavementEnds(runways[i:i+1], name)[contract.NormalizeRunway(runway.Ends[0].Ident)] {
 			continue
 		}
-		a := motion.At(runway.Ends[0].LatitudeDeg, runway.Ends[0].LongitudeDeg)
-		b := motion.At(runway.Ends[1].LatitudeDeg, runway.Ends[1].LongitudeDeg)
-		for _, point := range route[1:] {
-			if math.Signbit(motion.CrossTrackNM(a, b, point)) != math.Signbit(motion.CrossTrackNM(a, b, route[0])) {
-				return true
+		off := false
+		for at, point := range route {
+			on := onRunway(runway, point)
+			if off && (on || overRunway(runway, route[at-1], point)) {
+				return route[:at], true
 			}
+			off = off || !on
 		}
 	}
-	return false
+	return route, false
+}
+
+// afterCrossings is what is left of a route from the far side of a runway once it
+// has been over it so many times, or false where it does not go over it as often.
+func afterCrossings(runways []contract.Runway, name string, route []motion.Point, times int) ([]motion.Point, bool) {
+	for ; times > 0; times-- {
+		short, crossing := beforeCrossing(runways, name, route)
+		if !crossing {
+			return nil, false
+		}
+		// One that begins again on the runway is leaving it (beforeCrossing).
+		route = route[len(short):]
+	}
+	return route, true
+}
+
+// pavementKey is one name for a runway, whichever of its ends (pavementEnds) it was
+// named by.
+func pavementKey(ends map[string]bool) string {
+	return slices.Min(slices.Collect(maps.Keys(ends)))
+}
+
+// alongside is where a place is by a runway, in metres: how far down it from its
+// first end, and how far to one side of its centreline.
+func alongside(runway *contract.Runway, at motion.Point) (down, side float64) {
+	a := motion.At(runway.Ends[0].LatitudeDeg, runway.Ends[0].LongitudeDeg)
+	b := motion.At(runway.Ends[1].LatitudeDeg, runway.Ends[1].LongitudeDeg)
+	return motion.AlongTrackNM(a, b, at) * motion.MetresPerNM, motion.CrossTrackNM(a, b, at) * motion.MetresPerNM
+}
+
+// runwayLengthM is from one end of a runway to the other.
+func runwayLengthM(runway *contract.Runway) float64 {
+	down, _ := alongside(runway, motion.At(runway.Ends[1].LatitudeDeg, runway.Ends[1].LongitudeDeg))
+	return down
+}
+
+// onRunway is whether a place is on a runway's pavement.
+func onRunway(runway *contract.Runway, at motion.Point) bool {
+	half := runway.WidthFt * 0.3048 / 2
+	if half <= 0 {
+		half = defaultHalfWidthM
+	}
+	down, side := alongside(runway, at)
+	return math.Abs(side) <= half && down >= 0 && down <= runwayLengthM(runway)
+}
+
+// overRunway is whether the way from one place to the next goes over a runway's
+// centreline, and not round the end of it.
+func overRunway(runway *contract.Runway, from, to motion.Point) bool {
+	fromDown, fromSide := alongside(runway, from)
+	toDown, toSide := alongside(runway, to)
+	if fromSide*toSide >= 0 {
+		return false
+	}
+	down := fromDown + (toDown-fromDown)*fromSide/(fromSide-toSide)
+	return down >= 0 && down <= runwayLengthM(runway)
 }
 
 // pavementEnds is the normalized names of both ends of the runway one end of

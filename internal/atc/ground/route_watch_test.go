@@ -803,7 +803,7 @@ func TestAnAircraftStoppedAndBackOnItsRouteIsSentOn(t *testing.T) {
 
 	on := d.stopped(wrongTurns["a2"], 270, 3)
 	require.NotNil(t, on.Transmission)
-	assert.Equal(t, "TEST123, continue taxi.", on.Transmission.Text)
+	assert.Equal(t, "TEST123, continue taxi, hold short of runway one eight.", on.Transmission.Text)
 	assert.Equal(t, contract.ElementContinueTaxi, on.Transmission.Elements[0].Kind)
 
 	_, err := d.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: on.Transmission.ID, Reason: contract.DeliveryStale})

@@ -67,11 +67,17 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		})
 		return refusal{reason: "occupied", words: reasonTrafficOnRunway}, true
 	}
-	if arriving, meters, inbound := onFinal(on.runway, m.landingHere(ctx, surface, on, input)); inbound {
+	if arriving, meters, inbound := onFinal(on.runway, byNow(on, m.landingHere(ctx, surface, on, input))); inbound {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_on_final", HeldBy: arriving.Callsign,
 		})
 		return refusal{reason: "traffic_on_final", words: finalWords(meters)}, true
+	}
+	if track, unsure := m.notSeenLately(ctx, surface, on, input, purposeCrossing); unsure {
+		rec.Add(eventRunwayRefused, runwayRefused{
+			Pavement: on.name, Reason: reasonNotSeenLately, HeldBy: track.Callsign,
+		})
+		return refusal{reason: reasonNotSeenLately}, true
 	}
 	// One that has moved on from where it was cleared was first there, and those
 	// nearer the runway now are the ones behind it.

@@ -3,6 +3,7 @@ package approach_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +37,18 @@ func TestALossAMinuteAndAHalfAwayStopsTheDescent(t *testing.T) {
 	state := approachState(t, h)
 	assert.Equal(t, 5000, state.Assigned.AltitudeFt)
 	assert.Equal(t, 3000, state.WantedFt, "the rest is owed")
+	assert.True(t, stopped.Transmission.Separates, "it goes ahead of routine calls")
+
+	// Out of date before it was said, it is decided again on the next report.
+	_, err = h.Delivery(context.Background(), contract.DeliveryResult{TransmissionID: stopped.Transmission.ID, Reason: contract.DeliveryStale})
+	require.NoError(t, err)
+	assert.Equal(t, 3000, approachState(t, h).Assigned.AltitudeFt)
+	again, err := h.Advance(5*time.Second).World(trafficAt(relativeTo(-9.6, 4, 250, 6900), 250, 9.8, 4000, 70)).
+		WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission, again.NoActionReason)
+	assert.Contains(t, again.Transmission.Text, "descend and maintain five thousand")
+	assert.True(t, again.Transmission.Separates)
 }
 
 // Level with nothing short of the traffic to give, a loss a minute and a half

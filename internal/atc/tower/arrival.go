@@ -42,7 +42,7 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 	if track, none := m.noRoomToLand(ctx, state, input, surface, on); none {
 		return m.sendAround(rec, input, on.spoken, track)
 	}
-	if _, meters, ahead := landingAhead(on, m.landingHere(ctx, surface, on, input)); ahead && !input.World.Ownship.OnGround {
+	if _, meters, ahead := landingAhead(on, byNow(on, m.landingHere(ctx, surface, on, input))); ahead && !input.World.Ownship.OnGround {
 		// Number two behind an arrival still in the air: continue, and the
 		// landing clearance follows once the one ahead has landed and vacated.
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "landing_traffic_ahead"})
@@ -60,7 +60,7 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 		}})
 		return rec.speak(input, contract.CategoryInstruction, continueWords(callsign, on.spoken, nil))
 	}
-	if outcome, refused, err := m.refuse(ctx, rec, input, on, purposeArrival, arrivalHold,
+	if outcome, refused, err := m.refuse(ctx, rec, input, surface, on, purposeArrival, arrivalHold,
 		func(reason contract.Words) contract.Words {
 			// Recorded as owed, so the landing clearance follows when the
 			// runway is free without the pilot asking again.

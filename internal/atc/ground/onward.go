@@ -64,33 +64,30 @@ func piece(zones []contract.SurfaceZone, path []string, to string) (held, after 
 // reserveUpTo is the hold line a new route is reserved as far as, or "" for all of
 // it: a route that crosses nothing, one that stops at the runway it is going to,
 // and one from the line itself, where the crossing is asked for at once.
-func reserveUpTo(field *diagram, places []string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, going place, holdShort string) string {
+func reserveUpTo(field *diagram, places []string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, going place, holds []HoldPoint) string {
 	line, found := field.crossingLine(places[0], path, arrival)
-	if !found || line.ID == places[0] || going.Runway && sameRunway(going.Label, holdShort) {
+	if !found || line.ID == places[0] || going.Runway && len(holds) > 0 && sameRunway(going.Label, holds[0].Runway) {
 		return ""
 	}
 	return line.ID
 }
 
-// lineAfter is the hold line of the runway a route crosses after the one at this
-// line, or "" where it crosses no other, which is where it is told to stop next
-// (nextHoldAfter).
+// lineAfter is the hold line of the next runway a route goes over after the one at
+// this line, or "" where it goes over no other. It is where the aircraft stops
+// next.
 func lineAfter(field *diagram, instruction TaxiInstruction, line string) string {
 	at := slices.Index(instruction.Path, line)
 	if at < 0 {
 		return ""
 	}
-	crossed := field.nodes[line].Runway
-	for _, id := range instruction.Path[at+1:] {
-		node := field.nodes[id]
-		if node.Kind != contract.SurfaceRunwayHold || samePavement(field, node.Runway, crossed) {
+	for _, node := range field.crossingLines(instruction.Path, field.nodes[instruction.DestinationNode]) {
+		if slices.Index(instruction.Path, node.ID) <= at {
 			continue
 		}
-		if id == instruction.DestinationNode ||
-			instruction.DestinationRunway && samePavement(field, node.Runway, instruction.Destination) {
+		if instruction.DestinationRunway && samePavement(field, node.Runway, instruction.Destination) {
 			return ""
 		}
-		return id
+		return node.ID
 	}
 	return ""
 }

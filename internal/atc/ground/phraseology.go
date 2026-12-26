@@ -230,31 +230,53 @@ func destinationAgainWords(callsign, destination string, runway bool) contract.W
 	return address(callsign, line("destination_again", "place", where))
 }
 
-// taxiWords is the instruction itself: where to, along what, and where to stop.
-func taxiWords(callsign string, destination place, route, alongRunways []string, holdShort string, follow contract.Words) contract.Words {
+// taxiWords is the instruction itself: where to, along what, and every runway to
+// hold short of on the way.
+func taxiWords(callsign string, destination place, route, alongRunways, holdShort []string, follow contract.Words) contract.Words {
 	words := line("taxi_to", "place", destination.spoken())
 	if len(route) > 0 {
 		words = line("via", "instruction", words, "route", spokenRoute(route, alongRunways...))
 	}
 	// The follow goes after the route and before the hold short, which applies
 	// whatever the traffic does.
-	parts := []contract.Words{words, follow}
-	if holdShort != "" {
-		parts = append(parts, line("hold_short", "runway", spokenRunway(holdShort)))
-	}
+	parts := append([]contract.Words{words, follow}, holdShortsWords(holdShort)...)
 	return address(callsign, then(joined(", ", parts...), "."))
 }
 
 // continueTaxiWords picks a taxi up after Tower has put the aircraft across a
 // runway. It says "continue taxi" and not "taxi to" because the pilot already
 // read this instruction back; only the next stop may differ.
-func continueTaxiWords(callsign string, instruction TaxiInstruction, holdShort string) contract.Words {
+func continueTaxiWords(callsign string, instruction TaxiInstruction, holdShort []string) contract.Words {
 	destination := place{Label: instruction.Destination, Runway: instruction.DestinationRunway, At: instruction.Intersection}
-	parts := []contract.Words{line("continue_taxi_to", "place", destination.spoken())}
-	if holdShort != "" {
-		parts = append(parts, line("hold_short", "runway", spokenRunway(holdShort)))
-	}
+	parts := append([]contract.Words{line("continue_taxi_to", "place", destination.spoken())}, holdShortsWords(holdShort)...)
 	return address(callsign, then(joined(", ", parts...), "."))
+}
+
+// goOnWords ends a hold on the way. It names the hold short still in force,
+// because the words can wait for the channel until the aircraft is at that line,
+// where "continue taxi" alone could be taken as leave to cross.
+func goOnWords(callsign string, taxi *TaxiInstruction) contract.Words {
+	if taxi == nil || taxi.HoldShort == "" {
+		return address(callsign, line("continue_taxi"))
+	}
+	return address(callsign, line("continue_taxi_hold_short", "runway", spokenRunway(taxi.HoldShort)))
+}
+
+// holdShortsWords is a hold short for each time a route meets a runway, in order
+// (FAA JO 7110.65 3-7-2). A runway met twice is said twice, the second time
+// "again", so that the pilot does not take it for the first one repeated.
+func holdShortsWords(runways []string) []contract.Words {
+	words := make([]contract.Words, 0, len(runways))
+	for i, runway := range runways {
+		key := "hold_short"
+		for _, before := range runways[:i] {
+			if sameRunway(before, runway) {
+				key = "hold_short_again"
+			}
+		}
+		words = append(words, line(key, "runway", spokenRunway(runway)))
+	}
+	return words
 }
 
 func correctionWords(callsign string, instruction contract.Words) contract.Words {

@@ -82,7 +82,8 @@ Builds one canonical traffic picture from each aircraft's report of itself.
 
 | File | Contents |
 | --- | --- |
-| [`worker.go`](../../internal/surveillance/worker.go) | `Worker` reads `plugin-telemetry`, files each aircraft's report into every nearby cell, rebuilds those cells' pictures and publishes a change notice. |
+| [`worker.go`](../../internal/surveillance/worker.go) | `Worker` reads `plugin-telemetry`, files each aircraft's newest report into every nearby cell, different aircraft side by side. |
+| [`rebuild.go`](../../internal/surveillance/rebuild.go) | Assembles the pictures of the cells reports were filed in, apart from the filing, and publishes a change notice. |
 | [`tracks.go`](../../internal/surveillance/tracks.go) | `Participant`, one aircraft's report of itself, and `Tracks`, the picture's tracks made from them. |
 | [`area.go`](../../internal/surveillance/area.go) | `Cell` and the two-degree partition. |
 | [`picture.go`](../../internal/surveillance/picture.go) | `Picture`, `PictureStore` and `Health()`. |
@@ -98,9 +99,18 @@ How it works:
   every reporter within reach of it.
 - **Derived, not accumulated.** `surveillance.Reports` stores what each
   aircraft last said. The picture is rebuilt from it, at most once a second per
-  area.
+  area and one at a time, each covering everything filed since the last. A
+  report filed when the area is not due waits for its next picture. Reports used
+  to be filed and pictures made in one loop: at O'Hare at three times real speed
+  Tower's decisions fit a picture some 50 s behind, and it cleared an arrival to
+  land with another ahead that the picture still showed farther out (25 December
+  2026).
+- **A refused picture loses nobody.** Revisions are given out as reports are
+  filed, and a picture is read after its newest report was, so the later
+  revision has everything the earlier one had.
 - **Staleness.** A participant silent for 15 s is marked stale; a stale track
-  is dropped after two minutes.
+  is dropped after two minutes. `Around` judges the 15 s again when the picture
+  is read, because the picture itself may be late.
 - **Fencing.** Redis fences reporter timestamps and picture revisions so late
   work from another console cannot overwrite newer data.
 
@@ -178,6 +188,8 @@ Which runway a field is using, as one answer every role reads.
   configuration an aircraft is given, and its departure frequency.
 - [`side.go`](../../internal/runwayinuse/side.go) — which of several parallels an
   arrival is given, by the side it comes from.
+- [`blocked.go`](../../internal/runwayinuse/blocked.go) — a runway an aircraft has
+  stopped on, and which arrivals are given another.
 - [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
   wind runway of a field whose files would choose another, and the runways a hub
   lands on and departs from where its flows give nearly every flight one.
@@ -247,6 +259,42 @@ field `preferences.yaml` lists the ends it lands on and departs from, from the
 FAA's Airport Capacity Profile. They replace what each flow says of those ends,
 for every class, and the choice between them is made as at any other field. An
 end not listed keeps its flow's row, and frequencies stay the flow's.
+
+### A runway an aircraft has stopped on
+
+On 25 December 2026 (O'Hare, run 19) UAL2465 landed on 27C, stopped behind another
+aircraft with its tail on the runway, and stayed for the last 85 minutes. The field
+went on giving 27C to new arrivals, Tower sent 28 approaches around for it, and
+nobody else landed there.
+
+`Fields` now looks at the area's traffic picture, at most once in ten seconds for a
+field however many ask, and keeps what it saw in the field's recorded decision
+(`Decision.Pavement`), so every console and role reads one answer.
+
+- **What blocks a runway.** An aircraft seen at 60 knots or more on it, which has
+  since stood still on it for three minutes without leaving. So it landed there or
+  gave up its take-off. One lined up and waiting, or crossing, was never at speed on
+  it. "On it" is Tower's own measure of a stopped aircraft: within 20 metres of the
+  edge of the pavement. One that has stopped reporting blocks nothing new.
+- **Who is given another.** An arrival whose runway it is, if the flow lands on
+  another its class may use. Every other arrival keeps the runway it had. An
+  arrival turned in to the blocked runway keeps it: within 25 NM, five miles of the
+  final and heading for it or across to it. It is Tower's to send around, and once
+  past the threshold it is given another.
+- **What pilots hear.** Nothing new. Approach says the "runway change" it says when
+  the field turns, to an arrival it had already told what to expect.
+- **When it ends.** When the aircraft has left the runway, not when it moves. New
+  arrivals get the runway at once. One in the air by then keeps what it was given,
+  so nobody is moved twice.
+- **What stays.** The flow, the runway the ATIS names, the ends Approach staggers its
+  levels by (`RunwayInUse.Arrivals`), and departures. No recorded flight had a
+  departure runway blocked, and moving one means new taxi routes and SIDs for
+  everybody in its queue.
+
+Replayed over the 44 recorded runs at O'Hare, Los Angeles and Ottawa it fires twice,
+rightly both times: UAL2465, and EJA469 on 24R at Los Angeles (run 5), for which
+Tower sent five arrivals around in the last quarter of an hour. The longest wait
+lined up in runs 16 to 19 was seven and a half minutes, and it does not count.
 
 ## `internal/atis`
 

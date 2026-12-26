@@ -215,6 +215,9 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventCancellationHeard, confirmed)
 		return rec.Silent("tower_crossing_cancellation_delivered")
 	}
+	if out, ours, err := departureCancellationDelivered(rec, state, result); ours || err != nil {
+		return out, err
+	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	// A crossing the pilot never heard is withdrawn and its runway released,
 	// because the aircraft is still at the hold line.

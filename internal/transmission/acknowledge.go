@@ -121,6 +121,7 @@ func (w *Worker) acknowledge(ctx context.Context, delivery event.Delivery) error
 			TransmissionID: record.TransmissionID,
 			Delivered:      result.OK,
 			Reason:         reasonFor(result),
+			Generation:     result.Generation,
 		},
 	}
 	if input.OccurredAt.IsZero() {

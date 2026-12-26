@@ -686,6 +686,32 @@ func (d *diagram) leaving(ids []string, index int, runwayName string) bool {
 	return true
 }
 
+// staysBeside reports a route that is never on the other side of this runway from
+// where it begins, taking the runway to go on past both its ends.
+func (d *diagram) staysBeside(ids []string, runway contract.Runway) bool {
+	if len(runway.Ends) != 2 {
+		return false
+	}
+	end := geo.At(runway.Ends[0].LatitudeDeg, runway.Ends[0].LongitudeDeg)
+	along, across := end.OffsetMeters(geo.At(runway.Ends[1].LatitudeDeg, runway.Ends[1].LongitudeDeg))
+	first := 0.0
+	for i, id := range ids {
+		node, found := d.nodes[id]
+		if !found {
+			return false
+		}
+		east, north := end.OffsetMeters(node.Position())
+		side := east*across - north*along
+		if i == 0 {
+			first = side
+		}
+		if side*first <= 0 {
+			return false
+		}
+	}
+	return true
+}
+
 // entersFrom reports that the route goes from the hold line at index onto this
 // runway's pavement: across its centreline, or to a place on it, before it
 // meets another hold line for the same runway or gets clear of it. One that

@@ -129,6 +129,8 @@ type Progress struct {
 	// LiningUp is the taxi being flown the one onto the runway: when it is
 	// done the aircraft is lined up.
 	LiningUp bool `json:"lining_up,omitempty"`
+	// LineUpHold is the hold short the line up let the aircraft past: the runway's.
+	LineUpHold *Point `json:"line_up_hold,omitempty"`
 	// ExitAirport and ExitRunway name the runway the flight's exit leaves.
 	ExitAirport string `json:"exit_airport,omitempty"`
 	ExitRunway  string `json:"exit_runway,omitempty"`

@@ -39,7 +39,11 @@ func TestAMenuIsPublishedApartFromOutcomes(t *testing.T) {
 		Text: "Ground, TEST123, radio check", Confidence: 1, TurnID: "turn-2", Ordinal: 1,
 		Selection: &contract.Selection{Key: "radio_check"},
 	}
-	for _, input := range []contract.Input{wanted, pressed} {
+	heard := radioCheckInput()
+	heard.EventID, heard.Kind, heard.Transcript = "said-3", contract.InputDeliveryResult, nil
+	heard.OccurredAt = time.Now().UTC()
+	heard.Delivery = &contract.DeliveryResult{TransmissionID: "said", Delivered: true, Generation: 7}
+	for _, input := range []contract.Input{wanted, pressed, heard} {
 		envelope, err := atcruntime.NewControllerInputEnvelope(input)
 		require.NoError(t, err)
 		_, err = streams.Publish(context.Background(), atcruntime.ControllerInputStream(contract.RoleGround), envelope)
@@ -60,7 +64,7 @@ func TestAMenuIsPublishedApartFromOutcomes(t *testing.T) {
 	// worker has read anything at all.
 	require.Eventually(t, func() bool {
 		menus, err := streams.Tail(context.Background(), atcruntime.ControllerMenuStream, 10)
-		return err == nil && len(menus) == 2 &&
+		return err == nil && len(menus) == 3 &&
 			pendingControllerInputs(streamClient, contract.RoleGround) == 0
 	}, 5*time.Second, 20*time.Millisecond)
 	cancel()
@@ -68,7 +72,7 @@ func TestAMenuIsPublishedApartFromOutcomes(t *testing.T) {
 
 	menus, err := streams.Tail(context.Background(), atcruntime.ControllerMenuStream, 10)
 	require.NoError(t, err)
-	require.Len(t, menus, 2, "one for the request, one after the pressed call")
+	require.Len(t, menus, 3, "one for the request, one after the pressed call, one after a transmission was heard")
 	var first atcruntime.MenuEvent
 	require.NoError(t, json.Unmarshal(menus[0].Event.Payload, &first))
 	assert.Equal(t, contract.RoleGround, first.Role)
@@ -81,12 +85,16 @@ func TestAMenuIsPublishedApartFromOutcomes(t *testing.T) {
 	require.NoError(t, json.Unmarshal(menus[1].Event.Payload, &second))
 	assert.True(t, first.Wanted)
 	assert.False(t, second.Wanted)
+	// Only the menu decided once the pilot had heard something says so.
+	var third atcruntime.MenuEvent
+	require.NoError(t, json.Unmarshal(menus[2].Event.Payload, &third))
+	assert.Equal(t, []uint64{0, 0, 7}, []uint64{first.Heard, second.Heard, third.Heard})
 	assert.NotEmpty(t, first.Fingerprint)
 	assert.NotEmpty(t, second.Fingerprint)
 
 	outcomes, err := streams.Tail(context.Background(), atcruntime.ControllerOutcomeStream(contract.RoleGround), 10)
 	require.NoError(t, err)
-	require.Len(t, outcomes, 1, "the menu request is not an outcome")
+	require.Len(t, outcomes, 2, "the menu request is not an outcome")
 	var outcome atcruntime.OutcomeEvent
 	require.NoError(t, json.Unmarshal(outcomes[0].Event.Payload, &outcome))
 	require.NotNil(t, outcome.Outcome.Transmission, "the pressed radio check was answered with no model")
@@ -97,7 +105,7 @@ func TestAMenuIsPublishedApartFromOutcomes(t *testing.T) {
 	// lights already lit go out.
 	lights, err := streams.Tail(context.Background(), atcruntime.ControllerGuidanceStream, 10)
 	require.NoError(t, err)
-	require.Len(t, lights, 2, "after the request and after the pressed call")
+	require.Len(t, lights, 3, "after the request and after each turn")
 	var dark atcruntime.GuidanceEvent
 	require.NoError(t, json.Unmarshal(lights[1].Event.Payload, &dark))
 	assert.Equal(t, contract.RoleGround, dark.Role)

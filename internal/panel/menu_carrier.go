@@ -21,7 +21,8 @@ import (
 // menus in (one per flight, role and channel), and records it when it does.
 // One decided before the last sent to the slot does not: it is out of date.
 // One offering what the slot was last sent (atcruntime.MenuEvent.Fingerprint)
-// does not either, unless the cockpit asked for it (Wanted).
+// does not either, unless the cockpit asked for it (Wanted) or it follows
+// something the pilot heard (Heard).
 type MenuFence interface {
 	Send(ctx context.Context, menu atcruntime.MenuEvent) (bool, error)
 }
@@ -65,11 +66,23 @@ func NewMenuCarrier(stream event.Stream, cfg MenuCarrierConfig, log *slog.Logger
 	return &MenuCarrier{stream: stream, config: cfg, log: log}, nil
 }
 
+// menuLanes is how many aircraft's menus are carried at once. Every decision
+// about every aircraft offers a menu again, and most are withheld.
+const menuLanes = 16
+
 func (c *MenuCarrier) Run(ctx context.Context) error {
+	var late event.Late
 	return (&event.Subscription{
 		Stream: atcruntime.ControllerMenuStream, Group: MenuCarrierGroup,
-		Consumer: c.config.Consumer, Pace: c.config.Pace,
-	}).Follow(ctx, c.stream, event.Each(c.Process))
+		Consumer: c.config.Consumer, Pace: c.config.Pace, Log: c.log,
+	}).FollowByFlight(ctx, c.stream, menuLanes, func(envelope *event.Envelope) string { return envelope.FlightID },
+		func(ctx context.Context, deliveries []event.Delivery) error {
+			err := event.Each(c.Process)(ctx, deliveries)
+			now := time.Now()
+			late.Finished(deliveries, now)
+			late.Say(now, c.log, "call buttons are late: positions' menus waited to be sent")
+			return err
+		})
 }
 
 // MenuEvent is the pushed event the cockpit draws its call buttons from. The
@@ -152,9 +165,9 @@ func (c *MenuCarrier) Process(ctx context.Context, delivery event.Delivery) erro
 	if err != nil {
 		return c.stream.Ack(ctx, atcruntime.ControllerMenuStream, MenuCarrierGroup, delivery.EntryID)
 	}
-	out, err := gateway.NewEgressEnvelope(
+	out, err := gateway.NewMenuEnvelope(
 		"menu:"+menu.FlightID+":"+string(menu.Role)+":"+envelope.ID+":"+strconv.FormatUint(menu.StateVersion, 10),
-		c.config.Now(), menu.FlightID, 0, wire.NewGUIEvent(MenuEvent, body))
+		c.config.Now(), menu.FlightID, wire.NewGUIEvent(MenuEvent, body), menu.Heard)
 	if err != nil {
 		c.log.Warn("menu not sent to the cockpit", "flight_id", menu.FlightID, "error", err)
 		return c.stream.Ack(ctx, atcruntime.ControllerMenuStream, MenuCarrierGroup, delivery.EntryID)

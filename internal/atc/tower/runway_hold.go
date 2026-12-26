@@ -11,7 +11,7 @@ import (
 // refuse asks for the runway and, when it is not available, produces the
 // transmission the caller words for it. The second return says whether the
 // runway was refused.
-func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input, on pavement, purpose string, holdFor time.Duration, words func(reason contract.Words) contract.Words) (contract.Outcome, bool, error) {
+func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement, purpose string, holdFor time.Duration, words func(reason contract.Words) contract.Words) (contract.Outcome, bool, error) {
 	track, busy := m.occupant(ctx, on.runway, input)
 	if purpose == purposeArrival {
 		// An arrival is separated at the threshold, not now (3-10-6).
@@ -23,6 +23,15 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 		})
 		rec.blocker, rec.blockedOn = track.FlightID, on.name
 		outcome, err := rec.speak(input, contract.CategoryInstruction, words(reasonTrafficOnRunway))
+		return outcome, true, err
+	}
+	if track, unsure := m.notSeenLately(ctx, surface, on, input, purpose); unsure {
+		// It may be on the runway or ahead on the final, and may not, so the pilot
+		// is told of no traffic.
+		rec.Add(eventRunwayRefused, runwayRefused{
+			Pavement: on.name, Reason: reasonNotSeenLately, HeldBy: track.Callsign,
+		})
+		outcome, err := rec.speak(input, contract.CategoryInstruction, words(nil))
 		return outcome, true, err
 	}
 	if purpose == purposeArrival {

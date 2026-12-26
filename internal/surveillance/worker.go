@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/event"
@@ -67,8 +68,8 @@ type WorkerConfig struct {
 	// Rebuild is the most often one area's picture is rebuilt. Every report is
 	// recorded as it arrives, but assembling the picture reads every aircraft
 	// in the area and writes them all back, so doing it on every report falls
-	// behind in a busy area. Zero takes DefaultRebuild; negative rebuilds on
-	// every report.
+	// behind in a busy area. Zero takes DefaultRebuild; negative sets no
+	// interval, and rebuilds as soon as something is filed.
 	Rebuild time.Duration
 	event.Pace
 	Now func() time.Time
@@ -84,6 +85,8 @@ type Worker struct {
 	stream   event.Stream
 	config   WorkerConfig
 	log      *slog.Logger
+	rebuilds *rebuilds
+	late     event.Late
 }
 
 func NewWorker(reports Reports, pictures PictureStore, stream event.Stream, cfg WorkerConfig, log *slog.Logger) (*Worker, error) {
@@ -109,36 +112,92 @@ func NewWorker(reports Reports, pictures PictureStore, stream event.Stream, cfg 
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Worker{reports: reports, pictures: pictures, stream: stream, config: cfg, log: log}, nil
+	return &Worker{
+		reports: reports, pictures: pictures, stream: stream, config: cfg, log: log,
+		rebuilds: newRebuilds(),
+	}, nil
 }
 
+// reportLanes is how many aircraft's reports are filed at once.
+const reportLanes = 16
+
+// Run files reports and keeps the pictures of the areas they are in, until the
+// context ends. The two are apart so that neither waits for the other: a busy
+// area gets a report every few milliseconds and a picture once a second.
 func (w *Worker) Run(ctx context.Context) error {
+	working, stop := context.WithCancel(ctx)
+	var pictures sync.WaitGroup
+	pictures.Go(func() { w.keepPictures(working) })
+	defer pictures.Wait()
+	defer stop()
 	return (&event.Subscription{
 		Stream: gateway.TelemetryStream, Group: ConsumerGroup,
 		Consumer: w.config.Consumer, Pace: w.config.Pace,
-	}).Follow(ctx, w.stream, w.processAll)
+	}).FollowByFlight(ctx, w.stream, reportLanes, gateway.ReportedFlight, w.fileNewest)
 }
 
-func (w *Worker) processAll(ctx context.Context, deliveries []event.Delivery) error {
+// fileNewest files the last of one aircraft's waiting reports. Where it was
+// before that is on no picture.
+func (w *Worker) fileNewest(ctx context.Context, deliveries []event.Delivery) error {
+	entries := make([]string, 0, len(deliveries))
+	var newest Report
+	var cause event.Envelope
 	for _, delivery := range deliveries {
-		if err := w.Process(ctx, delivery.Event); err != nil {
-			// A world picture is a projection. One report that cannot be read
-			// must not wedge the queue behind it; the next report from the same
-			// aircraft re-establishes everything this one would have said.
-			w.log.Warn("surveillance skipped a report",
-				"event_id", delivery.Event.ID, "error", err)
+		entries = append(entries, delivery.EntryID)
+		report, ok, err := w.read(delivery.Event)
+		if err != nil {
+			w.skipped(delivery.Event, err)
 		}
-		if err := w.stream.Ack(ctx, gateway.TelemetryStream, ConsumerGroup, delivery.EntryID); err != nil {
+		if ok && (cause.ID == "" || report.Participant.ObservedAt.After(newest.Participant.ObservedAt)) {
+			newest, cause = report, delivery.Event
+		}
+	}
+	if cause.ID != "" {
+		areas, err := w.file(ctx, cause, newest)
+		if err != nil {
+			w.skipped(cause, err)
+		}
+		w.rebuilds.add(areas)
+	}
+	if err := w.stream.Ack(ctx, gateway.TelemetryStream, ConsumerGroup, entries...); err != nil {
+		return err
+	}
+	now := time.Now()
+	w.late.Finished(deliveries, now)
+	w.late.Say(now, w.log, "traffic pictures are behind: position reports waited to be filed")
+	return nil
+}
+
+// skipped says a report was not filed. A world picture is a projection: one
+// report that cannot be read must not wedge the queue behind it, and the next
+// from the same aircraft re-establishes everything this one would have said.
+func (w *Worker) skipped(envelope event.Envelope, err error) {
+	w.log.Warn("surveillance skipped a report", "event_id", envelope.ID, "error", err)
+}
+
+// Process files one position report and assembles the pictures it is on, where
+// they are due.
+func (w *Worker) Process(ctx context.Context, envelope event.Envelope) error {
+	report, ok, err := w.read(envelope)
+	if err != nil || !ok {
+		return err
+	}
+	areas, err := w.file(ctx, envelope, report)
+	if err != nil {
+		return err
+	}
+	for area, last := range areas {
+		if _, err := w.assemble(ctx, area, last); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Process folds one position report into its facility's picture.
-func (w *Worker) Process(ctx context.Context, envelope event.Envelope) error {
+// read is the position report in an envelope, if there is one to file.
+func (w *Worker) read(envelope event.Envelope) (Report, bool, error) {
 	if envelope.Type != event.TypePluginTelemetry {
-		return nil
+		return Report{}, false, nil
 	}
 	if envelope.SchemaVersion != event.SchemaVersionV1 {
 		// Logged as a warning because the aircraft would otherwise be silently
@@ -147,81 +206,34 @@ func (w *Worker) Process(ctx context.Context, envelope event.Envelope) error {
 		w.log.Warn("position report not fused",
 			"event_id", envelope.ID, "flight_id", envelope.FlightID,
 			"error", event.UnsupportedSchema("telemetry", envelope.SchemaVersion))
-		return nil
+		return Report{}, false, nil
 	}
 	var telemetry gateway.TelemetryReport
 	if err := json.Unmarshal(envelope.Payload, &telemetry); err != nil {
-		return err
+		return Report{}, false, err
 	}
 	report, ok := reportFrom(telemetry)
-	if !ok {
-		return nil
-	}
-	for _, cell := range cellsNear(report.Participant.LatitudeDeg, report.Participant.LongitudeDeg, cellReachNM) {
-		report.FacilityID = cell
-		if err := w.file(ctx, envelope, report); err != nil {
-			return err
-		}
-	}
-	return nil
+	return report, ok, nil
 }
 
-// file folds one report into one area's picture.
-func (w *Worker) file(ctx context.Context, envelope event.Envelope, report Report) error {
-	now := w.config.Now()
-	revision, recorded, err := w.reports.Record(ctx, report, w.config.Coast)
-	if err != nil {
-		return err
-	}
-	if !recorded {
-		w.log.Debug("ignored an older reporter update",
-			"facility", report.FacilityID, "flight_id", report.Participant.FlightID)
-		return nil
-	}
-	if w.config.Rebuild > 0 {
-		due, err := w.reports.Due(ctx, report.FacilityID, w.config.Rebuild)
+// file records one report in every area within reach of it, and is the areas
+// whose pictures now lack it.
+func (w *Worker) file(ctx context.Context, envelope event.Envelope, report Report) (map[string]filed, error) {
+	areas := map[string]filed{}
+	for _, cell := range cellsNear(report.Participant.LatitudeDeg, report.Participant.LongitudeDeg, cellReachNM) {
+		report.FacilityID = cell
+		revision, recorded, err := w.reports.Record(ctx, report, w.config.Coast)
 		if err != nil {
-			return err
+			return areas, err
 		}
-		if !due {
-			// Recorded; the next rebuild, a moment from now, will show it.
-			return nil
+		if !recorded {
+			w.log.Debug("ignored an older reporter update",
+				"facility", cell, "flight_id", report.Participant.FlightID)
+			continue
 		}
+		areas[cell] = filed{revision: revision, cause: envelope}
 	}
-	participants, err := w.reports.Participants(ctx, report.FacilityID, now, w.config.Coast)
-	if err != nil {
-		return err
-	}
-	for i := range participants {
-		participants[i].Stale = now.Sub(participants[i].ObservedAt) > w.config.ParticipantFreshness
-	}
-	tracks := Tracks(participants)
-	picture := Picture{
-		FacilityID: report.FacilityID, Revision: revision,
-		ObservedAt: now, Tracks: tracks,
-	}
-	saved, err := w.pictures.SavePicture(ctx, picture)
-	if err != nil {
-		return err
-	}
-	if !saved {
-		w.log.Debug("ignored an older facility picture",
-			"facility", report.FacilityID, "revision", revision)
-		return nil
-	}
-
-	changed, err := event.New(
-		fmt.Sprintf("%s:%d:tracks", report.FacilityID, revision),
-		event.TypeWorldTrackChanged, now, Changed{
-			FacilityID: report.FacilityID, Revision: revision,
-			Tracks: len(tracks), ObservedAt: now,
-		})
-	if err != nil {
-		return err
-	}
-	changed.Trace(envelope)
-	_, err = w.stream.Publish(ctx, ChangedStream, changed)
-	return err
+	return areas, nil
 }
 
 // Changed says a facility's picture moved, and nothing about how. Consumers

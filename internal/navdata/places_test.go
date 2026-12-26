@@ -236,6 +236,67 @@ func TestPlacesHoldShortIsTheEndOfTheRouteNotALineTaxiedOver(t *testing.T) {
 		"across the runway: held before it")
 }
 
+// ohare27C is O'Hare's 9C/27C and hold lines of it.
+type ohare27C struct{ exits }
+
+func (o *ohare27C) Airport(ctx context.Context, icao string) (*Airport, bool, error) {
+	airport, found, err := o.exits.Airport(ctx, icao)
+	if airport != nil {
+		airport.Surface.Runways = []contract.Runway{{Ends: []contract.RunwayEnd{
+			{Ident: "9C", LatitudeDeg: 41.9883034, LongitudeDeg: -87.9315687},
+			{Ident: "27C", LatitudeDeg: 41.9883095, LongitudeDeg: -87.8902418},
+		}, WidthFt: 200}}
+	}
+	return airport, found, err
+}
+
+// RPA3653 came off 27C at O'Hare on Echo two and was to go back over it on Foxtrot
+// Foxtrot. It stopped for good at the line it had just come off over, where its
+// route began, with the runway shut behind it. The places are the field's own, but
+// for the critical area's line.
+func TestPlacesHoldShortIsTheLastLineBeforeTheRunwayIsCrossed(t *testing.T) {
+	offE2, onE2, onE := motion.At(41.987474, -87.915818), motion.At(41.987223, -87.916377), motion.At(41.986793, -87.916381)
+	atFF, southFF := motion.At(41.986791, -87.924086), motion.At(41.987473, -87.924084)
+	onRunway, northFF := motion.At(41.988303, -87.924086), motion.At(41.98913, -87.924086)
+	onD, critical := motion.At(41.989947, -87.924089), motion.At(41.987150, -87.924085)
+	westD, northWest := motion.At(41.989947, -87.930168), motion.At(41.989123, -87.930168)
+	southWest, westE := motion.At(41.987473, -87.930166), motion.At(41.986791, -87.930167)
+	var lines []contract.SurfaceNode
+	for _, at := range []motion.Point{offE2, southFF, northFF, critical, northWest, southWest} {
+		lines = append(lines, contract.SurfaceNode{Kind: contract.SurfaceRunwayHold, Runway: "27C", LatitudeDeg: at.LatitudeDeg, LongitudeDeg: at.LongitudeDeg})
+	}
+	places := NewPlaces(&ohare27C{exits{nodes: lines}})
+
+	for name, taxi := range map[string]struct {
+		route []motion.Point
+		hold  motion.Point
+	}{
+		"RPA3653, from the line it came off over": {[]motion.Point{offE2, onE2, onE, atFF, southFF, onRunway, northFF, onD}, southFF},
+		"from the runway itself":                  {[]motion.Point{motion.At(41.98830, -87.9140), offE2, onE2, onE, atFF, southFF, onRunway, northFF, onD}, southFF},
+		"from the line it goes over":              {[]motion.Point{southFF, onRunway, northFF, onD}, southFF},
+		"no point of the route on the runway":     {[]motion.Point{atFF, southFF, northFF, onD}, southFF},
+		"over it twice: before the first time":    {[]motion.Point{atFF, southFF, onRunway, northFF, onD, westD, northWest, southWest, westE}, southFF},
+		"over it to depart from the other side":   {[]motion.Point{atFF, southFF, onRunway, northFF, onD, westD, northWest}, southFF},
+		"to depart, not over it":                  {[]motion.Point{offE2, onE2, onE, atFF, westE, southWest}, southWest},
+		"two lines on the way: the nearer one":    {[]motion.Point{atFF, critical, southFF, onRunway, northFF, onD}, southFF},
+		"to depart past two lines":                {[]motion.Point{atFF, critical, southFF}, southFF},
+		"round the end, to depart": {[]motion.Point{westE, southWest, motion.At(41.987473, -87.9330),
+			motion.At(41.98913, -87.9330), northWest}, northWest},
+	} {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, []motion.Point{taxi.hold}, places.HoldShort("CYOW", taxi.route, []string{"27C"}))
+		})
+	}
+
+	there := []motion.Point{atFF, southFF, onRunway, northFF, onD, westD, northWest, southWest, westE}
+	assert.Equal(t, []motion.Point{southFF, northWest}, places.HoldShort("CYOW", there, []string{"27C", "9C"}), "once for each time over it")
+	assert.Equal(t, []motion.Point{southFF, northWest}, places.HoldShort("CYOW", there, []string{"27C", "27C", "27C"}), "and never more")
+	assert.Equal(t, []motion.Point{southFF}, places.HoldShort("CYOW", there[:7], []string{"27C", "27C"}), "to depart, the taxi ends at the last line")
+
+	past := NewPlaces(&ohare27C{exits{nodes: []contract.SurfaceNode{lines[2]}}})
+	assert.Empty(t, past.HoldShort("CYOW", []motion.Point{atFF, onRunway, northFF, onD}, []string{"27C"}), "never one past the runway")
+}
+
 // Off the runway after landing: the hold line ahead, nearest, and on past it
 // onto the taxiway.
 func TestPlacesFindTheExitAhead(t *testing.T) {

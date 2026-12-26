@@ -151,6 +151,8 @@ type pathAdopted struct {
 	Reserved time.Time         `json:"reserved"`
 	// ReservedTo is TaxiInstruction.ReservedTo for the new path.
 	ReservedTo string `json:"reservedTo,omitempty"`
+	// Holds is the same hold shorts, with their places on the new path.
+	Holds []HoldPoint `json:"holds,omitempty"`
 }
 
 // routeWatchable is an aircraft Ground is taxiing on a route it has heard.
@@ -365,7 +367,7 @@ func watchStopped(rec *recorder, field *diagram, state State, input contract.Inp
 	}
 	watch.HeldSince, watch.ContinueID = time.Time{}, input.TransmissionID()
 	rec.Add(eventRouteWatched, routeWatched{Watch: watch})
-	outcome, err := rec.instruct(input, contract.CategoryInstruction, address(input.Flight.Callsign, line("continue_taxi")),
+	outcome, err := rec.instruct(input, contract.CategoryInstruction, goOnWords(input.Flight.Callsign, state.Taxi),
 		[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
 	return outcome, true, err
 }
@@ -495,7 +497,8 @@ func (d *diagram) follows(path []string, ownship contract.AircraftState) bool {
 func (m *Module) adoptPath(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input, path []string) (contract.Outcome, bool, error) {
 	instruction := *state.Taxi
 	reservedTo := reserveUpTo(field, path, field.edgesAlong(path), field.nodes[instruction.DestinationNode],
-		place{Label: instruction.Destination, Runway: instruction.DestinationRunway}, instruction.HoldShort)
+		place{Label: instruction.Destination, Runway: instruction.DestinationRunway},
+		field.holdPoints(path, field.nodes[instruction.DestinationNode], instruction.Flow))
 	reservation, authoritative := m.reserveRoute(ctx, input, path, reservedTo)
 	if authoritative && !reservation.Granted {
 		// Somebody else has it. Held as any aircraft is, and not told it is off
@@ -510,9 +513,13 @@ func (m *Module) adoptPath(ctx context.Context, rec *recorder, field *diagram, s
 	}
 	m.releaseSuperseded(ctx, input, instruction.Path, path)
 	instruction.Path = path
-	adopted := pathAdopted{ID: instruction.ID, Path: path, Reserved: input.Since(), ReservedTo: reservedTo}
+	instruction.setHolds(field.holdPoints(path, field.nodes[instruction.DestinationNode], instruction.Flow))
+	adopted := pathAdopted{
+		ID: instruction.ID, Path: path, Reserved: input.Since(), ReservedTo: reservedTo,
+		Holds: instruction.holds(),
+	}
 	if instruction.Taxi != nil {
-		element := taxiElement(field, instruction, instruction.HoldShort)
+		element := taxiElement(field, instruction, runwaysOf(instruction.holds()))
 		element.GiveWayAt = instruction.Taxi.GiveWayAt
 		adopted.Taxi = &element
 	}
@@ -596,7 +603,6 @@ func (d *diagram) againstRoute(path []string, ownship contract.AircraftState) (a
 // runwayAhead is the nearest runway an aircraft is taxiing toward and close to,
 // leaving out one its route taxis along.
 func (d *diagram) runwayAhead(ownship contract.AircraftState, path []string) (contract.Runway, float64, bool) {
-	heading := ownship.HeadingDeg * math.Pi / 180
 	var best contract.Runway
 	nearest, found := guardMeters, false
 	for _, runway := range d.surface.Runways {
@@ -604,13 +610,7 @@ func (d *diagram) runwayAhead(ownship contract.AircraftState, path []string) (co
 		if !measured || meters > nearest || d.pathAlong(path, runway) {
 			continue
 		}
-		// Never past the centreline, beyond which the distance grows again and
-		// an aircraft about to cross would look like one leaving.
-		look := math.Min(closingLookMeters, meters)
-		next := ownship
-		next.LatitudeDeg += look / metersPerDegree * math.Cos(heading)
-		next.LongitudeDeg += look / metersPerDegree * math.Sin(heading) / math.Cos(ownship.LatitudeDeg*math.Pi/180)
-		if then, _ := metersFromRunway(runway, next); meters-then < look*closingShare {
+		if !closingOn(runway, ownship) {
 			continue
 		}
 		best, nearest, found = runway, meters, true
@@ -709,10 +709,10 @@ func (d *diagram) edgesAlong(path []string) []contract.SurfaceEdge {
 	return edges
 }
 
-// meetsTheSameHold reports a way that stops where the instruction said to.
+// meetsTheSameHold reports a way that stops where the instruction said to, at
+// every runway it goes over.
 func (d *diagram) meetsTheSameHold(instruction TaxiInstruction, path []string) bool {
-	hold := holdShortFor(d, path[0], d.edgesAlong(path), d.nodes[instruction.DestinationNode], instruction.Flow)
-	return hold == instruction.HoldShort || samePavement(d, hold, instruction.HoldShort)
+	return sameRunways(d, d.holdPoints(path, d.nodes[instruction.DestinationNode], instruction.Flow), instruction.holds())
 }
 
 func sameTaxiway(left, right string) bool {

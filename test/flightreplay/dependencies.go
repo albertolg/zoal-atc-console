@@ -26,9 +26,10 @@ func controllerDependencies(dataset *navdata.Dataset, directory *routing.Directo
 	// Decided and recorded as the console's is, so a replay flies the runway
 	// changes the flight did.
 	field, err := runwayinuse.New(dataset, observations, redisstore.NewRunwayDecisionStore(shared), runwayinuse.Config{
-		Classes: runwayinuse.AircraftClasses(aircraft.Doc8643(), aircraft.FAACharacteristics()),
-		Changed: runwayinuse.PublishChanges(redisstore.NewStreams(shared), nil),
-	})
+		Classes:  runwayinuse.AircraftClasses(aircraft.Doc8643(), aircraft.FAACharacteristics()),
+		Changed:  runwayinuse.PublishChanges(redisstore.NewStreams(shared), nil),
+		Pictures: redisstore.NewSurveillancePictureStore(shared, 0), Now: replay.Now,
+	}, nil)
 	if err != nil {
 		return roles.Dependencies{}, err
 	}

@@ -42,7 +42,22 @@ const (
 	// console flies: after everything an aircraft has to act on, so advisories
 	// cannot hold up instructions on a busy channel.
 	DutySimulatedAdvisory Duty = 3
+	// DutySeparation is an ordinary instruction that keeps an aircraft apart
+	// from other traffic (contract.Transmission.Separates), whoever is flying
+	// it. It ranks after DutyImmediate and ahead of the rest, and waits for a
+	// clear channel. The number is out of order because recorded flights and
+	// older consoles read the others.
+	DutySeparation Duty = 4
 )
+
+// MostSeparationsRunning is how many separation instructions a station says in
+// a row while a routine call waits. The routine call is then next, so however
+// many of them there are, clearances and handoffs are still said.
+const MostSeparationsRunning = 4
+
+// ahead reports a duty that has the channel held for it while it waits, and is
+// not itself held up by a channel held that way (frequency.NextUpHolder).
+func (d Duty) ahead() bool { return d == DutyRoutine || d == DutySeparation }
 
 // DutyOf is how urgent a transmission's category makes it.
 func DutyOf(category contract.TransmissionCategory) Duty {
@@ -113,13 +128,24 @@ func (w *Waiting) Validate() error {
 type Airtime interface {
 	// Wait puts one transmission in line. It is idempotent by ID, so an outcome
 	// redelivered by the stream does not queue the same words twice.
+	//
+	// A DutySeparation one takes what was already waiting for its aircraft up
+	// the line with it, to be said just before it. Left behind, an older level
+	// would be the last thing the pilot heard.
 	Wait(ctx context.Context, waiting Waiting) error
 	// Claim takes the station's microphone for lease, and reports whether this
 	// console has it. The holder may retake its own.
 	Claim(ctx context.Context, station, consumer string, lease time.Duration) (bool, error)
 	// Next is what to say now: the highest duty waiting, earliest first within
-	// it. Only the console holding the station may ask.
+	// it, and a routine call after MostSeparationsRunning. Its Duty is the one
+	// it is said with. Only the console holding the station may ask.
 	Next(ctx context.Context, station, consumer string) (Waiting, bool, error)
+	// Separations is every instruction for separation in line, wherever it
+	// stands, so one out of date goes back to its role at once. Nothing else is
+	// looked at before its turn: routine transmissions are dropped only when
+	// they are reached, and in order, which a role may rely on to learn that
+	// the line has got that far. Only the console holding the station may ask.
+	Separations(ctx context.Context, station, consumer string) ([]Waiting, error)
 	// Spoken takes one transmission out of the line, once it has been said or
 	// established that nobody is there to hear it.
 	Spoken(ctx context.Context, station, consumer, id string) error
@@ -142,6 +168,9 @@ func waitingFor(decided event.Envelope, outcome atcruntime.OutcomeEvent, at time
 		// Said of the picture rather than in answer to a call. An answer, even
 		// "stand by", is something the AI pilot is waiting on.
 		duty = DutySimulatedAdvisory
+	}
+	if transmission.Separates && duty != DutyImmediate {
+		duty = DutySeparation
 	}
 	if owed := transmission.OwedSince; !owed.IsZero() && owed.Before(at) {
 		at = owed

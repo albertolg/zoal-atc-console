@@ -138,6 +138,9 @@ func (c *Cockpit) hear(ctx context.Context, b *boarded, envelope event.Envelope)
 	}
 	if reply.Type == wire.TypeGUIEvent {
 		c.read(b, egress.Frame)
+		if egress.Heard != 0 && c.answered != nil {
+			c.answered(ctx, b.aircraft.FlightID, egress.Heard)
+		}
 		return
 	}
 	if reply.Type != wire.TypeATCReply || reply.Generation == 0 {

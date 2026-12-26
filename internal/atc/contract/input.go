@@ -108,6 +108,9 @@ type DeliveryResult struct {
 	TransmissionID string `json:"transmission_id"`
 	Delivered      bool   `json:"delivered"`
 	Reason         string `json:"reason,omitempty"`
+	// Generation is the number the aircraft acknowledged, zero for a
+	// transmission that was never sent to it.
+	Generation uint64 `json:"generation,omitempty"`
 }
 
 // Input is the complete fact set presented to a controller for one activation.

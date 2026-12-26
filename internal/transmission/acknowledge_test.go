@@ -35,6 +35,7 @@ func TestTheControllerIsToldWhetherItWasHeard(t *testing.T) {
 			sent := heardBy(t, f.streams, airtimeFlight)
 			require.Len(t, sent, 1)
 			tc.answer.FlightID, tc.answer.Generation = airtimeFlight, sent[0].Generation
+			tc.want.Generation = sent[0].Generation
 			envelope, err := event.New("answer", event.TypeDeliveryResult, f.now, tc.answer)
 			require.NoError(t, err)
 			streams.acked = nil

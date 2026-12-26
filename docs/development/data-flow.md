@@ -216,7 +216,8 @@ The gateway publishes at most one telemetry report per connection every
   nearby cell. What its TCAS saw is not read.
 - `activation` emits a `world_changed` input (kind `position_report`) to each
   role with interest in the flight, at most once per two-second window. The
-  window is part of the event ID, so two consoles produce one input.
+  window is part of the event ID, so two consoles produce one input. Different
+  flights are handled side by side here, in `flight` and in `surveillance`.
 - `panel` pushes the tile values the in-sim panel shows.
 
 Most `world_changed` inputs are declined by the role in microseconds. The
@@ -304,7 +305,9 @@ Three things bound all of this:
   aircraft tuned elsewhere is still watched and still counts as traffic for
   others, but it is not spoken to.
 - Safety alerts and emergency assistance take the station's microphone ahead
-  of routine transmissions already queued (`transmission.DutyOf`).
+  of routine transmissions already queued (`transmission.DutyOf`). An ordinary
+  instruction for separation is ahead of them too, and waits for a clear
+  channel (`transmission.DutySeparation`).
 
 ## Path 4: the in-sim panel
 
@@ -331,8 +334,9 @@ whole real-weather METAR file on airport change and every ten minutes, which the
 gateway publishes on `plugin-weather`. Whichever observation is newer stands.
 The `weather` worker parses every report and stores the newest observation per
 station. Controllers read it through `contract.Weather`; the runway in use
-(`contract.Configuration`) is computed on demand from that observation and the
-airport's authored flows.
+(`contract.Configuration`) is computed on demand from that observation, the
+airport's authored flows and, for a runway an aircraft has stopped on, the
+traffic picture.
 
 ## Following one turn in production
 

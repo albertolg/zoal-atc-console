@@ -1,6 +1,7 @@
 package redis_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -347,6 +348,8 @@ func TestAPlaceInLineWithNoWordsIsPassedOver(t *testing.T) {
 
 	require.NoError(t, store.Wait(t.Context(), queued("torn", transmission.DutyRoutine, base)))
 	require.NoError(t, client.Raw().HSet(t.Context(), bodies, "torn", "{").Err())
+	require.NoError(t, store.Wait(t.Context(), forFlight("climb", "ai:1", transmission.DutySeparation, base)))
+	require.NoError(t, store.Spoken(t.Context(), "CYOW_GND", "console-a", "climb"))
 	_, found, err = store.Next(t.Context(), "CYOW_GND", "console-a")
 	require.Error(t, err, "words that cannot be read are reported, not said")
 	assert.False(t, found)
@@ -369,4 +372,90 @@ func TestAMicrophoneIsTakenBySomebodySomewhereForAWhile(t *testing.T) {
 	held, err := store.Claim(t.Context(), "CYOW_GND", "console-b", time.Minute)
 	require.NoError(t, err)
 	assert.True(t, held, "a refused claim holds nothing")
+}
+
+// forFlight is a queued transmission to one aircraft.
+func forFlight(id, flightID string, duty transmission.Duty, decidedAt time.Time) transmission.Waiting {
+	waiting := queued(id, duty, decidedAt)
+	waiting.Decided.FlightID = flightID
+	return waiting
+}
+
+// onEachRedis runs a check against the shared Redis and the one a standalone
+// console carries.
+func onEachRedis(t *testing.T, check func(t *testing.T, store *redisstore.AirtimeStore)) {
+	t.Helper()
+	t.Run("shared", func(t *testing.T) { check(t, airtimeStore(t)) })
+	t.Run("standalone", func(t *testing.T) {
+		client, err := redisstore.Open(t.Context(), redisstore.Config{Prefix: redistest.Prefix(t)})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = client.Close() })
+		check(t, redisstore.NewAirtimeStore(client, 0))
+	})
+}
+
+// An instruction that keeps two aircraft apart goes after an alert and ahead of
+// everything routine, whoever is flying. What its own aircraft was told before
+// it is said just before it, so the pilot is never left with the older one; what
+// was decided later stays behind.
+func TestASeparationInstructionGoesAheadWithWhatItsAircraftIsOwed(t *testing.T) {
+	onEachRedis(t, func(t *testing.T, store *redisstore.AirtimeStore) {
+		base := time.Now().Truncate(time.Millisecond)
+		at := func(seconds int) time.Time { return base.Add(time.Duration(seconds) * time.Second) }
+		for _, waiting := range []transmission.Waiting{
+			forFlight("pilot", "pilot", transmission.DutyRoutine, at(0)),
+			forFlight("level", "ai:1", transmission.DutySimulated, at(1)),
+			forFlight("other", "ai:2", transmission.DutySimulated, at(2)),
+			forFlight("speed", "ai:1", transmission.DutySimulated, at(3)),
+			forFlight("traffic", "ai:1", transmission.DutySimulatedAdvisory, at(4)),
+			// Decided after the climb, and in line before it.
+			forFlight("later", "ai:1", transmission.DutySimulated, at(20)),
+			forFlight("climb", "ai:1", transmission.DutySeparation, at(10)),
+			forFlight("alert", "ai:3", transmission.DutyImmediate, at(30)),
+		} {
+			require.NoError(t, store.Wait(t.Context(), waiting))
+		}
+		// Delivered again, it moves nothing.
+		require.NoError(t, store.Wait(t.Context(), forFlight("climb", "ai:1", transmission.DutySeparation, at(40))))
+
+		held, err := store.Claim(t.Context(), "CYOW_GND", "console-a", time.Minute)
+		require.NoError(t, err)
+		require.True(t, held)
+		require.NoError(t, store.Spoken(t.Context(), "CYOW_GND", "console-a", "alert"))
+		first, found, err := store.Next(t.Context(), "CYOW_GND", "console-a")
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, transmission.DutySeparation, first.Duty, "said with the duty of what carried it")
+		assert.Equal(t, []string{"level", "speed", "climb", "pilot", "other", "later", "traffic"}, drainOrder(t, store, "console-a"))
+	})
+}
+
+// However many separation instructions there are, a clearance or a handoff is
+// said after every four of them.
+func TestSeparationInstructionsNeverShutOutRoutineCalls(t *testing.T) {
+	onEachRedis(t, func(t *testing.T, store *redisstore.AirtimeStore) {
+		base := time.Now().Truncate(time.Millisecond)
+		require.NoError(t, store.Wait(t.Context(), forFlight("clearance", "ai:c", transmission.DutySimulated, base)))
+		require.NoError(t, store.Wait(t.Context(), forFlight("handoff", "ai:h", transmission.DutySimulated, base.Add(time.Second))))
+		held, err := store.Claim(t.Context(), "CYOW_GND", "console-a", time.Minute)
+		require.NoError(t, err)
+		require.True(t, held)
+
+		// A new one joins every time one is said.
+		var order []string
+		for i := range 12 {
+			id := fmt.Sprintf("climb-%02d", i)
+			require.NoError(t, store.Wait(t.Context(), forFlight(id, "ai:"+id, transmission.DutySeparation, base.Add(time.Duration(i)*time.Second))))
+			waiting, found, err := store.Next(t.Context(), "CYOW_GND", "console-a")
+			require.NoError(t, err)
+			require.True(t, found)
+			order = append(order, waiting.ID)
+			require.NoError(t, store.Spoken(t.Context(), "CYOW_GND", "console-a", waiting.ID))
+		}
+		assert.Equal(t, []string{
+			"climb-00", "climb-01", "climb-02", "climb-03", "clearance",
+			"climb-04", "climb-05", "climb-06", "climb-07", "handoff",
+			"climb-08", "climb-09",
+		}, order)
+	})
 }
