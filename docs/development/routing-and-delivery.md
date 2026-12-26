@@ -28,6 +28,7 @@ being called?
 | [`addressee.go`](../../internal/routing/addressee.go) | Which position a channel is, where the aircraft is: what `Calling` falls back on when no position has the flight. |
 | [`sector.go`](../../internal/routing/sector.go), [`sector_prompt.go`](../../internal/routing/sector_prompt.go) | `Directory.Working`: at a field that publishes several positions for one role, which one works an aircraft where it is. This reads the published position names with the language model. |
 | [`gate.go`](../../internal/routing/gate.go) | The same question for arrivals where the names do not say: split by the gate the aircraft comes in over. |
+| [`approach_share.go`](../../internal/routing/approach_share.go) | An arrival's first handoff to Approach shared by load, and the position a flight was already told. |
 | [`sequencer.go`](../../internal/routing/sequencer.go) | The `Sequencer` port: `Offer`, `Sweep`, `Abandon`. |
 | [`worker.go`](../../internal/routing/worker.go) | `Worker`, which turns each completed transcript into one controller input. |
 
@@ -74,6 +75,56 @@ Key methods:
 On a channel two roles share, a role still waiting for a readback receives the
 transmission before the role the aircraft was handed to. Activation writes the
 custody record (`Handoffs`); routing only reads it.
+
+### Sharing arrivals by load
+
+The arrival gate chooses an Approach position and does not see how busy it is.
+In a simulated O'Hare (kord/20, 25 December 2026, before minute 96) 119.0 said
+270 instructions and never said 170 more, with 12 aircraft on it at once on
+average; the other three had about 4 each and missed 15 between them. In kord/19
+the full one was 124.7 (#1574). So `Directory.Working` answers for Approach in
+this order:
+
+1. **Already told.** The flight's last handoff named an Approach position at this
+   field, and it has not been handed away since: that position, open or not.
+   Tower's handoff of a go-around names only a channel, so it is matched by that.
+2. **Being handed over now** (`SectorQuery.Handoff`, which only Center sets, for
+   an arrival or an emergency landing), at a field split by gate:
+   an open position that has worked the flight keeps it. An offer counts as
+   work, so one waiting for its answer is not made again to somebody else
+   because the load moved. Otherwise the gate's position, unless its channel was
+   held at least 50% of the last five minutes (`reliefBusy`) and 30 points more
+   than the quietest open one (`reliefMargin`), which then gets the aircraft.
+3. **Anything else**, such as a go-around, a departure sent to Approach, the
+   landline or a pilot asking for a frequency: the gate, and never the load.
+
+The record is the custody activation keeps in Redis (`DirectoryConfig.Handoffs`),
+so every console gives the same answer. A flight with no record, or a record or
+load that cannot be read, gets the gate's position. A real pilot and an aircraft
+the console flies are answered alike. Departure is not shared this way.
+
+- **A frequency asked for before the handoff can differ from the handoff's.** The
+  lookup says the gate's channel, and the load may send the aircraft elsewhere
+  when it is handed over. The handoff is the instruction.
+- **The record follows the commit.** Activation writes it from the committed
+  outcome, a moment after the words are decided. A second mayday answered within
+  that moment could be shared by load again.
+- **A landline call counts as work.** Where Center has phoned an Approach position
+  about an arrival, that position gets the aircraft, however busy it is.
+- **Two positions then work one corner**, which costs coordination, so the margin
+  is wide. The assignment was replayed over both flights before minute 96, with
+  every aircraft flying and talking as recorded. That does not show what the
+  aircraft would have done instead. Channels in the order 119.0, 121.15, 124.35, 124.7:
+
+| | kord/20 before | after | kord/19 before | after |
+| --- | --- | --- | --- | --- |
+| Mean aircraft at once | 12.1, 3.8, 3.7, 4.9 | 7.9, 4.8, 5.5, 6.4 | 8.0, 2.1, 4.4, 9.9 | 5.4, 5.8, 4.9, 8.4 |
+| Most at once | 16, 6, 8, 8 | 12, 8, 8, 12 | 16, 5, 8, 15 | 9, 8, 7, 14 |
+| Close pairs across two positions | 107 of 147 | 104 | 71 of 129 | 83 |
+| Handoffs moved | | 15 of 57 | | 17 of 59 |
+
+A margin of 40 points moved about as many. One of 20 moved 19 and 22, and put 88
+of kord/19's pairs across two positions.
 
 ### The worker
 

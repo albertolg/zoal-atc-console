@@ -70,8 +70,7 @@ func TestTheModelPlacesAnAircraftAmongTorontosGroundPositions(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), perSector)
 			defer cancel()
 			started := time.Now()
-			station, found, err := d.Working(ctx, "CYYZ", contract.RoleGround,
-				offField(test.bearing, test.meters, true))
+			station, found, err := d.Working(ctx, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround, At: offField(test.bearing, test.meters, true)})
 			took := time.Since(started)
 			require.NoError(t, err)
 			require.True(t, found, "the names carry the split, so this must answer")
@@ -90,7 +89,7 @@ func TestTheModelDeclinesNamesThatCarryNoSplit(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), perSector)
 	defer cancel()
-	_, found, err := d.Working(ctx, "CYYZ", contract.RoleDeparture, offField(90, 2000, false))
+	_, found, err := d.Working(ctx, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleDeparture, At: offField(90, 2000, false)})
 	require.NoError(t, err)
 	assert.False(t, found,
 		"two positions both published as \"Departures\" distinguish nothing")

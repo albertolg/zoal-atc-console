@@ -182,18 +182,18 @@ func TestTheFieldsOwnPositionsForARole(t *testing.T) {
 	assert.Empty(t, contract.PositionsFor(ctx, stations, "", contract.RoleGround))
 
 	sectors := func(station contract.StationView, found bool, err error) contract.Sectors {
-		return contract.SectorsFunc(func(context.Context, string, contract.Role, contract.AircraftState) (contract.StationView, bool, error) {
+		return contract.SectorsFunc(func(context.Context, contract.SectorQuery) (contract.StationView, bool, error) {
 			return station, found, err
 		})
 	}
-	station, found := contract.WorkingPosition(ctx, sectors(south, true, nil), "CYYZ", contract.RoleGround, contract.AircraftState{})
+	station, found := contract.WorkingPosition(ctx, sectors(south, true, nil), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround})
 	assert.True(t, found)
 	assert.Equal(t, south, station)
 	for name, port := range map[string]contract.Sectors{
 		"absent": nil, "not placed": sectors(south, false, nil), "failed": sectors(south, true, errors.New("down")),
 		"no channel": sectors(contract.StationView{ID: "s"}, true, nil),
 	} {
-		_, found := contract.WorkingPosition(ctx, port, "CYYZ", contract.RoleGround, contract.AircraftState{})
+		_, found := contract.WorkingPosition(ctx, port, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleGround})
 		assert.False(t, found, name)
 	}
 	assert.True(t, north.ElsewhereThan(south.FrequencyHz, 118_700_000))

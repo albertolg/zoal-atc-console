@@ -170,7 +170,7 @@ func (m *Module) departingUnderUs(ctx context.Context, input contract.Input, own
 		return false
 	}
 	for _, role := range []contract.Role{contract.RoleDeparture, contract.RoleApproach} {
-		if radar, published := m.published(ctx, owner.Facility, role, input.World.Ownship); published && radar.FrequencyHz != 0 {
+		if radar, published := m.published(ctx, owner.Facility, role, input); published && radar.FrequencyHz != 0 {
 			return false
 		}
 	}

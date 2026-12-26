@@ -168,6 +168,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Console, error) 
 	sectors, err := routing.NewDirectory(dataset, routing.DirectoryConfig{
 		SectorModel: language,
 		Staffing:    redisstore.NewStaffingStore(shared), Load: redisstore.NewOccupancyStore(shared),
+		Handoffs: redisstore.NewCustodyStore(shared),
 	})
 	if err != nil {
 		return nil, err

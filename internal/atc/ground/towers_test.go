@@ -30,8 +30,8 @@ func TestACrossingIsOfferedToTheTowerThePilotIsSentTo(t *testing.T) {
 		Stations: contract.StationsFunc(func(context.Context, string) ([]contract.StationView, error) {
 			return []contract.StationView{north, south}, nil
 		}),
-		Sectors: contract.SectorsFunc(func(_ context.Context, _ string, role contract.Role, _ contract.AircraftState) (contract.StationView, bool, error) {
-			return working, role == contract.RoleTower, nil
+		Sectors: contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+			return working, query.Role == contract.RoleTower, nil
 		}),
 	}))
 	require.NoError(t, err)

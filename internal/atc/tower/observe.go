@@ -94,10 +94,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return rec.Silent("tower_crossing_going_round_the_end")
 		}
 		if state.Crossing != nil && !state.Crossing.Started && !leftTheLine(*state.Crossing, meters) &&
-			!wentRound(*state.Crossing, on.runway, input.World.Ownship, meters) &&
-			!roundAndAway(*state.Crossing, on.runway, input.World.Ownship) &&
-			!atItsOwnRunway(surface, *state.Crossing, on.runway, input.World.Ownship, meters) &&
-			!overTheRunway(*state.Crossing, on.runway, input.World.Ownship) {
+			!passedIt(surface, *state.Crossing, on.runway, input.World.Ownship, meters) {
 			// Near the runway and never on it: waiting at the hold line.
 			return m.crossingNotStarted(ctx, rec, input, surface, on, *state.Crossing)
 		}
@@ -649,7 +646,9 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input con
 		state.Crossing = &crossing
 		return m.followAcross(ctx, rec, state, input, surface, on, meters)
 	}
-	if !measurable || meters > heldShortMeters {
+	// Past the end of the runway the line itself can be farther out than that.
+	_, atLine := entryOf(surface, on, input.World.Ownship.Position())
+	if !measurable || (meters > heldShortMeters && !atLine) {
 		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_crossing_not_at_the_runway")
 	}

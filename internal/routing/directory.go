@@ -59,6 +59,11 @@ type DirectoryConfig struct {
 	// what a controller named before staffing existed.
 	Staffing Staffing
 	Load     frequency.Load
+	// Handoffs is what each flight was last told, so an aircraft sent to one
+	// of several Approach positions is always answered with that one, and only
+	// its first handoff is shared by load (approach_share.go). Without it the
+	// arrival gate alone chooses.
+	Handoffs Handoffs
 }
 
 // Directory answers one question: at the airport this aircraft is at, on the
@@ -91,6 +96,8 @@ type Directory struct {
 	// position is open.
 	staffing Staffing
 	load     frequency.Load
+	// handoffs is DirectoryConfig.Handoffs.
+	handoffs Handoffs
 	now      func() time.Time
 }
 
@@ -117,7 +124,7 @@ func NewDirectory(published Published, cfg DirectoryConfig) (*Directory, error) 
 	if published == nil {
 		return nil, fmt.Errorf("routing: a navdata dataset is required to resolve what a position transmits on")
 	}
-	directory := &Directory{published: published, model: cfg.SectorModel, staffing: cfg.Staffing, load: cfg.Load}
+	directory := &Directory{published: published, model: cfg.SectorModel, staffing: cfg.Staffing, load: cfg.Load, handoffs: cfg.Handoffs}
 	// The same dataset answers all of these questions when it can.
 	if enroute, ok := published.(Enroute); ok {
 		directory.enroute = enroute

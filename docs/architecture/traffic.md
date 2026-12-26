@@ -142,22 +142,34 @@ fencing epoch), and only it spawns. Every 2 s it saves each aircraft it flies
 to `ai-aircraft` in Redis, fenced on that epoch: the motion state
 (`motion.Snapshot`, every guidance and taxi, push and final as data), the AI
 pilot's memory (`aipilot.MindSnapshot`: what it heard and still owes, the menus
-it has seen, what it last pressed), the radios, and the spawner's record of
-it. Whoever holds the lease adopts every saved aircraft nobody flies, as soon
-as its flight lease is free, and flies it on under the same flight ID: its
-clock is the moment it was saved, so the next steps compute the seconds
-nobody flew it and nothing drawn is taken back.
+it has seen, what it last pressed, when it is to make its first call), the
+radios, and the spawner's record of it. Whoever holds the lease adopts every
+saved aircraft nobody flies, as soon as its flight lease is free, and flies it
+on under the same flight ID: its clock is the moment it was saved, so the next
+steps compute the seconds nobody flew it and nothing drawn is taken back.
 
-- A console that stops hands over: it saves, lets each aircraft go with a
-  disconnect and no session end, and releases every lease, so the next
-  console adopts the fleet at once.
+- A console that stops hands over: it stops every pilot and radio, saves each
+  aircraft as it then is, lets each go with a disconnect and no session end,
+  and releases every lease, so the next console adopts the fleet at once.
+- A console that finds a lease lost, the fleet's or one aircraft's, does the
+  same. Usually nobody took it: the console was too slow to renew, and so too
+  slow to save. It saves an aircraft only if no other console has flown it
+  since, which the flight's epoch shows: claiming the lapsed lease again gives
+  the very next number. In the simulated O'Hare flight of 25 December (kord/20)
+  such a console let its fleet go unsaved. It flew each aircraft on from a save
+  36 s old (the median of 1,930 resumes), so aircraft jumped back and 112
+  flights forgot something they had heard or said.
+- What was saved is read again once the aircraft's lease is held, because the
+  last console saves just before releasing it.
 - A console that is killed hands over nothing. Its leases lapse in 15 s and
   the next holder adopts from the last save.
 - A save older than 5 minutes is not flown on. Its record is dropped, and the
   sweep ends its session.
-- A transmission the dead console had already taken off an aircraft's egress
-  stream and not acknowledged is lost with it. The controller's readback
-  timer asks again.
+- A transmission the last console had taken off an aircraft's egress stream and
+  not finished saying stays unacknowledged. The next console reports it not
+  played, and the controller says it again. A handover used to acknowledge it
+  unheard: UAL436 lost its take-off clearance that way in the same flight, and
+  shut 27L until the end.
 
 AI flights are not recorded under `-recordings`. That directory keeps five
 sessions, and AI sessions would push the real ones out. A real pilot's

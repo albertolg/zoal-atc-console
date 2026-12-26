@@ -333,7 +333,7 @@ func (m *Module) channelFor(ctx context.Context, input contract.Input, role cont
 	}
 	// The field's own answer first, where it publishes several positions for
 	// this role and their names say which part of the aerodrome each works.
-	if station, found := contract.WorkingPosition(ctx, m.sectors, input.Station.Facility, role, input.World.Ownship); found {
+	if station, found := contract.WorkingPosition(ctx, m.sectors, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility, Role: role, At: input.World.Ownship}); found {
 		return station.FrequencyHz
 	}
 	// Distinct channels, not distinct positions: a field may publish one role

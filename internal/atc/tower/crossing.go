@@ -146,6 +146,10 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 const (
 	adjacentRunwayMeters = 800.0
 	parallelDeg          = 30.0
+	// fullLengthMeters is how much farther from the threshold than the nearest hold
+	// line another can be and still be for a full-length departure. Ground picks
+	// among the same ones.
+	fullLengthMeters = 150.0
 )
 
 // departingBeyond is the spoken name of the runway the crossing aircraft is
@@ -156,7 +160,7 @@ func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing,
 		return ""
 	}
 	next, resolved := runwayFor(surface, State{}, lent.Destination, "")
-	if !resolved || next.name == crossing.name {
+	if !resolved || next.name == crossing.name || anotherToCross(surface, crossing, next, ownship) {
 		return ""
 	}
 	if !parallel(crossing, next) {
@@ -179,6 +183,36 @@ func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing,
 		return ""
 	}
 	return next.spoken
+}
+
+// anotherToCross reports a third runway on the way to where the next one is departed
+// from full length: its hold lines nearest the threshold, or the threshold itself
+// where the field draws none. The taxi there is Ground's, and so is the next crossing.
+// A line farther down the runway can be this side of it, and is not where the aircraft
+// is going.
+func anotherToCross(surface contract.Surface, crossing, next pavement, ownship contract.AircraftState) bool {
+	threshold, _, found := ends(next)
+	if !found {
+		return false
+	}
+	start, here := threshold.Position(), ownship.Position()
+	nearest := math.Inf(1)
+	for _, node := range surface.Nodes {
+		if holdsFor(node, next.runway) {
+			nearest = math.Min(nearest, start.SurfaceMeters(node.Position()))
+		}
+	}
+	if math.IsInf(nearest, 1) {
+		return runwayBetween(surface, crossing, next, here, start)
+	}
+	for _, node := range surface.Nodes {
+		at := node.Position()
+		if holdsFor(node, next.runway) && start.SurfaceMeters(at) <= nearest+fullLengthMeters &&
+			runwayBetween(surface, crossing, next, here, at) {
+			return true
+		}
+	}
+	return false
 }
 
 // parallel reports two runways laid the same way, in either direction.

@@ -64,11 +64,11 @@ var bearingPoints = []string{
 }
 
 // Working is contract.Sectors.
-func (d *Directory) Working(ctx context.Context, facility string, role contract.Role, at contract.AircraftState) (contract.StationView, bool, error) {
+func (d *Directory) Working(ctx context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
 	if d.fields == nil {
 		return contract.StationView{}, false, nil
 	}
-	facility = strings.ToUpper(strings.TrimSpace(facility))
+	facility, role, at := strings.ToUpper(strings.TrimSpace(query.Facility)), query.Role, query.At
 	if facility == "" {
 		return contract.StationView{}, false, nil
 	}
@@ -81,6 +81,12 @@ func (d *Directory) Working(ctx context.Context, facility string, role contract.
 		// One position, or none: nothing to choose between.
 		return contract.StationView{}, false, nil
 	}
+	if role == contract.RoleApproach {
+		// Already told one: that one, open or not.
+		if told, ok := d.toldApproach(ctx, query.Flight, candidates); ok {
+			return told, true, nil
+		}
+	}
 	// Only the positions open now are named. Combined, one controller works
 	// every sector on the first published frequency, wherever the aircraft is.
 	candidates = d.staffed(ctx, facility, role, candidates)
@@ -92,6 +98,9 @@ func (d *Directory) Working(ctx context.Context, facility string, role contract.
 		return contract.StationView{}, false, err
 	}
 	if chosen, ok := d.byArrivalGate(ctx, *airport, role, candidates, at); ok {
+		if query.Handoff {
+			chosen = d.handedByLoad(ctx, query.Flight, *airport, candidates, chosen)
+		}
 		return chosen, true, nil
 	}
 	if chosen, ok := d.byName(ctx, facility, *airport, role, candidates, at); ok {

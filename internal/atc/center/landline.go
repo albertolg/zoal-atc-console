@@ -43,7 +43,7 @@ func (m *Module) arrivalDesk(ctx context.Context, input contract.Input) (contrac
 	if field == "" {
 		return contract.StationView{}, "", false
 	}
-	station, found := m.published(ctx, field, contract.RoleApproach, input.World.Ownship)
+	station, found := m.published(ctx, field, contract.RoleApproach, input)
 	if !found || station.ID == "" {
 		return contract.StationView{}, "", false
 	}

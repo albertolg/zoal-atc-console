@@ -24,6 +24,8 @@ type MindSnapshot struct {
 	Wanted  time.Time          `json:"wanted,omitzero"`
 	GaveUp  bool               `json:"gaveUp,omitempty"`
 	Asked   time.Time          `json:"asked,omitzero"`
+	// ReadyAt is when a departure makes its first call (Pilots.ReadyAt).
+	ReadyAt time.Time `json:"ready_at,omitzero"`
 	// Seats is every seat's menu on every channel. Menus and ShownAt are the
 	// one per channel the pilot decided on, read only from a snapshot that has
 	// no Seats.
@@ -44,6 +46,7 @@ func (p *Pilots) Snapshot(flightID string) (MindSnapshot, bool) {
 		Mind: m.mind, Heard: m.heard, Shown: m.shown, HeardID: m.heardID,
 		Owed: append([]contract.Element(nil), m.owed...), Due: m.due, Action: m.action,
 		Waiting: m.waiting, Wanted: m.wanted, GaveUp: m.gaveUp, Asked: m.asked,
+		ReadyAt: m.readyAt,
 	}
 	if m.mind.Menu != nil {
 		menu := *m.mind.Menu
@@ -71,6 +74,7 @@ func (p *Pilots) Resume(flightID string, s MindSnapshot) {
 		mind: s.Mind, heard: s.Heard, shown: s.Shown, heardID: s.HeardID,
 		owed: append([]contract.Element(nil), s.Owed...), due: s.Due, action: s.Action,
 		waiting: s.Waiting, wanted: s.Wanted, gaveUp: s.GaveUp, asked: s.Asked,
+		readyAt: s.ReadyAt,
 	}
 	switch {
 	case s.Seats != nil:

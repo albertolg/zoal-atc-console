@@ -101,6 +101,21 @@ func (s *AIAircraftStore) Kept(ctx context.Context, flightID string) (bool, erro
 	return n == 1, nil
 }
 
+// Get is one aircraft as it was last saved, false for one not kept.
+func (s *AIAircraftStore) Get(ctx context.Context, flightID string) (KeptAircraft, bool, error) {
+	fields, err := s.redis.Raw().HGetAll(ctx, s.key(flightID)).Result()
+	if err != nil && !errors.Is(err, redisgo.Nil) {
+		return KeptAircraft{}, false, fmt.Errorf("redis aircraft: load %s: %w", flightID, err)
+	}
+	if len(fields) == 0 {
+		return KeptAircraft{}, false, nil
+	}
+	epoch, _ := strconv.ParseUint(fields["epoch"], 10, 64)
+	saved, _ := strconv.ParseInt(fields["savedAt"], 10, 64)
+	return KeptAircraft{FlightID: flightID, Epoch: epoch, Body: []byte(fields["body"]),
+		SavedAt: time.UnixMilli(saved)}, true, nil
+}
+
 // Load is every aircraft kept. One whose record has lapsed leaves the index.
 func (s *AIAircraftStore) Load(ctx context.Context) ([]KeptAircraft, error) {
 	ids, err := s.redis.Raw().SMembers(ctx, s.indexKey()).Result()
@@ -109,18 +124,15 @@ func (s *AIAircraftStore) Load(ctx context.Context) ([]KeptAircraft, error) {
 	}
 	out := make([]KeptAircraft, 0, len(ids))
 	for _, id := range ids {
-		fields, err := s.redis.Raw().HGetAll(ctx, s.key(id)).Result()
-		if err != nil && !errors.Is(err, redisgo.Nil) {
-			return nil, fmt.Errorf("redis aircraft: load %s: %w", id, err)
+		aircraft, found, err := s.Get(ctx, id)
+		if err != nil {
+			return nil, err
 		}
-		if len(fields) == 0 {
+		if !found {
 			_ = s.redis.Raw().SRem(ctx, s.indexKey(), id).Err()
 			continue
 		}
-		epoch, _ := strconv.ParseUint(fields["epoch"], 10, 64)
-		saved, _ := strconv.ParseInt(fields["savedAt"], 10, 64)
-		out = append(out, KeptAircraft{FlightID: id, Epoch: epoch, Body: []byte(fields["body"]),
-			SavedAt: time.UnixMilli(saved)})
+		out = append(out, aircraft)
 	}
 	return out, nil
 }

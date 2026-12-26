@@ -16,28 +16,45 @@ import "context"
 // the open positions apart, the answer is the one whose channel is quietest. It
 // is false where no load is kept to say so, and the role falls back to the
 // channel it would have named anyway. A clearance never depends on it.
+//
+// An arrival's first handoff to Approach may go to a quieter position than its
+// arrival gate's (docs/development/routing-and-delivery.md).
 type Sectors interface {
 	// Working reports the position that works this aircraft, where the field
 	// publishes several for the role and the aircraft can be placed among
 	// them.
-	Working(ctx context.Context, facility string, role Role, at AircraftState) (StationView, bool, error)
+	Working(ctx context.Context, query SectorQuery) (StationView, bool, error)
+}
+
+// SectorQuery is which aircraft is asked about, and for what.
+type SectorQuery struct {
+	// Flight is the aircraft's flight ID. One already told a position is
+	// answered with that position, so the answer never moves under it.
+	Flight   string
+	Facility string
+	Role     Role
+	At       AircraftState
+	// Handoff is a radar controller handing the aircraft to the role now, the
+	// one time how busy the channels are may choose between them. A question
+	// about a frequency leaves it false.
+	Handoff bool
 }
 
 // SectorsFunc adapts a function, for tests and small compositions.
-type SectorsFunc func(context.Context, string, Role, AircraftState) (StationView, bool, error)
+type SectorsFunc func(context.Context, SectorQuery) (StationView, bool, error)
 
-func (f SectorsFunc) Working(ctx context.Context, facility string, role Role, at AircraftState) (StationView, bool, error) {
-	return f(ctx, facility, role, at)
+func (f SectorsFunc) Working(ctx context.Context, query SectorQuery) (StationView, bool, error) {
+	return f(ctx, query)
 }
 
 // WorkingPosition is the position the field's own published split puts an
 // aircraft with, and false where nothing published distinguishes one or the
 // port is absent.
-func WorkingPosition(ctx context.Context, sectors Sectors, facility string, role Role, at AircraftState) (StationView, bool) {
+func WorkingPosition(ctx context.Context, sectors Sectors, query SectorQuery) (StationView, bool) {
 	if sectors == nil {
 		return StationView{}, false
 	}
-	station, found, err := sectors.Working(ctx, facility, role, at)
+	station, found, err := sectors.Working(ctx, query)
 	if err != nil || !found || station.FrequencyHz == 0 {
 		return StationView{}, false
 	}

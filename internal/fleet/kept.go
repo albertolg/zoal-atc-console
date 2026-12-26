@@ -20,6 +20,20 @@ type kept struct {
 	Spawned  *spawnedAs            `json:"spawned,omitempty"`
 }
 
+var (
+	// errNotKept is an aircraft that left between being listed and adopted.
+	errNotKept = errors.New("fleet: the aircraft is no longer kept")
+	// errCannotFlyOn is a saved aircraft this build cannot fly.
+	errCannotFlyOn = errors.New("fleet: the kept aircraft cannot fly on")
+)
+
+// giveUpOn drops what was kept of an aircraft that cannot be flown on, so the
+// sweep finds a flight nobody flies and ends it.
+func (s *holder) giveUpOn(ctx context.Context, flightID string, epoch uint64, cause error) {
+	s.log.Warn("kept ai aircraft cannot fly on", "flight_id", flightID, "error", cause)
+	_ = s.store.Drop(ctx, flightID, epoch)
+}
+
 // adopt flies on every saved aircraft nobody flies. One whose lease another
 // console still holds is tried again next tick: the console that let it go
 // releases it, and one that died lets it lapse.
@@ -51,24 +65,42 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 		}
 		var k kept
 		if err := json.Unmarshal(record.Body, &k); err != nil {
-			s.log.Warn("kept ai aircraft unreadable", "flight_id", record.FlightID, "error", err)
-			_ = s.store.Drop(ctx, record.FlightID, epoch)
+			s.giveUpOn(ctx, record.FlightID, epoch, err)
 			continue
 		}
-		if err := s.fleet.resume(record.FlightID, k.Flown); err != nil {
-			s.log.Warn("kept ai aircraft cannot fly on", "flight_id", record.FlightID, "error", err)
-			_ = s.store.Drop(ctx, record.FlightID, epoch)
-			continue
-		}
-		if err := s.cockpit.Resume(ctx, k.Aircraft, s.fleet.position(record.FlightID), k.Radio); err != nil {
+		// What is flown on is read again once the lease is held (Resume): the
+		// console letting the aircraft go saves it just before.
+		err := s.cockpit.Resume(ctx, k.Aircraft, s.fleet.position(record.FlightID), func(ctx context.Context) (aipilot.Radio, error) {
+			newest, found, err := s.store.Get(ctx, record.FlightID)
+			if err != nil {
+				return aipilot.Radio{}, err
+			}
+			if !found {
+				return aipilot.Radio{}, errNotKept
+			}
+			record, k = newest, kept{}
+			if err := json.Unmarshal(newest.Body, &k); err != nil {
+				return aipilot.Radio{}, errors.Join(errCannotFlyOn, err)
+			}
+			if err := s.fleet.resume(newest.FlightID, k.Flown); err != nil {
+				return aipilot.Radio{}, errors.Join(errCannotFlyOn, err)
+			}
+			if k.Mind != nil {
+				// Before the radio is on, or a menu that arrives first is lost.
+				s.pilots.Resume(newest.FlightID, *k.Mind)
+			}
+			return k.Radio, nil
+		})
+		if err != nil {
 			s.fleet.remove(record.FlightID)
-			if !errors.Is(err, gateway.ErrFlightOwned) {
+			s.pilots.Forget(record.FlightID)
+			switch {
+			case errors.Is(err, errCannotFlyOn):
+				s.giveUpOn(ctx, record.FlightID, epoch, err)
+			case !errors.Is(err, gateway.ErrFlightOwned) && !errors.Is(err, errNotKept):
 				s.log.Warn("kept ai aircraft not boarded", "flight_id", record.FlightID, "error", err)
 			}
 			continue
-		}
-		if k.Mind != nil {
-			s.pilots.Resume(record.FlightID, *k.Mind)
 		}
 		if as, found := spawnedRecord(record.FlightID, k.Spawned); found {
 			if s.spawner != nil {
@@ -101,8 +133,7 @@ func spawnedRecord(flightID string, saved *spawnedAs) (spawnedAs, bool) {
 // save writes every aircraft aboard under the fleet epoch, and reports false
 // when a newer holder has written one: this console no longer flies the fleet.
 func (s *holder) save(ctx context.Context, now time.Time) bool {
-	lease, held := s.held()
-	if !held {
+	if !s.Holding() {
 		return true
 	}
 	who := s.aircraft()
@@ -111,20 +142,30 @@ func (s *holder) save(ctx context.Context, now time.Time) bool {
 		if !known {
 			continue
 		}
-		body, ok := s.keep(aircraft)
-		if !ok {
-			continue
-		}
-		written, err := s.store.Save(ctx, id, lease.Epoch, body, now)
-		if err != nil {
-			s.log.Warn("ai aircraft not saved", "flight_id", id, "error", err)
-			continue
-		}
-		if !written {
+		if !s.saveOne(ctx, aircraft, now) {
 			return false
 		}
 	}
 	return true
+}
+
+// saveOne writes one aircraft under the fleet epoch, and reports false when a
+// newer holder has written it. One that could not be written is logged.
+func (s *holder) saveOne(ctx context.Context, aircraft aipilot.Aircraft, now time.Time) bool {
+	lease, held := s.held()
+	if !held {
+		return true
+	}
+	body, ok := s.keep(aircraft)
+	if !ok {
+		return true
+	}
+	written, err := s.store.Save(ctx, aircraft.FlightID, lease.Epoch, body, now)
+	if err != nil {
+		s.log.Warn("ai aircraft not saved", "flight_id", aircraft.FlightID, "error", err)
+		return true
+	}
+	return written
 }
 
 // keep is one aircraft as it is kept.

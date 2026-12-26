@@ -64,8 +64,7 @@ func TestArrivalsAreSplitByGateWhenOnlyTheSpokenPlaceDiffers(t *testing.T) {
 
 	seen := map[contract.FrequencyHz]bool{}
 	for gate, p := range corners {
-		station, found, err := d.Working(ctx, "CYYZ", contract.RoleApproach,
-			contract.AircraftState{LatitudeDeg: p.LatitudeDeg, LongitudeDeg: p.LongitudeDeg, AltitudeFtMSL: 10000})
+		station, found, err := d.Working(ctx, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleApproach, At: contract.AircraftState{LatitudeDeg: p.LatitudeDeg, LongitudeDeg: p.LongitudeDeg, AltitudeFtMSL: 10000}})
 		require.NoError(t, err)
 		require.True(t, found, "%s: the gate decides", gate)
 		seen[station.FrequencyHz] = true
@@ -76,6 +75,11 @@ func TestArrivalsAreSplitByGateWhenOnlyTheSpokenPlaceDiffers(t *testing.T) {
 func (*arrivals) Fix(_ context.Context, ident string, _, _ float64) (navdata.Fix, bool, error) {
 	p, ok := corners[ident]
 	return navdata.Fix{Ident: ident, LatitudeDeg: p.LatitudeDeg, LongitudeDeg: p.LongitudeDeg}, ok, nil
+}
+
+// Airports is Toronto alone, near enough to every gate to be called from it.
+func (*arrivals) Airports(context.Context) ([]navdata.AirportSummary, error) {
+	return []navdata.AirportSummary{{ICAO: "CYYZ", LatitudeDeg: 43.677, LongitudeDeg: -79.63}}, nil
 }
 
 func (*arrivals) Manifest() navdata.Manifest { return navdata.Manifest{DatasetID: "test-dataset"} }
@@ -91,8 +95,7 @@ func TestAnArrivalIsHandedToTheSectorOfItsGate(t *testing.T) {
 
 	working := func(gate string, onGround bool) (contract.StationView, bool) {
 		p := corners[gate]
-		station, found, err := d.Working(ctx, "CYYZ", contract.RoleApproach,
-			contract.AircraftState{LatitudeDeg: p.LatitudeDeg, LongitudeDeg: p.LongitudeDeg, AltitudeFtMSL: 10000, OnGround: onGround})
+		station, found, err := d.Working(ctx, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleApproach, At: contract.AircraftState{LatitudeDeg: p.LatitudeDeg, LongitudeDeg: p.LongitudeDeg, AltitudeFtMSL: 10000, OnGround: onGround}})
 		require.NoError(t, err)
 		return station, found
 	}
@@ -108,7 +111,7 @@ func TestAnArrivalIsHandedToTheSectorOfItsGate(t *testing.T) {
 
 	_, found := working("IMEBA", true)
 	assert.False(t, found, "an aircraft on the ground is not arriving over a gate")
-	other, found, err := d.Working(ctx, "CYYZ", contract.RoleDeparture, contract.AircraftState{LatitudeDeg: 44.6, LongitudeDeg: -78.3})
+	other, found, err := d.Working(ctx, contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleDeparture, At: contract.AircraftState{LatitudeDeg: 44.6, LongitudeDeg: -78.3}})
 	require.NoError(t, err)
 	assert.False(t, found, "only Approach is split by gate (%v)", other)
 }
@@ -135,8 +138,7 @@ func TestWithNoPublishedLabelsTheNamesSayWhetherTheGatesSplitIt(t *testing.T) {
 		d, err := routing.NewDirectory(&unlabelled{arrivals{dataset(stations...)}}, routing.DirectoryConfig{})
 		require.NoError(t, err)
 		gate := corners["LINNG"]
-		_, found, err := d.Working(t.Context(), "CYYZ", contract.RoleApproach,
-			contract.AircraftState{LatitudeDeg: gate.LatitudeDeg, LongitudeDeg: gate.LongitudeDeg, AltitudeFtMSL: 10000})
+		_, found, err := d.Working(t.Context(), contract.SectorQuery{Facility: "CYYZ", Role: contract.RoleApproach, At: contract.AircraftState{LatitudeDeg: gate.LatitudeDeg, LongitudeDeg: gate.LongitudeDeg, AltitudeFtMSL: 10000}})
 		require.NoError(t, err)
 		return found
 	}

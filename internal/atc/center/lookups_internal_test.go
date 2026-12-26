@@ -215,3 +215,17 @@ func TestABearingIsOneOfEightDirections(t *testing.T) {
 		assert.Equal(t, want, compass(bearing), "%v degrees", bearing)
 	}
 }
+
+// A frequency asked for is a question, not a handoff: how busy the channels are
+// has no say in it.
+func TestAFrequencyLookupIsNotAHandoff(t *testing.T) {
+	var asked contract.SectorQuery
+	m, input := displays(nil, nil), overOttawa()
+	input.Flight.ID = "test-flight"
+	m.sectors = contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+		asked = query
+		return contract.StationView{}, false, nil
+	})
+	lookedUp(m, input, lookupFrequency, "CYOW", "approach")
+	assert.Equal(t, contract.SectorQuery{Flight: "test-flight", Facility: "CYOW", Role: contract.RoleApproach, At: input.World.Ownship}, asked)
+}
