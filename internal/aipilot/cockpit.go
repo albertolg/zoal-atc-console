@@ -109,6 +109,9 @@ type Cockpit struct {
 	mu       sync.Mutex
 	flights  map[string]*boarded
 	boarding map[string]bool
+	// lost is each aircraft whose lease lapsed or was taken, until whoever
+	// flies it has seen what it was left as (Still) and drops it.
+	lost map[string]*boarded
 }
 
 // NewCockpit is a cockpit with no aircraft yet.
@@ -148,7 +151,7 @@ func NewCockpit(own gateway.Ownership, stream event.Stream, cfg CockpitConfig, l
 		log = slog.Default()
 	}
 	return &Cockpit{own: own, stream: stream, cfg: cfg, log: log,
-		flights: map[string]*boarded{}, boarding: map[string]bool{}}, nil
+		flights: map[string]*boarded{}, boarding: map[string]bool{}, lost: map[string]*boarded{}}, nil
 }
 
 // Run renews every lease the cockpit holds until the context ends, and lets a
@@ -208,8 +211,11 @@ type boarded struct {
 	// position source's.
 	squawk atomic.Int64
 	// calls names each call this aircraft announces.
-	calls    atomic.Uint64
-	lease    gateway.Lease
+	calls atomic.Uint64
+	lease gateway.Lease
+	// regained is the lease claimed back after lease lapsed (Still), zero
+	// where none was. The cockpit's mu guards it.
+	regained gateway.Lease
 	identity gateway.Identity
 	session  string
 	// opened is when the flight connected, which names its session's end.
@@ -231,11 +237,16 @@ func (c *Cockpit) Board(ctx context.Context, aircraft Aircraft, position Positio
 // that console's pilot had set them. They are set before the first report,
 // because one frame on the starting channel would look to every frequency gate
 // like a pilot who had retuned.
-func (c *Cockpit) Resume(ctx context.Context, aircraft Aircraft, position Position, radio Radio) error {
-	return c.board(ctx, aircraft, position, &radio)
+//
+// left reads what that console left, and answers its radios. It is called once
+// the lease is held, because the last console saves the aircraft and only then
+// lets the lease go: anything read earlier may be older. Its error leaves the
+// aircraft unboarded.
+func (c *Cockpit) Resume(ctx context.Context, aircraft Aircraft, position Position, left func(context.Context) (Radio, error)) error {
+	return c.board(ctx, aircraft, position, left)
 }
 
-func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Position, radio *Radio) error {
+func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Position, left func(context.Context) (Radio, error)) error {
 	if !Simulated(aircraft.FlightID) {
 		return fmt.Errorf("aipilot: %q is not a flight this console flies (want prefix %q)", aircraft.FlightID, IDPrefix)
 	}
@@ -259,6 +270,13 @@ func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Positio
 	if err != nil {
 		return err
 	}
+	var radio Radio
+	if left != nil {
+		if radio, err = left(ctx); err != nil {
+			_ = c.own.Release(ctx, lease)
+			return err
+		}
+	}
 	now := c.cfg.Now()
 	identity := gateway.Identity{
 		FlightID: aircraft.FlightID, ConnectionID: aircraft.FlightID + "#" + strconv.FormatUint(lease.Epoch, 10),
@@ -267,12 +285,10 @@ func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Positio
 	b := &boarded{aircraft: aircraft, position: position, lease: lease, identity: identity, opened: now,
 		session: aircraft.FlightID + "@" + strconv.FormatInt(now.UnixMilli(), 10), done: make(chan struct{})}
 	b.tuned.Store(uint64(math.Round(position(now).COM1FreqMHz * 1e6)))
-	if radio != nil {
-		if radio.Tuned != 0 {
-			b.tuned.Store(uint64(radio.Tuned))
-		}
-		b.squawk.Store(int64(radio.Squawk))
+	if radio.Tuned != 0 {
+		b.tuned.Store(uint64(radio.Tuned))
 	}
+	b.squawk.Store(int64(radio.Squawk))
 	if err := c.publish(ctx, gateway.PresenceStream, event.TypePluginConnected,
 		identity.ConnectionID+":connected", now, aircraft.FlightID, gateway.Connected{
 			Identity: identity, Language: string(contract.LanguageEnglish), At: now,
@@ -290,6 +306,7 @@ func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Positio
 	b.stop, b.flying = stop, flying
 	c.mu.Lock()
 	c.flights[aircraft.FlightID] = b
+	delete(c.lost, aircraft.FlightID)
 	c.mu.Unlock()
 	go c.fly(flying, b)
 	c.log.Info("ai aircraft boarded", "flight_id", aircraft.FlightID, "callsign", aircraft.Callsign, "epoch", lease.Epoch)
@@ -315,12 +332,75 @@ func (c *Cockpit) Drop(ctx context.Context, flightID, reason string) error {
 	return c.leave(ctx, flightID, reason, false)
 }
 
+// Still stops the radio and the reports of the aircraft named, all at once,
+// and waits until each has stopped: from then on nothing more is heard or said
+// aboard, and what its pilot knows is final. It answers the ones no other
+// console has flown since this one held their leases, whose state here is
+// therefore the newest there is. They stay aboard, or lost, until Drop.
+//
+// A lease that lapsed proves nothing by itself: usually this console was too
+// slow to renew it and nobody took it. Every claim counts the flight's epoch
+// up, so claiming it again and getting the very next epoch shows that nobody
+// held it in between. The lease is then held until Drop.
+func (c *Cockpit) Still(ctx context.Context, flightIDs []string) map[string]bool {
+	still := map[string]*boarded{}
+	c.mu.Lock()
+	for _, id := range flightIDs {
+		b := c.flights[id]
+		if b == nil {
+			b = c.lost[id]
+		}
+		if b != nil {
+			still[id] = b
+			b.stop()
+		}
+	}
+	c.mu.Unlock()
+	newest := map[string]bool{}
+	if len(still) == 0 {
+		return newest
+	}
+	leases := make([]gateway.Lease, 0, len(still))
+	for id, b := range still {
+		<-b.done
+		newest[id] = true
+		leases = append(leases, b.lease)
+	}
+	lapsed, err := c.own.Renew(ctx, leases...)
+	if err != nil {
+		c.log.Warn("ai leases not confirmed", "flights", len(leases), "error", err)
+		return map[string]bool{}
+	}
+	for _, old := range lapsed {
+		delete(newest, old.FlightID)
+		lease, err := c.own.Claim(ctx, old.FlightID)
+		if err != nil {
+			if !errors.Is(err, gateway.ErrFlightOwned) {
+				c.log.Warn("ai lease not claimed back", "flight_id", old.FlightID, "error", err)
+			}
+			continue
+		}
+		c.mu.Lock()
+		still[old.FlightID].regained = lease
+		c.mu.Unlock()
+		if lease.Epoch == old.Epoch+1 {
+			newest[old.FlightID] = true
+		}
+	}
+	return newest
+}
+
 func (c *Cockpit) leave(ctx context.Context, flightID, reason string, end bool) error {
 	c.mu.Lock()
 	b, found := c.flights[flightID]
+	gone, wasLost := c.lost[flightID]
 	delete(c.flights, flightID)
+	delete(c.lost, flightID)
 	c.mu.Unlock()
 	if !found {
+		if wasLost {
+			return c.release(ctx, gone)
+		}
 		return nil
 	}
 	b.stop()
@@ -339,11 +419,23 @@ func (c *Cockpit) leave(ctx context.Context, flightID, reason string, end bool) 
 		}); err == nil {
 		err = gone
 	}
-	if released := c.own.Release(ctx, b.lease); err == nil {
+	if released := c.release(ctx, b); err == nil {
 		err = released
 	}
 	c.log.Info("ai aircraft left", "flight_id", flightID, "reason", reason, "ended", end)
 	return err
+}
+
+// release gives back the lease an aircraft is held by now. One another console
+// took is not this one's to release, and stays.
+func (c *Cockpit) release(ctx context.Context, b *boarded) error {
+	c.mu.Lock()
+	lease := b.lease
+	if b.regained.Epoch != 0 {
+		lease = b.regained
+	}
+	c.mu.Unlock()
+	return c.own.Release(ctx, lease)
 }
 
 // endSession publishes the end of one flight session, once.
@@ -417,6 +509,7 @@ func (c *Cockpit) renew(ctx context.Context) {
 		b, found := c.flights[lease.FlightID]
 		if found && b.lease.Epoch == lease.Epoch {
 			delete(c.flights, lease.FlightID)
+			c.lost[lease.FlightID] = b
 		} else {
 			found = false
 		}
@@ -426,7 +519,7 @@ func (c *Cockpit) renew(ctx context.Context) {
 			// waiting for each of many in turn could hold the other leases'
 			// renewal past their expiry.
 			b.stop()
-			c.log.Warn("ai lease lost; another console flies it now", "flight_id", lease.FlightID)
+			c.log.Warn("ai lease lost", "flight_id", lease.FlightID)
 		}
 	}
 }
@@ -504,6 +597,19 @@ func (c *Cockpit) aboard(flightID string) (*boarded, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	b, found := c.flights[flightID]
+	return b, found
+}
+
+// aboardOrLost is aboard, and an aircraft whose lease was lost too, until it is
+// dropped: its radios are still set and read, so what is saved of it is what
+// its pilot last did.
+func (c *Cockpit) aboardOrLost(flightID string) (*boarded, bool) {
+	if b, found := c.aboard(flightID); found {
+		return b, true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	b, found := c.lost[flightID]
 	return b, found
 }
 

@@ -64,8 +64,11 @@ type Pilots struct {
 	cfg     PilotsConfig
 	log     *slog.Logger
 
-	mu    sync.Mutex
-	minds map[string]*pilotMind
+	// acting is held for a whole tick, so that Hold can wait one out. It is
+	// always taken before mu.
+	acting sync.Mutex
+	mu     sync.Mutex
+	minds  map[string]*pilotMind
 }
 
 // NewPilots is a cockpit and the pilots aboard it. They are built together
@@ -236,7 +239,18 @@ func (p *Pilots) Forget(flightID string) {
 	delete(p.minds, flightID)
 }
 
+// Hold waits until every pilot has finished what it is doing, and keeps them
+// all from doing more until release is called. What a snapshot and the aircraft
+// say then agree: no pilot is halfway between deciding to tune or fly something
+// and having done it.
+func (p *Pilots) Hold() (release func()) {
+	p.acting.Lock()
+	return p.acting.Unlock
+}
+
 func (p *Pilots) tick(ctx context.Context) {
+	p.acting.Lock()
+	defer p.acting.Unlock()
 	aboard := map[string]bool{}
 	for _, id := range p.cockpit.Aboard() {
 		aboard[id] = true

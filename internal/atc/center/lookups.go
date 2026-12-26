@@ -148,7 +148,7 @@ func (m *Module) lookedUp(ctx context.Context, input contract.Input, call answer
 		if !known || m.stations == nil {
 			return nil
 		}
-		station, found := m.published(ctx, call.Args[0], role, input.World.Ownship)
+		station, found := m.published(ctx, call.Args[0], role, input)
 		if !found || station.FrequencyHz == 0 {
 			return nil
 		}

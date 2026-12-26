@@ -62,7 +62,7 @@ func TestPositionsNothingTellsApartShareTheTalking(t *testing.T) {
 		now: func() time.Time { return noon }}
 	atTheGate := contract.AircraftState{LatitudeDeg: 41.975, LongitudeDeg: -87.90, OnGround: true}
 
-	ground, found, err := d.Working(ctx, "KORD", contract.RoleGround, atTheGate)
+	ground, found, err := d.Working(ctx, contract.SectorQuery{Facility: "KORD", Role: contract.RoleGround, At: atTheGate})
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.Equal(t, contract.FrequencyHz(121_900_000), ground.FrequencyHz, "the quietest of the three")
@@ -70,13 +70,13 @@ func TestPositionsNothingTellsApartShareTheTalking(t *testing.T) {
 	// Labels that differ are for the model to read. With none here, or an
 	// aircraft too far out to ask about, they say nothing either.
 	load.busy[119_250_000] = 0.5
-	clearance, found, err := d.Working(ctx, "KORD", contract.RoleDelivery, atTheGate)
+	clearance, found, err := d.Working(ctx, contract.SectorQuery{Facility: "KORD", Role: contract.RoleDelivery, At: atTheGate})
 	require.NoError(t, err)
 	assert.True(t, found)
 	assert.Equal(t, contract.FrequencyHz(121_600_000), clearance.FrequencyHz)
 
 	load.fail = true
-	ground, _, err = d.Working(ctx, "KORD", contract.RoleGround, atTheGate)
+	ground, _, err = d.Working(ctx, contract.SectorQuery{Facility: "KORD", Role: contract.RoleGround, At: atTheGate})
 	require.NoError(t, err)
 	assert.Equal(t, contract.FrequencyHz(121_675_000), ground.FrequencyHz, "a load that cannot be read names the first")
 }

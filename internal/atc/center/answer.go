@@ -318,7 +318,7 @@ func (m *Module) runwayFrom(ctx context.Context, input contract.Input) (string, 
 	if err != nil || !onTheBoard || strip.DestinationICAO == "" {
 		return "", ""
 	}
-	approach, found := m.published(ctx, strip.DestinationICAO, contract.RoleApproach, input.World.Ownship)
+	approach, found := m.published(ctx, strip.DestinationICAO, contract.RoleApproach, input)
 	if !found {
 		return "", ""
 	}

@@ -2139,3 +2139,69 @@ In no flight do two aircraft wait for each other by the new rule.
 
 **Tests.** `line_ahead_test.go` and `departure_cancelled_test.go`, with the recorded positions. Not verified in the
 simulator.
+
+## T81: past the hold line, never over the runway, and still "crossing"
+
+**What happened.** Simulated O'Hare, 25 December 2026, minute 76.8. GJS4587, from 28C to the south cargo stands, was
+cleared across 28R on Papa. Papa runs beside 28R, 182 metres from it, past two hold lines for it, and turns onto
+Yankee, away from it. GJS4587 was never nearer 28R than 174 metres nor past its end. At 78.3 it stopped at the hold line
+for 28C on Yankee, 251 metres from 28R, and stood there for the other 102 minutes. 28R was held for it all that time.
+UAL321, told to line up on 28R at 79.9, never got its takeoff clearance, and nobody else was cleared to depart from it.
+
+**Why.** Every way a crossing ended wanted the aircraft on the runway, over it, round its end, or more than 300 metres
+away. One that has started is never cancelled (T77), so the hold was renewed on every report. Tower kept the aircraft,
+so Ground never offered it for 28C.
+
+**What changed.**
+- `atTheNextRunway`: a crossing is also over when the aircraft has left the place it was cleared from, is more than 150
+  metres from the runway, and has stopped at the hold line of another one, turned toward that one and away from the one
+  it was to cross. It cannot come back without a clearance for the other. It goes back to Ground, which offers it for
+  the next runway.
+- A crossing held short is worked at its hold line however far from the runway that line is. The one for 28C on Yankee
+  is 450 metres from the end of 28C, and beyond 300 metres nobody was cleared without calling again.
+
+**Checked against the recordings** of eight O'Hare flights, 307 crossings: the new rule ends GJS4587's and no other.
+
+**Left as it is.**
+- One stopped anywhere else, such as in a line on Yankee behind another at that hold line, keeps the runway until it
+  moves up.
+- Ground offers a crossing for a hold line on a route that never goes over the runway. The simulator's diagram marks
+  that piece of Papa as part of 28R's arrival area. That is Ground's to decide.
+
+**Tests.** `next_runway_test.go`, with the recorded positions, and
+`TestAnAircraftAtTheNextRunwayIsHandedBackAndClearedAcrossThat` with Ground and Tower together. Not verified in the
+simulator.
+
+## T82: kept to depart with another runway still to cross
+
+**What happened.** Simulated O'Hare, 25 December 2026, minute 21. SKW5402 taxied at Milwaukee to 19R by Golf, Echo and
+Foxtrot. Ground's route goes over 31 and then over 25R, and said to hold short of both. Tower said "cross runway three
+one, hold short of runway one niner right", gave 31 back at 21.8, kept the aircraft to depart and told Ground its taxi
+was over. SKW5402 stopped at the 25R hold line on Echo, 277 metres past the 31 line, as it had been told to. It called ready at
+22.0 and was told to hold short of 19R, which is right there. Tower was waiting for it to come nearer and Ground was no
+longer working it, so nobody cleared it over 25R. It stood for 158 minutes.
+
+**Why.** The crossing ended at 19R because a 19R hold line lies just across 31 with no runway between
+(`holdLineBeyond`). That line is on Victor, 382 metres down the runway. A full-length departure uses the one on Foxtrot,
+98 metres from the threshold, and 25R is on the way there. For a parallel nobody asked what lay between.
+
+**What changed** (`anotherToCross`, in `crossing.go`). A crossing does not end at the departure runway while a third runway
+lies on the straight way to a hold line for its full length: one within 150 metres of the nearest to the threshold,
+as Ground counts them. Without hold lines on the field's diagram the threshold is used. The aircraft goes back to Ground
+on the far side, and Ground lends it again for the next runway. The last crossing still ends at the departure runway.
+
+**What a pilot hears.** "Cross runway three one", without "hold short of runway one niner right", and then "contact Ground".
+
+**Checked against the fields.** X-Plane draws 531 fields with three runways or more. Of 1,917 pairs of a hold line and a
+departure runway for which the crossing ended there, 172 had a third runway on the shortest taxi. 156 of those now go
+back to Ground. So do 54 that had none, at the cost of one more frequency change.
+
+**It is older than this flight.** Ten earlier O'Hare recordings have the same clearance at Milwaukee, 20 times (SKW5402,
+SKW5804, SKW5559). Ground's taxi did not name 25R then, and all 20 crossed it without a clearance and took off. Since
+Ground names every runway on the route and the aircraft stops short of each, it stands there instead.
+
+**Left as it is.** In the other 16 the taxi goes round over a third runway that is not on the straight way. Ground knows
+its route and Tower does not. If the handoff said that another crossing follows, nothing would have to be judged from the
+diagram, but that is a change to Ground too.
+
+**Tests.** `third_runway_test.go`, on the recorded positions. Not verified in the simulator.

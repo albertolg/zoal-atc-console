@@ -121,14 +121,14 @@ func TestAStoppingConsoleHandsItsFleetOver(t *testing.T) {
 	a.board(t)
 	fly(a, 500*time.Millisecond)
 	was, _ := a.fleet.Position(taxiing.FlightID)
-	a.holder.handOver(ctx, aipilot.ReasonConsoleStopping, true)
+	a.holder.handOver(ctx, aipilot.ReasonConsoleStopping)
 	assert.Empty(t, a.cockpit.Aboard())
 
 	b.holder.tick(ctx)
 	require.True(t, b.holder.Holding(), "the next console takes the fleet at once")
 	takenOver(t, b, was)
 	noSessionEnded(t, b.streams)
-	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping, true)
+	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping)
 }
 
 // A console that is killed hands nothing over. Its leases lapse, and the next
@@ -157,7 +157,7 @@ func TestAKilledConsolesFleetIsFlownOn(t *testing.T) {
 	written, err := a.holder.store.Save(ctx, taxiing.FlightID, a.holder.lease.Epoch, []byte(`{}`), time.Now())
 	require.NoError(t, err)
 	assert.False(t, written)
-	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping, true)
+	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping)
 }
 
 var scheduled = aipilot.Aircraft{FlightID: "ai:tt:101128:20261201", Callsign: "RPA3569", ICAOType: "E75L", ModeS: 0xc18000}
@@ -197,7 +197,7 @@ func TestATimetableFlightKeepsItsSpawnerRecordAcrossConsoles(t *testing.T) {
 	a.holder.saved = time.Time{}
 	a.holder.tick(ctx)
 	assert.Nil(t, keptSpawned(t, a, scheduled.FlightID), "a console with no spawner knows nothing to save")
-	a.holder.handOver(ctx, aipilot.ReasonConsoleStopping, true)
+	a.holder.handOver(ctx, aipilot.ReasonConsoleStopping)
 
 	b.holder.tick(ctx)
 	require.True(t, b.holder.Holding())
@@ -207,7 +207,7 @@ func TestATimetableFlightKeepsItsSpawnerRecordAcrossConsoles(t *testing.T) {
 	assert.Equal(t, &spawnedAs{Timetable: 101128}, keptSpawned(t, b, scheduled.FlightID),
 		"the record carried through a console with no spawner")
 
-	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping, true)
+	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping)
 	c := newConsole(t, prefix, "console-c")
 	c.holder.spawner = &spawner{}
 	c.holder.spawner.reset()
@@ -217,7 +217,7 @@ func TestATimetableFlightKeepsItsSpawnerRecordAcrossConsoles(t *testing.T) {
 	as, found := c.holder.spawner.record(scheduled.FlightID)
 	require.True(t, found, "the spawner lets it go as one it spawned")
 	assert.Equal(t, int64(101128), as.Timetable)
-	c.holder.handOver(ctx, aipilot.ReasonConsoleStopping, true)
+	c.holder.handOver(ctx, aipilot.ReasonConsoleStopping)
 }
 
 func TestTimetableOf(t *testing.T) {

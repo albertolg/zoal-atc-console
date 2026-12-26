@@ -21,7 +21,7 @@ func TestAnOperatorsRequestToAnyConsoleIsCarriedOutByTheFleetsHolder(t *testing.
 	a.holder.tick(ctx)
 	require.True(t, a.holder.Holding())
 	a.board(t)
-	t.Cleanup(func() { a.holder.handOver(context.Background(), "test", false) })
+	t.Cleanup(func() { a.holder.handOver(context.Background(), "test") })
 	var served []fleetRequest
 	a.holder.serve = func(ctx context.Context, request fleetRequest) {
 		served = append(served, request)

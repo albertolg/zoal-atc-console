@@ -35,9 +35,8 @@ func twoTowers() contract.Stations {
 }
 
 func sectorWorking(station string, channel contract.FrequencyHz) contract.Sectors {
-	return contract.SectorsFunc(func(_ context.Context, _ string, role contract.Role,
-		_ contract.AircraftState) (contract.StationView, bool, error) {
-		if role != contract.RoleTower {
+	return contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+		if query.Role != contract.RoleTower {
 			return contract.StationView{}, false, nil
 		}
 		return contract.StationView{
@@ -66,8 +65,7 @@ func TestTheHandoffNamesTheSectorThatWorksTheAircraft(t *testing.T) {
 // With no sector answer, the pilot is given the first published frequency
 // rather than none.
 func TestTheHandoffFallsBackToTheFirstPublished(t *testing.T) {
-	quiet := contract.SectorsFunc(func(_ context.Context, _ string, _ contract.Role,
-		_ contract.AircraftState) (contract.StationView, bool, error) {
+	quiet := contract.SectorsFunc(func(context.Context, contract.SectorQuery) (contract.StationView, bool, error) {
 		return contract.StationView{}, false, nil
 	})
 	h := splitField(t, quiet)

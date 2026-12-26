@@ -27,7 +27,7 @@ func (m *Module) channelFor(ctx context.Context, input contract.Input, role cont
 	}
 	// Next, the position whose published sector covers the aircraft, where the
 	// field publishes several and their names distinguish them.
-	if station, found := contract.WorkingPosition(ctx, m.sectors, input.Station.Facility, role, input.World.Ownship); found {
+	if station, found := contract.WorkingPosition(ctx, m.sectors, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility, Role: role, At: input.World.Ownship}); found {
 		return station.FrequencyHz, 1
 	}
 	positions := contract.PositionsFor(ctx, m.stations, input.Station.Facility, role)

@@ -25,8 +25,8 @@ func TestACrossingGoesBackToTheGroundPositionThatLentIt(t *testing.T) {
 		Stations: contract.StationsFunc(func(context.Context, string) ([]contract.StationView, error) {
 			return []contract.StationView{north, south}, nil
 		}),
-		Sectors: contract.SectorsFunc(func(_ context.Context, _ string, role contract.Role, _ contract.AircraftState) (contract.StationView, bool, error) {
-			if role == contract.RoleGround {
+		Sectors: contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+			if query.Role == contract.RoleGround {
 				return north, true, nil
 			}
 			return contract.StationView{}, false, nil

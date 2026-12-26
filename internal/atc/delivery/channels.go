@@ -55,7 +55,7 @@ func (m *Module) positionsFor(ctx context.Context, input contract.Input, role co
 	}
 	// Prefer the position whose published name says it works the part of the
 	// aerodrome the aircraft is on.
-	if station, found := contract.WorkingPosition(ctx, m.sectors, input.Station.Facility, role, input.World.Ownship); found {
+	if station, found := contract.WorkingPosition(ctx, m.sectors, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility, Role: role, At: input.World.Ownship}); found {
 		return station.FrequencyHz, 1
 	}
 	// Otherwise the first published channel. The count is of distinct

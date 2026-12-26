@@ -92,7 +92,7 @@ func (m *Module) positionFor(ctx context.Context, input contract.Input, role con
 	}
 	// The field's own answer first, where it publishes several positions for
 	// this role and its names say which part of the aerodrome each one works.
-	if station, found := contract.WorkingPosition(ctx, m.sectors, input.Station.Facility, role, input.World.Ownship); found {
+	if station, found := contract.WorkingPosition(ctx, m.sectors, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility, Role: role, At: input.World.Ownship}); found {
 		return station, 1
 	}
 	positions := contract.PositionsFor(ctx, m.stations, input.Station.Facility, role)

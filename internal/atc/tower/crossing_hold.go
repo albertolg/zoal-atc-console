@@ -236,12 +236,19 @@ func wentUncleared(crossing Crossing, runway contract.Runway, ownship contract.A
 		(meters > heldShortMeters && meters > was+vacatedMeters)
 }
 
-// gone reports an aircraft that is on the runway it was cleared across, over it, or
-// round the end of it: not one still at the line it was cleared from.
+// gone reports an aircraft that is on the runway it was cleared across, or has
+// passed it: not one still at the line it was cleared from.
 func gone(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
-	return meters <= onTheRunwayMeters || overTheRunway(crossing, runway, ownship) ||
+	return meters <= onTheRunwayMeters || passedIt(surface, crossing, runway, ownship, meters)
+}
+
+// passedIt reports a crossing aircraft that is over the runway, round the end of
+// it, or on at the next one.
+func passedIt(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	return overTheRunway(crossing, runway, ownship) ||
 		wentRound(crossing, runway, ownship, meters) || roundAndAway(crossing, runway, ownship) ||
-		atItsOwnRunway(surface, crossing, runway, ownship, meters)
+		atItsOwnRunway(surface, crossing, runway, ownship, meters) ||
+		atTheNextRunway(surface, crossing, runway, ownship, meters)
 }
 
 // followAcross works an aircraft that went after its crossing was taken back. The
