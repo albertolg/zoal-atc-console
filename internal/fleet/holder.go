@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 )
@@ -52,7 +53,10 @@ type holder struct {
 	// serve carries out an operator's request taken from the line in Redis;
 	// nil takes none.
 	serve func(context.Context, fleetRequest)
-	now   func() time.Time
+	// look is where the real pilots on the ground are, read before aircraft
+	// are flown on among them; nil where there are none to see.
+	look func(context.Context) ([]motion.Neighbour, error)
+	now  func() time.Time
 	// renewEvery is how often the fleet lease is renewed: a third of its
 	// lifetime.
 	renewEvery time.Duration
@@ -63,9 +67,10 @@ type holder struct {
 }
 
 func newHolder(leases gateway.Ownership, aboard *roster, cockpit *aipilot.Cockpit, pilots *aipilot.Pilots,
-	flying *sky, spawning *spawner, serve func(context.Context, fleetRequest)) *holder {
+	flying *sky, spawning *spawner, serve func(context.Context, fleetRequest),
+	look func(context.Context) ([]motion.Neighbour, error)) *holder {
 	return &holder{roster: aboard, leases: leases, cockpit: cockpit, pilots: pilots, fleet: flying,
-		spawner: spawning, serve: serve, now: time.Now, renewEvery: redisstore.DefaultLeaseTTL / 3}
+		spawner: spawning, serve: serve, look: look, now: time.Now, renewEvery: redisstore.DefaultLeaseTTL / 3}
 }
 
 func (s *holder) run(ctx context.Context) error {
@@ -177,9 +182,11 @@ func (s *holder) letGo(ctx context.Context, flightIDs []string, reason string, n
 	}
 }
 
+// forget is an aircraft this console no longer has aboard. It is still in the
+// sky for the ones around it: the next adopt finds where it is, or that it left.
 func (s *holder) forget(flightID string) {
 	s.pilots.Forget(flightID)
-	s.fleet.remove(flightID)
+	s.fleet.unclaim(flightID)
 	if s.spawner != nil {
 		s.spawner.forget(flightID)
 	}
@@ -228,6 +235,7 @@ func (s *holder) handOver(ctx context.Context, reason string) {
 		}
 	}
 	s.letGo(ctx, flying, reason, s.now())
+	s.fleet.expect(nil, nil)
 	if s.spawner != nil {
 		s.spawner.reset()
 	}

@@ -2256,3 +2256,159 @@ still stopped on 27L with nothing ahead of it. No clearance that was said would 
 
 **Tests.** `result_overdue_test.go`, with UAL436's recorded position, and two in `crossing_hold_test.go`. Not verified
 in the simulator.
+
+## T84: "verify readback" said after the readback
+
+**What happened.** Simulated O'Hare, 25 December 2026, two flights together:
+
+| | O'Hare before minute 72 | after it, when calls reached the cockpit late |
+| --- | --- | --- |
+| Reminders said | 26 | 84 |
+| After the pilot had read back | 16 | 49 |
+
+AAL1424 was reminded at minute 65.6, read its clearance back six seconds later, and was told "verify readback" 52 seconds after
+that. A reminder says the whole clearance again, and could be said for four minutes: long enough for the clearance to have been
+cancelled meanwhile.
+
+**Why.** A reminder waited in line like any other call, and nothing looked again when it was reached. The second was decided
+while the first was still in line.
+
+**What changed** (`reminder.go`). What Departure does since P63, without its marker:
+- A reminder may be said for ten seconds after it was decided. One reached later is dropped, and Tower looks again at
+  once. A pilot who has read back hears nothing. Nor does one whose instruction was replaced or cancelled. One who has not
+  is reminded, from the first reminder's place in line.
+- One in line at a time. The next window opens when it has been said, and one that was dropped does not count toward the
+  two.
+- A pilot who is answering just then is waited for, as before.
+- With no word of a reminder for four minutes, the next is decided without it.
+
+**The runway does not wait for them.** An aircraft lined up that never reads that back is cleared for takeoff once two
+readback windows have closed, as before, whether or not the channel had room for the reminders (`Clearance.Overdue`). Two
+reminders said would have been the simpler rule. It would have held the runway for a minute longer behind a 60-second
+line, and 14 takeoff clearances in the worse of the two flights were given that way.
+
+**When things happen**, from the pilot hearing the words (H), with a reminder that takes five seconds to say:
+
+| | Free channel, before and now | Calls wait 60 s, before | Calls wait 60 s, now |
+| --- | --- | --- | --- |
+| First reminder decided | H + 20 s | H + 20 s | H + 20 s |
+| First reminder said | H + 20 s | H + 80 s, read back or not | from H + 80 s, if still owed |
+| Second reminder decided | H + 45 s | H + 45 s | from H + 105 s |
+| Second reminder said | H + 45 s | H + 105 s, read back or not | from H + 165 s, if still owed |
+| Takeoff clearance after a line-up never read back | H + 45 s | H + 45 s | H + 45 s |
+
+**With T83 and T86.** A clearance that nothing says was heard is said again from the position reports, and is never reminded
+of. One that was heard is reminded of, and never said again for want of a result, even if the reminder's own result is lost.
+When the first of two turns out to have played, the readback is owed from then. The second one playing too restarts that
+clock. It does not start a second one, nor the count of reminders again.
+
+**Checked against the recordings.** Of the 65 said after the readback, 60 were reached more than ten seconds after they were
+decided, and would not have been said.
+
+**Left as it is.** A readback made within the ten seconds, or in the moments the reminder is on its way to the cockpit, can
+still be followed by it.
+A crossing, a hold short and "give way" are not reminded of at all, as before.
+
+**Tests.** `reminder_test.go`. Not verified in the simulator.
+
+## T85: "cancel crossing clearance" 24 times, for a crossing never said
+
+**What happened.** Simulated O'Hare, 25 December 2026, minutes 84 to 157, with every call reaching the cockpit late.
+SKW5402 was given a crossing of 28R at 107.3. The channel was not free for it and it was never said. At 109.8 it was
+cancelled because the aircraft had not started, and the cancellation was said again every two minutes to the end, 24
+times. 19 of them are known to have played. None counted, and SKW5402 was not cleared across again. SKW559A had the
+same from 132.9, twelve times, and UAL2771 from 84.6, thirteen times. The channel they filled is the one every other
+aircraft there was waiting for.
+
+**Why.**
+- The two minutes to go counted from when the crossing was decided. An aircraft whose words were still in line "had not
+  started".
+- Only the result of the last cancellation counted, and the next was said after two minutes. Of 47 results in this
+  flight, 8 came sooner than that. The others came after 141 to 553 seconds, 35 of the 39 as played.
+- Nothing limited how long a cancellation could wait, so they gathered in line.
+- With nothing heard of the cancellation, the runway went back two minutes after it. What became of the crossing itself
+  was not looked at any more, although the pilot could have heard that one.
+
+**What changed** (`crossing_heard.go`, `cancellation.go`).
+- The time to go counts from when the pilot has heard the crossing, by the cockpit's report or a correct readback. Until
+  then the runway is taken again as often as needed and nothing is said.
+- An aircraft is not told that a crossing is cancelled for not starting while the crossing's result may still come. That
+  is four and a half minutes: the two and a half in which it may be said (T83) and two for a late report. If it was not
+  said, the runway goes back and it is given again. If nothing has come by then, it is cancelled out loud.
+- A crossing that can no longer be given, with traffic on the runway or another aircraft ahead, is still cancelled out
+  loud at once, heard or not. Tower cannot take words out of the line, and the cancellation follows them there.
+- What becomes of the crossing still counts after it was cancelled. Never said, the runway goes back at once, the
+  cancellation is not repeated, and the aircraft is cleared again when that has played or was dropped.
+- The runway goes back only when a cancellation has played with the aircraft still stopped, or the crossing is known
+  never to have played. Before, it also went back after two minutes (T73).
+- Hearing any one of the cancellations is having heard it. One may wait four minutes for the channel. It is said again
+  when it did not play, or after six minutes without a result, in the first one's place in line. So only one is ever in
+  line.
+- A crossing said a second time because the pilot asked again, or read it back wrong, is remembered as well. The first
+  not having played does not give the runway back while the other may.
+- A cancelled takeoff or line up (T80) counts results and is said again in the same way. When its runway goes back is as
+  it was.
+
+**An aircraft that stands at the line, by when the result of its crossing comes:**
+
+| Result | Before | Now |
+| --- | --- | --- |
+| played, after 5 s | cancelled about 2:30 after the crossing | the same |
+| played, after 100 s | cancelled at 2:30, 50 seconds after hearing it | cancelled two to three minutes after hearing it |
+| played, after 150 s | cancelled at 2:30, as it hears it | cancelled two to three minutes after hearing it |
+| played, after 500 s | cancelled at 2:30, and the runway given back at 4:30 | cancelled at 4:30. The runway is kept until that has played |
+| not said, known after 500 s | the same | cancelled at 4:30. At 500 s the runway goes back, and it is cleared again |
+| never | the same, and "cancel" every two minutes | cancelled at 4:30, and again every six minutes until one has played. The runway is kept until then |
+
+One that goes is watched across whenever that is, as before. How the pilot answers makes no difference: the report that
+the words played decides, or a correct readback by voice or by menu if that comes first.
+
+**What a pilot hears.** "Cancel crossing clearance" no longer comes a few seconds after "cross runway", nor every two
+minutes. It uses the same words.
+
+**In the recorded flight.** SKW5402's crossing was known to be unsaid after 263 seconds and SKW559A's after 171, so
+neither would have been cancelled. UAL2771's was cancelled for traffic on the runway. The runway would have gone back at
+89.7 instead of 86.6, and the cancellation that played at 91.4 would have counted instead of the one at 109.2.
+
+**Left as it is.**
+- An aircraft that heard its crossing, stands there and cannot be told, because its radio is on another channel, keeps
+  the runway. Before, others got it after two minutes. The runway goes back when it has heard the cancellation back on
+  this channel, has crossed, has taxied more than 300 metres from the runway, or ends its flight, and two minutes after
+  its last position report. Sent here by Ground again, it is told as soon as it is on this channel. In the last two
+  flights nobody was off the channel when a crossing was cancelled. JIA5580 and DAL1567 left it for about a minute after
+  hearing theirs, and came back.
+- The runway of a cancelled takeoff still goes back after two minutes without a word of it having been heard.
+- A transmission can be reported as not played and then as played. In the last two flights that is 72 of 13,600, or the
+  other way about. Reported first as not played, the crossing is withdrawn. That is not Tower's to fix.
+
+**Tests.** `crossing_heard_test.go`, and `TestADepartureCancellationHeardLateIsHeard`. Not verified in the simulator.
+
+## T86: cleared again as the first clearance was being heard
+
+**What happened.** The same flight as T85. After minute 82 Tower gave 17 takeoff and line-up clearances again because
+nothing had said whether they were heard (T83). In 9 cases the one before had not been said. In 7 it had, and its
+result came up to 75 seconds after the next was decided. The last one has no result in the recording. UAL1357 was given
+its takeoff clearance again at 86.6 as the one before had just played. It was in the air at 87.7, and heard
+"cleared for takeoff" once more at 88.1.
+
+**Why.** The clearance could be said for four minutes, and was given again after the same four minutes. One said near
+the end of that had no time to be reported. Once it was given again, the first one's result was not looked at.
+
+**What changed** (`result_overdue.go`).
+- A clearance is still dropped when it has not been said after four minutes, and is given again at once when that is
+  reported. With no result at all it is given again, or taken back, after six minutes instead of four.
+- The result of an earlier one still counts. If it played, the pilot has the clearance: it is not given a third time,
+  and the later one not being said changes nothing.
+- A clearance the pilot has heard or read back is not withdrawn when a second result says that it did not play.
+
+**In the recorded flight.** None of those 7 would have been said again. Of the 9 not said, 5 would have been given again
+when that was known, up to 75 seconds later than they were, and 4 after six minutes.
+
+**Left as it is.**
+- A clearance given again cannot be taken out of the line when the first one's result comes, or when the aircraft is in
+  the air. It is dropped after four minutes. Taking it out would need a change to the transmission worker.
+- When the result is truly lost, as UAL436's was (T83), the runway waits two minutes longer.
+- A second clearance reported as not played while nothing is known of the first is given again as before.
+
+**Tests.** `TestAClearancePlayedAtTheLastMomentIsNotSaidAgain`, `TestAnEarlierClearanceThatPlayedLateIsHeard` and
+`TestAClearanceThatPlayedIsNotWithdrawnByASecondResult`, in `result_overdue_test.go`. Not verified in the simulator.

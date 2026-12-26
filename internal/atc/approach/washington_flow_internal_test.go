@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -52,8 +53,9 @@ type call struct {
 	to    *inbound
 	said  *contract.Transmission
 	since time.Time
-	// asked is when the wait began: since, but for a turn onto final, whose
-	// place in line is earlier than it was decided (turnOnAhead).
+	// asked is when the wait began: since, but for a turn onto final and "contact
+	// Tower", whose places in line are earlier than they were decided (turnOnAhead,
+	// contactAhead).
 	asked  time.Time
 	seq    int
 	onAir  time.Time
@@ -189,7 +191,8 @@ func (p *potomac) queue(a *inbound, said *contract.Transmission) {
 		since = said.OwedSince
 	}
 	asked := since
-	if said.Category == contract.CategoryClearance {
+	if said.Category == contract.CategoryClearance ||
+		slices.ContainsFunc(said.Elements, func(e contract.Element) bool { return e.Kind == contract.ElementContact }) {
 		asked = p.now
 	}
 	p.waiting = append(p.waiting, &call{to: a, said: said, since: since, asked: asked, seq: p.said + p.stale + len(p.waiting)})

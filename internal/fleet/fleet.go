@@ -199,7 +199,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	// One console flies the fleet at a time, and spawns for it; any other
 	// takes it over where it was left.
 	operator := serveAircraft(ctx, cockpit, pilots, flying, data, plans, aboard, log)
-	holding := newHolder(fleetLeases, aboard, cockpit, pilots, flying, spawning, operator.serve)
+	holding := newHolder(fleetLeases, aboard, cockpit, pilots, flying, spawning, operator.serve, lookForPilots(flights))
 	cfg.Run("ai simulator", holding.run)
 	return &Fleet{Operator: operator}, nil
 }

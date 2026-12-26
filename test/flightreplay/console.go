@@ -133,7 +133,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Console, error) 
 	// replay spoke to a nameless aircraft for its first minute that the real
 	// console had been calling AC21.
 	var console *Console
-	flights := flight.New(flightStore, ownership, flight.FlightsConfig{Filed: filedCallsign(func(flightID string) *contract.FlightPlan {
+	flights := flight.New(flightStore, ownership, flight.FlightsConfig{Filed: filedCallsigns(func(flightID string) *contract.FlightPlan {
 		if console == nil {
 			return nil
 		}
@@ -275,15 +275,15 @@ func (c *Console) Said(ctx context.Context, flightID string) ([]conversation.Ent
 // Close releases the shared connection. The workers stop with the context.
 func (c *Console) Close() error { return c.shared.Close() }
 
-// filedCallsign is the callsign on the plan the capture carried.
-type filedCallsign func(flightID string) *contract.FlightPlan
-
-func (f filedCallsign) Callsign(_ context.Context, flightID string) (string, bool, error) {
-	plan := f(flightID)
-	if plan == nil || plan.Callsign == "" {
-		return "", false, nil
-	}
-	return plan.Callsign, true, nil
+// filedCallsigns is the callsigns on the plans the capture carried.
+func filedCallsigns(planOf func(flightID string) *contract.FlightPlan) flight.Filed {
+	return flight.FiledFunc(func(_ context.Context, flightID string) (string, bool, error) {
+		plan := planOf(flightID)
+		if plan == nil || plan.Callsign == "" {
+			return "", false, nil
+		}
+		return plan.Callsign, true, nil
+	})
 }
 
 // pilot is one aircraft the replay is flying.

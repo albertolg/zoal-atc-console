@@ -14,7 +14,17 @@ const (
 	// handoffRepeats is how many times it is said again before this position
 	// stops.
 	handoffRepeats = 2
+	// handoffUnknownAfter is how long a handoff nobody has reported on stops
+	// another: on a busy channel it can still be waiting to be said, and the pilot
+	// has not been told to go anywhere. No longer than the second and last call of
+	// a centre the pilot has not called (noContactAfter), which is then answered.
+	handoffUnknownAfter = 4 * time.Minute
 )
+
+// handoffWaiting is a handoff that may still be in line for the channel.
+func handoffWaiting(state State, input contract.Input) bool {
+	return state.HandedID != "" && input.Since().Sub(state.HandedAt) < handoffUnknownAfter
+}
 
 // stillHere is an aircraft this position handed on that is still on its
 // frequency, where the handoff named a different one.
@@ -55,11 +65,11 @@ func (m *Module) backInOwnSky(ctx context.Context, state State, input contract.I
 
 // repeatHandoff tells a pilot who did not change frequency to change it.
 //
-// Said when the aircraft is still here a minute after being handed on: the
+// Said when the aircraft is still here a minute after it heard the handoff: the
 // transfer is not complete until the pilot is on the new frequency (FAA JO
 // 7110.65 2-1-17).
 func (m *Module) repeatHandoff(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
-	if !stillHere(state, input) || state.HandoffRepeats >= handoffRepeats ||
+	if !stillHere(state, input) || state.HandoffRepeats >= handoffRepeats || handoffWaiting(state, input) ||
 		state.HandedAt.IsZero() || input.Since().Sub(state.HandedAt) < handoffRepeatAfter {
 		return contract.Outcome{}, false, nil
 	}
@@ -118,6 +128,9 @@ func (m *Module) noContactHeard(ctx context.Context, state State, input contract
 	rec := &recorder{}
 	if !stillHere(state, input) {
 		return rec.Silent("center_no_contact_not_on_this_frequency")
+	}
+	if handoffWaiting(state, input) {
+		return rec.Silent("center_no_contact_handoff_not_said_yet")
 	}
 	return m.sayHandoffAgain(ctx, rec, state, input, true)
 }

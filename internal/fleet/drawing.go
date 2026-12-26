@@ -69,7 +69,7 @@ func (f *sky) draw(ctx context.Context) {
 	var out []traffic.Participant
 	for _, flown := range f.flights {
 		newest, ok := flown.trajectory.Newest()
-		if !ok || flown.who.FlightID == "" {
+		if !ok || flown.unclaimed || flown.who.FlightID == "" {
 			continue
 		}
 		// A tick's slack, so a flight due every drawEvery is not skipped

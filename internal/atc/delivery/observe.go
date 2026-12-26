@@ -118,18 +118,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			// The clearance stands whether or not it was read back.
 			return rec.Silent("delivery_readback_unacknowledged")
 		}
-		clearance := *state.Clearance
-		rec.Add(eventReadbackOverdue, readbackOverdue{ID: clearance.ID})
-		// A reminder the pilot never heard does not count against the limit.
-		rec.awaiting(input, pendingReminder, nil)
-		if asked := element(clearance.AskedFor); asked != "" {
-			// The pilot owes only one element of the readback, so ask for that
-			// rather than the whole clearance.
-			return rec.speak(input, contract.CategoryAdvisory,
-				readBackWords(input.Flight.Callsign, asked))
-		}
-		return rec.speak(input, categoryFor(clearance.Rules),
-			verifyReadbackWords(input.Flight.Callsign, clearance))
+		return remind(rec, input, *state.Clearance)
 
 	case timerClearanceVoid:
 		return m.expired(state, input)

@@ -167,12 +167,24 @@ type Store interface {
 // gateway's lease store is the production implementation.
 type Ownership interface {
 	Holder(ctx context.Context, flightID string) (console string, epoch uint64, held bool)
+	// Holders is Holder for many flights, read together. A flight nobody holds
+	// is left out.
+	Holders(ctx context.Context, flightIDs []string) (map[string]Holding, error)
+}
+
+// Holding is the console holding a flight's socket, and at which epoch.
+type Holding struct {
+	Console string
+	Epoch   uint64
 }
 
 // Filed is what a pilot's flight plan says they are called. Optional: most
 // aircraft in a simulator have filed nothing, and they are worked anyway.
 type Filed interface {
 	Callsign(ctx context.Context, flightID string) (string, bool, error)
+	// Callsigns is Callsign for many flights, read together. A flight whose
+	// plan names nothing, or cannot be read, is left out.
+	Callsigns(ctx context.Context, flightIDs []string) (map[string]string, error)
 }
 
 // FiledFunc is a function answering what a flight's plan calls it.
@@ -180,6 +192,16 @@ type FiledFunc func(ctx context.Context, flightID string) (string, bool, error)
 
 func (f FiledFunc) Callsign(ctx context.Context, flightID string) (string, bool, error) {
 	return f(ctx, flightID)
+}
+
+func (f FiledFunc) Callsigns(ctx context.Context, flightIDs []string) (map[string]string, error) {
+	callsigns := make(map[string]string, len(flightIDs))
+	for _, id := range flightIDs {
+		if callsign, found, err := f(ctx, id); err == nil && found {
+			callsigns[id] = callsign
+		}
+	}
+	return callsigns, nil
 }
 
 // FlightsConfig is what the read side may be given beside its store and
@@ -208,40 +230,65 @@ func (f *Flights) Get(ctx context.Context, flightID string) (Record, bool, error
 	if err != nil || !found {
 		return Record{}, found, err
 	}
-	return f.named(ctx, f.withOwnership(ctx, record)), true, nil
+	console, epoch, held := f.ownership.Holder(ctx, flightID)
+	record = withOwnership(record, Holding{Console: console, Epoch: epoch}, held)
+	if f.filed != nil {
+		if callsign, found, err := f.filed.Callsign(ctx, flightID); err == nil && found {
+			record = named(record, callsign)
+		}
+	}
+	return record, true, nil
 }
 
 // named prefers the filed callsign over the simulator's.
-func (f *Flights) named(ctx context.Context, record Record) Record {
-	if f.filed == nil {
-		return record
+func named(record Record, filed string) Record {
+	if filed = strings.TrimSpace(filed); filed != "" {
+		record.Callsign = filed
 	}
-	callsign, found, err := f.filed.Callsign(ctx, record.ID)
-	if err != nil || !found || strings.TrimSpace(callsign) == "" {
-		return record
-	}
-	record.Callsign = strings.TrimSpace(callsign)
 	return record
 }
 
 // List returns every flight the console has heard from, newest observation
 // first.
+//
+// The leases and the plans are each read for all the flights at once. Read
+// flight by flight, a list of the 250 flights at a busy O'Hare was some five
+// hundred calls to Redis one after another, and every transmission and every
+// acknowledgement waits for lists (docs/development/routing-and-delivery.md,
+// "Acknowledging").
 func (f *Flights) List(ctx context.Context) ([]Record, error) {
 	records, err := f.store.List(ctx)
 	if err != nil {
 		return nil, err
 	}
+	if len(records) == 0 {
+		return records, nil
+	}
+	ids := make([]string, len(records))
 	for i := range records {
-		records[i] = f.named(ctx, f.withOwnership(ctx, records[i]))
+		ids[i] = records[i].ID
+	}
+	holders, err := f.ownership.Holders(ctx, ids)
+	if err != nil {
+		// Without the leases every flight would read as gone.
+		return nil, err
+	}
+	var callsigns map[string]string
+	if f.filed != nil {
+		// A plan that cannot be read costs the filed callsign, never the flight.
+		callsigns, _ = f.filed.Callsigns(ctx, ids)
+	}
+	for i, id := range ids {
+		holding, held := holders[id]
+		records[i] = named(withOwnership(records[i], holding, held), callsigns[id])
 	}
 	return records, nil
 }
 
-func (f *Flights) withOwnership(ctx context.Context, record Record) Record {
-	console, epoch, held := f.ownership.Holder(ctx, record.ID)
+func withOwnership(record Record, holding Holding, held bool) Record {
 	record.Connected = held
 	if held {
-		record.Console, record.Epoch = console, epoch
+		record.Console, record.Epoch = holding.Console, holding.Epoch
 		return record
 	}
 	record.Console, record.Epoch = "", 0

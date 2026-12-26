@@ -203,45 +203,29 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	if alert := state.TerrainAlert; alert != nil && alert.ID == result.TransmissionID && !result.Delivered {
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
-	if crossing := state.Crossing; crossing != nil && crossing.Cancelled != nil &&
-		crossing.Cancelled.ID != "" && crossing.Cancelled.ID == result.TransmissionID {
-		// The runway goes back on the next report that shows the aircraft still
-		// stopped, not here: it may have moved before it heard this.
-		confirmed := transmissionConfirmed{ID: result.TransmissionID}
-		if !result.Delivered {
-			rec.Add(eventCancellationUnheard, confirmed)
-			return rec.Silent("tower_crossing_cancellation_not_delivered")
-		}
-		rec.Add(eventCancellationHeard, confirmed)
-		return rec.Silent("tower_crossing_cancellation_delivered")
+	if out, ours, err := m.crossingDelivered(ctx, rec, state, input, result); ours || err != nil {
+		return out, err
 	}
 	if out, ours, err := departureCancellationDelivered(rec, state, result); ours || err != nil {
 		return out, err
 	}
-	restart := playedAwaitingReadback(state, result, input.Since())
-	// A crossing the pilot never heard is withdrawn and its runway released,
-	// because the aircraft is still at the hold line.
-	if state.Crossing != nil && state.Crossing.Issued == result.TransmissionID {
-		if result.Delivered {
-			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
-			return rec.Silent("tower_crossing_delivered", restart...)
-		}
-		rec.Add(eventCrossingWithdrawn, crossingWithdrawn{
-			Runway: state.Crossing.Runway, Reason: result.Reason,
-		})
-		if state.HoldsPavement != "" && m.give(ctx, input, state.HoldsPavement) {
-			rec.Add(eventRunwayReleased, runwayReleased{
-				Pavement: state.HoldsPavement, Reason: "crossing_not_delivered",
-			})
-		}
-		return rec.Silent("tower_crossing_not_delivered", readbacks.Cancel(result.TransmissionID))
+	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
+		return outcome, err
 	}
+	if out, ours, err := rec.earlierPlayed(input, state.Clearance, result); ours || err != nil {
+		return out, err
+	}
+	restart := playedAwaitingReadback(state, result, input.Since())
 	if state.Clearance == nil || state.Clearance.ID != result.TransmissionID {
 		return rec.Silent("tower_delivery_result_recorded", restart...)
 	}
 	if result.Delivered {
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
 		return rec.Silent("tower_clearance_delivered", restart...)
+	}
+	if state.Clearance.Heard {
+		// Read back, or played before: the pilot has it.
+		return rec.Silent("tower_clearance_already_heard")
 	}
 	if state.Clearance.Repeats > 0 || result.Reason == contract.DeliveryStale {
 		// Said before with nothing heard of it, so the pilot may have it, or left

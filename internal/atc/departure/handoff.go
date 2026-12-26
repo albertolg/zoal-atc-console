@@ -211,7 +211,8 @@ var handoffLead = []time.Duration{time.Minute, 2 * time.Minute}
 // topOfClimbMarginFt is how near its assigned level an aircraft has to be
 // before this position counts it as having got there. A thousand feet, because
 // climb rate falls off in the last of it and the handoff should come before the
-// aircraft has levelled and is waiting.
+// aircraft has levelled and is waiting. It is about what a handoff takes on a
+// quiet channel, and levelsDuringHandoff starts one sooner on a busy one.
 const topOfClimbMarginFt = 1000
 
 // topOfClimb hands on an aircraft that has climbed as high as this position can
@@ -219,8 +220,10 @@ const topOfClimbMarginFt = 1000
 //
 // The published boundary still decides, asked about the level the aircraft
 // needs rather than the one it is at. Three things have to be true: the flight
-// is going higher than this position assigned, the aircraft has reached what it
-// was assigned, and the level above is somebody else's.
+// is going higher than this position assigned, the aircraft is reaching what it
+// was assigned, and the level above is somebody else's. Reaching it is being
+// within topOfClimbMarginFt of it or, for an aircraft with nothing left to
+// separate it from, levelling before a handoff begun now would be over.
 func (m *Module) topOfClimb(ctx context.Context, state State, input contract.Input) (contract.StationView, bool) {
 	assigned := assignedAltitude(state)
 	if assigned <= 0 {
@@ -231,13 +234,11 @@ func (m *Module) topOfClimb(ctx context.Context, state State, input contract.Inp
 		// leaving this airspace laterally will hand it on.
 		return contract.StationView{}, false
 	}
-	if input.World.Ownship.AltitudeFtMSL < float64(assigned-topOfClimbMarginFt) {
-		// Still climbing to it. The next controller takes the aircraft at the
-		// top.
+	ownship := input.World.Ownship
+	near := ownship.AltitudeFtMSL >= float64(assigned-topOfClimbMarginFt)
+	if !near && !levelsDuringHandoff(state, ownship, assigned) {
 		return contract.StationView{}, false
 	}
-
-	ownship := input.World.Ownship
 	above, found, err := m.airspace.Controller(ctx,
 		ownship.LatitudeDeg, ownship.LongitudeDeg, float64(assigned+levelStepFt))
 	if err != nil || !found || above.FrequencyHz == 0 || above.ID == input.Station.ID {
@@ -248,7 +249,14 @@ func (m *Module) topOfClimb(ctx context.Context, state State, input contract.Inp
 		// hand on for.
 		return contract.StationView{}, false
 	}
-	return m.centreAhead(ctx, input, above, float64(assigned+levelStepFt)), true
+	next := m.centreAhead(ctx, input, above, float64(assigned+levelStepFt))
+	if !near && (next.Role != contract.RoleCenter || !m.nothingToSeparate(ctx, state, input, assigned)) {
+		// Sooner only to a centre, which takes an aircraft still inside this
+		// position's sky. Another position may refuse it, and is then not asked
+		// again until after it has levelled (contract.HandoffRefusalHold).
+		return contract.StationView{}, false
+	}
+	return next, true
 }
 
 // alertHandoffWait bounds how long an unacknowledged alert holds a handoff.

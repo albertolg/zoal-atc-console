@@ -12,23 +12,19 @@ import (
 //
 // The hold on the runway is a lease and the clearance is not, so while the
 // crossing stands this position either holds the runway for it or takes the
-// clearance back. The hold is taken again once. After that, or when the crossing
-// could no longer be given, the crossing is cancelled out loud. The runway goes
-// back when the pilot has heard that and is still stopped, and the aircraft is
-// cleared again without calling.
+// clearance back. The hold is taken again once after the pilot has heard the
+// crossing, and as often as needed before that (crossing_heard.go). After that, or
+// when the crossing could no longer be given, the crossing is cancelled out loud. The
+// runway goes back when the pilot has heard that and is still stopped, or is known
+// never to have heard the crossing, and the aircraft is cleared again without calling.
 
 // CancelledCrossing is a crossing this position took back.
 type CancelledCrossing struct {
-	// ID is the transmission that said so, empty while the aircraft is not on
-	// this frequency to be told.
-	ID string `json:"id,omitempty"`
-	contract.Phrase
-	// SayAgainAt is when it is said again if nothing reports it played.
-	SayAgainAt time.Time `json:"sayAgainAt,omitzero"`
-	// Failed is the cockpit reporting it did not play, or nobody there to tell.
-	Failed   bool `json:"failed,omitempty"`
-	Heard    bool `json:"heard,omitempty"`
-	ReadBack bool `json:"readBack,omitempty"`
+	Cancellation
+	// ClearanceHeard is the crossing it takes back having played, and NeverCleared
+	// that no transmission of it did. With neither it is not known.
+	ClearanceHeard bool `json:"clearanceHeard,omitempty"`
+	NeverCleared   bool `json:"neverCleared,omitempty"`
 	// ClearAgainAt is when an aircraft that had the runway and did not go is
 	// cleared again unasked. Until then others can have it.
 	ClearAgainAt time.Time `json:"clearAgainAt,omitzero"`
@@ -45,8 +41,9 @@ func (c *CancelledCrossing) awaited() string {
 // crossingRenewed is the runway taken again for a crossing that has not started.
 type crossingRenewed struct {
 	HoldUntil time.Time `json:"holdUntil"`
-	// Moving is an aircraft on its way, which does not use up the one renewal.
-	Moving bool `json:"moving,omitempty"`
+	// Free is one that does not use up the one renewal: the aircraft is on its way,
+	// or had not heard that it may go.
+	Free bool `json:"moving,omitempty"`
 }
 
 // crossingCancelled is the cancellation as it was said, or is still to be.
@@ -60,18 +57,23 @@ type crossingCancelled struct {
 // reasonNotStarted is an aircraft that could have crossed and did not go.
 const reasonNotStarted = "not_started"
 
+// reasonNothingHeard is a crossing nothing says the pilot heard, or did not.
+const reasonNothingHeard = "result_overdue"
+
 // crossingNotStarted is a crossing aircraft still short of the runway.
 func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement, crossing Crossing) (contract.Outcome, error) {
 	moving := input.World.Ownship.GroundspeedKts > stoppedKts
 	underWay := moving || crossing.IssuedAt == nil || startedOff(crossing, input.World.Ownship)
-	if crossing.Cancelled != nil && !moving && (crossing.Cancelled.Heard || !underWay) {
+	if cancelled := crossing.Cancelled; cancelled != nil && !moving &&
+		(cancelled.Heard || cancelled.NeverCleared || !underWay) {
 		return m.cancelling(ctx, rec, input, on, crossing)
 	}
 	margin := crossingHoldMargin
 	if underWay {
 		margin = underWayMargin
 	}
-	if input.Since().Before(crossing.HoldUntil.Add(-margin)) {
+	overdue := !underWay && crossing.resultOverdue(input.Since())
+	if !overdue && input.Since().Before(crossing.HoldUntil.Add(-margin)) {
 		return rec.Silent("tower_crossing_not_started")
 	}
 	until := input.Since().Add(crossingHold)
@@ -79,15 +81,18 @@ func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input co
 		// On its way, stopped or not, or nothing says it is not. Never cancelled:
 		// it could be told as it enters, or stopped where it blocks the taxiway.
 		if _, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold); taken {
-			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until, Moving: true})
+			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until, Free: true})
 		}
 		return rec.Silent("tower_crossing_not_started")
 	}
+	if overdue {
+		return m.cancelCrossing(ctx, rec, input, on, crossing, reasonNothingHeard)
+	}
 	reason := reasonNotStarted
-	if !crossing.Renewed {
+	if awaited := crossing.resultAwaited(input.Since()); awaited || !crossing.Renewed {
 		refusal, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing)
 		if !refused {
-			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until})
+			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until, Free: awaited})
 			return rec.Silent("tower_crossing_runway_held_again")
 		}
 		reason = refusal.reason
@@ -96,8 +101,7 @@ func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input co
 }
 
 // crossingSaidLate is how long after its first hold runs out a crossing may still be
-// said. One taken back unheard has the runway for two minutes from 45 seconds before
-// that, so the words are out while it is still held.
+// said. The runway is not given back before it is known what became of it.
 const crossingSaidLate = 30 * time.Second
 
 // saidWhileHeld marks a crossing not to be said once its runway can have gone back
@@ -118,7 +122,7 @@ func (m *Module) cancelCrossing(ctx context.Context, rec *recorder, input contra
 		// The hold ran out between two reports, and the runway is somebody else's.
 		rec.Add(eventRunwayReleased, runwayReleased{Pavement: on.name, Reason: "crossing_hold_ran_out"})
 	}
-	cancelled := CancelledCrossing{}
+	cancelled := CancelledCrossing{ClearanceHeard: crossing.Heard}
 	if reason == reasonNotStarted {
 		cancelled.ClearAgainAt = input.Since().Add(crossingHold)
 	}
@@ -128,40 +132,44 @@ func (m *Module) cancelCrossing(ctx context.Context, rec *recorder, input contra
 // sayCancelled tells the pilot, or records that they are still to be told.
 func (*Module) sayCancelled(rec *recorder, input contract.Input, crossing Crossing, cancelled CancelledCrossing, reason string, timers ...contract.TimerChange) (contract.Outcome, error) {
 	words := cancelCrossingWords(input.Flight.Callsign, crossing.Runway)
-	cancelled.ID, cancelled.Phrase = input.TransmissionID(), contract.PhraseOf(words)
-	cancelled.SayAgainAt = input.Since().Add(crossingHold)
-	cancelled.Failed, cancelled.Heard, cancelled.ReadBack = false, false, false
-	addressable := input.OnFrequency()
-	if !addressable {
-		cancelled.ID, cancelled.Failed = "", true
-	}
+	cancelled.saidIn(input, words)
 	rec.Add(eventCrossingCancelled, crossingCancelled{
 		Runway: crossing.Runway, Reason: reason, HoldUntil: crossing.HoldUntil, Cancelled: cancelled,
 	})
-	if !addressable {
+	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}
-	return rec.instruct(input, contract.CategoryInstruction, words, stopShort(crossing.Runway), timers...)
+	out, err := rec.instruct(input, contract.CategoryInstruction, words, stopShort(crossing.Runway), timers...)
+	return cancelled.limited(input, out), err
 }
 
 // cancelling is an aircraft stopped short of the runway whose crossing was
-// cancelled. The runway goes back once the pilot has heard it, or once the hold
-// kept for telling them has run out with the aircraft still where it was.
+// cancelled. The runway goes back once the pilot has heard it, or is known never to
+// have heard the crossing. Until then they may still go, and it is held for them.
 func (m *Module) cancelling(ctx context.Context, rec *recorder, input contract.Input, on pavement, crossing Crossing) (contract.Outcome, error) {
-	if crossing.Cancelled.Heard || !input.Since().Before(crossing.HoldUntil) {
+	if crossing.Cancelled.Heard || crossing.Cancelled.NeverCleared {
 		if !m.give(ctx, input, on.name) {
 			return rec.Silent("tower_runway_release_failed")
 		}
 		rec.Add(eventRunwayReleased, runwayReleased{Pavement: on.name, Reason: "crossing_cancelled"})
+	} else if !input.Since().Before(crossing.HoldUntil.Add(-underWayMargin)) {
+		standing, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold)
+		if taken {
+			crossing.HoldUntil = input.Since().Add(crossingHold)
+			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: crossing.HoldUntil, Free: true})
+		} else if standing.FlightID != "" {
+			// It ran out between two reports, and the runway is somebody else's.
+			rec.Add(eventRunwayReleased, runwayReleased{Pavement: on.name, Reason: "crossing_hold_ran_out"})
+		}
 	}
 	return m.sayCancelledAgain(rec, input, crossing)
 }
 
-// sayCancelledAgain repeats a cancellation that did not play, or that nothing
-// has been heard of since.
+// sayCancelledAgain repeats a cancellation that did not play, or that nothing has been
+// heard of for long enough. A pilot who never heard the crossing needs no other.
 func (m *Module) sayCancelledAgain(rec *recorder, input contract.Input, crossing Crossing) (contract.Outcome, error) {
 	cancelled := *crossing.Cancelled
-	if cancelled.Heard || !input.OnFrequency() || (!cancelled.Failed && input.Since().Before(cancelled.SayAgainAt)) {
+	if cancelled.NeverCleared || !input.OnFrequency() || !cancelled.due(input.Since()) {
 		return rec.Silent("tower_crossing_cancelled")
 	}
 	return m.sayCancelled(rec, input, crossing, cancelled, "not_heard")
@@ -200,7 +208,7 @@ func (m *Module) crossingTakenBack(ctx context.Context, state State, input contr
 	if !crossing.Rounding && meters <= vacatedMeters && pastTheEnd(on.runway, ownship) {
 		rec.Add(eventCrossingRounding, crossingRounding{Runway: crossing.Runway})
 	}
-	if crossing.Cancelled == nil || crossing.Cancelled.Heard {
+	if crossing.Cancelled == nil || crossing.Cancelled.Heard || crossing.Cancelled.NeverCleared {
 		if len(rec.Events) == 0 {
 			return contract.Outcome{}, false, nil
 		}
@@ -337,7 +345,10 @@ func (m *Module) cancellationReadback(ctx context.Context, rec *recorder, crossi
 		rec.Add(eventCancellationReadBack, transmissionConfirmed{ID: crossing.Cancelled.ID, ReadBack: true})
 		return rec.Silent("tower_crossing_cancellation_read_back")
 	case readback.Incorrect:
-		return m.sayCancelled(rec, input, crossing, *crossing.Cancelled, "readback_incorrect")
+		// What they said back may be the crossing.
+		cancelled := *crossing.Cancelled
+		cancelled.ClearanceHeard, cancelled.NeverCleared = true, false
+		return m.sayCancelled(rec, input, crossing, cancelled, "readback_incorrect")
 	default:
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(input.Flight.Callsign))
 	}

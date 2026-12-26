@@ -83,6 +83,9 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		rec.Add(eventUnsaid, gone)
 		return rec.Silent("approach_decision_nobody_heard_unsaid", readbacks.Cancel(result.TransmissionID))
 	}
+	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
+		return outcome, err
+	}
 	if heardAfterAll(state, result) {
 		rec.Add(eventApproachCleared, approachCleared{Clearance: *state.GivenUp})
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})

@@ -148,6 +148,9 @@ type Clearance struct {
 	Heard     bool           `json:"heard,omitempty"`
 	ReadBack  bool           `json:"readBack,omitempty"`
 	Reminders uint8          `json:"reminders,omitempty"`
+	// Overdue is how many readback windows have closed since it was heard. It is
+	// Reminders where the channel was free to say them.
+	Overdue uint8 `json:"overdue,omitempty"`
 	// SaidAt is when it was decided. Without a result by resultDue after that it
 	// is not known whether the pilot heard it (result_overdue.go).
 	SaidAt time.Time `json:"saidAt,omitzero"`
@@ -155,6 +158,8 @@ type Clearance struct {
 	// again because nothing said it was heard.
 	OwedSince time.Time `json:"owedSince,omitzero"`
 	Repeats   uint8     `json:"repeats,omitempty"`
+	// Earlier is the transmissions it was said in before this one.
+	Earlier []string `json:"earlier,omitempty"`
 	// Unresolved is that without waiting for resultDue: it was not said this time.
 	Unresolved bool `json:"unresolved,omitempty"`
 }
@@ -201,6 +206,9 @@ type State struct {
 	AlsoHeard []string `json:"alsoHeard,omitempty"`
 
 	Clearance *Clearance `json:"clearance,omitempty"`
+	// Reminding is the last reminder about the clearance, until word of it comes
+	// (reminder.go).
+	Reminding *Reminder `json:"reminding,omitempty"`
 
 	// HoldsPavement is the runway this flight has been given, and HoldPurpose
 	// is what it was given for. It is kept apart from the clearance because a
@@ -476,8 +484,12 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID {
+			if !s.Clearance.Heard {
+				// One said twice can be heard twice (Clearance.Earlier). The
+				// reminders are counted from the first time.
+				s.Clearance.Reminders, s.Clearance.Overdue = 0, 0
+			}
 			s.Clearance.Heard = true
-			s.Clearance.Reminders = 0
 			if payload.ReadBack {
 				s.Clearance.ReadBack = true
 			}
@@ -523,8 +535,25 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID {
+			s.Clearance.Overdue++
+		}
+
+	case eventReminderDecided:
+		payload, err := contract.DecodeEvent[Reminder](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		s.Reminding = &payload
+		if s.Clearance != nil && s.Clearance.ID == payload.For {
 			s.Clearance.Reminders++
 		}
+
+	case eventReminderSettled:
+		payload, err := contract.DecodeEvent[reminderSettled](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		s.reminderSettled(payload)
 
 	case eventRunwayHeld:
 		payload, err := contract.DecodeEvent[runwayHeld](contract.RoleTower, event)
@@ -563,10 +592,19 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.Crossing = &Crossing{
+		lent := Crossing{
 			Runway: payload.Runway, Destination: payload.Destination,
 			Intersection: payload.Intersection, Lender: payload.Lender,
 		}
+		if s.Crossing != nil && s.HoldsPavement != "" && s.HoldPurpose == purposeCrossing &&
+			samePavement(s.Crossing.Runway, lent.Runway) {
+			// Sent here again with the runway still held for it. What it was told
+			// stands, and so does what it has not heard.
+			standing := *s.Crossing
+			standing.Destination, standing.Intersection, standing.Lender = lent.Destination, lent.Intersection, lent.Lender
+			lent = standing
+		}
+		s.Crossing = &lent
 
 	case eventCrossingIssued:
 		payload, err := contract.DecodeEvent[crossingIssued](contract.RoleTower, event)
@@ -575,6 +613,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.Unheard = nil
 		if s.Crossing != nil {
+			// Asked for again before a cancellation was heard, the crossing it took
+			// back still stands for the pilot, whether or not this one plays.
+			cancelled := s.Crossing.Cancelled
+			s.Crossing.Heard = cancelled != nil && cancelled.ClearanceHeard && !cancelled.Heard
+			s.Crossing.Awaiting, s.Crossing.SaidAt = append(s.Crossing.Awaiting, payload.ID), payload.SaidAt
 			s.Crossing.Issued = payload.ID
 			s.Crossing.IssuedMeters = payload.Meters
 			s.Crossing.IssuedSide = payload.Side
@@ -619,7 +662,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Crossing != nil {
 			s.Crossing.HoldUntil = payload.HoldUntil
-			s.Crossing.Renewed = s.Crossing.Renewed || !payload.Moving
+			s.Crossing.Renewed = s.Crossing.Renewed || !payload.Free
 		}
 
 	case eventCrossingCancelled:
@@ -642,11 +685,28 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		if s.Crossing != nil && s.Crossing.Cancelled != nil && s.Crossing.Cancelled.ID == payload.ID {
+		if s.Crossing != nil && s.Crossing.Cancelled != nil && s.Crossing.Cancelled.saidBy(payload.ID) {
 			cancelled := s.Crossing.Cancelled
-			cancelled.Failed = event.Kind == eventCancellationUnheard
-			cancelled.Heard = !cancelled.Failed
-			cancelled.ReadBack = event.Kind == eventCancellationReadBack
+			cancelled.result(payload.ID, event.Kind != eventCancellationUnheard)
+			cancelled.ReadBack = cancelled.ReadBack || event.Kind == eventCancellationReadBack
+		}
+
+	case eventCrossingRepeated:
+		payload, err := contract.DecodeEvent[crossingRepeated](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			s.Crossing.Awaiting = append(s.Crossing.Awaiting, payload.ID)
+		}
+
+	case eventCrossingResult:
+		payload, err := contract.DecodeEvent[crossingResult](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			s.Crossing.result(payload.ID, payload.Played)
 		}
 
 	case eventCrossingRounding:
@@ -840,6 +900,10 @@ type Crossing struct {
 	// Issued is the transmission that put them across, empty until the words
 	// have actually gone out.
 	Issued string `json:"issued,omitempty"`
+	// Awaiting is every transmission of the crossing without a result yet, and SaidAt
+	// when it was given (crossing_heard.go).
+	Awaiting []string  `json:"awaiting,omitempty"`
+	SaidAt   time.Time `json:"saidAt,omitzero"`
 	// IssuedMeters is how far from the runway the aircraft was when it was
 	// cleared across. Zero means it was not recorded.
 	IssuedMeters float64 `json:"issuedMeters,omitempty"`
@@ -901,8 +965,10 @@ type crossingIssued struct {
 	PastEnd bool `json:"pastEnd,omitempty"`
 	// At is where the aircraft was.
 	At *place `json:"at,omitempty"`
-	// HoldUntil is when the hold on the runway for it runs out.
+	// HoldUntil is when the hold on the runway for it runs out, and SaidAt when it
+	// was given.
 	HoldUntil time.Time `json:"holdUntil,omitzero"`
+	SaidAt    time.Time `json:"saidAt,omitzero"`
 }
 
 // crossingRounding is the aircraft seen close to the runway past its end.

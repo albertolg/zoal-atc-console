@@ -70,3 +70,21 @@ What changed:
   then on, and the pilot is asked their intentions rather than to declare again.
 
 Tests: `emergency_test.go`.
+
+## O3 — "verify readback" said after the readback
+
+Found on 25 December 2026 at the other positions, in two simulated O'Hare flights with jammed channels (A120, T84, G115,
+C109). No recorded flight has reached an ocean on a busy channel, but the clock here was the same: a reminder waited in line
+with nothing looking again when it was reached, and the second was decided while the first was still in line.
+
+What changed (`reminder.go`), as at Departure since P63:
+- A reminder may be said for ten seconds after it was decided. One reached later is dropped, and Oceanic looks again at once:
+  a pilot who has read back hears nothing, and one who has not is reminded from the first reminder's place in line.
+- One in line at a time. The next window opens when it has been said, and one that was dropped does not count toward the two.
+- With no word of a reminder for four minutes, the next is decided without it.
+
+On a free channel nothing changes: a reminder 30 seconds after the pilot heard the level, and another 30 seconds after the
+first has been said. Where calls wait 60 seconds, the first is said from 90 seconds on if still owed, and the second is decided
+30 seconds after that one, not while it is in line.
+
+Tests: `reminder_test.go`.

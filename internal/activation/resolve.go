@@ -124,6 +124,40 @@ func (f *facts) custody(ctx context.Context, record flight.Record, role contract
 	return contract.StationView{}, false, nil
 }
 
+// talkingToAnother reports that the pilot is on the channel of the position
+// recorded as working this role's side of the flight, and not on stationID's.
+// Where both work the channel, the radio does not tell them apart.
+func (f *facts) talkingToAnother(ctx context.Context, flightID string, role contract.Role, stationID string) (bool, error) {
+	worked, known, err := f.interest.Station(ctx, flightID, role)
+	if err != nil || !known || worked == stationID {
+		return false, err
+	}
+	record, found, err := f.flights.Get(ctx, flightID)
+	if err != nil || !found {
+		return false, err
+	}
+	if on, err := f.onRadio(ctx, record, role, worked); err != nil || !on {
+		return false, err
+	}
+	on, err := f.onRadio(ctx, record, role, stationID)
+	return !on, err
+}
+
+// onRadio reports whether the pilot is tuned to this position, where it still
+// has the aircraft: a centre over its boundary too, a field's position within
+// its reach.
+func (f *facts) onRadio(ctx context.Context, record flight.Record, role contract.Role, stationID string) (bool, error) {
+	if enroute(role) {
+		_, on, err := f.stillOnRadio(ctx, record, stationID)
+		return on, err
+	}
+	if record.ActiveFrequencyHz == 0 {
+		return false, nil
+	}
+	_, on, err := f.station.Reaches(ctx, stationID, record.ActiveFrequencyHz, record.Ownship)
+	return on, err
+}
+
 // handedEnroute keeps radar updates with the position still on the radio. A
 // refused offer can leave it working an aircraft past its facility boundary.
 func (f *facts) handedEnroute(ctx context.Context, record flight.Record, role contract.Role) (contract.StationView, bool, error) {

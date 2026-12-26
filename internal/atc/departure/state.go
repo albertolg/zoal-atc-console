@@ -182,6 +182,10 @@ type State struct {
 	// while it has one (reminder.go).
 	Reminding []Reminder `json:"reminding,omitempty"`
 
+	// CallTookSeconds is how long this position's last instruction took to reach
+	// the pilot: its wait for the channel and the saying of it (handoff_lead.go).
+	CallTookSeconds int `json:"callTookSeconds,omitempty"`
+
 	DepartureRunway string `json:"departureRunway,omitempty"`
 	HandedTo        string `json:"handedTo,omitempty"`
 	// LeftFrequency is an aircraft handed on and seen off this frequency. If it
@@ -261,6 +265,8 @@ type climbRefused struct {
 type transmissionConfirmed struct {
 	ID       string `json:"id"`
 	ReadBack bool   `json:"readBack,omitempty"`
+	// TookSeconds is how long one that has just played took since it was decided.
+	TookSeconds int `json:"tookSeconds,omitempty"`
 }
 type climbWithdrawn struct {
 	ID     string `json:"id"`
@@ -497,6 +503,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.reminderDone(payload.ID, payload.ReadBack)
+		if payload.TookSeconds > 0 {
+			s.CallTookSeconds = payload.TookSeconds
+		}
 		// By ID, so the right one of two outstanding instructions is marked.
 		if s.Climb != nil && s.Climb.ID == payload.ID {
 			s.Climb.Heard = true

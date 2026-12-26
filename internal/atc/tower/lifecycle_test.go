@@ -100,6 +100,7 @@ func TestOverdueReadbackIsAskedAboutTwiceAndThenLeftStanding(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, result.Transmission, "reminder %d", reminder)
 		assert.Contains(t, result.Transmission.Text, "verify readback. runway two five")
+		require.NoError(t, h.Played(context.Background()))
 	}
 
 	result, err := h.Advance(readbackWindow).Timer(context.Background(), "tower.readback_overdue")

@@ -42,6 +42,8 @@ type Pending struct {
 	Kind     pendingKind `json:"kind"`
 	At       time.Time   `json:"at"`
 	Previous *Clearance  `json:"previous,omitempty"`
+	// For is the clearance a reminder asks the pilot to read back.
+	For string `json:"for,omitempty"`
 }
 
 // maxPending bounds what is remembered. The list only grows when delivery
