@@ -2412,3 +2412,126 @@ when that was known, up to 75 seconds later than they were, and 4 after six minu
 
 **Tests.** `TestAClearancePlayedAtTheLastMomentIsNotSaidAgain`, `TestAnEarlierClearanceThatPlayedLateIsHeard` and
 `TestAClearanceThatPlayedIsNotWithdrawnByASecondResult`, in `result_overdue_test.go`. Not verified in the simulator.
+
+## T87: Tower remembered when it had said a clearance the pilot had heard
+
+**What happened.** Found by the dead-end exploration, as G114 (`docs/ground.md`). Tower kept when a clearance or a
+crossing was said (T83, T85) after the pilot had heard it, when that decides nothing any more. Every such time multiplies
+the states the exploration has to search.
+
+**What changed** (`forgetWhenHeard`). `SaidAt` and `OwedSince` go when the clearance has been heard, by the cockpit's
+report or a readback. They are only read while it has not. One said again brings its own. Nothing that Tower decides or
+says is different.
+
+**Tests.** `TestAClearanceSaidAgainAfterItWasHeardIsWaitedForAnew` and
+`TestACrossingGivenAgainAfterOneWasHeardIsWaitedForAnew`. Not verified in the simulator.
+
+## T88: every transmission of a clearance never known to be heard was remembered
+
+**What happened.** Found reading the code for T87. An aircraft on the runway with a takeoff clearance or a line up that
+nothing says was heard is told again every six minutes for as long as that lasts (T83, T86). Tower kept every one of
+those transmissions, and counted them in a number that goes back to zero after 255, which takes a day. At zero, one
+reported as not played would have given the runway back under the aircraft. The cancellations of a crossing, a takeoff or a line up (T85) were
+kept the same way.
+
+A pilot who asks again for a takeoff clearance or a line up that they already have is told it again. That transmission was
+not remembered. If it played and the first did not, Tower took the clearance back and gave the runway to others, with the
+pilot having just heard "cleared for takeoff". The same went for a crossing asked for again in words that were taken for a
+departure request.
+
+**What changed** (`result_overdue.go`, `cancellation.go`, `departure.go`).
+- Tower still says it every six minutes to an aircraft on the runway. A silent aircraft there is worse than one call in
+  six minutes.
+- It remembers the last three transmissions of a clearance, and of a cancellation. The slowest result recorded came 553
+  seconds after its words were decided, before the third. An older one is ignored: it neither confirms anything nor gives
+  a runway back.
+- The count stops at the limit it is compared with.
+- A clearance said again because the pilot asked is remembered until one has been heard. Hearing either is having heard
+  it. The first not having played changes nothing while the second may. With the second not played, the runway stays
+  theirs and the next report says the clearance again or takes it back, as for one said twice (T83).
+- With no result, the six minutes count from when the pilot asked, so that one is not still in line when the next is said.
+
+**What a pilot hears.** The same words. A pilot who asked again is no longer left with a clearance that Tower has taken
+back without saying so.
+
+**Left as it is.**
+- Every transmission of a crossing not yet cancelled is remembered, because "none of them played" gives its runway back.
+  They are added only when the pilot asks or reads back wrong.
+- "Say your clearance", answered with "you have ..." (`answer.go`), is not counted as having heard the clearance.
+
+**Tests.** `TestOnTheRunwayTheLastThreeTransmissionsAreRemembered`, `TestAClearanceHeardWhenAskedForAgainIsHeard`,
+`TestAClearanceAskedForAgainAndNeverPlayedIsSaidAgain`, `TestAClearanceAskedForAgainIsWaitedForFromThen` and
+`TestTheLastThreeCancellationsOfACrossingAreRemembered`. `TestARunwayBeingCrossedIsNeverATakeoffRunway` covers the
+crossing. Not verified in the simulator.
+
+## T89: two runways that cross, each cleared as if it were alone
+
+**What was wrong.** Found by reading the code, before a simulated flight at Miami. 12/30 crosses 09/27 there, and Tower
+kept the two apart only while an aircraft was within 75 metres of both. It cleared a takeoff on 27 with an arrival a mile
+and a half out on 30, arrivals to 09 and 12 at the same time, and a takeoff on 27 with an aircraft rolling toward the
+crossing on 12.
+
+**Why.** The runway authority had one hold for each pavement and nothing for the place where two meet. Traffic on the
+final was looked for only on the runway's own.
+
+**Where they cross**, from the ends in the simulator's `apt.dat`:
+
+| Runway | From one end | From the other |
+| --- | --- | --- |
+| 09/27 | 3,559 m from 09 | 404 m from 27 |
+| 12/30 | 2,641 m from 12 | 212 m from 30, before its displaced landing threshold (287 m) |
+
+**The rule.** FAA JO 7110.65 3-9-8 b: "Separate departing aircraft from another aircraft using an intersecting runway by
+ensuring that the departure does not begin takeoff roll until one of the following exists: 1. The preceding aircraft has
+departed and passed the intersection or is turning to avert any conflict. 2. A preceding arriving aircraft: (a) Is clear
+of the landing runway, or (b) Has completed landing roll and acknowledged the instruction to hold short of the
+intersection, or (c) Has completed landing roll and acknowledged the instruction to exit the runway prior to
+intersection, or (d) Has completed landing roll and is observed turning at an exit point prior to the intersection, or
+(e) Has passed the intersection." The third condition, land and hold short, is not used.
+
+3-10-4 b: "Separate an arriving aircraft using one runway from another aircraft using an intersecting runway [...] by
+ensuring that the arriving aircraft does not cross the landing threshold or flight path of the other aircraft until one
+of the following conditions exists: 1. The preceding aircraft has departed and passed the intersection/flight path or is
+airborne and turning to avert any conflict. 2. A preceding arriving aircraft is clear of the landing runway, completed
+landing roll and will hold short of the intersection/flight path, or has passed the intersection/flight path."
+
+**What changed** (`crossing_runways.go`).
+- The crossing of two runways has a hold of its own in the runway authority, so two consoles agree on it.
+- A departure takes it with its takeoff clearance, and keeps it until it has passed the crossing or is airborne. It is
+  not cleared with an arrival on the other runway's final so near that the arrival would be sent around: at least three
+  miles, and more where the crossing is far down the roll.
+- An arrival takes it at three miles. Cleared to land farther out as before, it does not stop a departure until then.
+  Still without it at one mile, it is sent around, as for its own runway. Inside three miles it is not cleared to land
+  without it.
+- An arrival gives it back as soon as it is over the edge of its runway, is turned 20 degrees from it below 40 knots, or
+  has passed the crossing. One slowing down straight ahead, or stopped short of the crossing, keeps it: no hold short
+  was said to it, and there is no land and hold short here.
+- Traffic nobody here cleared is seen when it is on the other runway at 40 knots or more, or low over it, and has the
+  crossing ahead of it. An aircraft lined up or taxiing there is not taken to be going.
+- Nothing is taken back from a departure for this, but for a mayday, which asks for the runway as in T54.
+- An aircraft takes every crossing on its runway or none, and takes them before the runway, so no two wait for each other.
+- Where the diagram does not give two ends for both runways, everything is as before.
+
+**What a pilot hears.** No new words. "Hold short of runway two seven, landing traffic", "line up and wait", "continue,
+landing traffic" and "go around, traffic departing" can now be for traffic on the crossing runway, which is not named.
+
+**What it costs at Miami.** An arrival to 12 has to be some three miles behind or ahead of one to 09. Nobody arranges
+that: Approach spaces each final by itself. In a simple model of two such streams, with 5 miles between arrivals on each,
+45% are sent around, and the two runways together land 31 an hour, against 28 for one of them alone. Deciding at the
+threshold instead of at one mile would still send 37% around, so most of it is the paragraph and not the way it is done
+here. With 6 miles on each and the two alternating nobody is, and 47 land. Departures from 27 go between arrivals
+to 30 that are about four miles apart or more.
+
+**Other fields.** O'Hare's 4R/22L crosses no runway; only the lines beyond its ends do. 4L/22R crosses 9C/27C and
+9R/27L, and was not used in the last simulated flight. Its other runways are held for nothing new. Ottawa's 14/32 and
+07/25 do cross, 2,054 metres from 14 and 575 from 07, and wait for each other when both are in use. 04/22 crosses
+neither.
+
+**Left as it is.**
+- Spacing arrivals to runways that cross is Approach's.
+- Runways that do not cross but whose paths do (3-9-9), such as 22L at O'Hare under the final to 28R.
+- Wake turbulence behind an aircraft on a crossing runway (3-9-8 c, 3-10-4 c), and telling each about the other
+  (3-9-8 a, 3-10-4 a).
+- A departure cleared for takeoff that stands there keeps the crossing, and arrivals to the other runway go around.
+
+**Tests.** `crossing_runways_test.go`, on Miami's runways. Not verified in the simulator.

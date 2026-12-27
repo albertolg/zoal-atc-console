@@ -21,6 +21,7 @@
 #   ICAO:
 #     calm_wind: runway end used when the wind is below five knots
 #     uses: runway ends the field lands on and departs from
+#       flows: [names], the flows this corrects; every one where left out
 #       arrivals: [ends]
 #       departures: [ends]
 #     source: where that is published
@@ -41,6 +42,21 @@ airports:
     # alone (#1507). The profile lands on 13R and 31R too, but not in instrument
     # conditions, so they keep what the flows say.
     source: "FAA Airport Capacity Profile, DFW, 2018, current operations, every weather condition, north and south flow: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/DFW-Airport-Capacity-Profile-2018.pdf"
+  KMIA:
+    uses:
+      flows: ["East W/12 VFR ATC Flow"]
+      arrivals: ["09", "12"]
+      departures: ["08L", "08R"]
+    # apt.dat departs 12 in this flow and lands on 08L and 09. The field lands on
+    # 12: the FAA's 2020 boards send the CSTAL and DORAL arrivals to 12, HERON to
+    # 09 and 12, and VIICE and LARGO to 09. The flights adsb.lol recorded from 6 to
+    # 12 December 2026 agree on the pavement: 12/30 had 989 of 2,280 landings and
+    # 48 of 2,059 take-offs. Which end each used is not taken from them, because
+    # they show both ends in use in the same hours. 08L is not landed on with 12:
+    # the two finals cross less than half a mile from the thresholds. It departs,
+    # as 08L/26R did 670 times that week. The west flow with 30 already says what
+    # the boards do.
+    source: "FAA South-Central Florida Metroplex, 2020 workshop boards, MIA: https://www.faa.gov/sites/faa.gov/files/air_traffic/community_engagement/florida/2020_Workshop_Boards_MIA.pdf"
   KSAN:
     calm_wind: "27"
     # The only ILS is to 09, which the derivation would choose; the field

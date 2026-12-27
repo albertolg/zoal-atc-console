@@ -152,13 +152,19 @@ type Clearance struct {
 	// Reminders where the channel was free to say them.
 	Overdue uint8 `json:"overdue,omitempty"`
 	// SaidAt is when it was decided. Without a result by resultDue after that it
-	// is not known whether the pilot heard it (result_overdue.go).
+	// is not known whether the pilot heard it (result_overdue.go). Zero once they
+	// have, as OwedSince is (forgetWhenHeard).
 	SaidAt time.Time `json:"saidAt,omitzero"`
 	// OwedSince is when it was first decided, and Repeats how often it was said
-	// again because nothing said it was heard.
+	// again because nothing said it was heard, counted up to maxRepeatsShort.
 	OwedSince time.Time `json:"owedSince,omitzero"`
 	Repeats   uint8     `json:"repeats,omitempty"`
-	// Earlier is the transmissions it was said in before this one.
+	// Asked is the last transmission that said it again to a pilot who asked,
+	// after ID and before anything said it was heard.
+	Asked string `json:"asked,omitempty"`
+	// Earlier is the other transmissions it was said in, as many as are still
+	// remembered (transmissionsRemembered). One missing here is not known to have
+	// been unheard.
 	Earlier []string `json:"earlier,omitempty"`
 	// Unresolved is that without waiting for resultDue: it was not said this time.
 	Unresolved bool `json:"unresolved,omitempty"`
@@ -524,6 +530,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Clearance.Unresolved = true
 		}
 
+	case eventClearanceRepeated:
+		payload, err := contract.DecodeEvent[clearanceRepeated](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Clearance != nil && s.Clearance.ID == payload.ID {
+			s.Clearance.askedAgain(payload)
+		}
+
 	case eventReadbackRejected:
 		if _, err := contract.DecodeEvent[readbackRejected](contract.RoleTower, event); err != nil {
 			return err
@@ -872,7 +887,20 @@ func (s *State) apply(event contract.DomainEvent) error {
 	default:
 		return fmt.Errorf("tower: cannot reduce foreign or unknown event %q", event.Kind)
 	}
+	s.forgetWhenHeard()
 	return nil
+}
+
+// forgetWhenHeard drops when a clearance or crossing was said once the pilot has
+// heard it. It only tells how long a missing result has been waited for. One said
+// again brings its own time.
+func (s *State) forgetWhenHeard() {
+	if s.Clearance != nil && s.Clearance.Heard {
+		s.Clearance.SaidAt, s.Clearance.OwedSince = time.Time{}, time.Time{}
+	}
+	if s.Crossing != nil && s.Crossing.Heard {
+		s.Crossing.SaidAt = time.Time{}
+	}
 }
 
 // Crossing is an aircraft Ground lent this position to put over a runway. It is
@@ -901,7 +929,7 @@ type Crossing struct {
 	// have actually gone out.
 	Issued string `json:"issued,omitempty"`
 	// Awaiting is every transmission of the crossing without a result yet, and SaidAt
-	// when it was given (crossing_heard.go).
+	// when it was given, until it has been heard (crossing_heard.go).
 	Awaiting []string  `json:"awaiting,omitempty"`
 	SaidAt   time.Time `json:"saidAt,omitzero"`
 	// IssuedMeters is how far from the runway the aircraft was when it was

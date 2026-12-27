@@ -258,7 +258,12 @@ a jet: Atlanta's gave every jet 08R to depart and 10 to land (#1507). For such a
 field `preferences.yaml` lists the ends it lands on and departs from, from the
 FAA's Airport Capacity Profile. They replace what each flow says of those ends,
 for every class, and the choice between them is made as at any other field. An
-end not listed keeps its flow's row, and frequencies stay the flow's.
+end not listed keeps its flow's row, and frequencies stay the flow's. An entry may
+name the flows it corrects. Miami's does: its flow with 12 lands on 12 and 09, as
+the FAA's 2020 boards say, where apt.dat only departs 12. Its east flow without 12
+goes on landing on 08L, which cannot be landed on with 12 because the finals cross.
+Converging runways like these are shared out by side too, by where their finals are
+ten miles out (`side.go`): from the north 12, from the south 09.
 
 ### A runway an aircraft has stopped on
 

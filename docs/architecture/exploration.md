@@ -36,7 +36,17 @@ in milliseconds. From each state it takes every enabled event:
 - **an answer** from a position outside the console, where one is addressed;
 - **a position report**, from where the aircraft is or from the next place,
   once it has been told to go there (taxi, cross, takeoff, climb, descend);
-- **a tune** to the frequency the menu offers.
+- **a tune** to the frequency the menu offers, and with it a position report to
+  every position that has worked the flight. The aircraft reports many times a
+  minute, and the console passes one on every two seconds, so each of them sees
+  the new frequency within moments.
+
+Two things are not searched because of that report. A pilot who calls on the new
+frequency in the moment before it arrives is one: the report then comes just after
+the call instead. A pilot who tunes and is never reported again is the other. That
+is a lost connection, not a way to fly, and a flight stuck after one is not among
+the dead ends this finds. What the positions do about it is for their own scenario
+tests, and `Console.Ending` covers a flight that goes away for good.
 
 Shared authorities — runway, stands, surface, beacon codes, strips, levels and
 the conversation record — are held in memory (`exploration.Shared`) and are part

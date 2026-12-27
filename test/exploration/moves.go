@@ -123,6 +123,25 @@ func (e *explorer) successors(ctx context.Context, b *bench, n *node) ([]*node, 
 		}
 	}
 
+	// The aircraft reporting where it is, which it does every few seconds
+	// whether or not it has gone anywhere, to every position that has worked
+	// it: moving on to the next place, or still where it is.
+	reported := func(next *node, run runFunc) error {
+		for _, station := range sortedKeys(next.interested) {
+			module := b.modules[e.stations[station].Role]
+			moduleDefinition := module.Definition()
+			if !moduleDefinition.Supports(contract.InputWorldChanged) {
+				continue
+			}
+			if err := run(station, contract.InputWorldChanged, func(input *contract.Input) {
+				input.WorldEvent = &contract.WorldEvent{Kind: contract.WorldPositionReport}
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
 	// The pilot pressing a button the tuned position offers.
 	if menu, ok := e.menu(ctx, b, n); ok && n.tuned != "" {
 		pressable := presses(menu, e.console.Questions, e.console.Options)
@@ -157,17 +176,19 @@ func (e *explorer) successors(ctx context.Context, b *bench, n *node) ([]*node, 
 			})
 		}
 		// Tuning the frequency the position gave, by the cockpit's one press.
+		// The next report shows every position the new frequency, within moments.
+		// One that never comes is a lost connection (docs/architecture/exploration.md).
 		if menu.NextFrequencyHz != 0 && e.stationOn(menu.NextFrequencyHz) != n.tuned {
 			to := e.stationOn(menu.NextFrequencyHz)
 			label := to
 			if label == "" {
 				label = strconv.FormatUint(uint64(menu.NextFrequencyHz), 10)
 			}
-			try(Step{Event: "tune " + label}, func(next *node, _ runFunc) error {
+			try(Step{Event: "tune " + label}, func(next *node, run runFunc) error {
 				next.tuned = to
 				e.untold(next)
 				next.clock = next.clock.Add(5 * time.Second)
-				return nil
+				return reported(next, run)
 			})
 		}
 	}
@@ -185,12 +206,12 @@ func (e *explorer) successors(ctx context.Context, b *bench, n *node) ([]*node, 
 				continue
 			}
 			flag := flag
-			try(Step{Event: "tune " + to}, func(next *node, _ runFunc) error {
+			try(Step{Event: "tune " + to}, func(next *node, run runFunc) error {
 				next.tuned = to
 				delete(next.flags, flag)
 				e.untold(next)
 				next.clock = next.clock.Add(5 * time.Second)
-				return nil
+				return reported(next, run)
 			})
 		}
 	}
@@ -211,24 +232,6 @@ func (e *explorer) successors(ctx context.Context, b *bench, n *node) ([]*node, 
 		}
 	}
 
-	// The aircraft reporting where it is, which it does every few seconds
-	// whether or not it has gone anywhere, to every position that has worked
-	// it: moving on to the next place, or still where it is.
-	reported := func(next *node, run runFunc) error {
-		for _, station := range sortedKeys(next.interested) {
-			module := b.modules[e.stations[station].Role]
-			moduleDefinition := module.Definition()
-			if !moduleDefinition.Supports(contract.InputWorldChanged) {
-				continue
-			}
-			if err := run(station, contract.InputWorldChanged, func(input *contract.Input) {
-				input.WorldEvent = &contract.WorldEvent{Kind: contract.WorldPositionReport}
-			}); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 	// Only one in a row. A second report from the same place with nothing
 	// between them tells every position what the first did and only ages the
 	// clock, and a deadline that ageing would reach comes due as a timer.

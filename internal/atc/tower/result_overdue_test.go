@@ -122,6 +122,7 @@ func TestTheRunwayIsNotKeptForADepartureThatNeverHears(t *testing.T) {
 		assert.Equal(t, "tower_held_departure_has_heard_nothing", waiting.NoActionReason)
 		cancelled = said
 	}
+	assert.Len(t, towerState(t, h).HeldShort.Cancelled.Awaiting, 3, "the older ones are forgotten")
 
 	delivered(t, h, cancelled.Transmission.ID, true)
 	cleared := reportAfter(t, h, time.Second)
@@ -261,4 +262,144 @@ func TestAClearanceThatPlayedIsNotWithdrawnByASecondResult(t *testing.T) {
 	pavement, _ := has27L(runways)
 	assert.True(t, pavement)
 	assert.NotNil(t, towerState(t, h).Clearance)
+}
+
+// When it was said matters only until it is heard. One read back wrong is said again,
+// and nothing being heard of that one still counts from when it was said.
+func TestAClearanceSaidAgainAfterItWasHeardIsWaitedForAnew(t *testing.T) {
+	h, _, clearance := clearedForTakeoffSaying(t, readBackWrongly("runway", "25", "07"),
+		judgementStub{Intent: "readback", Confidence: 0.95, Slots: map[string]string{"runway": "07"}})
+	require.NotZero(t, clearance.SaidAt)
+	delivered(t, h, clearance.ID, true)
+	assert.Zero(t, towerState(t, h).Clearance.SaidAt)
+	silentFor(t, h, 10*time.Minute)
+
+	_, err := h.Pilot(t.Context(), "runway zero seven cleared for takeoff")
+	require.NoError(t, err)
+	again := towerState(t, h).Clearance
+	require.NotEqual(t, clearance.ID, again.ID)
+	require.False(t, again.Heard)
+	require.NotZero(t, again.SaidAt)
+	silentFor(t, h, 5*time.Minute+30*time.Second)
+	said := reportAfter(t, h, 30*time.Second)
+	require.NotNil(t, said.Transmission)
+	assert.Contains(t, said.Transmission.Text, "cleared for takeoff")
+	delivered(t, h, said.Transmission.ID, true)
+	assert.Zero(t, towerState(t, h).Clearance.OwedSince)
+	silentFor(t, h, 10*time.Minute)
+}
+
+// linedUpUnheard and clearedOnTheRunway are an aircraft on 27L whose last clearance
+// nothing is known of.
+func linedUpUnheard(t *testing.T) (*scenario.Harness, *authority) {
+	t.Helper()
+	h, runways := towerAt27L(t)
+	require.Equal(t, linedUp27L, ready27L(t, h, behindARoll(asa583)).Text)
+	return h.World(seenFrom(ual436)), runways
+}
+
+func clearedOnTheRunway(t *testing.T) (*scenario.Harness, *authority) {
+	t.Helper()
+	h, runways := towerAt27L(t)
+	delivered(t, h, ready27L(t, h, behindARoll(asa583)).ID, true)
+	readsBackLineUp(t, h)
+	cleared := reportAfter(t, h.World(seenFrom(ual436)), time.Minute)
+	require.NotNil(t, cleared.Transmission)
+	require.Equal(t, clearedFrom27L, cleared.Transmission.Text)
+	return h, runways
+}
+
+// An aircraft on the runway that nothing is heard from is told every six minutes for as
+// long as that lasts. Only the last three transmissions are remembered, and the runway
+// is still its own.
+func TestOnTheRunwayTheLastThreeTransmissionsAreRemembered(t *testing.T) {
+	for name, cleared := range map[string]struct {
+		set  func(*testing.T) (*scenario.Harness, *authority)
+		said string
+	}{
+		"takeoff": {clearedOnTheRunway, clearedFrom27L},
+		"line up": {linedUpUnheard, linedUp27L},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, runways := cleared.set(t)
+			said := []string{towerState(t, h).Clearance.ID}
+			for range 5 {
+				silentFor(t, h, 5*time.Minute+30*time.Second)
+				again := reportAfter(t, h, 30*time.Second)
+				require.NotNil(t, again.Transmission)
+				require.Equal(t, cleared.said, again.Transmission.Text)
+				said = append(said, again.Transmission.ID)
+			}
+			standing := towerState(t, h).Clearance
+			assert.Equal(t, said[5], standing.ID)
+			assert.Equal(t, said[3:5], standing.Earlier)
+
+			delivered(t, h, said[2], true)
+			assert.False(t, towerState(t, h).Clearance.Heard, "too long ago to be remembered")
+			delivered(t, h, said[5], false)
+			require.NotNil(t, towerState(t, h).Clearance, "one of the others may have been heard")
+			pavement, spot := has27L(runways)
+			assert.True(t, pavement || spot)
+
+			delivered(t, h, said[3], true)
+			assert.True(t, towerState(t, h).Clearance.Heard)
+		})
+	}
+}
+
+// askedAgain27L is a departure at the hold line whose pilot asks again for the clearance
+// it was just given, and both transmissions of it.
+func askedAgain27L(t *testing.T, view contract.WorldView) (h *scenario.Harness, runways *authority, first, second string) {
+	t.Helper()
+	h, runways = towerAt27LHearing(t, judging("departure_request", 0.95, map[string]string{"runway": "27L"}))
+	given := ready27L(t, h, view)
+	silentFor(t, h, time.Minute)
+	repeated := ready27L(t, h, view)
+	require.Equal(t, given.Text, repeated.Text)
+	require.NotEqual(t, given.ID, repeated.ID)
+	require.Equal(t, given.ID, towerState(t, h).Clearance.ID, "it is the same clearance")
+	return h, runways, given.ID, repeated.ID
+}
+
+// The one said because the pilot asked is as good as the first.
+func TestAClearanceHeardWhenAskedForAgainIsHeard(t *testing.T) {
+	for name, view := range map[string]contract.WorldView{
+		"takeoff": seenFrom(asa583), "line up": behindARoll(asa583),
+	} {
+		t.Run(name, func(t *testing.T) {
+			h, runways, first, second := askedAgain27L(t, view)
+			delivered(t, h, first, false)
+			require.NotNil(t, towerState(t, h).Clearance, "it may still hear the other")
+			pavement, spot := has27L(runways)
+			assert.True(t, pavement || spot)
+			silentFor(t, h, time.Minute)
+
+			delivered(t, h, second, true)
+			assert.True(t, towerState(t, h).Clearance.Heard)
+		})
+	}
+}
+
+// With neither played it is said again on the next report, and the runway is not given
+// back in between.
+func TestAClearanceAskedForAgainAndNeverPlayedIsSaidAgain(t *testing.T) {
+	h, runways, first, second := askedAgain27L(t, seenFrom(asa583))
+	delivered(t, h, first, false)
+	delivered(t, h, second, false)
+	pavement, _ := has27L(runways)
+	assert.True(t, pavement)
+	again := reportAfter(t, h, time.Second)
+	require.NotNil(t, again.Transmission)
+	assert.Equal(t, clearedFrom27L, again.Transmission.Text)
+	assert.Equal(t, []string{first, second}, towerState(t, h).Clearance.Earlier)
+}
+
+// With no result at all it is said again when the one the pilot asked for can no longer
+// be in line, and not while it can.
+func TestAClearanceAskedForAgainIsWaitedForFromThen(t *testing.T) {
+	h, _, _, _ := askedAgain27L(t, seenFrom(asa583))
+	silentFor(t, h, 5*time.Minute+30*time.Second)
+	again := reportAfter(t, h, 30*time.Second)
+	require.NotNil(t, again.Transmission)
+	assert.Equal(t, clearedFrom27L, again.Transmission.Text)
 }

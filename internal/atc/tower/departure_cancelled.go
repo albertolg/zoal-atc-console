@@ -145,6 +145,11 @@ func (m *Module) departureTakenBack(ctx context.Context, input contract.Input, h
 func (m *Module) keepForCancelled(ctx context.Context, input contract.Input, held HeldShort) {
 	if held.Cancelled.Kind == ClearanceTakeoff {
 		m.take(ctx, input, pavement{name: held.Pavement}, purposeDeparture, departureHold)
+		if surface, issue := m.field(ctx, input); issue == "" {
+			if on, resolved := runwayFor(surface, State{ExpectedRunway: held.Pavement}, held.Runway, ""); resolved {
+				m.keepIntersections(ctx, input, surface, on, purposeDeparture)
+			}
+		}
 	}
 	m.takeSpot(ctx, input, held.Runway)
 }

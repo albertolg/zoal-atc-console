@@ -35,8 +35,7 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 	kind := arrivalKind(judged.Slot("request"), m.standard(ctx, input))
 	if standing := state.Clearance; standing != nil && standing.Kind == kind &&
 		samePavement(standing.Pavement, on.name) {
-		return rec.instruct(input, contract.CategoryClearance, standing.Words(), standing.elements(),
-			readbacks.Arm(standing.ID, input.Since()))
+		return rec.repeatClearance(input, *standing)
 	}
 
 	if track, none := m.noRoomToLand(ctx, state, input, surface, on); none {

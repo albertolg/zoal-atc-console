@@ -162,7 +162,9 @@ func TestAnAircraftIsNotOfferedForTheFirstCrossingUntilItHasReadBackTheRest(t *t
 		require.NoError(t, h.Played(t.Context()))
 		assert.Empty(t, groundState(t, h).OfferedToTower)
 	}
+	assert.NotZero(t, groundState(t, h).Taxi.AskedAt)
 	readItBack(t, h)
+	assert.Zero(t, groundState(t, h).Taxi.AskedAt, "asked no more")
 	assert.Equal(t, "27L", report(t, h, atTheLine))
 }
 

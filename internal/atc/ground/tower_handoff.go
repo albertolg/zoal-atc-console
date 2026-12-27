@@ -154,6 +154,14 @@ const (
 	handoffRepeatStands = 30 * time.Second
 )
 
+// reachedTower is a pilot sent to Tower seen on the channel they were sent to,
+// for the first time since. The transfer of communications is complete, and
+// whatever brings them back here, it is not that they never heard it.
+func (m *Module) reachedTower(ctx context.Context, state State, input contract.Input) bool {
+	return state.HandedRunway != "" && input.Flight.ActiveFrequencyHz != 0 &&
+		input.Flight.ActiveFrequencyHz == m.offeredTower(ctx, state, input)
+}
+
 // repeatHandoff tells an aircraft sent to Tower and still on this frequency a
 // minute after it heard so to contact Tower again. The transfer is not complete until the
 // pilot is on the new frequency (FAA JO 7110.65 2-1-17). A call that was never

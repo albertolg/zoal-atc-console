@@ -20,6 +20,9 @@ import (
 // left to right: those from the left take the left half of them, those from the
 // right the right half, and a middle runway takes some of each.
 //
+// Runways that converge are shared out the same way, by where their finals are:
+// Miami lands on 09 and 12, and 12's final is the northern one.
+//
 // The side is read from what the flight filed and never from where it is, so
 // every role gives one aircraft one runway for as long as it flies.
 
@@ -31,6 +34,12 @@ const (
 	// coast reaches Los Angeles a little north of that line: at 15 degrees, four
 	// arrivals in five on 9 December had the northern runway for their side.
 	straightInDeg = 30.0
+	// convergingDeg is how far apart two landing courses may be and still have a
+	// left and a right to an arrival. Miami's 09 and 12 are 31 apart.
+	convergingDeg = 60.0
+	// finalMeters is how far out on their finals converging runways are put in
+	// order: ten miles, where arrivals have joined them.
+	finalMeters = 10 * 1852.0
 )
 
 // forArrival is the one of the uses an arrival is given. There is at least one.
@@ -43,8 +52,8 @@ func forArrival(airport *navdata.Airport, uses []navdata.FlowRule, flightID stri
 	if len(uses) < 2 || comesFrom == nil {
 		return byID
 	}
-	across, courseDeg, parallel := leftToRight(airport, uses)
-	if !parallel {
+	across, courseDeg, ordered := leftToRight(airport, uses)
+	if !ordered {
 		return byID
 	}
 	from, known := comesFrom()
@@ -71,8 +80,9 @@ func forArrival(airport *navdata.Airport, uses []navdata.FlowRule, flightID stri
 }
 
 // leftToRight is the uses' runways from the left as an arrival sees them, each
-// end once, and the true course they are landed on. False where there are not
-// two or they are not all parallel.
+// end once, and the true course they are landed on, the middle one where they
+// converge. False where there are not two, or two point too far apart to have a
+// side.
 func leftToRight(airport *navdata.Airport, uses []navdata.FlowRule) ([]navdata.FlowRule, float64, bool) {
 	type placed struct {
 		use    navdata.FlowRule
@@ -96,12 +106,23 @@ func leftToRight(airport *navdata.Airport, uses []navdata.FlowRule) ([]navdata.F
 		return nil, 0, false
 	}
 	first := ends[0]
-	sin, cos := math.Sincos(first.course * math.Pi / 180)
+	least, most := 0.0, 0.0
+	for _, end := range ends {
+		turned := math.Mod(end.course-first.course+540, 360) - 180
+		least, most = math.Min(least, turned), math.Max(most, turned)
+	}
+	course, out := first.course, 0.0
+	switch {
+	case most-least > convergingDeg:
+		return nil, 0, false
+	case most > parallelDeg || least < -parallelDeg:
+		course, out = math.Mod(first.course+(least+most)/2+360, 360), finalMeters
+	}
+	sin, cos := math.Sincos(course * math.Pi / 180)
 	for i := range ends {
-		if math.Abs(math.Mod(ends[i].course-first.course+540, 360)-180) > parallelDeg {
-			return nil, 0, false
-		}
 		east, north := first.at.OffsetMeters(ends[i].at)
+		finalSin, finalCos := math.Sincos(ends[i].course * math.Pi / 180)
+		east, north = east-out*finalSin, north-out*finalCos
 		ends[i].right = east*cos - north*sin
 	}
 	slices.SortStableFunc(ends, func(a, b placed) int {
@@ -117,7 +138,7 @@ func leftToRight(airport *navdata.Airport, uses []navdata.FlowRule) ([]navdata.F
 	for i, end := range ends {
 		across[i] = end.use
 	}
-	return across, first.course, true
+	return across, course, true
 }
 
 // landing is where a runway end is and the true course flown onto it.
