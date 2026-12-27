@@ -31,7 +31,9 @@ const (
 	// turnOnAhead is how far up the line the turn onto final goes: past the
 	// headings, levels and answers of the last two minutes. It has the shortest
 	// life of any instruction, and at the back of a full line it is out of date
-	// before it is reached.
+	// before it is reached. So does the turn back out of an arrival that cannot
+	// join its final yet: until it hears, it is flying at that final and at
+	// whoever is on it.
 	turnOnAhead = 2 * time.Minute
 	// levelledFor is how long a level or a speed is right, which depends less
 	// on where the aircraft is.
@@ -144,8 +146,8 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 		decision.Since = state.OwedSince
 		outcome.Transmission.OwedSince = state.OwedSince
 	}
-	if place := decision.At.Add(-turnOnAhead); life == turnedOnFor && nothingOutstanding(state) &&
-		(outcome.Transmission.OwedSince.IsZero() || place.Before(outcome.Transmission.OwedSince)) {
+	if place := placeInLine(state, decision, life, outcome); outcome.Transmission.OwedSince.IsZero() && place.Before(decision.At) ||
+		place.Before(outcome.Transmission.OwedSince) {
 		// Only the order of the line changes. The turn is said sooner after it was
 		// decided, and still never after its life.
 		outcome.Transmission.OwedSince = place
@@ -156,6 +158,39 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 	}
 	outcome.Events = append([]contract.DomainEvent{event}, outcome.Events...)
 	return outcome, nil
+}
+
+// placeInLine is when a decision takes its place in line: before it was made for a
+// turn onto final and for one back out, with nothing outstanding, and when it was
+// made for every other. The turn back out also stays behind the traffic this
+// aircraft was called and has not heard, whose clock position is from before it.
+func placeInLine(state State, decision radarDecision, life time.Duration, outcome contract.Outcome) time.Time {
+	backOut := turnsBackOut(outcome)
+	if life != turnedOnFor && !backOut || !nothingOutstanding(state) {
+		return decision.At
+	}
+	place := decision.At.Add(-turnOnAhead)
+	if !backOut {
+		return place
+	}
+	for _, called := range state.Unheard {
+		if !called.Since.Before(place) {
+			place = called.Since.Add(time.Millisecond)
+		}
+	}
+	return place
+}
+
+// turnsBackOut reports a heading that sends an arrival back out, away from a final
+// it cannot join yet.
+func turnsBackOut(outcome contract.Outcome) bool {
+	return slices.ContainsFunc(outcome.Events, func(event contract.DomainEvent) bool {
+		if event.Kind != eventVectorsAmended {
+			return false
+		}
+		payload, err := contract.DecodeEvent[vectorsAmended](contract.RoleApproach, event)
+		return err == nil && payload.Extended
+	})
 }
 
 // nothingOutstanding reports that the aircraft has heard, and read back, every

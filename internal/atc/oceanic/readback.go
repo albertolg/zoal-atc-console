@@ -51,7 +51,7 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 		})
 		reissued := level
 		reissued.ID = input.TransmissionID()
-		reissued.Heard, reissued.ReadBack, reissued.Reminders = false, false, 0
+		reissued.Heard, reissued.ReadBack, reissued.Reminders, reissued.At = false, false, 0, input.Since()
 		rec.Add(eventLevelIssued, levelIssued{Level: reissued})
 		return rec.speak(input, contract.CategoryInstruction,
 			correctionWords(callsign, level.words()),

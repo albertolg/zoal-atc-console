@@ -28,6 +28,7 @@ const (
 	NavaidNDB NavaidKind = 2
 	NavaidVOR NavaidKind = 3
 
+	NavaidDME           NavaidKind = 12
 	NavaidDMEStandalone NavaidKind = 13
 )
 

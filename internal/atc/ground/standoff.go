@@ -40,6 +40,10 @@ const (
 	// out of where it is going: longer than most taxilanes, so it is stopped
 	// before the lane.
 	rampWatchMeters = 300.0
+	// wayRoundMeters is how much longer than the usual route one round pavement
+	// others hold may be: about a minute and a half of taxiing. A longer one is not
+	// given, and the aircraft waits.
+	wayRoundMeters = 700.0
 )
 
 // patience is how long this aircraft waits behind one that is not moving
@@ -78,10 +82,30 @@ func destinationSlot(instruction TaxiInstruction) string {
 }
 
 // pathAhead is the part of a route the aircraft has not passed, from the
-// place before the one it is nearest, as the pavement it still holds is.
-func pathAhead(field *diagram, input contract.Input, path []string) []string {
-	if here, ok := progressAlong(field, input.World.Ownship, path); ok && here >= 1 {
-		return path[here-1:]
+// place before the one it has reached, as the pavement it still holds is. It is
+// all of the route, and false, where how far the aircraft has got is not known.
+func pathAhead(field *diagram, input contract.Input, path []string) ([]string, bool) {
+	here, known := progressAlong(field, input.World.Ownship, path)
+	return path[max(here-1, 0):], known
+}
+
+// wayOn is the part of a route to take pavement for. Where how far the aircraft
+// has got is not known it begins at the first of it the flight still holds, since
+// what is before that was given back when the aircraft was seen past it.
+func (m *Module) wayOn(ctx context.Context, field *diagram, input contract.Input, path []string) []string {
+	ahead, known := pathAhead(field, input, path)
+	if known || m.zones == nil {
+		return ahead
+	}
+	held, err := m.heldForTaxi(ctx, input)
+	if err != nil {
+		return path
+	}
+	for i := 0; i+1 < len(path); i++ {
+		segment := contract.Segment(input.Station.Facility, input.Flight.ID, path[i], path[i+1])
+		if slices.ContainsFunc(held, func(zone contract.SurfaceZone) bool { return zone.Place == segment.Place }) {
+			return path[i:]
+		}
 	}
 	return path
 }
@@ -136,9 +160,7 @@ func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input 
 	}
 	trial := &recorder{}
 	trial.Add(eventTaxiRerouted, taxiRerouted{Around: names, Why: why})
-	judged := judgement{Intent: intentTaxiRequest, Confidence: 1,
-		Slots: contract.Slots{"destination": destination}}
-	outcome, err := m.taxiAround(ctx, trial, state, input, judged, amendment{Reason: routeAmendedWords(), Around: obstacles})
+	outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), amendment{Reason: routeAmendedWords(), Around: obstacles})
 	if err != nil {
 		return contract.Outcome{}, true, err
 	}
@@ -167,7 +189,8 @@ func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram,
 	if !seen || !standingStill(ahead, input) {
 		return contract.Outcome{}, false, nil
 	}
-	if m.goesThisWay(ctx, input, ahead, pathAhead(field, input, state.Taxi.Path)) {
+	remaining, _ := pathAhead(field, input, state.Taxi.Path)
+	if m.goesThisWay(ctx, input, ahead, remaining) {
 		return contract.Outcome{}, false, nil
 	}
 	return m.reroute(ctx, rec, state, input, destinationSlot(*state.Taxi), []contract.Track{ahead}, "head_on")
@@ -181,9 +204,10 @@ const mostRefusals = 6
 // way, once the hold has lasted long enough to say they are not going.
 // resumeHeldTaxi covers a way that clears; this covers one that does not.
 //
-// It goes round the aircraft that refuse the route, wherever they stand. Where that
-// finds nothing it goes round everything standing still within reach and not parked
-// on a stand as well, for a route refused for another reason.
+// It goes round the aircraft that refuse the route, wherever they stand, and then
+// round the pavement others hold (roundReserved). Where that finds nothing it goes
+// round everything standing still within reach and not parked on a stand as well,
+// for a route refused for another reason.
 func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
 	request := state.openTaxiConversation(input.Since())
 	if request == nil || strings.TrimSpace(request.Destination) == "" {
@@ -196,35 +220,44 @@ func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.In
 	if field == nil {
 		return contract.Outcome{}, false, nil
 	}
-	refusing, err := m.refusing(ctx, state, input, request.Destination)
+	refusing, reserved, err := m.refusing(ctx, state, input, request.Destination)
 	if err != nil {
 		return contract.Outcome{}, true, err
 	}
 	if outcome, decided, err := m.reroute(ctx, &recorder{}, state, input, request.Destination, refusing, "held"); decided || err != nil {
 		return outcome, decided, err
 	}
+	if outcome, decided, err := m.roundReserved(ctx, state, input, request.Destination, refusing, reserved); decided || err != nil {
+		return outcome, decided, err
+	}
 	return m.reroute(ctx, &recorder{}, state, input, request.Destination, standingNear(field, input, refusing), "held")
 }
 
 // refusing is the aircraft standing where this taxi's route goes, and where the
-// route round those goes, until one is found that nobody stands on.
-func (m *Module) refusing(ctx context.Context, state State, input contract.Input, destination string) ([]contract.Track, error) {
+// route round those goes, until one is found that nobody stands on. Where that one
+// is refused for what others hold, it is the pavement they hold as well.
+func (m *Module) refusing(ctx context.Context, state State, input contract.Input, destination string) ([]contract.Track, []contract.SurfaceZone, error) {
 	var around []contract.Track
 	var obstacles []geo.Point
-	judged := judgement{Intent: intentTaxiRequest, Confidence: 1, Slots: contract.Slots{"destination": destination}}
 	for len(around) < mostRefusals {
-		outcome, err := m.taxiAround(ctx, &recorder{}, state, input, judged, amendment{Around: obstacles})
+		trial := &recorder{}
+		outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), amendment{Around: obstacles})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		track, found := refusedFor(outcome, input)
 		if !found || slices.ContainsFunc(around, func(seen contract.Track) bool { return seen.ID == track.ID }) {
-			break
+			return around, trial.refused, nil
 		}
 		around = append(around, track)
 		obstacles = append(obstacles, track.Position())
 	}
-	return around, nil
+	return around, nil, nil
+}
+
+// taxiTo is a request for this destination, as Ground makes one itself.
+func taxiTo(destination string) judgement {
+	return judgement{Intent: intentTaxiRequest, Confidence: 1, Slots: contract.Slots{"destination": destination}}
 }
 
 // refusedFor is the aircraft standing still that a planned taxi was held for.
@@ -242,6 +275,166 @@ func refusedFor(outcome contract.Outcome, input contract.Input) (contract.Track,
 		}
 	}
 	return contract.Track{}, false
+}
+
+// roundReserved is the taxi planned round pavement other flights hold against it.
+// A stream of aircraft can hold a taxiway for as long as it lasts, with none of
+// them near.
+//
+// The new route is reserved whole before it is given, like any other, so what
+// refuses it is gone round as well, a few times over. It is given once: the
+// request is answered by it, and the aircraft keeps it when the usual way comes free.
+func (m *Module) roundReserved(ctx context.Context, state State, input contract.Input, destination string, around []contract.Track, reserved []contract.SurfaceZone) (contract.Outcome, bool, error) {
+	change := amendment{Reason: routeAmendedWords()}
+	for _, track := range around {
+		change.Around = append(change.Around, track.Position())
+	}
+	refused := reserved
+	for range mostRefusals {
+		if len(refused) == 0 {
+			break
+		}
+		change.Round = append(change.Round, refused...)
+		trial := &recorder{}
+		trial.Add(eventTaxiRerouted, taxiRerouted{Around: holdersOf(input, change.Round), Why: "reserved"})
+		outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), change)
+		if err != nil {
+			return contract.Outcome{}, true, err
+		}
+		if issues(outcome) {
+			return outcome, true, nil
+		}
+		refused = trial.refused
+	}
+	return contract.Outcome{}, false, nil
+}
+
+// holdersOf names the flights holding some pavement, each once.
+func holdersOf(input contract.Input, zones []contract.SurfaceZone) []string {
+	var names []string
+	for _, zone := range zones {
+		name := zone.FlightID
+		if track, seen := trackOf(input, zone.FlightID); seen && track.Callsign != "" {
+			name = track.Callsign
+		}
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
+// goingRound is a copy of the diagram whose routes keep off pavement held against
+// them. A route may still use it the way its holder does.
+func (d *diagram) goingRound(refused []contract.SurfaceZone) *diagram {
+	copied := *d
+	copied.refused = map[string][]contract.SurfaceZone{}
+	for _, zone := range refused {
+		zone.Place = strings.TrimPrefix(zone.Place, pastCrossing)
+		copied.refused[zone.Place] = append(copied.refused[zone.Place], zone)
+	}
+	return &copied
+}
+
+// roundTraffic is a diagram whose routes go round something.
+func (d *diagram) roundTraffic() bool {
+	return len(d.obstacles) > 0 || len(d.refused) > 0
+}
+
+// refuses reports a step from one place to the next, having come from the place
+// before, over pavement held against it (goingRound).
+func (d *diagram) refuses(before, from, to string) bool {
+	if len(d.refused) == 0 {
+		return false
+	}
+	against := func(step contract.SurfaceZone) bool {
+		return slices.ContainsFunc(d.refused[step.Place], func(held contract.SurfaceZone) bool {
+			step.Facility = held.Facility
+			return !held.Compatible(step)
+		})
+	}
+	return against(contract.Segment("", "", from, to)) ||
+		before != "" && against(contract.Intersection("", "", before, from, to))
+}
+
+// worthGoingRound reports a way round that starts the way the aircraft points, is
+// no more than wayRoundMeters longer than the usual one and goes over no more
+// runways.
+func (d *diagram) worthGoingRound(from string, facing facing, to target, round []contract.SurfaceEdge) bool {
+	usual, _, found := d.route(from, facing, to.candidates, to.fromThreshold)
+	return found && len(round) > 0 && facing.leaves(d.nodes[round[0].To]) &&
+		d.crossings(round) <= d.crossings(usual) &&
+		d.metersOf(from, round) <= d.metersOf(from, usual)+wayRoundMeters
+}
+
+// metersOf is how far a route is, whichever way its taxiways are preferred.
+func (d *diagram) metersOf(from string, path []contract.SurfaceEdge) float64 {
+	plain := *d
+	plain.against = nil
+	return plain.pathMeters(from, path)
+}
+
+// standingBy is the pieces of a way round where an aircraft standing still leaves
+// no room between the wings, or goes first at a join it stands beside, as pavement
+// closed both ways. Behind either, this aircraft would only wait somewhere else. An
+// aircraft on a stand is clear of the taxiway, and one at the runway is its queue.
+func (m *Module) standingBy(ctx context.Context, field *diagram, input contract.Input, places []string) []contract.SurfaceZone {
+	const standing = "standing"
+	facility := input.Station.Facility
+	var closed []contract.SurfaceZone
+	for _, track := range input.World.Tracks {
+		at := track.Position()
+		if track.FlightID == input.Flight.ID || track.Motion == contract.MotionMoving || !at.Usable() ||
+			!onSurfaceWith(track, input.World.Ownship) || parkedBeside(field, track, places) || queuedAtEnd(field, track, places) {
+			continue
+		}
+		clearance := m.wingClearance(ctx, input, track)
+		for i := 0; i+1 < len(places); i++ {
+			from, to := field.nodes[places[i]], field.nodes[places[i+1]]
+			start := from.Position()
+			meters := at.MetersFromSegment(start, to.Position())
+			if i == 0 && meters >= at.SurfaceMeters(start) {
+				// Behind where the aircraft starts from.
+				continue
+			}
+			if meters < clearance {
+				zone := contract.Segment(facility, track.FlightID, from.ID, to.ID)
+				zone.Movement = standing
+				closed = append(closed, zone)
+			}
+			if i == 0 || at.SurfaceMeters(start) > mergeWatchMeters {
+				continue
+			}
+			join := contract.Intersection(facility, track.FlightID, places[i-1], from.ID, to.ID)
+			if m.goesFirst(ctx, input, track, join) {
+				join.Movement = standing
+				closed = append(closed, join)
+			}
+		}
+	}
+	return closed
+}
+
+// goesFirst reports another flight that already holds this junction from a
+// different taxiway, to leave it the same way.
+func (m *Module) goesFirst(ctx context.Context, input contract.Input, track contract.Track, join contract.SurfaceZone) bool {
+	taxiing := m.taxiing(ctx, input)
+	if taxiing == nil || track.FlightID == "" {
+		return false
+	}
+	held, _ := taxiing(track.FlightID)
+	return slices.ContainsFunc(held, join.Merges)
+}
+
+// wingClearance is how far this aircraft's path has to be from another standing
+// still.
+func (m *Module) wingClearance(ctx context.Context, input contract.Input, track contract.Track) float64 {
+	if m.sizes == nil {
+		return mergeClearMeters
+	}
+	mine, _ := m.sizes.AircraftSize(ctx, input.World.Ownship.AircraftType)
+	theirs, _ := m.sizes.AircraftSize(ctx, track.AircraftType)
+	return max(mergeClearMeters, (mine.WingspanFt+theirs.WingspanFt)*0.3048/2+5)
 }
 
 // standingNear adds to some aircraft every other one standing still within reach
@@ -289,7 +482,7 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		return contract.Outcome{}, false, nil
 	}
 	instruction := *state.Taxi
-	remaining := pathAhead(field, input, instruction.Path)
+	remaining, _ := pathAhead(field, input, instruction.Path)
 	out, meters, found := m.comingOut(ctx, field, input, instruction, remaining, reportsCount(state.RampHeld != ""))
 
 	if state.RampHeld == "" {
@@ -329,7 +522,7 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 	if state.ClearSince.IsZero() {
 		// Taken when the way clears and not when the aircraft is sent on: it may
 		// not have heard the hold yet, and still be rolling.
-		reservation, authoritative := m.reserveRoute(ctx, input, remaining, instruction.ReservedTo)
+		reservation, authoritative := m.reserveRoute(ctx, input, m.wayOn(ctx, field, input, instruction.Path), instruction.ReservedTo)
 		if authoritative && !reservation.Granted {
 			outcome, err := rec.Silent("ground_ramp_held")
 			return outcome, true, err
@@ -460,7 +653,7 @@ func (m *Module) releaseAhead(ctx context.Context, input contract.Input, field *
 	if m.zones == nil || len(path) < 2 {
 		return
 	}
-	here, ok := progressAlong(field, input.World.Ownship, path)
+	here, ok := placeReached(field, input.World.Ownship, path)
 	if !ok {
 		return
 	}

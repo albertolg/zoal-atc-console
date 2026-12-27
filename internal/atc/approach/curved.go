@@ -285,7 +285,7 @@ func (m *Module) onApproachPath(ctx context.Context, input contract.Input, runwa
 // towardPublished takes an arrival expecting an approach with a curved final
 // onto it, without waiting to be asked: the clearance from its arrival inside
 // the terminal area, and otherwise its way to a starting fix as soon as it is
-// identified (vectorsStartNM, routeStartNM).
+// identified (startNM).
 func (m *Module) towardPublished(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Approach != nil || state.HandedTo != "" || state.FieldInSight || state.MissedPending || awaitingReadback(state) {
 		return contract.Outcome{}, false, nil
@@ -302,12 +302,8 @@ func (m *Module) towardPublished(ctx context.Context, rec *recorder, state State
 	if !expecting || !curvedFinal(procedure) || m.visualInstead(ctx, state, input, field) {
 		return contract.Outcome{}, false, nil
 	}
-	startNM := float64(routeStartNM)
-	if m.flyingArrival(ctx, state, input, field) {
-		startNM = vectorsStartNM
-	}
 	fieldPosition := field.Position()
-	if state.Vectoring == nil && fieldPosition.DistanceNM(input.World.Ownship.Position()) > startNM {
+	if state.Vectoring == nil && fieldPosition.DistanceNM(input.World.Ownship.Position()) > m.startNM(ctx, state, input, field) {
 		return contract.Outcome{}, false, nil
 	}
 	f, drawn := m.publishedApproach(ctx, input, runway, procedure)

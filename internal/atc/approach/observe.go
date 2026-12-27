@@ -47,7 +47,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		if !transit {
 			state = m.noteAlongFinal(ctx, rec, state, input)
 		}
-		if outcome, said, err := m.safetyAlert(ctx, rec, state, input); said || err != nil {
+		if outcome, said, err := m.keepApart(ctx, rec, state, input); said || err != nil {
 			return outcome, err
 		}
 		if state.Unplayed < maxUnplayed && !state.sinceTerrainAlert(input.Since()) {

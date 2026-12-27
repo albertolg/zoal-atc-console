@@ -41,6 +41,9 @@ type Reminder struct {
 	Since time.Time `json:"since"`
 	// Unsaid is one dropped before it was said, and so still owed.
 	Unsaid bool `json:"unsaid,omitempty"`
+	// Marker is one decided only to learn when the line reaches it
+	// (result_missing.go).
+	Marker bool `json:"marker,omitempty"`
 }
 
 // reminderSettled is what became of a reminder.
@@ -87,22 +90,33 @@ func reminderResult(rec *recorder, state State, input contract.Input) (contract.
 	if at < 0 {
 		return contract.Outcome{}, false, nil
 	}
-	id := state.Reminding[at].For
-	unsaid := !result.Delivered && result.Reason == contract.DeliveryStale
+	id, marker, heard := state.Reminding[at].For, state.Reminding[at].Marker, state.heard(state.Reminding[at].For)
+	unsaid := !result.Delivered && (marker || result.Reason == contract.DeliveryStale)
 	rec.Add(eventReminderSettled, reminderSettled{ID: result.TransmissionID, Unsaid: unsaid})
 	var clocks []contract.TimerChange
 	switch {
 	case !state.awaits(id):
 		// Read back or replaced while it waited.
+	case unsaid && marker:
+		// The call may have gone out just ahead of the marker, so its result is
+		// given the time the call takes to play.
+		reached := readbacks.Arm(id, input.Since())
+		reached.Deadline = reached.Deadline.Add(contract.SayingFor(state.textOf(id)))
+		clocks = append(clocks, reached)
 	case unsaid:
 		// Looked at again at once, from the timer: it says whether the pilot is
 		// answering and whether they are still on the channel, and this does not.
 		again := readbacks.Arm(id, input.Since())
 		again.Deadline = input.Since()
 		clocks = append(clocks, again)
-	case !clearedHere(state, id):
-		// A level is asked for again. An arrival or a direct is asked for once.
+	case !clearedHere(state, id) || !heard:
+		// A level is asked for again. An arrival or a direct is asked for once
+		// after it was heard.
 		clocks = append(clocks, readbacks.Arm(id, input.Since()))
+		if result.Delivered && !heard {
+			// It says the instruction, so the pilot has heard that too.
+			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: id})
+		}
 	}
 	outcome, err := rec.Silent("center_reminder_settled", clocks...)
 	return outcome, true, err
@@ -144,7 +158,7 @@ func (s *State) reminderSettled(settled reminderSettled) {
 	}
 	s.Reminding[at].Unsaid = true
 	id := s.Reminding[at].For
-	if s.Assigned != nil && s.Assigned.ID == id && !clearedHere(*s, id) && s.Assigned.Reminders > 0 {
-		s.Assigned.Reminders--
+	if !s.Reminding[at].Marker && (!clearedHere(*s, id) || !s.heard(id)) {
+		s.countReminder(id, -1)
 	}
 }

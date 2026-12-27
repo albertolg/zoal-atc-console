@@ -103,7 +103,7 @@ func (m *Module) takeOnward(ctx context.Context, input contract.Input, field *di
 		return nil, true
 	}
 	next := lineAfter(field, instruction, instruction.ReservedTo)
-	reservation, _ := m.reserveRoute(ctx, input, pathAhead(field, input, instruction.Path), next)
+	reservation, _ := m.reserveRoute(ctx, input, m.wayOn(ctx, field, input, instruction.Path), next)
 	if !reservation.Granted {
 		return nil, false
 	}

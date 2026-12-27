@@ -78,6 +78,10 @@ type spawner struct {
 	// console names this one. Nil claims nothing, for a console alone.
 	claims  aipilot.Claims
 	console string
+	// away is the same claims lapsing after awayFor, which keep a flight let go
+	// in the air from every console until it may be flown again
+	// (left_aloft.go). Nil keeps it away on this console only.
+	away aipilot.Claims
 	// roster is told every aircraft boarded, so the fleet keeps it, and every
 	// flight that left, after it has: what was kept of it goes.
 	roster *roster
@@ -89,10 +93,12 @@ type spawner struct {
 	shift time.Duration
 
 	// flown is each timetable flight flown today, so one that left the bubble
-	// is not flown again; spawned maps a flight ID to its timetable flight;
-	// stands are the stands taken at each field; stopped is when a flown
-	// flight came to rest after its flight.
+	// is not flown again, except as left allows; left is where each one let go
+	// in the air was (left_aloft.go); spawned maps a flight ID to its timetable
+	// flight; stands are the stands taken at each field; stopped is when a
+	// flown flight came to rest after its flight.
 	flown   map[int64]bool
+	left    map[int64]leftAloft
 	spawned map[string]int64
 	stands  map[string]map[string]bool
 	standOf map[string][2]string
@@ -131,6 +137,7 @@ func (s *spawner) reset() {
 	s.flown, s.spawned, s.stands, s.stopped = map[int64]bool{}, map[string]int64{}, map[string]map[string]bool{}, map[string]time.Time{}
 	s.standOf, s.refused = map[string][2]string{}, map[int64]time.Time{}
 	s.landing, s.waiting = map[string]string{}, map[int64]time.Time{}
+	s.left = map[int64]leftAloft{}
 }
 
 // spawnedAs is what the spawner knows of one flight it flies, kept with the
@@ -155,6 +162,7 @@ func (s *spawner) record(flightID string) (spawnedAs, bool) {
 // adopt takes on a flight another console spawned.
 func (s *spawner) adopt(flightID string, as spawnedAs) {
 	s.flown[as.Timetable], s.spawned[flightID] = true, as.Timetable
+	delete(s.left, as.Timetable)
 	if as.Stand[0] != "" {
 		if s.stands[as.Stand[0]] == nil {
 			s.stands[as.Stand[0]] = map[string]bool{}
@@ -220,7 +228,8 @@ func (s *spawner) tick(ctx context.Context) error {
 	var candidates []candidate
 	var beyond []string
 	for _, f := range airborne {
-		if s.flown[f.ID] || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.fleet.flying(f.Callsign) {
+		_, wasLeft := s.left[f.ID]
+		if s.flown[f.ID] && !wasLeft || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.fleet.flying(f.Callsign) {
 			continue
 		}
 		track, err := s.day.Track(ctx, f.ID)
@@ -237,9 +246,12 @@ func (s *spawner) tick(ctx context.Context) error {
 		id := fmt.Sprint(f.ID)
 		where[id], byID[id] = p, f
 		position := motion.At(p.LatDeg, p.LonDeg)
+		if wasLeft && !s.comesBack(ctx, f, position, now) {
+			continue
+		}
 		if insideBubble(points, position) {
 			candidates = append(candidates, candidate{ID: id, Position: position})
-		} else if len(listening) > 0 {
+		} else if len(listening) > 0 && !wasLeft {
 			beyond = append(beyond, id)
 		}
 	}
@@ -418,6 +430,7 @@ func (s *spawner) board(ctx context.Context, f timetable.Flight, flightID string
 		return false
 	}
 	s.flown[f.ID], s.spawned[flightID] = true, f.ID
+	delete(s.left, f.ID)
 	s.roster.boarded(aircraft)
 	s.log.Info("traffic flight spawned", "flight_id", flightID, "callsign", f.Callsign,
 		"from", f.Origin, "to", f.Destination, "phase", fl.Phase)
@@ -466,7 +479,7 @@ func (s *spawner) flyDeparture(ctx context.Context, f timetable.Flight, now time
 // letGo ends every flown flight that has left the bubble, or has finished
 // its flight and stood long enough at its stand.
 func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) {
-	for flightID := range s.spawned {
+	for flightID, id := range s.spawned {
 		state, found := s.fleet.Position(flightID)
 		if !found {
 			delete(s.spawned, flightID)
@@ -497,7 +510,10 @@ func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) 
 			continue
 		}
 		if err := s.cockpit.Leave(ctx, flightID, reason); err != nil {
+			// Its session may not have ended, so it does not come back.
 			s.log.Warn("traffic flight did not leave", "flight_id", flightID, "error", err)
+		} else if !state.OnGround {
+			s.letGoAloft(ctx, flightID, id, state.Position, now)
 		}
 		s.pilots.Forget(flightID)
 		s.fleet.remove(flightID)

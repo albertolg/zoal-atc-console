@@ -76,8 +76,8 @@ func TestCheckingInWithNothingOwedIsJustRadarContact(t *testing.T) {
 		world  contract.WorldView
 	}{
 		"no strip at all": {&board{}, flying(-74, 13000, 270)},
-		"no cruise on the strip": {
-			departing(34000, 0), flying(-74, 13000, 270),
+		"no level on the strip": {
+			departing(0, 0), flying(-74, 13000, 270),
 		},
 		"already at the level": {
 			departing(12000, 34000), flying(-74, 34000, 270),

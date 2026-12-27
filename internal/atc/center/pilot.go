@@ -391,7 +391,7 @@ func (m *Module) assign(ctx context.Context, rec *recorder, state State, input c
 		if partial == 0 {
 			return rec.speak(input, contract.CategoryAdvisory, text)
 		}
-		assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: partial, Phrase: contract.PhraseOf(text)}
+		assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: partial, Phrase: contract.PhraseOf(text), Lowered: !climbing}
 		rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 		return rec.instruct(input, contract.CategoryInstruction, text, assignment.elements(input),
 			readbacks.Arm(assignment.ID, input.Since()))
@@ -399,7 +399,8 @@ func (m *Module) assign(ctx context.Context, rec *recorder, state State, input c
 
 	assignment := Assignment{
 		ID: input.TransmissionID(), AltitudeFt: level,
-		Phrase: contract.PhraseOf(nearestLevelWords(callsign, why, level, climbing, expect, input.Station.Standard())),
+		Phrase:  contract.PhraseOf(nearestLevelWords(callsign, why, level, climbing, expect, input.Station.Standard())),
+		Lowered: !climbing,
 	}
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 	return rec.instruct(input, contract.CategoryInstruction, assignment.Words(), assignment.elements(input),

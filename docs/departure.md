@@ -2262,3 +2262,77 @@ No words change. "Contact" comes a little lower in the climb.
   about three seconds a call. The purpose of a vector has to stay (5-6-2).
 
 Tests: `handoff_lead_test.go`, `test/scenario/handed_pair_test.go`. Not verified in the simulator.
+
+## P67 — "radar contact" gave the position when nothing asked for it
+
+Issue #1605. Simulated flight kord/22 out of O'Hare, 26 December 2026: 163 "radar
+contact" calls, every one with a position such as "two miles south of Chicago O Hare
+Intl". They were about 43% of the words Departure said there.
+
+**What the order says.** FAA JO 7110.65CC, read on faa.gov on 27 December 2026.
+
+- 5-3-1: "Before you provide radar service, establish and maintain radar identification
+  of the aircraft involved".
+- 5-3-2, the first method: "Observing a departing aircraft target within 1 mile of the
+  takeoff runway end at airports with an operating control tower, provided one of the
+  following methods of coordination is accomplished. A verbal rolling/boundary
+  notification is issued for each departure, or a nonverbal rolling/boundary notification
+  is used for each departure aircraft." Its note: "Nonverbal notification can be
+  accomplished via the use of a manual or electronic 'drop tube' or automation."
+- 5-3-2, the second: a target that "corresponds with a direct position report received
+  from an aircraft".
+- 5-3-3, beacon: ident, a change of code, standby, and, "EN ROUTE", a full data block
+  automatically associated with an assigned discrete code.
+- 5-3-4, "TERMINAL": an auto-acquired aircraft is identified when its data block shows and
+  "the radar or beacon identification procedures have been used to confirm the identity",
+  or it is being handed off by automation.
+- 5-3-5: "Use more than one method of identification when [...] circumstances cause doubt".
+- 5-3-6: "Inform an aircraft of its position whenever radar identification is established
+  by means of identifying turns or by any of the beacon identification methods outlined in
+  paragraph 5-3-3 [...]. Position information need not be given when identification is
+  established by position correlation or when a departing aircraft is identified within 1
+  mile of the takeoff runway end."
+- 5-3-7: "RADAR CONTACT (position if required)."
+
+**How this console identifies a departure.** Tower's handoff reaches Departure as the
+aircraft lifts off, with its runway: the notice for each departure that 5-3-2 asks for.
+Position reports follow every two seconds or so, before the pilot calls. That is the first
+method, and 5-3-6 names it. It speaks of where the aircraft is identified, not of where it
+is when it calls. Departure did not record having seen it there, only what it said later.
+
+**Closed by** `departure/seen_departing.go`
+
+- Departure records the first report of an aircraft Tower handed up that is in the air
+  within a nautical mile (1-2-1) of the end of its takeoff runway.
+- "Radar contact" to that aircraft then goes without the position, where the field is
+  American or British. The climb, the heading and "vectors to" are unchanged (5-6-2).
+- Everything else keeps the position: no handoff from Tower, a runway not on the diagram,
+  an aircraft never seen within the mile, or one identified only by its code.
+- Tower's next handoff starts again. What it said is kept when the flight's record moves
+  from its last airport to this one.
+
+Britain: CAP 493 (31 October 2025), Section 1 Chapter 6, identifies a departing aircraft
+"within one mile of the end of the runway" (3B.1), and Table 3 answers "Pass Position" with
+"No" for that method, inside controlled airspace and outside.
+
+Worked over kord/22, all 163 calls lose the position: 8.4 words each, 3.4 seconds at 150
+words a minute, 9 minutes in all and 14% of the words Departure said. The calls came 104
+seconds after Tower's handoff at the median, and only 39 of the 163 within a mile of the
+runway end, so a rule about where the aircraft calls would have shortened those 39 alone.
+What a shorter channel does to the calls that wait on it was not modelled.
+
+**Left out.**
+
+- "Position correlation" for the assigned code. The order does not define it, its nearest
+  method is a pilot's position report, and code methods are the ones 5-3-6 asks for a
+  position after.
+- Canada: NAV CANADA's MANOPS is not public and nothing published was found. ICAO states:
+  Doc 4444 is not public and was not read. Both keep their words, as does a field that
+  names no country.
+
+**Not done.**
+
+- CAP 493's Table 3 asks for no position after identification by code either, and inside
+  controlled airspace does not ask for the pilot to be told they are identified at all.
+
+Tests: `seen_departing_test.go`. Not verified in the simulator.

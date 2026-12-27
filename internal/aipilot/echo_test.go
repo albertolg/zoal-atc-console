@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
@@ -59,7 +60,7 @@ func TestADifferentCallStartsTheCountAgain(t *testing.T) {
 	action, ok := aipilot.Decide(mind)
 	require.True(t, ok)
 	mind = mind.Pressing(action)
-	assert.Zero(t, mind.Echoes)
+	assert.Zero(t, mind.EchoedBy[string(contract.RoleGround)])
 
 	mind = answered(mind, 11)
 	action, ok = aipilot.Decide(mind)
@@ -76,5 +77,5 @@ func TestAnUnansweredCallIsNoEcho(t *testing.T) {
 	mind = mind.Pressing(action)
 	mind.Pressed = false // as Repeat leaves it
 	mind = mind.Pressing(action)
-	assert.Zero(t, mind.Echoes)
+	assert.Zero(t, mind.EchoedBy[string(contract.RoleGround)])
 }

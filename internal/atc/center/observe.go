@@ -155,13 +155,15 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if arrival != nil && input.Timer.ID == contract.ReadbackTimerID(arrival.ID) {
 			// The arrival's own clock, not the level's: the reminder has to
 			// name the instruction that is overdue.
-			if arrival.ReadBack || !input.OnFrequency() {
+			if arrival.ReadBack {
 				return rec.Silent("center_readback_already_complete")
 			}
 			// Not played in the cockpit yet: see the level's check below.
 			if !arrival.Heard {
-				return rec.Silent("center_clearance_not_yet_heard",
-					readbacks.Arm(arrival.ID, input.Since()))
+				return m.routeMissing(ctx, rec, state, input, *arrival)
+			}
+			if !input.OnFrequency() {
+				return rec.Silent("center_readback_already_complete")
 			}
 			if input.PilotIsAnswering(input.Timer.ArmedAtTurn) {
 				return rec.Silent("center_pilot_is_already_answering",
@@ -180,11 +182,10 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		}
 		// The cockpit has not said the words have played yet, and nobody can be
 		// late reading back what they have not heard. The delivery result
-		// restarts the clock with the full window; re-arming here only keeps a
-		// lost result from leaving the instruction unwatched.
+		// restarts the clock with the full window; this finds out what became of
+		// the call if that result is lost.
 		if !state.Assigned.Heard {
-			return rec.Silent("center_level_not_yet_heard",
-				readbacks.Arm(state.Assigned.ID, input.Since()))
+			return m.levelMissing(ctx, rec, state, input)
 		}
 		// A transmission of the pilot's has been captured since this deadline
 		// was set and is still being transcribed or judged. It may be the

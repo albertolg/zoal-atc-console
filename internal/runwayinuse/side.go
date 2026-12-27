@@ -21,7 +21,7 @@ import (
 // right the right half, and a middle runway takes some of each.
 //
 // Runways that converge are shared out the same way, by where their finals are:
-// Miami lands on 09 and 12, and 12's final is the northern one.
+// Miami lands on 26R and 30, and 26R's final is the northern one.
 //
 // The side is read from what the flight filed and never from where it is, so
 // every role gives one aircraft one runway for as long as it flies.
@@ -35,7 +35,7 @@ const (
 	// arrivals in five on 9 December had the northern runway for their side.
 	straightInDeg = 30.0
 	// convergingDeg is how far apart two landing courses may be and still have a
-	// left and a right to an arrival. Miami's 09 and 12 are 31 apart.
+	// left and a right to an arrival. Miami's 26R and 30 are 31 apart.
 	convergingDeg = 60.0
 	// finalMeters is how far out on their finals converging runways are put in
 	// order: ten miles, where arrivals have joined them.

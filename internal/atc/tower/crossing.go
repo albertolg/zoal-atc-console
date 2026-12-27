@@ -81,7 +81,7 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 	}
 	// One that has moved on from where it was cleared was first there, and those
 	// nearer the runway now are the ones behind it.
-	if track, queued := queuedToCross(on, inThisLine(surface, on, input)); queued && !startedOff(crossing, input.World.Ownship) {
+	if track, queued := queuedToCross(surface, on, inThisLine(surface, on, input)); queued && !startedOff(crossing, input.World.Ownship) {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "behind_another", HeldBy: track.Callsign,
 		})

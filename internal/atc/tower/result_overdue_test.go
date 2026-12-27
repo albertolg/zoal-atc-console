@@ -68,7 +68,7 @@ func TestATakeoffClearanceNothingWasHeardOfIsSaidAgainOnTheRunway(t *testing.T) 
 
 	delivered(t, h, again.Transmission.ID, true)
 	assert.True(t, towerState(t, h).Clearance.Heard)
-	silentFor(t, h, 5*time.Minute)
+	silentFor(t, h, time.Minute)
 }
 
 func TestALateResultIsNotAMissingOne(t *testing.T) {
@@ -76,7 +76,7 @@ func TestALateResultIsNotAMissingOne(t *testing.T) {
 	id := towerState(t, h).Clearance.ID
 	silentFor(t, h, 5*time.Minute)
 	delivered(t, h, id, true)
-	silentFor(t, h, 10*time.Minute)
+	silentFor(t, h, time.Minute)
 	assert.Equal(t, id, towerState(t, h).Clearance.ID)
 }
 
@@ -232,7 +232,7 @@ func TestAClearancePlayedAtTheLastMomentIsNotSaidAgain(t *testing.T) {
 	id := towerState(t, h).Clearance.ID
 	silentFor(t, h, 5*time.Minute+30*time.Second)
 	delivered(t, h, id, true)
-	silentFor(t, h, 10*time.Minute)
+	silentFor(t, h, time.Minute)
 }
 
 // Said again, and then the first turns out to have played. The second one's own result
@@ -246,7 +246,7 @@ func TestAnEarlierClearanceThatPlayedLateIsHeard(t *testing.T) {
 		delivered(t, h, first, true)
 		assert.True(t, towerState(t, h).Clearance.Heard)
 		delivered(t, h, again.Transmission.ID, played)
-		silentFor(t, h, 10*time.Minute)
+		silentFor(t, h, time.Minute)
 		pavement, _ := has27L(runways)
 		assert.True(t, pavement)
 	}
@@ -272,7 +272,7 @@ func TestAClearanceSaidAgainAfterItWasHeardIsWaitedForAnew(t *testing.T) {
 	require.NotZero(t, clearance.SaidAt)
 	delivered(t, h, clearance.ID, true)
 	assert.Zero(t, towerState(t, h).Clearance.SaidAt)
-	silentFor(t, h, 10*time.Minute)
+	silentFor(t, h, time.Minute)
 
 	_, err := h.Pilot(t.Context(), "runway zero seven cleared for takeoff")
 	require.NoError(t, err)
@@ -286,7 +286,7 @@ func TestAClearanceSaidAgainAfterItWasHeardIsWaitedForAnew(t *testing.T) {
 	assert.Contains(t, said.Transmission.Text, "cleared for takeoff")
 	delivered(t, h, said.Transmission.ID, true)
 	assert.Zero(t, towerState(t, h).Clearance.OwedSince)
-	silentFor(t, h, 10*time.Minute)
+	silentFor(t, h, time.Minute)
 }
 
 // linedUpUnheard and clearedOnTheRunway are an aircraft on 27L whose last clearance

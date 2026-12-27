@@ -208,7 +208,7 @@ func (m *Module) clearArrival(ctx context.Context, rec *recorder, state State, i
 		rec.Add(eventArrivalCleared, arrivalCleared{
 			Procedure: routed.procedure.Ident, DestinationICAO: field.ICAO, Runway: runway,
 			Transition: routed.transition, Via: routed.entry,
-			ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), At: input.Since(),
+			ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), At: input.Since(), Elements: elements,
 		})
 		outcome, err := rec.instruct(input, contract.CategoryClearance, words, elements,
 			append(timers, readbacks.Arm(input.TransmissionID(), input.Since()))...)
@@ -231,15 +231,16 @@ func (m *Module) clearArrival(ctx context.Context, rec *recorder, state State, i
 	if amended && known {
 		words = amendedArrivalWords(input.Flight.Callsign, procedure.Ident, field, runway)
 	}
-	rec.Add(eventArrivalCleared, arrivalCleared{
-		Procedure: procedure.Ident, DestinationICAO: field.ICAO, Runway: runway,
-		ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), At: input.Since(),
-	})
 	said := ""
 	if amended && known {
 		said = runway
 	}
-	outcome, err := rec.instruct(input, contract.CategoryClearance, words, arrivalElements(procedure.Ident, "", said),
+	elements := arrivalElements(procedure.Ident, "", said)
+	rec.Add(eventArrivalCleared, arrivalCleared{
+		Procedure: procedure.Ident, DestinationICAO: field.ICAO, Runway: runway,
+		ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), At: input.Since(), Elements: elements,
+	})
+	outcome, err := rec.instruct(input, contract.CategoryClearance, words, elements,
 		readbacks.Arm(input.TransmissionID(), input.Since()))
 	return outcome, true, err
 }

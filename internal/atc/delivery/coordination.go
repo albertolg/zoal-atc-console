@@ -29,8 +29,15 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		// already settled, as when a result arrives twice.
 		return rec.Silent("delivery_result_recorded")
 	}
+	if !result.Delivered && state.mayHaveItAgain(result.TransmissionID) {
+		return rec.Silent("delivery_clearance_said_again_since")
+	}
 	if result.Delivered {
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: result.TransmissionID})
+		if standing := state.Clearance; pending.Kind == pendingReminder && standing != nil && !standing.Heard && standing.ID == pending.For {
+			// It says the clearance, so the pilot has heard that too.
+			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: standing.ID})
+		}
 		var timers []contract.TimerChange
 		switch pending.Kind {
 		case pendingClearance, pendingReplacement, pendingReminder, pendingReadbackPrompt:
@@ -62,6 +69,9 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		// replacement's readback deadline is cancelled.
 		return rec.Silent("delivery_replacement_not_delivered",
 			cancelReadbackTimer(result.TransmissionID))
+
+	case pendingMarker:
+		return markerReached(rec, state, pending, input)
 
 	case pendingReminder:
 		if result.Reason == contract.DeliveryStale {

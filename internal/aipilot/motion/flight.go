@@ -470,10 +470,21 @@ func (f *Flight) rejoinAfter(legs []Leg) {
 	}
 }
 
+// steerers is the legs as they are flown, one steerer each, begun at from. An IF
+// after an intercept is not flown to: the aircraft joins the track that leaves
+// it, which may be past the fix.
 func steerers(from Point, legs []Leg) []Steerer {
 	out := make([]Steerer, 0, len(legs))
-	for _, leg := range legs {
-		out = append(out, NewLeg(leg, from))
+	for i, leg := range legs {
+		_, _, joined := courseOf(legs[i:])
+		switch {
+		case intercepts(leg):
+			out = append(out, newIntercept(leg, legs[i+1:]))
+		case leg.Path == "IF" && i > 0 && intercepts(legs[i-1]) && joined:
+			out = append(out, &doneLeg{})
+		default:
+			out = append(out, NewLeg(leg, from))
+		}
 		if leg.HasFix {
 			from = leg.Fix
 		}

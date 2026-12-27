@@ -59,10 +59,10 @@ func (m *Module) climbing(ctx context.Context, state State, input contract.Input
 }
 
 // owedCruise is the level the strip promised this aircraft and it has not yet
-// been given: the filed cruise, or the level a climb via a SID said to
-// expect, a thousand feet lower where that is the wrong way for the
-// direction of flight. Nothing where nothing is owed: no strip, no level on
-// it, an aircraft already there, or an arrival whose descent has begun.
+// been given: the filed cruise, the level a climb via a SID said to expect, or
+// the only level on the strip, a thousand feet lower where that is the wrong
+// way for the direction of flight. Nothing where nothing is owed: no strip, no
+// level on it, an aircraft already there, or an arrival whose descent has begun.
 func (m *Module) owedCruise(ctx context.Context, state State, input contract.Input) (int, bool) {
 	if m.strips == nil {
 		return 0, false
@@ -79,9 +79,10 @@ func (m *Module) owedCruise(ctx context.Context, state State, input contract.Inp
 		// altitude, and the next radar controller gives the rest.
 		cruise = strip.AltitudeFt
 	}
+	if cruise <= 0 && m.climbsToOnlyLevel(ctx, state, input, strip) {
+		cruise = strip.AltitudeFt
+	}
 	if cruise <= 0 {
-		// A strip with no cruise on it is one whose assigned level is the whole
-		// clearance.
 		return 0, false
 	}
 	if float64(cruise) <= input.World.Ownship.AltitudeFtMSL {
@@ -107,6 +108,42 @@ func (m *Module) owedCruise(ctx context.Context, state State, input contract.Inp
 		}
 	}
 	return cruise, true
+}
+
+// climbsToOnlyLevel reports an aircraft with the only level on its strip still
+// to climb to. A strip with no cruise beside its level is one where the two are
+// the same (contract.Strip), and Departure may have stopped the climb short of
+// it at the top of its own sky.
+//
+// An aircraft coming down, or already brought down for its destination, has
+// that level behind it.
+func (m *Module) climbsToOnlyLevel(ctx context.Context, state State, input contract.Input, strip contract.Strip) bool {
+	ownship := input.World.Ownship
+	if !strip.Cleared() || strip.AltitudeFt <= 0 {
+		return false
+	}
+	if readout(ownship, strip.AltitudeFt) > float64(strip.AltitudeFt-levelToleranceFt) {
+		return false
+	}
+	if ownship.VerticalSpeedFpm <= -trendingFpm {
+		return false
+	}
+	if standing := state.Assigned; standing != nil && (standing.Lowered ||
+		readout(ownship, standing.AltitudeFt) >= float64(standing.AltitudeFt+levelToleranceFt)) {
+		// Brought down by the last position, or cleared to a level below it
+		// and not yet started down.
+		return false
+	}
+	_, field, _ := m.arrival(ctx, input)
+	if field.LatitudeDeg == 0 && field.LongitudeDeg == 0 {
+		return true
+	}
+	// Nearer the destination than where the descent from that level begins
+	// (descent.go).
+	position := ownship.Position()
+	descentNM := float64(max(strip.AltitudeFt-descentFloorFt, 0))/1000*milesPerThousandFt +
+		ownship.GroundspeedKts*descentLead.Hours()
+	return position.DistanceNM(field.Position()) > handoffNM+descentNM
 }
 
 // handUpWithinFt is how far below the top of its climb here an aircraft owed

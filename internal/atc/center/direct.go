@@ -159,7 +159,8 @@ func (m *Module) sendDirect(rec *recorder, state State, input contract.Input, po
 	words, elements, timers := m.withLevel(rec, state, input, levelFt,
 		directWords(input.Flight.Callsign, point.ident, point.arrival, canadian(input)),
 		[]contract.Element{contract.DirectTo(point.ident)})
-	rec.Add(eventDirectCleared, directCleared{Fix: point.ident, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words)})
+	rec.Add(eventDirectCleared, directCleared{Fix: point.ident, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words),
+		At: input.Since(), Elements: elements})
 	return rec.instruct(input, contract.CategoryClearance, words, elements,
 		append(timers, readbacks.Arm(input.TransmissionID(), input.Since()))...)
 }
@@ -239,21 +240,25 @@ func (m *Module) rejoinArrival(ctx context.Context, rec *recorder, state State, 
 	if level > 0 {
 		words, elements, timers := m.withLevel(rec, state, input, level,
 			directWords(input.Flight.Callsign, fix, true, canadian(input)), []contract.Element{contract.DirectTo(fix)})
-		rec.Add(eventDirectCleared, directCleared{Fix: fix, ID: id, Phrase: contract.PhraseOf(words), Rejoins: true})
+		rec.Add(eventDirectCleared, directCleared{Fix: fix, ID: id, Phrase: contract.PhraseOf(words), Rejoins: true,
+			At: input.Since(), Elements: elements})
 		return rec.instruct(input, contract.CategoryClearance, words, elements, append(timers, readbacks.Arm(id, input.Since()))...)
 	}
 	words := rejoinArrivalWords(input.Flight.Callsign, fix, state.Arrival, state.DescendViaLanding, canadian(input))
-	rec.Add(eventDirectCleared, directCleared{Fix: fix, ID: id, Phrase: contract.PhraseOf(words)})
+	elements := append([]contract.Element{contract.DirectTo(fix)},
+		descendViaElements(state.Arrival, saidRunway(state.DescendViaLanding, state.ArrivalRunway))...)
+	rec.Add(eventDirectCleared, directCleared{Fix: fix, ID: id, Phrase: contract.PhraseOf(words),
+		At: input.Since(), Elements: elements})
 	rec.Add(eventArrivalCleared, arrivalCleared{
 		Procedure: state.Arrival, DescendVia: true, BottomFt: state.DescendViaFt,
 		Landing: state.DescendViaLanding, ID: id, Phrase: contract.PhraseOf(words), Resumes: true,
+		At: input.Since(), Elements: elements,
 	})
 	timers := []contract.TimerChange{readbacks.Arm(id, input.Since())}
 	if state.Assigned != nil && !state.Assigned.ReadBack {
 		timers = append(timers, readbacks.Cancel(state.Assigned.ID))
 	}
-	return rec.instruct(input, contract.CategoryClearance, words,
-		append([]contract.Element{contract.DirectTo(fix)}, descendViaElements(state.Arrival, saidRunway(state.DescendViaLanding, state.ArrivalRunway))...), timers...)
+	return rec.instruct(input, contract.CategoryClearance, words, elements, timers...)
 }
 
 // arrivalPath is the route an arrival flies, for knowing where along it the

@@ -21,6 +21,7 @@
 //     aircraft about to come too close to it).
 //   - The arrival: arrival.go (cleared for the approach off it), descent.go
 //     (the descent, and the altitude the approach is joined at),
+//     past_arrival.go (flown on from the end of it, away from the field),
 //     climb_to_join.go (up to it, from below).
 //   - The approach: instrument.go (which one, and its clearance), visual.go
 //     (the field or the traffic ahead in sight), visual_expected.go,

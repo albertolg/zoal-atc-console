@@ -215,6 +215,9 @@ type State struct {
 	// Reminding is the last reminder about the clearance, until word of it comes
 	// (reminder.go).
 	Reminding *Reminder `json:"reminding,omitempty"`
+	// Standing is a departure that has heard its takeoff clearance and stands there
+	// (departure_standing.go).
+	Standing *Standing `json:"standing,omitempty"`
 
 	// HoldsPavement is the runway this flight has been given, and HoldPurpose
 	// is what it was given for. It is kept apart from the clearance because a
@@ -395,6 +398,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		return err
 	}
 	if handled, err := s.applyDepartureCancelled(event); handled {
+		return err
+	}
+	if handled, err := s.applyStanding(event); handled {
 		return err
 	}
 	switch event.Kind {
@@ -588,7 +594,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.HoldsPavement = ""
 			s.HoldPurpose = ""
 		}
-		if cancelled := s.HeldShort.cancelled(); cancelled != nil && payload.Reason == reasonDepartureCancelled {
+		if cancelled := s.HeldShort.cancelled(); cancelled != nil && (payload.Reason == reasonDepartureCancelled || cancelled.DidNotGo) {
 			cancelled.Returned = true
 		}
 		if payload.Reason == reasonCrossingComplete {
@@ -900,6 +906,9 @@ func (s *State) forgetWhenHeard() {
 	}
 	if s.Crossing != nil && s.Crossing.Heard {
 		s.Crossing.SaidAt = time.Time{}
+	}
+	if s.Standing != nil && (s.Clearance == nil || s.Clearance.ID != s.Standing.For) {
+		s.Standing = nil
 	}
 }
 

@@ -83,7 +83,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		words := taxi.Words()
 		rec.Add(eventTaxiResumed, taxiResumed{
 			NextHoldShort: taxi.HoldShort, Holds: taxi.holds(), TransmissionID: input.TransmissionID(), Phrase: taxi.Phrase,
-			IssuedAtTurn: input.Flight.TurnsCaptured,
+			IssuedAtTurn: input.Flight.TurnsCaptured, At: input.Since(),
 		})
 		return rec.instruct(input, contract.CategoryInstruction, words, taxi.taxiElements(),
 			readbackTimer(input.TransmissionID(), input.Since(), words))

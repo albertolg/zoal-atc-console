@@ -48,6 +48,19 @@ func TestIdentificationIsSaidTheWayTheStateSaysIt(t *testing.T) {
 		contactWords("DLH4", "Langen Radar", 120_800_000, contract.StandardICAO).In(contract.LanguageEnglish))
 }
 
+// With the position left out, the identification stands alone in every language.
+func TestRadarContactStandsAloneInEveryLanguage(t *testing.T) {
+	for language, want := range map[contract.Language][2]string{
+		contract.LanguageEnglish: {"DLH4, radar contact.", "DLH4, identified."},
+		contract.LanguageFrench:  {"DLH4, contact radar.", "DLH4, identifié."},
+		contract.LanguageSpanish: {"DLH4, contacto radar.", "DLH4, identificado."},
+		contract.LanguageItalian: {"DLH4, contatto radar.", "DLH4, identificati."},
+	} {
+		assert.Equal(t, want[0], radarContactWords("DLH4", relative{}, "", contract.StandardFAA).In(language))
+		assert.Equal(t, want[1], radarContactWords("DLH4", relative{}, "", contract.StandardUK).In(language))
+	}
+}
+
 // A short navaid is spelled and a waypoint is a word. Departure writes "X-ray"
 // with its hyphen.
 func TestAShortFixIsSpelledAndALongOneIsAWord(t *testing.T) {

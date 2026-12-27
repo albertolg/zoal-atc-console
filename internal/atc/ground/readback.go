@@ -125,7 +125,8 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 		reissued := instruction
 		reissued.ID = input.TransmissionID()
 		reissued.Heard, reissued.ReadBack, reissued.Holding, reissued.Reminders = false, false, false, 0
-		reissued.IssuedAtTurn, reissued.AskedAt = input.Flight.TurnsCaptured, input.Since()
+		reissued.IssuedAtTurn = input.Flight.TurnsCaptured
+		reissued.AskedAt, reissued.IssuedAt = input.Since(), input.Since()
 		rec.Add(eventTaxiIssued, taxiIssued{Instruction: reissued})
 		// What is said back is Ground's own instruction, never the model's
 		// account of it, and the clock allows for the whole correction.
@@ -227,7 +228,7 @@ func (m *Module) resumePastHold(ctx context.Context, rec *recorder, instruction 
 	rec.Add(eventTaxiResumed, taxiResumed{
 		Crossed: crossed, NextHoldShort: rest.HoldShort, Holds: rest.holds(),
 		TransmissionID: input.TransmissionID(), Phrase: contract.PhraseOf(words),
-		IssuedAtTurn: input.Flight.TurnsCaptured,
+		IssuedAtTurn: input.Flight.TurnsCaptured, At: input.Since(),
 	})
 	outcome, err := rec.speak(input, contract.CategoryInstruction, words,
 		cancelReadbackTimer(instruction.ID),

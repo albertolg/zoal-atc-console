@@ -20,6 +20,11 @@ const (
 	// giveWayMovingKts is how fast another aircraft has to be going to be
 	// coming anywhere.
 	giveWayMovingKts = 2.0
+	// giveWayClearM is how far another aircraft has to stand from the way on for
+	// this one to pass it, and giveWayPastM how much of the way on is looked at:
+	// to beyond anything standing at the join.
+	giveWayClearM = GiveWayStopM - 5
+	giveWayPastM  = 4 * GiveWayStopM
 )
 
 // GiveWay has the taxi give way at a point on its route.
@@ -70,7 +75,10 @@ func (f *Flight) joinBusy(join Point) bool {
 		// Ground named one stationary aircraft holding short on the other leg.
 		// Traffic on the junction itself or on our route still stops the taxi.
 		if neighbour.FlightID != "" && neighbour.FlightID == f.taxi.now.Passing &&
-			other.GroundspeedKts == 0 && away >= GiveWayStopM-5 {
+			other.GroundspeedKts == 0 && away >= giveWayClearM {
+			continue
+		}
+		if f.goesBefore(neighbour) {
 			continue
 		}
 		if away <= giveWayAtM {
@@ -84,6 +92,48 @@ func (f *Flight) joinBusy(join Point) bool {
 		}
 	}
 	return false
+}
+
+// standsGivingWay is the way on of an aircraft standing short of its join with
+// nothing else keeping it there, and nil for any other. One Ground has sent on
+// past a named aircraft is Ground's to order.
+func (f *Flight) standsGivingWay() []Point {
+	t := f.taxi
+	if f.Phase != PhaseTaxiing || t == nil || t.now.GiveWay == nil || t.now.GaveWay || t.now.Passing != "" ||
+		f.now.Paused || f.Holding() || f.State.GroundspeedKts >= standingKts || t.now.Next > t.index(*t.now.GiveWay) ||
+		DistanceNM(f.State.Position, *t.now.GiveWay)*MetresPerNM > GiveWayStopM+TurnMarginM {
+		return nil
+	}
+	return t.ahead(f.State.Position, giveWayPastM)
+}
+
+// goesBefore is whether this aircraft goes and the other waits, where each
+// stands giving way at the same join and so waits for the other. AAL2419 and
+// AAL947 stood 88 minutes that way at O'Hare.
+//
+// Both work it out from the same facts and get opposite answers, so never both
+// go: the First does, unless the other stands in its way and it does not stand
+// in the other's. Where each stands in the other's way, both stay. A real pilot
+// is never passed, since nobody here knows what they will do.
+func (f *Flight) goesBefore(n Neighbour) bool {
+	if n.Piloted || n.GivingWay == nil {
+		return false
+	}
+	mine := f.standsGivingWay()
+	if mine == nil || *f.taxi.now.GiveWay != n.GivingWayAt || !passesClear(mine, n.State.Position) {
+		return false
+	}
+	return !n.First || !passesClear(n.GivingWay, f.State.Position)
+}
+
+// passesClear is whether path keeps giveWayClearM from p all along.
+func passesClear(path []Point, p Point) bool {
+	for i := 1; i < len(path); i++ {
+		if p.MetersFromSegment(path[i-1], path[i]) < giveWayClearM {
+			return false
+		}
+	}
+	return true
 }
 
 // index is the route point nearest p.

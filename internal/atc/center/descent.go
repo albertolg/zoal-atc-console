@@ -53,7 +53,7 @@ func (m *Module) descend(ctx context.Context, rec *recorder, state State, input 
 		// descent nobody can have yet is given when it can.
 		return contract.Outcome{}, false, nil
 	}
-	assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: plan.targetFt, Crossing: plan.fix, At: input.Since()}
+	assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: plan.targetFt, Crossing: plan.fix, At: input.Since(), Lowered: true}
 	if plan.fix != "" {
 		assignment.Phrase = contract.PhraseOf(crossingWords(input.Flight.Callsign, plan.fix, plan.targetFt, input.Station.Standard()))
 	} else {

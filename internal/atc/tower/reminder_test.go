@@ -181,6 +181,9 @@ func TestALineUpNeverReadBackDoesNotHoldTheRunwayForTheChannel(t *testing.T) {
 func TestAClearanceIsEitherSaidAgainOrRemindedOf(t *testing.T) {
 	t.Run("heard, and nothing known of the reminder", func(t *testing.T) {
 		h, _ := clearedAtTheLine(t)
+		going := asa583
+		going.GroundspeedKts = 10 // One that stands is asked about that (departure_standing_test.go).
+		h.World(seenFrom(going))
 		id := towerState(t, h).Clearance.ID
 		delivered(t, h, id, true)
 		require.NotNil(t, overdue(t, h, readbackWindow, id).Transmission)

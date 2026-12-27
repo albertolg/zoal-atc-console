@@ -114,6 +114,9 @@ type TaxiInstruction struct {
 	// AskedAt is when the pilot was last given these words or asked for them. It
 	// is kept only while they owe hold shorts (owesHoldShorts).
 	AskedAt time.Time `json:"askedAt,omitzero"`
+	// IssuedAt is when these words were said, kept until word of them comes.
+	// Zero is not recorded, and counts as long ago.
+	IssuedAt time.Time `json:"issuedAt,omitzero"`
 	// Flow is the runway end the aircraft's traffic is moving toward: the
 	// runway it was sent to, or the one the field was using when it was sent
 	// somewhere else. Every runway the route meets is named by the end
@@ -513,6 +516,8 @@ type taxiResumed struct {
 	IssuedAtTurn   uint64            `json:"issuedAtTurn,omitempty"`
 	TransmissionID string            `json:"transmissionId,omitempty"`
 	contract.Phrase
+	// At is when the words were said.
+	At time.Time `json:"at,omitzero"`
 }
 type incursionObserved struct {
 	Runway string `json:"runway"`
@@ -858,7 +863,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Taxi != nil && s.Taxi.ID == payload.ID {
 			s.Taxi.Heard = true
-			s.Taxi.Reminders = 0
+			s.Taxi.Reminders, s.Taxi.IssuedAt = 0, time.Time{}
+			s.markerDone(payload.ID)
 			if payload.ReadBack {
 				s.Taxi.ReadBack, s.Taxi.HoldsReadBack = true, true
 			}
@@ -1158,7 +1164,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Taxi.ID = payload.TransmissionID
 			s.Taxi.Phrase = payload.Phrase
 			s.Taxi.IssuedAtTurn = payload.IssuedAtTurn
-			s.Taxi.Unspoken = payload.Unspoken
+			s.Taxi.Unspoken, s.Taxi.IssuedAt = payload.Unspoken, payload.At
 			s.Taxi.Crossed = ""
 			if payload.Unspoken {
 				s.Taxi.Crossed = payload.Crossed

@@ -1935,7 +1935,7 @@ that mile it was an arrival owed a clearance, near enough and with the runway fr
 **Left as it is.** An arrival told to continue behind a departure lined up and waiting, or while the runway
 is held for a crossing, is not sent around. It reaches its minimum without a word and goes around by itself.
 Five did in this flight. The departure meanwhile waits for the arrival. Which of the two should go is not
-decided here.
+decided here (T92 decides it: the arrival goes around.)
 
 **Tests.** `gone_around_test.go`, with RPA3487's recorded position. Not verified in the simulator.
 
@@ -2535,3 +2535,141 @@ neither.
 - A departure cleared for takeoff that stands there keeps the crossing, and arrivals to the other runway go around.
 
 **Tests.** `crossing_runways_test.go`, on Miami's runways. Not verified in the simulator.
+
+## T90: cleared across from behind another, on the taxiway beside the runway
+
+**What happened.** Simulated O'Hare, 26 December 2026 (kord/22). Arrivals going to the north side stood in line on
+Echo, beside 27C, to cross it at Foxtrot Foxtrot. ENY3413 was told "cross runway two seven center" at minutes 101.5 and
+107.3 with AAL2644 stopped 66 metres in front of it, and SKW5105 at 147.4 and 158.4 with AAL423 65 metres in front.
+Neither could move. Each time 27C was held for 2.7 to 2.8 minutes, 11 in all, until the crossing was cancelled. Three
+arrivals flew to the threshold with no landing clearance meanwhile and went around: GJS4554, SKW5402 and SKW6017.
+
+**Why.** T72 tells the line by distance from the runway, and on a taxiway beside it everybody is as far away as
+everybody else: 168.4 and 168.1 metres. The rule for that taxiway covers only aircraft heading for the end departures
+start from. These were heading the other way.
+
+**What changed** (`queuedToCross`). One on the way to the hold line, as the field's diagram has it, is ahead too, as
+T80 has it for a departure, but still only within 150 metres. With no diagram, or no hold line for this runway within
+450 metres of taxiing, distance decides as before.
+
+**Two are never behind each other.** Which way a stopped aircraft faces is not on the picture, so the one behind another
+cannot see that the other is not coming toward it. The new rule therefore counts one ahead only if, whichever way that
+one faces, it could not be waiting for this one. If it could, the diagram does not say who is first, and it is decided
+as before. In two cases the older rule for the taxiway beside the runway gives way, where both would have waited: the
+other is behind by distance, or this one faces away from every hold line near by and the other comes toward it.
+
+**Checked against the recordings.** On the positions at all 245 crossings Tower gave at O'Hare in kord/18 to 22, the
+rule holds those four and no other. With aircraft put at random on O'Hare's taxiways, no two waited for each other.
+
+**Left as it is.**
+- Two crossing aircraft that could each be going to a hold line past the other are told apart as before, by distance.
+- An arrival told to continue is not sent around when the runway is only held for another. It is told nothing up to the
+  threshold. That is what the three above met.
+- Arrivals still get the runway before those waiting to cross.
+
+**Tests.** `crossing_line_test.go`, on the recorded positions, and `TestNoTwoCrossingAircraftAreBehindEachOther`. Not
+verified in the simulator.
+
+## T92: to the threshold with no landing clearance, and nothing said
+
+**What happened.** Simulated O'Hare, kord/18 to 22. Nine arrivals told to continue came inside a mile with 27C, 27R or
+28C kept from them by another aircraft that was not on it, and went around by themselves. Tower had said nothing, or
+"cleared to land" ten seconds before the threshold.
+
+| What kept the runway | Arrivals |
+| --- | --- |
+| A crossing that had not started (T90) | GJS4554, SKW5402, SKW6017 (kord/22) |
+| A departure told to line up | SKW4739 (19), ENY3398 (22) |
+| The arrival ahead, off the runway and still taxiing clear | AAL2644 (20), SKW5708 and UAL2638 (21), SKW5844 (22) |
+
+**Why.** An arrival told to continue was sent around only for an aircraft on the pavement, or for one too close on the
+final. T75 found this and left it, because the departure lined up waits for the arrival while the arrival waits for the
+departure, and it was not decided which should go. That no longer holds. The arrival cannot land without a clearance,
+so it goes around in any case, and the departure can go when it has. Saying so early is all that is left to choose.
+
+**The rule.** FAA JO 7110.65 3-10-3 has the arrival not cross the threshold until the other aircraft is clear. Nothing
+there names a point to send it around, so it is a mile, as it is for a runway with an aircraft on it (`goAroundMeters`).
+
+**What changed** (`uncleared.go`). An arrival on the final and told to continue is sent around at a mile when the runway
+or the line-up spot is held for another, or an arrival ahead is still landing. It is given until three quarters of a
+mile when the runway may still come free:
+- the aircraft that has it is taxiing away from it, or is airborne;
+- the arrival ahead is climbing, or has just been sent around, so that two level with each other do not both go at once;
+- the traffic was not seen lately, or the runway authority does not answer.
+
+Three quarters of a mile is some 230 feet up. SKW6198 was cleared 0.77 miles out and landed. The four cleared nearer
+than that went around before they had heard it.
+
+An aircraft in an emergency is not sent around for any of this. Nor is one near the runway and not on the final, as on
+a downwind. One sent around on an earlier approach can be sent around again, also where no Approach hands it back, and
+that is so for an aircraft on the runway too.
+
+**What a pilot hears.** No new words: "go around, traffic crossing. Go around.", or "traffic departing" or "landing
+traffic". For traffic not seen lately no reason is given.
+
+**Checked against the recordings.** In the five flights this adds nine go-arounds, those above: five at a mile and four
+at three quarters. None had a clearance it could use, and none landed. No arrival that landed is sent around. T90 takes
+away the three for crossings.
+
+**Left as it is.**
+- The four behind an arrival taxiing clear had an empty runway in front of them. It is held until that aircraft is 150
+  metres away. Clearing them then, as 3-10-6 allows, would have landed them.
+- An arrival on another channel cannot be told. Nor is anything said where the field's runways are not known.
+- An aircraft in an emergency can still be sent around for one on the runway, or on a runway that crosses it.
+
+**Tests.** `uncleared_test.go`. Not verified in the simulator.
+
+## T93: cleared for takeoff, read back, and it never moved
+
+**What happened.** The live console at Miami, 27 December 2026 (issue #1644). AAL1445 was cleared for takeoff on 08R at
+03:21:00, read it back and stood there until 03:56. No simulated departure left in those 35 minutes. Why it did not go is the
+simulated pilot's side of it. A real pilot who does not go blocks the runway in the same way.
+
+**Why.** T83 acts on a clearance nobody is known to have heard, and T80 on an aircraft stopped behind another. One that was
+heard, with nothing in the way, stood for ever. Its hold on the runway even ran out after three minutes, with the pilot
+still cleared.
+
+**The rule.** FAA JO 7110.65 3-9-11: "Cancel a previously issued clearance for takeoff and inform the pilot of the reason if
+circumstances require. Once an aircraft has started takeoff roll, cancel the takeoff clearance only for the purpose of
+safety." 3-9-4, of an aircraft in position: it "should not be in LUAW status for more than 90 seconds without additional
+instructions", and those are "CONTINUE HOLDING, or TAXI OFF THE RUNWAY". The order gives no time for one that is cleared and
+does not go, nor words to ask it. The 90 seconds are borrowed from 3-9-4, and the question is ours. 3-9-5 lets a clearance be
+given before the runway is free if it will be free when the roll starts. It says nothing of one that does not start.
+
+**What changed** (`departure_standing.go`).
+
+| Stopped for, having heard the clearance | What Tower does |
+| --- | --- |
+| 90 seconds | "you are cleared for takeoff runway two seven left, say intentions", if it could still be cleared now |
+| 90 seconds, with an arrival on the final | takes the clearance back at once, "landing traffic" |
+| 90 seconds after hearing the question | takes the clearance back |
+| the pilot has spoken meanwhile | 90 seconds more |
+
+- Any movement, onto the runway or down it, starts the time again and nothing is said.
+- Each of the two may be said for ten seconds after it was decided. An aircraft that begins to roll while the words wait in
+  line does not hear them, and goes to Departure as usual. One still standing is told from the first one's place in line.
+- On the runway the words are "cancel takeoff clearance, exit runway two seven left, advise when ready". Short of it they are
+  "cancel takeoff clearance, hold position, hold short of runway two seven left, advise when ready".
+- It is not cleared again until the pilot calls. "Ready for departure" is the call expected then, on the panel too. On the
+  runway it is answered with a new clearance, or with "exit runway" again if there is traffic.
+- Short of the runway, the runway goes back when the pilot has heard the cancellation and is still stopped. T80 also gives it
+  back after two minutes without that. Here the pilot had heard that they were cleared, so nobody else gets it before.
+- On the runway, the aircraft keeps it until it has left, told to exit every six minutes. The hold on it has the purpose
+  `blocked`, so the runway authority says who is in the way and that it is not a departure about to go.
+
+**Checked against the recordings.** O'Hare flights kord/18 to 22: 505 takeoff clearances were heard and 501 departures went.
+The longest any of those stood after hearing it was 24 seconds, the next longest 12, and the slowest was at 40 knots after 73
+seconds. None would have been asked. Of the four that did not go, UAL751, UAL321 and UAL2297 stood behind others for over an
+hour, before T80, and would now hear T80's words. T80 took SKW5261's back after 19 seconds. No recording has a case like
+AAL1445's: that one is a test.
+
+**Left as it is.**
+- The simulated pilot has no way to taxi off a runway. It holds position, calls ready, and is cleared again.
+- The field goes on giving a runway blocked this way to new arrivals and departures. `runwayinuse` counts only an aircraft
+  that has been at speed on it. It could count a stand of three minutes, or read the `blocked` hold.
+- An aircraft that keeps creeping is never asked. Nor is one lined up and waiting, heard, that does not enter the runway.
+- One at the hold line that never calls again stays in the way of those behind it.
+- What a pilot answers to "say intentions" gets the answer any other call gets, and 90 seconds.
+- An aircraft that is on another channel when the clearance is taken back keeps the runway until it has been told.
+
+**Tests.** `departure_standing_test.go`. Not verified in the simulator.

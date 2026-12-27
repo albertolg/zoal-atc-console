@@ -148,15 +148,18 @@ func navigraphProcedureRows(ctx context.Context, db *sql.DB) (map[int64]*navigra
 const navigraphLegColumns = `COALESCE(type, ''), COALESCE(fix_ident, ''), COALESCE(course, 0),
 	COALESCE(is_true_course, 0), COALESCE(alt_descriptor, ''), COALESCE(altitude1, 0),
 	COALESCE(arinc_descr_code, ''), COALESCE(speed_limit_type, ''), COALESCE(speed_limit, 0),
-	COALESCE(vertical_angle, 0)`
+	COALESCE(vertical_angle, 0), COALESCE(recommended_fix_ident, ''),
+	COALESCE(recommended_fix_region, ''), COALESCE(distance, 0), COALESCE(theta, 0),
+	COALESCE(recommended_fix_laty, 0), COALESCE(recommended_fix_lonx, 0)`
 
 func scanNavigraphLeg(scan func(...any) error, owner *int64, extra ...any) (contract.ProcedureLeg, error) {
 	var leg contract.ProcedureLeg
 	var course, altitude, angle float64
 	var trueCourse, speed int
-	var rule, code, speedRule string
+	var rule, code, speedRule, navaid, region string
+	var distance, radial, latitude, longitude float64
 	if err := scan(append([]any{owner, &leg.Path, &leg.Fix, &course, &trueCourse, &rule, &altitude,
-		&code, &speedRule, &speed, &angle}, extra...)...); err != nil {
+		&code, &speedRule, &speed, &angle, &navaid, &region, &distance, &radial, &latitude, &longitude}, extra...)...); err != nil {
 		return leg, err
 	}
 	if len(code) >= 4 {
@@ -177,6 +180,12 @@ func scanNavigraphLeg(scan func(...any) error, owner *int64, extra ...any) (cont
 	}
 	leg.Path = strings.ToUpper(strings.TrimSpace(leg.Path))
 	leg.Fix = strings.ToUpper(strings.TrimSpace(leg.Fix))
+	leg.End = contract.LegEndOf(leg.Path, navaid, region, math.Round(distance*10)/10, math.Round(radial*10)/10)
+	if leg.End.Navaid != "" {
+		// The export gives an ILS's DME no region, so its position is what tells
+		// it from the others of its ident.
+		leg.End.LatitudeDeg, leg.End.LongitudeDeg = latitude, longitude
+	}
 	// A course published true is left out rather than said as magnetic, as
 	// ParseProcedures does. An arc has no one course, and CIFP publishes none
 	// on it.

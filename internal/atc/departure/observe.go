@@ -10,20 +10,20 @@ import (
 // observe is Departure acting on a position report: alerts first, then the
 // handoff, then levels, spacing and vectors, and traffic advisories last.
 func (m *Module) observe(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
+	rec := &recorder{}
+	m.watchDeparture(ctx, rec, state, input)
 	if !input.OnFrequency() {
 		if m.terrain != nil && state.HandedTo != "" && !state.LeftFrequency {
-			rec := &recorder{}
 			rec.Add(eventLeftFrequency, struct{}{})
 			return rec.Silent("aircraft_not_addressable_on_departure_frequency")
 		}
-		return contract.Outcome{NoActionReason: "aircraft_not_addressable_on_departure_frequency"}, nil
+		return rec.Silent("aircraft_not_addressable_on_departure_frequency")
 	}
 	if !state.Identified {
 		// Nothing here applies until the aircraft has been radar identified and
 		// told so.
-		return contract.Outcome{NoActionReason: "departure_has_not_identified_this_aircraft"}, nil
+		return rec.Silent("departure_has_not_identified_this_aircraft")
 	}
-	rec := &recorder{}
 	// The ground before anything else, the traffic included (FAA JO 7110.65
 	// 2-1-2).
 	if outcome, said, err := m.terrainAlert(ctx, rec, &state, input); said || err != nil {

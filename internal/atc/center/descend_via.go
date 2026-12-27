@@ -475,12 +475,14 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 		return m.stepDown(ctx, rec, state, input, plan)
 	}
 	words := descendViaWords(input.Flight.Callsign, plan.procedure.Ident, plan.landing)
+	elements := descendViaElements(plan.procedure.Ident, plan.saidRunway())
 	rec.Add(eventArrivalCleared, arrivalCleared{
 		Procedure: plan.procedure.Ident, DescendVia: true, BottomFt: plan.bottomFt,
 		Landing: plan.landing, Runway: plan.runway,
 		ID: input.TransmissionID(), Phrase: contract.PhraseOf(words), At: input.Since(),
 		Resumes:    state.ViaSuspended,
 		Supersedes: state.Assigned != nil,
+		Elements:   elements,
 	})
 	timers := []contract.TimerChange{readbacks.Arm(input.TransmissionID(), input.Since())}
 	if state.Assigned != nil {
@@ -489,7 +491,7 @@ func (m *Module) descendVia(ctx context.Context, rec *recorder, state State, inp
 		// this one would each be checked against the other.
 		timers = append(timers, readbacks.Cancel(state.Assigned.ID))
 	}
-	outcome, err := rec.instruct(input, contract.CategoryClearance, words, descendViaElements(plan.procedure.Ident, plan.saidRunway()), timers...)
+	outcome, err := rec.instruct(input, contract.CategoryClearance, words, elements, timers...)
 	return outcome, true, err
 }
 

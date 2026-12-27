@@ -295,7 +295,7 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 		case event != nil && event.Kind == coordinationReleaseRequest:
 			return m.release(turn.Input)
 		}
-		return m.handleCoordination(state, turn.Input)
+		return m.handleCoordination(ctx, state, turn.Input)
 	case contract.InputDeliveryResult:
 		return m.handleDelivery(state, turn.Input)
 	default:

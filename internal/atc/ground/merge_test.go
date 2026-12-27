@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,17 +16,98 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
+// mergeStop is one aircraft standing at a junction: the places of its route up to
+// the junction, and where it stands.
+type mergeStop struct {
+	id      string
+	entry   []string
+	at      geo.Point
+	heading float64
+}
+
+// mergeCase is two aircraft giving way to each other at one junction. first is
+// the one Ground is to send first, and onward the route both leave by, from the
+// junction to the hold short.
+type mergeCase struct {
+	field, runway string
+	points        map[string]geo.Point
+	first, second mergeStop
+	onward        []string
+	// standBy is a stop Ground may not sort out: both hear "stand by".
+	standBy bool
+}
+
 // These are the two recorded stops at n669 at Fiumicino. Both original taxis
 // had an anonymous give-way point. Fly on from them without issuing a new route.
 func TestTwoPilotsReportTheLIRFMergeAndGroundSendsThemInOrder(t *testing.T) {
+	reportTheMerge(t, mergeCase{field: "LIRF", runway: "34L",
+		points: map[string]geo.Point{
+			"n668": geo.At(41.792412, 12.239341), "n429": geo.At(41.789483, 12.242361), "n669": geo.At(41.789259, 12.24062),
+			"j111": geo.At(41.787765187480474, 12.241263007522766), "n650": geo.At(41.783583, 12.24301),
+		},
+		first:  mergeStop{"IBE0654", []string{"n668"}, geo.At(41.78972610583849, 12.240430531948618), 163.1727},
+		second: mergeStop{"RYR51HG", []string{"n429"}, geo.At(41.78934192972193, 12.241264350293932), 260.2027},
+		onward: []string{"n669", "j111", "n650"},
+	})
+}
+
+// The two recorded stops at n263 at O'Hare, where they stood 88 minutes. The
+// last segment of AAL2419's way in is 21 metres long, and it stands on the one
+// before. The route is cut short at n218, on the way to 27L.
+func TestAnAircraftStoppedBeforeAShortLastSegmentIsAtTheMerge(t *testing.T) {
+	reportTheMerge(t, kordMerge())
+}
+
+// Measured along the route, a stop still has to be on it, near the junction and
+// clear of the other aircraft's way.
+func TestAStopOffTheRouteOrInTheOthersWayIsNotSortedOut(t *testing.T) {
+	for name, change := range map[string]func(c *mergeCase){
+		"in the way before the last segment": func(c *mergeCase) {
+			// 55 metres from the last segment, 36 from the one the other is on.
+			c.points["n265"] = geo.At(41.9774, -87.8965)
+			c.first.at = geo.At(41.9775, -87.8959)
+		},
+		"beside the route": func(c *mergeCase) { c.second.at = geo.At(41.978120, -87.895640) },
+		"the long way round to the junction": func(c *mergeCase) {
+			// 58 metres from the junction, and over 100 by its route.
+			c.points["n262"] = geo.At(41.978080, -87.895234)
+			c.points["n803"] = geo.At(41.978080, -87.895902)
+			c.points["j178"] = geo.At(41.977700, -87.895902)
+			c.second.at = geo.At(41.977750, -87.895902)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := kordMerge()
+			change(&c)
+			c.standBy = true
+			reportTheMerge(t, c)
+		})
+	}
+}
+
+func kordMerge() mergeCase {
+	return mergeCase{field: "KORD", runway: "27L",
+		points: map[string]geo.Point{
+			"n60": geo.At(41.977839, -87.897543), "j178": geo.At(41.977832188520075, -87.89668318164951),
+			"n803": geo.At(41.977826, -87.895902), "n262": geo.At(41.977822, -87.895238),
+			"n266": geo.At(41.975134, -87.895249), "n264": geo.At(41.975856, -87.895245), "n265": geo.At(41.976754, -87.895241),
+			"n263": geo.At(41.977635, -87.895234), "n316": geo.At(41.977639, -87.894332), "n311": geo.At(41.97861, -87.894329),
+			"n310": geo.At(41.97894, -87.894207), "n308": geo.At(41.979245, -87.893919), "n309": geo.At(41.980242, -87.892308),
+			"n307": geo.At(41.980908, -87.891243), "n218": geo.At(41.981229, -87.890719),
+		},
+		first:  mergeStop{"AAL947", []string{"n266", "n264", "n265"}, geo.At(41.977143, -87.895238), 0.3},
+		second: mergeStop{"AAL2419", []string{"n60", "j178", "n803", "n262"}, geo.At(41.977826, -87.895831), 90.5},
+		onward: []string{"n263", "n316", "n311", "n310", "n308", "n309", "n307", "n218"},
+	}
+}
+
+// reportTheMerge has both pilots report the stop, and Ground send them on one
+// after the other.
+func reportTheMerge(t *testing.T, c mergeCase) {
 	ctx := t.Context()
-	north := geo.At(41.792412, 12.239341)
-	east := geo.At(41.789483, 12.242361)
-	join := geo.At(41.789259, 12.24062)
-	exit := geo.At(41.787765187480474, 12.241263007522766)
-	end := geo.At(41.783583, 12.24301)
-	points := map[string]geo.Point{"n668": north, "n429": east, "n669": join, "j111": exit, "n650": end}
-	surface := contract.Surface{AirportID: "LIRF"}
+	points, last := c.points, c.onward[len(c.onward)-1]
+	join, end := points[c.onward[0]], points[last]
+	surface := contract.Surface{AirportID: c.field}
 	for name, at := range points {
 		surface.Nodes = append(surface.Nodes, contract.SurfaceNode{ID: name, Kind: contract.SurfaceTaxiway, LatitudeDeg: at.LatitudeDeg, LongitudeDeg: at.LongitudeDeg})
 	}
@@ -36,39 +118,46 @@ func TestTwoPilotsReportTheLIRFMergeAndGroundSendsThemInOrder(t *testing.T) {
 		flight *motion.Flight
 		turn   contract.Turn
 	}
-	start := func(id, entry string, pos geo.Point, heading float64) *pilot {
-		f := motion.Parked(pos, heading, 14, motion.Performance{})
-		path := []string{entry, "n669", "j111", "n650"}
-		route := []geo.Point{points[entry], join, exit, end}
+	start := func(stop mergeStop) *pilot {
+		id := stop.id
+		f := motion.Parked(stop.at, stop.heading, 14, motion.Performance{})
+		path := slices.Concat(stop.entry, c.onward)
+		var route []geo.Point
+		for _, name := range path {
+			route = append(route, points[name])
+		}
 		f.Taxi(route, []geo.Point{end})
 		f.GiveWay(join)
 		var state ground.State
 		require.NoError(t, json.Unmarshal(module.InitialState(), &state))
-		state.Facility = "LIRF"
-		state.Taxi = &ground.TaxiInstruction{ID: id + "-taxi", Path: path, Destination: "34L", DestinationNode: "n650", DestinationRunway: true, HoldShort: "34L", Heard: true, ReadBack: true,
+		state.Facility = c.field
+		state.Taxi = &ground.TaxiInstruction{ID: id + "-taxi", Path: path, Destination: c.runway, DestinationNode: last, DestinationRunway: true, HoldShort: c.runway, Heard: true, ReadBack: true,
 			Taxi: &contract.Element{Kind: contract.ElementTaxi, Route: route, GiveWayAt: &join}}
 		raw, err := json.Marshal(state)
 		require.NoError(t, err)
-		z := contract.Intersection("LIRF", id, entry, "n669", "j111")
-		z.Purpose = "taxi"
-		zones.give(z)
-		return &pilot{id: id, flight: f, turn: contract.Turn{State: raw, Input: contract.Input{Flight: contract.FlightView{ID: id, Callsign: id, ActiveFrequencyHz: 121900000}, Station: contract.StationView{Role: contract.RoleGround, Facility: "LIRF", FrequencyHz: 121900000}}}}
+		for _, z := range contract.ZonesAlong(c.field, id, "taxi", scenarioNow.Add(time.Hour), path) {
+			zones.give(z)
+		}
+		return &pilot{id: id, flight: f, turn: contract.Turn{State: raw, Input: contract.Input{Flight: contract.FlightView{ID: id, Callsign: id, ActiveFrequencyHz: 121900000}, Station: contract.StationView{Role: contract.RoleGround, Facility: c.field, FrequencyHz: 121900000}}}}
 	}
-	ibe := start("IBE0654", "n668", geo.At(41.78972610583849, 12.240430531948618), 163.1727)
-	ryr := start("RYR51HG", "n429", geo.At(41.78934192972193, 12.241264350293932), 260.2027)
+	first, second := start(c.first), start(c.second)
 	step := func() {
-		a, b := ibe.flight.Neighbour(), ryr.flight.Neighbour()
-		a.FlightID, b.FlightID = ibe.id, ryr.id
-		ibe.flight.Traffic([]motion.Neighbour{b})
-		ryr.flight.Traffic([]motion.Neighbour{a})
-		ibe.flight.Advance(1)
-		ryr.flight.Advance(1)
+		a, b := first.flight.Neighbour(), second.flight.Neighbour()
+		a.FlightID, b.FlightID = first.id, second.id
+		// Two people: neither goes of its own accord, as simulated aircraft do.
+		a.Piloted, b.Piloted = true, true
+		first.flight.Traffic([]motion.Neighbour{b})
+		second.flight.Traffic([]motion.Neighbour{a})
+		first.flight.Advance(1)
+		second.flight.Advance(1)
 	}
-	for range 35 {
-		step()
+	if !c.standBy {
+		for range 35 {
+			step()
+		}
+		require.True(t, first.flight.StoppedForTraffic())
+		require.True(t, second.flight.StoppedForTraffic())
 	}
-	require.True(t, ibe.flight.StoppedForTraffic())
-	require.True(t, ryr.flight.StoppedForTraffic())
 	now := scenarioNow
 	picture := func(p, peer *pilot) {
 		s := p.flight.State
@@ -99,7 +188,7 @@ func TestTwoPilotsReportTheLIRFMergeAndGroundSendsThemInOrder(t *testing.T) {
 		require.NoError(t, err)
 		p.turn.StateVersion++
 		if out.Transmission != nil {
-			p.flight.Obey(out.Transmission.Elements, "LIRF", nil)
+			p.flight.Obey(out.Transmission.Elements, c.field, nil)
 			delivered := p.turn
 			delivered.Input.Kind, delivered.Input.WorldEvent, delivered.Input.Transcript = contract.InputDeliveryResult, nil, nil
 			delivered.Input.Delivery = &contract.DeliveryResult{TransmissionID: out.Transmission.ID, Delivered: true}
@@ -110,44 +199,51 @@ func TestTwoPilotsReportTheLIRFMergeAndGroundSendsThemInOrder(t *testing.T) {
 		}
 		return out.Transmission
 	}
-	picture(ryr, ibe)
-	picture(ibe, ryr)
-	for _, p := range []*pilot{ryr, ibe} {
+	picture(second, first)
+	picture(first, second)
+	for _, p := range []*pilot{second, first} {
 		tx := act(p, "holding_for_traffic")
 		require.NotNil(t, tx)
+		if c.standBy {
+			require.Empty(t, tx.Elements, tx.Text)
+			continue
+		}
 		require.NotEmpty(t, tx.Elements, tx.Text)
 		require.Equal(t, contract.ElementHoldPosition, tx.Elements[0].Kind)
 	}
-	act(ibe, "readback")
-	require.Nil(t, act(ibe, ""), "the other hold has not been read back")
-	act(ryr, "readback")
-	require.Nil(t, act(ryr, ""))
-	traffic := ibe.turn.Input.World.Tracks[0]
+	if c.standBy {
+		return
+	}
+	act(first, "readback")
+	require.Nil(t, act(first, ""), "the other hold has not been read back")
+	act(second, "readback")
+	require.Nil(t, act(second, ""))
+	traffic := first.turn.Input.World.Tracks[0]
 	traffic.FlightID, traffic.ID = "third", "third-track"
 	traffic.LatitudeDeg, traffic.LongitudeDeg = join.LatitudeDeg, join.LongitudeDeg
-	ibe.turn.Input.World.Tracks = append(ibe.turn.Input.World.Tracks, traffic)
-	require.Nil(t, act(ibe, ""), "occupied junction")
-	picture(ibe, ryr)
-	tx := act(ibe, "")
+	first.turn.Input.World.Tracks = append(first.turn.Input.World.Tracks, traffic)
+	require.Nil(t, act(first, ""), "occupied junction")
+	picture(first, second)
+	tx := act(first, "")
 	require.NotNil(t, tx)
-	require.Equal(t, ryr.id, tx.Elements[0].Passing)
+	require.Equal(t, second.id, tx.Elements[0].Passing)
 	require.Contains(t, tx.Text, "hold short")
-	for range 40 {
+	for range 50 {
 		step()
 	}
-	require.Greater(t, join.SurfaceMeters(ibe.flight.State.Position), 140.0)
-	require.Zero(t, ryr.flight.State.GroundspeedKts)
-	picture(ryr, ibe)
-	require.Nil(t, act(ryr, ""), "one clear report does not end the hold")
+	require.Greater(t, join.SurfaceMeters(first.flight.State.Position), 140.0)
+	require.Zero(t, second.flight.State.GroundspeedKts)
+	picture(second, first)
+	require.Nil(t, act(second, ""), "one clear report does not end the hold")
 	now = now.Add(12 * time.Second)
-	picture(ryr, ibe)
-	tx = act(ryr, "")
+	picture(second, first)
+	tx = act(second, "")
 	require.NotNil(t, tx)
 	require.Equal(t, contract.ElementContinueTaxi, tx.Elements[0].Kind)
 	for range 130 {
 		step()
 	}
-	require.Greater(t, join.SurfaceMeters(ryr.flight.State.Position), 400.0)
-	require.Less(t, end.SurfaceMeters(ibe.flight.State.Position), 15.0)
-	require.Zero(t, ibe.flight.State.GroundspeedKts, "still holding short")
+	require.Greater(t, join.SurfaceMeters(second.flight.State.Position), 400.0)
+	require.Less(t, end.SurfaceMeters(first.flight.State.Position), 15.0)
+	require.Zero(t, first.flight.State.GroundspeedKts, "still holding short")
 }

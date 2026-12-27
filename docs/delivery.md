@@ -3316,3 +3316,26 @@ another 30 seconds after the first has been said. Where calls wait 60 seconds, t
 - A readback made within the ten seconds can still be followed by the reminder.
 
 Tests: `reminder_test.go`. Not verified in the simulator.
+
+## D69 — waiting for ever for word of a clearance
+
+**What was wrong.** With no delivery result for a clearance, the readback clock set itself again every 30 seconds and did
+nothing else (#1602). It has not been seen here: in the clean O'Hare flight of 26 December 2026 (kord/22) all 501 things
+Delivery said had a result, the slowest after nine seconds.
+
+**What changed** (`result_missing.go`). What Departure does since P63. After 90 seconds without a result a marker goes in line:
+a reminder already out of date, which is never said. Word that it was dropped means the line has got past the clearance. If
+there is still no result one window and the length of the clearance later, the clearance is said again as "verify clearance
+readback", with its elements, from the marker's place in line. With no word of the marker for ten minutes it is said again
+without it.
+
+**Why it is safe.**
+- The clearance counts as heard only when one of them has played. A late "not played" for the first does not withdraw it while
+  the second is on its way.
+- Two at most, four minutes apart where nothing is heard of them either, then it is left, neither heard nor withdrawn.
+- Nothing is said about a void clearance or to an aircraft in the air. One off the channel is told when it is back.
+- A pilot who had heard it hears the same clearance again.
+
+**Left as it is.** "Contact Ground" with no result is not said again.
+
+Tests: `result_missing_test.go`. Not verified in the simulator.

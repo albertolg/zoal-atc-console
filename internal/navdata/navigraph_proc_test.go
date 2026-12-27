@@ -13,14 +13,14 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-const legColumns = `(approach_leg_id INTEGER PRIMARY KEY, approach_id INTEGER, is_missed INTEGER, type TEXT, fix_ident TEXT, course REAL, is_true_course INTEGER, alt_descriptor TEXT, altitude1 REAL, arinc_descr_code TEXT, speed_limit_type TEXT, speed_limit INTEGER, vertical_angle REAL)`
+const legColumns = `(approach_leg_id INTEGER PRIMARY KEY, approach_id INTEGER, is_missed INTEGER, type TEXT, fix_ident TEXT, course REAL, is_true_course INTEGER, alt_descriptor TEXT, altitude1 REAL, arinc_descr_code TEXT, speed_limit_type TEXT, speed_limit INTEGER, vertical_angle REAL, recommended_fix_ident TEXT, recommended_fix_region TEXT, recommended_fix_laty REAL, recommended_fix_lonx REAL, distance REAL, theta REAL)`
 
 func procedureExport(t *testing.T, statements ...string) string {
 	return navigraphExport(t, append([]string{
 		`CREATE TABLE approach (approach_id INTEGER PRIMARY KEY, airport_ident TEXT, arinc_name TEXT, runway_name TEXT, type TEXT, suffix TEXT, fix_ident TEXT)`,
 		`CREATE TABLE approach_leg ` + legColumns,
 		`CREATE TABLE transition (transition_id INTEGER PRIMARY KEY, approach_id INTEGER, type TEXT, fix_ident TEXT)`,
-		`CREATE TABLE transition_leg (transition_leg_id INTEGER PRIMARY KEY, transition_id INTEGER, type TEXT, fix_ident TEXT, course REAL, is_true_course INTEGER, alt_descriptor TEXT, altitude1 REAL, arinc_descr_code TEXT, speed_limit_type TEXT, speed_limit INTEGER, vertical_angle REAL)`,
+		`CREATE TABLE transition_leg (transition_leg_id INTEGER PRIMARY KEY, transition_id INTEGER, type TEXT, fix_ident TEXT, course REAL, is_true_course INTEGER, alt_descriptor TEXT, altitude1 REAL, arinc_descr_code TEXT, speed_limit_type TEXT, speed_limit INTEGER, vertical_angle REAL, recommended_fix_ident TEXT, recommended_fix_region TEXT, recommended_fix_laty REAL, recommended_fix_lonx REAL, distance REAL, theta REAL)`,
 	}, statements...)...)
 }
 
@@ -150,4 +150,27 @@ func TestLocalizersAreReadPerRunwayEnd(t *testing.T) {
 	assert.InDelta(t, 3.0, localizers["CYYZ"][0].GlideslopeDeg, 0.001)
 	assert.Zero(t, localizers["KDCA"][0].GlideslopeDeg, "an LDA with no glideslope")
 	assert.Zero(t, localizers["KXXX"][0].FrequencyHz, "a GLS channel is not a frequency")
+}
+
+// Los Angeles's GMN7 as the export writes it, off 06B to a distance of LAX and
+// off 24B to a radial of SMO, and Newark's EWR5 to a distance of an ILS's DME,
+// which the export gives no region.
+func TestTheExportsLegsThatEndAtANavaid(t *testing.T) {
+	path := procedureExport(t,
+		`INSERT INTO approach VALUES (1, 'KLAX', 'RW06B', '06B', 'GPS', 'D', 'GMN7'), (2, 'KEWR', 'RW22L', '22L', 'GPS', 'D', 'EWR5')`,
+		`INSERT INTO approach_leg (approach_id, is_missed, type, course, is_true_course, recommended_fix_ident, recommended_fix_region, recommended_fix_laty, recommended_fix_lonx, distance, theta) VALUES
+			(1, 0, 'VD', 71, 0, 'LAX', 'K2', 33.93315, -118.43201389, 3, NULL),
+			(1, 0, 'VR', 251, 0, 'SMO', 'K2', 34.01024444, -118.45671667, 0, 154),
+			(1, 0, 'CF', 71, 0, 'LAX', 'K2', 33.93315, -118.43201389, 9, 80),
+			(2, 0, 'VD', 190, 0, 'ILSQ', NULL, 40.69543056, -74.16156389, 2.2999999523162842, NULL),
+			(2, 0, 'VD', 190, 0, NULL, NULL, NULL, NULL, 4, NULL)`)
+	procedures, err := navdata.ReadNavigraphProcedures(context.Background(), path)
+	require.NoError(t, err)
+	legs := procedures["KLAX"][0].Segments[0].Legs
+	assert.Equal(t, contract.LegEnd{Navaid: "LAX", Region: "K2", LatitudeDeg: 33.93315, LongitudeDeg: -118.43201389, DistanceNM: 3}, legs[0].End)
+	assert.Equal(t, contract.LegEnd{Navaid: "SMO", Region: "K2", LatitudeDeg: 34.01024444, LongitudeDeg: -118.45671667, RadialDeg: 154}, legs[1].End)
+	assert.Zero(t, legs[2].End, "a leg that ends at a fix")
+	legs = procedures["KEWR"][0].Segments[0].Legs
+	assert.Equal(t, contract.LegEnd{Navaid: "ILSQ", LatitudeDeg: 40.69543056, LongitudeDeg: -74.16156389, DistanceNM: 2.3}, legs[0].End)
+	assert.Zero(t, legs[1].End, "a distance from nothing named")
 }

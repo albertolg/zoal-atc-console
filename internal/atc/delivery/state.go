@@ -587,8 +587,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		// Settled first, so a result that arrives twice compensates once.
 		if entry, found := s.settled(payload.ID); found {
-			s.compensate(entry)
-			s.reminderSettled(entry, payload.Reason == contract.DeliveryStale)
+			unsaid := entry.Kind == pendingMarker || payload.Reason == contract.DeliveryStale
+			s.compensate(entry, unsaid)
+			s.reminderSettled(entry, unsaid)
 		}
 
 	case eventTransmissionConfirmed:
@@ -601,7 +602,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Clearance != nil && s.Clearance.ID == payload.ID {
 			s.Clearance.Heard = true
-			s.Clearance.Reminders = 0
+			s.Clearance.Reminders, s.Clearance.ReminderOwedSince = 0, time.Time{}
+			s.markerDone(payload.ID)
 			if payload.ReadBack {
 				s.Clearance.ReadBack = true
 				if !payload.At.IsZero() {

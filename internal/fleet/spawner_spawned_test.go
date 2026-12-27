@@ -54,6 +54,8 @@ func spawnedOver(t *testing.T, tod time.Duration, flights ...worldFlight) *spawn
 	client := spawnedClient(t, prefix)
 	claims, err := redisstore.NewClaimStore(client, "traffic-flown", flownFor)
 	require.NoError(t, err)
+	away, err := redisstore.NewClaimStore(client, "traffic-flown", awayFor)
+	require.NoError(t, err)
 	console := newConsole(t, prefix, "console-a")
 	console.holder.tick(t.Context())
 	require.True(t, console.holder.Holding())
@@ -65,7 +67,7 @@ func spawnedOver(t *testing.T, tod time.Duration, flights ...worldFlight) *spawn
 		flights: flight.New(r.people, holding{"real": true}, flight.FlightsConfig{}),
 		cockpit: console.cockpit, pilots: console.pilots, fleet: console.fleet,
 		plans: redisstore.NewFlightPlanStore(client, 0), sizes: aircraft.FAACharacteristics(),
-		codes: r.pool, standHolds: r.holds, strips: r.cleared, claims: claims, console: "console-a",
+		codes: r.pool, standHolds: r.holds, strips: r.cleared, claims: claims, away: away, console: "console-a",
 		roster: console.holder.roster, log: slog.New(slog.DiscardHandler),
 		shift: ((tod-timetable.TimeOfDay(now))%timetable.Day + timetable.Day) % timetable.Day,
 	}

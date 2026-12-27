@@ -262,3 +262,26 @@ func TestARowCutShortOrWithNoNameIsNoProcedure(t *testing.T) {
 	require.Len(t, procedures, 1)
 	assert.Equal(t, "CYOW4", procedures[0].Ident)
 }
+
+// Los Angeles's GMN7 off 06 and 24, and Louisville's SPILR1 leg to a fix, which
+// writes a navaid, a bearing and a distance and ends at none of them.
+func TestALegCarriesTheDistanceOrRadialItEndsAt(t *testing.T) {
+	procedures := cifp.Parse(`SID:010,1,GMN7,RW06B, , , , ,    , ,   ,VD, ,LAX,K2,D, ,      ,    ,    ,0710,0030, ,     ,     ,18000, ,   ,    ,   , , , , , , , , ;
+SID:012,1,GMN7,RW24B, , , , ,    , ,   ,VR, ,SMO,K2,D, ,      ,1540,    ,2510,    ,-,03000,     ,18000, ,   ,    ,   , , , , , , , , ;
+SID:020,4,SPILR1,RW17R,WININ,K5,P,C,E   , ,   ,CF, ,ROD,K5,D, ,      ,2161,1552,1860,0048,+,02500,     ,     ,-,230,    ,   , , , , , , , , ;
+SID:010,1,NONE1,RW06B, , , , ,    , ,   ,VD, , , , , ,      ,    ,    ,0710,0030, ,     ,     ,18000, ,   ,    ,   , , , , , , , , ;
+`)
+	end := func(ident string, segment int) contract.LegEnd {
+		for _, procedure := range procedures {
+			if procedure.Ident == ident {
+				return procedure.Segments[segment].Legs[0].End
+			}
+		}
+		t.Fatalf("no %s", ident)
+		return contract.LegEnd{}
+	}
+	assert.Equal(t, contract.LegEnd{Navaid: "LAX", Region: "K2", DistanceNM: 3}, end("GMN7", 0))
+	assert.Equal(t, contract.LegEnd{Navaid: "SMO", Region: "K2", RadialDeg: 154}, end("GMN7", 1))
+	assert.Zero(t, end("SPILR1", 0))
+	assert.Zero(t, end("NONE1", 0), "no navaid to measure from")
+}

@@ -36,6 +36,12 @@ func (*ottawaSource) Airport(_ context.Context, icao string) (*Airport, bool, er
 				{Path: "VA", CourseDeg: 260, AltitudeFt: 1000},
 				{Path: "DF", Fix: "TUKIR"},
 			}}}},
+			{Kind: contract.ProcedureSID, Ident: "OTWA2", Runways: []string{"25"},
+				Segments: []contract.ProcedureSegment{{Kind: contract.SegmentRunway, Transition: "RW25", Runways: []string{"25"}, Legs: []contract.ProcedureLeg{
+					{Path: "CD", CourseDeg: 260, End: contract.LegEnd{Navaid: "YOW", LatitudeDeg: 45.44, LongitudeDeg: -75.9, DistanceNM: 6}},
+					{Path: "CR", CourseDeg: 260, End: contract.LegEnd{Navaid: "YOW", LatitudeDeg: 45.44, LongitudeDeg: -75.9, RadialDeg: 200, VariationDeg: -15}},
+					{Path: "CD", CourseDeg: 260, End: contract.LegEnd{Navaid: "GONE", DistanceNM: 6}},
+				}}}},
 			// Ends as some published arrivals do: a VM leg whose fix field is
 			// the airport, which is in no fix or navaid file.
 			{Kind: contract.ProcedureSTAR, Ident: "TUKIR2",
@@ -80,6 +86,17 @@ func TestPlacesResolveAProcedure(t *testing.T) {
 	assert.Equal(t, motion.Leg{Path: "DF", Fix: motion.At(45.10, -76.10), HasFix: true}, legs[1])
 	_, ok = places.Procedure("CYOW", "NOPE1", "25")
 	assert.False(t, ok)
+}
+
+// A leg that ends at a navaid is measured from where the navaid is, a radial by
+// the station's own variation, and one whose navaid is not known has no end.
+func TestPlacesResolveALegThatEndsAtANavaid(t *testing.T) {
+	legs, ok := NewPlaces(&ottawaSource{}).Procedure("CYOW", "OTWA2", "25")
+	require.True(t, ok)
+	require.Len(t, legs, 3)
+	assert.Equal(t, motion.Leg{Path: "CD", CourseDeg: 247, Navaid: motion.At(45.44, -75.9), DistanceNM: 6}, legs[0])
+	assert.Equal(t, motion.Leg{Path: "CR", CourseDeg: 247, Navaid: motion.At(45.44, -75.9), RadialDeg: 185}, legs[1])
+	assert.Equal(t, motion.Leg{Path: "CD", CourseDeg: 247}, legs[2])
 }
 
 // A procedure leg naming the airport as its fix resolves to the airport. The

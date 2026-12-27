@@ -423,7 +423,12 @@ func say(input contract.Input, category contract.TransmissionCategory, words con
 // recorder accumulates one turn's events and coordination so a policy branch
 // can record a decision where it is made, instead of threading encoding errors
 // back through every return.
-type recorder struct{ contract.Recorder }
+type recorder struct {
+	contract.Recorder
+	// refused is the pavement that kept a taxi from being given, for planning it
+	// again round that. It is not recorded.
+	refused []contract.SurfaceZone
+}
 
 // coordinate addresses another controller. Ground sends these to ask for
 // something it has no authority to grant itself.

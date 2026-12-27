@@ -20,6 +20,12 @@ const (
 	SteererAltitude = "altitude"
 	SteererHold     = "hold"
 	SteererManual   = "manual"
+	// SteererIntercept is a heading flown until it meets a course.
+	SteererIntercept = "intercept"
+	// SteererDistance and SteererRadial are a course flown to a distance or a
+	// radial of a navaid.
+	SteererDistance = "distance"
+	SteererRadial   = "radial"
 	SteererDone     = "done"
 	// SteererTaxi and SteererFinal are the flight's own Taxi and Final.
 	SteererTaxi  = "taxi"
@@ -29,14 +35,19 @@ const (
 // SteererSnapshot is one steerer as data. Which fields mean anything
 // depends on Kind: direct (Fix), track (From, Fix), course (CourseDeg),
 // altitude (CourseDeg, AltitudeFt), hold (Fix, CourseDeg, AltitudeFt,
-// HoldPhase, HoldArrivals, HoldHF, HoldHA), manual (CourseDeg), done, taxi,
-// final (none: they are the flight's Taxi and Final).
+// HoldPhase, HoldArrivals, HoldHF, HoldHA), manual (CourseDeg), intercept
+// (CourseDeg flown, and the course From to Fix it meets), distance
+// (CourseDeg, Fix the navaid, DistanceNM, Side), radial (CourseDeg, Fix the
+// navaid, RadialDeg), done, taxi, final (none: they are the flight's Taxi and Final).
 type SteererSnapshot struct {
 	Kind         string  `json:"kind"`
 	Fix          Point   `json:"fix,omitzero"`
 	From         Point   `json:"from,omitzero"`
 	CourseDeg    float64 `json:"course_deg,omitempty"`
 	AltitudeFt   float64 `json:"altitude_ft,omitempty"`
+	DistanceNM   float64 `json:"distance_nm,omitempty"`
+	Side         int     `json:"side,omitempty"`
+	RadialDeg    float64 `json:"radial_deg,omitempty"`
 	HoldPhase    int     `json:"hold_phase,omitempty"`
 	HoldArrivals int     `json:"hold_arrivals,omitempty"`
 	HoldHF       bool    `json:"hold_hf,omitempty"`
@@ -292,6 +303,12 @@ func snapshotSteerer(g Steerer, taxi *Taxi, final *FinalApproach) SteererSnapsho
 			HoldArrivals: v.arrivals, HoldHF: v.isHf, HoldHA: v.isHa, AltitudeFt: v.altitude}
 	case *manualLeg:
 		return SteererSnapshot{Kind: SteererManual, CourseDeg: v.course}
+	case *interceptLeg:
+		return SteererSnapshot{Kind: SteererIntercept, CourseDeg: v.course, From: v.from, Fix: v.to}
+	case *distanceLeg:
+		return SteererSnapshot{Kind: SteererDistance, CourseDeg: v.course, Fix: v.navaid, DistanceNM: v.distance, Side: v.side}
+	case *radialLeg:
+		return SteererSnapshot{Kind: SteererRadial, CourseDeg: v.course, Fix: v.navaid, RadialDeg: v.radial}
 	case *doneLeg:
 		return SteererSnapshot{Kind: SteererDone}
 	default:
@@ -326,6 +343,12 @@ func restoreSteerer(s SteererSnapshot, taxi *Taxi, final *FinalApproach) (Steere
 			arrivals: s.HoldArrivals, isHf: s.HoldHF, isHa: s.HoldHA, altitude: s.AltitudeFt}, nil
 	case SteererManual:
 		return &manualLeg{course: s.CourseDeg}, nil
+	case SteererIntercept:
+		return &interceptLeg{course: s.CourseDeg, from: s.From, to: s.Fix}, nil
+	case SteererDistance:
+		return &distanceLeg{course: s.CourseDeg, navaid: s.Fix, distance: s.DistanceNM, side: s.Side}, nil
+	case SteererRadial:
+		return &radialLeg{course: s.CourseDeg, navaid: s.Fix, radial: s.RadialDeg}, nil
 	case SteererDone:
 		return &doneLeg{}, nil
 	default:

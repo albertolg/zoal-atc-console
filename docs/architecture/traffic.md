@@ -87,8 +87,9 @@ off>`: one name for one day's flying of a flight, on every console and after
 every restart. Before boarding one, a console claims that name in Redis
 (`traffic-flown`, set if absent), so two consoles never fly one flight and a
 restarted console does not fly the bubble again beside what the last one left.
-A flight that left the bubble or parked keeps its claim for the day; one whose
-console stopped or died is given back and flown again (#1079). Its cockpit
+A flight that parked, or left the bubble on the ground, keeps its claim for the
+day; one whose console stopped or died is given back and flown again (#1079). One
+that left the bubble in the air may come back (see [The bubble](#the-bubble)). Its cockpit
 is `internal/aipilot`, which does for the flight what the gateway and the plugin
 do for a real one:
 
@@ -226,6 +227,10 @@ The pilot is a small deterministic machine. It is tested by
    `Expected` item (the check-in).
 4. Otherwise, when the tuned position's menu has an `Expected` item it has not
    pressed since the menu last changed: press it after a dwell (3–12 s, seeded).
+   A call the position has answered and still asks for is made twice more and
+   then not again. The count is each position's own and starts again on another
+   channel: RPA4768, answered "radar contact" by three Centers in turn, took its
+   check-in with the next position for an echo and never called O'Hare Approach.
 5. Never press a question, a radio check or an option that is not the role's
    first.
 
@@ -269,6 +274,13 @@ path, so it is cheap and runs in the gate) for every explored flight.
   and still waits for every aircraft outside the pile-up, for one in it that
   moves, and for a real pilot wherever they are: a person can taxi clear, and
   must not be driven through. Two that could both leave go one at a time.
+- It gives way where Ground tells it to (`motion/giveway.go`): it stops 50 m
+  short of the junction while traffic is at it or coming to it. Two simulated
+  aircraft that each stand giving way at one junction are waiting for each
+  other, so one goes: the one with the lower flight ID, unless the other stands
+  within 45 m of its way on. Where each stands in the other's way both stay.
+  AAL2419 and AAL947 stood 88 minutes that way at O'Hare. A real pilot at the
+  junction is always waited for.
 - It flies the missed approach published for the approach it was cleared for.
 - A pilot with no progress for ten minutes (no new state, no press, no
   movement) is **stalled**. So is a flight in the air more than 50 NM from
@@ -529,6 +541,21 @@ for that minute.
   loaded in or changed channel, checks in like any other; the channel cap
   bounds the burst. Where the timetable has no flights, Canada's west and
   the Gulf of Alaska, no ring fills the frequency.
+- **A flight let go in the air can come back** (`internal/fleet/left_aloft.go`).
+  In the simulated O'Hare flight of 26 December (kord/22), 13 arrivals were
+  caught 178 to 360 NM out by the hearing ring, let go 71 to 320 NM out as a
+  channel changed or the pilot fell behind, and never seen again, because each
+  had been flown that day. Now such a flight is flown again, under the same
+  flight ID, where the timetable has it, when that place is inside 30 NM of a
+  pilot or of their destination. Three things keep it from jumping or going in
+  and out: it stays away five minutes (`awayFor`); the place has to be nearer
+  its destination than where it was let go, and no further than 600 knots would
+  have taken it; and the hearing ring, which let it go, never brings it back.
+  Its claim for the day is replaced by one that lapses after the same five
+  minutes, so a console that takes the fleet over meanwhile leaves it away too.
+  That console does not know where it was let go, so only the wait holds there.
+  It counts toward the fleet's limit, the channel's and the spacing of arrivals
+  like any other.
 - **Arrivals are metered** (Approach A86). Into Washington on 13 December five
   arrivals for National were caught aloft inside one second, on every side of
   the field, and Approach's channel never recovered. A flight within 200 NM of
@@ -645,7 +672,10 @@ before.
   today's `PerformanceFor` table;
 - CIFP legs for the procedures it is cleared for: `IF TF CF DF FA FC FM CA VA
   VM VI CI RF AF HM HF HA`. Other legs are flown as `TF` to their fix. Navdata
-  already decodes these;
+  already decodes these. A heading to an intercept (`VI`, `CI`) ends in time to
+  turn onto the course of the leg after it, or at once where it will not meet
+  that course. A leg to a distance or a radial of a navaid (`VD CD VR CR`) ends
+  there, or at once where the navaid is not known or the leg does not lead to it;
 - an ILS or RNAV final from the approach's legs, with a 3° path to the
   threshold, flare, rollout and the first exit it can make;
 - taxi along the `Route` points of a `taxi` element at 15 kt, 8 kt in turns,

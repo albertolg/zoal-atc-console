@@ -20,6 +20,12 @@ func queuedBehind(on pavement, input contract.Input) (contract.Track, bool) {
 	if track, ahead := aheadOnTheParallel(on, input); ahead {
 		return track, true
 	}
+	return nearerTheRunway(on, own, input)
+}
+
+// nearerTheRunway is the same for one told by distance: own is how far this
+// aircraft is from the runway.
+func nearerTheRunway(on pavement, own float64, input contract.Input) (contract.Track, bool) {
 	ownPosition := input.World.Ownship.Position()
 	for _, track := range input.World.Tracks {
 		if !track.OnGround || rolling(track) {
@@ -51,16 +57,105 @@ func queuedBehind(on pavement, input contract.Input) (contract.Track, bool) {
 // queuedToCross is another aircraft just ahead of one that is to cross. It is the
 // line a departure waits in, but only as far as queueMeters: one farther along the
 // taxiway beside the runway is past the place this one crosses at.
-func queuedToCross(on pavement, input contract.Input) (contract.Track, bool) {
-	here := input.World.Ownship.Position()
-	var near []contract.Track
-	for _, track := range input.World.Tracks {
-		if here.SurfaceMeters(track.Position()) <= queueMeters {
-			near = append(near, track)
+//
+// On that taxiway everybody is as far from the runway as everybody else, and one to
+// cross can be going either way along it. So one on the way to the hold line, as the
+// field's diagram has it, is ahead too, unless it may itself be waiting for this one:
+// two behind each other would both wait for good.
+func queuedToCross(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
+	ownship := input.World.Ownship
+	here := ownship.Position()
+	way := wayToTheLine(surface, on, ownship)
+	tracks := input.World.Tracks
+	for _, track := range tracks {
+		at := track.Position()
+		if here.SurfaceMeters(at) > queueMeters {
+			continue
+		}
+		input.World.Tracks = []contract.Track{track}
+		if _, queued := queuedBehind(on, input); queued {
+			// Told only by the way this one faces along the taxiway, the other can be
+			// behind it: by distance, or coming the other way to a line this one faces
+			// away from.
+			if !toldByDistance(on, input) &&
+				(toldByDistance(on, standingAt(at, here)) || way == nil && mayFollow(surface, on, at, here)) {
+				continue
+			}
+			return track, true
+		}
+		if _, ahead := onTheWay(way, on, input); ahead && !mayFollow(surface, on, at, here) {
+			return track, true
 		}
 	}
-	input.World.Tracks = near
-	return queuedBehind(on, input)
+	return contract.Track{}, false
+}
+
+// toldByDistance reports one ahead because it is nearer the runway, whichever way
+// either of them faces.
+func toldByDistance(on pavement, input contract.Input) bool {
+	own, measurable := metersFromRunway(on.runway, input.World.Ownship)
+	if !measurable || own > lineMeters {
+		return false
+	}
+	_, ahead := nearerTheRunway(on, own, input)
+	return ahead
+}
+
+// standingAt is one aircraft and one other, stopped, that it may be behind.
+func standingAt(here, ahead geo.Point) contract.Input {
+	return contract.Input{World: contract.WorldView{Ownship: stateAt(here), Tracks: []contract.Track{{
+		LatitudeDeg: ahead.LatitudeDeg, LongitudeDeg: ahead.LongitudeDeg, OnGround: true, Motion: contract.MotionStopped,
+	}}}}
+}
+
+// mayFollow reports that an aircraft here may be in the line behind the one ahead.
+// Which way a stopped aircraft faces is not on the picture, so every way is tried. One
+// facing where the diagram shows no hold line near by is not going to cross there.
+func mayFollow(surface contract.Surface, on pavement, here, ahead geo.Point) bool {
+	input := standingAt(here, ahead)
+	if toldByDistance(on, input) {
+		return true
+	}
+	for _, heading := range facings(surface, on, here) {
+		input.World.Ownship.HeadingDeg = heading
+		way := wayToTheLine(surface, on, input.World.Ownship)
+		if way == nil {
+			continue
+		}
+		_, onIt := onTheWay(way, on, input)
+		_, along := aheadOnTheParallel(on, input)
+		if onIt || along {
+			return true
+		}
+	}
+	return false
+}
+
+// facings is a heading for everything an aircraft here can be on its way to: one just
+// to each side of every heading at which wayToTheLine or taxiingToTheEnd changes.
+func facings(surface contract.Surface, on pavement, here geo.Point) []float64 {
+	var headings []float64
+	either := func(heading, off float64) {
+		for _, changes := range []float64{heading - off, heading + off} {
+			headings = append(headings, math.Mod(changes-facingDeg+360, 360), math.Mod(changes+facingDeg+360, 360))
+		}
+	}
+	if _, heading, known := departureEnd(on); known {
+		either(heading+180, besideDeg)
+	}
+	nodes, next := taxiways(surface)
+	north, south := stateAt(here), stateAt(here)
+	south.HeadingDeg = 180
+	for _, id := range append(taxiwayAhead(surface, nodes, north), taxiwayAhead(surface, nodes, south)...) {
+		node := nodes[id]
+		end := node.Position()
+		either(here.BearingTo(end), 90)
+		for _, to := range next[id] {
+			beyond := nodes[to]
+			either(end.BearingTo(beyond.Position()), sharpestTurnDeg)
+		}
+	}
+	return headings
 }
 
 // besideRunway is a place measured from the end this departure starts at: how far
@@ -135,6 +230,9 @@ const (
 	// besideDeg is how nearly an aircraft has to face along the runway to be
 	// taxiing beside it.
 	besideDeg = 30.0
+	// facingDeg is how far to each side of a turn that changes where an aircraft
+	// is going it is tried.
+	facingDeg = 0.01
 	// queueMeters is how far from this aircraft the one ahead of it at the
 	// same hold line can be: a few airliner lengths along the taxiway, and
 	// not the next entry along the runway.

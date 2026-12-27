@@ -3,6 +3,7 @@ package oceanic
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/answer"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -43,6 +44,9 @@ type Level struct {
 	Heard     bool                         `json:"heard,omitempty"`
 	ReadBack  bool                         `json:"readBack,omitempty"`
 	Reminders uint8                        `json:"reminders,omitempty"`
+	// At is when it was last issued, kept until word of it comes. Zero is not
+	// recorded, and counts as long ago.
+	At time.Time `json:"at,omitzero"`
 }
 
 // awaited is its transmission while that still wants reading back.
@@ -230,7 +234,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Assigned != nil && s.Assigned.ID == payload.ID {
 			s.Assigned.Heard = true
-			s.Assigned.Reminders = 0
+			s.Assigned.Reminders, s.Assigned.At = 0, time.Time{}
+			s.markerDone(payload.ID)
 			if payload.ReadBack {
 				s.Assigned.ReadBack = true
 			}

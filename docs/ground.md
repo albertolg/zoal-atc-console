@@ -4074,3 +4074,131 @@ start when it takes up that way. They started at the last time it asked.
 
 **Tests.** `TestAPilotWhoHasBeenToTowerIsNotToldAgain` and the three after it in `completes_test.go`, and
 `TestAnAircraftIsNotOfferedForTheFirstCrossingUntilItHasReadBackTheRest`. Not verified in the simulator.
+
+## G116: a renewed route took back pavement already passed
+
+**What happened.** Simulated O'Hare, 26 December 2026. AAL947, on its way to 27L, stopped on A16 at minute 91.5 behind a
+junction (the reason is another fault). From minute 94.5 it took back, every five minutes, the lane by the K and L gates 250
+metres behind it. AAL2828, SKW4809, UAL2137, UAL1793 and DAL1147 waited there for their pushback until the end, 250 minutes
+between them.
+
+**Why.** A route is renewed from the place the aircraft has got to (G87), and that was only looked for within 30 metres of a
+place on the route. AAL947 stood on its route, between two places 98 metres apart: 43 from one and 55 from the other. So
+where it had got to was not known, and then the whole route was reserved again. Of the 398 renewals in that recording, 120 took
+back passed pavement like this. In every one the aircraft was on its route, between two places.
+
+**What changed** (`progressAlong`, `renewRoute`, `wayOn`).
+- An aircraft between two places is on the segment that joins them, and has got as far as the first of them.
+- One off its route, or beside two separate parts of it, has got nobody knows where. What it still holds is renewed, and
+  nothing more is taken.
+- One that holds nothing any more, after no console ran for a quarter of an hour, takes what is ahead of it. Off its route
+  that is all of it, as before: the way ahead has to be its own.
+- The same holds where pavement is taken for a crossing, or for an arrival sent on after giving way. An aircraft off its route
+  is given it from the first piece it still holds.
+
+**What did not change.** Pavement is given back only when the aircraft is seen at a place, and never because it is between
+two. A pilot who took a wrong turn may cross a later part of the route and come back. An arrival that gives way between two
+places therefore still keeps its pavement ahead.
+
+**Checked against the recording.** With who held what worked out again from the events, AAL947 was the only thing in the way of
+the five for 248 of the 250 minutes. With this change nothing is in their way in those minutes. The other three were behind JIA5580.
+
+**Tests.** `passed_pavement_test.go`, with AAL947's route and positions, and `passed_pavement_internal_test.go`. Not verified in
+the simulator.
+
+## G118: waiting for ever for word of a taxi
+
+**What happened.** Simulated O'Hare, 25 December 2026, with jammed channels: UAL1061 waited 25 minutes for its taxi and
+AAL3174 13 (#1602). With no delivery result the readback clock set itself again and did nothing else. In the clean flight of 26
+December (kord/22) all 2,141 things Ground said had a result, 24 of them after more than 90 seconds and the slowest after 126.
+
+**What changed** (`result_missing.go`). What Departure does since P63. After 90 seconds without a result a marker goes in line:
+a reminder already out of date, which is never said. Word that it was dropped means the line has got past the taxi. If there
+is still no result one window and the length of the taxi later, it is said again as "verify taxi instructions", with its route,
+from the marker's place in line. With no word of the marker for ten minutes it is said again without it.
+
+**Why it is safe.**
+- The taxi counts as heard only when one of the two has played. A late "not played" for the first does not withdraw it, nor
+  give its pavement back, once the second is decided.
+- It waits while a newer instruction stops the aircraft: held behind traffic, stopped short of a runway or off its route,
+  alerted about a runway, being given to Tower, or in an emergency.
+- The route goes with it only to an aircraft on it and more than 150 m short of its first hold line. Past there the route
+  would be joined beyond the line and the hold short lost. The words still say where to hold.
+- Two at most, then it is left, neither heard nor withdrawn. Nothing is said to an aircraft with Tower, and one off the channel
+  is told when it is back.
+
+**Left as it is.** "Continue taxi" and a pushback approval with no result are not said again. "Contact Ground" after a crossing
+is Tower's to say again: the aircraft is on Tower's channel, where Ground may not speak to it.
+
+**Tests.** `result_missing_test.go`, `result_missing_internal_test.go`. Not verified in the simulator.
+
+## G117: a stop at a junction not seen, because the last segment is short
+
+**What happened.** Simulated O'Hare, 26 December 2026. AAL947 was told to give way to RPA4583 (minute 89.5), and AAL2419 to
+AAL947 (minute 90.6), at the same junction, n263 on Alpha one six. Both orders were right, and RPA4583 was through by
+minute 90. From minute 91.4 AAL2419 stood 54 metres from the junction and AAL947 55, each waiting for the other, for the
+88 minutes left of the run. Five others were held behind them for 33 to 79 minutes: ACA502, UAL436, SKW5890, SKW571T
+and UAL2773.
+
+**Why.** Each simulated pilot counts any aircraft within 60 metres of the junction as traffic to wait for. Ground's own way out,
+a pilot who reports holding for traffic (`merge.go`), came after that flight and would not have helped. It asked for each
+aircraft to be within 30 metres of the last segment before the junction. AAL2419's last segment is 21 metres long, and it
+stood 49 metres from it, on the segment before. AAL2419 would have heard "stand by", and AAL947 too, since the other aircraft was
+not seen to be stopped at the junction.
+
+**What changed.** Where an aircraft stands is measured along its route, back to 75 metres before the junction (`wayIn`). The
+other aircraft's route is read from the pavement it holds. The room between them is measured against all of the way each
+still has to the junction, not only the last segment.
+
+At O'Hare both now hear "hold position, traffic", and once both have read it back AAL947 hears "continue taxi, hold short of
+runway two seven left". AAL2419 follows when the junction is clear.
+
+**Safe because** every other condition is as it was: both stopped, 45 metres or more for the wingspans, nobody else at the
+junction, both holds read back. A stop on the last segment is judged exactly as before. Real pilots and simulated ones are
+treated the same.
+
+**The simulated pilots** no longer need it here. Of two that stand giving way to each other at one junction, one goes by
+itself (`internal/aipilot/motion/giveway.go`). A real pilot is always waited for, so with a real pilot in the pair this
+entry is what gets both moving.
+
+**Left as it is.** Two closer than 45 metres, as where taxiways join at a narrow angle, still hear "stand by". So do two giving
+way at two different junctions.
+
+**Tests.** `TestAnAircraftStoppedBeforeAShortLastSegmentIsAtTheMerge`, on the recorded positions, and
+`TestAStopOffTheRouteOrInTheOthersWayIsNotSortedOut`. Not verified in the simulator.
+
+## G120: a taxi held for reserved pavement was never sent round it (#1627)
+
+**What happened.** Simulated O'Hare, 26 December 2026. UAL1094 stood on Golf for 22 minutes on its way to 22L. Its route by
+Victor was refused for pavement that UAL441, UAL723 and then others held. A way by November was free and 314 metres longer.
+UAL2610 and UAL1511 stood behind it for ten and nine minutes. Thirteen others were held like UAL1094 while there was a way round.
+
+**Why.** After a wait Ground plans a held taxi again round the aircraft that refuse it (`rerouteHeld`). It only knew aircraft
+standing on the route. Pavement held by one far off was nothing it could go round.
+
+**What changed** (`roundReserved`). After the same wait, one to two minutes, the pavement that refused the route is closed in the
+direction it is held, and the taxi planned again. What refuses the new way is closed as well, up to six times. The way
+round is given only where
+- it is free to its end, and reserved like any other route;
+- it is at most 700 metres longer than the usual one, over no more runways, and starts the way the aircraft points;
+- it passes every aircraft standing off a stand with room for both wings: 45 metres, or more where the two need it;
+- nobody stands beside a junction on it who goes through that junction first. SKW5890 would have been sent to wait behind
+  AAL947 and AAL2419, which never moved.
+
+The pilot hears "traffic ahead, new route" once. The route answers the request, so it is not planned again, and the aircraft
+keeps it when the usual way comes free.
+
+**Checked against the recording.** The held taxis were put to this code every 30 seconds, with the positions, and with who held
+what worked out again from the events. It is an estimate: the others would be somewhere else.
+
+| | Minutes |
+| --- | --- |
+| Saved by the 14 sent round: AAL3198 25, UAL1094 21, SKW6434 19, AAL1424 11, AAL2896 9, nine others 22 | 106 |
+| Saved by those behind them: UAL2610 and UAL1511 19, AAL2285, UAL2200 and DAL2251 about 12 | about 30 |
+| New waits: 18 routes and pushes that were granted and would now be refused, 10 seconds to 6 minutes each | at most 44 |
+
+**Left as it is.** Nobody has a place in line. ENY4023, held for 28 minutes in the same stream, had no way round at any time, nor
+had SKW5890 for 54. A way round can have a dozen taxiways in it, and the pilot reads them all back.
+
+**Tests.** `round_reserved_test.go`, with UAL1094's and SKW5890's recorded positions, and `round_reserved_internal_test.go`. Not
+verified in the simulator.

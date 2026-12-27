@@ -212,6 +212,9 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
 		return outcome, err
 	}
+	if outcome, settled, err := standingAsked(rec, state, input); settled || err != nil {
+		return outcome, err
+	}
 	if out, ours, err := rec.earlierPlayed(input, state.Clearance, result); ours || err != nil {
 		return out, err
 	}

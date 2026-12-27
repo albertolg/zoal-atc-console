@@ -185,6 +185,9 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 
 	case intentDepartureRequest:
 		m.establishContact(rec, state, input)
+		if out, decided, err := m.readyOnTheRunway(ctx, rec, state, input); decided || err != nil {
+			return out, err
+		}
 		return m.departure(ctx, rec, state, input, judged)
 
 	case intentInboundReport:

@@ -3,7 +3,6 @@ package runwayinuse
 import (
 	_ "embed"
 	"fmt"
-	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -31,11 +30,8 @@ type Preference struct {
 }
 
 // RunwayUses are the runway ends a field lands on and departs from, in every
-// flow that uses them or in the ones it names. An end it does not name keeps what
-// its flows say.
+// flow that uses them. An end it does not name keeps what its flows say.
 type RunwayUses struct {
-	// Flows names the flows these uses correct. Empty is every flow.
-	Flows      []string `yaml:"flows"`
 	Arrivals   []string `yaml:"arrivals"`
 	Departures []string `yaml:"departures"`
 }
@@ -127,10 +123,6 @@ func withUses(airport *navdata.Airport, uses RunwayUses) *navdata.Airport {
 	corrected := *airport
 	corrected.Flows = make([]navdata.Flow, len(airport.Flows))
 	for i, flow := range airport.Flows {
-		if len(uses.Flows) > 0 && !slices.Contains(uses.Flows, flow.Name) {
-			corrected.Flows[i] = flow
-			continue
-		}
 		rules := make([]navdata.FlowRule, 0, len(flow.Runways))
 		at := map[string]int{}
 		for _, rule := range flow.Runways {

@@ -88,3 +88,22 @@ first has been said. Where calls wait 60 seconds, the first is said from 90 seco
 30 seconds after that one, not while it is in line.
 
 Tests: `reminder_test.go`.
+
+## O4 — waiting for ever for word of a level
+
+Issue #1602, from two overloaded O'Hare flights in which a taxi waited 25 minutes and a climb 58 for a result. Oceanic's
+clock was the same: with no delivery result it set itself again every 30 seconds and did nothing else. No recorded flight has
+reached an ocean, so this is by reading the code.
+
+What changed (`reminder.go`), as at Departure since P63. After 90 seconds without a result a marker goes in line: a reminder
+already out of date, which is never said. Word that it was dropped means the line has got past the level. If there is still no
+result one window and the length of the call later, the level is said again as "verify readback", with its elements, from the
+marker's place in line. With no word of the marker for ten minutes it is said again without it.
+
+- The level counts as heard only when one of the two has played. A late "not played" for the first does not withdraw it once
+  the second is decided.
+- Two at most, then it is left, neither heard nor withdrawn. An aircraft handed on is not told. One off the channel is told
+  when it is back.
+- A pilot who had heard it hears the same level again.
+
+Tests: `result_missing_test.go`. Not verified in the simulator.

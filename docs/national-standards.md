@@ -94,6 +94,7 @@ Severity: **A** a pilot hears a different country's standard on every flight;
 | NAT-P2 | "Climb and maintain" and "descend and maintain" (D1's rule). | A |
 | NAT-P3 | The safety alert is "traffic alert … advise you climb immediately" (7110.65 2-1-6). Doc 4444's avoiding action is a horizontal manoeuvre, "turn left immediately heading…, traffic…". A vertical resolution has no ICAO phraseology. | B, open |
 | NAT-P4 | Frequency words (F1). | A |
+| NAT-P5 | "Radar contact" always carried the position. FAA JO 7110.65 5-3-6 does not ask for it for a departure identified within a mile of the takeoff runway end, and CAP 493 (Section 1 Chapter 6, 9.2 and Table 3) does not for the departing aircraft method. Left out there; Canada's MANOPS is not public and Doc 4444 was not read, so elsewhere it stays (`docs/departure.md` P67). | C, done |
 
 ### Approach
 

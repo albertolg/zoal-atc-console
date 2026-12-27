@@ -33,6 +33,9 @@ const (
 	// element. It changes no state, but the pilot's response window starts when
 	// it is delivered.
 	pendingReadbackPrompt pendingKind = "readback_prompt"
+	// pendingMarker is put in line to learn when the line reaches it, and is
+	// never said (result_missing.go).
+	pendingMarker pendingKind = "marker"
 )
 
 // Pending is one transmission whose effect is not yet confirmed. Previous is
@@ -42,7 +45,8 @@ type Pending struct {
 	Kind     pendingKind `json:"kind"`
 	At       time.Time   `json:"at"`
 	Previous *Clearance  `json:"previous,omitempty"`
-	// For is the clearance a reminder asks the pilot to read back.
+	// For is the clearance a reminder asks the pilot to read back, or a marker is
+	// in line behind.
 	For string `json:"for,omitempty"`
 }
 
@@ -92,7 +96,7 @@ func (s *State) settled(id string) (Pending, bool) {
 // compensate undoes a transmission the aircraft never received. Each kind
 // restores only what its own transmission changed. It runs in the reducer after
 // the entry is settled, so a duplicate delivery result finds nothing pending.
-func (s *State) compensate(entry Pending) {
+func (s *State) compensate(entry Pending, unsaid bool) {
 	switch entry.Kind {
 	case pendingClearance:
 		if s.Clearance != nil && s.Clearance.ID == entry.ID {
@@ -120,7 +124,9 @@ func (s *State) compensate(entry Pending) {
 		}
 
 	case pendingReminder:
-		if s.Clearance != nil && s.Clearance.Reminders > 0 {
+		// One that repeated a clearance not known to have been heard counts even
+		// where the cockpit could not play it, or it would be said without end.
+		if s.Clearance != nil && s.Clearance.Reminders > 0 && (unsaid || s.Clearance.Heard) {
 			s.Clearance.Reminders--
 		}
 	}
