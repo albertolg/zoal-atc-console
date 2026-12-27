@@ -235,3 +235,43 @@ func TestTheRunwayOfAnAircraftThatCannotBeToldComesBack(t *testing.T) {
 		})
 	}
 }
+
+// When a crossing was said is forgotten once it is heard. Cancelled for not starting and
+// given again, the new one's result is waited for from when that was said.
+func TestACrossingGivenAgainAfterOneWasHeardIsWaitedForAnew(t *testing.T) {
+	h, runways, cancellation := cancelledAtTheLine(t)
+	require.Zero(t, towerState(t, h).Crossing.SaidAt)
+	delivered(t, h, cancellation, true)
+	again, err := h.Press(t.Context(), "request_crossing")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission)
+	require.Contains(t, again.Transmission.Text, "cross runway two five")
+	require.NotZero(t, towerState(t, h).Crossing.SaidAt)
+
+	said, after := stopped(t, h, runways, 10*time.Minute)
+	require.NotNil(t, said)
+	assert.Equal(t, crossingCancelled, said.Text)
+	assert.Equal(t, 4*time.Minute+30*time.Second, after)
+}
+
+// Told every six minutes that its crossing is cancelled, and nothing heard of it. Only
+// the last three are remembered. One forgotten does not give the runway back.
+func TestTheLastThreeCancellationsOfACrossingAreRemembered(t *testing.T) {
+	h, runways, _, first := cancelledUnheard(t)
+	said := []string{first.ID}
+	for range 4 {
+		again, after := stopped(t, h, runways, 10*time.Minute)
+		require.NotNil(t, again)
+		require.Equal(t, crossingCancelled, again.Text)
+		require.Equal(t, 6*time.Minute, after)
+		said = append(said, again.ID)
+	}
+	assert.Equal(t, said[2:], towerState(t, h).Crossing.Cancelled.Awaiting)
+
+	delivered(t, h, said[0], true)
+	reportAfter(t, h, time.Second)
+	assert.True(t, held25(runways), "too long ago to be remembered")
+	delivered(t, h, said[2], true)
+	reportAfter(t, h, time.Second)
+	assert.False(t, held25(runways))
+}

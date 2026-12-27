@@ -32,6 +32,11 @@ func TestARunwayBeingCrossedIsNeverATakeoffRunway(t *testing.T) {
 	assert.Contains(t, said.Transmission.Text, "cross runway one four",
 		"the clearance they hold is the answer")
 
+	delivered(t, h, crossed.Transmission.ID, false)
+	require.Equal(t, crossed.Transmission.ID, towerState(t, h).Crossing.Issued, "the second may still be heard")
+	delivered(t, h, said.Transmission.ID, true)
+	assert.True(t, towerState(t, h).Crossing.Heard)
+
 	state := towerState(t, h)
 	if state.Clearance != nil {
 		assert.NotEqual(t, "takeoff", string(state.Clearance.Kind), "no takeoff clearance was recorded")

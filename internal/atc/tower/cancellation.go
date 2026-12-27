@@ -28,7 +28,8 @@ type Cancellation struct {
 	ID string `json:"id,omitempty"`
 	// Phrase is what has to be read back.
 	contract.Phrase
-	// Awaiting is every transmission that said so and has no result yet.
+	// Awaiting is the last transmissions that said so and have no result yet
+	// (transmissionsRemembered).
 	Awaiting []string `json:"awaiting,omitempty"`
 	// OwedSince is when it was first said: the place in line of one said again.
 	OwedSince time.Time `json:"owedSince,omitzero"`
@@ -51,7 +52,7 @@ func (c *Cancellation) saidIn(input contract.Input, words contract.Words) {
 		return
 	}
 	c.ID = input.TransmissionID()
-	c.Awaiting = append(slices.Clone(c.Awaiting), c.ID)
+	c.Awaiting = lastOf(append(slices.Clone(c.Awaiting), c.ID), transmissionsRemembered)
 	if c.OwedSince.IsZero() {
 		c.OwedSince = input.Since()
 	}

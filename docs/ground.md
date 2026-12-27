@@ -4052,3 +4052,25 @@ An aircraft at the first of several runways whose reminder is lost without a res
 it was two.
 
 **Tests.** `reminder_test.go`. Not verified in the simulator.
+
+## G114: Ground remembered a finished handoff
+
+**What happened.** Found by the dead-end exploration, not in a flight. The arrival's taxi in used to be searched to the
+end in 167,005 states. Since G102 it was not finished at five million. Ground kept when it had said "contact Tower", for
+which runway and how often, for as long as the aircraft was away. The four minutes of G104 could also run out while a
+pilot was on Tower's channel, so one who came back by themselves could still be sent to Tower again.
+
+**What changed** (`forgetHandoff`). Ground forgets the call as soon as it can lead to no other:
+- the pilot is seen on the Tower channel they were sent to (`reachedTower`). Another channel does not count;
+- the aircraft is Ground's again: Tower gave it back, or it has a new taxi;
+- the taxi is over;
+- the last repeat has a result, unless that says it was never said.
+
+That Tower has the aircraft is still remembered. A pilot who never switched is told again exactly as before.
+
+When Ground last asked for the hold shorts (`AskedAt`, G113) is now kept only while they are owed. If the pilot takes
+another way that goes over several runways and has not read those hold shorts back, the two minutes before Ground asks
+start when it takes up that way. They started at the last time it asked.
+
+**Tests.** `TestAPilotWhoHasBeenToTowerIsNotToldAgain` and the three after it in `completes_test.go`, and
+`TestAnAircraftIsNotOfferedForTheFirstCrossingUntilItHasReadBackTheRest`. Not verified in the simulator.

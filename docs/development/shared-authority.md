@@ -21,6 +21,10 @@ a dead console does not keep a field's runway. The place a departure lines up
 and waits in is held the same way, under its own key (`contract.LineUpSpot`),
 because the aircraft waiting and the one rolling share the pavement but only one
 can wait (#1229).
+So is the place where two runways cross (FAA JO 7110.65
+3-9-8, 3-10-4): a departure takes it with its runway and an arrival at three
+miles, and each gives it back once it is through or turning off
+(`internal/atc/tower/crossing_runways.go`).
 
 ## Separation, and the level each aircraft was given
 

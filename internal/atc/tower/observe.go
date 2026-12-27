@@ -116,6 +116,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 
 	case purposeDeparture:
 		if input.World.Ownship.OnGround {
+			m.keepIntersections(ctx, input, surface, on, purposeDeparture)
 			if standing := state.Clearance; standing != nil && standing.Kind == ClearanceTakeoff {
 				if !standing.Heard {
 					if out, decided, err := m.takeoffUnresolved(ctx, rec, state, input, surface, on, meters); decided || err != nil {
@@ -135,6 +136,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	case purposeArrival:
 		if !input.World.Ownship.OnGround {
 			noteOnFinal(rec, state, on, input)
+			if standing, free := m.intersectionsToLand(ctx, input, surface, on); !free {
+				if out, around, err := m.intersectionTaken(ctx, rec, state, input, on, standing); around || err != nil {
+					return out, err
+				}
+			}
 			out, err := m.watchApproach(ctx, rec, state, input, on, meters)
 			if err != nil || out.Transmission != nil {
 				return out, err
@@ -147,6 +153,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		// Once it is on the ground, the next departure may line up behind it as
 		// it rolls out.
 		m.giveSpot(ctx, input, on.spoken)
+		m.keepIntersections(ctx, input, surface, on, purposeArrival)
 		if reason, rolling := rollingOut(rec, state, input.World.Ownship, meters); rolling {
 			return rec.Silent(reason)
 		}
@@ -455,7 +462,7 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
 		return rec.Silent("tower_line_up_traffic_not_seen_lately")
 	}
-	if _, taken, _ := m.take(ctx, input, on, purposeDeparture, departureHold); !taken {
+	if _, taken, _ := m.takeForDeparture(ctx, input, surface, on); !taken {
 		return rec.Silent("tower_line_up_runway_still_held")
 	}
 	rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeDeparture})
@@ -526,7 +533,7 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 		// Somebody else is next: a departure lined up, or an arrival cleared.
 		return m.lineUp(ctx, rec, state, input, on, "")
 	}
-	standing, taken, _ := m.take(ctx, input, on, purposeDeparture, departureHold)
+	standing, taken, _ := m.takeForDeparture(ctx, input, surface, on)
 	if !taken {
 		if standing.FlightID != "" && standing.Purpose == purposeDeparture {
 			return m.lineUp(ctx, rec, state, input, on, standing.FlightID)
@@ -586,12 +593,20 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeArrival); unsure {
 		return rec.Silent("tower_continuing_arrival_traffic_not_seen_lately")
 	}
+	if standing, free := m.intersectionsToLand(ctx, input, surface, on); !free {
+		if out, around, err := m.intersectionTaken(ctx, rec, state, input, on, standing); around || err != nil {
+			return out, err
+		}
+		return rec.Silent("tower_continuing_arrival_crossing_runway_in_use")
+	}
 	if _, claimed := m.claimSpot(ctx, input, on.spoken, purposeArrival, arrivalHold); !claimed {
 		// A departure is lined up and waiting, and goes first.
+		m.giveIntersections(ctx, input, surface, on)
 		return rec.Silent("tower_continuing_arrival_departure_lined_up")
 	}
 	if _, taken, _ := m.take(ctx, input, on, purposeArrival, arrivalHold); !taken {
 		m.giveSpot(ctx, input, on.spoken)
+		m.giveIntersections(ctx, input, surface, on)
 		return rec.Silent("tower_continuing_arrival_runway_still_held")
 	}
 	rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeArrival})

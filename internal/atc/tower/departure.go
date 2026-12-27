@@ -62,6 +62,7 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 				return m.cross(ctx, rec, state, input, judged.Slot("runway"))
 			}
 			// The crossing is already issued, so it is said again.
+			rec.Add(eventCrossingRepeated, crossingRepeated{ID: input.TransmissionID()})
 			out, err := rec.instruct(input, contract.CategoryClearance, state.Crossing.Words(), state.Crossing.elements(),
 				readbacks.Arm(state.Crossing.Issued, input.Since()))
 			return saidWhileHeld(out, state.Crossing.HoldUntil), err
@@ -71,8 +72,7 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		samePavement(standing.Pavement, on.name) {
 		// They already have the clearance and are asking again: it is repeated,
 		// not issued a second time.
-		return rec.instruct(input, contract.CategoryClearance, standing.Words(), standing.elements(),
-			readbacks.Arm(standing.ID, input.Since()))
+		return rec.repeatClearance(input, *standing)
 	}
 
 	if arriving, meters, inbound := departureFinal(on, m.departingHere(ctx, surface, on, input)); inbound {
@@ -130,7 +130,7 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		// to land: either goes first, and this one rolls through the spot.
 		return m.lineUp(ctx, rec, state, input, on, "")
 	}
-	standing, taken, reason := m.take(ctx, input, on, purposeDeparture, departureHold)
+	standing, taken, reason := m.takeForDeparture(ctx, input, surface, on)
 	if !taken {
 		if standing.FlightID != "" && standing.Purpose == purposeDeparture {
 			// Given to a departure ahead of this one that has not finished with
@@ -232,9 +232,7 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 			holdShortWords(callsign, on.spoken, spokenReason(standing.Purpose)), holdShort(on.spoken))
 	}
 	if standingLineUp {
-		standing := state.Clearance
-		return rec.instruct(input, contract.CategoryClearance, standing.Words(), standing.elements(),
-			readbacks.Arm(standing.ID, input.Since()))
+		return rec.repeatClearance(input, *state.Clearance)
 	}
 	rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "line_up_and_wait", HeldBy: behind})
 	clearance := Clearance{

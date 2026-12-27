@@ -79,7 +79,7 @@ func (c *Clearance) reissued(input contract.Input) Clearance {
 	again.ID = input.TransmissionID()
 	again.Heard, again.ReadBack, again.Reminders, again.Overdue = false, false, 0, 0
 	again.SaidAt, again.OwedSince, again.Repeats, again.Unresolved = input.Since(), time.Time{}, 0, false
-	again.Earlier = nil
+	again.Asked, again.Earlier = "", nil
 	return again
 }
 

@@ -33,6 +33,8 @@ func ohare() *navdata.Airport {
 			{Runway: "27C", Operations: lands}, {Runway: "28C", Operations: lands}, {Runway: "27R", Operations: lands}}},
 		{Name: "Crossing", Runways: []navdata.FlowRule{
 			{Runway: "27C", Operations: lands}, {Runway: "22R", Operations: lands}}},
+		{Name: "Opposed", Runways: []navdata.FlowRule{
+			{Runway: "27C", Operations: lands}, {Runway: "04L", Operations: lands}}},
 	}
 	return airport
 }
@@ -71,11 +73,14 @@ func TestAnArrivalToParallelsLandsOnTheSideItComesFrom(t *testing.T) {
 	}
 }
 
-// One from straight in, or to runways that are not parallel, has no side.
+// One from straight in, or to runways landed on in unlike directions, has no side.
+// Two that converge have one: 22R's final is north of 27C's.
 func TestAnArrivalWithNoSideIsSpreadOverEveryRunway(t *testing.T) {
 	assert.Len(t, landings(t, ohare(), "West", 75), 3)
-	assert.Len(t, landings(t, ohare(), "Crossing", 0), 2)
-	assert.Len(t, landings(t, ohare(), "Crossing", 180), 2)
+	assert.Len(t, landings(t, ohare(), "Opposed", 0), 2)
+	assert.Len(t, landings(t, ohare(), "Opposed", 180), 2)
+	assert.Equal(t, map[string]int{"22R": 300}, landings(t, ohare(), "Crossing", 0))
+	assert.Equal(t, map[string]int{"27C": 300}, landings(t, ohare(), "Crossing", 180))
 }
 
 // The side is the one the flight filed to come from, wherever it has got to, and a

@@ -215,6 +215,9 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	if out, ours, err := rec.earlierPlayed(input, state.Clearance, result); ours || err != nil {
 		return out, err
 	}
+	if out, ours, err := rec.notPlayedAfterAsking(state.Clearance, result); ours || err != nil {
+		return out, err
+	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if state.Clearance == nil || state.Clearance.ID != result.TransmissionID {
 		return rec.Silent("tower_delivery_result_recorded", restart...)

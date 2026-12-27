@@ -107,6 +107,87 @@ func TestAnAircraftThatNeverCallsTowerIsToldAgain(t *testing.T) {
 	assert.Nil(t, report(), "twice is enough")
 }
 
+// sentToCross is an aircraft that has heard "contact Tower" to cross 14/32.
+func sentToCross(t *testing.T) *scenario.Harness {
+	t.Helper()
+	h := acrossToTwoFive(t, judgementStub{
+		Intent: "crossing_request", Confidence: 0.96, Slots: map[string]string{"runway": "14"},
+	})
+	_, err := h.Pilot(t.Context(), "request crossing runway one four, test one two three")
+	require.NoError(t, err)
+	sent, err := h.Coordination(t.Context(), *towerSays("tower.handoff_accepted", "14"))
+	require.NoError(t, err)
+	require.NotNil(t, sent.Transmission)
+	require.NoError(t, h.Played(t.Context()))
+	require.Equal(t, "14", groundState(t, h).HandedRunway)
+	return h
+}
+
+// A pilot seen on Tower's channel heard the call. Back here with the crossing
+// unfinished, they are not sent to Tower for it again.
+func TestAPilotWhoHasBeenToTowerIsNotToldAgain(t *testing.T) {
+	h := sentToCross(t)
+	h.Tune(towerChannel)
+	h.Advance(20 * time.Second)
+	_, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assertHandoffForgotten(t, h)
+	assert.Equal(t, "14", groundState(t, h).AwayAtTower, "still Tower's to cross")
+
+	h.Tune(groundChannel)
+	for range 6 {
+		h.Advance(time.Minute)
+		result, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		assert.Nil(t, result.Transmission)
+	}
+}
+
+// Another channel is not the one they were sent to, so they are told again when
+// they are back.
+func TestAPilotOnAnotherChannelHasNotBeenToTower(t *testing.T) {
+	h := sentToCross(t)
+	h.Tune(towerChannel + 25000)
+	h.Advance(time.Minute)
+	_, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+
+	h.Tune(groundChannel)
+	h.Advance(3 * time.Second)
+	again, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission)
+	assert.Contains(t, again.Transmission.Text, "contact Tower")
+}
+
+func TestTheHandoffIsForgottenWhenTowerGivesTheAircraftBack(t *testing.T) {
+	h := sentToCross(t)
+	_, err := h.Coordination(t.Context(), *towerSays("tower.handoff", "14"))
+	require.NoError(t, err)
+	assertHandoffForgotten(t, h)
+}
+
+func TestTheHandoffIsForgottenAfterTheLastRepeat(t *testing.T) {
+	h := sentToCross(t)
+	for range 2 {
+		h.Advance(time.Minute)
+		again, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+		require.NoError(t, err)
+		require.NotNil(t, again.Transmission)
+		require.NoError(t, h.Played(t.Context()))
+	}
+	assertHandoffForgotten(t, h)
+}
+
+func assertHandoffForgotten(t *testing.T, h *scenario.Harness) {
+	t.Helper()
+	state := groundState(t, h)
+	assert.Empty(t, state.HandedRunway)
+	assert.Zero(t, state.HandedAt)
+	assert.Zero(t, state.HandoffRepeats)
+	assert.Empty(t, state.HandedID)
+}
+
 // A report at the intermediate hold short is a crossing, not a departure.
 func TestReportingTheHoldShortIsStillACrossing(t *testing.T) {
 	h := acrossToTwoFive(t, judgementStub{

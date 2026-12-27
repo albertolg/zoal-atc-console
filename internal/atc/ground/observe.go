@@ -38,8 +38,15 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	// Off-frequency aircraft still remain in input.World.Tracks. This gate only
 	// prevents Ground from addressing the flight; it never filters surveillance.
 	if !input.OnFrequency() {
-		if outcome, decided, err := m.watchPavementAway(ctx, state, input); decided || err != nil {
+		rec := &recorder{}
+		if m.reachedTower(ctx, state, input) {
+			rec.Add(eventHandoffDone, handoffDone{})
+		}
+		if outcome, decided, err := m.watchPavementAway(ctx, rec, state, input); decided || err != nil {
 			return outcome, err
+		}
+		if len(rec.Events) > 0 {
+			return rec.Silent("ground_pilot_on_tower_frequency")
 		}
 		return contract.Outcome{NoActionReason: "aircraft_not_addressable_on_ground_frequency"}, nil
 	}
@@ -131,7 +138,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 // channel. It holds its route until Ground sees it past, and it is still
 // taxiing: across a runway, or up to one. Kept until it lapsed, the route of a
 // departure long gone held a pushback for nine minutes.
-func (m *Module) watchPavementAway(ctx context.Context, state State, input contract.Input) (contract.Outcome, bool, error) {
+func (m *Module) watchPavementAway(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	if state.Taxi == nil || m.zones == nil || input.Station.Facility != state.Facility ||
 		!state.HandedToTower && state.AwayAtTower == "" {
 		return contract.Outcome{}, false, nil
@@ -141,11 +148,11 @@ func (m *Module) watchPavementAway(ctx context.Context, state State, input contr
 			m.releasePassed(ctx, input, field, state.Taxi.Path)
 			// One waiting to cross still has the way on to itself, however long
 			// Tower keeps it.
-			rec := &recorder{}
+			before := len(rec.Events)
 			if state.AwayAtTower != "" {
 				m.renewRoute(ctx, rec, input, field, *state.Taxi)
 			}
-			if len(rec.Events) > 0 {
+			if len(rec.Events) > before {
 				outcome, err := rec.Silent("ground_route_renewed_while_away")
 				return outcome, true, err
 			}
@@ -156,7 +163,6 @@ func (m *Module) watchPavementAway(ctx context.Context, state State, input contr
 		return contract.Outcome{}, false, nil
 	}
 	m.releaseRoute(ctx, input)
-	rec := &recorder{}
 	rec.Add(eventTaxiCompleted, taxiCompleted{ID: state.Taxi.ID, Destination: state.Taxi.Destination})
 	outcome, err := rec.Silent("ground_departure_airborne")
 	return outcome, true, err

@@ -44,6 +44,7 @@ const (
 	eventHandedToTower         = "ground.handed_to_tower"
 	eventHandoffRepeated       = "ground.handoff_repeated"
 	eventHandoffSettled        = "ground.handoff_settled"
+	eventHandoffDone           = "ground.handoff_done"
 	eventHandoffOffered        = "ground.handoff_offered"
 	eventHandoffRefused        = "ground.handoff_refused"
 	eventHandoffWithdrawn      = "ground.handoff_withdrawn"
@@ -110,7 +111,8 @@ type TaxiInstruction struct {
 	// hold shorts, which saying the rest of it again after a crossing does not
 	// undo.
 	HoldsReadBack bool `json:"holdsReadBack,omitempty"`
-	// AskedAt is when the pilot was last given these words or asked for them.
+	// AskedAt is when the pilot was last given these words or asked for them. It
+	// is kept only while they owe hold shorts (owesHoldShorts).
 	AskedAt time.Time `json:"askedAt,omitzero"`
 	// Flow is the runway end the aircraft's traffic is moving toward: the
 	// runway it was sent to, or the one the field was using when it was sent
@@ -246,6 +248,8 @@ type State struct {
 	HandedToTower   bool   `json:"handedToTower,omitempty"`
 	// HandedRunway is the runway the pilot was last told to contact Tower for,
 	// HandedAt when, and HandoffRepeats how many times since (repeatHandoff).
+	// All of it is forgotten once it can lead to no more repeats
+	// (forgetHandoff), so none of it is a record of where the pilot was sent.
 	HandedRunway   string    `json:"handedRunway,omitempty"`
 	HandedAt       time.Time `json:"handedAt,omitzero"`
 	HandoffRepeats int       `json:"handoffRepeats,omitempty"`
@@ -578,6 +582,14 @@ type handoffSettled struct {
 	Unsaid bool `json:"unsaid,omitempty"`
 }
 
+// handoffDone is the pilot seen on the Tower channel they were sent to.
+type handoffDone struct{}
+
+// forgetHandoff is nothing left to say again about contacting Tower.
+func (s *State) forgetHandoff() {
+	s.HandedRunway, s.HandedAt, s.HandoffRepeats, s.HandedID = "", time.Time{}, 0, ""
+}
+
 type coordinationSeen struct {
 	Kind string `json:"kind"`
 }
@@ -823,7 +835,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Taxi.Path = payload.Path
 			s.Taxi.Reserved, s.Taxi.ReservedTo = payload.Reserved, payload.ReservedTo
 			if len(payload.Holds) > 0 {
+				owed := s.Taxi.owesHoldShorts()
 				s.Taxi.setHolds(payload.Holds)
+				if !owed && s.Taxi.owesHoldShorts() {
+					s.Taxi.AskedAt = payload.Reserved
+				}
 			}
 			if payload.Taxi != nil {
 				s.Taxi.Taxi = payload.Taxi
@@ -888,6 +904,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Taxi = nil
 			s.Progressive = false
 			s.ProgressiveStep = 0
+			s.forgetHandoff()
 		}
 
 	case eventReadbackRejected:
@@ -1085,6 +1102,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.HandedAt, s.HandedID = payload.At, payload.ID
 		s.HandoffRepeats++
+		if s.HandoffRepeats >= handoffRepeats {
+			// The last one. Only word that it was never said leads to another,
+			// and that brings its own time.
+			s.HandedAt = time.Time{}
+		}
 
 	case eventHandoffSettled:
 		payload, err := contract.DecodeEvent[handoffSettled](contract.RoleGround, event)
@@ -1098,6 +1120,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if payload.Unsaid && s.HandoffRepeats > 0 {
 			s.HandoffRepeats--
 		}
+		if s.HandoffRepeats >= handoffRepeats {
+			s.forgetHandoff()
+		}
+
+	case eventHandoffDone:
+		if _, err := contract.DecodeEvent[handoffDone](contract.RoleGround, event); err != nil {
+			return err
+		}
+		s.forgetHandoff()
 
 	case eventTaxiResumed:
 		payload, err := contract.DecodeEvent[taxiResumed](contract.RoleGround, event)
@@ -1158,6 +1189,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 
 	default:
 		return fmt.Errorf("ground: cannot reduce foreign or unknown event %q", event.Kind)
+	}
+	if !s.HandedToTower && s.AwayAtTower == "" {
+		// Ground's aircraft again, whichever event made it so.
+		s.forgetHandoff()
+	}
+	if s.Taxi != nil && !s.Taxi.owesHoldShorts() {
+		s.Taxi.AskedAt = time.Time{}
 	}
 	return nil
 }

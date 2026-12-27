@@ -35,6 +35,18 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 		return outcome, true, err
 	}
 	if purpose == purposeArrival {
+		if standing, free := m.intersectionsToLand(ctx, input, surface, on); !free {
+			rec.Add(eventRunwayRefused, runwayRefused{
+				Pavement: on.name, Reason: "crossing_runway_in_use", HeldBy: standing.FlightID,
+			})
+			rec.blocker, rec.blockedOn = standing.FlightID, standing.Runway
+			var spoken contract.Words
+			if standing.FlightID != "" {
+				spoken = spokenReason(standing.Purpose)
+			}
+			outcome, err := rec.speak(input, contract.CategoryInstruction, words(spoken))
+			return outcome, true, err
+		}
 		// A departure lined up and waiting has the runway next, and nothing
 		// lines up in front of an arrival this position has cleared.
 		if standing, claimed := m.claimSpot(ctx, input, on.spoken, purposeArrival, holdFor); !claimed {
@@ -42,6 +54,7 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 				Pavement: on.name, Reason: "line_up_spot_held", HeldBy: standing.FlightID,
 			})
 			rec.blocker, rec.blockedOn = standing.FlightID, on.name
+			m.giveIntersections(ctx, input, surface, on)
 			outcome, err := rec.speak(input, contract.CategoryInstruction, words(spokenReason(standing.Purpose)))
 			return outcome, true, err
 		}
@@ -50,6 +63,7 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 	if !taken {
 		if purpose == purposeArrival {
 			m.giveSpot(ctx, input, on.spoken)
+			m.giveIntersections(ctx, input, surface, on)
 		}
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: reason, HeldBy: standing.FlightID,
@@ -96,6 +110,8 @@ func (m *Module) take(ctx context.Context, input contract.Input, on pavement, pu
 // give hands the runway back. A release that fails needs no transmission: the
 // hold carries its own expiry, so the pavement frees itself.
 //
+// The intersections on it go back too (crossing_runways.go).
+//
 // The line-up spots at both its ends go back with it, where this flight holds
 // one. An arrival keeps the spot at its landing end while it holds the
 // pavement, and is no longer in front of anybody once it lets the runway go.
@@ -104,6 +120,11 @@ func (m *Module) give(ctx context.Context, input contract.Input, pavementName st
 		return false
 	}
 	err := m.runways.Release(ctx, input.Station.Facility, pavementName, input.Flight.ID)
+	if surface, issue := m.field(ctx, input); issue == "" {
+		if on, resolved := runwayFor(surface, State{}, pavementName, ""); resolved {
+			m.giveIntersections(ctx, input, surface, on)
+		}
+	}
 	for end := range strings.SplitSeq(pavementName, "/") {
 		m.giveSpot(ctx, input, end)
 	}
