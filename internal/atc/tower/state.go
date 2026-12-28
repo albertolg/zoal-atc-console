@@ -41,6 +41,8 @@ const (
 	eventCrossingStarted       = "tower.crossing_started"
 	eventCrossingRounding      = "tower.crossing_rounding"
 	eventCrossingHeld          = "tower.crossing_held"
+	eventCrossingWaiting       = "tower.crossing_waiting"
+	eventCrossingTurn          = "tower.crossing_turn"
 	eventCrossingWithdrawn     = "tower.crossing_withdrawn"
 	eventCrossingRenewed       = "tower.crossing_renewed"
 	eventCrossingCancelled     = "tower.crossing_cancelled"
@@ -647,6 +649,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.Phrase = payload.Phrase
 			s.Crossing.HoldShort = payload.HoldShort
 			s.Crossing.HoldUntil, s.Crossing.Renewed, s.Crossing.Cancelled = payload.HoldUntil, false, nil
+			s.Crossing.RefusedAt, s.Crossing.TurnUntil = time.Time{}, time.Time{}
 		}
 		// Clearing an aircraft across a runway is working it. A hand-back still
 		// recorded from before would otherwise stop the aircraft being sent to
@@ -661,6 +664,24 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Crossing != nil {
 			s.Crossing.Held = true
 			s.Crossing.HeldAt = payload.At
+		}
+
+	case eventCrossingWaiting:
+		payload, err := contract.DecodeEvent[crossingWaiting](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			s.Crossing.RefusedAt, s.Crossing.TurnUntil = payload.Since, time.Time{}
+		}
+
+	case eventCrossingTurn:
+		payload, err := contract.DecodeEvent[crossingTurn](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Crossing != nil {
+			s.Crossing.TurnUntil = payload.Until
 		}
 
 	case eventCrossingStarted:
@@ -959,6 +980,10 @@ type Crossing struct {
 	// holding short on this frequency, and Tower gives the crossing when the
 	// runway is free without being asked again (FAA JO 7110.65 3-7-2).
 	Held bool `json:"held,omitempty"`
+	// RefusedAt is when the wait for this crossing began, and TurnUntil when the turn it
+	// was given between departures is over (crossing_turn.go).
+	RefusedAt time.Time `json:"refusedAt,omitzero"`
+	TurnUntil time.Time `json:"turnUntil,omitzero"`
 	// Started records that the aircraft has been seen on the pavement. Distance
 	// alone cannot tell an aircraft holding short from one that has finished
 	// crossing.

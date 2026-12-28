@@ -16,9 +16,13 @@ import (
 // this aircraft now:
 //
 //   1. The runways match: the recorded SID or STAR is filed with its runway.
-//   2. They do not: the flight files neither the procedure nor the runway, and
-//      the controllers choose one for the runway in use as they do for any
-//      flight that filed none (Delivery the departure, Center the arrival).
+//   2. They do not: the flight does not file the procedure, and the controllers
+//      choose one for the runway in use as they do for any flight that filed
+//      none (Delivery the departure, Center the arrival). An arrival files the
+//      runway the field gives it now. The field chose it by the gate of the
+//      recorded STAR, and without that would go by its origin: into Miami a
+//      flight from St Louis comes in from the west, for either parallel, and its
+//      origin is north.
 //
 // A field with no runway in use to give keeps the recording: without a runway
 // the controllers choose no procedure either, and dropping it would leave the
@@ -30,6 +34,9 @@ import (
 type endInUse struct {
 	Runway string
 	Known  bool
+	// Others are the ends it could as well give an arrival
+	// (contract.RunwayInUse).
+	Others []string
 }
 
 // refitProcedures is the flight with its recorded departure and arrival kept
@@ -47,7 +54,7 @@ func refitProcedures(f timetable.Flight, departure, arrival endInUse) timetable.
 		if n := len(tokens); n > 0 && strings.EqualFold(tokens[n-1], f.STAR) {
 			tokens = tokens[:n-1]
 		}
-		f.STAR, f.ArrivalRunway = "", ""
+		f.STAR, f.ArrivalRunway = "", arrival.Runway
 	}
 	for len(tokens) > 0 && strings.EqualFold(tokens[0], "DCT") {
 		tokens = tokens[1:]
@@ -89,13 +96,14 @@ func (s *spawner) runwayFor(ctx context.Context, airport string, operation contr
 	if err != nil || !known || inUse.Runway == "" {
 		return endInUse{}
 	}
-	return endInUse{Runway: inUse.Runway, Known: true}
+	return endInUse{Runway: inUse.Runway, Known: true, Others: inUse.Others}
 }
 
 // refit is the flight as it is filed and flown today: its recorded procedures
 // checked against the runways its fields give it now. departing is a flight
-// at its stand, whose departure is still to come.
-func (s *spawner) refit(ctx context.Context, f timetable.Flight, flightID string, at geo.Point, departing bool) timetable.Flight {
+// at its stand, whose departure is still to come. The second answer is the runway
+// it is to land on, asked only where it recorded a STAR.
+func (s *spawner) refit(ctx context.Context, f timetable.Flight, flightID string, at geo.Point, departing bool) (timetable.Flight, endInUse) {
 	var departure endInUse
 	if departing && f.SID != "" {
 		departure = s.runwayFor(ctx, f.Origin, contract.RunwayDeparture, f, flightID, at)
@@ -112,7 +120,7 @@ func (s *spawner) refit(ctx context.Context, f timetable.Flight, flightID string
 			"recorded_arrival_runway", f.ArrivalRunway, "arrival_runway_in_use", arrival.Runway,
 			"route", fitted.Route)
 	}
-	return fitted
+	return fitted, arrival
 }
 
 // recordedPlan is the plan a flight files as it was recorded, the runways

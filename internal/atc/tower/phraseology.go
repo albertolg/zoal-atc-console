@@ -78,7 +78,7 @@ func takeoffWords(callsign, runway string, wind contract.Words, initial initialH
 // runway heading: "turn left heading two zero zero".
 func turnWords(initial initialHeading) contract.Words {
 	direction := line("direction_left")
-	if initial.Right {
+	if initial.turn() == contract.TurnRight {
 		direction = line("direction_right")
 	}
 	return line("turn_heading", "direction", direction, "heading", digits(fmt.Sprintf("%03d", initial.HeadingDeg)))

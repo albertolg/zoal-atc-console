@@ -93,6 +93,8 @@ type Clearance struct {
 	// HeadingDeg is the heading its words turn the aircraft to, for the turn onto
 	// final; zero for a clearance with no turn in it.
 	HeadingDeg int `json:"headingDeg,omitempty"`
+	// Turn is the way its words turn it there; neither for "fly heading".
+	Turn contract.TurnDirection `json:"turn,omitempty"`
 	// Following is the arrival ahead a visual approach was cleared behind,
 	// the pilot having reported it in sight (7-4-3 b); empty for the field.
 	Following string `json:"following,omitempty"`
@@ -129,6 +131,9 @@ type Assignment struct {
 	ID         string `json:"id"`
 	AltitudeFt int    `json:"altitudeFt"`
 	HeadingDeg int    `json:"headingDeg,omitempty"`
+	// Turn is the way its words turn the aircraft to HeadingDeg; neither for "fly
+	// heading", and for a heading only carried on from the assignment before.
+	Turn contract.TurnDirection `json:"turn,omitempty"`
 	// SpeedKts is a speed assigned with it, for spacing or to keep the one
 	// a published arrival held the aircraft to; zero for none.
 	SpeedKts int `json:"speedKts,omitempty"`

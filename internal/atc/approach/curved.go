@@ -530,9 +530,9 @@ func (m *Module) towardStart(ctx context.Context, rec *recorder, state State, in
 	}
 	assignment := Assignment{
 		ID: input.TransmissionID(), AltitudeFt: altitude, HeadingDeg: f.assignedHeading(heading),
-		At: input.Since(), HeadingTrueDeg: heading,
+		At: input.Since(), HeadingTrueDeg: heading, Turn: turnWord(ownship.HeadingDeg, heading),
 	}
-	parts := []contract.Words{headingClause(turnWord(ownship.HeadingDeg, heading), assignment.HeadingDeg)}
+	parts := []contract.Words{headingClause(assignment.Turn, assignment.HeadingDeg)}
 	if altitude > 0 {
 		parts = append(parts, assignWords(verb, altitude, f.field))
 	}

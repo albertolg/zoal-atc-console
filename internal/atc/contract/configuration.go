@@ -30,6 +30,10 @@ type RunwayInUse struct {
 	// Arrivals are the ends this configuration lands on, whichever of them this
 	// aircraft is given. Empty where no authored configuration applied.
 	Arrivals []string `json:"arrivals,omitempty"`
+	// Others are the ends an arrival coming from where this one does could as
+	// well have been given: none where only one is on its side of the field.
+	// Whoever files its plan may file one of them.
+	Others []string `json:"others,omitempty"`
 }
 
 // RunwayOperation is what the aircraft is using the runway for.

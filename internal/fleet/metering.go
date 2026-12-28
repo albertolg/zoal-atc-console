@@ -22,6 +22,12 @@ import (
 // field gives it, real pilots included. One left out is asked about again after
 // waitFor.
 //
+// One the field could as well give another runway, because it comes from neither
+// side of the parallels, is put on that one where only that one has the gap, and
+// files it. Miami's western arrivals are for 08L and 09 alike. In kmia/1 (27
+// December) most were taken for 08L by their origins, thirteen arrivals never
+// found a gap on it, and one landed on 09 in the first eighty minutes.
+//
 // The gap is a time because a distance shrinks on the way in: aircraft five
 // miles apart at 300 knots are a minute apart, and still are on the final, where
 // that is two and a half miles (#1518).
@@ -79,6 +85,21 @@ func roomToLand(others []arrival, next arrival) bool {
 		}
 	}
 	return true
+}
+
+// runwayWithRoom is the runway an arrival has its gap on: the one it is given, or
+// the first of the others that has it. False where none has.
+func runwayWithRoom(flying []arrival, next arrival, others []string) (string, bool) {
+	if roomToLand(flying, next) {
+		return next.Runway, true
+	}
+	for _, other := range others {
+		next.Runway = other
+		if roomToLand(flying, next) {
+			return other, true
+		}
+	}
+	return "", false
 }
 
 // aloft is the traffic a flight about to be flown joins: the arrivals on
@@ -172,12 +193,13 @@ func (s *spawner) waits(id int64, now time.Time) bool {
 	return waiting
 }
 
-// wait leaves a flight out for now.
-func (s *spawner) wait(f timetable.Flight, now time.Time, why string, channel contract.FrequencyHz) {
+// wait leaves a flight out for now. The runway is the one it would land on, empty
+// where it is not an arrival yet.
+func (s *spawner) wait(f timetable.Flight, now time.Time, why, runway string, channel contract.FrequencyHz) {
 	if s.waiting == nil {
 		s.waiting = map[int64]time.Time{}
 	}
 	s.waiting[f.ID] = now.Add(waitFor)
 	s.log.Debug("traffic flight left out", "callsign", f.Callsign, "destination", f.Destination,
-		"runway", f.ArrivalRunway, "frequency_hz", channel, "reason", why)
+		"runway", runway, "frequency_hz", channel, "reason", why)
 }

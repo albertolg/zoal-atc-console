@@ -68,10 +68,11 @@ func (m *Module) turnOnVisual(ctx context.Context, rec *recorder, input contract
 	assigned := f.interceptHeadingAssigned(heading)
 	clearance := Clearance{
 		ID: input.TransmissionID(), Kind: "visual", Runway: runway, HeadingDeg: assigned,
+		Turn:     turnWord(ownship.HeadingDeg, heading),
 		SpeedKts: m.finalSpeed(ctx, input, f), At: input.Since(),
 	}
 	clearance.Phrase = contract.PhraseOf(visualInterceptWords(input.Flight.Callsign,
-		turnWord(ownship.HeadingDeg, heading), assigned, clearance.SpeedKts, runway))
+		clearance.Turn, assigned, clearance.SpeedKts, runway))
 	rec.Add(eventApproachCleared, approachCleared{Clearance: clearance})
 	return rec.instruct(input, contract.CategoryClearance, clearance.Words(), clearance.elements(),
 		readbacks.Arm(clearance.ID, input.Since()))
@@ -79,7 +80,7 @@ func (m *Module) turnOnVisual(ctx context.Context, rec *recorder, input contract
 
 // visualInterceptWords is the turn onto final with the visual approach: "turn
 // left heading one five zero, cleared visual approach runway one two right".
-func visualInterceptWords(callsign, turn string, heading, speedKts int, runway string) contract.Words {
+func visualInterceptWords(callsign string, turn contract.TurnDirection, heading, speedKts int, runway string) contract.Words {
 	parts := []contract.Words{headingClause(turn, heading),
 		line("cleared_visual", "runway", spokenRunway(runway))}
 	if speedKts > 0 {

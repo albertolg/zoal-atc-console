@@ -36,7 +36,7 @@ func (v *Vector) elements() []contract.Element {
 	if v.HeadingDeg <= 0 {
 		return nil
 	}
-	return []contract.Element{contract.FlyHeading(v.HeadingDeg, contract.TurnEither)}
+	return []contract.Element{contract.FlyHeading(v.HeadingDeg, v.Turn)}
 }
 
 // elements is a speed restriction, or its end.

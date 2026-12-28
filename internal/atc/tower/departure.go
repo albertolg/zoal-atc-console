@@ -122,6 +122,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		// away for this one's wake turbulence minimum. It waits on the runway.
 		return m.lineUp(ctx, rec, state, input, on, leader.Callsign)
 	}
+	if outcome, held, err := m.holdForCrossing(ctx, rec, state, input, on); held || err != nil {
+		return outcome, err
+	}
 	if outcome, held, err := m.holdForRelease(ctx, rec, state, input, on); held || err != nil {
 		return outcome, err
 	}
@@ -192,6 +195,7 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 	if cancelled := state.HeldShort.cancelled(); cancelled != nil && cancelled.Kind == ClearanceTakeoff {
 		// The next instruction onto the runway after a cancelled takeoff is a
 		// takeoff clearance: "line up" could be taken for the first one again.
+		m.keepPlace(ctx, input, on)
 		if toldToHold {
 			return rec.Silent("tower_held_departure_takeoff_cancelled")
 		}
@@ -201,6 +205,9 @@ func (m *Module) lineUp(ctx context.Context, rec *recorder, state State, input c
 			holdShortWords(callsign, on.spoken, reasonTrafficDeparting), holdShort(on.spoken))
 	}
 	if !standingLineUp {
+		if outcome, held, err := m.holdForCrossing(ctx, rec, state, input, on); held || err != nil {
+			return outcome, err
+		}
 		landing := input
 		surface, issue := m.field(ctx, input)
 		if issue == "" {

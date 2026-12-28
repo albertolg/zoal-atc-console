@@ -7,7 +7,11 @@ package motion
 // when it acts on what it heard, with the places already resolved (a fix's
 // position, a runway's threshold).
 
-import "math"
+import (
+	"math"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+)
 
 // Phase is where in its flight an aircraft is.
 type Phase string
@@ -88,6 +92,8 @@ type Flight struct {
 	exitPlan           []Point
 	exitKts, exitLeadM float64
 	planned            bool
+	// weighed is the planned exit having been looked at again from near it.
+	weighed bool
 }
 
 // Toward sets where the aircraft's own navigation takes it.
@@ -323,8 +329,8 @@ func (f *Flight) BreakOff() {
 		return
 	}
 	f.final, f.steerer, f.legs, f.now.Missed, f.Phase = nil, nil, nil, nil, PhaseAirborne
-	f.now.LandingCleared = false
-	f.now.HeadingDeg, f.now.HasHeading = f.State.HeadingDeg, true
+	f.now.LandingCleared, f.now.CircleDeg = false, 0
+	f.now.HeadingDeg, f.now.HasHeading, f.now.HeadingTurn = f.State.HeadingDeg, true, contract.TurnEither
 	f.now.Cleared = f.State.AltitudeFt
 	f.targets = Targets{AltitudeFt: f.now.Cleared, HasAltitude: true, SpeedKts: f.State.GroundspeedKts, HasSpeed: true}
 }
@@ -337,10 +343,39 @@ func (f *Flight) Altitude(ft float64) {
 	}
 }
 
-// Heading assigns a heading: the legs and any direct are dropped.
-func (f *Flight) Heading(deg float64) {
-	f.now.HeadingDeg, f.now.HasHeading = Wrap360(deg), true
+// Heading assigns a heading, turned to the short way.
+func (f *Flight) Heading(deg float64) { f.Turn(deg, contract.TurnEither) }
+
+// Turn assigns a heading: the legs and any direct are dropped. It is turned to the
+// way told, and the short way where no way was.
+func (f *Flight) Turn(deg float64, way contract.TurnDirection) {
+	f.now.HeadingDeg, f.now.HasHeading, f.now.HeadingTurn = Wrap360(deg), true, way
 	f.steerer, f.legs, f.now.Via, f.now.CircleDeg = nil, nil, nil, 0
+}
+
+// passedHeadingDeg is how far past its heading an aircraft can be and still only
+// turn back to it. One already turning when it was told can go through the heading
+// before it acts, and flying the way told would then be nearly a full circle.
+const passedHeadingDeg = 60.0
+
+// beginTurn starts the turn to a heading assigned with a direction, once the
+// aircraft is in the air to fly it. What is left of the turn is kept as a circle's
+// is, so it goes on the way told however far round that is, and whatever ends a
+// circle ends it.
+func (f *Flight) beginTurn() {
+	way := f.now.HeadingTurn
+	f.now.HeadingTurn = contract.TurnEither
+	if way == contract.TurnEither || !f.now.HasHeading {
+		return
+	}
+	left := AngleDiff(f.State.HeadingDeg, f.now.HeadingDeg)
+	switch {
+	case way == contract.TurnRight && left < -passedHeadingDeg:
+		left += 360
+	case way == contract.TurnLeft && left > passedHeadingDeg:
+		left -= 360
+	}
+	f.now.CircleDeg = left
 }
 
 // ThreeSixty flies one full circle, then goes on as before it. Anything that
@@ -503,7 +538,7 @@ func (f *Flight) Approach(runway Runway) {
 	f.now.Runway, f.now.HasHeading, f.now.Via, f.now.CircleDeg = runway, false, nil, 0
 	f.final = NewFinal(Final{Threshold: runway.Threshold, CourseDeg: runway.CourseDeg, ElevationFt: runway.ElevationFt})
 	f.steerer, f.legs, f.Phase, f.now.LandingCleared, f.now.Missed = f.final, nil, PhaseFinal, false, nil
-	f.exitPlan, f.planned = nil, false
+	f.exitPlan, f.planned, f.weighed = nil, false, false
 	// The clearance cancels any speed assigned before it (FAA JO 7110.65
 	// 5-7-1): the aircraft flies its own down the final (finalSpeed) unless a
 	// speed is assigned with or after it.
@@ -517,7 +552,7 @@ func (f *Flight) GoAround() {
 	if f.Phase != PhaseFinal {
 		return
 	}
-	f.final, f.steerer, f.Phase = nil, nil, PhaseAirborne
+	f.final, f.steerer, f.Phase, f.now.CircleDeg = nil, nil, PhaseAirborne, 0
 	f.now.Cleared = f.now.Runway.ElevationFt + GoAroundFt
 	if missed := f.now.Missed; len(missed) > 0 {
 		f.now.Missed = nil
@@ -530,7 +565,7 @@ func (f *Flight) GoAround() {
 			f.now.Cleared = highest
 		}
 	} else {
-		f.now.HeadingDeg, f.now.HasHeading = f.now.Runway.CourseDeg, true
+		f.now.HeadingDeg, f.now.HasHeading, f.now.HeadingTurn = f.now.Runway.CourseDeg, true, contract.TurnEither
 	}
 	f.targets = Targets{AltitudeFt: f.now.Cleared, HasAltitude: true, SpeedKts: f.Perf.ClimbKts, HasSpeed: true}
 }
@@ -607,6 +642,7 @@ func (f *Flight) advance(dt float64) {
 			f.targets.AltitudeFt, f.targets.HasAltitude = f.now.Cleared, f.now.Cleared > 0
 		}
 	case PhaseAirborne:
+		f.beginTurn()
 		targets := f.airborneTargets()
 		if ft, ok := f.viaAltitude(); ok {
 			// The level the arrival allows here is the level the aircraft is
@@ -618,8 +654,11 @@ func (f *Flight) advance(dt float64) {
 		f.State = Step(f.State, f.circle(targets), f.Perf, dt)
 		f.circled(from)
 	case PhaseFinal:
-		steer := f.final.Steer(f.State)
-		targets := Steering(f.final.Glide(f.State), steer)
+		targets, meeting := f.meetingFinal()
+		if !meeting {
+			steer := f.final.Steer(f.State)
+			targets = Steering(f.final.Glide(f.State), steer)
+		}
 		toGo := DistanceNM(f.State.Position, f.now.Runway.Threshold)
 		if len(f.final.now.Floors) > 0 {
 			// By the miles still to fly: a path that turns passes the field.
@@ -640,7 +679,9 @@ func (f *Flight) advance(dt float64) {
 		if f.targets.HasSpeed {
 			targets.SpeedKts = f.targets.SpeedKts
 		}
+		from := f.State.HeadingDeg
 		f.State = Step(f.State, targets, f.Perf, dt)
+		f.circled(from)
 		if !f.now.LandingCleared && f.State.AltitudeFt <= f.now.Runway.ElevationFt+LandingDecisionFt {
 			// Nobody cleared it to land: it does not.
 			f.GoAround()

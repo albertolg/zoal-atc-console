@@ -175,6 +175,29 @@ func (m *Module) keepForCancelled(ctx context.Context, input contract.Input, hel
 	m.takeSpot(ctx, input, held.Runway)
 }
 
+// keepPlace keeps the line-up spot for a departure that lost its takeoff clearance and
+// is next to go. It is not told to line up, so everybody who can be would go in front of
+// it. Like a line up, it does not keep the spot from an arrival that is near.
+func (m *Module) keepPlace(ctx context.Context, input contract.Input, on pavement) {
+	surface, issue := m.field(ctx, input)
+	if issue != "" {
+		return
+	}
+	if _, _, inbound := arrivalToDepartureEnd(on, m.departingHere(ctx, surface, on, input), landingClearanceMeters); inbound {
+		m.giveSpot(ctx, input, on.spoken)
+		return
+	}
+	m.claimSpot(ctx, input, on.spoken, purposeLineUp, nextTurnHold)
+}
+
+// losePlace gives that spot back when the departure cannot be next: the one in front of
+// it has to go first, and could not.
+func (m *Module) losePlace(ctx context.Context, input contract.Input, held HeldShort, on pavement) {
+	if held.cancelled() != nil {
+		m.giveSpot(ctx, input, on.spoken)
+	}
+}
+
 // departureCancellationReadback is the pilot saying the cancellation back.
 func (m *Module) departureCancellationReadback(ctx context.Context, rec *recorder, held HeldShort, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	verdict, err := readback.Check(ctx, readback.Request{

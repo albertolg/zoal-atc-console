@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -19,6 +20,9 @@ func spawnedCatch(t *testing.T, r *spawnedRig, at motion.Point, heardOn contract
 	t.Helper()
 	altitude, speed, track, selected := 9000, 420, 90, 19000
 	f := spawnedAloft(1, at, altitude).Flight
+	if r.field != nil {
+		f.STAR, f.Route = "BRAVO1", f.Route+" BRAVO1"
+	}
 	p := timetable.Point{LatDeg: at.LatitudeDeg, LonDeg: at.LongitudeDeg, AltFt: &altitude, GroundspeedKts: &speed,
 		TrackDeg: &track, SelectedAltFt: &selected}
 	now := time.Now().UTC()
@@ -123,6 +127,36 @@ func TestAnArrivalCaughtAloftTakesItsPlaceInTheStream(t *testing.T) {
 	_, flightID := spawnedCatch(t, r, at, 0, with)
 	require.Equal(t, flightID, r.flying(1))
 	assert.Equal(t, []arrival{{Field: "EAST", Runway: "25", ToGoNM: motion.DistanceNM(at, worldEast)}}, with.arrivals)
+}
+
+// One with no gap on the runway the field gives it, that could as well have
+// another, is flown for that one and files it, so its controllers give it that.
+func TestAnArrivalIsFlownForTheOtherRunwayWhereThatHasRoom(t *testing.T) {
+	r := spawnedOver(t, spawnedNoon)
+	r.field = &parallels{}
+	at := motion.At(45, -73.5)
+	toGo := motion.DistanceNM(at, worldEast)
+	with := spawnedClearSky()
+	with.arrivals = []arrival{{Field: "EAST", Runway: "24R", ToGoNM: toGo + 2}}
+	_, flightID := spawnedCatch(t, r, at, 0, with)
+	require.Equal(t, flightID, r.flying(1))
+	assert.Equal(t, arrival{Field: "EAST", Runway: "24L", ToGoNM: toGo}, with.arrivals[1])
+	plan, found, err := r.plans.Get(t.Context(), flightID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, "24L", plan.ArrivalRunway)
+	assert.Equal(t, "24L", r.landingRunway(t.Context(), flightID))
+}
+
+// parallels is a field that gives an arrival the parallel it filed, and otherwise
+// 24R, or as well 24L.
+type parallels struct{}
+
+func (*parallels) InUse(_ context.Context, _ string, q contract.RunwayQuery) (contract.RunwayInUse, bool, error) {
+	if q.Runway == "24L" || q.Runway == "24R" {
+		return contract.RunwayInUse{Runway: q.Runway}, true, nil
+	}
+	return contract.RunwayInUse{Runway: "24R", Others: []string{"24L"}}, true, nil
 }
 
 // A flight chosen because a pilot would hear it, which turns out to be on

@@ -55,9 +55,17 @@ func spokenCompass(point string) contract.Words {
 	return line("compass_" + point)
 }
 
+// turnOf is the way a turn of this many degrees goes, right positive.
+func turnOf(deg float64) contract.TurnDirection {
+	if deg > 0 {
+		return contract.TurnRight
+	}
+	return contract.TurnLeft
+}
+
 // spokenDirection is a turn's direction as it is said: "left" or "right".
-func spokenDirection(right bool) contract.Words {
-	if right {
+func spokenDirection(turn contract.TurnDirection) contract.Words {
+	if turn == contract.TurnRight {
 		return line("direction_right")
 	}
 	return line("direction_left")

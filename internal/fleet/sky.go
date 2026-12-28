@@ -331,12 +331,13 @@ func (f *sky) keepDistance() {
 			continue
 		}
 		var others []motion.Neighbour
+		within := flown.flight.WatchM()
 		near := func(n *motion.Neighbour) bool {
 			// By latitude alone first: every step asks this of every pair.
-			if math.Abs(n.State.Position.LatitudeDeg-flown.flight.State.Position.LatitudeDeg)*60*motion.MetresPerNM > 3*motion.FollowM {
+			if math.Abs(n.State.Position.LatitudeDeg-flown.flight.State.Position.LatitudeDeg)*60*motion.MetresPerNM > within+motion.FollowM {
 				return false
 			}
-			return motion.DistanceNM(n.State.Position, flown.flight.State.Position)*motion.MetresPerNM <= 2*motion.FollowM
+			return motion.DistanceNM(n.State.Position, flown.flight.State.Position)*motion.MetresPerNM <= within
 		}
 		for i := range ground {
 			if other := &ground[i]; other.id != id && near(&other.Neighbour) {

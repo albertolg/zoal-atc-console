@@ -46,7 +46,26 @@ func TestAFlightLeftOutIsAskedAboutAgain(t *testing.T) {
 	s := quietSpawner(nil)
 	now := time.Date(2026, 12, 14, 1, 55, 0, 0, time.UTC)
 	assert.False(t, s.waits(7, now))
-	s.wait(timetable.Flight{ID: 7}, now, "no_room_to_land", 0)
+	s.wait(timetable.Flight{ID: 7}, now, "no_room_to_land", "25", 0)
 	assert.True(t, s.waits(7, now.Add(time.Second)))
 	assert.False(t, s.waits(7, now.Add(waitFor)))
+}
+
+// Miami at 57 minutes of kmia/1, when AAL2981 from St Louis was first left out:
+// 08L had no gap for it and 09 had one.
+func TestAnArrivalForEitherRunwayTakesTheOneWithRoom(t *testing.T) {
+	flying := []arrival{
+		{"KMIA", "08L", 8.4}, {"KMIA", "08L", 10.5}, {"KMIA", "09", 12}, {"KMIA", "08L", 16.2}, {"KMIA", "08L", 22.7},
+		{"KMIA", "08L", 25.4}, {"KMIA", "08L", 32.2}, {"KMIA", "08L", 50.4},
+	}
+	next := arrival{"KMIA", "08L", 52.1}
+	runway, room := runwayWithRoom(flying, next, []string{"09"})
+	assert.True(t, room)
+	assert.Equal(t, "09", runway)
+	_, room = runwayWithRoom(flying, next, nil)
+	assert.False(t, room, "one from the north is for 08L alone")
+	_, room = runwayWithRoom(append(flying, arrival{"KMIA", "9", 45}), next, []string{"09"})
+	assert.False(t, room, "nor is there room behind another on 09")
+	runway, _ = runwayWithRoom(nil, next, []string{"09"})
+	assert.Equal(t, "08L", runway, "its own runway first")
 }

@@ -276,12 +276,13 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	assignment := Assignment{
 		ID: input.TransmissionID(), AltitudeFt: altitude, HeadingDeg: f.assignedHeading(heading),
 		At: input.Since(), HeadingTrueDeg: heading, SpeedKts: speed.kts,
+		Turn: turnWord(ownship.HeadingDeg, heading),
 	}
 	var level contract.Words
 	if altitude > 0 && (descending || raised || climbed || restate) {
 		level = assignWords(verb, altitude, m.airportFor(ctx, input))
 	}
-	assignment.Phrase = contract.PhraseOf(vectorsWords(callsign, turnWord(ownship.HeadingDeg, heading),
+	assignment.Phrase = contract.PhraseOf(vectorsWords(callsign, assignment.Turn,
 		assignment.HeadingDeg, level, descending, speedWords(ownship, speed, m.standard(ctx, input)), procedure, runway, visual))
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 	started := Vectoring{Runway: runway, Ident: procedure.Ident, AltitudeFt: join, Visual: visual, Base: onBase}
@@ -466,13 +467,12 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 	rec.Add(eventVectorsAmended, amended)
 	assignment := Assignment{
 		ID: input.TransmissionID(), HeadingDeg: f.assignedHeading(trueHeading),
-		At: input.Since(), HeadingTrueDeg: trueHeading,
+		At: input.Since(), HeadingTrueDeg: trueHeading, Turn: turnWord(input.World.Ownship.HeadingDeg, trueHeading),
 	}
 	if state.Assigned != nil {
 		assignment.AltitudeFt = state.Assigned.AltitudeFt
 	}
-	assignment.Phrase = contract.PhraseOf(headingWords(input.Flight.Callsign,
-		turnWord(input.World.Ownship.HeadingDeg, trueHeading), assignment.HeadingDeg))
+	assignment.Phrase = contract.PhraseOf(headingWords(input.Flight.Callsign, assignment.Turn, assignment.HeadingDeg))
 	descending := false
 	join := f.joinAltitude(input.World.Ownship)
 	needFt := max(ground.needFt, m.lowestFurtherOn(ctx, input, f, trueHeading, amended.Base))

@@ -43,6 +43,7 @@ func (m *Module) cross(ctx context.Context, rec *recorder, state State, input co
 		rec.Add(eventCrossingHeld, crossingHeld{
 			Runway: on.spoken, Reason: refusal.reason, At: placeOf(input.World.Ownship),
 		})
+		m.waitForATurn(ctx, rec, input, surface, on, crossing, refusal)
 		return rec.speak(input, contract.CategoryInstruction, crossingUnavailableWords(callsign, on.spoken, refusal.words))
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, said)
@@ -94,6 +95,12 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		})
 		return refusal{reason: "no_room_beyond", words: reasonTrafficBeyond}, true
 	}
+	if track, coming := comingToTheFarLine(surface, on, input); coming && !startedOff(crossing, input.World.Ownship) {
+		rec.Add(eventRunwayRefused, runwayRefused{
+			Pavement: on.name, Reason: "traffic_coming_beyond", HeldBy: track.Callsign,
+		})
+		return refusal{reason: "traffic_coming_beyond", words: reasonTrafficBeyond}, true
+	}
 	standing, taken, reason := m.take(ctx, input, on, purposeCrossing, crossingHold)
 	if !taken {
 		rec.Add(eventRunwayRefused, runwayRefused{
@@ -101,6 +108,7 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		})
 		return refusal{reason: reason, words: spokenReason(standing.Purpose)}, true
 	}
+	m.forget(ctx, input, recordCrossingTurn, on.name)
 	return refusal{}, false
 }
 

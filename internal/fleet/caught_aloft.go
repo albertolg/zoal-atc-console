@@ -30,11 +30,18 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	since := ((s.timeOfDay(now)-f.Takeoff)%timetable.Day + timetable.Day) % timetable.Day
 	flightID := timetableFlightID(f, now, -since)
 	// Its departure is behind it; its arrival is still to be flown.
-	f = s.refit(ctx, f, flightID, geo.At(p.LatDeg, p.LonDeg), false)
+	f, lands := s.refit(ctx, f, flightID, geo.At(p.LatDeg, p.LonDeg), false)
 	landing, arriving := s.arrivalOf(ctx, f, flightID, state.Position)
-	if arriving && !roomToLand(with.arrivals, landing) {
-		s.wait(f, now, "no_room_to_land", 0)
-		return
+	if arriving {
+		runway, room := runwayWithRoom(with.arrivals, landing, lands.Others)
+		if !room {
+			s.wait(f, now, "no_room_to_land", landing.Runway, 0)
+			return
+		}
+		if runway != landing.Runway {
+			// Filed, so that every controller gives it this one.
+			landing.Runway, f.ArrivalRunway = runway, runway
+		}
 	}
 	fixes := s.route(ctx, f, state.Position)
 	path := capturePath(s.airportPoint(ctx, f.Origin), s.airportPoint(ctx, f.Destination), fixes)
@@ -54,7 +61,7 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 		return
 	}
 	if with.onChannel[channel] >= channelCap {
-		s.wait(f, now, "channel_full", channel)
+		s.wait(f, now, "channel_full", landing.Runway, channel)
 		return
 	}
 	code := s.squawk(ctx, flightID)

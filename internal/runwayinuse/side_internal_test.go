@@ -83,6 +83,22 @@ func TestAnArrivalWithNoSideIsSpreadOverEveryRunway(t *testing.T) {
 	assert.Equal(t, map[string]int{"27C": 300}, landings(t, ohare(), "Crossing", 180))
 }
 
+// The other ends an arrival could as well be given are the ones its side has: all of
+// them from straight in, never the far parallel, and none an aircraft has stopped on.
+func TestTheOtherRunwaysAnArrivalCouldBeGiven(t *testing.T) {
+	airport := ohare()
+	others := func(bearingDeg float64, given, stopped string) []string {
+		field := geo.At(airport.LatitudeDeg, airport.LongitudeDeg)
+		from := field.Destination(bearingDeg, 100)
+		return othersFrom(airport, usesFor(airport, "West", contract.RunwayQuery{Operation: contract.RunwayArrival}, "", nil),
+			given, func(end string) bool { return end == stopped }, func() (geo.Point, bool) { return from, true })
+	}
+	assert.ElementsMatch(t, []string{"27C", "27R"}, others(75, "28C", ""))
+	assert.Equal(t, []string{"27R"}, others(75, "28C", "27C"))
+	assert.Equal(t, []string{"27C"}, others(20, "27R", ""))
+	assert.Equal(t, []string{"28C"}, others(180, "27C", ""))
+}
+
 // The side is the one the flight filed to come from, wherever it has got to, and a
 // flight that filed nothing is still given a runway.
 func TestTheSideIsReadFromWhatTheFlightFiled(t *testing.T) {

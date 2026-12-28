@@ -333,12 +333,13 @@ func spokenHeading(degrees int) contract.Words {
 }
 
 // headingClause is "turn left heading one eight zero", from turnWord's turn.
-func headingClause(turn string, heading int) contract.Words {
+func headingClause(turn contract.TurnDirection, heading int) contract.Words {
 	switch turn {
-	case "turn right":
+	case contract.TurnRight:
 		return line("turn_right_heading", "heading", spokenHeading(heading))
-	case "turn left":
+	case contract.TurnLeft:
 		return line("turn_left_heading", "heading", spokenHeading(heading))
+	case contract.TurnEither:
 	}
 	return line("fly_heading", "heading", spokenHeading(heading))
 }
@@ -365,7 +366,7 @@ func expectApproachWords(callsign string, procedure contract.Procedure, runway s
 // (airport name)". At a towered field with parallels the runway is what the
 // pilot briefs and what 7-4-3 clears them to, so it is the runway that is
 // named: "vector for visual approach runway one six center".
-func vectorsWords(callsign, turn string, heading int, level contract.Words, descending bool, speed contract.Words, procedure contract.Procedure, runway string, visual bool) contract.Words {
+func vectorsWords(callsign string, turn contract.TurnDirection, heading int, level contract.Words, descending bool, speed contract.Words, procedure contract.Procedure, runway string, visual bool) contract.Words {
 	parts := []contract.Words{headingClause(turn, heading)}
 	if level != nil {
 		parts = append(parts, level)
@@ -396,7 +397,7 @@ func knotsToFiveMile(speedKts int) contract.Words {
 // course, and the approach. A speed comes after the clearance, because the
 // clearance cancels any speed said before it (5-7-1), and it ends five miles
 // out, outside which none may be assigned (5-7-1).
-func interceptWords(callsign, turn string, heading, altitudeFt, speedKts int, procedure contract.Procedure, runway string, field contract.Airport) contract.Words {
+func interceptWords(callsign string, turn contract.TurnDirection, heading, altitudeFt, speedKts int, procedure contract.Procedure, runway string, field contract.Airport) contract.Words {
 	parts := []contract.Words{headingClause(turn, heading)}
 	if altitudeFt > 0 {
 		parts = append(parts, line(courseKey(procedure), "instruction", assignWords(verbMaintain, altitudeFt, field)))
@@ -437,7 +438,7 @@ func courseKey(procedure contract.Procedure) string {
 
 // headingWords is a heading on vectors and nothing else: "turn left heading
 // one eight zero".
-func headingWords(callsign, turn string, heading int) contract.Words {
+func headingWords(callsign string, turn contract.TurnDirection, heading int) contract.Words {
 	return address(callsign, then(headingClause(turn, heading), "."))
 }
 

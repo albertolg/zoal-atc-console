@@ -23,6 +23,8 @@ type Vector struct {
 	ID string `json:"id"`
 	// HeadingDeg is magnetic, as it is said and as it is flown.
 	HeadingDeg int `json:"headingDeg"`
+	// Turn is the way its words turn the aircraft there; neither for "fly heading".
+	Turn contract.TurnDirection `json:"turn,omitempty"`
 	// Toward is the fix or airport the heading was computed for, which also
 	// says in a log why the aircraft was turned.
 	Toward string `json:"toward,omitempty"`

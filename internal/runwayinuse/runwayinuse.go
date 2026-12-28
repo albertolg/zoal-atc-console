@@ -116,6 +116,9 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 					use = other
 				}
 			}
+			if query.FlightID != "" {
+				inUse.Others = othersFrom(airport, usesFor(airport, choice.Flow, query, class, avoided), use.Runway, avoided, comesFrom)
+			}
 		}
 		inUse.Runway = use.Runway
 		inUse.Reason += ", " + string(query.Operation) + " runway for this aircraft"
