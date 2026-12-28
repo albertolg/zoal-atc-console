@@ -2353,3 +2353,58 @@ flown the other way: a turn for traffic or spacing is of 45 degrees or less. The
 one already sent, as are the 33 that say "fly heading".
 
 Tests: every scenario (`test/scenario/elements.go`). Not verified in the simulator.
+
+## P69: a climb via a SID that names no altitude was nobody's
+
+Simulated flight kden/3 out of Denver, 28 December 2026. UAL2381 and UAL2637, both on
+Departure's channel, flew level at 8,434 feet and passed 0.24 miles apart; FFT3294 and
+UAL596, at 8,000 and 8,434, 0.26. Departure gave none of the four a climb.
+
+**Cause.** Delivery cleared 53 of the 98 departures that took off "climb via SID", on
+PIKES3, PLAIN2, ROCKI7 and YELLO5. These begin at the DEN VOR and are filed as fixes with
+no altitude (AIRAC 2612; one transition of YELLO5 has one). So the pilot had nothing to
+climb to: a simulated one stops 3,000 feet above the runway. Departure takes a climb-via
+to be the SID's own climb, gives no level at check-in and owes none, and Center gave the
+climb after the handoff. The median of the 53 was level between 6,900 and 9,100 feet for
+15 minutes. The 45 cleared "climb and maintain one two thousand" did not level there.
+Arrivals wait and join their finals at 9,000: 38 of the 111 close pairs have one of
+the 53.
+
+**Closed by** `climbNotPublished` (`climb.go`). Where the SID names no altitude off the
+aircraft's runway and onto its transition, a climb via it is answered at check-in as any
+strip with a level above this airspace is: "radar contact, climb and maintain one two
+thousand", or as much of it as is separated from everybody, with the rest owed. Where the
+SID names one nothing changes, because "climb and maintain" would cancel its restrictions
+(FAA JO 7110.65 4-3-2 e.5). Nor does it where the runway or the procedure is not known.
+
+Worked over kden/3, heights changed and the way over the ground kept as flown: 41 of the
+53 get 12,000 at check-in and the others within 1.3 minutes; 34 of the 38 pairs go and 2
+new ones come (111 to 79). This is a model: the turns would differ.
+
+**Left open, in Delivery.** It says "climb via SID" for every SID without a radar vector,
+not only for one with published altitudes. Until the check-in the pilot still has no level.
+With "climb and maintain" in the clearance this would seldom be needed.
+
+Tests: `climb_not_published_test.go`. Not verified in the simulator.
+
+## P70: a heading nobody heard stayed on record as given
+
+**What was found.** 28 December 2026. Departure took a climb, a speed or a turn for traffic back when the call was never said, and not
+any other heading. An alert now sends the older calls in line back (A143). Where the alert changed only the level, the heading sent back
+stayed on Departure's record. Departure believed the aircraft was on it, checked the ground and the traffic along it, and did not give
+it again. The same was so of "proceed direct", of a vector for spacing and of "resume own navigation".
+
+**What changed** (`heading_unheard.go`). `State.Headings` keeps, for each heading with no word of it yet, the one it replaced. One that was
+never said is taken back, as Approach does it (A143): what it replaced stands again, unless something newer has replaced it, whichever of
+two is reported first. No readback of it is waited for. Then what it was for is decided again on a later report:
+
+- the turn a departure is waiting for, as one the ground had kept back (`heldVector`);
+- a direct or "resume own navigation", because the vector it was to end stands again;
+- a vector for spacing, because the aircraft ahead no longer counts as dealt with.
+
+**Left as it is.** A turn a pilot asked for, off a procedure that gives none by itself, is not given again: the pilot asks again. "Radar
+contact" that was sent back with its climb is not said again either (Center's C113 does).
+
+**What pilots hear.** The heading, a little later, where they heard nothing.
+
+**Tests.** `heading_unheard_test.go`, `heading_unheard_internal_test.go`. Not verified in the simulator.

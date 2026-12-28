@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -198,6 +199,20 @@ func TestDepartingWraps(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 
+}
+
+// Every recorded day counts, whatever the date is.
+func TestDepartureCounts(t *testing.T) {
+	again := day[2]
+	again.id, again.recorded = 5, "2026-11-26"
+	tt, err := timetable.Open(build(t, "2", append(slices.Clone(day), again)))
+	require.NoError(t, err)
+	defer func() { _ = tt.Close() }()
+
+	got, err := tt.DepartureCounts(t.Context(), "CYOW")
+	require.NoError(t, err)
+	assert.Equal(t, []timetable.DepartureCount{{AircraftType: "DH8D", Flights: 2},
+		{SID: "BOMET8", AircraftType: "BCS3", Flights: 1}}, got)
 }
 
 func TestTrackAndInterpolation(t *testing.T) {

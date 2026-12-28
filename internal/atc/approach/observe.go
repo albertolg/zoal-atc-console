@@ -150,17 +150,7 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		// result restarts the clock with the full window; re-arming here only
 		// keeps a lost result from leaving the clearance unwatched.
 		if !state.Approach.Heard {
-			if unheard(*state.Approach, input.Since()) {
-				// No delivery result at all: it was never played, and nothing
-				// will ever say so. Withdraw it, or this would re-arm forever
-				// and hold up the handoff to Tower.
-				rec.Add(eventApproachWithdrawn, approachWithdrawn{
-					ID: state.Approach.ID, Reason: "no_delivery_result",
-				})
-				return rec.Silent("approach_clearance_never_heard")
-			}
-			return rec.Silent("approach_clearance_not_yet_heard",
-				readbacks.Arm(state.Approach.ID, input.Since()))
+			return resultMissing(rec, state, input)
 		}
 		// The pilot is already answering: a transmission captured since this
 		// deadline was set is still being transcribed or judged. Restart the

@@ -129,7 +129,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return m.assign(ctx, rec, state, input, judged)
 
 	case intentDirectRequest:
-		return m.direct(ctx, rec, state, input, judged)
+		return m.answerRoute(ctx, rec, state, input, judged)
 
 	case intentTrafficInSight:
 		return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
@@ -150,7 +150,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return m.sayItAgain(rec, state, input)
 
 	case intentWeatherDeviation:
-		return m.deviation(ctx, rec, state, input, judged)
+		return m.answerRoute(ctx, rec, state, input, judged)
 
 	case intentOnCourse:
 		return m.onCourse(ctx, rec, state, input, judged)
@@ -264,7 +264,7 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 		// Where the aircraft is, on its way to the level Departure said.
 		contact.AltitudeFt = 0
 	}
-	contact.Station = input.Station.ID
+	contact.Station, contact.ID = input.Station.ID, input.TransmissionID()
 	rec.Add(eventRadarContact, contact)
 	if heading, reported := reportedHeading(judged.Slot("heading")); reported && state.OnVector == nil {
 		// A vector somebody else gave, which is this position's to end now.

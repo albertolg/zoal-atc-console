@@ -110,6 +110,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, asked, err := m.verifyAltitude(ctx, rec, state, input); asked || err != nil {
 		return outcome, err
 	}
+	if outcome, said, err := m.answerAgain(ctx, rec, state, input); said || err != nil {
+		return outcome, err
+	}
 	if !state.sinceAlerted(input.Since()) {
 		if outcome, said, err := m.owedLevel(ctx, rec, state, input); said || err != nil {
 			return outcome, err

@@ -25,9 +25,16 @@ func (m *Module) channelOf(ctx context.Context, input contract.Input, query cont
 	}
 	// A departure goes to the frequency its clearance named, which the pilot
 	// already has written down, while that is still one of this field's
-	// departure positions.
+	// departure positions. Handed over now, it goes to another where that one
+	// is far busier: the clearance was given long before anybody could tell.
 	if role == contract.RoleDeparture {
 		if channel := m.clearedDepartureFrequency(ctx, input); channel != 0 {
+			if query.Handoff {
+				query.Cleared = channel
+				if station, found := contract.WorkingPosition(ctx, m.sectors, query); found {
+					return station.FrequencyHz, 1
+				}
+			}
 			return channel, 1
 		}
 	}
@@ -42,6 +49,16 @@ func (m *Module) channelOf(ctx context.Context, input contract.Input, query cont
 	}
 	// Routing answers the first.
 	return positions[0].FrequencyHz, len(positions)
+}
+
+// departureChannel is the departure frequency to tell this pilot: the one the handoff
+// named once there has been one, which need not be the one in the clearance.
+func (m *Module) departureChannel(ctx context.Context, state State, input contract.Input) contract.FrequencyHz {
+	if state.HandedTo == string(contract.RoleDeparture) && state.HandedToHz != 0 {
+		return state.HandedToHz
+	}
+	channel, _ := m.channelFor(ctx, input, contract.RoleDeparture)
+	return channel
 }
 
 // clearedDepartureFrequency is the departure frequency on the aircraft's strip,

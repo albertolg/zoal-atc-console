@@ -24,6 +24,7 @@ var notData = map[string]string{
 	"Codes":          "writes: leases transponder codes",
 	"Zones":          "writes: reserves surface zones",
 	"Stands":         "writes: holds and releases stands",
+	"Landing":        "writes: records which arrivals are cleared to land",
 }
 
 // Every read-only port is read by one of Center's open tools. Checking it here

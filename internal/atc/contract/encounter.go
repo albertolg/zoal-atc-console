@@ -93,7 +93,9 @@ type EncountersTold struct {
 // It is one of each per encounter: a loss already worked comes back only if it
 // turns urgent, and an urgent one not at all. A loss this position keeps from
 // happening through the other aircraft, which it is working too, is left out
-// (OtherAircraft.WorkedInstead). A real alert is said to both.
+// (OtherAircraft.WorkedInstead). One that another position is to keep from happening
+// (OtherAircraft.TheirsFirst) is left to it until half of Within is left: if it is still
+// coming then, that one could not be moved. A real alert is said to both.
 func (w *EncounterWatch) Due(input Input, targetFt float64, others []OtherAircraft, told EncountersTold) iter.Seq2[Encounter, bool] {
 	return func(yield func(Encounter, bool) bool) {
 		for _, other := range others {
@@ -103,7 +105,8 @@ func (w *EncounterWatch) Due(input Input, targetFt float64, others []OtherAircra
 			}
 			if !urgent {
 				var lost bool
-				if found, lost = w.Minima.With(input.World.Ownship, targetFt, other, w.Within); !lost || other.WorkedInstead(input) {
+				if found, lost = w.Minima.With(input.World.Ownship, targetFt, other, w.Within); !lost || other.WorkedInstead(input) ||
+					(found.After > w.Within/2 && other.TheirsFirst(input)) {
 					continue
 				}
 			}

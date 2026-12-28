@@ -63,12 +63,13 @@ func TestGroundNeverClearsACrossingOnItsOwnAuthority(t *testing.T) {
 	assert.Equal(t, "ground.handoff", result.Coordination[0].Kind)
 	assert.Equal(t, contract.RoleGround, result.Coordination[0].From)
 	assert.Equal(t, contract.RoleTower, result.Coordination[0].To)
-	var asked map[string]string
+	var asked map[string]any
 	require.NoError(t, json.Unmarshal(result.Coordination[0].Payload, &asked))
 	assert.Equal(t, "14", asked["runway"])
 	assert.Equal(t, "crossing", asked["purpose"],
 		"a departure is a transfer and a crossing is a loan: only one expects the aircraft back")
 	assert.Equal(t, "25", asked["destination"], "where the taxi was going when it was interrupted")
+	assert.Equal(t, false, asked["anotherCrossing"], "no other runway on the way to 25")
 }
 
 // If Tower refuses, the aircraft stays at the hold line. The pilot is told
@@ -94,7 +95,7 @@ func TestHoldingShortOfARunwayInTheWayHandsTheAircraftToTower(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, result.Coordination, 1)
 	assert.Equal(t, "ground.handoff", result.Coordination[0].Kind)
-	var asked map[string]string
+	var asked map[string]any
 	require.NoError(t, json.Unmarshal(result.Coordination[0].Payload, &asked))
 	assert.Equal(t, "14", asked["runway"], "the runway in the way, not the destination")
 	assert.Equal(t, "crossing", asked["purpose"])

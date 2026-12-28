@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -46,6 +47,10 @@ type Config struct {
 	// Pictures is the traffic a stopped aircraft is seen on a runway in
 	// (blocked.go). Nil never looks.
 	Pictures Pictures
+	// Departures is the recorded departures of a field, which say which of its parallels
+	// has room (departure_spread.go). It answers the same as long as the console runs.
+	// Nil says nothing.
+	Departures func(ctx context.Context, icao string) ([]Departing, error)
 	// Now is the clock Pictures are dated by.
 	Now func() time.Time
 }
@@ -59,6 +64,8 @@ type Fields struct {
 	decisions    Decisions
 	config       Config
 	log          *slog.Logger
+	// departing is what each field's departures need, by airport.
+	departing sync.Map
 }
 
 var _ contract.Configuration = (*Fields)(nil)
@@ -119,6 +126,9 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 			if query.FlightID != "" {
 				inUse.Others = othersFrom(airport, usesFor(airport, choice.Flow, query, class, avoided), use.Runway, avoided, comesFrom)
 			}
+		}
+		if query.Operation == contract.RunwayDeparture {
+			use = f.onItsSide(ctx, airport, choice.Flow, query, class, use)
 		}
 		inUse.Runway = use.Runway
 		inUse.Reason += ", " + string(query.Operation) + " runway for this aircraft"

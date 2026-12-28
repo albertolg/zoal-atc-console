@@ -126,6 +126,7 @@ func (m *Module) climbOffGround(ctx context.Context, rec *recorder, state State,
 		oweOverGround(rec, state, previousLevel(state), alerted.ClimbFt)
 		if before := state.Assigned; before != nil && !before.Orbit {
 			assignment.HeadingDeg, assignment.HeadingTrueDeg = before.HeadingDeg, before.HeadingTrueDeg
+			assignment.HeadingKept = true
 		}
 	}
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})

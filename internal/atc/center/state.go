@@ -25,6 +25,8 @@ const (
 	eventQuestionLookedUp      = "center.question_looked_up"
 	eventQuestionWaiting       = "center.question_waiting"
 	eventRadarContact          = "center.radar_contact"
+	eventRouteAsked            = "center.route_asked"
+	eventAnswerSettled         = "center.answer_settled"
 	eventAltitudeIssued        = "center.altitude_issued"
 	eventAltitudeRefused       = "center.altitude_refused"
 	eventSafetyAlert           = "center.safety_alert"
@@ -146,6 +148,10 @@ type State struct {
 	// flight crosses shares this state, so Identified alone does not say which
 	// of them did.
 	IdentifiedBy string `json:"identifiedBy,omitempty"`
+	// Contact and RouteAsked are what the pilot was told and has not been heard to
+	// have heard (unsaid.go).
+	Contact    *contactSaid `json:"contact,omitempty"`
+	RouteAsked *routeAsked  `json:"routeAsked,omitempty"`
 	// ReportedAltitudeFt is the level the pilot said they were at or going to,
 	// or the one Departure said they were. It is not an assignment this
 	// controller made, and it is kept apart from one.
@@ -317,6 +323,8 @@ type radarContact struct {
 	FromFt int `json:"fromFt,omitempty"`
 	// Station is the position that identified the aircraft.
 	Station string `json:"station,omitempty"`
+	// ID is the call that says so to the pilot, where one does.
+	ID string `json:"id,omitempty"`
 }
 type altitudeIssued struct {
 	Assignment Assignment `json:"assignment"`
@@ -452,6 +460,9 @@ type arrivalCleared struct {
 // (FAA JO 7110.65 2-6-4), and the fix the aircraft rejoins at, or, off an
 // arrival, the altitude it maintains instead of the arrival's.
 type deviationApproved struct {
+	// ID is the call that also clears the aircraft direct, so that both are taken
+	// back together.
+	ID         string `json:"id,omitempty"`
 	Direction  string `json:"direction,omitempty"`
 	Fix        string `json:"fix,omitempty"`
 	AltitudeFt int    `json:"altitudeFt,omitempty"`
@@ -588,9 +599,26 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.Identified = true
 		s.IdentifiedBy = payload.Station
+		if payload.ID != "" {
+			s.Contact = &contactSaid{ID: payload.ID, Station: payload.Station}
+		}
 		if payload.AltitudeFt > 0 {
 			s.ReportedAltitudeFt, s.ReportedFromFt = payload.AltitudeFt, payload.FromFt
 		}
+
+	case eventRouteAsked:
+		payload, err := contract.DecodeEvent[routeAsked](contract.RoleCenter, event)
+		if err != nil {
+			return err
+		}
+		s.RouteAsked = &payload
+
+	case eventAnswerSettled:
+		payload, err := contract.DecodeEvent[answerSettled](contract.RoleCenter, event)
+		if err != nil {
+			return err
+		}
+		s.answerSettled(payload)
 
 	case eventAltitudeIssued:
 		payload, err := contract.DecodeEvent[altitudeIssued](contract.RoleCenter, event)
@@ -802,6 +830,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.keepRoute(payload.ID)
+		s.routeAnswered(payload.ID)
 		// Direct to a fix is the end of any vector.
 		s.OnVector = nil
 		s.Deviating = false
@@ -816,6 +845,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		payload, err := contract.DecodeEvent[deviationApproved](contract.RoleCenter, event)
 		if err != nil {
 			return err
+		}
+		if payload.ID != "" {
+			s.keepRoute(payload.ID)
 		}
 		if payload.CancelsVia {
 			s.DescendVia, s.ViaSuspended, s.ViaCancelled = false, false, true

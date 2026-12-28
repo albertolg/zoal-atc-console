@@ -3,6 +3,7 @@ package navdata
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -12,11 +13,12 @@ import (
 
 // buildSurface turns the taxi rows into the graph a ground controller works.
 //
-// apt.dat contains no holding positions. It says which taxi segments lie inside
+// The taxi network has no holding positions. It says which segments lie inside
 // a runway's protected area, and the hold line is painted where that area
 // begins, so a node joining a segment inside the zone to one outside it is
-// where an aircraft stops.
-func buildSurface(surface *contract.Surface, nodes []taxiNode, edges []taxiEdge, stands []Stand) {
+// where an aircraft stops. Ways onto a runway that this leaves without a line get
+// one from addHoldLines.
+func buildSurface(surface *contract.Surface, nodes []taxiNode, edges []taxiEdge, stands []Stand, painted []paintedLine, distanceM func(*contract.Runway) float64) {
 	if len(nodes) == 0 {
 		return
 	}
@@ -105,7 +107,41 @@ func buildSurface(surface *contract.Surface, nodes []taxiNode, edges []taxiEdge,
 		})
 		protected = append(protected, edge.onRunway || len(edge.zones) > 0)
 	}
+	addHoldLines(surface, &protected, painted, zoneEnds(*surface, edges, positions), distanceM)
 	attachStands(surface, stands, protected)
+}
+
+// zoneEnds is, by place, the runways whose protected area ends there: some
+// segment at it is in the area and another is not. buildSurface makes a hold line
+// only of a place some segment leaves for no runway's area at all, which leaves
+// out one where two runways' areas meet.
+func zoneEnds(surface contract.Surface, edges []taxiEdge, positions map[int]taxiNode) map[string][]string {
+	type sides struct{ in, out bool }
+	out := map[string][]string{}
+	for i := range surface.Runways {
+		runway := &surface.Runways[i]
+		at := map[int]sides{}
+		for _, edge := range edges {
+			_, okFrom := positions[edge.from]
+			_, okTo := positions[edge.to]
+			if !okFrom || !okTo {
+				continue
+			}
+			inside := slices.ContainsFunc(edge.zones, runway.Designates) ||
+				edge.onRunway && slices.ContainsFunc(splitRunwayPair(edge.runway), runway.Designates)
+			for _, end := range []int{edge.from, edge.to} {
+				side := at[end]
+				at[end] = sides{side.in || inside, side.out || !inside}
+			}
+		}
+		for id, side := range at {
+			if side.in && side.out {
+				key := fmt.Sprintf("n%d", id)
+				out[key] = append(out[key], runway.Name())
+			}
+		}
+	}
+	return out
 }
 
 // taxiwayName is what a pilot is told to follow along a segment.
@@ -196,7 +232,7 @@ func attachStands(surface *contract.Surface, stands []Stand, protected []bool) {
 		join := nearest.ID
 		if split, foot, footMeters, along := nearestAlong(*surface, protected, at); along &&
 			footMeters <= standLeadInMeters && (!ok || footMeters < meters-standJoinSlackMeters) {
-			join, meters, ok = splitEdge(surface, &protected, split, foot, i), footMeters, true
+			join, meters, ok = splitEdge(surface, &protected, split, foot, fmt.Sprintf("j%d", i)), footMeters, true
 		}
 		if !ok || meters > standLeadInMeters {
 			// A stand nowhere near the taxi network cannot be taxied to or
@@ -268,8 +304,8 @@ func nearestAlong(surface contract.Surface, protected []bool, at geo.Point) (int
 
 // splitEdge puts a node the fraction foot of the way along edge index and
 // joins the two halves through it, each keeping the segment's name and
-// direction. It returns the node's ID.
-func splitEdge(surface *contract.Surface, protected *[]bool, index int, foot float64, stand int) string {
+// direction. The first half keeps the index. It returns the node's ID.
+func splitEdge(surface *contract.Surface, protected *[]bool, index int, foot float64, id string) string {
 	edge := surface.Edges[index]
 	var from, to contract.SurfaceNode
 	for _, node := range surface.Nodes {
@@ -280,7 +316,6 @@ func splitEdge(surface *contract.Surface, protected *[]bool, index int, foot flo
 			to = node
 		}
 	}
-	id := fmt.Sprintf("j%d", stand)
 	surface.Nodes = append(surface.Nodes, contract.SurfaceNode{
 		ID: id, Kind: contract.SurfaceTaxiway,
 		LatitudeDeg:  from.LatitudeDeg + foot*(to.LatitudeDeg-from.LatitudeDeg),

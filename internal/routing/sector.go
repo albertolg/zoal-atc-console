@@ -87,6 +87,9 @@ func (d *Directory) Working(ctx context.Context, query contract.SectorQuery) (co
 			return told, true, nil
 		}
 	}
+	if role == contract.RoleDeparture && query.Handoff && query.Cleared != 0 {
+		return d.departureByLoad(ctx, facility, query, candidates)
+	}
 	// Only the positions open now are named. Combined, one controller works
 	// every sector on the first published frequency, wherever the aircraft is.
 	candidates = d.staffed(ctx, facility, role, candidates)

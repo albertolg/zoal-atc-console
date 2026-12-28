@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
@@ -81,7 +82,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		m.renewRoute(ctx, rec, input, field, instruction)
 	}
 
-	if outcome, decided, err := watchHoldShort(rec, field, state, instruction, input); decided || err != nil {
+	if outcome, decided, err := m.watchHoldShort(ctx, rec, field, state, instruction, input); decided || err != nil {
 		return outcome, err
 	}
 	// Before anything else that could end the turn: an aircraft off its route
@@ -96,10 +97,14 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, decided, err := m.watchRamp(ctx, rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}
-	if outcome, decided, err := m.breakHeadOn(ctx, rec, field, state, input); decided || err != nil {
-		return outcome, err
+	push := m.pushAhead(ctx, field, state, input)
+	if push == nil || push.out {
+		// One still to be pushed is not on the route, so no other way goes round it.
+		if outcome, decided, err := m.breakHeadOn(ctx, rec, field, state, input); decided || err != nil {
+			return outcome, err
+		}
 	}
-	if outcome, decided, err := watchSpacing(rec, field, state, input); decided || err != nil {
+	if outcome, decided, err := keepSpacing(rec, field, state, input, push); decided || err != nil {
 		return outcome, err
 	}
 	// Before the aircraft is handed over at the runway it was sent to, because
@@ -118,7 +123,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, decided, err := m.watchRoute(ctx, rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}
-	if outcome, decided, err := watchStopped(rec, field, state, input); decided || err != nil {
+	if outcome, decided, err := m.watchStopped(ctx, rec, field, state, input); decided || err != nil {
 		return outcome, err
 	}
 	if !state.Progressive {
@@ -210,7 +215,8 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 			onPath[id] = true
 		}
 	}
-	for _, arrival := range arrivalsFor(instruction) {
+	own := field.crossesItsOwn(instruction)
+	for _, arrival := range arrivalsFor(field, instruction) {
 		// Any holding position protecting the runway counts, not only the one
 		// the route planned through, because a field may have several ways onto
 		// one runway and the pilot may stop at another.
@@ -220,6 +226,9 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		}
 		nearest := math.MaxFloat64
 		for _, hold := range field.holdsFor(runway, arrival.runway) {
+			if own && sameRunway(arrival.runway, instruction.Destination) && hold.ID != ownLine(instruction, arrival.purpose) {
+				continue
+			}
 			if !offRoute && (!onPath[hold.ID] ||
 				arrival.purpose == handoffForDeparture && goesPast(field, instruction, runway, hold, input.World.Ownship)) {
 				continue
@@ -232,28 +241,33 @@ func (m *Module) watchArrival(ctx context.Context, rec *recorder, state State, f
 		if nearest > arrivedMeters || input.World.Ownship.GroundspeedKts >= arrivedBelowKts {
 			continue
 		}
-		var reservedTo *string
 		if arrival.purpose == handoffForCrossing {
-			if instruction.owesHoldShorts() {
-				outcome, err := m.askForHoldShorts(rec, state, input)
-				return outcome, true, err
-			}
-			taken, clear := m.takeOnward(ctx, input, field, instruction, arrival.runway)
-			if !clear {
-				// It waits at the line, and is offered once there is a way on.
-				outcome, err := rec.Silent("ground_crossing_waits_for_the_way_on")
-				return outcome, true, err
-			}
-			reservedTo = taken
+			outcome, err := m.offerCrossing(ctx, rec, state, field, instruction, arrival.runway, input)
+			return outcome, true, err
 		}
-		// Stopped at a runway it has to cross is asking for the crossing.
 		// Stopped at the runway it is departing is not yet asking for takeoff.
 		outcome, err := m.handOffToTower(ctx, rec, input, arrival.runway,
-			arrival.purpose, instruction.Destination, instruction.Intersection,
-			arrival.purpose == handoffForCrossing, reservedTo, cancelReadbackTimer(instruction.ID))
+			arrival.purpose, beyondTheRunway(field, instruction, arrival.runway, arrival.purpose),
+			false, nil, cancelReadbackTimer(instruction.ID))
 		return outcome, true, err
 	}
 	return contract.Outcome{}, false, nil
+}
+
+// offerCrossing offers Tower an aircraft stopped at a runway it has to cross, which is
+// asking for the crossing.
+func (m *Module) offerCrossing(ctx context.Context, rec *recorder, state State, field *diagram, instruction TaxiInstruction, runway string, input contract.Input) (contract.Outcome, error) {
+	if instruction.owesHoldShorts() {
+		return m.askForHoldShorts(rec, state, input)
+	}
+	reservedTo, clear := m.takeOnward(ctx, input, field, instruction, runway)
+	if !clear {
+		// It waits at the line, and is offered once there is a way on.
+		return rec.Silent("ground_crossing_waits_for_the_way_on")
+	}
+	return m.handOffToTower(ctx, rec, input, runway, handoffForCrossing,
+		beyondTheRunway(field, instruction, runway, handoffForCrossing),
+		true, reservedTo, cancelReadbackTimer(instruction.ID))
 }
 
 // askForHoldShorts is an aircraft at the first of several runways that has not
@@ -309,20 +323,31 @@ type arrival struct {
 	purpose string
 }
 
+// ownLine is the one line that counts for a taxi over the runway it departs from: where
+// it crosses, or where it ends.
+func ownLine(instruction TaxiInstruction, purpose string) string {
+	if purpose == handoffForCrossing {
+		return instruction.HoldLine
+	}
+	return instruction.DestinationNode
+}
+
 // arrivalsFor is the hold short in the way and the runway at the end, in that
 // order, so an aircraft stopped at the nearer one is answered about it. On a
 // taxi straight to a departure runway they are the same runway and give one
-// entry.
-func arrivalsFor(instruction TaxiInstruction) []arrival {
+// entry. A taxi that goes over that runway first has both: it is crossed at one
+// line, and departed from at another.
+func arrivalsFor(field *diagram, instruction TaxiInstruction) []arrival {
 	var out []arrival
+	own := instruction.atItsOwnCrossing(field)
 	if instruction.HoldShort != "" {
 		purpose := handoffForDeparture
-		if !sameRunway(instruction.Destination, instruction.HoldShort) {
+		if own || !sameRunway(instruction.Destination, instruction.HoldShort) {
 			purpose = handoffForCrossing
 		}
 		out = append(out, arrival{instruction.HoldShort, purpose})
 	}
-	if instruction.DestinationRunway && !sameRunway(instruction.Destination, instruction.HoldShort) {
+	if instruction.DestinationRunway && (own || !sameRunway(instruction.Destination, instruction.HoldShort)) {
 		// Reaching the runway they were taxied to is a departure whatever
 		// happened at the hold short.
 		out = append(out, arrival{instruction.Destination, handoffForDeparture})
@@ -332,7 +357,11 @@ func arrivalsFor(instruction TaxiInstruction) []arrival {
 
 // watchHoldShort alerts an aircraft that is not honouring its hold short. It
 // cannot wait for the pilot to call.
-func watchHoldShort(rec *recorder, field *diagram, state State, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
+//
+// The aircraft is stopped, so the alert is a hold somebody has to end. Tower does
+// where the aircraft is offered to it from there (watchArrival), and Ground where the
+// aircraft was not at the line yet (watchStopped).
+func (m *Module) watchHoldShort(ctx context.Context, rec *recorder, field *diagram, state State, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
 	if instruction.HoldShort == "" {
 		if state.AlertedRunway != "" {
 			rec.Add(eventIncursionCleared, incursionCleared{Runway: state.AlertedRunway})
@@ -349,10 +378,21 @@ func watchHoldShort(rec *recorder, field *diagram, state State, instruction Taxi
 	}
 	switch {
 	case meters <= incursionMeters && !sameRunway(state.AlertedRunway, instruction.HoldShort) &&
-		!comingOff(field, instruction, runway, input.World.Ownship):
-		rec.Add(eventIncursionObserved, incursionObserved{Runway: instruction.HoldShort})
-		outcome, err := rec.speak(input, contract.CategorySafetyAlert,
-			holdPositionWords(input.Flight.Callsign, instruction.HoldShort))
+		!comingOff(field, instruction, runway, input.World.Ownship) && !waitsForItsTaxi(state, instruction, input):
+		words := holdPositionWords(input.Flight.Callsign, instruction.HoldShort)
+		if (state.HandedToTower || state.AwayAtTower != "") && m.offeredTower(ctx, state, input) == input.Station.FrequencyHz {
+			// Tower may have cleared it onto the runway on this same channel. This
+			// position cannot tell, and must not stop it there.
+			rec.Add(eventIncursionObserved, incursionObserved{Runway: instruction.HoldShort})
+			outcome, err := rec.speak(input, contract.CategorySafetyAlert, words)
+			return outcome, true, err
+		}
+		watch := noteRoute(rec, field, state, input)
+		watch.HeldSince = input.Since()
+		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
+		rec.Add(eventIncursionObserved, incursionObserved{Runway: instruction.HoldShort, ID: input.TransmissionID()})
+		outcome, err := rec.instruct(input, contract.CategorySafetyAlert, words,
+			[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
 		return outcome, true, err
 	case meters > incursionClearMeters && state.AlertedRunway != "":
 		// Clear again, so the alert is rearmed. The gap between the two
@@ -361,6 +401,12 @@ func watchHoldShort(rec *recorder, field *diagram, state State, instruction Taxi
 		rec.Add(eventIncursionCleared, incursionCleared{Runway: state.AlertedRunway})
 	}
 	return contract.Outcome{}, false, nil
+}
+
+// waitsForItsTaxi reports an aircraft standing with a taxi it has not heard yet. It is
+// not going anywhere, and an alert would go out ahead of the taxi and overrule it.
+func waitsForItsTaxi(state State, instruction TaxiInstruction, input contract.Input) bool {
+	return !instruction.Heard && !state.HandedToTower && input.World.Ownship.GroundspeedKts <= spacingMovingKts
 }
 
 // nextStep is the one thing to do next, worked out from where the aircraft is
@@ -526,10 +572,7 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 	if ownship.GroundspeedKts <= spacingMovingKts || !found || meters >= spacingHoldMeters {
 		return contract.Outcome{}, false, nil
 	}
-	if state.Taxi != nil && state.Taxi.DestinationRunway && nearDestination(field, *state.Taxi, ownship) {
-		// The queue at the runway is Tower's. A pilot closing on the aircraft
-		// in front of them at the holding point is about to be told to contact
-		// Tower, not to hold.
+	if state.Taxi != nil && inRunwayQueue(field, *state.Taxi, ownship) {
 		return contract.Outcome{}, false, nil
 	}
 	outcome, err := sayHold(rec, input, ahead, meters, false)
@@ -596,6 +639,10 @@ func (m *Module) resumeHeldTaxi(ctx context.Context, state State, input contract
 	if !input.World.Ownship.OnGround {
 		return contract.Outcome{NoActionReason: "ground_held_aircraft_airborne"}, nil
 	}
+	if state.Unheard != nil && input.World.Ownship.GroundspeedKts > spacingMovingKts {
+		// An alert overruled its taxi, and it has not stopped yet.
+		return contract.Outcome{NoActionReason: "ground_waits_for_the_aircraft_to_stop"}, nil
+	}
 	attempt := &recorder{}
 	outcome, err := m.taxi(ctx, attempt, state, input, judgement{Intent: intentTaxiRequest, Confidence: 1})
 	if err != nil {
@@ -630,6 +677,14 @@ func nearDestination(field *diagram, instruction TaxiInstruction, ownship contra
 	return ownshipPosition.SurfaceMeters(node.Position()) <= atRunwayMeters
 }
 
+// inRunwayQueue reports a departure within reach of its runway. The queue there is
+// Tower's: a pilot behind another at the holding point is about to be told to
+// contact Tower, and moves up as the queue does. A "hold position" from Ground
+// would keep them where they are after Tower has them.
+func inRunwayQueue(field *diagram, instruction TaxiInstruction, ownship contract.AircraftState) bool {
+	return instruction.DestinationRunway && nearDestination(field, instruction, ownship)
+}
+
 // goesPast reports a hold line for the departure runway that the route only goes
 // by on its way to the line it ends at. An aircraft stopped there has not arrived.
 // Within reach of the end any line counts. So does one the route goes on from to
@@ -645,6 +700,10 @@ func goesPast(field *diagram, instruction TaxiInstruction, runway contract.Runwa
 		field.staysBeside(instruction.Path[at:], runway)
 }
 
+// changeWaitsFor is how long a taxi waits for its new route after a runway change
+// before it goes on to the runway it was sent to.
+const changeWaitsFor = 2 * time.Minute
+
 // watchRunwayChange sends a departure taxiing to the runway in use to the new
 // one when the field changes runways. The taxi is issued again from where the
 // aircraft is, with "runway change" before it, and needs its readback like any
@@ -654,6 +713,9 @@ func goesPast(field *diagram, instruction TaxiInstruction, runway contract.Runwa
 // asked for stands. An aircraft already offered or given to Tower is Tower's.
 // Where the new route is held by traffic or cannot be routed, nothing is said:
 // the aircraft keeps its instruction and Ground tries again on the next report.
+// After changeWaitsFor it goes on with the taxi it has as well, and is given to
+// Tower at the old runway if it gets there first. At the head of a line it has no
+// way back, because the aircraft behind it hold the only taxiway.
 func (m *Module) watchRunwayChange(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	instruction := state.Taxi
 	if instruction == nil || !instruction.DestinationRunway || instruction.Inbound || instruction.Unspoken {
@@ -677,6 +739,12 @@ func (m *Module) watchRunwayChange(ctx context.Context, rec *recorder, state Sta
 		return contract.Outcome{}, true, err
 	}
 	if !issues(outcome) {
+		waits := instruction.ChangeWaits
+		if !sameRunway(waits.Runway, now) {
+			rec.Add(eventRunwayChangeWaits, runwayChangeWaits{Runway: now, Since: input.Since()})
+		} else if input.Since().Sub(waits.Since) >= changeWaitsFor {
+			return contract.Outcome{}, false, nil
+		}
 		outcome, err := rec.Silent("ground_runway_change_waiting")
 		return outcome, true, err
 	}

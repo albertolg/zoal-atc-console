@@ -188,14 +188,6 @@ func toGround(e contract.Element) bool {
 	return e.Kind == contract.ElementContact && e.Station == string(contract.RoleGround)
 }
 
-// eastOf14 is holding short of 14 from the far side, between the hold line
-// and Alpha 3.
-func eastOf14() contract.WorldView {
-	return contract.WorldView{Ownship: contract.AircraftState{
-		LatitudeDeg: 45.319665, LongitudeDeg: -75.663959, OnGround: true, AircraftType: "A320",
-	}}
-}
-
 // cancelled is a flag that something instructed later takes back.
 func cancelled(flag exploration.Flag, match func(contract.Element) bool) exploration.Flag {
 	flag.Cancelled = match
@@ -306,7 +298,7 @@ func departureConsole() exploration.Console {
 			"crossed":  {World: onGround("a4"), Next: []exploration.Move{{To: "hold25", Needs: []string{"taxi"}}, {To: "east14", Needs: []string{"to gate"}}}},
 			// Sent back to the gate from beyond 14: short of it from the other
 			// side, and across again once Tower says so.
-			"east14":     {World: eastOf14(), Next: []exploration.Move{{To: "recrossing", Needs: []string{"cross"}}}},
+			"east14":     {World: onGround("east14"), Next: []exploration.Move{{To: "recrossing", Needs: []string{"cross"}}}},
 			"recrossing": {World: onGround("on1432"), Next: []exploration.Move{{To: "taxiing"}}},
 			"hold25":     {World: onGround("hold25"), Next: []exploration.Move{{To: "airborne", Needs: []string{"takeoff"}}, {To: "crossed", Needs: []string{"to gate"}}}},
 			"airborne":   {World: aloft(1, 250, 1500), Next: []exploration.Move{{To: "climbing"}}},
@@ -438,8 +430,13 @@ func arrivalConsoleFiled(plan contract.FlightPlan) exploration.Console {
 			// Gone around: past the field on runway heading, and back to Arrival.
 			"missed":  {World: aloft(3, 250, 3000), Next: []exploration.Move{{To: "terminal"}}},
 			"landed":  {World: rolling(), Next: []exploration.Move{{To: "vacated"}}},
-			"vacated": {World: onGround("a4"), Next: []exploration.Move{{To: "gate", Needs: []string{"taxi"}}}},
-			"gate":    {World: onGround("gate12")},
+			"vacated": {World: onGround("a4"), Next: []exploration.Move{{To: "hold14", Needs: []string{"taxi"}}}},
+			// The gate is on the other side of 14, and nobody crosses a runway
+			// without being told to.
+			"hold14":   {World: onGround("east14"), Next: []exploration.Move{{To: "crossing", Needs: []string{"cross"}}}},
+			"crossing": {World: onGround("on1432"), Next: []exploration.Move{{To: "crossed"}}},
+			"crossed":  {World: onGround("a2"), Next: []exploration.Move{{To: "gate", Needs: []string{"taxi"}}}},
+			"gate":     {World: onGround("gate12")},
 		},
 		Flags: []exploration.Flag{
 			heard("descend", "CZUL_CTR", kind(contract.ElementDescend, contract.ElementDescendVia)),
@@ -452,6 +449,7 @@ func arrivalConsoleFiled(plan contract.FlightPlan) exploration.Console {
 			cancelled(heard("around", "CYOW_TWR", goingAround),
 				kind(contract.ElementClearedLand, contract.ElementClearedApproach, contract.ElementClearedVisual)),
 			heard("taxi", "CYOW_GND", kind(contract.ElementTaxi)),
+			cancelled(heard("cross", "CYOW_TWR", kind(contract.ElementCrossRunway)), toGround),
 		},
 		Skip:      []string{"radio_check"},
 		Options:   2,

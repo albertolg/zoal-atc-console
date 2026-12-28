@@ -282,6 +282,7 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	if altitude > 0 && (descending || raised || climbed || restate) {
 		level = assignWords(verb, altitude, m.airportFor(ctx, input))
 	}
+	assignment.LevelKept = altitude > 0 && level == nil
 	assignment.Phrase = contract.PhraseOf(vectorsWords(callsign, assignment.Turn,
 		assignment.HeadingDeg, level, descending, speedWords(ownship, speed, m.standard(ctx, input)), procedure, runway, visual))
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
@@ -470,7 +471,7 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 		At: input.Since(), HeadingTrueDeg: trueHeading, Turn: turnWord(input.World.Ownship.HeadingDeg, trueHeading),
 	}
 	if state.Assigned != nil {
-		assignment.AltitudeFt = state.Assigned.AltitudeFt
+		assignment.AltitudeFt, assignment.LevelKept = state.Assigned.AltitudeFt, true
 	}
 	assignment.Phrase = contract.PhraseOf(headingWords(input.Flight.Callsign, assignment.Turn, assignment.HeadingDeg))
 	descending := false
@@ -480,7 +481,7 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 	oweOverGround(rec, state, join, lowest)
 	if raised := m.raisedFurther(ctx, input, trueHeading, ground.levelFt, needFt); raised > 0 {
 		verb := m.verbTo(ctx, input, raised)
-		assignment.AltitudeFt = raised
+		assignment.AltitudeFt, assignment.LevelKept = raised, false
 		assignment.Phrase = contract.PhraseOf(together(input.Flight.Callsign, assignment.Words(),
 			assignWords(verb, raised, m.airportFor(ctx, input))))
 		descending = verb == verbDescend
@@ -494,7 +495,7 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 		}
 		if level := m.separatedDescent(ctx, rec, going, input, f, trueHeading, join, needFt); level > 0 &&
 			float64(level) < input.World.Ownship.AltitudeFtMSL-100 {
-			assignment.AltitudeFt = level
+			assignment.AltitudeFt, assignment.LevelKept = level, false
 			assignment.Phrase = contract.PhraseOf(together(input.Flight.Callsign, assignment.Words(),
 				assignWords(verbDescend, level, m.airportFor(ctx, input))))
 			descending = true

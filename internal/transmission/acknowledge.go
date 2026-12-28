@@ -193,6 +193,12 @@ func (w *Worker) undelivered(ctx context.Context, waiting Waiting, outcome atcru
 // stopped being true while it waited for the channel. Like undelivered, it is
 // false where that is not so or not this console's to say.
 func (w *Worker) stale(ctx context.Context, waiting Waiting, outcome atcruntime.OutcomeEvent) (bool, error) {
+	return w.unsaid(ctx, waiting, outcome, "transmission not said, out of date before the channel was free")
+}
+
+// unsaid tells the controller that a transmission in line was never said and is to be
+// decided again, and logs why.
+func (w *Worker) unsaid(ctx context.Context, waiting Waiting, outcome atcruntime.OutcomeEvent, why string) (bool, error) {
 	transmission := *outcome.Outcome.Transmission
 	record, _, err := w.flights.Get(ctx, outcome.FlightID)
 	if err != nil {
@@ -202,7 +208,7 @@ func (w *Worker) stale(ctx context.Context, waiting Waiting, outcome atcruntime.
 	if err != nil || !settled {
 		return false, err
 	}
-	w.log.Info("transmission not said, out of date before the channel was free",
+	w.log.Info(why,
 		"flight_id", outcome.FlightID, "role", outcome.Role, "station", transmission.StationID,
 		"transmission_id", transmission.ID, "category", transmission.Category,
 		"waited", w.config.Now().Sub(waiting.Decided.OccurredAt).Round(time.Second))

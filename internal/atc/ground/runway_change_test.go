@@ -2,8 +2,11 @@ package ground_test
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,4 +96,69 @@ func TestARunwayThePilotAskedForStaysThroughARunwayChange(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, result.Transmission)
 	assert.Equal(t, "07", groundState(t, h).Taxi.Destination)
+}
+
+// At a simulated Denver the field turned from west to north at minute 120 as UAL480
+// stopped at the hold line of 25. Three aircraft had come up behind it on Golf, the only
+// way back, so no route to the new runway could be reserved. Ground went on trying for the hour
+// left and never gave it to Tower, and 20 aircraft stood behind it. These are the
+// positions at minute 127.
+func TestAnAircraftAtTheOldRunwayGoesToTowerWhenItCannotBeTaxiedToTheNewOne(t *testing.T) {
+	body, err := os.ReadFile("testdata/kden_surface.json")
+	require.NoError(t, err)
+	var surface contract.Surface
+	require.NoError(t, json.Unmarshal(body, &surface))
+	golf := []string{"n135", "n136", "n134", "n467", "n468", "n393"}
+
+	for _, test := range []struct {
+		name   string
+		behind []string
+		tower  bool
+	}{
+		{"a line behind it", []string{"UAL2643", "SKW5757", "UAL1874"}, true},
+		{"nobody behind it", nil, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			field := &turningField{runway: "25"}
+			zones := newAuthority()
+			h, err := scenario.New(ground.New(ground.Dependencies{
+				Model: judging("taxi_request", 0.95, nil), Zones: zones, Field: field.configuration(),
+				Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+					return surface, true, nil
+				}),
+			}))
+			require.NoError(t, err)
+			h.Flight(contract.FlightView{ID: "UAL480", Callsign: "UAL480"})
+			h.Station(contract.StationView{ID: "KDEN_GND", Facility: "KDEN", FrequencyHz: groundChannel})
+			h.Tune(groundChannel)
+
+			onGolf := standingAt(39.849920, -104.684080)
+			onGolf.Ownship.HeadingDeg = 180
+			onGolf.Ownship.GroundspeedKts = 15
+			_, err = h.World(onGolf).Pilot(t.Context(), "Ground, request taxi")
+			require.NoError(t, err)
+			require.Equal(t, "25", groundState(t, h).Taxi.Destination)
+
+			for _, callsign := range test.behind {
+				for _, zone := range contract.ZonesAlong("KDEN", callsign, "taxi", time.Time{}, golf) {
+					zones.give(zone)
+				}
+			}
+			field.set("34L")
+			atTheLine := standingAt(39.841644, -104.684173)
+			atTheLine.Ownship.HeadingDeg = 181
+			_, err = h.World(atTheLine).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+			require.NoError(t, err)
+			if !test.tower {
+				assert.Equal(t, "34L", groundState(t, h).Taxi.Destination, "there is a way back")
+				return
+			}
+			assert.Empty(t, groundState(t, h).OfferedToTower, "the way back may come free in a moment")
+
+			h.Advance(2 * time.Minute)
+			_, err = h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+			require.NoError(t, err)
+			assert.Equal(t, "25", groundState(t, h).OfferedToTower)
+		})
+	}
 }

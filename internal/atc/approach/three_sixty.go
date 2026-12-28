@@ -56,7 +56,7 @@ func (m *Module) threeSixty(ctx context.Context, rec *recorder, state State, inp
 		HeadingDeg: f.assignedHeading(ownship.HeadingDeg), HeadingTrueDeg: ownship.HeadingDeg,
 	}
 	if state.Assigned != nil {
-		assignment.AltitudeFt = state.Assigned.AltitudeFt
+		assignment.AltitudeFt, assignment.LevelKept = state.Assigned.AltitudeFt, true
 	}
 	assignment.Phrase = contract.PhraseOf(address(input.Flight.Callsign, line("three_sixty_"+direction)))
 	rec.Add(eventVectorsAmended, vectorsAmended{Orbit: true})

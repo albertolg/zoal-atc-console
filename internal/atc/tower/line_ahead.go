@@ -11,7 +11,19 @@ import (
 // aheadInLine is another aircraft this departure has to follow to the runway,
 // whether or not it has called this position: just ahead of it (queuedBehind), or
 // anywhere on its way to the hold line.
+//
+// To one with its back to the runway, whoever is nearer the runway is behind it. It
+// follows only who is off its nose or on its way.
 func aheadInLine(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
+	if backToTheRunway(on, input.World.Ownship) {
+		if track, ahead := offItsNose(on, input); ahead {
+			return track, true
+		}
+		if way := wayToTheLine(surface, on, input.World.Ownship); way != nil {
+			return onTheWay(way, on, input)
+		}
+		input = withoutThoseBehind(input)
+	}
 	if track, queued := queuedBehind(on, inThisLine(surface, on, input)); queued {
 		return track, true
 	}
@@ -50,6 +62,12 @@ func stuckBehind(surface contract.Surface, on pavement, input contract.Input) (c
 		}
 	}
 	input.World.Tracks = standing
+	if backToTheRunway(on, ownship) {
+		if track, ahead := offItsNose(on, input); ahead {
+			return track, true
+		}
+		input = withoutThoseBehind(input)
+	}
 	if way := wayToTheLine(surface, on, ownship); way != nil {
 		if track, ahead := onTheWay(way, on, input); ahead {
 			return track, true
@@ -58,6 +76,59 @@ func stuckBehind(surface contract.Surface, on pavement, input contract.Input) (c
 	}
 	return queuedBehind(on, inThisLine(surface, on, input))
 }
+
+// backToTheRunway reports an aircraft facing away from the runway. Its taxi took it over
+// the runway, and it still has to go round to where it departs from.
+func backToTheRunway(on pavement, ownship contract.AircraftState) bool {
+	_, side, measured := besideRunway(on, ownship.Position())
+	_, heading, known := departureEnd(on)
+	if !measured || !known {
+		return false
+	}
+	away := heading + 90
+	if side < 0 {
+		away = heading - 90
+	}
+	return angleBetween(ownship.HeadingDeg, math.Mod(away+360, 360)) <= 90-besideDeg
+}
+
+// offItsNose is an aircraft stopped just in front of one with its back to the runway,
+// which cannot move until that one does. Anybody on the pavement is occupant's to find.
+func offItsNose(on pavement, input contract.Input) (contract.Track, bool) {
+	ownship := input.World.Ownship
+	for _, track := range input.World.Tracks {
+		meters, measurable := metersFromRunway(on.runway, stateAt(track.Position()))
+		if track.OnGround && track.Motion == contract.MotionStopped && nextInLine(ownship, ownship.HeadingDeg, track) &&
+			measurable && meters > halfWidthMeters(on.runway) {
+			return track, true
+		}
+	}
+	return contract.Track{}, false
+}
+
+// withoutThoseBehind leaves out whoever is just behind the tail of this aircraft.
+func withoutThoseBehind(input contract.Input) contract.Input {
+	ownship := input.World.Ownship
+	kept := make([]contract.Track, 0, len(input.World.Tracks))
+	for _, track := range input.World.Tracks {
+		if !nextInLine(ownship, math.Mod(ownship.HeadingDeg+180, 360), track) {
+			kept = append(kept, track)
+		}
+	}
+	input.World.Tracks = kept
+	return input
+}
+
+// nextInLine reports an aircraft just off this one on a heading, nose to tail with it.
+func nextInLine(ownship contract.AircraftState, heading float64, track contract.Track) bool {
+	here, at := ownship.Position(), track.Position()
+	end := here.Destination(heading, noseToTailMeters/geo.MetersPerNauticalMile)
+	return here.SurfaceMeters(at) > onTaxiwayMeters && at.MetersFromSegment(here, end) <= onTaxiwayMeters
+}
+
+// noseToTailMeters is how far in front of an aircraft one stopped nose to tail with it
+// can be, centre to centre: two airliners and the gap between them.
+const noseToTailMeters = 80.0
 
 // onTheWay is an aircraft on the ground on this way, and not going back along it. One
 // closer than onTaxiwayMeters is beside this one, not ahead of it: each would be on the
@@ -94,6 +165,13 @@ func wayToTheLine(surface contract.Surface, on pavement, ownship contract.Aircra
 	if meters, measurable := metersFromRunway(on.runway, ownship); !measurable || meters > lineMeters {
 		return nil
 	}
+	return wayToAnyLine(surface, on, ownship)
+}
+
+// wayToAnyLine is the same however far from the runway the aircraft is: where a taxiway
+// goes round the end of a runway, the line to cross at can be farther from it than any
+// line a departure waits at.
+func wayToAnyLine(surface contract.Surface, on pavement, ownship contract.AircraftState) []taxiSegment {
 	nodes, next := taxiways(surface)
 	here := ownship.Position()
 	meters, before, done := map[string]float64{}, map[string]string{}, map[string]bool{}

@@ -98,3 +98,97 @@ func TestACrossingWaitsOnlyForOneOnItsWay(t *testing.T) {
 		})
 	}
 }
+
+// roundTheEndOf34R is where Denver's arrivals cross 34R to the terminals, as the
+// simulator's diagram has it. The taxiway goes round the end of the runway, and the
+// hold line is 440 metres before it.
+func roundTheEndOf34R() contract.Surface {
+	node := func(id, runway string, latitude, longitude float64) contract.SurfaceNode {
+		kind := contract.SurfaceTaxiway
+		if runway != "" {
+			kind = contract.SurfaceRunwayHold
+		}
+		return contract.SurfaceNode{ID: id, Kind: kind, Runway: runway, LatitudeDeg: latitude, LongitudeDeg: longitude}
+	}
+	return contract.Surface{AirportID: "KDEN", Name: "Denver Intl", Runways: []contract.Runway{
+		{WidthFt: 150, Ends: []contract.RunwayEnd{
+			{Ident: "16L", LatitudeDeg: 39.8970398, LongitudeDeg: -104.6868232}, {Ident: "34R", LatitudeDeg: 39.8641071, LongitudeDeg: -104.6872056}}},
+	}, Nodes: []contract.SurfaceNode{
+		node("delta", "", 39.865256, -104.694311), node("five", "", 39.860576, -104.690875), node("corner", "", 39.860356, -104.690408),
+		node("west", "", 39.860383, -104.694367), node("near", "34R", 39.860352, -104.689737), node("far", "34R", 39.860320, -104.685112),
+	}, Edges: []contract.SurfaceEdge{
+		{From: "delta", To: "five", Taxiway: "D5"}, {From: "five", To: "corner", Taxiway: "D5"}, {From: "west", To: "corner", Taxiway: "WB"},
+		{From: "corner", To: "near", Taxiway: "WB"}, {From: "near", To: "far", Taxiway: "WB"},
+	}}
+}
+
+// The recorded positions there, 89 and 151 minutes into a simulated flight.
+var (
+	swa1645 = facingAt(39.860350, -104.689800, 90)  // First, at the hold line.
+	skw420x = facingAt(39.860418, -104.690537, 122) // Behind it.
+	swa3428 = facingAt(39.860860, -104.691080, 151) // Behind SKW420X, an hour later.
+)
+
+// crossing34R is an aircraft lent to Tower to cross 34R, and what it is told when it calls.
+func crossing34R(t *testing.T, view contract.WorldView) (*scenario.Harness, *contract.Transmission) {
+	t.Helper()
+	h := working(t, "KDEN", "KDEN_TWR", tower.Dependencies{
+		Model: judging("crossing_request", 0.95, map[string]string{"runway": "34R"}),
+		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+			return roundTheEndOf34R(), true, nil
+		}),
+		Runways: newAuthority(), Stations: stations(),
+	})
+	_, err := h.Coordination(t.Context(), lentToCross("34R", "Gate C23"))
+	require.NoError(t, err)
+	result := checksIn(t, h.World(view))
+	require.NotNil(t, result.Transmission)
+	return h, result.Transmission
+}
+
+// At Denver SKW420X was cleared across 34R from behind SWA1645, 500 metres from the runway.
+func TestACrossingWaitsForTheOneAheadAtALineFarFromTheRunway(t *testing.T) {
+	for name, line := range map[string][2]contract.AircraftState{
+		"SKW420X behind SWA1645": {swa1645, skw420x}, "SWA3428 behind SKW420X": {skw420x, swa3428},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, said := crossing34R(t, seenFrom(line[1], line[0]))
+			assert.Equal(t, "TEST123, hold short of runway three four right.", said.Text)
+			_, said = crossing34R(t, seenFrom(line[0], line[1]))
+			assert.Contains(t, said.Text, "cross runway three four right", "the first is not behind the second")
+		})
+	}
+}
+
+// Neither had moved when the way was free. They were told nothing more, and SKW420X stood
+// there for 88 minutes with three others behind it.
+func TestAnAircraftStoppedWhereItWasToldToHoldIsClearedAcross(t *testing.T) {
+	h, _ := crossing34R(t, seenFrom(skw420x, swa1645))
+	require.Nil(t, reportAfter(t, h, time.Minute).Transmission)
+	cleared := reportAfter(t, h.World(seenFrom(skw420x)), time.Minute)
+	require.NotNil(t, cleared.Transmission)
+	assert.Contains(t, cleared.Transmission.Text, "cross runway three four right")
+}
+
+func TestACancelledCrossingFarFromTheRunwayIsClearedAgain(t *testing.T) {
+	h, said := crossing34R(t, seenFrom(skw420x))
+	delivered(t, h, said.ID, true)
+	require.Nil(t, reportAfter(t, h, 80*time.Second).Transmission)
+	cancelled := reportAfter(t, h, 80*time.Second)
+	require.NotNil(t, cancelled.Transmission)
+	require.Contains(t, cancelled.Transmission.Text, "cancel crossing clearance")
+	delivered(t, h, cancelled.Transmission.ID, true)
+	require.Nil(t, reportAfter(t, h, 5*time.Second).Transmission)
+
+	cleared := reportAfter(t, h, 2*time.Minute)
+	require.NotNil(t, cleared.Transmission)
+	assert.Contains(t, cleared.Transmission.Text, "cross runway three four right")
+}
+
+// One that has gone somewhere else is not waiting there any more.
+func TestAnAircraftThatTaxiedAwayFromWhereItWasToldToHoldIsNotCleared(t *testing.T) {
+	h, _ := crossing34R(t, seenFrom(skw420x, swa1645))
+	gone := reportAfter(t, h.World(seenFrom(facingAt(39.860383, -104.694367, 270))), time.Minute)
+	assert.Nil(t, gone.Transmission)
+	assert.Equal(t, "tower_held_crossing_not_at_the_runway", gone.Outcome.NoActionReason)
+}

@@ -187,3 +187,20 @@ func TestContinueTaxiKeepsTheHoldShortAhead(t *testing.T) {
 	advance(f, 400, func(f *Flight) bool { return f.Phase == PhaseStopped })
 	assert.Less(t, DistanceNM(f.State.Position, route[2])*MetresPerNM, 50.0, "crossed and taxied on")
 }
+
+// Told to hold position by an alert, it stands through "contact Tower" and goes on
+// again only when Tower clears it across.
+func TestAContactDoesNotEndAHoldPosition(t *testing.T) {
+	start := At(45.32, -75.66)
+	route := []geo.Point{Destination(start, 90, 0.2), Destination(start, 90, 0.4), Destination(start, 90, 0.6)}
+	f := Parked(start, 90, 374, a320)
+	f.Obey([]contract.Element{{Kind: contract.ElementTaxi, Runway: "07", Route: route, HoldShort: []string{"32"}}}, "CYOW", &midway{})
+	advance(f, 20, nil)
+	f.Obey([]contract.Element{contract.Actionless(contract.ElementHoldPosition)}, "CYOW", &midway{})
+	f.Obey([]contract.Element{contract.Contact("tower", 118300000)}, "CYOW", &midway{})
+	f.Advance(30)
+	require.Zero(t, f.State.GroundspeedKts)
+	f.Obey([]contract.Element{contract.OnRunway(contract.ElementCrossRunway, "32")}, "CYOW", &midway{})
+	f.Advance(10)
+	assert.Positive(t, f.State.GroundspeedKts)
+}

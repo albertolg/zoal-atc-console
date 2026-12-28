@@ -132,6 +132,9 @@ func (m *Module) cancelCrossing(ctx context.Context, rec *recorder, input contra
 // sayCancelled tells the pilot, or records that they are still to be told.
 func (*Module) sayCancelled(rec *recorder, input contract.Input, crossing Crossing, cancelled CancelledCrossing, reason string, timers ...contract.TimerChange) (contract.Outcome, error) {
 	words := cancelCrossingWords(input.Flight.Callsign, crossing.Runway)
+	if crossing.Passing != nil {
+		words = cancelPassingWords(input.Flight.Callsign, crossing.Runway)
+	}
 	cancelled.saidIn(input, words)
 	rec.Add(eventCrossingCancelled, crossingCancelled{
 		Runway: crossing.Runway, Reason: reason, HoldUntil: crossing.HoldUntil, Cancelled: cancelled,
@@ -270,7 +273,7 @@ func passedIt(surface contract.Surface, crossing Crossing, runway contract.Runwa
 	return overTheRunway(crossing, runway, ownship) ||
 		wentRound(crossing, runway, ownship, meters) || roundAndAway(crossing, runway, ownship) ||
 		atItsOwnRunway(surface, crossing, runway, ownship, meters) ||
-		atTheNextRunway(surface, crossing, runway, ownship, meters)
+		atTheNextRunway(surface, crossing, runway, ownship, meters) || passedTheLine(crossing, ownship)
 }
 
 // followAcross works an aircraft that went after its crossing was taken back. The

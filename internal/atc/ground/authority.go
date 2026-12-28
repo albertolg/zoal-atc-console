@@ -54,12 +54,18 @@ func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []
 		input.Station.Facility, input.Flight.ID, "taxi",
 		input.Since().Add(routeAuthority), path)
 	_, after := piece(zones, path, to)
-	reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marked(after, "taxi")...))
+	taking := append(slices.Clone(zones), marked(after, "taxi")...)
+	before, err := m.zones.Held(ctx, input.Station.Facility, input.Flight.ID)
+	if err != nil {
+		return contract.SurfaceReservation{}, true
+	}
+	reservation, err := m.zones.Reserve(ctx, taking)
 	if err != nil {
 		// Another console may already have given this pavement away, so an
 		// unreachable authority refuses the route.
 		return contract.SurfaceReservation{}, true
 	}
+	reservation = m.notPastAPush(ctx, input, taking, before, reservation)
 	if reservation.Granted && len(after) > 0 {
 		places := make([]string, 0, len(after))
 		for _, zone := range after {
@@ -344,6 +350,10 @@ const opposingKts = 3.0
 // With a nil taxiing there is nothing to ask, and every stopped aircraft is a
 // leader.
 //
+// A stopped aircraft behind this one is not in its way (behindOnRoute). Of two that
+// stand one behind the other, each held for the other, the one in front goes. Without
+// taxiing, as for a pushback, there is no behind.
+//
 // An aircraft parked on a stand beside the route is ignored, except on the
 // stand the route leads to or from. One in the queue at the runway the route
 // ends at is always a leader.
@@ -386,6 +396,10 @@ func blockingTraffic(field *diagram, input contract.Input, path []string, at tim
 		case track.Motion == contract.MotionMoving && track.GroundspeedKts >= opposingKts &&
 			opposed(track.GroundTrackDeg, heading):
 			return blocker{track: track, where: where, why: "opposing"}, trafficHold
+		case stopped && taxiing != nil && behindOnRoute(field, ownship, track, path):
+			// A route starts at the nearest charted place, which can be behind the
+			// aircraft, with somebody standing there.
+			continue
 		case stopped && !queuedAtEnd(field, track, path) && taxiing.notGoingThisWay(track.FlightID, path):
 			return blocker{track: track, where: where, why: "holding"}, trafficHold
 		}

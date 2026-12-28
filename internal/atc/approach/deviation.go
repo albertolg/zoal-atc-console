@@ -105,6 +105,7 @@ func (m *Module) offVectors(ctx context.Context, rec *recorder, state State, inp
 	check.SpeedKts, check.SpeedResumed, check.Expedite, check.Turn = 0, false, false, contract.TurnEither
 	var said []contract.Words
 	var elements []contract.Element
+	check.LevelKept, check.HeadingKept = !offLevel, !offHeading
 	if offHeading {
 		check.Turn = turnWord(ownship.HeadingDeg, assigned.HeadingTrueDeg)
 		said = append(said, line("check_heading"), headingClause(check.Turn, check.HeadingDeg))

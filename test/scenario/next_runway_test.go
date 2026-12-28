@@ -101,7 +101,7 @@ func TestAnAircraftAtTheNextRunwayIsHandedBackAndClearedAcrossThat(t *testing.T)
 	_, err = gnd.Press(t.Context(), menu.Items[0].Key)
 	require.NoError(t, err)
 
-	assert.Equal(t, "TEST123, cross runway two eight right.", cleared(place(41.967412, -87.891182, 89.9, 0)))
+	assert.Equal(t, "TEST123, proceed past the runway two eight right hold line.", cleared(place(41.967412, -87.891182, 89.9, 0)))
 	reports(twr, place(41.967417, -87.887789, 89.9, 15))
 	_, held := runways.Held("KORD", "10L/28R")
 	require.True(t, held)

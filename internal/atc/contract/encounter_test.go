@@ -91,6 +91,22 @@ func TestEachEncounterIsDueOnceOfEachKind(t *testing.T) {
 	ids, _ = due(contract.EncountersTold{}, behindLoss, behindDanger)
 	assert.Equal(t, []string{"danger"}, ids, "a real alert is said to both")
 
+	// Another position works the one behind. It is left to that position while there is
+	// time, and no longer.
+	closing := func(degreesEast float64) contract.OtherAircraft {
+		other := beside("other", degreesEast, 9000)
+		other.Station, other.Track.GroundspeedKts = "CZUL_CTR", 400
+		return other
+	}
+	far, near := closing(-0.16), closing(-0.1)
+	ids, _ = due(contract.EncountersTold{}, far)
+	assert.Empty(t, ids, "theirs first")
+	ids, _ = due(contract.EncountersTold{}, near)
+	assert.Equal(t, []string{"other"}, ids, "still coming with under a minute left")
+	far.Station = ""
+	ids, _ = due(contract.EncountersTold{}, far)
+	assert.Equal(t, []string{"other"}, ids, "nobody works it")
+
 	for found := range watch.Due(input, 9000, []contract.OtherAircraft{loss, danger}, contract.EncountersTold{}) {
 		assert.Equal(t, "loss", found.Other.Track.ID)
 		break

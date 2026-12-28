@@ -2202,7 +2202,7 @@ Ground names every runway on the route and the aircraft stops short of each, it 
 
 **Left as it is.** In the other 16 the taxi goes round over a third runway that is not on the straight way. Ground knows
 its route and Tower does not. If the handoff said that another crossing follows, nothing would have to be judged from the
-diagram, but that is a change to Ground too.
+diagram, but that is a change to Ground too. It says so since T111.
 
 **Tests.** `third_runway_test.go`, on the recorded positions. Not verified in the simulator.
 
@@ -2250,7 +2250,7 @@ still stopped on 27L with nothing ahead of it. No clearance that was said would 
   until it is cleared. SKW4680 lost a "continue" in this flight, called again and was cleared to land. ENY3695 lost a
   hold short, called again and heard the next one. It then stood behind another aircraft to the end.
 - "Contact Ground" is not either. SKW4651 lost it at Moline after crossing 13, at minute 119.8, and stood on Tower's
-  frequency for the rest of the flight. It holds no runway.
+  frequency for the rest of the flight. It holds no runway. It is said again since T110.
 - A first takeoff clearance reported as not played is still withdrawn, and the pilot has to call.
 - "Go around" without a result is not said again.
 
@@ -2529,7 +2529,7 @@ neither.
 
 **Left as it is.**
 - Spacing arrivals to runways that cross is Approach's.
-- Runways that do not cross but whose paths do (3-9-9), such as 22L at O'Hare under the final to 28R.
+- Runways that do not cross but whose paths do (3-9-9), such as 22L at O'Hare under the final to 28R. Finals: T104.
 - Wake turbulence behind an aircraft on a crossing runway (3-9-8 c, 3-10-4 c), and telling each about the other
   (3-9-8 a, 3-10-4 a).
 - A departure cleared for takeoff that stands there keeps the crossing, and arrivals to the other runway go around.
@@ -2766,7 +2766,7 @@ Everyone went. Without the turn the longest wait was 273 seconds instead of 159 
   put UAL2802 and ENY3695 within half a mile.
 
 **Left as it is.**
-- Straight out off parallels 2,500 feet and more apart is not held for one still on the ground, although 5-8-3 b asks for 15 degrees.
+- Straight out off parallels 2,500 feet and more apart is not held for one still on the ground, although 5-8-3 b asks for 15 degrees. Closed by T102.
 - UAL530 off 22L and AAL2731 off 28R (0.92 miles) are still cleared together. Their courses do not cross within eight
   miles, and Departure turned one toward the other.
 - Tower still chooses a diverging heading by the aircraft ahead alone. Two that cross now wait. A heading clear of the
@@ -2926,3 +2926,267 @@ The words are the same.
 diverging heading is less than half a circle from the runway's.
 
 **Tests.** Every scenario (`test/scenario/elements.go`). Not verified in the simulator.
+
+## T99: cleared across from behind another, 500 metres from the runway
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/3). Arrivals cross 34R on Whiskey Bravo, which goes round the end of
+the runway. Its hold line is 440 metres before the end. SWA1645 stood at the line from minute 88, still with Ground. SKW420X stopped 63
+metres behind it, called Tower at 89.4, and was told "cross runway three four right". It could not move, and the crossing was
+cancelled at 92.0. SWA3428, behind SKW420X, was told the same at 151.5.
+
+**Why.** Who is ahead was asked only of an aircraft within 450 metres of the runway, the farthest a departure waits. These two were at
+500 and 490.
+
+**What changed** (`wayToAnyLine`). For a crossing the way to the hold line is looked at however far from the runway the aircraft
+is. It still has to be within 450 metres of taxiing from the line, and the one ahead within 150 metres. Departures are as before.
+
+**Safe because** it only makes the one behind wait. Of the 155 crossings given in kden/3, kord/23 and kmia/1, it holds these two and
+the one T96 is about. No two aircraft beside 34R, 34L or 25 at Denver, 27C at O'Hare or 08R at Miami wait for each other.
+
+**What a pilot hears.** "Hold short of runway three four right", and the crossing when it is first, without calling again (T100).
+
+**Tests.** `TestACrossingWaitsForTheOneAheadAtALineFarFromTheRunway`, on the recorded positions. Not verified in the simulator.
+
+## T100: told to hold short, and never spoken to again
+
+**What happened.** The same flight (T99). SWA1645 crossed at minute 95.7, and nobody was in front of SKW420X any more. It had been told
+"hold position", so it did not move up, and Tower took it for an aircraft that had taxied away from the line: it was 500 metres from the
+runway and 69 from the hold line, and 60 counts as at the line. It stood there for 88 minutes, to the end. SWA3428,
+SWA3967 and UAL2493, landed on 34L, stopped behind it from minute 151, and SWA1241 was held on the apron for them.
+
+**What changed** (`waitsWhereTold`). An aircraft stopped within 20 metres of where it was told to hold short, or of where it was
+cleared from before the crossing was cancelled, is waiting to cross, however far that is from the runway.
+
+**Safe because** a call from the same place is already answered with the crossing. Every check a call gets is made: the
+runway, final, who is ahead, room beyond and the hold on the runway. One that has moved somewhere else is still left alone.
+
+**What a pilot hears.** The crossing they were waiting for, without calling again.
+
+**Left as it is.** One that moved up more than 20 metres and stopped again short of the line has to reach the line, or call.
+
+**Tests.** `TestAnAircraftStoppedWhereItWasToldToHoldIsClearedAcross`, `TestACancelledCrossingFarFromTheRunwayIsClearedAgain` and
+`TestAnAircraftThatTaxiedAwayFromWhereItWasToldToHoldIsNotCleared`, on the recorded positions. Not verified in the simulator.
+
+## T101: cleared for takeoff with its back to the runway
+
+**What happened.** The same flight (T99). After the change to 35L four departures had a taxi that crosses 35L on Echo Alpha and goes down
+Mike to its end. Ground handed them over at the first hold line, as ready to depart. Told to line up or cleared for takeoff there, they
+went on along their taxi, across the runway. SWA874 stopped at Mike at minute 155, behind others, and lost its clearance. SWA1471 stopped 66
+metres behind it at 163. SWA1471 was then cleared for takeoff three times and could not move: 35L was kept for it for about 8 of the
+last 17 minutes, and SWA1650 waited 17 minutes. SWA874 was held for SWA1471, which was behind it, and blocked Mike.
+
+**Why.** Who is ahead is told by who is nearer the runway. For an aircraft facing away from it that is the one behind.
+
+**What changed** (`backToTheRunway`). For a departure facing within 60 degrees of straight away from its runway:
+
+- one stopped within 80 metres off its nose is ahead of it (`offItsNose`). It is not cleared, and a clearance it has is taken back, as in T80;
+- one nearer the runway is not ahead of it. Where the diagram shows its way to the hold line, only one on that way is. Where it does not,
+  one just behind its tail is left out.
+
+**Safe because** a departure at its line does not face away from the runway. Of the 592 line-up and takeoff clearances in kden/3, kord/23
+and kmia/1, it changes the three given to SWA1471 and no other.
+
+**What a pilot hears.** No new words: "hold short of runway three five left, traffic departing", or the cancellation T80 says.
+
+**Left as it is.** Tower still clears an aircraft whose taxi crosses the runway it departs from as if it were at an intersection. Tower
+does not see the taxi route. Ground knows it, and could hand it over to cross.
+
+**Tests.** `back_to_runway_test.go`, on the recorded positions. Not verified in the simulator.
+
+## T102: two departures side by side off parallel runways, on one course
+
+**What happened.** Found on paper, before Denver departs from 34L and 34R together. They are 2,589 feet apart, just over the 2,500 at
+which T91 takes two runways for one. Two departures whose procedures go the same way did not cross, so both were cleared at once and
+would fly half a mile apart. Atlanta and Dallas depart from such parallels today. T91 left this open.
+
+**The rule.** FAA JO 7110.65 5-8-3 b allows simultaneous takeoffs off parallels at least 2,500 feet apart only if "courses diverge by 15
+degrees or more immediately after departure", which its note says is a turn that "commences no later than 2 miles from the DER". Without
+that it is the three miles of 5-5-4. 5-8-3 c needs only 10 degrees when both are on RNAV procedures.
+
+**What changed** (`departure_paths.go`).
+- Off parallels less than three miles apart, two departures go together only where both courses are known and turn away from each other
+  by 15 degrees within two miles of the runway, and are still that far apart in course at four miles.
+- Otherwise the second waits until the first is in the air and three miles ahead, or one mile once their courses differ by 15 degrees: what
+  Tower asks behind a departure off the same runway. A procedure that is not found, or a route with no known first fix, is not known.
+- A heading flown to meet the course published to the next fix ends where it meets that course, as the console's own aircraft fly it
+  (#1651). It was drawn two miles long, so that none of Atlanta's procedures turned in time.
+- An aircraft lined up that waits for distance behind a departure off the other runway keeps the next turn. 34R begins 0.73 miles farther
+  north than 34L, so the next one off 34L had its three miles first, every time, and 34R could wait for as long as 34L had a queue.
+
+Beside an arrival to a parallel (3-8-3, `final_traffic.go`) nothing changes. That rule is about the runways, not two aircraft climbing out.
+
+**What a pilot hears.** No new words: "line up and wait", then the takeoff clearance without calling again.
+
+**What it costs.** Tower's own checks over the departures of each timetable or recording, one after another on each runway, with no arrivals
+and every aircraft a medium jet:
+
+| | Cleared side by side before | Held by this rule alone, median, longest | Take-offs in the busiest hour | Longest wait at the front |
+| --- | --- | --- | --- | --- |
+| Denver, 34L and 34R, as shared now | 0 | 4, 60, 60 s | 35 to 36 | 34R: hours, to 140 s |
+| Denver, each on the side it turns to | 7 | 8, 60, 60 s | 64 to 63 | 140 to 145 s |
+| Atlanta, 08R and 09L | 15 | 25, 50, 65 s | 55 to 54 | 145 to 145 s |
+| O'Hare, kord/23, 27L and 28R | 12 | 16, 60, 65 s | 75 to 75 | 412 to 180 s |
+| Miami, kmia/1, 08R alone | 0 | 0 | 21 to 21 | no change |
+
+At O'Hare the mean take-off is 30 seconds later, at Atlanta six minutes at the end of a long queue (132 off in three hours, not 140).
+
+**Left as it is.**
+- The 10 degrees of 5-8-3 c. `contract.Procedure` does not say that a procedure is RNAV. With it Atlanta loses nothing.
+- Denver's two runways work almost as one while each departure is on the side it turns away from: 94% of pairs cross. Which runway a
+  departure gets is not Tower's.
+- One with no procedure waits, although a heading given with its clearance could turn it away from the one beside it.
+- Two VFR departures wait too, as they do on one runway.
+
+**Tests.** `side_by_side_test.go`, on the published thresholds, fixes and procedures. Not verified in the simulator.
+
+## T104: cleared for takeoff under an arrival to another runway (#1703)
+
+**What happened.** Simulated O'Hare, kord/23. The final to 28C passes over 22L 600 metres from its start, a third of a mile before 28C.
+RPA3436 was on its take-off roll there when UAL467 went over it, 158 feet above. Counted from the recordings, the arrival passed over the
+departure runway before the departure was past that place in five take-offs:
+
+| Departure | Arrival | Into the roll | Closest |
+| --- | --- | --- | --- |
+| O'Hare 22L, RPA3436 | UAL467, 28C | 21 s | 0.02 NM, 158 ft |
+| O'Hare 22L, SKW6434 | AAL3174, 28C | 25 s | 0.08 NM, 151 ft |
+| O'Hare 22L, DAL2570 | GJS4393, 28C | 5 s | 0.22 NM, 206 ft |
+| O'Hare 22L, SKW5261 | UAL247, 28C | 44 s | 0.64 NM, 235 ft |
+| Denver 25, SKW4759 (kden/3) | SWA1241, 34L | 41 s | 0.28 NM, 322 ft |
+
+That is 4 of 60 off 22L and 1 of 37 off 25. Miami (kmia/1) had none.
+
+**Why.** T89 looks for traffic on another runway only where the pavements cross.
+
+**The rule.** FAA JO 7110.65 3-9-9 b: "Separate departing aircraft from an aircraft using a nonintersecting runway when the flight paths
+intersect by ensuring that the departure does not begin takeoff roll until" the preceding arrival "has completed the landing roll and will
+hold short of the projected intersection, passed the projected intersection, or has crossed over the departure runway". And c: "If the
+extended centerline of a runway crosses a converging runway or the extended centerline of a converging runway at a distance of 1 NM or
+less from either departure end, apply the provisions of paragraph 3-9-8".
+
+**What changed** (`arrivalOverhead` in `crossing_runways.go`).
+- A departure is not cleared in front of an arrival whose final passes over its runway, or over its line within a mile of its far end,
+  until the arrival has passed that place. Only the last three miles of a final count; farther out it is more than 1,000 feet up.
+- One far enough out does not hold it. The measure is T89's: three miles from the place, or more where the departure needs longer to
+  be past it.
+- The departure only looks. It takes no hold, so no arrival is sent around for it, and nothing is taken back once it is cleared.
+
+**What a pilot hears.** No new words: "hold short of runway two two left, landing traffic", then the takeoff clearance without calling again.
+
+**What gives a departure its gap.** Nobody makes one. It goes as soon as the next arrival is more than three miles from the place. The
+closest two arrivals to one runway in kord/23 and kden/3 were 112 seconds apart, about 4.4 miles. A stream three miles apart would hold it for
+as long as it lasted, as one on its own final does.
+
+**What it costs.** 14 of 61 clearances off 22L are held, for 40 seconds in the middle and 106 at most, and 2 of 37 off 25 at Denver. With
+the recorded queues and arrivals the busiest hour stays at 75 take-offs at O'Hare, 43 at Denver and 21 at Miami. No two runways at Atlanta
+converge. 22L alone, with a queue that never ends, manages one take-off for each gap: 35 an hour with arrivals every 4 miles, 28 every 5, 23
+every 6, and 38 with none.
+
+**Left as it is.**
+- The arrival that comes over the departure's path only after landing, or going around, which c asks for too. A departure would wait from
+  three miles out until the arrival had slowed down. Built and measured, it held five departures off 35L at Denver for 154 to 362 seconds
+  each behind arrivals to 26, and let nobody go against arrivals less than about 5 miles apart. Here that is 35L against 26 at Denver, and
+  O'Hare's north and south flows. 08 at Denver against arrivals to 35L or 35R would be one more.
+- A departure that has its clearance and is slow to begin its roll. O'Hare's took 24 seconds in the middle and 77 at most.
+- Wake turbulence behind such an arrival (3-9-9 d).
+
+**Tests.** `under_the_final_test.go`, on O'Hare's thresholds and the recorded positions. Not verified in the simulator.
+
+## T110: "contact Ground" that nobody knew was heard (#1639)
+
+**What happened.** Simulated O'Hare, kord/22. SKW4651 crossed 13 at Moline and was told to contact Ground. Nothing said whether it
+heard that. It stood on Tower's frequency to the end: Ground may not speak to it there, and Tower had finished with it. A call reported as
+not played did the same.
+
+**What changed** (`ground_call.go`). As Ground (G104) and Center (C110) do for their own handoffs:
+- With no result for four minutes, and the aircraft on the ground and still on Tower's frequency, it is said again. For less than that it
+  may still be in line.
+- One that was not played is said again on the next report.
+- Twice at most. A repeat may wait 30 seconds for the channel, in the first one's place in line. One dropped for that does not count.
+- Nothing is said again once either has played, or once Ground has sent the aircraft back here for another runway.
+- Ground on Tower's own channel, or with no channel known, is left alone.
+- A pilot who reports clear of the runway is told by the same rule. Only a handoff on observation was kept to be repeated before.
+
+**What pilots hear.** The same "contact Ground", again.
+
+**Left as it is.** One that was heard and not acted on is not said again by itself: the pilot who calls is told. "Contact Departure" with no
+result is not said again either.
+
+**Tests.** `ground_call_test.go`. Not verified in the simulator.
+
+## T111: whether another crossing follows is Ground's to say (#1595)
+
+**What happened.** T82 left 16 of 1,917 pairs of a hold line and a departure runway where a crossing aircraft could still be stranded:
+KSEA 34C to 34L and KMKE 25L to 1R are two. The taxi bends over a third runway that is not on the straight way. Tower, which looks
+along the straight way, kept the aircraft to depart. It would stop short of the third runway, as told, and nobody would be working it.
+
+**What changed** (`anotherFollows`, in `crossing.go`). Ground's handoff for a crossing carries `anotherCrossing`: whether its route
+goes over another runway before the one the aircraft departs from (G130). Tower takes that over the diagram, both ways. Where another
+follows, the aircraft goes back to Ground on the far side. Where none does, T82's 54 needless returns to Ground end too.
+A handoff without the field, from a console not yet updated, is judged from the diagram as before.
+
+**What pilots hear.** In those 16, "contact Ground" after the crossing instead of "hold short of" the departure runway.
+
+**Tests.** `TestGroundSaysWhetherAnotherCrossingFollows`. The 16 pairs were not taxied again, and this is not verified in the simulator.
+
+## T112: "cross runway" to an aircraft that never crosses it (#1594)
+
+**What happened.** Simulated O'Hare, 25 December 2026. GJS4587 taxied from 28C to the south cargo stands along Papa, beside 28R and
+182 metres from it. The diagram draws two lines for 28R across Papa. It was told to hold short of 28R at the first, and then to "cross
+runway two eight right", which it never did.
+
+**What changed** (`passing.go`). Ground says when a route only goes past a runway's hold line, and where the last such line is (G131).
+Then Tower
+- says "proceed past the runway two eight right hold line";
+- holds the runway meanwhile as for any crossing, so nobody lands over the aircraft;
+- gives the runway back once the aircraft is 60 metres past the last line, not only when it stops at the next runway;
+- does not ask for room on the far side of the runway, which it is not going to;
+- takes it back, where the aircraft does not move, with "hold position, hold short of runway two eight right".
+
+A simulated pilot is still given the `cross_runway` element. To it that means "go on past the line for this runway", which is right here.
+A real pilot's client is not sent elements.
+
+**What pilots hear.** The words above, and "contact Ground" sooner.
+
+**Left as it is.** It always goes back to Ground, also where its departure runway is next. The published orders have no words for this
+line that a crossing does not share, so these are the console's own. The model was not run on how pilots read them back.
+
+**Tests.** `passing_test.go`, on the recorded positions. Not verified in the simulator.
+
+## T113: every departure sent to one full Departure channel (#1574)
+
+**What happened.** Simulated O'Hare, kord/23, 27 December 2026. Tower sent all 184 departures to 127.4, the frequency in their clearance.
+It was held for 81% of the time, and half of them waited 106 seconds or more to make their first call. 125.0 and 125.4 never opened.
+
+**What changed** (`channelOf`, in `channels.go`). At the handoff, Tower asks the field which Departure position to name, and tells it the
+cleared frequency. It names another only where that one is far busier: `docs/development/routing-and-delivery.md`, "Sharing departures by
+load". A pilot who asks for the frequency before the handoff is told the cleared one, and after it the one the handoff named
+(`departureChannel`). The handoff said again is the same words, never a new choice.
+
+**What pilots hear.** Sometimes "contact Departure" with another frequency than the one in the clearance.
+
+**Tests.** `TestADepartureIsHandedToTheQuieterPosition`, and `departure_share_test.go` in routing. Not verified in the simulator.
+
+## T103: a clearance onto the runway said after "hold position, emergency traffic"
+
+**What was found.** 28 December 2026, checking what Tower does with a call that a safety alert overrules (A143). For an aircraft in
+distress Tower takes a take-off or line-up clearance back, with "cancel takeoff clearance, hold position" or "exit runway". That alert
+skips the line. A clearance still in line would be said after it, and "cleared for takeoff" would be the last thing the pilot heard. It
+could be so for a crossing too. The alert says nothing about where to fly, so the rule for turns and levels did not apply. Found by reading
+and shown by test: the three flights looked at (kden/3, kord/23, kmia/1) have no such alert.
+
+**What changed** (`internal/transmission/overruled.go`). An alert with `hold_position` or `vacate` sends back an older `cleared_takeoff`,
+`line_up_and_wait` or `cross_runway` of the same position to that aircraft, as never said. Tower itself needed no change:
+
+| Sent back under an alert | What Tower then holds |
+| --- | --- |
+| "cleared to land", under a go-around | No clearance, and no readback waited for. The go-around is what was decided instead. |
+| Take-off or line up and wait, under "hold position" | No clearance, no runway held, and no readback waited for. |
+| A crossing, under "hold position" | No crossing. It is cleared again without asking when the runway is free. |
+
+**What pilots hear.** "Hold position, emergency traffic on final", and no clearance after it.
+
+**Left as it is.** A departure held for an aircraft in distress is not cleared again by itself, whether or not it had heard its clearance.
+It calls when ready. Clearing it by itself needs a rule for how long the runway is kept for the aircraft in distress, which has no hold on
+it yet at that moment.
+
+**Tests.** `tower/overruled_test.go`, `transmission/overruled_test.go`. Not verified in the simulator.

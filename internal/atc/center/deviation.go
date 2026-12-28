@@ -100,7 +100,11 @@ func (m *Module) deviation(ctx context.Context, rec *recorder, state State, inpu
 		return m.deviateOffArrival(ctx, rec, state, input, direction, sides)
 	}
 	fix, level := m.deviationOver(ctx, state, input, m.rejoinFix(ctx, input), sides)
-	rec.Add(eventDeviationApproved, deviationApproved{Direction: direction, Fix: fix, AltitudeFt: level})
+	approved := deviationApproved{Direction: direction, Fix: fix, AltitudeFt: level}
+	if fix != "" {
+		approved.ID = input.TransmissionID()
+	}
+	rec.Add(eventDeviationApproved, approved)
 	words, elements, timers := m.withLevel(rec, state, input, level, deviationWords(callsign, direction, fix), nil)
 	if fix == "" && level == 0 {
 		return rec.speak(input, contract.CategoryAdvisory, words)

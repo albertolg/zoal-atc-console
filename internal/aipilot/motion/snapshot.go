@@ -65,6 +65,8 @@ type SteererSnapshot struct {
 type TaxiSnapshot struct {
 	Route []Point `json:"route"`
 	Holds []Point `json:"holds,omitempty"`
+	// Stops are the holds whose runway is known.
+	Stops []RunwayStop `json:"stops,omitempty"`
 	// Next is the route point being taxied to, from the start of the leg it
 	// ends (From); Hold the hold short next to stop at; Holding whether the
 	// aircraft is stopped at it.
@@ -76,6 +78,9 @@ type TaxiSnapshot struct {
 	// Turning is a corner being taken: at TurnKts until lined up.
 	Turning bool    `json:"turning,omitempty"`
 	TurnKts float64 `json:"turn_kts,omitempty"`
+	// ExitKts is the speed of a high-speed exit still being rolled along, 0 once
+	// the aircraft has slowed to taxi (Flight.turnOff).
+	ExitKts float64 `json:"exit_kts,omitempty"`
 	// GiveWay is the join where another aircraft goes first, and GaveWay
 	// whether the aircraft has gone on past waiting for it (Flight.GiveWay).
 	GiveWay *Point `json:"give_way,omitempty"`

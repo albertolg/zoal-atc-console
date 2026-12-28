@@ -103,7 +103,7 @@ this order:
 The record is the custody activation keeps in Redis (`DirectoryConfig.Handoffs`),
 so every console gives the same answer. A flight with no record, or a record or
 load that cannot be read, gets the gate's position. A real pilot and an aircraft
-the console flies are answered alike. Departure is not shared this way.
+the console flies are answered alike. Departure is shared as below.
 
 - **A frequency asked for before the handoff can differ from the handoff's.** The
   lookup says the gate's channel, and the load may send the aircraft elsewhere
@@ -148,6 +148,43 @@ field, that entry was the position that last spoke to the aircraft on Approach. 
 make it wrong: a late delivery result for an earlier position writes that
 position back, which was seen after an aircraft changed Approach position. The aircraft then goes to a
 position that worked it before the last one.
+
+### Sharing departures by load
+
+Delivery puts the departure frequency in the clearance: the one the runway flow
+publishes, where it does. O'Hare's flows name 127.4 for every runway, though it
+publishes 125.0 and 125.4 too. The clearance is given before the pushback, when
+nobody can say how busy that channel will be, so Tower asks again as it hands the
+aircraft over (`SectorQuery.Handoff` with `Cleared`, `departure_share.go`). The
+answer is the cleared frequency, unless its channel is far busier than the quietest
+open position's, by the same two limits as an arrival's gate. A load that cannot be
+read leaves the cleared one. Asking is also what opens more positions: before, nobody
+asked, and the two others never opened.
+
+Until then everything else that names a departure frequency (the clearance, "say
+departure frequency") says the cleared one. The handoff is the instruction: Tower
+keeps the channel it named, and says that one from then on.
+
+The first published position always counts as open, so 125.0 can take aircraft at
+once. The next one opens when 125.0's own transmissions wait too long, as anywhere.
+
+**Why.** In simulated O'Hare flights kord/22 and kord/23 the first call to Departure
+came 97 and 106 seconds after tuning at the median, 294 and 277 at the 90th
+percentile (#1574). Both flights were replayed over the rule, every aircraft talking
+as recorded, at 150 words a minute and a second for each transmission. The first
+fifteen minutes are left out.
+
+| | kord/22 as flown | shared | kord/23 as flown | shared |
+| --- | --- | --- | --- | --- |
+| Aircraft on 125.0, 125.4, 127.4 | 0, 0, 164 | 37, 32, 95 | 0, 0, 182 | 40, 38, 104 |
+| 127.4 held, mean | 75% | 44% | 81% | 45% |
+| Five-minute spells with 127.4 over 80% | 18 of 33 | 0 | 24 of 33 | 2 |
+
+With one other position open and not two, 127.4 is held 47% and 50%, and its spells
+over 80% are the same. The replay takes each aircraft to be handed over 100 seconds
+before its first call, and does not show what was never said because the channel was
+full. Two positions then work departures through the same airspace. They share the
+record of assigned levels, as two Approach positions do.
 
 A margin of 40 points moved about as many. One of 20 moved 19 and 22, and put 88
 of kord/19's pairs across two positions.
@@ -420,6 +457,23 @@ acknowledgement. It never chooses or rewrites words.
    it for each station was four in five of all the lists at a simulated O'Hare.
    Only "somebody hears it" is taken from the shared list. "Nobody does" lets a
    transmission go at once, so it is read afresh.
+
+   A safety alert skips the line, so what its aircraft was told before it, and
+   has not heard, would be the last thing the pilot hears. In two simulated
+   flights, Denver kden/3 and O'Hare kord/23, 29 calls that turned, climbed,
+   descended or cleared an aircraft were said 4 to 50 s after an alert that had
+   told it where to fly. VOI760 climbed to 10,000 feet for the alert, and then
+   descended to 9,000 on the older call. So just
+   before an alert that says where to fly goes out, `dropOverruled` sends back
+   every older call of the same position to that aircraft that says so too
+   (`flownElements`), as `contract.DeliveryStale`. All of the call goes back: a
+   clearance, "radar contact" or a frequency in it is said again only if the
+   role decides so. A speed or a change of frequency alone is still said, and so
+   is everything after an alert that only calls the traffic. "Hold position" and
+   "exit the runway" send back a take-off, line-up or crossing clearance the same
+   way (`runwayElements`), and "hold position" an older "taxi" or "continue taxi"
+   too (`taxiElements`), never "contact Tower". It reads the elements, never the words, so a "verify
+   readback", which carries none, is not covered.
 4. `send` applies the addressability gate: the flight must be connected and
    observed on the station's frequency within 10 s, or still connected with
    reports that stopped while tuned to it, for up to 30 s more. If not, the

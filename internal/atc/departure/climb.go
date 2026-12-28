@@ -2,6 +2,7 @@ package departure
 
 import (
 	"context"
+	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
@@ -102,6 +103,31 @@ func (m *Module) climbTowardOthers(ctx context.Context, rec *recorder, state Sta
 func (m *Module) initialLevelHeld(ctx context.Context, input contract.Input, levelFt int) bool {
 	strip, onTheBoard := m.cleared(ctx, input)
 	return onTheBoard && strip.CruiseAltitudeFt > levelFt
+}
+
+// climbNotPublished is the level a climb-via clearance is going to, where the SID
+// names no altitude off this aircraft's runway and onto its transition, and zero
+// otherwise. Such a clearance gives nothing to climb to, so the climb is this
+// position's to give. A SID that does name one is flown as published: a climb given
+// here would cancel its restrictions (FAA JO 7110.65 4-3-2 e.5 note 2). With the
+// runway or the procedure unknown nobody can say which it is, and none is given.
+func (m *Module) climbNotPublished(ctx context.Context, state State, input contract.Input) int {
+	procedure, strip, found := m.clearedSID(ctx, input)
+	if !found || !strip.Cleared() || !strip.ClimbVia || state.DepartureRunway == "" {
+		return 0
+	}
+	legs := procedure.Path(state.DepartureRunway, strip.DepartureTransition)
+	if len(legs) == 0 {
+		return 0
+	}
+	for _, leg := range legs {
+		// A leg that ends on reaching an altitude (VA, CA) is climbed through, and
+		// is no restriction.
+		if leg.AltitudeFt > 0 && !strings.HasSuffix(leg.Path, "A") {
+			return 0
+		}
+	}
+	return goingTo(strip)
 }
 
 // climbOn climbs an aircraft that is reaching the level this position gave it,

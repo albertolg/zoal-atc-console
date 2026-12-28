@@ -275,7 +275,12 @@ func (f *Flight) LineUp(runway Runway) {
 	far := Destination(runway.Threshold, runway.CourseDeg, 1)
 	entry := Destination(runway.Threshold, runway.CourseDeg, max(0, AlongTrackNM(runway.Threshold, far, from)))
 	route = append(route, entry, Destination(entry, runway.CourseDeg, LineUpRollM/MetresPerNM))
+	var stops []RunwayStop
+	if f.taxi != nil {
+		stops = f.taxi.now.Stops
+	}
 	f.taxi = NewTaxi(route, holds)
+	f.taxi.now.Stops = stops
 	f.steerer, f.Phase, f.now.Paused, f.now.LiningUp = f.taxi, PhaseTaxiing, false, true
 }
 
@@ -596,8 +601,10 @@ func (f *Flight) advance(dt float64) {
 			f.push, f.Phase = nil, PhaseStopped
 		}
 	case PhaseTaxiing:
+		f.slowBehind()
 		steer := f.taxi.Steer(f.State)
-		if f.now.Paused {
+		// Told to hold on a runway it is crossing, it goes on off it.
+		if f.now.Paused && (f.now.LiningUp || !f.taxi.leaving(f.State.Position)) {
 			steer.Stop, steer.Done = true, false
 		}
 		f.countPileUp(dt)

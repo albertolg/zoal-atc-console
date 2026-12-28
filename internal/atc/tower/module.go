@@ -106,6 +106,12 @@ type runwayCoordination struct {
 	// Intersection is the taxiway of an intersection departure the pilot asked
 	// Ground for. Empty is a full-length departure.
 	Intersection string `json:"intersection,omitempty"`
+	// AnotherCrossing is whether Ground's route goes over another runway after
+	// this one and before Destination. Nil is Ground not saying.
+	AnotherCrossing *bool `json:"anotherCrossing,omitempty"`
+	// Passing is set where Ground's route only goes past this runway's hold line,
+	// and is the last such line on the way (passing.go).
+	Passing *place `json:"passing,omitempty"`
 	// RequestID is which request this answers, echoed back exactly as it
 	// arrived. A runway name alone could match the answer to the wrong request
 	// for the same pavement.

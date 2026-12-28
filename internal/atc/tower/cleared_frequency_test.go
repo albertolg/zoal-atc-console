@@ -38,11 +38,16 @@ func twoDeparturePositions() contract.Stations {
 
 func handedOffWith(t *testing.T, cleared contract.FrequencyHz, facility string) string {
 	t.Helper()
+	return handedOffSharing(t, cleared, facility, nil)
+}
+
+func handedOffSharing(t *testing.T, cleared contract.FrequencyHz, facility string, sectors contract.Sectors) string {
+	t.Helper()
 	model := &speaking{turns: []judgementStub{
 		{Intent: "departure_request", Confidence: 0.95, Slots: map[string]string{"runway": "25"}},
 	}}
 	h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
-		Model: model, Surfaces: surfaces(), Runways: newAuthority(), Stations: twoDeparturePositions(),
+		Model: model, Surfaces: surfaces(), Runways: newAuthority(), Stations: twoDeparturePositions(), Sectors: sectors,
 		Weather: reporting(observedAt, contract.Wind{DirectionDeg: 250, SpeedKts: 8}),
 		Wake:    categories(),
 		Strips: &oneStrip{strip: contract.Strip{
@@ -58,6 +63,14 @@ func handedOffWith(t *testing.T, cleared contract.FrequencyHz, facility string) 
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission)
 	require.Contains(t, result.Transmission.Text, "contact Departure")
+
+	// Asked by button before the pilot has changed over, Tower says the same channel.
+	asked, err := h.Press(t.Context(), contract.AskKey("departure_frequency"))
+	require.NoError(t, err)
+	require.NotNil(t, asked.Transmission)
+	_, channel, _ := strings.Cut(result.Transmission.Text, "contact Departure ")
+	require.NotEmpty(t, strings.Trim(channel, ". "))
+	assert.Contains(t, asked.Transmission.Text, strings.Trim(channel, ". "))
 	return result.Transmission.Text
 }
 
@@ -83,4 +96,30 @@ func TestAClearedFrequencyThatIsNotADeparturePositionHereIsNotUsed(t *testing.T)
 			assert.NotContains(t, said, "one one niner point niner")
 		})
 	}
+}
+
+// Handed over, a departure goes where the field says, which is told the frequency the
+// clearance named. Where the field says nothing, it goes to that one.
+func TestADepartureIsHandedToTheQuieterPosition(t *testing.T) {
+	var asked contract.SectorQuery
+	first := contract.StationView{ID: "CYOW_DEP", Facility: "CYOW", Role: contract.RoleDeparture}
+	for _, station := range positions["CYOW"] {
+		if station.Role == contract.RoleDeparture {
+			first = station
+		}
+	}
+	require.NotZero(t, first.FrequencyHz)
+	sharing := func(found bool) contract.Sectors {
+		return contract.SectorsFunc(func(_ context.Context, query contract.SectorQuery) (contract.StationView, bool, error) {
+			if query.Role != contract.RoleDeparture {
+				return contract.StationView{}, false, nil
+			}
+			asked = query
+			return first, found, nil
+		})
+	}
+	assert.NotContains(t, handedOffSharing(t, 124650000, "CYOW", sharing(true)), "one two four point six five")
+	assert.True(t, asked.Handoff)
+	assert.EqualValues(t, 124650000, asked.Cleared)
+	assert.Contains(t, handedOffSharing(t, 124650000, "CYOW", sharing(false)), "one two four point six five")
 }

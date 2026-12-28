@@ -254,7 +254,7 @@ func (m *Module) resumeNavigation(rec *recorder, state State, input contract.Inp
 		// Never turned, so there is nothing to resume.
 		return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
 	}
-	rec.Add(eventVectorEnded, vectorEnded{ID: state.Vector.ID})
+	rec.Add(eventVectorEnded, vectorEnded{ID: state.Vector.ID, SaidIn: input.TransmissionID()})
 	return rec.instruct(input, contract.CategoryInstruction, resumeNavigationWords(callsign), resumeNavigation(),
 		endsVectorClock(state)...)
 }

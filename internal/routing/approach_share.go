@@ -83,7 +83,7 @@ func oneOf(open []contract.StationView, worked []string) (contract.StationView, 
 }
 
 // handedByLoad is the position an aircraft being handed to Approach goes to,
-// where its gate says `gate`.
+// where its gate says `gate`, or to Departure, where its clearance does.
 //
 // A position already working the flight keeps it. One that has been offered the
 // aircraft counts, so an offer waiting for its answer is not made again to

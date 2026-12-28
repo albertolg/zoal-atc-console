@@ -42,6 +42,7 @@ func everyPort() roles.Dependencies {
 		Stands:        &struct{ contract.Stands }{},
 		Telephony:     &struct{ radioNames }{},
 		Levels:        &struct{ contract.Levels }{},
+		Landing:       &struct{ contract.LandingOrder }{},
 		Terrain:       &struct{ contract.Terrain }{},
 		ATIS:          &struct{ contract.ATIS }{},
 		Exchanges:     &struct{ contract.Exchanges }{},
@@ -106,6 +107,7 @@ func TestSharedAuthorityIsHandedOnlyToTheRoleThatExercisesIt(t *testing.T) {
 	assert.Equal(t, []contract.Role{contract.RoleDelivery}, holders[reflect.TypeFor[contract.BeaconCodes]()])
 	assert.ElementsMatch(t, []contract.Role{contract.RoleDeparture, contract.RoleApproach, contract.RoleCenter},
 		holders[reflect.TypeFor[contract.Levels]()], "the radar positions, and no other, separate by assigned level")
+	assert.Equal(t, []contract.Role{contract.RoleApproach}, holders[reflect.TypeFor[contract.LandingOrder]()])
 }
 
 func TestModulesAreTheRolesAskedForInTheOrderAsked(t *testing.T) {

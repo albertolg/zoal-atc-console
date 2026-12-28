@@ -67,7 +67,7 @@ func TestGroundLendsTheAircraftToTowerAndGetsItBackAcross(t *testing.T) {
 	assert.Nil(t, held.Transmission)
 	offer := effect(t, held.Coordination, "ground.handoff")
 	assert.Equal(t, contract.RoleTower, offer.To)
-	var payload map[string]string
+	var payload map[string]any
 	require.NoError(t, json.Unmarshal(offer.Payload, &payload))
 	assert.Equal(t, "crossing", payload["purpose"])
 

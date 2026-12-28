@@ -23,6 +23,19 @@ const (
 	SurfaceRunwayHold SurfaceNodeKind = "runway_hold"
 )
 
+// Where a holding position the taxi network gives no line for is from.
+const (
+	// HoldSourcePainted is the hold line painted across the taxiway in the
+	// scenery.
+	HoldSourcePainted = "painted"
+	// HoldSourceZone is where the runway's protected area ends and another
+	// runway's goes on.
+	HoldSourceZone = "zone"
+	// HoldSourcePublished is no line in the scenery at all: the distance from the
+	// runway is the published standard's.
+	HoldSourcePublished = "published_distance"
+)
+
 func (k SurfaceNodeKind) valid() bool {
 	switch k {
 	case SurfaceParking, SurfaceTaxiway, SurfaceRunwayHold:
@@ -42,7 +55,11 @@ type SurfaceNode struct {
 	// Runway is the runway a holding position protects, named the way it is
 	// spoken there. A hold on the approach end of 14/32 is "14": a controller
 	// says "hold short of runway one four", never the pavement's chart name.
-	Runway       string  `json:"runway,omitempty"`
+	Runway string `json:"runway,omitempty"`
+	// HoldSource is where a holding position is from, where that is not the
+	// field's taxi network: one of the HoldSource constants. No controller
+	// treats one differently for it.
+	HoldSource   string  `json:"hold_source,omitempty"`
 	LatitudeDeg  float64 `json:"latitude_deg"`
 	LongitudeDeg float64 `json:"longitude_deg"`
 	// The rest describe a stand, as the field publishes it. Width is the ICAO

@@ -709,6 +709,7 @@ func (m *Module) issueOverGround(ctx context.Context, rec *recorder, state State
 	assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: level, At: input.Since()}
 	if before := state.Assigned; before != nil {
 		assignment.HeadingDeg, assignment.HeadingTrueDeg = before.HeadingDeg, before.HeadingTrueDeg
+		assignment.HeadingKept = true
 	}
 	words := address(input.Flight.Callsign, then(assignWords(verb, level, m.airportFor(ctx, input)), "."))
 	assignment.Phrase = contract.PhraseOf(words)

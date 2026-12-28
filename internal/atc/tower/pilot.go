@@ -87,7 +87,7 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		if state.Handoff != "" {
 			return rec.instruct(input, contract.CategoryInstruction, kept(state.Handoff, state.HandoffSaid), state.handoffElements())
 		}
-		channel, _ := m.channelFor(ctx, input, contract.RoleDeparture)
+		channel := m.departureChannel(ctx, state, input)
 		return rec.instruct(input, contract.CategoryInstruction,
 			handOnWords(callsign, positionName(contract.RoleDeparture), channel, input.Station.FrequencyHz, m.standard(ctx, input)),
 			contract.ContactElements(string(contract.RoleDeparture), channel, input.Station.FrequencyHz))

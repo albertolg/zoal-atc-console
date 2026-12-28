@@ -2,6 +2,7 @@ package tower_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -112,4 +113,42 @@ func TestACrossingToAParallelBeyondAThirdRunwayGoesBackToGround(t *testing.T) {
 	crossed := checksIn(t, h.World(across(-120)))
 	require.NotNil(t, crossed.Transmission)
 	assert.Equal(t, "TEST123, cross runway three three left.", crossed.Transmission.Text)
+}
+
+// lentSaying is lentToCross with Ground saying whether another crossing follows.
+func lentSaying(t *testing.T, runway, destination string, another bool) contract.CoordinationEvent {
+	t.Helper()
+	lent := lentToCross(runway, destination)
+	payload, err := json.Marshal(map[string]any{
+		"runway": runway, "callsign": "TEST123", "purpose": "crossing", "destination": destination,
+		"anotherCrossing": another,
+	})
+	require.NoError(t, err)
+	lent.Payload = payload
+	return lent
+}
+
+// Ground knows the route, so its word is taken over the diagram, either way: a taxi can
+// bend over a third runway that is not on the straight way, or go round one that is.
+func TestGroundSaysWhetherAnotherCrossingFollows(t *testing.T) {
+	for name, test := range map[string]struct {
+		runway  string
+		from    contract.WorldView
+		another bool
+		said    string
+	}{
+		"one that the straight way misses": {"25R", onEcho(42.954648, -87.895028, 0), true,
+			"TEST123, cross runway two five right."},
+		"none, though the straight way has one": {"31", onEcho(42.952436, -87.896435, 0), false,
+			"TEST123, cross runway three one, hold short of runway one niner right."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := towerAt(t, milwaukee())
+			_, err := h.Coordination(t.Context(), lentSaying(t, test.runway, "19R", test.another))
+			require.NoError(t, err)
+			crossed := checksIn(t, h.World(test.from))
+			require.NotNil(t, crossed.Transmission)
+			assert.Equal(t, test.said, crossed.Transmission.Text)
+		})
+	}
 }

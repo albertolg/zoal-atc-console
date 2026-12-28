@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -208,7 +209,7 @@ func noteRoute(rec *recorder, field *diagram, state State, input contract.Input)
 	if math.IsInf(meters, 1) {
 		return watch
 	}
-	if watch == (RouteWatch{}) {
+	if unseen := (RouteWatch{HeldSince: watch.HeldSince}); watch == unseen {
 		// The first look at a new route. One that begins behind the aircraft was
 		// given knowing it (traffic ahead, a new gate), and turning round to it
 		// is not going the wrong way.
@@ -351,8 +352,10 @@ func (m *Module) watchRoute(ctx context.Context, rec *recorder, field *diagram, 
 }
 
 // watchStopped sends on an aircraft the guard stopped that is back on its route.
-// It was told to hold position, and holds until it is told otherwise.
-func watchStopped(rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
+// It was told to hold position, and holds until it is told otherwise. One stopped going
+// onto the runway of its hold short is offered to Tower instead: only Tower can let it
+// go on from there.
+func (m *Module) watchStopped(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
 	watch, ownship := state.RouteWatch, input.World.Ownship
 	if watch.HeldSince.IsZero() || watch.stopOutstanding() || !routeWatchable(state, input) || state.SpacingHeld != "" ||
 		watch.strayed(field.metersFromRoute(state.Taxi.Path, ownship)) {
@@ -365,11 +368,36 @@ func watchStopped(rec *recorder, field *diagram, state State, input contract.Inp
 		}
 		return contract.Outcome{}, false, nil
 	}
+	if runway, known := field.surface.FindRunway(state.AlertedRunway); known &&
+		(closingOn(runway, ownship) || !field.lineAhead(*state.Taxi, ownship)) {
+		outcome, err := m.offerCrossing(ctx, rec, state, field, *state.Taxi, state.AlertedRunway, input)
+		return outcome, true, err
+	}
 	watch.HeldSince, watch.ContinueID = time.Time{}, input.TransmissionID()
 	rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 	outcome, err := rec.instruct(input, contract.CategoryInstruction, goOnWords(input.Flight.Callsign, state.Taxi),
 		[]contract.Element{contract.Actionless(contract.ElementContinueTaxi)})
 	return outcome, true, err
+}
+
+// lineAhead reports a hold line for the runway to hold short of still ahead of the
+// aircraft on its route.
+func (d *diagram) lineAhead(taxi TaxiInstruction, ownship contract.AircraftState) bool {
+	leg, nearest := -1, math.Inf(1)
+	for i := 0; i+1 < len(taxi.Path); i++ {
+		from, fromKnown := d.nodes[taxi.Path[i]]
+		to, toKnown := d.nodes[taxi.Path[i+1]]
+		if !fromKnown || !toKnown {
+			continue
+		}
+		if meters := metersToSegment(ownship.LatitudeDeg, ownship.LongitudeDeg, from, to); meters < nearest {
+			leg, nearest = i, meters
+		}
+	}
+	return leg >= 0 && slices.ContainsFunc(taxi.Path[leg+1:], func(id string) bool {
+		node := d.nodes[id]
+		return node.Kind == contract.SurfaceRunwayHold && samePavement(d, node.Runway, taxi.HoldShort)
+	})
 }
 
 // confirmed is a deviation that has lasted: long enough that it is the way the
@@ -670,7 +698,8 @@ func (d *diagram) alongTheWords(instruction TaxiInstruction, under contract.Surf
 				}
 				step = before
 			}
-			return path, d.meetsTheSameHold(instruction, path)
+			_, open := d.openEntry(geo.Point{}, path, d.nodes[instruction.DestinationNode])
+			return path, !open && d.meetsTheSameHold(instruction, path)
 		}
 		for _, edge := range d.out[current.step.at] {
 			if edge.To == current.step.from || edge.OnRunway {

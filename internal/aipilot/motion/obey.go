@@ -55,8 +55,9 @@ func (f *Flight) releasedShortOf(airport, runway string, places Places) bool {
 	if places == nil || f.taxi == nil || f.taxi.now.Hold == 0 {
 		return false
 	}
-	last := f.taxi.now.Holds[f.taxi.now.Hold-1]
-	return f.taxi.shortOf(f.State, last) && slices.Contains(f.linesOf(airport, runway, places), last)
+	hold := f.taxi.now.Hold - 1
+	last := f.taxi.now.Holds[hold]
+	return (f.taxi.shortOf(f.State, last) || f.taxi.stillShortOf(f.State, hold, f.taxi.now.Next)) && slices.Contains(f.linesOf(airport, runway, places), last)
 }
 
 // linesOf is where the route holds short of a runway, each time it goes over it.
@@ -64,6 +65,22 @@ func (f *Flight) releasedShortOf(airport, runway string, places Places) bool {
 // no line drawn.
 func (f *Flight) linesOf(airport, runway string, places Places) []Point {
 	return places.HoldShort(airport, f.taxi.now.Route, slices.Repeat([]string{runway}, mostCrossings))
+}
+
+// stops is which runway each hold short of the taxi is of.
+func (f *Flight) stops(airport string, runways []string, places Places) (stops []RunwayStop) {
+	for i, name := range runways {
+		runway, known := places.Runway(airport, name)
+		if !known || slices.Contains(runways[:i], name) {
+			continue
+		}
+		for _, line := range f.linesOf(airport, name, places) {
+			if slices.Contains(f.taxi.now.Holds, line) {
+				stops = append(stops, RunwayStop{Hold: line, Runway: runway})
+			}
+		}
+	}
+	return stops
 }
 
 // cross lets the aircraft past its next hold short, where that is of the runway
@@ -125,6 +142,7 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 		case contract.ElementTaxi:
 			route := points(e.Route)
 			f.Taxi(route, places.HoldShort(airport, route, e.HoldShort))
+			f.taxi.now.Stops = f.stops(airport, e.HoldShort, places)
 			f.now.ToStand = e.Runway == "" && e.Fix != ""
 			if e.GiveWayAt != nil {
 				f.GiveWay(*e.GiveWayAt)

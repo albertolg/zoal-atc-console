@@ -65,6 +65,7 @@ const (
 	eventSpacingHeld           = "ground.taxi_spacing_held"
 	eventSpacingResumed        = "ground.taxi_spacing_resumed"
 	eventWayClear              = "ground.way_ahead_clear"
+	eventRunwayChangeWaits     = "ground.runway_change_waits"
 	eventHoldSettled           = "ground.hold_settled"
 	eventHoldReadBack          = "ground.hold_read_back"
 	eventTaxiRouteRenewed      = "ground.taxi_route_renewed"
@@ -129,6 +130,9 @@ type TaxiInstruction struct {
 	// follows the field when the runway in use changes; one to a different
 	// runway the pilot asked for does not.
 	FieldRunway string `json:"fieldRunway,omitempty"`
+	// ChangeWaits is the runway the field has changed to while this taxi could
+	// not be planned again, and since when (watchRunwayChange).
+	ChangeWaits runwayChangeWaits `json:"changeWaits,omitzero"`
 	// The phrase is exactly what went out, so a correction or a repeat is the
 	// same instruction rather than one rebuilt from state that has moved.
 	contract.Phrase
@@ -248,7 +252,9 @@ type State struct {
 	Progressive     bool   `json:"progressive,omitempty"`
 	ProgressiveStep int    `json:"progressiveStep,omitempty"`
 	AlertedRunway   string `json:"alertedRunway,omitempty"`
-	HandedToTower   bool   `json:"handedToTower,omitempty"`
+	// AlertID is the transmission that alert went out in.
+	AlertID       string `json:"alertId,omitempty"`
+	HandedToTower bool   `json:"handedToTower,omitempty"`
 	// HandedRunway is the runway the pilot was last told to contact Tower for,
 	// HandedAt when, and HandoffRepeats how many times since (repeatHandoff).
 	// All of it is forgotten once it can lead to no more repeats
@@ -521,6 +527,8 @@ type taxiResumed struct {
 }
 type incursionObserved struct {
 	Runway string `json:"runway"`
+	// ID is the alert, where it told the aircraft to hold position.
+	ID string `json:"id,omitempty"`
 }
 type incursionCleared struct {
 	Runway string `json:"runway"`
@@ -797,7 +805,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// And any hold on the way: a new route is the instruction to taxi.
 		s.endSpacingHold()
 		s.ResumedFrom, s.ResumedID, s.ResumedMerge = "", "", nil
-		s.AlertedRunway = ""
+		s.AlertedRunway, s.AlertID = "", ""
 		s.ProgressiveStep = 0
 		// Issuing a taxi is this position taking the aircraft, so everything
 		// about having given it away is cleared. A stale HandedToTower would
@@ -893,7 +901,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Unheard = &UnheardTaxi{Destination: s.Taxi.Destination, DestinationRunway: s.Taxi.DestinationRunway}
 			s.Taxi = nil
 			s.AwayAtTower = ""
-			s.AlertedRunway = ""
+			s.AlertedRunway, s.AlertID = "", ""
 			s.Progressive = false
 			s.ProgressiveStep = 0
 		}
@@ -956,13 +964,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.AlertedRunway = payload.Runway
+		s.AlertedRunway, s.AlertID = payload.Runway, payload.ID
 
 	case eventIncursionCleared:
 		if _, err := contract.DecodeEvent[incursionCleared](contract.RoleGround, event); err != nil {
 			return err
 		}
-		s.AlertedRunway = ""
+		s.AlertedRunway, s.AlertID = "", ""
 
 	case eventSurfaceUnavailable:
 		payload, err := contract.DecodeEvent[surfaceUnavailable](contract.RoleGround, event)
@@ -995,6 +1003,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if payload.ID != "" {
 			s.HoldID, s.HoldAt, s.HoldUnheard = payload.ID, payload.At, false
 			s.HoldReadBack = false
+		}
+
+	case eventRunwayChangeWaits:
+		payload, err := contract.DecodeEvent[runwayChangeWaits](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		if s.Taxi != nil {
+			s.Taxi.ChangeWaits = payload
 		}
 
 	case eventWayClear:
@@ -1173,7 +1190,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Taxi.ReadBack = false
 			s.Taxi.Reminders = 0
 		}
-		s.AlertedRunway = ""
+		s.AlertedRunway, s.AlertID = "", ""
 
 	case eventCoordinationSeen:
 		payload, err := contract.DecodeEvent[coordinationSeen](contract.RoleGround, event)
@@ -1218,6 +1235,12 @@ type spacingHeld struct {
 	// ID is the transmission that said so. Empty is a hold already given, now
 	// standing for this aircraft.
 	ID string `json:"id,omitempty"`
+}
+
+// runwayChangeWaits is a new runway the aircraft could not be taxied to yet.
+type runwayChangeWaits struct {
+	Runway string    `json:"runway"`
+	Since  time.Time `json:"since"`
 }
 
 // wayClear is the way ahead of a held aircraft found clear.

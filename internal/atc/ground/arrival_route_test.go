@@ -198,6 +198,7 @@ func TestALineTheRouteCrossesTheDepartureRunwayFromIsAnArrival(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			surface := lineOnTheWay()
+			surface.Runways = surface.Runways[:1] // 14/32 lies across the way there, with no line on it
 			surface.Edges = slices.DeleteFunc(surface.Edges, func(edge contract.SurfaceEdge) bool {
 				return edge.From == "FAA_COMPLEX_A2" || edge.From == "FAA_COMPLEX_A4"
 			})

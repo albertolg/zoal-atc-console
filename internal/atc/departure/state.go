@@ -127,7 +127,10 @@ type State struct {
 	// decided (separation_unheard.go).
 	Separations    []separationDecision `json:"separations,omitempty"`
 	SeparationOwed time.Time            `json:"separationOwed,omitzero"`
-	SchemaVersion  uint16               `json:"schemaVersion"`
+	// Headings are what each heading with no word of it yet replaced
+	// (heading_unheard.go).
+	Headings      []headingBefore `json:"headings,omitempty"`
+	SchemaVersion uint16          `json:"schemaVersion"`
 	// Asking is the transmission this controller heard, could not place, and
 	// told the pilot to stand by about. It is kept because a later activation
 	// answers it.
@@ -256,6 +259,8 @@ type vectorIssued struct {
 
 type vectorEnded struct {
 	ID string `json:"id"`
+	// SaidIn is the call that told the pilot so, where one did.
+	SaidIn string `json:"saidIn,omitempty"`
 }
 
 type climbIssued struct {
@@ -393,6 +398,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Vector != nil && s.Vector.ID != assigned.ID {
 			s.vectorGone()
 		}
+		if (s.Vector == nil || s.Vector.ID != assigned.ID) && !assigned.Alert {
+			s.keepHeading(assigned.ID, assigned.Spacing, false)
+		}
 		s.Vector = &assigned
 		s.VectorHeld = false
 
@@ -445,12 +453,21 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.SpacedTracks = append(s.SpacedTracks, payload.TrackID)
 
 	case eventVectorEnded:
-		if _, err := contract.DecodeEvent[vectorEnded](contract.RoleDeparture, event); err != nil {
+		payload, err := contract.DecodeEvent[vectorEnded](contract.RoleDeparture, event)
+		if err != nil {
 			return err
 		}
+		s.keepHeading(payload.SaidIn, "", true)
 		s.vectorGone()
 		s.Vector = nil
 		s.VectorHeld = false
+
+	case eventHeadingUnheard:
+		payload, err := contract.DecodeEvent[vectorEnded](contract.RoleDeparture, event)
+		if err != nil {
+			return err
+		}
+		s.headingUnsaid(payload.ID)
 
 	case eventVectorHeld:
 		if _, err := contract.DecodeEvent[vectorHeld](contract.RoleDeparture, event); err != nil {
@@ -702,6 +719,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.LastDeliveryFailure = payload.Reason
 		}
 		s.separationHeard(payload)
+		s.headingHeard(payload)
 
 	case eventSeparationDecided:
 		payload, err := contract.DecodeEvent[separationDecision](contract.RoleDeparture, event)

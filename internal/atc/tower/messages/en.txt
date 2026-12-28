@@ -58,6 +58,7 @@ still_cleared_for_takeoff = you are cleared for takeoff runway {runway}, say int
 advise_when_ready = advise when ready
 hold_position = hold position
 cross_runway = cross runway {runway}
+proceed_past = proceed past the runway {runway} hold line
 not_that_runway = negative, you are holding short of runway {runway}, not runway {said}
 holding_short_of = negative, you are holding short of runway {runway}
 traffic_final = traffic {distance} mile final

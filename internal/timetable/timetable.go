@@ -420,6 +420,33 @@ func (t *Timetable) Departing(ctx context.Context, airport string, from, to time
 	return t.window(ctx, "f.origin", "f.takeoff_s", airport, from, to, 0)
 }
 
+// DepartureCount is how many recorded flights left an airport the same way.
+type DepartureCount struct {
+	// SID, Runway and AircraftType are empty where the recording does not say.
+	SID, Runway, AircraftType string
+	Flights                   int
+}
+
+// DepartureCounts is an airport's departures over every day recorded, so the answer
+// does not change with the date.
+func (t *Timetable) DepartureCounts(ctx context.Context, airport string) ([]DepartureCount, error) {
+	rows, err := t.db.QueryContext(ctx, `SELECT ifnull(sid, ''), ifnull(departure_runway, ''), ifnull(icao_type, ''), count(*)
+		FROM flights WHERE origin = ? GROUP BY 1, 2, 3 ORDER BY 1, 2, 3`, airport)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var counts []DepartureCount
+	for rows.Next() {
+		var c DepartureCount
+		if err := rows.Scan(&c.SID, &c.Runway, &c.AircraftType, &c.Flights); err != nil {
+			return nil, err
+		}
+		counts = append(counts, c)
+	}
+	return counts, rows.Err()
+}
+
 // window is the flights whose airport column is airport and whose moment is in
 // [from, to). The moment is the date they are flown on plus the seconds that
 // column counts from it. daysBefore is how many dates before from's can reach

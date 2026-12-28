@@ -39,7 +39,8 @@ func (m *Module) trafficReport(ctx context.Context, rec *recorder, state State, 
 			own := input.World.Ownship.Position()
 			return holdForTrack(rec, input, peer, own.SurfaceMeters(peer.Position()), false, merge)
 		}
-		if ahead, meters, found := trafficAhead(field, state, input); found && meters < spacingHoldMeters {
+		if ahead, meters, found := trafficAhead(field, state, input); found && meters < spacingHoldMeters &&
+			!inRunwayQueue(field, *state.Taxi, input.World.Ownship) {
 			return sayHold(rec, input, ahead, meters, false)
 		}
 	}

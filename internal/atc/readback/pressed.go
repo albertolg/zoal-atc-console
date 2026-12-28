@@ -39,7 +39,7 @@ func Item(instruction Instruction, callsign string) contract.MenuItem {
 // back the clearance itself and reports their ATIS only when they have it.
 var controllerAdvisory = regexp.MustCompile(`(?i), (advise you have information [[:alpha:]]+|wind [^,.]+)([,.]|$)`)
 
-var pilotVerbs = regexp.MustCompile(`(?i)(^|, |\. )(climb and maintain|descend and maintain|climb via SID|fly heading|turn left|turn right|hold short of|hold position)\b`)
+var pilotVerbs = regexp.MustCompile(`(?i)(^|, |\. )(climb and maintain|descend and maintain|climb via SID|fly heading|turn left|turn right|hold short of|hold position|proceed past)\b`)
 
 var readbackVerb = map[string]string{
 	"climb and maintain":   "climbing to",
@@ -50,6 +50,7 @@ var readbackVerb = map[string]string{
 	"turn right":           "turning right",
 	"hold short of":        "holding short of",
 	"hold position":        "holding position",
+	"proceed past":         "proceeding past",
 }
 
 // Sentence renders the clearance or instruction as the pilot acknowledges it.

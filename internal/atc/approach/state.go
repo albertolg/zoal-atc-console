@@ -130,7 +130,11 @@ func (c *Clearance) awaited() string {
 type Assignment struct {
 	ID         string `json:"id"`
 	AltitudeFt int    `json:"altitudeFt"`
-	HeadingDeg int    `json:"headingDeg,omitempty"`
+	// LevelKept is AltitudeFt carried on from the assignment before, and not said.
+	LevelKept  bool `json:"levelKept,omitempty"`
+	HeadingDeg int  `json:"headingDeg,omitempty"`
+	// HeadingKept is HeadingDeg carried on in the same way.
+	HeadingKept bool `json:"headingKept,omitempty"`
 	// Turn is the way its words turn the aircraft to HeadingDeg; neither for "fly
 	// heading", and for a heading only carried on from the assignment before.
 	Turn contract.TurnDirection `json:"turn,omitempty"`
@@ -366,6 +370,9 @@ type State struct {
 	// Vectoring is the approach an arrival is being vectored for, until the
 	// turn onto final clears it.
 	Vectoring *Vectoring `json:"vectoring,omitempty"`
+	// OffArrival is an arrival whose vectors a change of runway ended. They had taken
+	// it off its published arrival, so it is not left to fly that until it is near.
+	OffArrival bool `json:"offArrival,omitempty"`
 
 	HandedTo string `json:"handedTo,omitempty"`
 	// HandedFrequencyHz is the channel the aircraft was told to contact, so
@@ -605,6 +612,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.Runway, s.FieldRunway = payload.Runway, payload.Runway
+		s.OffArrival = s.OffArrival || s.Vectoring != nil
 		s.Vectoring = nil
 
 	case eventFieldRunway:
@@ -663,7 +671,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		vectoring := payload.Vectoring
-		s.Vectoring = &vectoring
+		s.Vectoring, s.OffArrival = &vectoring, false
 		s.GivenUp = nil
 		s.Runway = vectoring.Runway
 		s.keepFieldRunway()
@@ -777,6 +785,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.Runway = clearance.Runway
 		s.keepFieldRunway()
 		s.Withdrawn, s.GivenUp, s.Leaving = nil, nil, nil
+		s.OffArrival = false
 		s.OwedSince = time.Time{}
 		if payload.Again {
 			s.Resaid++
@@ -881,6 +890,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Approach != nil && s.Approach.ID == payload.ID {
 			s.Approach.Heard = true
 			s.Approach.Reminders = 0
+			s.markerDone(payload.ID)
 			if payload.ReadBack {
 				s.Approach.ReadBack = true
 			}

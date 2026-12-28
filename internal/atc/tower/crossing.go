@@ -89,13 +89,14 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		// The one ahead may be departing or crossing, so no reason is said.
 		return refusal{reason: "behind_another"}, true
 	}
-	if track, standing := noRoomBeyond(surface, on, input); standing {
+	// One that stays on this side has no use for the other.
+	if track, standing := noRoomBeyond(surface, on, input); standing && crossing.Passing == nil {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "no_room_beyond", HeldBy: track.Callsign,
 		})
 		return refusal{reason: "no_room_beyond", words: reasonTrafficBeyond}, true
 	}
-	if track, coming := comingToTheFarLine(surface, on, input); coming && !startedOff(crossing, input.World.Ownship) {
+	if track, coming := comingToTheFarLine(surface, on, input); coming && crossing.Passing == nil && !startedOff(crossing, input.World.Ownship) {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_coming_beyond", HeldBy: track.Callsign,
 		})
@@ -117,6 +118,9 @@ func (m *Module) issueCrossing(rec *recorder, input contract.Input, surface cont
 	callsign := input.Flight.Callsign
 	words := crossWords(callsign, on.spoken)
 	next := departingBeyond(surface, on, crossing, input.World.Ownship)
+	if crossing.Passing != nil {
+		words, next = passWords(callsign, on.spoken), ""
+	}
 	if next != "" {
 		words = crossHoldShortWords(callsign, on.spoken, next)
 	}
@@ -169,7 +173,7 @@ func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing,
 		return ""
 	}
 	next, resolved := runwayFor(surface, State{}, lent.Destination, "")
-	if !resolved || next.name == crossing.name || anotherToCross(surface, crossing, next, ownship) {
+	if !resolved || next.name == crossing.name || anotherFollows(surface, crossing, next, lent, ownship) {
 		return ""
 	}
 	if !parallel(crossing, next) {
@@ -192,6 +196,15 @@ func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing,
 		return ""
 	}
 	return next.spoken
+}
+
+// anotherFollows reports a third runway still to cross on the way to the next one.
+// Ground knows the route and says so. Where it did not, the diagram is judged.
+func anotherFollows(surface contract.Surface, crossing, next pavement, lent Crossing, ownship contract.AircraftState) bool {
+	if lent.AnotherCrossing != nil {
+		return *lent.AnotherCrossing
+	}
+	return anotherToCross(surface, crossing, next, ownship)
 }
 
 // anotherToCross reports a third runway on the way to where the next one is departed

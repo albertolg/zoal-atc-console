@@ -14,11 +14,12 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 	"github.com/x-z7a/zoal-atc-console/internal/routing"
 	"github.com/x-z7a/zoal-atc-console/internal/runwayinuse"
+	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
 // controllerDependencies are the facts and shared resources this console hands
 // the seven controllers.
-func (c *console) controllerDependencies(data published, language contract.LanguageModel, ground contract.Terrain, cfg config) (roles.Dependencies, error) {
+func (c *console) controllerDependencies(data published, language contract.LanguageModel, ground contract.Terrain, day *timetable.Timetable, cfg config) (roles.Dependencies, error) {
 	// A second directory over the same dataset, holding the model.
 	//
 	// Routing's own directory stays model-free: assigning a transcript to a
@@ -42,9 +43,10 @@ func (c *console) controllerDependencies(data published, language contract.Langu
 	// The field's runways are decided once and recorded, and a change is
 	// carried to every position working an aircraft there (#1230).
 	field, err := runwayinuse.New(data.dataset, weather, redisstore.NewRunwayDecisionStore(c.redis), runwayinuse.Config{
-		Classes:  runwayinuse.AircraftClasses(aircraft.Doc8643(), aircraft.FAACharacteristics()),
-		Changed:  runwayinuse.PublishChanges(c.streams, c.log),
-		Pictures: redisstore.NewSurveillancePictureStore(c.redis, 0),
+		Classes:    runwayinuse.AircraftClasses(aircraft.Doc8643(), aircraft.FAACharacteristics()),
+		Changed:    runwayinuse.PublishChanges(c.streams, c.log),
+		Pictures:   redisstore.NewSurveillancePictureStore(c.redis, 0),
+		Departures: recordedDepartures(day),
 	}, c.log)
 	if err != nil {
 		return roles.Dependencies{}, err
@@ -63,6 +65,7 @@ func (c *console) controllerDependencies(data published, language contract.Langu
 		Codes:         redisstore.NewBeaconStore(c.redis),
 		Zones:         redisstore.NewZoneStore(c.redis),
 		Levels:        redisstore.NewLevelStore(c.redis),
+		Landing:       redisstore.NewLandingOrderStore(c.redis),
 		Fixes:         navdata.ControllerFixes(data.dataset),
 		Declination:   navdata.ControllerDeclination(data.dataset),
 		Wake:          aircraft.Doc8643(),
@@ -138,4 +141,19 @@ func terminalInformation(dataset *navdata.Dataset, weather contract.Weather, fie
 		return nil
 	}
 	return service
+}
+
+// recordedDepartures is a field's departures by the timetable, or nil without one.
+func recordedDepartures(day *timetable.Timetable) func(context.Context, string) ([]runwayinuse.Departing, error) {
+	if day == nil {
+		return nil
+	}
+	return func(ctx context.Context, icao string) ([]runwayinuse.Departing, error) {
+		counts, err := day.DepartureCounts(ctx, icao)
+		departing := make([]runwayinuse.Departing, len(counts))
+		for i, count := range counts {
+			departing[i] = runwayinuse.Departing(count)
+		}
+		return departing, err
+	}
 }

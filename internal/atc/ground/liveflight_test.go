@@ -373,7 +373,7 @@ func TestArrivingAtACrossingOnTheWayLendsTheAircraftToTower(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, lent.Coordination, 1)
 	assert.Equal(t, "ground.handoff", lent.Coordination[0].Kind)
-	var payload map[string]string
+	var payload map[string]any
 	require.NoError(t, json.Unmarshal(lent.Coordination[0].Payload, &payload))
 	assert.Equal(t, "crossing", payload["purpose"], "lent, not transferred")
 	assert.Equal(t, "14", payload["runway"])

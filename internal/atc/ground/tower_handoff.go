@@ -38,10 +38,19 @@ func (m *Module) holdShortReport(ctx context.Context, rec *recorder, state State
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: instruction.ID})
 	}
 
-	if instruction.DestinationRunway && sameRunway(instruction.Destination, runway) {
+	// One that goes over that runway first is at the line where it does, unless it is
+	// at the end of its route.
+	field, _ := m.field(ctx, input)
+	crossing := instruction.atItsOwnCrossing(field)
+	if crossing {
+		end := field.nodes[instruction.DestinationNode]
+		here := input.World.Ownship.Position()
+		crossing = !here.Usable() || here.SurfaceMeters(end.Position()) > arrivedMeters
+	}
+	if instruction.DestinationRunway && sameRunway(instruction.Destination, runway) && !crossing {
 		// They are where Ground sent them, and the runway is not Ground's.
 		return m.handOffToTower(ctx, rec, input, runway,
-			handoffForDeparture, instruction.Destination, instruction.Intersection, true, nil, confirming...)
+			handoffForDeparture, beyondTheRunway(nil, instruction, runway, handoffForDeparture), true, nil, confirming...)
 	}
 	// A runway in the way of somewhere else. The aircraft goes to Tower for
 	// that too, and comes back with the taxi unfinished.
@@ -78,7 +87,7 @@ func (m *Module) requestCrossing(ctx context.Context, rec *recorder, state State
 			contactTowerWords(input.Flight.Callsign, tower, input.Station.FrequencyHz, m.standard(ctx, input)),
 			contract.ContactElements("tower", tower, input.Station.FrequencyHz), also...)
 	}
-	destination, intersection := "", ""
+	var beyond beyondRunway
 	var reservedTo *string
 	if state.Taxi != nil {
 		if state.Taxi.owesHoldShorts() {
@@ -89,9 +98,39 @@ func (m *Module) requestCrossing(ctx context.Context, rec *recorder, state State
 		if reservedTo, clear = m.takeOnward(ctx, input, field, *state.Taxi, runway); !clear {
 			return rec.speak(input, contract.CategoryInstruction, holdShortWords(input.Flight.Callsign, runway), also...)
 		}
-		destination, intersection = state.Taxi.Destination, state.Taxi.Intersection
+		beyond = beyondTheRunway(field, *state.Taxi, runway, handoffForCrossing)
 	}
-	return m.handOffToTower(ctx, rec, input, runway, handoffForCrossing, destination, intersection, true, reservedTo, also...)
+	return m.handOffToTower(ctx, rec, input, runway, handoffForCrossing, beyond, true, reservedTo, also...)
+}
+
+// beyondRunway is what Tower is told of the taxi an aircraft is on when it is
+// offered at a runway (crossingCoordination).
+type beyondRunway struct {
+	destination, intersection string
+	anotherCrossing           *bool
+	passing                   *linePlace
+}
+
+// beyondTheRunway is that for one taxi and runway. Only this position knows the
+// route, so only it can say whether another crossing follows. The route's hold
+// shorts say so: the next one is the runway it departs from, or it is another
+// crossing.
+func beyondTheRunway(field *diagram, taxi TaxiInstruction, runway, purpose string) beyondRunway {
+	beyond := beyondRunway{destination: taxi.Destination, intersection: taxi.Intersection}
+	if purpose != handoffForCrossing {
+		return beyond
+	}
+	beyond.passing = field.onlyPasses(taxi, runway)
+	if !taxi.DestinationRunway {
+		return beyond
+	}
+	if left := holdsAfter(field, &taxi, runway); len(left) > 0 {
+		rest := taxi
+		rest.setHolds(left)
+		another := !samePavement(field, left[0].Runway, taxi.Destination) || rest.atItsOwnCrossing(field)
+		beyond.anotherCrossing = &another
+	}
+	return beyond
 }
 
 // handOffToTower offers the aircraft to Tower at a runway. Both ways of getting
@@ -102,7 +141,7 @@ func (m *Module) requestCrossing(ctx context.Context, rec *recorder, state State
 // Tower shares, where one controller works both, Tower is told so and answers
 // the request itself. reservedTo is where the route is reserved to once the
 // pavement past the runway has been taken (takeOnward).
-func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contract.Input, runway, purpose, destination, intersection string, ready bool, reservedTo *string, also ...contract.TimerChange) (contract.Outcome, error) {
+func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contract.Input, runway, purpose string, beyond beyondRunway, ready bool, reservedTo *string, also ...contract.TimerChange) (contract.Outcome, error) {
 	// The offer names the position the pilot will be sent to. A field may have
 	// several Tower positions, and one that agreed to take the aircraft must be
 	// the one it calls.
@@ -115,7 +154,8 @@ func (m *Module) handOffToTower(ctx context.Context, rec *recorder, input contra
 	rec.coordinateAt(coordinationHandoff, contract.RoleTower, contract.StationOn(ctx, m.stations, input.Station.Facility, contract.RoleTower, tower),
 		crossingCoordination{
 			Runway: runway, Callsign: input.Flight.Callsign,
-			Purpose: purpose, Destination: destination, Intersection: intersection,
+			Purpose: purpose, Destination: beyond.destination, Intersection: beyond.intersection,
+			AnotherCrossing: beyond.anotherCrossing, Passing: beyond.passing,
 			SameFrequency: sameFrequency, Ready: ready && sameFrequency,
 		})
 	return rec.Silent("ground_handoff_offered",

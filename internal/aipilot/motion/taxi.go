@@ -87,12 +87,12 @@ func TurnLeadM(turnDeg, kts float64) float64 {
 func (t *Taxi) Steer(s State) Steer {
 	if !t.now.Started {
 		t.now.From, t.now.Started = s.Position, true
-		t.join(s.Position)
+		t.join(s)
 	}
 	for t.now.Next < len(t.now.Route) && t.passed(s) {
 		if t.now.Next+1 < len(t.now.Route) {
 			if turn := t.corner(); math.Abs(turn) > TurnAheadDeg {
-				t.now.Turning, t.now.TurnKts = true, CornerKts(turn)
+				t.now.Turning, t.now.TurnKts, t.now.ExitKts = true, CornerKts(turn), 0
 			}
 		}
 		t.now.From = t.now.Route[t.now.Next]
@@ -103,13 +103,17 @@ func (t *Taxi) Steer(s State) Steer {
 	}
 
 	track := t.track(s.Position)
-	if t.now.Hold < len(t.now.Holds) && DistanceNM(s.Position, t.now.Holds[t.now.Hold])*MetresPerNM <= HoldShortStopM {
+	if t.now.Hold < len(t.now.Holds) && (DistanceNM(s.Position, t.now.Holds[t.now.Hold])*MetresPerNM <= HoldShortStopM ||
+		t.stillShortOf(s, t.now.Hold, t.now.Next)) {
 		t.now.Holding = true
 		return Steer{TrackDeg: track, Stop: true}
 	}
 	t.now.Holding = false
 
-	speed := TaxiKts
+	if t.now.ExitKts > 0 && t.leftM(s.Position) <= brakingM(s.GroundspeedKts, TaxiKts)+TurnMarginM {
+		t.now.ExitKts = 0
+	}
+	speed := t.straightKts()
 	if t.now.Turning {
 		if math.Abs(AngleDiff(s.HeadingDeg, BearingDeg(t.now.From, t.now.Route[t.now.Next]))) <= AlignedDeg {
 			t.now.Turning = false
@@ -119,15 +123,9 @@ func (t *Taxi) Steer(s State) Steer {
 	}
 	if t.now.Next+1 < len(t.now.Route) {
 		turn := t.corner()
-		if corner := CornerKts(turn); corner < speed {
-			v, u := s.GroundspeedKts*mpsPerKt, corner*mpsPerKt
-			braking := 0.0
-			if v > u {
-				braking = (v*v - u*u) / (2 * GroundDecelKtsPerSec * mpsPerKt)
-			}
-			if t.toGoM(s.Position) <= braking+t.leadM(turn)+TurnMarginM {
-				speed = corner
-			}
+		if corner := t.cornerKts(turn); corner < speed &&
+			t.toGoM(s.Position) <= brakingM(s.GroundspeedKts, corner)+t.leadM(turn)+TurnMarginM {
+			speed = corner
 		}
 	}
 	return Steer{TrackDeg: track, SpeedKts: speed}
@@ -159,7 +157,36 @@ func (t *Taxi) leadM(turn float64) float64 {
 	at := t.now.Route[t.now.Next]
 	in := DistanceNM(t.now.From, at) * MetresPerNM
 	out := DistanceNM(at, t.now.Route[t.now.Next+1]) * MetresPerNM
-	return math.Min(TurnLeadM(turn, CornerKts(turn)), math.Min(in, out/2))
+	return math.Min(TurnLeadM(turn, t.cornerKts(turn)), math.Min(in, out/2))
+}
+
+// straightKts is the speed along a straight: a taxi's, or the one a high-speed exit
+// was taken at.
+func (t *Taxi) straightKts() float64 { return math.Max(TaxiKts, t.now.ExitKts) }
+
+// cornerKts is CornerKts, with a bend that a taxi does not slow for taken at the
+// speed of the straight.
+func (t *Taxi) cornerKts(turnDeg float64) float64 {
+	if math.Abs(turnDeg) <= TurnAheadDeg {
+		return t.straightKts()
+	}
+	return CornerKts(turnDeg)
+}
+
+// brakingM is how far a taxiing aircraft rolls while it slows from one speed to
+// another.
+func brakingM(fromKts, toKts float64) float64 {
+	v, u := fromKts*mpsPerKt, toKts*mpsPerKt
+	return math.Max(0, v*v-u*u) / (2 * GroundDecelKtsPerSec * mpsPerKt)
+}
+
+// leftM is how far the aircraft still has to taxi to the end of the route.
+func (t *Taxi) leftM(p Point) float64 {
+	left := t.toGoM(p)
+	for i := t.now.Next; i+1 < len(t.now.Route); i++ {
+		left += DistanceNM(t.now.Route[i], t.now.Route[i+1]) * MetresPerNM
+	}
+	return left
 }
 
 // joinSlackM is how much further than the nearest leg an earlier leg may be
@@ -173,10 +200,12 @@ const joinOnRouteM = 30.0
 
 // join starts the taxi where the aircraft is on the route rather than at its
 // first point: from the nearest leg, with the hold shorts behind it already
-// passed. A repeated taxi instruction can carry the whole route from the stand
-// again, and starting at the first point would turn the aircraft back. An
-// aircraft further than joinOnRouteM from the route joins it at its start.
-func (t *Taxi) join(p Point) {
+// passed, except one whose runway is still ahead (stillShortOf). A repeated taxi
+// instruction can carry the whole route from the stand again, and starting at the
+// first point would turn the aircraft back. An aircraft further than joinOnRouteM
+// from the route joins it at its start.
+func (t *Taxi) join(s State) {
+	p := s.Position
 	if len(t.now.Route) < 2 {
 		return
 	}
@@ -214,7 +243,7 @@ func (t *Taxi) join(p Point) {
 			return
 		}
 		t.now.Next, t.now.From = i+1, t.now.Route[i]
-		for t.now.Hold < len(t.now.Holds) && t.nearestPoint(t.now.Holds[t.now.Hold]) <= i {
+		for t.now.Hold < len(t.now.Holds) && t.nearestPoint(t.now.Holds[t.now.Hold]) <= i && !t.stillShortOf(s, t.now.Hold, i+1) {
 			t.now.Hold++
 		}
 		return

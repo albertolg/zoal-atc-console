@@ -361,7 +361,7 @@ func (m *Module) endSpacingVector(ctx context.Context, rec *recorder, state Stat
 		return contract.Outcome{}, false, nil
 	}
 	if vector.Toward == "" {
-		rec.Add(eventVectorEnded, vectorEnded{ID: vector.ID})
+		rec.Add(eventVectorEnded, vectorEnded{ID: vector.ID, SaidIn: input.TransmissionID()})
 		outcome, err := rec.instruct(input, contract.CategoryInstruction,
 			resumeNavigationWords(input.Flight.Callsign), resumeNavigation(), endsVectorClock(state)...)
 		return outcome, true, err

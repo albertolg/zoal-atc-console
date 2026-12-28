@@ -78,13 +78,10 @@ func (m *Module) sheet(ctx context.Context, state State, input contract.Input) [
 	if state.Clearance != nil {
 		offer(factClearanceIssued, state.Clearance.Text)
 	}
-	for key, role := range map[string]contract.Role{
-		factGroundFrequency: contract.RoleGround,
-		factDepartureFreq:   contract.RoleDeparture,
-	} {
-		channel, _ := m.channelFor(ctx, input, role)
-		offer(key, channel.SpokenUnder(m.standard(ctx, input)))
-	}
+	ground, _ := m.channelFor(ctx, input, contract.RoleGround)
+	offer(factGroundFrequency, ground.SpokenUnder(m.standard(ctx, input)))
+	departure := m.departureChannel(ctx, state, input)
+	offer(factDepartureFreq, departure.SpokenUnder(m.standard(ctx, input)))
 	return facts
 }
 
@@ -186,7 +183,7 @@ func (m *Module) phrase(ctx context.Context, state State, input contract.Input, 
 		}
 		return line("fact_ground", "frequency", frequency(channel, m.standard(ctx, input)))
 	case factDepartureFreq:
-		channel, _ := m.channelFor(ctx, input, contract.RoleDeparture)
+		channel := m.departureChannel(ctx, state, input)
 		if channel == 0 {
 			return nil
 		}

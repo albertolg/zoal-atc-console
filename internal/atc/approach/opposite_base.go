@@ -67,8 +67,14 @@ func (m *Module) oppositeAhead(ctx context.Context, input contract.Input, f fina
 // stepped is how low an arrival may be brought: a thousand feet above where
 // its approach is joined while another turns in ahead of it from the other
 // side or while it waits for its base near one already down (waitsAbove), and the
-// joining altitude itself otherwise or where it is already below the step.
+// joining altitude itself otherwise or where it is already below the step. Then it is
+// kept off the level of anybody else waiting near it (freeOfWaiting).
 func (m *Module) stepped(ctx context.Context, state State, input contract.Input, f final, joinFt int) int {
+	return m.freeOfWaiting(ctx, state, input, m.steppedForFinal(ctx, state, input, f, joinFt))
+}
+
+// steppedForFinal is that for the arrivals to this final alone.
+func (m *Module) steppedForFinal(ctx context.Context, state State, input contract.Input, f final, joinFt int) int {
 	above := joinFt + oppositeBaseFt
 	if assigned, known := assignedLevel(state); (known && assigned < above) || input.World.Ownship.AltitudeFtMSL < float64(above) {
 		return joinFt
@@ -109,7 +115,8 @@ func (m *Module) expectedFinal(ctx context.Context, state State, input contract.
 
 // baseWaits reports a base that would turn this arrival toward another at its
 // own altitude coming in ahead of it from the other side, or in too close to
-// one on the final, turning onto it, or turned in toward it from this side.
+// one on the final, turning onto it, or turned in toward it from this side, or that
+// would lead into anybody at all in the next minute and a half (baseLeadsInto).
 func (m *Module) baseWaits(ctx context.Context, state State, input contract.Input, f final) bool {
 	ownship := input.World.Ownship
 	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
@@ -119,6 +126,9 @@ func (m *Module) baseWaits(ctx context.Context, state State, input contract.Inpu
 		return false
 	}
 	if f.turnsInClose(m.gapFor(ctx, input, f)) || m.followsClose(ctx, input, f) {
+		return true
+	}
+	if m.baseLeadsInto(ctx, state, input, f) {
 		return true
 	}
 	leader, opposite := m.oppositeAhead(ctx, input, f)
@@ -136,6 +146,9 @@ func (m *Module) turnOnWaits(ctx context.Context, state State, input contract.In
 	}
 	if state.Emergency != nil {
 		return false
+	}
+	if m.besideCleared(ctx, input, f) {
+		return true
 	}
 	other, opposite := m.oppositeAhead(ctx, input, f)
 	if !opposite || math.Abs(other.AltitudeFtMSL-input.World.Ownship.AltitudeFtMSL) >= oppositeBaseFt {

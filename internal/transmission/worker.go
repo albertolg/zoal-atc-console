@@ -421,6 +421,9 @@ func (w *Worker) drain(ctx context.Context, station string) (more bool, err erro
 			// lap looks again.
 			return true, err
 		}
+		if err := w.dropOverruled(ctx, station, waiting, outcome); err != nil {
+			return true, err
+		}
 		// A send that fails transiently leaves the entry in line, so the next
 		// drain says it rather than the pilot never hearing it.
 		if settled, err := w.send(ctx, waiting, outcome); err != nil || !settled {
