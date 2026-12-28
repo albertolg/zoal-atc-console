@@ -213,6 +213,14 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	if alert := state.TerrainAlert; alert != nil && alert.ID == result.TransmissionID && !result.Delivered {
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
+	if beside := state.Beside; beside != nil && beside.ID == result.TransmissionID {
+		if result.Delivered {
+			rec.Add(eventHoldBesideHeard, besideHeard{At: input.Since(), Turns: input.Flight.TurnsCaptured})
+		} else {
+			// Said again on the next report, if it is still rolling out.
+			rec.Add(eventHoldBesideUnheard, struct{}{})
+		}
+	}
 	if out, ours, err := m.crossingDelivered(ctx, rec, state, input, result); ours || err != nil {
 		return out, err
 	}

@@ -200,6 +200,9 @@ type TaxiConversation struct {
 	Requested   bool      `json:"requested,omitempty"`
 	Needed      string    `json:"needed,omitempty"`
 	UpdatedAt   time.Time `json:"updatedAt"`
+	// InUse is the runway in use when the pilot asked. A request for it follows a
+	// change of runway (followsTheChange).
+	InUse string `json:"inUse,omitempty"`
 }
 
 // DeferredAct is an act heard alongside the one Ground worked first. It is a

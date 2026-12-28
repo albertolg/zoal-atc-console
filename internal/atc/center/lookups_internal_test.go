@@ -104,7 +104,7 @@ func TestAnotherFieldsWeatherIsReadUntilItGoesStale(t *testing.T) {
 // use and the channel. One with no letter gives only the channel.
 func TestAnATISIsReadWithItsLetterAndItsRunway(t *testing.T) {
 	input := overOttawa()
-	m := displays(nil, &contract.Broadcast{Facility: "CYOW", Letter: "C", RunwayInUse: "14L", FrequencyHz: 121_150_000})
+	m := displays(nil, &contract.Broadcast{Facility: "CYOW", Letter: "C", Runways: contract.FieldRunways{Runway: "14L"}, FrequencyHz: 121_150_000})
 	assert.Equal(t, "Ottawa information Charlie, runway one four left in use, the ATIS is on one two one point one five",
 		lookedUp(m, input, lookupATIS, "CYOW"))
 
@@ -228,4 +228,12 @@ func TestAFrequencyLookupIsNotAHandoff(t *testing.T) {
 	})
 	lookedUp(m, input, lookupFrequency, "CYOW", "approach")
 	assert.Equal(t, contract.SectorQuery{Flight: "test-flight", Facility: "CYOW", Role: contract.RoleApproach, At: input.World.Ownship}, asked)
+}
+
+func TestAnATISNamesTheLandingAndTheDepartingRunways(t *testing.T) {
+	m := displays(nil, &contract.Broadcast{Facility: "CYOW", Letter: "C", FrequencyHz: 121_150_000, Runways: contract.FieldRunways{
+		Runway: "34L", Landing: []string{"35R", "35L"}, Departing: []string{"34L", "34R"}}})
+	assert.Equal(t, "Ottawa information Charlie, landing runways three five left and three five right, "+
+		"departing runways three four left and three four right, the ATIS is on one two one point one five",
+		lookedUp(m, overOttawa(), lookupATIS, "CYOW"))
 }

@@ -23,6 +23,10 @@
 #     uses: runway ends the field lands on and departs from
 #       arrivals: [ends]
 #       departures: [ends]
+#     winds: flows used in any wind within a crosswind, gusts included, and no tailwind
+#       flows: [names, as apt.dat writes them]
+#       crosswind_kts: on dry runways
+#       wet_crosswind_kts: on wet ones
 #     source: where that is published
 
 airports:
@@ -37,6 +41,10 @@ airports:
     uses:
       arrivals: ["16L", "16R", "35L", "35R"]
       departures: ["17L", "17R", "34L", "34R"]
+    winds:
+      flows: ["North", "South"]
+      crosswind_kts: 20
+      wet_crosswind_kts: 15
     # apt.dat lands jets on 34L or 16R alone and departs them from 35L or 17R alone.
     # The profile lands on 34R and 17R as well as departing from them. Here they only
     # depart: without 08 and 25, which the profile also departs from, one runway is
@@ -45,7 +53,12 @@ airports:
     # 08 and 16L's and 16R's 25: Tower keeps traffic apart only where the runways
     # themselves cross. The profile does not describe landing west, which keeps 26
     # and 25.
-    source: "FAA Airport Capacity Profile, DEN, 2014, current operations, south flow in visual conditions, north flow in marginal and instrument conditions: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/DEN-Airport-Capacity-Profile-2014.pdf"
+    # apt.dat goes west at any wind from 210 to 300 and east from 030 to 120. The tower
+    # does so only with more than 25 knots across the north and south runways. The
+    # limits here are the lower ones of Order 8400.9 7 d, gusts included: 20 knots, and
+    # 15 where the runway is not dry. The order allows a tailwind of five knots; none is
+    # used here, as apt.dat's directions leave none.
+    source: "FAA Airport Capacity Profile, DEN, 2014, current operations, south flow in visual conditions, north flow in marginal and instrument conditions: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/DEN-Airport-Capacity-Profile-2014.pdf. Winds: FAA Order 8400.9, 9 November 1981, paragraph 7: https://www.faa.gov/documentLibrary/media/Order/8400-9.pdf; and FAA DEN Traffic Management Tips, last modified 27 July 2016, read as archived 9 January 2017: https://web.archive.org/web/20170109035458/https://www.fly.faa.gov/Information/west/zdv/den/den_tm.htm"
   KDFW:
     uses:
       arrivals: ["17C", "17L", "18R", "35C", "35R", "36L"]

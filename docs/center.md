@@ -3225,3 +3225,17 @@ send it back, and it can still be said after one.
 **Heard by pilots.** "Radar contact" and "proceed direct" after an alert, where there was nothing.
 
 **Tests.** `overruled_test.go`. Not verified in the simulator.
+
+## C121: a field with several runways was said to have one (#1704)
+
+**What was found** (#1704). A pilot heard one runway, the first of the field's configuration: "Denver information Charlie, runway three four
+left in use", and "runway change, runway three four left now in use". At Denver to the north nobody lands on 34L. At Atlanta the one named
+is for landings only, and at Dallas to the south no jet uses it. The runway each aircraft was given itself was right.
+
+**The rule.** An ATIS gives the "landing and departure runway(s) in use" (FAA JO 7110.65 2-9-3).
+
+**What changed.** The field's configuration says which ends jets land on and depart from (`contract.FieldRunways`), and the ATIS answer says
+"landing runways three five left and three five right, departing runways three four left and three four right". A field that does everything
+on one runway, or publishes no configuration, is said as before. Four languages.
+
+**Tests.** `TestAnATISNamesTheLandingAndTheDepartingRunways`. Not verified in the simulator.

@@ -119,6 +119,8 @@ type runwayCoordination struct {
 	Runway    string `json:"runway"`
 	Callsign  string `json:"callsign,omitempty"`
 	Reason    string `json:"reason,omitempty"`
+	// Distress is the flight in distress the runway is wanted for.
+	Distress string `json:"distress,omitempty"`
 	// SameFrequency is Ground on this position's own channel: a field
 	// publishing no Ground, worked by the tower controller. Ready is the pilot
 	// at the hold line asking for the runway now.

@@ -63,10 +63,15 @@ func nearerTheRunway(on pavement, own float64, input contract.Input) (contract.T
 // field's diagram has it, is ahead too, unless it may itself be waiting for this one:
 // two behind each other would both wait for good. One stopped at the hold line itself
 // is ahead even then (firstAtTheLine).
+//
+// To one whose hold line is farther from the runway than it is (lineFartherOut), whoever
+// is nearer the runway is behind it. Only one on its way or stopped off its nose is ahead,
+// and that one has to go first: this one cannot get past it.
 func queuedToCross(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
 	ownship := input.World.Ownship
 	here := ownship.Position()
 	way := wayToAnyLine(surface, on, ownship)
+	farther := lineFartherOut(surface, on, way, here)
 	tracks := input.World.Tracks
 	for _, track := range tracks {
 		at := track.Position()
@@ -74,6 +79,13 @@ func queuedToCross(surface contract.Surface, on pavement, input contract.Input) 
 			continue
 		}
 		input.World.Tracks = []contract.Track{track}
+		if farther {
+			_, ahead := onTheWay(way, on, input)
+			if _, over := offItsNose(on, input); ahead || over {
+				return track, true
+			}
+			continue
+		}
 		if _, queued := queuedBehind(on, input); queued {
 			// Told only by the way this one faces along the taxiway, the other can be
 			// behind it: by distance, or coming the other way to a line this one faces
@@ -89,6 +101,27 @@ func queuedToCross(surface contract.Surface, on pavement, input contract.Input) 
 		}
 	}
 	return contract.Track{}, false
+}
+
+// lineFartherOut reports an aircraft past the end of the runway, at a hold line there or
+// with its line farther from the runway than it is: the one it is on its way to, or the
+// nearest where it faces none. The taxiway goes round the end, so the line of aircraft
+// forms away from the runway.
+func lineFartherOut(surface contract.Surface, on pavement, way []taxiSegment, here geo.Point) bool {
+	if !pastTheEnd(on.runway, stateAt(here)) {
+		return false
+	}
+	near, found := holdLineNear(surface, on.runway, here)
+	line := near.Position()
+	if found && line.SurfaceMeters(here) <= noseAtLineMeters {
+		return true
+	}
+	if len(way) > 0 {
+		line, found = way[0].to, true
+	}
+	own, measurable := metersFromRunway(on.runway, stateAt(here))
+	meters, known := metersFromRunway(on.runway, stateAt(line))
+	return found && measurable && known && meters > own
 }
 
 // toldByDistance reports one ahead because it is nearer the runway, whichever way

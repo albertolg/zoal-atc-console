@@ -40,22 +40,22 @@ func TestARunwayChangeIsAnnouncedOnlyByTheAircraftChosenForIt(t *testing.T) {
 	input := tunedHere("CYYZ")
 	input.WorldEvent = &contract.WorldEvent{Kind: contract.WorldRunwayChanged, Announce: true}
 
-	runway, changed := contract.RunwayToAnnounce(ctx, inUse("05", true, nil), input)
+	runways, changed := contract.RunwaysToAnnounce(ctx, inUse("05", true, nil), input)
 	assert.True(t, changed)
-	assert.Equal(t, "05", runway)
+	assert.Equal(t, contract.FieldRunways{Runway: "05"}, runways)
 
 	for name, configuration := range map[string]contract.Configuration{
 		"no port": nil, "not known": inUse("05", false, nil), "no runway": inUse("", true, nil),
 		"failed": inUse("05", true, errors.New("down")),
 	} {
-		_, changed := contract.RunwayToAnnounce(ctx, configuration, input)
+		_, changed := contract.RunwaysToAnnounce(ctx, configuration, input)
 		assert.False(t, changed, name)
 	}
 	input.WorldEvent = &contract.WorldEvent{Kind: contract.WorldRunwayChanged}
-	_, changed = contract.RunwayToAnnounce(ctx, inUse("05", true, nil), input)
+	_, changed = contract.RunwaysToAnnounce(ctx, inUse("05", true, nil), input)
 	assert.False(t, changed, "another aircraft is announcing it")
 	input.WorldEvent = nil
-	_, changed = contract.RunwayToAnnounce(ctx, inUse("05", true, nil), input)
+	_, changed = contract.RunwaysToAnnounce(ctx, inUse("05", true, nil), input)
 	assert.False(t, changed)
 }
 

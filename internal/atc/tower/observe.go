@@ -34,6 +34,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if held := state.HeldShort; held != nil && state.HoldsPavement == "" && state.Clearance == nil {
 		return m.workTheHeldDeparture(ctx, state, input, *held)
 	}
+	if owed := state.GaveWay.owed(); owed != nil && state.HoldsPavement == "" && state.Clearance == nil {
+		return m.workTheOwedDeparture(ctx, state, input, *owed)
+	}
 	if crossing := state.Crossing; crossing.takenBack() &&
 		state.HoldsPavement == "" && state.Clearance == nil && input.World.Ownship.OnGround {
 		if out, decided, err := m.crossingTakenBack(ctx, state, input); decided || err != nil {
@@ -161,6 +164,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		m.giveSpot(ctx, input, on.spoken)
 		m.keepIntersections(ctx, input, surface, on, purposeArrival)
 		if reason, rolling := rollingOut(rec, state, input.World.Ownship, meters); rolling {
+			if out, said, err := m.holdBeside(rec, state, input, surface, on, meters); said || err != nil {
+				return out, err
+			}
 			return rec.Silent(reason)
 		}
 		return m.released(ctx, rec, state, input, "arrival_vacated", contract.RoleGround)
@@ -230,7 +236,7 @@ func departing(state State) bool {
 	if unheard := state.Unheard; unheard != nil && (unheard.Kind == ClearanceLineUp || unheard.Kind == ClearanceTakeoff) {
 		return true
 	}
-	return state.HeldShort != nil || state.HoldPurpose == purposeDeparture
+	return state.HeldShort != nil || state.GaveWay.owed() != nil || state.HoldPurpose == purposeDeparture
 }
 
 // departed is a departure found in the air, whatever brought this position to

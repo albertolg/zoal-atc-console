@@ -44,7 +44,7 @@ func TestATaxiwayRouteBehindBeatsARunwayAhead(t *testing.T) {
 	}
 	_, alongRunways := field.routeLegs(origin.ID, path)
 	assert.Empty(t, alongRunways)
-	assert.Less(t, field.pathMeters(origin.ID, path), 1000.0, "Echo north and Bravo, not the long way round")
+	assert.Less(t, field.pathMeters(origin.ID, path), 1000.0+stopMeters, "Echo north and Bravo over one hold line, not the long way round")
 }
 
 // Where taxiways alone do not reach, a route along a runway is still given.

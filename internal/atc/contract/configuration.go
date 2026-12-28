@@ -34,6 +34,15 @@ type RunwayInUse struct {
 	// well have been given: none where only one is on its side of the field.
 	// Whoever files its plan may file one of them.
 	Others []string `json:"others,omitempty"`
+	// Landing and Departing are the ends this configuration lands and departs jets on,
+	// for a query about the field. Empty where no authored configuration applied.
+	Landing   []string `json:"landing,omitempty"`
+	Departing []string `json:"departing,omitempty"`
+}
+
+// Field is what a broadcast names.
+func (r *RunwayInUse) Field() FieldRunways {
+	return FieldRunways{Runway: r.Runway, Landing: r.Landing, Departing: r.Departing}
 }
 
 // RunwayOperation is what the aircraft is using the runway for.

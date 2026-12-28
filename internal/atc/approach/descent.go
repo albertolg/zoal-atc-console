@@ -37,7 +37,7 @@ func (m *Module) identifyingDescent(ctx context.Context, rec *recorder, state St
 	}
 	to := ground
 	if f, drawn := m.expectedFinal(ctx, state, input); drawn {
-		to = max(ground, m.stepped(ctx, state, input, f, target))
+		to = m.stepped(ctx, state, input, f, target, ground)
 	}
 	level, exact := m.clearLevelOver(ctx, input, to, floor)
 	exact = exact && to == ground
@@ -173,7 +173,7 @@ func (m *Module) separatedDescent(ctx context.Context, rec *recorder, state Stat
 		return 0
 	}
 	lowest := m.raisedOver(ctx, input, targetFt, groundFt)
-	to := max(lowest, m.stepped(ctx, state, input, f, targetFt))
+	to := m.stepped(ctx, state, input, f, targetFt, lowest)
 	level, exact := m.clearLevelOver(ctx, input.OnHeading(trueHeading), to, groundFt)
 	if (!exact || to != lowest) && state.WantedFt != targetFt {
 		rec.Add(eventLevelOwed, levelOwed{AltitudeFt: targetFt})

@@ -437,6 +437,14 @@ func (p *Places) Variation(at motion.Point) float64 {
 // ends: clear of the runway by Tower's measure, on the taxiway.
 const exitBeyondM = 100.0
 
+// exitShortOfM is how far before another runway's holding position an exit route ends:
+// the nose of an airliner is that far in front of its middle. exitPastRunwayM is how much
+// farther on a pilot rolls for an exit that does not lead to another runway.
+const (
+	exitShortOfM    = 25.0
+	exitPastRunwayM = 1000.0
+)
+
 // exitAheadM and exitWithinM bound which holding positions an aircraft rolling
 // out turns off at: at least exitAheadM ahead of it along the runway, room for
 // the turn at exit speed, and within exitWithinM of it. Both are measured from
@@ -513,7 +521,7 @@ func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg 
 	var (
 		best      contract.SurfaceNode
 		bestOnto  []motion.Point
-		bestDist  = withinNM
+		bestDist  = withinNM + exitPastRunwayM/motion.MetresPerNM
 		bestHold  float64
 		found     bool
 		near      contract.SurfaceNode
@@ -543,6 +551,12 @@ func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg 
 			continue
 		}
 		d, h := motion.DistanceNM(position, onto[0]), motion.DistanceNM(position, hold)
+		if d > withinNM {
+			continue
+		}
+		if _, onto := exitAlong(apt.Surface, node, endA, endB); onto {
+			d += exitPastRunwayM / motion.MetresPerNM
+		}
 		tie := found && math.Abs(d-bestDist)*motion.MetresPerNM < 1
 		if (tie && h < bestHold) || (!tie && d <= bestDist) {
 			best, bestOnto, bestDist, bestHold, found = node, onto, d, h, true
@@ -556,7 +570,7 @@ func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg 
 	}
 	hold := motion.At(best.LatitudeDeg, best.LongitudeDeg)
 
-	off := exitAlong(apt.Surface, best, endA, endB)
+	off, _ := exitAlong(apt.Surface, best, endA, endB)
 	if off == nil {
 		abeam := motion.Destination(endA, motion.BearingDeg(endA, endB), motion.AlongTrackNM(endA, endB, hold))
 		off = []motion.Point{motion.Destination(hold, motion.BearingDeg(abeam, hold), exitBeyondM/motion.MetresPerNM)}
@@ -657,7 +671,10 @@ func exitOnto(surface contract.Surface, from contract.SurfaceNode, endA, endB mo
 // further from the centreline, and never onto runway pavement. It follows the
 // taxiway because an aircraft that stops off its centreline cannot join the
 // route Ground gives it.
-func exitAlong(surface contract.Surface, from contract.SurfaceNode, endA, endB motion.Point) []motion.Point {
+//
+// It ends short of the holding position of another runway, and the second return is
+// true where one is that near. Nobody has cleared the aircraft onto that runway.
+func exitAlong(surface contract.Surface, from contract.SurfaceNode, endA, endB motion.Point) ([]motion.Point, bool) {
 	nodes := make(map[string]contract.SurfaceNode, len(surface.Nodes))
 	for _, node := range surface.Nodes {
 		nodes[node.ID] = node
@@ -665,6 +682,7 @@ func exitAlong(surface contract.Surface, from contract.SurfaceNode, endA, endB m
 	point := func(n contract.SurfaceNode) motion.Point { return motion.At(n.LatitudeDeg, n.LongitudeDeg) }
 	offRunway := func(p motion.Point) float64 { return math.Abs(motion.CrossTrackNM(endA, endB, p)) }
 
+	ends := pavementEnds(surface.Runways, from.Runway)
 	var out []motion.Point
 	at, heading, left := from, math.NaN(), exitBeyondM/motion.MetresPerNM
 	visited := map[string]bool{from.ID: true}
@@ -701,13 +719,18 @@ func exitAlong(surface contract.Surface, from contract.SurfaceNode, endA, endB m
 		}
 		length := motion.DistanceNM(point(at), point(next))
 		heading = motion.BearingDeg(point(at), point(next))
+		if next.Kind == contract.SurfaceRunwayHold && !ends[contract.NormalizeRunway(next.Runway)] &&
+			length <= left+exitShortOfM/motion.MetresPerNM {
+			short := max(length-exitShortOfM/motion.MetresPerNM, 1/motion.MetresPerNM)
+			return append(out, motion.Destination(point(at), heading, short)), true
+		}
 		if length >= left {
-			return append(out, motion.Destination(point(at), heading, left))
+			return append(out, motion.Destination(point(at), heading, left)), false
 		}
 		out = append(out, point(next))
 		left -= length
 		visited[next.ID] = true
 		at = next
 	}
-	return out
+	return out, false
 }

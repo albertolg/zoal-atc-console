@@ -74,7 +74,7 @@ func TestTheBroadcastCarriesTheFieldsOwnConditionsAndALetter(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, "CYOW", broadcast.Facility)
 	assert.Equal(t, contract.FrequencyHz(121150000), broadcast.FrequencyHz)
-	assert.Equal(t, "25", broadcast.RunwayInUse)
+	assert.Equal(t, "25", broadcast.Runways.Runway)
 	assert.Equal(t, noon, broadcast.ObservedAt)
 	assert.Equal(t, "A", broadcast.Letter)
 	assert.True(t, broadcast.Current())
@@ -185,4 +185,23 @@ func TestAPilotsStatedLetterIsCompared(t *testing.T) {
 		assert.False(t, broadcast.Has(stated), "%q", stated)
 	}
 	assert.False(t, (&contract.Broadcast{}).Has("Bravo"), "a field with no letter has nothing to match")
+}
+
+// A second landing runway opening is a new broadcast, though the first is the same.
+func TestAnotherLandingRunwayIsANewLetter(t *testing.T) {
+	held, landing := &letters{}, []string{"35L"}
+	service, err := atis.New(atis.ChannelsFunc(onAir), reporting(ottawa()), held, atis.ServiceConfig{
+		Field: contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
+			return contract.RunwayInUse{Runway: "35L", Landing: landing, Departing: []string{"34L"}}, true, nil
+		}),
+		Now: func() time.Time { return noon.Add(5 * time.Minute) },
+	})
+	require.NoError(t, err)
+	first, _, err := service.Current(t.Context(), "CYOW")
+	require.NoError(t, err)
+	landing = []string{"35L", "35R"}
+	second, _, err := service.Current(t.Context(), "CYOW")
+	require.NoError(t, err)
+	assert.NotEqual(t, first.Letter, second.Letter)
+	assert.Equal(t, landing, second.Runways.Landing)
 }

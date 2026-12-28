@@ -65,6 +65,14 @@ func (m *Module) climbFromLevel(ctx context.Context, state State, input contract
 	if !m.comesDownFrom(ctx, state, input, level) || !m.skyAhead(ctx, input, level) || !m.climbIsFree(ctx, state, input, level) {
 		return 0, false
 	}
+	for higher := level; higher <= level+highestWaitFt; higher += oppositeBaseFt {
+		if !m.comesDownFrom(ctx, state, input, higher) || !m.skyAhead(ctx, input, higher) {
+			break
+		}
+		if !m.levelTaken(ctx, input, higher, climbApartNM) && m.climbIsFree(ctx, state, input, higher) {
+			return higher, true
+		}
+	}
 	return level, true
 }
 

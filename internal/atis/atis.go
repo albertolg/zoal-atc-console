@@ -63,6 +63,15 @@ func MaterialOf(runway string, observation contract.Observation) Material {
 	return material
 }
 
+// named is the runways a broadcast names as one string, so that a change of any of them is
+// a new letter.
+func named(runways contract.FieldRunways) string {
+	if runway, one := runways.One(); one {
+		return runway
+	}
+	return strings.Join(runways.Landing, ",") + "/" + strings.Join(runways.Departing, ",")
+}
+
 // Fingerprint is the material facts as one comparable string.
 func (m *Material) Fingerprint() string {
 	return fmt.Sprintf("%s|%d|%d|%d|%d|%d|%d", m.Runway, m.WindDirDeg,
@@ -222,11 +231,11 @@ func (s *Service) Current(ctx context.Context, airportID string) (contract.Broad
 	// contract.Configuration they read.
 	if s.field != nil {
 		if inUse, known, err := s.field.InUse(ctx, facility, contract.RunwayQuery{}); err == nil && known {
-			broadcast.RunwayInUse = inUse.Runway
+			broadcast.Runways = inUse.Field()
 		}
 	}
 
-	material := MaterialOf(broadcast.RunwayInUse, observation)
+	material := MaterialOf(named(broadcast.Runways), observation)
 	letter, err := s.letters.Letter(ctx, facility,
 		material.Fingerprint())
 	if err != nil {

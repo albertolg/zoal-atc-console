@@ -13,9 +13,13 @@ import (
 // rather than once per aircraft. Whatever this position had to say to the
 // aircraft itself follows in the same transmission.
 func (m *Module) announceRunwayChange(ctx context.Context, input contract.Input, outcome contract.Outcome) contract.Outcome {
-	runway, changed := contract.RunwayToAnnounce(ctx, m.configuration, input)
+	runways, changed := contract.RunwaysToAnnounce(ctx, m.configuration, input)
 	if !changed {
 		return outcome
 	}
-	return contract.Announcing(outcome, contract.RoleTower, input, line("runway_change_all", "runway", spokenRunway(runway)))
+	words := line("runways_change_all", "runways", contract.SaidFieldRunways(runways, spokenRunway, line))
+	if runway, one := runways.One(); one {
+		words = line("runway_change_all", "runway", spokenRunway(runway))
+	}
+	return contract.Announcing(outcome, contract.RoleTower, input, words)
 }

@@ -78,6 +78,7 @@ type worked struct {
 	Resaid        uint8       `json:"resaid,omitempty"`
 	Cancelled     uint8       `json:"cancelled,omitempty"`
 	Vectoring     *Vectoring  `json:"vectoring,omitempty"`
+	OffArrival    bool        `json:"offArrival,omitempty"`
 	WantedFt      int         `json:"wantedFt,omitempty"`
 	OverGround    bool        `json:"wantedOverGround,omitempty"`
 	SpeedKts      int         `json:"speedKts,omitempty"`
@@ -99,7 +100,7 @@ type worked struct {
 func (s *State) worked() worked {
 	return worked{
 		Assigned: s.Assigned, Approach: s.Approach, Withdrawn: s.Withdrawn, Resaid: s.Resaid,
-		Cancelled: s.Cancelled, Vectoring: s.Vectoring,
+		Cancelled: s.Cancelled, Vectoring: s.Vectoring, OffArrival: s.OffArrival,
 		WantedFt: s.WantedFt, OverGround: s.WantedOverGround, SpeedKts: s.SpeedKts, SpeedAt: s.SpeedAt, BrokenOff: s.BrokenOff,
 		MissedPending: s.MissedPending, FieldInSight: s.FieldInSight, Altimeter: s.AltimeterGiven,
 		AlertedTracks: s.AlertedTracks, UrgentTracks: s.UrgentTracks, AlertedAt: s.AlertedAt, ClimbedAt: s.ClimbedAt,
@@ -444,6 +445,11 @@ func (s *State) unsay(gone unsaid) {
 	}
 	if decision.Instructs {
 		s.takenFromLater(decision)
+	}
+	if before.OffArrival && s.Vectoring == nil && s.Approach == nil {
+		// The first vectors after a change of runway, never heard: it still has no
+		// arrival to fly, and is owed them however far out it is (startNM).
+		s.OffArrival = true
 	}
 	if !decision.Calls {
 		return

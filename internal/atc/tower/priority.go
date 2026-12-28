@@ -28,6 +28,9 @@ const coordinationEmergencyTraffic = "tower.emergency_traffic"
 type GaveWay struct {
 	Phrase   contract.Phrase `json:"phrase"`
 	ReadBack bool            `json:"readBack,omitempty"`
+	// Owed is the departure told to hold where it was, which is worked again without a
+	// call once the aircraft in distress is done with the runway (after_distress.go).
+	Owed *OwedDeparture `json:"owed,omitempty"`
 }
 
 // onRunwayMeters is how near a runway's centreline an aircraft is on it.
@@ -43,7 +46,7 @@ func (m *Module) makeRoom(rec *recorder, input contract.Input, declared Emergenc
 	rec.Tell(contract.CoordinationEffect{
 		Kind: coordinationEmergencyTraffic, From: contract.RoleTower, To: contract.RoleTower,
 		FlightID: rec.blocker,
-	}, runwayCoordination{Runway: rec.blockedOn, Callsign: input.Flight.Callsign})
+	}, runwayCoordination{Runway: rec.blockedOn, Callsign: input.Flight.Callsign, Distress: input.Flight.ID})
 }
 
 // emergencyTraffic is the aircraft holding the runway hearing that an aircraft
@@ -89,13 +92,19 @@ func (m *Module) emergencyTraffic(ctx context.Context, rec *recorder, state Stat
 	}
 
 	callsign := input.Flight.Callsign
+	var owed *OwedDeparture
+	if takeoff {
+		owed = owedAfterDistress(event, *clearance, input.Since())
+	}
 	words := holdForEmergencyWords(callsign, takeoff)
 	elements := []contract.Element{contract.Actionless(contract.ElementHoldPosition)}
 	if m.onTheRunway(ctx, input, wanted, clearance) {
+		// Off the runway it is somewhere else, and asks again from there.
+		owed = nil
 		words = exitForEmergencyWords(callsign, runway, takeoff)
 		elements = []contract.Element{contract.OnRunway(contract.ElementVacate, runway)}
 	}
-	rec.Add(eventGaveWay, GaveWay{Phrase: contract.PhraseOf(words)})
+	rec.Add(eventGaveWay, GaveWay{Phrase: contract.PhraseOf(words), Owed: owed})
 	return rec.instruct(input, contract.CategorySafetyAlert, words, elements, timers...)
 }
 

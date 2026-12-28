@@ -437,6 +437,10 @@ type recorder struct {
 	// refused is the pavement that kept a taxi from being given, for planning it
 	// again round that. It is not recorded.
 	refused []contract.SurfaceZone
+	// trial is a taxi planned to see whether it can be given. Where it cannot, what
+	// it says is thrown away and the aircraft stays on the taxi it has, so its
+	// pavement stays with it (holdRequest). It is not recorded.
+	trial bool
 }
 
 // coordinate addresses another controller. Ground sends these to ask for

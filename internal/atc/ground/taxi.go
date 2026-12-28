@@ -335,7 +335,7 @@ func assembleTaxiConversation(state State, input contract.Input, judged judgemen
 		destination, origin = origin, ""
 	}
 	if destination != "" {
-		request.Destination = destination
+		request.Destination, request.InUse = destination, ""
 	}
 	if origin != "" {
 		request.Origin = origin
@@ -363,13 +363,19 @@ func (m *Module) taxiDetail(ctx context.Context, rec *recorder, state State, inp
 //
 // "Hold position" replaces whatever instruction the aircraft was following, so
 // that instruction and its pavement both go. Left in force, it would be watched
-// as a taxi underway and the held request never resumed.
+// as a taxi underway and the held request never resumed. In a trial nothing is said,
+// so nothing goes.
 //
 // Reason is why the aircraft is being told, where it did not ask.
 func (m *Module) holdRequest(ctx context.Context, rec *recorder, state State, input contract.Input, callsign string, held taxiHeldForTraffic, reason contract.Words) (contract.Outcome, error) {
 	if state.Taxi != nil {
 		held.Supersedes = state.Taxi.ID
-		m.releaseRoute(ctx, input)
+		if !rec.trial {
+			m.releaseRoute(ctx, input)
+		}
+	}
+	if held.Conversation.InUse == "" {
+		held.Conversation.InUse = m.inUse(ctx, input)
 	}
 	rec.Add(eventTaxiHeldForTraffic, held)
 	return rec.instruct(input, contract.CategoryInstruction,

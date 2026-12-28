@@ -26,10 +26,10 @@ type Broadcast struct {
 	// publishes an ATIS and this console has nothing current to build one from,
 	// which is not the same as the field having none.
 	Letter string `json:"letter,omitempty"`
-	// RunwayInUse is the end this field is working: the one Ground taxies to
-	// and Tower clears onto.
-	RunwayInUse string    `json:"runway_in_use,omitempty"`
-	ObservedAt  time.Time `json:"observed_at"`
+	// Runways are the ends this field is working: the ones Ground taxies to and Tower
+	// clears onto.
+	Runways    FieldRunways `json:"runways,omitzero"`
+	ObservedAt time.Time    `json:"observed_at"`
 }
 
 // Current reports whether this broadcast has an information letter a pilot

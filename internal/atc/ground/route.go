@@ -33,6 +33,8 @@ type diagram struct {
 	closed map[[2]string]bool
 	// strips is the field's runways as the ground they cover (openEntry).
 	strips []strip
+	// stops is the steps from a runway's hold line toward that runway (stopsOf).
+	stops map[[2]string]bool
 }
 
 // avoiding is a copy of the diagram whose routes keep off the pavement some
@@ -85,6 +87,7 @@ func newDiagram(surface contract.Surface) *diagram {
 			})
 		}
 	}
+	d.stops = d.stopsOf()
 	return d
 }
 
@@ -397,10 +400,15 @@ func (d *diagram) routeOnce(from string, facing facing, ahead, avoidRunways bool
 }
 
 // weigh is how far a segment counts as: longer than it is where it goes against
-// the taxiway's preferred direction.
+// the taxiway's preferred direction, and by stopMeters where an aircraft first has to
+// stop at a runway's hold line.
 func (d *diagram) weigh(edge contract.SurfaceEdge, meters float64) float64 {
-	if d.against[[2]string{edge.From, edge.To}] {
-		return meters * againstFactor
+	step := [2]string{edge.From, edge.To}
+	if d.against[step] {
+		meters *= againstFactor
+	}
+	if d.stops[step] {
+		meters += stopMeters
 	}
 	return meters
 }

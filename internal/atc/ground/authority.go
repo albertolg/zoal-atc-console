@@ -192,8 +192,22 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 			return
 		}
 	}
+	m.extend(ctx, rec, input, held)
+}
+
+// renewHeld extends the taxi pavement a flight holds and takes nothing more.
+func (m *Module) renewHeld(ctx context.Context, rec *recorder, input contract.Input) {
+	held, err := m.heldForTaxi(ctx, input)
+	if err != nil {
+		return
+	}
+	m.extend(ctx, rec, input, held)
+}
+
+// extend holds pavement a flight already has for another routeAuthority.
+func (m *Module) extend(ctx context.Context, rec *recorder, input contract.Input, held []contract.SurfaceZone) {
 	for i := range held {
-		held[i].Until = until
+		held[i].Until = input.Since().Add(routeAuthority)
 	}
 	if len(held) > 0 {
 		if reservation, err := m.zones.Reserve(ctx, held); err != nil || !reservation.Granted {

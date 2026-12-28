@@ -36,7 +36,7 @@ func TestTwoWaitingArrivalsAreNotBroughtDownToOneLevel(t *testing.T) {
 	assert.Equal(t, 5000, downTo(State{}, 9000, 6, departing), "no arrival of Approach's")
 	assert.Equal(t, 5000, downTo(State{}, 5100, 6, at("other", 5000)), "nobody is climbed for this")
 	assert.Equal(t, 5000, downTo(State{}, 12000, 6, at("other", 5000), at("a", 6000), at("b", 7000), at("c", 8000)), "nor kept up without end")
-	assert.Equal(t, 5000, downTo(givenBase(State{}), 9000, 6, at("other", 5000)), "on its base it comes down")
+	assert.Equal(t, 5000, downTo(withBase(State{}, true), 9000, 6, at("other", 5000)), "on its base it comes down")
 	assert.Equal(t, 5000, downTo(State{Approach: &Clearance{}}, 9000, 6, at("other", 5000)))
 	assert.Equal(t, 5000, downTo(State{Emergency: &Emergency{}}, 9000, 6, at("other", 5000)))
 }

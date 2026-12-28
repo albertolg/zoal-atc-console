@@ -130,7 +130,8 @@ func alerted(state State, trackID string) bool {
 }
 
 // resolution is the nearest separated level away from the traffic: below it
-// when it is above or level, above it when it is below.
+// when it is above or level, above it when it is below. One that is somebody's
+// (levelTaken) is given only where every separated one is.
 func (m *Module) resolution(ctx context.Context, input contract.Input, found encounter) (int, bool) {
 	ownship := input.World.Ownship
 	climbing := found.FeetAt < ownship.AltitudeFtMSL-100
@@ -141,13 +142,18 @@ func (m *Module) resolution(ctx context.Context, input contract.Input, found enc
 	} else {
 		level = int(math.Floor((found.FeetAt-minimum)/1000)) * 1000
 	}
+	own, given := m.levelOnRecord(ctx, input)
+	nearest := 0
 	for tries := 0; tries < 4 && level > 0; tries++ {
 		if m.mayResolveTo(ctx, input, level, climbing) {
 			if _, lost := m.conflict(ctx, input, level); !lost {
-				// Climb or descent is relative to this aircraft, not the
-				// traffic: one climbing in trail may be stopped below its
-				// leader and is still climbing.
-				return level, float64(level) > ownship.AltitudeFtMSL
+				if nearest == 0 {
+					nearest = level
+				}
+				if given && own == level || !m.levelTaken(ctx, input, level, climbApartNM) {
+					nearest = level
+					break
+				}
 			}
 		}
 		if climbing {
@@ -156,7 +162,12 @@ func (m *Module) resolution(ctx context.Context, input contract.Input, found enc
 			level -= 1000
 		}
 	}
-	return 0, climbing
+	if nearest == 0 {
+		return 0, climbing
+	}
+	// Climb or descent is relative to this aircraft, not the traffic: one
+	// climbing in trail may be stopped below its leader and is still climbing.
+	return nearest, float64(nearest) > ownship.AltitudeFtMSL
 }
 
 // meeting is a loss foreseen with another aircraft, and where that one is now.
@@ -362,7 +373,7 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 	level := 0
 	if math.Abs(target-ownship.AltitudeFtMSL) >= partWayMarginFt {
 		if stop, exact := m.clearLevel(ctx, input, int(target)); !exact && stop > 0 {
-			level = stop
+			level = m.stopApart(ctx, input, stop)
 		}
 	}
 	if soon, _ := m.wayAhead(ctx, state, input); level > 0 && float64(level) > ownship.AltitudeFtMSL && !m.clears(ctx, input, level, m.lowestAhead(ctx, state, input, soon)) {
@@ -439,6 +450,7 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 		return contract.Outcome{}, false, nil
 	}
 	if ground := m.raisedOver(ctx, input, wanted, m.descentFloor(ctx, state, input)); ground > wanted {
+		ground = m.freeOfWaiting(ctx, state, input, ground)
 		standing := min(float64(going), input.World.Ownship.AltitudeFtMSL)
 		if float64(ground) > standing-partWayMarginFt || mountains && input.World.Ownship.AltitudeFtMSL > float64(going+stepWithinFt) {
 			return contract.Outcome{}, false, nil
@@ -500,7 +512,11 @@ func (m *Module) stepTowardOwed(ctx context.Context, rec *recorder, state State,
 	}
 	floor := m.descentFloor(ctx, state, input)
 	lowest := m.waitingLevel(ctx, state, input, wanted)
-	level, exact := m.clearLevelOver(ctx, input, m.raisedOver(ctx, input, lowest, floor), floor)
+	raised := m.raisedOver(ctx, input, lowest, floor)
+	if raised > lowest {
+		raised = m.freeOfWaiting(ctx, state, input, raised)
+	}
+	level, exact := m.clearLevelOver(ctx, input, raised, floor)
 	exact = exact && lowest == wanted
 	if level == 0 || level > assigned-1000 || !m.levelIsMine() {
 		return contract.Outcome{}, false, nil
