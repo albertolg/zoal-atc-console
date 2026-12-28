@@ -68,6 +68,8 @@ type PushbackApproval struct {
 	// From is where the aircraft was when the push was approved, which says
 	// whether it has moved. Nil where that was not recorded.
 	From *geo.Point `json:"from,omitempty"`
+	// AheadOf is the taxis this push was let out in front of, which wait for it.
+	AheadOf []string `json:"ahead_of,omitempty"`
 }
 
 // end is the node the push ends on.
@@ -83,7 +85,10 @@ type pushPlan struct {
 	stand contract.SurfaceNode
 	// path is the stand, the nodes the push goes through to the taxiway, and
 	// the node the nose ends facing.
-	path   []string
+	path []string
+	// onward is the way to the runway from the end of the push, or nothing where
+	// there is no runway to go to.
+	onward []string
 	facing float64
 	tail   string
 	// noseToNose is that every way out runs into the nose of an aircraft
@@ -197,6 +202,7 @@ func (m *Module) pushOff(ctx context.Context, field *diagram, input contract.Inp
 	}
 	end, came := path[len(path)-1], path[len(path)-2]
 	facing, noseToNose := "", false
+	var onward []string
 	if destination, found := field.destination(m.inUse(ctx, input)); found {
 		// The route to the runway in use from the end of the push, not starting
 		// back the way the aircraft came, and by the way the taxi will be planned.
@@ -204,11 +210,11 @@ func (m *Module) pushOff(ctx context.Context, field *diagram, input contract.Inp
 		at := field.nodes[end]
 		away := facingFrom(field.nodes[came], at)
 		if route, _, routed := field.route(end, away, destination.candidates, destination.fromThreshold); routed && len(route) > 0 {
-			facing = route[0].To
+			facing, onward = route[0].To, nodeIDs(end, route)
 			if noses := m.nosesAlong(ctx, field, input, nodeIDs(end, route)); len(noses) > 0 {
 				other, _, clear := field.avoiding(noses).route(end, away, destination.candidates, destination.fromThreshold)
 				if noseToNose = !clear || len(other) == 0; !noseToNose {
-					facing = other[0].To
+					facing, onward = other[0].To, nodeIDs(end, other)
 				}
 			}
 		}
@@ -233,6 +239,7 @@ func (m *Module) pushOff(ctx context.Context, field *diagram, input contract.Inp
 	return pushPlan{
 		stand:  stand,
 		path:   append(path, facing),
+		onward: onward,
 		facing: nose,
 		tail:   compassPoint(nose + 180),
 
@@ -381,16 +388,18 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 			// Authority this console cannot reach is not permission.
 			return hold("", "authority_unreachable")
 		}
-		if !reservation.Granted {
-			where := ""
-			where = conflictsPlace(field, reservation.Conflicts)
-			return hold(where, "reserved")
+		if reservation.Granted {
+			places := make([]string, 0, len(marks))
+			for _, mark := range marks {
+				places = append(places, mark.Place)
+			}
+			_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, places...)
+		} else {
+			ahead := false
+			if approval.AheadOf, ahead = m.pushAheadOf(ctx, field, input, plan, reservation.Conflicts); !ahead {
+				return hold(conflictsPlace(field, reservation.Conflicts), "reserved")
+			}
 		}
-		places := make([]string, 0, len(marks))
-		for _, mark := range marks {
-			places = append(places, mark.Place)
-		}
-		_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, places...)
 	}
 	approval.Approved = true
 	rec.Add(eventPushbackApproved, pushbackApproved{Approval: approval})
@@ -526,14 +535,14 @@ func pushZones(facility, flightID string, until time.Time, path []string) []cont
 // pushedOnto marks a place only pushes contend for.
 const pushedOnto = "pushed onto "
 
-// pushStops is each point a push goes over or ends on, held against every other
-// push from another stand. Two ways onto one point that leave it alike are a
+// pushStops is each point a push goes over, ends on or faces, held against every
+// other push from another stand. Two ways onto one point that leave it alike are a
 // merge, which two taxis may make one behind the other. A pushed aircraft stops
 // there, so two pushes may not. It is a place of its own so that a taxi past
 // the point is refused by nothing it was not refused by before.
 func pushStops(facility, flightID string, until time.Time, path []string) []contract.SurfaceZone {
 	var zones []contract.SurfaceZone
-	for i := 1; i+1 < len(path); i++ {
+	for i := 1; i < len(path); i++ {
 		// No exit, so it merges with nobody (facedJunction).
 		zone := contract.Intersection(facility, flightID, path[0], pushedOnto+path[i], "")
 		zone.Purpose, zone.Until = "pushback", until
@@ -546,7 +555,7 @@ func pushStops(facility, flightID string, until time.Time, path []string) []cont
 // from the end of the push, by a way out not yet known. An exit that is not
 // known matches nobody else's, so any other traversal of the junction is
 // refused while the push holds it, and the push is refused while anybody
-// else does.
+// else does, but for a taxi it can go out in front of (pushAheadOf).
 func facedJunction(facility, flightID string, until time.Time, path []string) (contract.SurfaceZone, bool) {
 	if len(path) < 2 {
 		return contract.SurfaceZone{}, false

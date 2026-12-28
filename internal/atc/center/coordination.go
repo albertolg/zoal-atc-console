@@ -81,6 +81,7 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	if alert := state.TerrainAlert; alert != nil && alert.ID == result.TransmissionID && !result.Delivered {
 		rec.Add(eventTerrainUnheard, struct{}{})
 	}
+	answerUnheard(rec, state, result)
 	if state.HandedID != "" && state.HandedID == result.TransmissionID {
 		rec.Add(eventHandoffSettled, handoffSettled{At: input.Since(), Delivered: result.Delivered})
 	}

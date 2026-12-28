@@ -26,7 +26,7 @@ exceptions: `navdata.terminalReachExempt`, described under TRACONs, and
 `internal/runwayinuse/preferences.yaml`, which names a field's calm wind runway
 where its files would choose another (San Diego's only ILS is to 09, and 27 is
 its runway), and the runways a hub lands on and departs from where its flows are
-too coarse (Atlanta, Dallas/Fort Worth). A field's own flows still come first, and below five knots the calm
+too coarse (Atlanta, Dallas/Fort Worth, Denver). A field's own flows still come first, and below five knots the calm
 wind runway is otherwise the end of the longest runway its approaches recommend
 most, never the end the light wind happens to favour (#1172). Each entry says
 where it comes from. A facility exists where a pilot is: routing resolves a
@@ -203,3 +203,41 @@ a runway's protected zone, and the hold line is where that zone begins. A
 controller role is decided by a frequency's published name, never by its row
 code, because X-Plane types tower, arrival, departure and advisory services
 alike and v1 sent a pilot to the wrong controller because of it.
+
+### Lines the network leaves out
+
+Some ways onto a runway have no zone, or one that ends where another runway's goes
+on, and so have no hold line (#1589). `navdata/hold_lines.go` adds one, from the
+first of these that gives a place, and says which in `SurfaceNode.HoldSource`:
+
+| Source | Where the line is | Lines | From |
+| --- | --- | --- | --- |
+| `painted` | where a painted runway hold line crosses the taxiway | 107 | apt.dat line types 4 and 54; the runway is on the left of the string |
+| `zone` | where the runway's zone ends and another runway's goes on | 13 | the taxi network itself |
+| `published_distance` | at the standard's distance from the centreline | 91 | FAA AC 150/5300-13B Change 1, tables G-1 to G-12; elsewhere ICAO Annex 14 Volume I, table 3-2 and 3.12.7 |
+
+That is 211 lines at 99 fields, on the simulator's global apt.dat in December 2026
+(`make test-xplane` counts them). The network itself gives 42,000. A runway's design
+group is in no file, so the distance is the greatest the table has for its width or
+length: 280 feet for a runway 150 feet wide, and a foot more for each 100 feet of
+elevation; 90 metres under ICAO from 1,200 metres of length, and 60 below.
+
+Most ways without a line keep none. One is left out where it would do harm:
+
+- **Departures would go to it.** Ground takes a departure to the lines nearest the
+  end of the runway. With the four lines Miami could have, every departure from 30
+  would be sent over 27, and those from 12 to a line beyond 8R. So a line has to be
+  farther from both ends than Ground looks. Miami gets none.
+- **It is beyond a junction.** An aircraft taxiing past the runway would be stopped.
+- **Another runway is in the way**, the place is inside the other's holding
+  distance, or Tower would not yet take an aircraft there to be off the other one.
+  It would wait for the second clearance before the first crossing was over.
+- **The network draws nothing for the runway.** Montreal's 10/28 is in apt.dat and not
+  in the cycle. It is closed, and taxiway C runs along it.
+- **The way is one way, off the runway**, for the published distance.
+
+None is put on runway pavement either. An aircraft that taxies along a runway to where
+another crosses it would be stopped on the first. Where two runways cross each other,
+one hold line covers both and is named for one: Sioux Falls's C2 and A2 are held short
+of 27, and Tower's crossing of 27 takes the aircraft over 15/33 as well. That needs a
+clearance over both, which is Ground's and Tower's, not a line.

@@ -127,6 +127,9 @@ func (e *explorer) heldAfter(n *node, leave func(string)) {
 		return
 	}
 	for _, key := range slices.Sorted(maps.Keys(held.Runways)) {
+		if lapses(key) {
+			continue
+		}
 		leave("runway " + key + " still held")
 	}
 	for _, key := range slices.Sorted(maps.Keys(held.Stands)) {
@@ -141,4 +144,12 @@ func (e *explorer) heldAfter(n *node, leave func(string)) {
 	if len(held.Strips) > 0 {
 		leave("strip still up")
 	}
+}
+
+// lapses reports a note Tower keeps in the runway authority that is meant to outlive
+// the flight that made it, and holds no runway: a departure in the air counts for the
+// others for a minute, and the next turn to cross waits six from the last. Redis lets
+// them lapse; nothing here does (shared.go).
+func lapses(key string) bool {
+	return strings.Contains(key, " DEPARTED:") || strings.Contains(key, " CROSSING TURN BEGUN:")
 }

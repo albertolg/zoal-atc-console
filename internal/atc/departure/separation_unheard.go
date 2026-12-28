@@ -135,6 +135,7 @@ func (s *State) separationUnsaid(id string) {
 			later.Vector, later.VectorHeld = gone.Vector, gone.VectorHeld
 		}
 	}
+	s.headingForgotten(id, gone.Vector, gone.VectorHeld)
 	if !slices.Contains(s.UrgentTracks, gone.TrackID) {
 		s.AlertedTracks = slices.DeleteFunc(slices.Clone(s.AlertedTracks), func(id string) bool { return id == gone.TrackID })
 	}

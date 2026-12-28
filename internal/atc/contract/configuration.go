@@ -66,14 +66,16 @@ type RunwayQuery struct {
 	// AircraftType is the ICAO designator, for the classes a use is for.
 	AircraftType string
 	// Position is where the aircraft is, where known. A departure is given
-	// the nearest runway that will take it.
+	// the nearest runway that will take it, or the parallel on the side its
+	// Procedure turns to.
 	Position *geo.Point
 	// Procedure is a SID or STAR the aircraft flies or asked for. Only the
 	// runways it serves are offered, where it serves any of them.
 	Procedure string
 	// Runway is the end the aircraft planned to use. Where the flow uses it for
-	// the operation it is the answer. Where it does not, it is ignored and the
-	// aircraft is given a runway as if it had planned none.
+	// the operation it is the answer, except that a departure is moved to the
+	// parallel on the side its Procedure turns to. Where it does not, it is ignored
+	// and the aircraft is given a runway as if it had planned none.
 	Runway string
 	// Origin is where an arrival filed from: which side of the field it comes
 	// from, where its Procedure does not say.

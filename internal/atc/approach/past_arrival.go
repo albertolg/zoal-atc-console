@@ -28,7 +28,7 @@ const (
 // startNM is how close to the field this aircraft is given its way to final
 // without having asked.
 func (m *Module) startNM(ctx context.Context, state State, input contract.Input, field contract.Airport) float64 {
-	if !m.flyingArrival(ctx, state, input, field) || m.pastArrival(ctx, state, input, field) {
+	if state.OffArrival || !m.flyingArrival(ctx, state, input, field) || m.pastArrival(ctx, state, input, field) {
 		return routeStartNM
 	}
 	return vectorsStartNM

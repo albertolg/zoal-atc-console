@@ -40,6 +40,9 @@ type Reminder struct {
 	Since time.Time `json:"since"`
 	// Unsaid is one dropped before it was said, and so still owed.
 	Unsaid bool `json:"unsaid,omitempty"`
+	// Marker is one decided only to learn when the line reaches it
+	// (result_missing.go).
+	Marker bool `json:"marker,omitempty"`
 }
 
 // reminderSettled is what became of a reminder.
@@ -79,14 +82,19 @@ func reminderResult(rec *recorder, state State, input contract.Input) (contract.
 	if last == nil || last.Unsaid || last.ID != result.TransmissionID {
 		return contract.Outcome{}, false, nil
 	}
-	unsaid := !result.Delivered && result.Reason == contract.DeliveryStale
+	unsaid := !result.Delivered && (last.Marker || result.Reason == contract.DeliveryStale)
 	rec.Add(eventReminderSettled, reminderSettled{ID: last.ID, Unsaid: unsaid})
 	if state.Approach.awaited() != last.For {
 		outcome, err := rec.Silent("approach_reminder_no_longer_owed")
 		return outcome, true, err
 	}
 	clock := readbacks.Arm(last.For, input.Since())
-	if unsaid {
+	switch {
+	case unsaid && last.Marker:
+		// The clearance may have gone out just ahead of the marker, so its result is
+		// given the time it takes to play.
+		clock.Deadline = clock.Deadline.Add(contract.SayingFor(state.Approach.Text))
+	case unsaid:
 		// Looked at again at once, from the timer: it says whether the pilot is
 		// answering and whether they are still on the channel, and this does not.
 		clock.Deadline = input.Since()
@@ -115,7 +123,7 @@ func (s *State) reminderSettled(settled reminderSettled) {
 	reminder := *s.Reminding
 	reminder.Unsaid = true
 	s.Reminding = &reminder
-	if s.Approach != nil && s.Approach.ID == reminder.For && s.Approach.Reminders > 0 {
+	if !reminder.Marker && s.Approach != nil && s.Approach.ID == reminder.For && s.Approach.Reminders > 0 {
 		s.Approach.Reminders--
 	}
 }

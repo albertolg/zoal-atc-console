@@ -153,7 +153,7 @@ func run(cfg config, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	deps, err := c.controllerDependencies(data, language, ground, cfg)
+	deps, err := c.controllerDependencies(data, language, ground, day, cfg)
 	if err != nil {
 		return err
 	}

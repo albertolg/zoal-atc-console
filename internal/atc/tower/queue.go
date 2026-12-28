@@ -66,7 +66,7 @@ func nearerTheRunway(on pavement, own float64, input contract.Input) (contract.T
 func queuedToCross(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
 	ownship := input.World.Ownship
 	here := ownship.Position()
-	way := wayToTheLine(surface, on, ownship)
+	way := wayToAnyLine(surface, on, ownship)
 	tracks := input.World.Tracks
 	for _, track := range tracks {
 		at := track.Position()
@@ -146,7 +146,7 @@ func mayFollow(surface contract.Surface, on pavement, here, ahead geo.Point) boo
 	}
 	for _, heading := range facings(surface, on, here) {
 		input.World.Ownship.HeadingDeg = heading
-		way := wayToTheLine(surface, on, input.World.Ownship)
+		way := wayToAnyLine(surface, on, input.World.Ownship)
 		if way == nil {
 			continue
 		}
@@ -160,7 +160,7 @@ func mayFollow(surface contract.Surface, on pavement, here, ahead geo.Point) boo
 }
 
 // facings is a heading for everything an aircraft here can be on its way to: one just
-// to each side of every heading at which wayToTheLine or taxiingToTheEnd changes.
+// to each side of every heading at which wayToAnyLine or taxiingToTheEnd changes.
 func facings(surface contract.Surface, on pavement, here geo.Point) []float64 {
 	var headings []float64
 	either := func(heading, off float64) {

@@ -119,6 +119,15 @@ type crossingCoordination struct {
 	// asked for, so Tower clears the takeoff from where the aircraft is. Empty
 	// is a full-length departure, and nothing is said about an intersection.
 	Intersection string `json:"intersection,omitempty"`
+	// AnotherCrossing says whether the route goes over another runway after this
+	// one and before the runway it departs from. Tower keeps the aircraft to
+	// depart only where it does not. Nil says nothing about it: a taxi that is not
+	// to a runway, or none at all.
+	AnotherCrossing *bool `json:"anotherCrossing,omitempty"`
+	// Passing is set where the route goes past this runway's hold line and never
+	// over the runway or the line of it: the last such hold line on the way. Tower
+	// then says "proceed past" and not "cross".
+	Passing *linePlace `json:"passing,omitempty"`
 	// SameFrequency says Tower is on this position's own channel: one
 	// controller works both, so the pilot hears no transfer and Tower does not
 	// greet them as a new call.

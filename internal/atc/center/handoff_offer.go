@@ -97,7 +97,7 @@ func (m *Module) handleOfferAnswer(ctx context.Context, state State, input contr
 	if offer.CheckIn && input.OnFrequency() {
 		// The pilot was told to stand by while the next position was asked,
 		// and the next position does not take them: they are this one's.
-		rec.Add(eventRadarContact, radarContact{Station: input.Station.ID})
+		rec.Add(eventRadarContact, radarContact{Station: input.Station.ID, ID: input.TransmissionID()})
 		return rec.instruct(input, contract.CategoryAdvisory, radarContactWords(input.Flight.Callsign, input.Station.Standard()),
 			contract.Identified())
 	}

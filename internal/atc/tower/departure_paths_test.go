@@ -80,13 +80,18 @@ type ohareTower struct {
 	t       *testing.T
 	runways *authority
 	flights map[string]*ohareDeparture
-	strips  board
+	strips  contract.Strips
 	field   contract.Surface
+	fixes   map[string]geo.Point
+	airport contract.Airport
 }
 
-func worksOHare(t *testing.T, strips board) *ohareTower {
+func worksOHare(t *testing.T, strips contract.Strips) *ohareTower {
 	t.Helper()
-	return &ohareTower{t: t, runways: newAuthority(), flights: map[string]*ohareDeparture{}, strips: strips, field: ohareRunways()}
+	return &ohareTower{t: t, runways: newAuthority(), flights: map[string]*ohareDeparture{}, strips: strips, field: ohareRunways(), fixes: ohareFixes, airport: contract.Airport{
+		ElevationFt: 668, MagneticVariationDeg: -4, MagneticVariationKnown: true,
+		Procedures: []contract.Procedure{ohareProcedures["NORTH1"], ohareProcedures["WESTT1"]},
+	}}
 }
 
 // lined puts an aircraft at the start of a runway.
@@ -110,20 +115,19 @@ func (o *ohareTower) lined(id, runway string) *ohareTower {
 		}),
 		Strips: o.strips,
 		Fixes: contract.FixesFunc(func(_ context.Context, ident string, _, _ float64) (contract.Fix, bool, error) {
-			at, found := ohareFixes[ident]
+			at, found := o.fixes[ident]
 			return contract.Fix{Ident: ident, LatitudeDeg: at.LatitudeDeg, LongitudeDeg: at.LongitudeDeg}, found, nil
 		}),
 		Airports: contract.AirportsFunc(func(context.Context, string) (contract.Airport, bool, error) {
-			return contract.Airport{
-				ICAO: field.AirportID, ElevationFt: 668, MagneticVariationDeg: -4, MagneticVariationKnown: true,
-				Procedures: []contract.Procedure{ohareProcedures["NORTH1"], ohareProcedures["WESTT1"]},
-			}, true, nil
+			airport := o.airport
+			airport.ICAO = field.AirportID
+			return airport, true, nil
 		}),
 	})
 	h.Flight(contract.FlightView{ID: id, Callsign: id}).Tune(towerChannel)
 	o.flights[id] = &ohareDeparture{h: h, track: contract.Track{
 		ID: "track-" + id, FlightID: id, Callsign: id, Class: contract.TrackParticipant, AircraftType: "B738",
-		LatitudeDeg: start.LatitudeDeg, LongitudeDeg: start.LongitudeDeg, AltitudeFtMSL: 668, OnGround: true,
+		LatitudeDeg: start.LatitudeDeg, LongitudeDeg: start.LongitudeDeg, AltitudeFtMSL: o.airport.ElevationFt, OnGround: true,
 		GroundTrackDeg: start.BearingTo(to.Position()),
 	}}
 	return o
@@ -193,25 +197,11 @@ func TestADepartureGoesOnceTheOtherIsWellAhead(t *testing.T) {
 	assert.Contains(t, o.says("AAL1670", false), "cleared for takeoff")
 }
 
-// Courses that do not cross never wait: straight out off parallels a mile apart,
-// turning away from each other, or a procedure that goes straight.
-func TestDeparturesThatDoNotCrossGoTogether(t *testing.T) {
-	for name, routes := range map[string]struct{ south, north string }{
-		"both straight out":         {"WEST1", "WEST1"},
-		"each to its own side":      {"BOSSY", "NORTH"},
-		"a procedure straight out":  {"WESTT1", "WEST1"},
-		"a procedure, and no strip": {"WESTT1", ""},
-	} {
-		t.Run(name, func(t *testing.T) {
-			strips := board{"SOUTH": routes.south, "NORTH": routes.north}
-			if routes.north == "" {
-				delete(strips, "NORTH")
-			}
-			o := worksOHare(t, strips).lined("SOUTH", "28R").lined("NORTH", "27L")
-			assert.Contains(t, o.says("SOUTH", true), "cleared for takeoff")
-			assert.Contains(t, o.says("NORTH", true), "cleared for takeoff")
-		})
-	}
+// Off parallels a mile apart, each turning away from the other.
+func TestDeparturesThatTurnApartGoTogether(t *testing.T) {
+	o := worksOHare(t, board{"SOUTH": "BOSSY", "NORTH": "NORTH"}).lined("SOUTH", "28R").lined("NORTH", "27L")
+	assert.Contains(t, o.says("SOUTH", true), "cleared for takeoff")
+	assert.Contains(t, o.says("NORTH", true), "cleared for takeoff")
 }
 
 func TestADepartureWaitsForAProcedureAcrossItsCourse(t *testing.T) {

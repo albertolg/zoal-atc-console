@@ -16,21 +16,19 @@ import (
 // level to be one it maintains rather than one it climbs or descends to.
 const maintainWithinFt = 300
 
-// assignmentElements is what an assignment says: its level, its heading and
-// its speed, each where it changed from the assignment before it. An
-// assignment record carries forward what it does not change — a heading keeps
-// the level assigned before — and the words do not say those again. A turn is never
-// carried forward, so one is always said.
+// assignmentElements is what an assignment says: its level and its heading where it
+// does not only carry them on from the assignment before it (LevelKept, HeadingKept),
+// and its speed where it changed. What the words say again is sent again.
 func (m *Module) assignmentElements(ctx context.Context, input contract.Input, a Assignment, previous *Assignment) []contract.Element {
 	var before Assignment
 	if previous != nil {
 		before = *previous
 	}
 	var out []contract.Element
-	if a.AltitudeFt > 0 && a.AltitudeFt != before.AltitudeFt {
+	if a.AltitudeFt > 0 && !a.LevelKept {
 		out = append(out, m.levelElement(ctx, input, a.AltitudeFt))
 	}
-	if a.HeadingDeg > 0 && !a.Orbit && (a.HeadingDeg != before.HeadingDeg || a.Turn != contract.TurnEither) {
+	if a.HeadingDeg > 0 && !a.Orbit && !a.HeadingKept {
 		out = append(out, contract.FlyHeading(a.HeadingDeg, a.Turn))
 	}
 	switch {

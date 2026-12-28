@@ -570,8 +570,9 @@ func (m *Module) slowDown(ctx context.Context, rec *recorder, state State, input
 		ID: input.TransmissionID(), SpeedKts: call.kts, SpeedResumed: call.resume, At: input.Since(),
 	}
 	if previous := state.Assigned; previous != nil {
-		assignment.AltitudeFt = previous.AltitudeFt
+		assignment.AltitudeFt, assignment.LevelKept = previous.AltitudeFt, true
 		assignment.HeadingDeg, assignment.HeadingTrueDeg = previous.HeadingDeg, previous.HeadingTrueDeg
+		assignment.HeadingKept = true
 	}
 	assignment.Phrase = contract.PhraseOf(address(input.Flight.Callsign, then(speedWords(input.World.Ownship, call, m.standard(ctx, input)), ".")))
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})

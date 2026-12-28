@@ -211,6 +211,7 @@ func parseAirport(block []string, source Source) *Airport {
 	var edges []taxiEdge
 	var stands []Stand
 	var flows []Flow
+	var painted paintedRow
 
 	for _, line := range block[1:] {
 		fields := strings.Fields(line)
@@ -232,6 +233,8 @@ func parseAirport(block []string, source Source) *Airport {
 			if frequency, ok := parseFrequency(fields, "10"+fields[0], 100); ok {
 				airport.Frequencies = append(airport.Frequencies, frequency)
 			}
+		case "110", "111", "112", "113", "114", "115", "116", "120", "130":
+			painted.read(fields)
 		case "1201":
 			if node, ok := parseTaxiNode(fields); ok {
 				nodes = append(nodes, node)
@@ -312,7 +315,10 @@ func parseAirport(block []string, source Source) *Airport {
 	airport.Flows = flows
 	airport.Surface.AirportID = airport.ICAO
 	airport.Surface.Name = airport.Name
-	buildSurface(&airport.Surface, nodes, edges, stands)
+	standard := contract.StandardOf(airport.Country)
+	buildSurface(&airport.Surface, nodes, edges, stands, painted.lines, func(runway *contract.Runway) float64 {
+		return holdingDistanceM(runway, standard, airport.ElevationFt)
+	})
 	if airport.LatitudeDeg == 0 && airport.LongitudeDeg == 0 {
 		airport.LatitudeDeg, airport.LongitudeDeg = surfaceCentre(airport.Surface)
 	}

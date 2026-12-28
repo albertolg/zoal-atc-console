@@ -149,6 +149,7 @@ func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome
 	if m.levels == nil {
 		return
 	}
+	m.takeLevelOver(ctx, input, outcome)
 	for _, event := range outcome.Events {
 		if event.Kind != eventAltitudeIssued {
 			continue
@@ -159,6 +160,21 @@ func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome
 		}
 		contract.RecordLevel(ctx, m.levels, input, contract.RoleCenter, payload.Assignment.AltitudeFt, levelLifetime)
 	}
+}
+
+// takeLevelOver puts this position's name on the level an aircraft came with, once it
+// has called here and been identified. Another position with an aircraft converging on
+// it reads there who is to move it (contract.OtherAircraft.TheirsFirst).
+func (m *Module) takeLevelOver(ctx context.Context, input contract.Input, outcome contract.Outcome) {
+	contact := func(event contract.DomainEvent) bool { return event.Kind == eventRadarContact }
+	if !input.OnFrequency() || !slices.ContainsFunc(outcome.Events, contact) {
+		return
+	}
+	standing, found, err := m.levels.Assigned(ctx, input.Flight.ID)
+	if err != nil || !found || standing.Station == input.Station.ID {
+		return
+	}
+	contract.RecordLevel(ctx, m.levels, input, contract.RoleCenter, standing.AltitudeFt, levelLifetime)
 }
 
 // owedLevel climbs, or descends, an aircraft to the level traffic or high

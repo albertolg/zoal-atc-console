@@ -76,6 +76,9 @@ type Dependencies struct {
 	// positions so each separates its aircraft from the others' (FAA JO 7110.65
 	// 5-5-4, 4-5-1).
 	Levels contract.Levels
+	// Landing is the arrivals cleared to land at each field, shared between the
+	// positions of Approach.
+	Landing contract.LandingOrder
 	// Terrain is the lowest altitude a radar position may assign over the
 	// ground, along the whole of a path. Nil is a console with neither the
 	// simulator's scenery nor a grid to read.
@@ -141,7 +144,7 @@ func Modules(roles []contract.Role, deps Dependencies) []contract.Module {
 			Levels: deps.Levels, Sizes: deps.Sizes, Plans: deps.Plans, Fixes: deps.Fixes,
 			Strips: deps.Strips, Jurisdictions: deps.Jurisdictions,
 			Exchanges: deps.Exchanges, Terrain: deps.Terrain, Nearby: deps.Nearby,
-			Wake: deps.Wake,
+			Wake: deps.Wake, Landing: deps.Landing,
 		}),
 		contract.RoleCenter: center.New(center.Dependencies{
 			VariedPhrasing: deps.VariedPhrasing,

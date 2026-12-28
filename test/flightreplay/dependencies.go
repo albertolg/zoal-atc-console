@@ -51,6 +51,7 @@ func controllerDependencies(dataset *navdata.Dataset, directory *routing.Directo
 		Codes:          redisstore.NewBeaconStore(shared),
 		Zones:          &replayZones{store: redisstore.NewZoneStore(shared), clock: replay},
 		Levels:         redisstore.NewLevelStore(shared),
+		Landing:        redisstore.NewLandingOrderStore(shared),
 		Fixes:          navdata.ControllerFixes(dataset),
 		Declination:    navdata.ControllerDeclination(dataset),
 		Plans:          filed,

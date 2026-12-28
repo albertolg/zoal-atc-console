@@ -42,6 +42,12 @@ const (
 	// the last half hour or so. Nobody spaces one further out before it reaches
 	// Approach, and by then there is no room left to.
 	meteredNM = 200.0
+	// tooLateNM is how near its field an arrival can no longer be put in the air: on
+	// its final it has not called Approach, so it is cleared for nothing and nobody has
+	// fitted it in. At O'Hare (kord/23, 28 December 2026) four were put there five
+	// miles out at 2,000 feet. They flew over the field level, across the other finals,
+	// until Approach could take them back out.
+	tooLateNM = 15.0
 	// waitFor is how long a flight left out waits to be asked about again.
 	waitFor = 15 * time.Second
 )

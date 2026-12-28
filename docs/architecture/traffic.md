@@ -252,6 +252,13 @@ path, so it is cheap and runs in the gate) for every explored flight.
   the line it stops where it is, on the runway or not. Lined up, it waits as
   it did. On its takeoff roll it goes. It moves onto the runway or takes off
   again only when it is told to.
+- It waits for its crossing though the hold line is behind it. An arrival off
+  one of two close parallels can stop between them, past the line of the second:
+  15 aircraft taxied over Miami's 08R so, uncleared (kmia/1, 27 December 2026). It
+  stands where it is until it is cleared to cross, line up or take off. One on
+  the runway, or too near to stop short of it, goes on until it is clear, though it
+  is told to hold position (`motion/runway_ahead.go`). Only a runway Ground named to
+  hold short of is waited for.
 - A crossing cancelled with "hold short of" the same runway is taken back,
   and the same crossing said twice lets it past one hold short, not two.
 - It does not take off without a takeoff clearance. Without a landing
@@ -502,10 +509,11 @@ timetable.sqlite
   (`contract.RunwayQuery.Filed`): where the flow uses the planned runway for
   what the aircraft is doing, that is its runway. So Toronto departing 05 and
   06L keeps a departure recorded off 06L on 06L, at Delivery, Ground and Tower
-  alike. When the spawner files the flight it asks the same question. Where
+  alike. Only its SID moves it to another parallel: one that turns to that side, or one
+  with no side where that parallel is used less. When the spawner files the flight it asks the same question. Where
   the answer is the recorded runway, the recorded SID or STAR is filed and
-  flown. Where it is
-  not, the procedure and its runway are taken out of the plan, as if none had
+  flown. A SID published for the runway given instead is filed with that one.
+  Otherwise the procedure and its runway are taken out of the plan, as if none had
   been filed, and Delivery chooses a SID off the runway in use and Center an
   arrival serving the landing runway, as they do for any flight that filed
   none. A field with no runway in use keeps the recording, because then
@@ -575,6 +583,10 @@ for that minute.
   That console does not know where it was let go, so only the wait holds there.
   It counts toward the fleet's limit, the channel's and the spacing of arrivals
   like any other.
+- **An arrival inside 15 NM is not put in the air** (`tooLateNM`). It is on its
+  final and has never called Approach, so it is cleared for nothing. At a simulated
+  O'Hare four put there five miles out flew over the field at 2,000 feet, across the
+  other finals, and landed 20 to 31 minutes later.
 - **Arrivals are metered** (Approach A86). Into Washington on 13 December five
   arrivals for National were caught aloft inside one second, on every side of
   the field, and Approach's channel never recovered. A flight within 200 NM of
@@ -902,7 +914,14 @@ D10 is what makes the frequency feel busy instead of broken.
   apart its aircraft are. An AI pilot presses only on a quiet frequency, and
   it waits up to 20 s before giving up on that press and trying again 30 to
   90 s later. It gives up once: after that it listens until the call is made.
-  One in the air never gives up, and calls before any on the ground.
+  One in the air never gives up, and calls before any on the ground; next comes one
+  that has landed and asks for its taxi in, because the next to land stops behind it
+  (`precedence`). At a simulated Denver one waited 16 minutes on the exit, and the
+  runway behind it was blocked.
+  Once either has waited 30 s (`HeldAfter`), the channel is held for it:
+  the controller's routine calls to the console's own aircraft wait, and
+  instructions to real pilots and for separation do not. At a simulated O'Hare
+  arrivals waited up to 22 minutes to check in behind those calls.
   Of the pilots listening in range, the one who first tried longest ago calls
   first. Before that a pilot came back behind every newcomer, and at a
   simulated Atlanta one asked for taxi for over fourteen minutes, stopped

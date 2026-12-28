@@ -180,6 +180,17 @@ func crossWords(callsign, runway string) contract.Words {
 	return address(callsign, then(line("cross_runway", "runway", spokenRunway(runway)), "."))
 }
 
+// passWords sends an aircraft on past the hold line of a runway it does not cross.
+func passWords(callsign, runway string) contract.Words {
+	return address(callsign, then(line("proceed_past", "runway", spokenRunway(runway)), "."))
+}
+
+// cancelPassingWords takes that back.
+func cancelPassingWords(callsign, runway string) contract.Words {
+	return address(callsign, then(joined(", ", line("hold_position"),
+		line("hold_short", "runway", spokenRunway(runway))), "."))
+}
+
 // notThatRunwayWords corrects a pilot who named a runway they are not at.
 func notThatRunwayWords(callsign, actual, said string) contract.Words {
 	return address(callsign, then(line("not_that_runway",

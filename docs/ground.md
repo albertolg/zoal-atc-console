@@ -3998,7 +3998,9 @@ recorded routes that cross one runway twice.
 
 **Left as it is.** A runway with no hold line drawn where the route goes over it is still not held short of. That is 4
 of the 566: Sioux Falls 15/33, Bagotville 11/29, Montreal 10/28, and Los Angeles 24L for an aircraft placed just past
-the line.
+the line. None of the four is a missing line (#1589). The first two are crossed where they meet another runway, which the
+aircraft is held short of; 10/28 is closed and is a taxiway now; the last has its line, behind the aircraft. Lines that are
+missing elsewhere are added when the airport data is read (docs/development/navdata.md).
 
 **Tests.** `every_crossing_held_test.go`, on the recorded route, `flown_there_and_back_test.go`, where the simulated
 pilot flies it, and `TestARunwayLeftOutOfAReadbackIsSeen`. Not verified
@@ -4202,3 +4204,257 @@ had SKW5890 for 54. A way round can have a dozen taxiways in it, and the pilot r
 
 **Tests.** `round_reserved_test.go`, with UAL1094's and SKW5890's recorded positions, and `round_reserved_internal_test.go`. Not
 verified in the simulator.
+
+## G130: Tower is told whether another crossing follows (#1595)
+
+**What happened.** Tower keeps an aircraft it has crossed when the departure runway is next. Whether a third runway lies between was
+judged from the diagram, which does not show the route, and was wrong where the taxi bends (docs/tower.md, T82).
+
+**What changed** (`beyondTheRunway`, in `tower_handoff.go`). The handoff for a crossing carries `anotherCrossing`, from the hold shorts
+left on the route: true where the next is another runway, false where it is the one the taxi goes to. A taxi that is not to a runway
+says nothing about it. What Tower does with it is T111.
+
+**Tests.** `another_crossing_internal_test.go`. Not verified in the simulator.
+
+## G131: a taxi past a hold line was offered as a crossing (#1594)
+
+**What happened.** A route along a taxiway beside a runway can go past a line drawn for that runway and never over it (T112 in
+docs/tower.md). Ground offered it to Tower as a crossing.
+
+**What changed** (`onlyPasses`, in `passing.go`). The stop stays: the line can protect the approach. The handoff also says that the route
+only goes past, and gives the last line for that runway on it. That is said only where the rest of the route stays on one side of the
+runway, and of the line of it beyond both ends. A route that goes over it later, or round the end, is a crossing as before.
+
+**Tests.** `passing_internal_test.go`, on the recorded diagram. Not verified in the simulator.
+
+## G119: a push held for taxis a kilometre behind it, going its way
+
+**What happened.** Simulated O'Hare, 26 December 2026. Pushes waited 449 minutes in all for a taxi going the push's own
+way. AAL793 asked to push off H16 at minute 152 and was still there at 180. For 19 of those minutes all that refused it
+was the stream along Alpha to 22L, where it was going too. UAL723 lost nine minutes to AAL1424, two kilometres off.
+
+**Why.** A push holds the junction its nose is left pointing at (G88), and held it as a way through that nobody else's
+matches. A taxi route is held whole from the start, so one aircraft refused every push along the way it had yet to go.
+
+**What changed** (`push_ahead_of.go`). A push refused only for that junction goes out in front of the taxi when:
+
+- each taxi refusing it comes over the end of the push and leaves the junction by the push's own way out. One crossing,
+  coming the other way or joining from another taxiway refuses it as before, and so does another push;
+- each is reported now, and is far enough off for the aircraft to be out on the taxiway before the taxi is within 120
+  metres: 40 seconds for the tug to start, the push at 3 knots, and the taxi at 15 knots, or faster if it is. That is
+  about 650 to 900 metres in a straight line. One standing still counts as taxiing;
+- the whole way to the runway is free of anybody going another way. It is asked for with the push and not kept.
+
+**How the taxi behind waits** (`keepSpacing`). It is told "hold position, traffic ahead" 300 metres short of the push,
+whether the push has begun or not, and "continue taxi" when the pushed aircraft has its taxi and has gone. The hold lapses
+unsaid if it could only be heard within 90 metres of the push, where the aircraft would stop in the way. Watching the spacing alone
+was not enough: an aircraft still coming off its stand is not on the route, so it is not seen as ahead.
+
+**Why nobody ends up nose to nose.** The taxi behind goes the push's way over the junction. When the push is approved, no
+taxi holds any of its way out in another direction, so what the pushed aircraft needs is not held by the one waiting for it.
+A taxi asked for after the push is refused the junction, as before (`notPastAPush`). Two pushes still exclude each other
+there: the junction faced is now also held as a point pushed onto.
+
+**Measured** on the recording, every two seconds, with the pavement G116 gives back taken out of it. Nobody moves differently
+in it, so the minutes are the most it could save.
+
+| | Minutes |
+| --- | --- |
+| Refused only by the junction | 204 |
+| Of those, the way out is free as well | 182 |
+| Of those, every taxi comes over the end of the push | 102 |
+
+Not all of that is safe to give: most of it has a taxi too near. Six pushes go sooner, by 59 minutes in all: AAL793 26, UAL723 9, UAL1283 8, SKW5825 7,
+UAL441 7, AAL846 3. About 245 more of the 449 minutes were pavement held by aircraft that had passed it, which is G116.
+
+| Push | Taxi behind | Taxi 300 m off after | Push out on the taxiway after, if the tug starts in 36 s |
+| --- | --- | --- | --- |
+| UAL723 | AAL1424 | 293 s | 92 s |
+| UAL441 | AAL1424 | 143 s | 94 s |
+| SKW5825 | UAL1094 | 300 s | 96 s |
+| UAL1283 | RPA3422 | 410 s | 65 s |
+| AAL793 | RPA3503 | 101 s | 66 s |
+| AAL846 | UAL2389 | 95 s | 65 s |
+
+Nine tugs in ten started within 36 seconds. The slowest took 92, and then the taxi behind AAL793 or AAL846 is stopped first.
+
+**Left as it is.** Some of the wait moves from the gate to the taxiway. Half the pushed aircraft were
+more than two minutes from the end of the push to their taxi, and the taxi behind stands for that. After a minute or two it is planned
+round one that is out and not moving. The way out is not kept after the push, so somebody else can be given it before the taxi is asked for.
+A push in a dense stream still waits for a gap, and has no place in line (#1398).
+
+**Tests.** `push_ahead_of_test.go`, with AAL793 and RPA3503 where they were recorded. Not verified in the simulator.
+
+## G122: "hold position" for a stop reported in the queue at the runway
+
+**What happened.** Simulated O'Hare, 27 December 2026 (kord/23). GJS4472 stopped behind AAL3180 on Golf in the line for 27L, 172
+metres from the hold line, and reported holding for traffic. It was told "hold position, B38M ahead" and a minute later "contact
+Tower". AAL3180 was at the hold line by minute 33 and on the runway by 36. GJS4472 stood until minute 43, nearly 13 minutes, and
+four aircraft that came up Papa Papa went in front of it. Behind it on Golf stood UAL764, SKW5795, ENY3453 and SKW5250, each for
+11 minutes or more, and then AAL2896, UAL2610 and UAL2200. AAL2896 was for another runway.
+
+AAL249 was held the same way at minute 76, for 8 minutes with two gaps in front of it, and RPA3581 behind it for 10.
+
+**Why.** Ground watches the spacing of taxiing aircraft but not in the queue at the runway, which is Tower's: a pilot there moves up
+as the queue does. A stop the pilot reports was answered with a hold wherever it was. Such a hold ends when there are 250 metres
+clear ahead, which a queue seldom has, and nobody ends it once Tower has the aircraft.
+
+**What changed** (`trafficReport`, `inRunwayQueue`). Within 300 metres of the runway it is departing from, an aircraft that reports
+a stop behind another is told "stand by", as spacing already leaves it alone there. Farther back it is told to hold as before,
+and so are two that give way to each other at a junction, wherever it is.
+
+**Safe because** the hold gave no protection there: the pilot had already stopped behind the other aircraft. The hold short of the
+runway stands, and who goes onto it is Tower's to say.
+
+**On the recording.** Seven of the ten such holds were in a queue at a runway. They stood 31 minutes in all, not counting GJS4472's
+time with Tower or those behind. 27L was in use nearly all that time, so much of the wait moves to others and is not saved.
+
+**Left as it is.** Where Golf and Papa Papa meet at 27L the aircraft nearest goes first, however long the other has waited. An
+aircraft handed to Tower for a crossing while held behind another still stands until it is cleared.
+
+**Test.** `TestAStopReportedInTheQueueAtTheRunwayIsNotAHold`, on the recorded positions. Not verified in the simulator.
+
+## G121: an aircraft at the old runway after a runway change belonged to nobody
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/3). The field turned from 26 to 34L at minute 120. UAL480 stopped at
+the hold line of 25 at minute 120.8, five metres from it, and stood there for the 59 minutes left. Fourteen aircraft stood behind
+it on Golf. Six more, sent round by Bravo four, stood behind it at Tower, "traffic departing". None of the 21 flew.
+
+**Why.** After a runway change Ground plans the taxi again on every report until it can (G78), and did nothing else on that report.
+The way back from 25 is Golf, one taxiway a kilometre long, and the aircraft behind UAL480 held it the other way. So the new route
+was refused every time, and the step that gives an aircraft at its runway to Tower was never reached. Those behind could not move
+until UAL480 did.
+
+**What changed** (`watchRunwayChange`). Ground tries as before. Once the new route has been refused for two minutes (`changeWaitsFor`)
+the taxi the aircraft has goes on as well: at the hold line of the old runway it is given to Tower. The next one moves up, and is given
+the new route if there is one by then. The pilot hears "contact Tower", and nothing new.
+
+**Safe because** no clearance or pavement is given that was not given before. The hold short stands, and Tower decides about the
+runway, as it always has for an aircraft given to it just before a change. It holds a departure for an arrival coming the other way
+within ten miles. Tower did clear 25 after this change: SKW4759, SWA2605, FFT1150, DAL346, FFT2797 and SWA1715 took off from it.
+
+**On the recording.** Waits that end at UAL480 come to about 850 aircraft minutes, the largest single cause in the flight. In the
+20 minutes before the change 25 sent out one departure every 90 seconds, so 21 would be gone in about half an hour. This is an
+estimate: nothing was flown again.
+
+**Left as it is.** Where the field turns right round, to the other end of the same runway, Tower may hold the aircraft for as long as
+arrivals keep coming. The change at minute 60 sent 13 aircraft in line for 35L round the field to 25. That is a separate decision.
+
+**Test.** `TestAnAircraftAtTheOldRunwayGoesToTowerWhenItCannotBeTaxiedToTheNewOne`, on the recorded positions. Not verified in the
+simulator.
+
+## G123: two aircraft one behind the other, each held for the other
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/3). SWA189 stood on Delta off 34L, facing south, with VOI760 42 metres
+behind it. SWA189 asked for its gate at minute 162.9 and was held for VOI760. VOI760 asked at 166.8 and was held for SWA189. Neither
+heard anything more in the 13 minutes left. SKW5634, DAL1553 and UAL1666 were held behind them, SWA1953 stopped on the way off the
+runway, and four arrivals to 34L went around. Ahead of SWA189 Delta was clear for 1.2 kilometres.
+
+**Why.** A taxi route starts at the nearest charted place, wherever the aircraft points. For SWA189 that was 33 metres behind its
+position, beside VOI760, so VOI760 counted as standing on its route. A stopped aircraft that holds no taxi of its own is one to
+hold for. Every later try gave the same answer.
+
+**What changed** (`blockingTraffic`). A stopped aircraft behind this one is not in its way. Behind is what an arrival giving way already
+means by it (`behindOnRoute`, G108): behind the tail, and nowhere near the route still to go. So the one in front is given its taxi, and
+the one behind is then told to follow it.
+
+**Safe because** only an aircraft that is behind is passed over. One in front, beside the route ahead, unidentified, not seen
+lately, or coming the other way still holds the taxi. The pavement is still reserved before anything is said, so no two are
+given the same piece against each other. A pushback is judged as before, since it goes backwards.
+
+**On the recording.** The line had room: about ten aircraft fit on the empty part of Delta. SWA189 would have gone at 162.9, before the
+first of the four went around at 166.8. This is an estimate: nothing was flown again.
+
+**Left as it is.** An aircraft behind that is moving can still be named as the one to follow.
+
+**Test.** `TestOfTwoHeldForEachOtherTheOneInFrontGoes`, on the recorded positions. Not verified in the simulator.
+
+## G124: a departure whose taxi crosses its own runway was given to Tower as ready to depart
+
+**What happened.** Simulated Denver, 27 December 2026 (kden/3). The field turned round to 35L at minute 120 with SWA1471, SWA874,
+SWA1603 and FFT3219 northbound on Mike. Their new route went round the north end of the runway, over it on Echo Alpha and down
+Mike to the south end. Ground handed all four to Tower at Echo Alpha "for departure", between minutes 140 and 157. Tower does not
+see the route. It told them to line up or cleared them for take-off, and they taxied on across the runway with no clearance to cross.
+
+**Why.** Two things. The purpose was "departure" whenever the hold short and the destination were the same runway. And the only hold
+line kept was the first on the route, at the north end, which is passed and not crossed: the line on Echo Alpha was dropped, because
+the route had not been over the runway since the first.
+
+**What changed** (`overItsOwn`, `crossingLines`, `arrivalsFor`, `reserveUpTo`, `holdShortReport`). Where the route goes over the
+runway it departs from before the line it ends at, that line is a crossing like any other runway's: the route is reserved up to it,
+the way on is taken before the offer, and Tower is asked for a crossing. When Tower hands the aircraft back, the hold short is the
+line at the end of the route, by name, so the line it came off over is not mistaken for it. There it is handed over to depart.
+No field is added to the state.
+
+**Safe because** it only turns a departure into a crossing. A route that ends at the line, as an intersection departure's does, is
+still handed over to depart there. Other runways are decided as before.
+
+**On the recording.** These four are the only ones of 229 taxis to a runway here. There are none in 294 at O'Hare (kord/23) or 58 at
+Miami (kmia/1).
+
+**Left as it is.** The aircraft waits east of the runway until the pavement on Mike is free, as at any crossing. A shorter way with no
+crossing would go round a block at Alpha Alpha and back south on Mike, 4.9 km and not 10.4, but the search visits a place once
+and cannot find it.
+
+**Tests.** `own_runway_crossing_test.go`, on SWA1471's recorded positions, and the same with Ground and Tower together in
+`test/scenario`. Not verified in the simulator.
+
+## G125: "hold position" at a runway was words only
+
+**What happened.** Three simulated flights (kmia/1, kord/23 and kden/3, 27 December 2026). Ground told an aircraft "hold position, hold
+short of runway ..." 30 times, and 29 of those calls carried nothing a cockpit the console flies could act on. At Miami 15 of the 22
+told so taxied on over 08R before any clearance to cross. They had stood between the parallels, already over the line for 08R, so their
+route did not stop them. Six heard an older "contact Tower" after the alert, and AAL461 and SKW5250 (kord/23) an older taxi.
+
+**What changed.**
+- The alert carries `hold_position`, as the one for an aircraft off its route did already. It goes to cockpits the console flies only,
+  so the plugin's wire is as it was.
+- The hold has an end. Near its line the aircraft is offered to Tower, as before. Farther off, one stopped pointing at the runway is
+  offered to Tower too, and one beside it with its line ahead is told to continue taxi (`watchStopped`).
+- An alert that was not heard is said again at the next report. Its transmission is kept as `alertId`.
+- A taxi dropped from the line because an alert overruled it is taken back, its pavement released and an unanswered offer to Tower
+  withdrawn. The request is kept, and answered from where the aircraft has stopped.
+- An aircraft standing with a taxi it has not heard is not alerted. AAL461 was, in the same second as its taxi.
+- Where Ground and Tower share a channel and Tower has the aircraft, the alert stays words only: Tower may have cleared it.
+
+**Left as it is.** An older taxi is still said after the alert until `internal/transmission` drops it. "Contact Tower" should not be
+dropped: it moves nobody, and only Tower can end the hold. The alert is decided about 45 metres from the centreline and takes 5 to 19
+seconds to be heard, so six of the 15 would have stopped on the runway. Not starting from beyond the line is the cure for that. The route
+round a head-on by M5 at Denver goes over the edge of 35L (UAL2159, UAL405).
+
+**Tests.** `alert_stops_test.go`, on ENY3858's and AAL461's recorded positions. Not verified in the simulator.
+
+## G126: a new route began on the pavement of a runway
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/3). UAL2159 and UAL405 stood on Mike, 183 m west of 35L, each held for an
+aircraft ahead. At minutes 69.9 and 72.8 Ground gave them "traffic ahead, new route, taxi to runway three five left via Mike five, Mike,
+Mike two". They taxied onto 35L and off it again by Mike five, at minutes 72.8 and 76.2, with no crossing asked for. Tower did not know:
+Ground first offered it UAL2159 at 85.2 and UAL405 at 89.7. Nothing was landing or departing on 35L then. UAL480, cleared across, had
+left the pavement 48 seconds before UAL2159 was on it.
+
+**Why.** A route began at the nearest charted place, whatever lay between. Mike has no place for 890 m there, and the nearest was the
+runway end of the exit Mike five, 22 m from the centreline. The way on along Mike was closed by the aircraft ahead, so the route came off
+35L by the exit. A route that begins inside a runway's hold lines is read as coming off the runway, so it had no hold short.
+
+**What changed** (`open_runway.go`, `route`, `start`). Every route is held against the runways themselves and not only the hold lines on
+it. One that goes inside a runway's hold lines, or onto its pavement, without stopping at one of its lines first is planned again without
+that way, and there is none where there is no other. The way from the aircraft to where the route begins counts as well. Where a runway
+lies between, the route begins at the end of the taxiway the aircraft is on. No field is added to the state.
+
+**Out of the head-on.** Where the aircraft ahead stands on that same piece of taxiway there is no way round, and "hold position" stands.
+It ends when the one ahead goes, as here at 79.8, or by a new route for the one ahead. Two nose to nose on one piece of taxiway, neither
+with another way, still wait for each other.
+
+**Safe because** it only takes routes away, or adds a hold short. An aircraft on a runway may still leave it by any exit.
+
+**On the recordings.** Of 841 taxis at kden/3, kord/23 and kmia/1, six went onto a runway or inside its lines with no stop: these two,
+which began across the line; ACA500 at Toronto, which began past the last line; GJS4538 at Sioux Falls and RPA4717 at Madison, which met
+a second runway with no line of its own; and ATN3391 at Denver, 89 m from 16R, inside its lines but not on it. All six now get a route
+that stops first or keeps clear, and the other 835 still get one. Of 14,127 sampled routes at 64 fields two are lost, both starting at
+Minneapolis's line n396 for 22.
+
+**Left as it is.** Where a runway has no line within 110 m only its pavement is protected. Routes are straight lines between charted
+places, so a wide turn is not seen.
+
+**Tests.** `open_runway_test.go`, on both aircraft's recorded positions, and `open_runway_internal_test.go`. The test field had no line
+for 14 on the east side of it, and has one now. Not verified in the simulator.

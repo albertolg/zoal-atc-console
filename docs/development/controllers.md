@@ -133,6 +133,7 @@ in one flight's private state):
 | --- | --- | --- |
 | `Runways` | `runway.go` | A hold on a whole runway pavement, taken before a clearance is spoken. |
 | `Levels` | `level.go` | The level assigned to each aircraft, for separation in the air. |
+| `LandingOrder` | `landing_order.go` | The arrivals cleared to each runway of a field, so no position turns one in beside another's. |
 | `BeaconCodes` | `beacon.go` | The console-wide pool of transponder codes. |
 | `SurfaceZones` | `zone.go` | Pavement already given to a taxi route. |
 | `Stands` | `stand.go` | Gates held for arrivals. |

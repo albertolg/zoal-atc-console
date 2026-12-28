@@ -66,6 +66,13 @@ func piece(zones []contract.SurfaceZone, path []string, to string) (held, after 
 // and one from the line itself, where the crossing is asked for at once.
 func reserveUpTo(field *diagram, places []string, path []contract.SurfaceEdge, arrival contract.SurfaceNode, going place, holds []HoldPoint) string {
 	line, found := field.crossingLine(places[0], path, arrival)
+	if len(holds) > 0 && field.overItsOwn(places, slices.Index(places, holds[0].Line), arrival) {
+		// It goes over the runway it is going to.
+		if holds[0].Line == places[0] {
+			return ""
+		}
+		return holds[0].Line
+	}
 	if !found || line.ID == places[0] || going.Runway && len(holds) > 0 && sameRunway(going.Label, holds[0].Runway) {
 		return ""
 	}
@@ -84,7 +91,8 @@ func lineAfter(field *diagram, instruction TaxiInstruction, line string) string 
 		if slices.Index(instruction.Path, node.ID) <= at {
 			continue
 		}
-		if instruction.DestinationRunway && samePavement(field, node.Runway, instruction.Destination) {
+		if instruction.DestinationRunway && samePavement(field, node.Runway, instruction.Destination) &&
+			!field.overItsOwn(instruction.Path, slices.Index(instruction.Path, node.ID), field.nodes[instruction.DestinationNode]) {
 			return ""
 		}
 		return node.ID

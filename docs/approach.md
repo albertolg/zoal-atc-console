@@ -4493,3 +4493,202 @@ was given to.
 
 **Tests.** `test/scenario/elements.go` holds every transmission of every scenario to it: the direction sent is the one said, and a heading said
 beside other elements is sent. Not verified in the simulator.
+
+## A140: a clearance taken back while it was still in line (#1640)
+
+**What happened.** A clearance with no word of it was taken back after a minute. On a jammed channel it was often still in line. A102
+puts it back when it is heard, but not if the aircraft was cleared again or turned in between, and then it heard two. The recorded O'Hare
+flights hold 145 log entries of such a clearance in kord/21, 16 in kord/20 and none in kord/22. About half are doubles.
+
+**What changed** (`result_missing.go`). What the other positions do since #1602. After a minute without word a marker goes in line behind
+the clearance: a reminder already out of date, which is never said. Word that it was dropped means the line has got past the clearance.
+If there is still no result one readback window and the length of the clearance later, it was lost, and is taken back as before. With no
+word of the marker for ten minutes it is taken back without it.
+
+- A turn onto final has no marker. It is not said once it is 30 seconds old, so after a minute it is not coming, and it is taken back then.
+- Nor does a pilot on another channel, who is not going to hear it.
+- A clearance is not taken back from a pilot who is transmitting just then: the result may be what was lost.
+
+**What it costs.** A clearance that really was lost is given again when the line has got past it and about half a minute more, not after a
+minute. On a free channel that is about half a minute later than before.
+
+**What pilots hear.** Nothing new, and no second clearance for one still to be said.
+
+**Tests.** `result_missing_test.go`. Not verified in the simulator.
+
+## A141: a turn onto final beside one another position had cleared (#1607, #1632)
+
+**What happened.** Simulated O'Hare, kord/22, 26 December 2026. 13 of 147 approach clearances were given with another arrival to the
+runway already cleared and less than 4 miles between the two to go. For 8 of the 13 another position had cleared it. Seven go-arounds came
+of such pairs.
+
+**Why.** The gap is judged from tracks. A track does not say that an aircraft has been cleared, and one flying away from the field or
+still high counts as landing ahead of nobody.
+
+**What changed** (`beside_cleared.go`). A field has a landing order, which every position of Approach reads and writes
+(`contract.LandingOrder`, `redis.LandingOrderStore`). In this first step it holds one thing: who is cleared, to which runway.
+
+- A turn onto final waits while another arrival cleared to the runway has less than 4 miles more or less to go, whichever way it is
+  flying. The one cleared waits for nobody, so two cannot wait for each other. One in distress waits for nobody either.
+- The position working an arrival writes its line before the clearance is said, again every 30 seconds, and takes it out when the
+  clearance no longer stands. After the handoff to Tower the line stands for up to ten minutes. One left behind holds nobody: an
+  aircraft on the ground, past the threshold or gone is not asked about.
+- Two positions can decide at one moment. The second to write is refused, looks again, and does not give a turn beside the first.
+- With no order to read, everything is as before.
+
+**In the arrivals model** (`ohare_flow_internal_test.go`), the same streams without it and with it. The first row is ten streams of
+kord/22's arrivals. The others are forty each.
+
+| Stream | Cleared beside another | Go-arounds for another arrival | Severe pairs | Turned back out | Minutes for each arrival |
+| --- | --- | --- | --- | --- | --- |
+| kord/22's arrivals | 74 to 17 | 42 to 17 | 563 to 567 | 1339 to 1310 | 23.3 to 22.8 |
+| 18 arrivals, one every 60 s | 31 to 4 | 14 to 4 | 145 to 153 | 391 to 436 | 19.9 to 19.7 |
+| 30 arrivals, one every 40 s | 85 to 12 | 36 to 19 | 743 to 715 | 1324 to 1366 | 24.4 to 24.2 |
+| 36 arrivals, one every 30 s | 122 to 23 | 39 to 11 | 1490 to 1454 | 1904 to 1903 | 28.3 to 28.1 |
+
+As many arrivals reach Tower, within four in a thousand. More are turned back out in the quietest stream.
+
+Those streams were flown before A127. Ten of each kind flown again with it, forty in all: cleared beside another 118 to 21, go-arounds for
+another arrival 51 to 24, severe pairs 1,127 to 1,115, reached Tower 1,891 to 1,892, landed 1,836 to 1,834, turned back out 2,106 to 2,161.
+
+**What it does not do.** It does not end the crowd on 27C: as many wait, as long. That needs places in the order and levels to wait at,
+which are the next steps. The model shows that crowd only in part (a median 9 minutes from the first call to the clearance, where kord/22 had 22),
+so it can judge those steps only once it shows it better. Nothing here is about a converging pair that is not landing on one runway
+(#1607), nor yet about runways that cross (#1632).
+
+**What pilots hear.** Now and then a later turn in.
+
+**Tests.** `beside_cleared_internal_test.go`, `landing_order_test.go`. Not verified in the simulator.
+
+## A142: waiting arrivals level with each other, and a base given into one of them (#1518, #1632)
+
+**What happened.** Simulated O'Hare, kord/23, 27 December 2026. Of 315 close pairs of arrivals, 96 were two not cleared yet and level with
+each other. A level a thousand feet up or down was free a minute before in 92 of them. RPA4768 was brought down to 5,000 feet, where SKW5105
+already was, on another position: they passed 0.07 miles apart. And 133 of 374 bases led into somebody within 90 seconds. SKW5105 was given
+one across the final in front of UAL1617, level and already cleared: 0.08 miles.
+
+**Why.** A114 keeps one that waits a thousand feet above another to the same runway that is already down. Two that both wait, or that land on
+different runways, were brought down to the same level. A base was held for the arrivals to its own runway, and not for anybody else it
+would meet.
+
+**What changed** (`waiting_level.go`).
+
+- An arrival with no base yet is brought down to the lowest level that Approach has given to nobody within 10 miles, whichever position and
+  runway, and at most 3,000 feet above the one it is due (`freeOfWaiting`). It gets the rest when that is free, or with its base. Nobody is
+  climbed for this, and where no level is free it comes down as before.
+- A base waits while the path of it comes inside 3 miles and 1,000 feet of anybody in the next 90 seconds (`baseLeadsInto`). As for the other
+  reasons to wait, not past the last base, and not for one in distress.
+
+**Corrected by A146.** The model below gave no speeds: it had no engine classes, so Approach slowed nobody. With them, this change alone
+did not meet its bar on 120 new streams: -5.2% (-11.9 to +1.5). It stays because it does with A146. A141's numbers were made without speeds
+too, and have not been measured again.
+
+**In the arrivals model.** Chosen on 32 streams. Then flown on 120 others, 30 of each kind, against a bar set before: severe pairs down with
+the 95% interval below zero, and landings not down more than 1%.
+
+| Stream | Severe pairs | Change, with its 95% interval | Landed |
+| --- | --- | --- | --- |
+| All | 3,454 to 3,151 | -8.8% (-15.5 to -2.0) | 5,535 to 5,515, -0.4% (-0.7 to 0.0) |
+| kord/22's arrivals | 1,587 to 1,556 | -2.0% (-13.2 to 9.3) | 3,018 to 2,996, -0.7% (-1.4 to -0.1) |
+| 36 arrivals, one every 30 s | 1,169 to 983 | -15.9% (-25.6 to -6.2) | 1,077 to 1,079 |
+| 30 arrivals, one every 40 s | 593 to 517 | -12.8% (-27.4 to 1.8) | 900 to 900 |
+| 18 arrivals, one every 60 s | 105 to 95 | -9.5% (-35.0 to 16.0) | 540 to 540 |
+
+Minutes for each arrival and turns back out did not change measurably.
+
+**What did not help, and is not here.** The levels alone: -5.1% (-13.0 to 2.7). The base alone, on the first 32 streams: more severe pairs in
+three kinds of four. Places in the landing order 120 seconds apart, with one behind not holding one ahead, and with the base waiting for its
+place: no fewer severe pairs, and more on kord/22's arrivals (323 to 357 in 6 streams).
+
+**What it does not do.** On kord/22's own arrivals the gain is small enough to be chance. It does not end the crowd on 27C.
+
+**What pilots hear.** Some wait a thousand feet or more higher, and get the rest of the descent later. Some fly a longer downwind.
+
+**Tests.** `waiting_apart_internal_test.go`. Not verified in the simulator.
+
+## A143: an instruction dropped under a newer one stayed on record
+
+**What happened.** Simulated Denver, kden/3, 28 December 2026. 153 of the 1,024 instructions Approach gave arrivals went out of date in
+line and were never said. SWA2896 was given its base, 10,000 feet and 210 knots in one call at minute 70. It was dropped, and the speed was
+never given again: it flew at 450 knots for 37 minutes. SKW5455 did for 77.
+
+**Why.** Approach is told of every drop, and puts its record back (A86, A88), but only where nothing newer has been given. A dropped call is
+found out only when the line reaches it, so a newer one was often on top. Then nothing was put back. An assignment carries on the level it does
+not change, the speed is a record of its own, and so are the vectors, so the dropped parts stood as given. A later call dropped in its turn
+went back to them as well.
+
+Over the flight the record held a speed nobody had heard for 91 minutes, on 9 arrivals, and a wrong level for 26 minutes, on 12.
+
+**What changed** (`stale_decisions.go`, `takenFrom`). What is on record only because of a dropped call is taken back under a newer one: its
+speed, its level where the newer one did not say a level, and its heading and vectors where the newer one gave no heading. It is taken out of
+what the calls still in line go back to as well. The next report decides from what the aircraft has heard. The dropped words are never
+repeated.
+
+- What a newer call said itself stands. An assignment now marks a level it only carries on (`LevelKept`). One not marked is taken as said, and
+  its level is left as it is.
+- A clearance taken back under a newer call is as it was (`unclear`).
+
+**What it is worth.** The recorded events through the new record: the 91 minutes become less than one, and the 26 become 10. This does not fly
+the arrivals again. It shows what the record would have been, not where they would have gone.
+
+**What pilots hear.** Now and then a speed, a level or a base that was lost before.
+
+**Left as it is.** Five times a safety alert climbed an arrival, and an older "descend and maintain" still in line was said after it. VOI760
+was told to climb to 10,000 and 25 seconds later to descend to 9,000. That is the order of the line, not the record: the line now drops
+the older one (`docs/development/routing-and-delivery.md`, "Sending").
+
+**Tests.** `denver_dropped_internal_test.go`, with the calls of SWA2896 and UAL1450. Not verified in the simulator.
+
+**A level said and not sent.** The data sent with a call left out a level equal to the one on record, though the words said it: "turn left
+heading zero zero five, descend and maintain one zero thousand" went to SWA2896 as a heading alone, because a call still waiting had assigned
+10,000 first. That one was dropped, and the simulated pilot, which flies the data, stayed at 11,000. Eight calls that were heard lacked their
+level. The level is now sent whenever it is said (`assignmentElements`), and only then. The words do not change. Test:
+`level_said_again_internal_test.go`.
+
+**Vectors ended by a change of runway.** SKW5109 was on its downwind for 26, 28 miles out and flying away, when the field changed to 34L at
+minute 120. It heard the new runway, and nothing turned it: it flew 266 miles away. The change ends the vectors, and an arrival with a
+published arrival is given new ones only within 25 miles, unless it has flown on past the arrival (A122). SKW5109 had a fix of the CLASH5
+within 45 degrees of its nose, so it counted as on its way there. Vectors had taken it off the CLASH5 long before. SKW5634 waited 266 seconds
+the same way. An arrival whose vectors a change of runway ended is now marked (`OffArrival`) and is given vectors to the new one from as far
+as one with no arrival, 60 miles. One still flying its arrival goes on flying it. Test: `runway_change_vectors_internal_test.go`.
+
+## A145: a heading said again was not sent as data
+
+**What happened.** The arrivals model, once it gave speeds. "N122, fly heading zero niner five, reduce speed to one eight zero", to an
+arrival already given 095, carried the speed alone. A simulated pilot flies what is sent, so one that had not heard the first call would
+not turn. It is A143's fault with a level, for a heading that needs no "left" or "right".
+
+**What changed.** An assignment that only carries a heading on from the one before says so (`HeadingKept`), as it does for a level. Every
+other heading is sent (`assignmentElements`).
+
+**How often.** Not once in kord/23 or kden/3. What pilots hear does not change.
+
+**Tests.** `heading_said_again_internal_test.go`. Not verified in the simulator.
+
+## A146: waiting arrivals farther apart than 10 miles were level with each other (#1518)
+
+**What happened.** A142 keeps a waiting arrival off the level of any other within 10 miles. At O'Hare two of them ten miles apart and closing
+meet in a minute or so, and each had been given its level before the other was near.
+
+**What changed** (`freeOfWaiting`). It looks 20 miles out (`waitsApartNM`). Where every level up to 3,000 feet above the one due is
+somebody's, it is given the one whose holder is farthest away, and not the lowest.
+
+**In the arrivals model.** The model now has the published engine classes, so arrivals are slowed as they are in the console. 10, 20 and 40
+miles were tried on 32 streams, and 20 was chosen. On 120 new streams without speeds it missed its bar against A142: -6.6% (-14.7 to +1.5).
+On 120 with speeds it met it: -13.4% (-21.1 to -5.6). So one more run was made to decide, on new streams, with the bar set before it: A142
+and this together against neither, severe pairs down with the 95% interval below zero, and landings not down more than 1%.
+
+| Stream | Severe pairs | Change, with its 95% interval | Landed |
+| --- | --- | --- | --- |
+| All | 5,192 to 4,141 | -20.2% (-26.6 to -13.9) | 7,248 to 7,255 |
+| kord/22's arrivals | 2,493 to 2,038 | -18.3% (-28.5 to -8.0) | 3,894 to 3,901 |
+| 36 arrivals, one every 30 s | 1,699 to 1,313 | -22.7% (-31.3 to -14.2) | 1,435 to 1,434 |
+| 30 arrivals, one every 40 s | 845 to 689 | -18.5% (-32.6 to -4.4) | 1,199 to 1,200 |
+| 18 arrivals, one every 60 s | 155 to 101 | -34.8% (-52.8 to -16.9) | 720 to 720 |
+
+That is 159 pairs of streams of 160: one stopped, without either change, on the fault A145 closes. In the same run this change alone, against
+A142, was -14.2% (-20.3 to -8.1), and on kord/22's own arrivals -6.4% (-16.6 to +3.9), which can be chance.
+
+**What pilots hear.** More of them wait a thousand feet or more higher, and get the rest of the descent later.
+
+**Tests.** `waiting_apart_internal_test.go`. Not verified in the simulator.

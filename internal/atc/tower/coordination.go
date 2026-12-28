@@ -62,12 +62,12 @@ func (m *Module) groundHandoff(ctx context.Context, rec *recorder, state State, 
 	// from and is passed on to Departure. saidRunway reads Crossing.Runway
 	// while a crossing is in progress.
 	purpose, destination := coordinatedPurpose(event)
-	intersection := coordinatedIntersection(event)
+	intersection, another := coordinatedIntersection(event), coordinatedAnotherCrossing(event)
 	switch {
 	case purpose == handoffForCrossing:
 		rec.Add(eventCrossingExpected, crossingExpected{
 			Runway: on.spoken, Destination: destination, Intersection: intersection,
-			Lender: event.FromStation,
+			AnotherCrossing: another, Passing: coordinatedPassing(event), Lender: event.FromStation,
 		})
 	case !samePavement(state.ExpectedRunway, on.spoken) || intersection != state.ExpectedIntersection:
 		rec.Add(eventExpectedRunway, expectedRunway{Runway: on.spoken, Intersection: intersection})
@@ -89,7 +89,7 @@ func (m *Module) groundHandoff(ctx context.Context, rec *recorder, state State, 
 		if purpose == handoffForCrossing {
 			next.Crossing = &Crossing{
 				Runway: on.spoken, Destination: destination, Intersection: intersection,
-				Lender: event.FromStation,
+				AnotherCrossing: another, Passing: coordinatedPassing(event), Lender: event.FromStation,
 			}
 			return m.cross(ctx, rec, next, input, on.spoken)
 		}
@@ -183,6 +183,16 @@ func coordinatedIntersection(event contract.CoordinationEvent) string {
 	return strings.ToUpper(strings.TrimSpace(payload.Intersection))
 }
 
+// coordinatedAnotherCrossing is whether Ground's route goes over another runway
+// after this one, or nil where it does not say.
+func coordinatedAnotherCrossing(event contract.CoordinationEvent) *bool {
+	var payload runwayCoordination
+	if err := json.Unmarshal(event.Payload, &payload); err != nil {
+		return nil
+	}
+	return payload.AnotherCrossing
+}
+
 func coordinatedRunway(event contract.CoordinationEvent) (string, bool) {
 	var payload runwayCoordination
 	if err := json.Unmarshal(event.Payload, &payload); err != nil {
@@ -219,6 +229,9 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		return out, err
 	}
 	if out, ours, err := rec.notPlayedAfterAsking(state.Clearance, result); ours || err != nil {
+		return out, err
+	}
+	if out, ours, err := groundCallResult(rec, state, result); ours || err != nil {
 		return out, err
 	}
 	restart := playedAwaitingReadback(state, result, input.Since())

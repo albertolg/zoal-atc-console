@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 )
 
@@ -53,6 +55,59 @@ func TestARecordedProcedureOffAnotherRunwayIsNotFiled(t *testing.T) {
 
 	got = refitProcedures(timetable.Flight{SID: "BOMET8", Route: "BOMET8 TALEB"}, endInUse{Runway: "07", Known: true}, endInUse{})
 	assert.Equal(t, "TALEB", got.Route, "a procedure recorded with no runway matches none")
+}
+
+// A departure published for the runway it is given now is filed with that runway. In
+// kden/3 Denver gave EMMYS8 off 34L runway 35L, and the flight lost a departure
+// published for both; the field picks between parallels by the way a SID turns.
+func TestARecordedDepartureThatServesTheRunwayInUseIsKept(t *testing.T) {
+	airport := navdata.Airport{ICAO: "KDEN", Procedures: []contract.Procedure{
+		{Kind: contract.ProcedureSID, Ident: "EMMYS8", Runways: []string{"34L", "34R", "35L"}}}}
+	f := timetable.Flight{Origin: "KDEN", SID: "EMMYS8", DepartureRunway: "34L", Route: "EMMYS8 ZIRKL DCT KANIK"}
+	for given, want := range map[string]timetable.Flight{
+		"35L": {Origin: "KDEN", SID: "EMMYS8", DepartureRunway: "35L", Route: "EMMYS8 ZIRKL DCT KANIK"},
+		"08":  {Origin: "KDEN", Route: "ZIRKL DCT KANIK"},
+	} {
+		s := &spawner{log: slog.New(slog.DiscardHandler), data: published{dataset: oneField(t, &airport)},
+			field: configurationFunc(func(contract.RunwayQuery) contract.RunwayInUse { return contract.RunwayInUse{Runway: given} })}
+		got, _ := s.refit(t.Context(), f, "f1", geo.At(39.86, -104.67), true)
+		assert.Equal(t, want, got, given)
+	}
+}
+
+// oneFieldStore is a dataset of one airport.
+type oneFieldStore struct {
+	navdata.Store
+	manifest navdata.Manifest
+	chunks   map[string][]byte
+}
+
+func (s *oneFieldStore) Active(context.Context) (string, bool, error) {
+	return s.manifest.DatasetID, true, nil
+}
+func (s *oneFieldStore) Manifest(context.Context, string) (navdata.Manifest, bool, error) {
+	return s.manifest, true, nil
+}
+
+func (s *oneFieldStore) Chunk(_ context.Context, _ string, ref navdata.ChunkRef) ([]byte, bool, error) {
+	body, found := s.chunks[ref.Key]
+	return body, found, nil
+}
+
+func oneField(t *testing.T, airport *navdata.Airport) *navdata.Dataset {
+	t.Helper()
+	sources := []navdata.Fingerprint{{Kind: navdata.KindAirports, Label: "test"}}
+	s := &oneFieldStore{chunks: map[string][]byte{}, manifest: navdata.Manifest{DatasetID: navdata.DatasetID(navdata.Cycle{}, sources),
+		ParserVersion: navdata.ParserVersion, SchemaVersion: navdata.SchemaVersion, Sources: sources}}
+	for key, value := range map[string]any{airport.ICAO: airport,
+		"index": map[string]any{"airports": []navdata.AirportSummary{{ICAO: airport.ICAO}}}} {
+		body, ref, err := navdata.EncodeChunk(navdata.KindAirports, key, value)
+		require.NoError(t, err)
+		s.chunks[key], s.manifest.Chunks = body, append(s.manifest.Chunks, ref)
+	}
+	dataset, err := navdata.Open(t.Context(), s)
+	require.NoError(t, err)
+	return dataset
 }
 
 // A field with no runway in use to give says nothing about the recording,

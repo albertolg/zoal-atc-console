@@ -58,6 +58,7 @@ still_cleared_for_takeoff = está autorizado a despegar pista {runway}, indique 
 advise_when_ready = notifique listo
 hold_position = mantenga posición
 cross_runway = cruce la pista {runway}
+proceed_past = prosiga pasando el punto de espera de la pista {runway}
 not_that_runway = negativo, está fuera de la pista {runway}, no de la pista {said}
 holding_short_of = negativo, está fuera de la pista {runway}
 traffic_final = tránsito en final a {distance} millas

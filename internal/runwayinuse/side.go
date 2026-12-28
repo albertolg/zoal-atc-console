@@ -132,8 +132,8 @@ func leftToRight(airport *navdata.Airport, uses []navdata.FlowRule) ([]navdata.F
 	first := ends[0]
 	least, most := 0.0, 0.0
 	for _, end := range ends {
-		turned := math.Mod(end.course-first.course+540, 360) - 180
-		least, most = math.Min(least, turned), math.Max(most, turned)
+		off := turned(first.course, end.course)
+		least, most = math.Min(least, off), math.Max(most, off)
 	}
 	course, out := first.course, 0.0
 	switch {

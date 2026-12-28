@@ -25,6 +25,13 @@ import (
 //
 // All the intersections on a runway are taken or none, so no two aircraft each hold
 // one that the other waits for.
+//
+// Runways that do not cross can have paths that do. A departure does not begin its roll
+// either until an arrival whose final passes over its runway has gone over it (3-9-9).
+// The same goes for a final that passes over its line within a mile of the end it is left
+// by. The departure looks for the arrival and takes no hold, so no arrival goes around for
+// it. An arrival that would come over the departure's path only after landing or going
+// around (3-9-9 c, 3-9-8) does not hold it.
 
 const (
 	// purposeIntersection names the authority the holds are under, beside the
@@ -41,6 +48,9 @@ const (
 	// turningOffDeg is how far off the runway's course a slow aircraft on it is
 	// turning off.
 	turningOffDeg = 20.0
+	// departureEndMeters is the mile past the end of a runway within which a final over its
+	// line is a path across it.
+	departureEndMeters = metersPerNauticalMile
 )
 
 // intersection is another runway laid across this one, and where.
@@ -218,6 +228,65 @@ func (m *Module) intersectionTraffic(ctx context.Context, input contract.Input, 
 	return contract.RunwayHold{}, true
 }
 
+// arrivalPath is a runway end whose final passes over the path of a departure off a runway
+// that does not cross it, where, and how far before the threshold.
+type arrivalPath struct {
+	runway         contract.Runway
+	threshold, far contract.RunwayEnd
+	at             geo.Point
+	outMeters      float64
+}
+
+// arrivalPaths is every final a departure off this runway may not roll in front of an
+// arrival on: those that pass over the runway within finalMeters of their threshold, or
+// over its line within departureEndMeters of the end it is left by.
+func arrivalPaths(surface contract.Surface, on pavement) []arrivalPath {
+	from, to, found := ends(on)
+	if !found {
+		return nil
+	}
+	start := from.Position()
+	course := start.BearingTo(to.Position())
+	left := to.Position()
+	left = left.Destination(course, departureEndMeters/metersPerNauticalMile)
+	var paths []arrivalPath
+	for _, other := range surface.Runways {
+		if len(other.Ends) != 2 || samePavement(other.Name(), on.name) {
+			continue
+		}
+		if _, cross := meet(on.runway, other); cross {
+			continue
+		}
+		for i, threshold := range other.Ends {
+			begins, far := threshold.Position(), other.Ends[1-i]
+			out := begins.Destination(begins.BearingTo(far.Position())+180, finalMeters/metersPerNauticalMile)
+			if at, cross := linesCross(start, left, out, begins); cross {
+				paths = append(paths, arrivalPath{
+					runway: other, threshold: threshold, far: far, at: at,
+					outMeters: at.DistanceNM(begins) * metersPerNauticalMile,
+				})
+			}
+		}
+	}
+	return paths
+}
+
+// arrivalOverhead is an arrival that has still to pass over the path of a departure
+// cleared now. One far enough out for the departure to be through first does not hold it,
+// by the same measure as where runways cross: that is the gap it has in a stream of them.
+func (m *Module) arrivalOverhead(ctx context.Context, input contract.Input, surface contract.Surface, on pavement) (contract.RunwayHold, bool) {
+	for _, path := range arrivalPaths(surface, on) {
+		other := pavement{runway: path.runway, name: contract.PavementName(path.runway.Name()), spoken: path.threshold.Ident}
+		for _, track := range byNow(other, m.landingHere(ctx, surface, other, input)).World.Tracks {
+			out, inbound := outOnFinal(path.threshold, path.far, track, finalLateralMeters)
+			if left := out - path.outMeters; inbound && left > 0 && left <= roomToGo(on, path.at, track, input.World.Ownship) {
+				return contract.RunwayHold{Runway: other.name, FlightID: flightOf(track), Purpose: purposeArrival}, true
+			}
+		}
+	}
+	return contract.RunwayHold{}, false
+}
+
 // shortOfIt is an aircraft going down a runway from threshold, on it or low over it,
 // that has not passed the intersection, and how far it has to go. One slower than a
 // roll is lining up, or has landed and holds the intersection until it turns off.
@@ -289,6 +358,10 @@ func turningOff(on pavement, ownship contract.AircraftState) bool {
 func (m *Module) takeForDeparture(ctx context.Context, input contract.Input, surface contract.Surface, on pavement, initial initialHeading) (contract.RunwayHold, bool, string) {
 	if standing, free := m.takeTurn(ctx, input, surface, on, initial); !free {
 		return standing, false, reasonDepartureAcross
+	}
+	if arrival, overhead := m.arrivalOverhead(ctx, input, surface, on); overhead {
+		m.forget(ctx, input, recordDeparting, on.spoken)
+		return arrival, false, "arrival_over_its_path"
 	}
 	if standing, free := m.takeIntersections(ctx, input, surface, on, purposeDeparture); !free {
 		m.forget(ctx, input, recordDeparting, on.spoken)

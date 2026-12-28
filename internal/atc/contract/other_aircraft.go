@@ -64,6 +64,15 @@ func (o *OtherAircraft) WorkedInstead(input Input) bool {
 		WorkedThroughOther(input.Flight.ID, input.World.Ownship, o.Track)
 }
 
+// TheirsFirst reports a pair another position is to keep apart, by moving the aircraft
+// it works: the same one of the two that WorkedThroughOther names. The levels recorded
+// say who works it, and no position can see whether that one can be moved, so this is
+// only a reason to wait.
+func (o *OtherAircraft) TheirsFirst(input Input) bool {
+	return o.Station != "" && o.Station != input.Station.ID && o.Track.FlightID != "" &&
+		WorkedThroughOther(input.Flight.ID, input.World.Ownship, o.Track)
+}
+
 // Encounter is a predicted loss, and the aircraft it is with.
 type Encounter struct {
 	Other  OtherAircraft

@@ -202,6 +202,9 @@ func (m *Module) takeoffStillPossible(ctx context.Context, surface contract.Surf
 	if _, behind := m.wakeAhead(ctx, input, on, initial); behind {
 		return false
 	}
+	if _, overhead := m.arrivalOverhead(ctx, input, surface, on); overhead {
+		return false
+	}
 	for _, crossing := range stillToPass(surface, on, input.World.Ownship) {
 		if _, free := m.intersectionTraffic(ctx, input, surface, on, crossing, purposeDeparture); !free {
 			return false

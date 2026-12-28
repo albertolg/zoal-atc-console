@@ -246,6 +246,8 @@ func pastHold(field *diagram, instruction TaxiInstruction, position contract.Air
 		if next := slices.Index(path, instruction.Later[0].Line); next >= 0 {
 			path = path[:next]
 		}
+	} else if instruction.atItsOwnCrossing(field) {
+		path = path[:slices.Index(path, instruction.DestinationNode)]
 	}
 	last := -1
 	for i, id := range path {

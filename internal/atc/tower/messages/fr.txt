@@ -58,6 +58,7 @@ still_cleared_for_takeoff = vous êtes autorisé décollage piste {runway}, indi
 advise_when_ready = rappelez prêt
 hold_position = maintenez position
 cross_runway = traversez la piste {runway}
+proceed_past = continuez au-delà du point d'arrêt de la piste {runway}
 not_that_runway = négatif, vous êtes avant la piste {runway}, pas la piste {said}
 holding_short_of = négatif, vous êtes avant la piste {runway}
 traffic_final = trafic en finale à {distance} nautiques

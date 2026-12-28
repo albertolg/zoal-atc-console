@@ -62,6 +62,12 @@ type radarDecision struct {
 	Instructs bool      `json:"instructs,omitempty"`
 	Calls     bool      `json:"calls,omitempty"`
 	Before    worked    `json:"before"`
+	// AltitudeFt and HeadingTrueDeg are of the assignment it put on record, to know
+	// them again where a newer one carries them on (takenFrom).
+	AltitudeFt     int     `json:"altitudeFt,omitempty"`
+	HeadingTrueDeg float64 `json:"headingTrueDeg,omitempty"`
+	// SpeedResumed is one that ended the speed assigned.
+	SpeedResumed bool `json:"speedResumed,omitempty"`
 }
 
 // worked is the part of the record a radar decision changes.
@@ -138,6 +144,9 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 	decision := radarDecision{
 		ID: outcome.Transmission.ID, At: input.Since(), Since: input.Since(), Instructs: instructs, Before: state.worked(),
 	}
+	if err := decision.gives(outcome); err != nil {
+		return contract.Outcome{}, err
+	}
 	for _, event := range outcome.Events {
 		decision.Calls = decision.Calls || event.Kind == eventTrafficCalled || event.Kind == eventSafetyAlert
 	}
@@ -158,6 +167,22 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 	}
 	outcome.Events = append([]contract.DomainEvent{event}, outcome.Events...)
 	return outcome, nil
+}
+
+// gives records the level and heading the decision assigned.
+func (d *radarDecision) gives(outcome contract.Outcome) error {
+	for _, event := range outcome.Events {
+		if event.Kind != eventAltitudeIssued {
+			continue
+		}
+		payload, err := contract.DecodeEvent[altitudeIssued](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		gave := payload.Assignment
+		d.AltitudeFt, d.HeadingTrueDeg, d.SpeedResumed = gave.AltitudeFt, gave.HeadingTrueDeg, gave.SpeedResumed
+	}
+	return nil
 }
 
 // placeInLine is when a decision takes its place in line: before it was made for a
@@ -228,9 +253,13 @@ func answered(state State, input contract.Input, outcome contract.Outcome) (cont
 	if !instructs {
 		return outcome, nil
 	}
-	event, err := contract.Event(eventAnswered, radarDecision{
+	decision := radarDecision{
 		ID: outcome.Transmission.ID, At: input.Since(), Since: input.Since(), Instructs: true, Before: before.worked(),
-	})
+	}
+	if err := decision.gives(outcome); err != nil {
+		return contract.Outcome{}, err
+	}
+	event, err := contract.Event(eventAnswered, decision)
 	if err != nil {
 		return contract.Outcome{}, err
 	}
@@ -410,6 +439,11 @@ func (s *State) unsay(gone unsaid) {
 		}
 	} else if decision.Instructs && clearanceID(s.Approach) == id {
 		s.unclear(decision)
+	} else if decision.Instructs && s.Approach == nil && s.Assigned != nil {
+		s.workedAs(decision.takenFrom(s.worked()))
+	}
+	if decision.Instructs {
+		s.takenFromLater(decision)
 	}
 	if !decision.Calls {
 		return
@@ -420,6 +454,73 @@ func (s *State) unsay(gone unsaid) {
 		s.TurnedAt, s.TurnsAway = before.TurnedAt, before.TurnsAway
 	}
 	s.CalledTracks, s.TrafficCalled = slices.Clone(before.CalledTracks), before.TrafficCalled
+}
+
+// takenFrom is a record with newer instructions on it, less what is there only because
+// of one nobody heard. A newer assignment carries on the level, the speed and the
+// vectors it does not change, so an instruction that was dropped would stand as given,
+// and never be given again. What a newer one said itself stands.
+func (d *radarDecision) takenFrom(now worked) worked {
+	before := d.Before
+	if now.SpeedAt.Equal(d.At) || d.SpeedResumed && now.SpeedKts == 0 {
+		// The speed it gave, or the one it ended.
+		now.SpeedKts, now.SpeedAt = before.SpeedKts, before.SpeedAt
+	}
+	if now.Assigned == nil {
+		return now
+	}
+	var had Assignment
+	if before.Assigned != nil {
+		had = *before.Assigned
+	}
+	if now.Assigned.ID == d.ID {
+		now.Assigned, now.Vectoring = before.Assigned, before.Vectoring
+		now.WantedFt, now.OverGround = before.WantedFt, before.OverGround
+		return now
+	}
+	assigned := *now.Assigned
+	if assigned.LevelKept && assigned.AltitudeFt == d.AltitudeFt && assigned.AltitudeFt != had.AltitudeFt {
+		assigned.AltitudeFt = had.AltitudeFt
+		if now.WantedFt == 0 {
+			now.WantedFt, now.OverGround = before.WantedFt, before.OverGround
+		}
+	}
+	turned := d.HeadingTrueDeg != 0 && d.HeadingTrueDeg != had.HeadingTrueDeg
+	if turned && (assigned.HeadingTrueDeg == 0 || assigned.HeadingTrueDeg == d.HeadingTrueDeg) {
+		// No heading since, so it is on the vectors it was on before. Vectors ended
+		// since, by a change of runway, are not put back.
+		if assigned.HeadingTrueDeg != 0 {
+			assigned.HeadingDeg, assigned.HeadingTrueDeg, assigned.Orbit = had.HeadingDeg, had.HeadingTrueDeg, false
+		}
+		if now.Vectoring != nil {
+			now.Vectoring = before.Vectoring
+		}
+	}
+	now.Assigned = &assigned
+	return now
+}
+
+// takenFromLater takes an instruction nobody heard out of what later ones go back to.
+// Dropped in their turn, they would put it on record again.
+func (s *State) takenFromLater(gone radarDecision) {
+	s.Unheard = slices.Clone(s.Unheard)
+	for i := range s.Unheard {
+		if s.Unheard[i].At.After(gone.At) && s.Unheard[i].Before.Approach == nil {
+			s.Unheard[i].Before = gone.takenFrom(s.Unheard[i].Before)
+		}
+	}
+	if s.Answered != nil && s.Answered.At.After(gone.At) && s.Answered.Before.Approach == nil {
+		answer := *s.Answered
+		answer.Before = gone.takenFrom(answer.Before)
+		s.Answered = &answer
+	}
+}
+
+// workedAs puts on record the instructions of one worked out by takenFrom.
+func (s *State) workedAs(now worked) {
+	s.Assigned, s.Vectoring = now.Assigned, now.Vectoring
+	s.WantedFt, s.WantedOverGround = now.WantedFt, now.OverGround
+	s.SpeedKts, s.SpeedAt = now.SpeedKts, now.SpeedAt
 }
 
 // unclear takes back an approach clearance never heard that something else was

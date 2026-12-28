@@ -244,7 +244,7 @@ func TestAReportAboutAnotherRunwayIsStillOnlyAcknowledged(t *testing.T) {
 // handoffPurpose is the purpose Ground gave Tower with the handoff.
 func handoffPurpose(t *testing.T, event contract.CoordinationEffect) string {
 	t.Helper()
-	var payload map[string]string
+	var payload struct{ Purpose string }
 	require.NoError(t, json.Unmarshal(event.Payload, &payload))
-	return payload["purpose"]
+	return payload.Purpose
 }

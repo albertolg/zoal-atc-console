@@ -17,7 +17,7 @@ func (m *Module) onCourse(ctx context.Context, rec *recorder, state State, input
 	callsign := input.Flight.Callsign
 	reported := strings.ToUpper(strings.TrimSpace(judged.Slot("fix")))
 	if reported != "" && !strings.EqualFold(reported, state.Direct) {
-		return m.direct(ctx, rec, state, input, judged)
+		return m.answerRoute(ctx, rec, state, input, judged)
 	}
 	if state.Deviating {
 		rec.Add(eventDeviationEnded, struct{}{})

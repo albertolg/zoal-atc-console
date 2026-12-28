@@ -136,6 +136,9 @@ type Dependencies struct {
 	// a level is given only where it keeps this aircraft separated from the
 	// ones other controllers are working (FAA JO 7110.65 5-5-4, 4-5-1).
 	Levels contract.Levels
+	// Landing is each field's arrivals cleared to land, shared between positions, so
+	// that none turns one in beside another it does not work.
+	Landing contract.LandingOrder
 	// Sizes is the published aircraft characteristics, for which aircraft are
 	// turbojets: the speeds this position may assign depend on it (FAA JO
 	// 7110.65 5-7-3). Optional: without it no speed is assigned.
@@ -185,11 +188,13 @@ type Module struct {
 	covering  contract.Jurisdictions
 	terrain   contract.Terrain
 	nearby    contract.NearbyAirports
+	landing   contract.LandingOrder
 }
 
 func New(deps Dependencies) *Module {
 	return &Module{varied: deps.VariedPhrasing, exchanges: deps.Exchanges,
 		levels:    deps.Levels,
+		landing:   deps.Landing,
 		telephony: deps.Telephony,
 		model:     deps.Model, airports: deps.Airports, airspace: deps.Airspace,
 		stations: deps.Stations, sectors: deps.Sectors, weather: deps.Weather,
@@ -236,6 +241,7 @@ func (m *Module) handle(ctx context.Context, turn contract.Turn) (contract.Outco
 	if err != nil {
 		return contract.Outcome{}, err
 	}
+	outcome = m.recordLanding(ctx, state, turn.Input, outcome)
 	return outcome.Following(moved), nil
 }
 

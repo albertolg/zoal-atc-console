@@ -201,6 +201,14 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 		return rec.Silent("ground_runway_alert_not_delivered")
 
+	case !result.Delivered && state.AlertID != "" && state.AlertID == result.TransmissionID:
+		// Never told to stop, so the next report that finds them there tells them.
+		watch := state.RouteWatch
+		watch.HeldSince = time.Time{}
+		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
+		rec.Add(eventIncursionCleared, incursionCleared{Runway: state.AlertedRunway})
+		return rec.Silent("ground_runway_alert_not_delivered")
+
 	case state.HandedID != "" && state.HandedID == result.TransmissionID:
 		rec.Add(eventHandoffSettled, handoffSettled{
 			At: input.Since(), Delivered: result.Delivered, Unsaid: result.Reason == contract.DeliveryStale,
@@ -243,6 +251,17 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		// pavement must not block other aircraft.
 		m.releaseRoute(ctx, input)
 		rec.Add(eventTaxiWithdrawn, taxiWithdrawn{ID: result.TransmissionID, Reason: result.Reason})
+		if result.Reason == contract.DeliveryStale && !state.HandedToTower {
+			// Overruled in line by an alert, to a pilot who is listening. They hold
+			// where it stopped them, so the request is kept and answered from there.
+			rec.Add(eventTaxiHeldForTraffic, taxiHeldForTraffic{Why: "overruled_by_an_alert", Conversation: TaxiConversation{
+				Requested: true, Destination: destinationSlot(*state.Taxi), UpdatedAt: input.Since(),
+			}})
+			if state.OfferedToTower != "" {
+				// It has no way on from the runway to be let across for.
+				rec.Add(eventHandoffWithdrawn, handoffWithdrawn{Runway: state.OfferedToTower, Reason: result.Reason})
+			}
+		}
 		return rec.Silent("ground_taxi_instruction_not_delivered",
 			cancelReadbackTimer(result.TransmissionID))
 

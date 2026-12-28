@@ -103,6 +103,8 @@ func TestAFlightWithNoRoomForItIsLeftOut(t *testing.T) {
 	}{
 		{"behind another arrival", nearEast, &aloft{onChannel: map[contract.FrequencyHz]int{},
 			arrivals: []arrival{{Field: "EAST", Runway: "25", ToGoNM: motion.DistanceNM(nearEast, worldEast) + 2}}}, true},
+		// UAL1558 at O'Hare (kord/23, minute 84.8), 5.1 miles out at 2,050 feet.
+		{"on its final", motion.Destination(worldEast, 270, 5.1), spawnedClearSky(), true},
 		{"on a full channel", spawnedEnroute, full, true},
 		{"outside every controller's airspace", motion.At(55, -75), spawnedClearSky(), false},
 	} {

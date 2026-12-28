@@ -32,6 +32,7 @@
 //
 // Shared resources two controllers must not both give away: runway.go,
 // runway_decision.go (which runway a field uses), level.go, beacon.go,
+// landing_order.go (who is cleared to land),
 // stand.go and zone.go.
 //
 // The radio: airtime.go one transmission at a time on a station's frequency,

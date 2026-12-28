@@ -125,3 +125,58 @@ func TestAnExitAngledBackIsTakenRoundItsCorner(t *testing.T) {
 		assert.Less(t, widest, 3.0, "a %.0f° exit held %.0f m off its centreline", turn, widest)
 	}
 }
+
+// charlie1 is the way off 27R that SKW6228 took at O'Hare (kord/23, minute 35), from
+// where it was: a high-speed exit in short bends to its hold line.
+var (
+	runway27R = Runway{Ident: "27R", Threshold: At(42.00286, -87.89890), CourseDeg: 270, ElevationFt: 666, LengthM: 2286}
+	charlie1  = []Point{At(42.0028, -87.9216), At(42.0024, -87.9237), At(42.0020, -87.9249), At(42.0018, -87.9253), At(42.00135, -87.9258)}
+)
+
+// landed27R rolls SKW6228 out from where it touched down until it is 75 metres off
+// the centreline of 27R, and then to a stop. It says how long the first took, and how
+// far it was from the end of its way off when it stopped.
+func landed27R(t *testing.T, others ...Neighbour) (seconds, shortM, fastest float64) {
+	t.Helper()
+	f := &Flight{State: State{Position: At(42.00286, -87.9059), HeadingDeg: 270, GroundspeedKts: 129, AltitudeFt: 666, OnGround: true},
+		Perf: regional, Phase: PhaseRollout, now: Progress{Runway: runway27R, Landed: true},
+		exit: func(at Point, _ float64) []Point {
+			if at.LongitudeDeg < charlie1[0].LongitudeDeg {
+				return nil
+			}
+			return append([]Point(nil), charlie1...)
+		}}
+	far := Destination(runway27R.Threshold, runway27R.CourseDeg, 1)
+	for clock := 0.0; clock < 240 && f.Phase != PhaseStopped; clock += 0.25 {
+		f.Traffic(others)
+		f.Advance(0.25)
+		off := math.Abs(CrossTrackNM(runway27R.Threshold, far, f.State.Position)) * MetresPerNM
+		if seconds == 0 && off >= 75 {
+			seconds = clock
+		}
+		if off >= 20 {
+			fastest = math.Max(fastest, f.State.GroundspeedKts)
+		}
+		if len(others) > 0 && f.State.GroundspeedKts == 0 {
+			break
+		}
+	}
+	return seconds, DistanceNM(f.State.Position, charlie1[len(charlie1)-1]) * MetresPerNM, fastest
+}
+
+// SKW6228 slowed to 15 knots at the start of the exit and was clear of 27R 70 seconds
+// after it touched down. ACA501 was sent around four seconds before that.
+func TestAHighSpeedExitIsRolledAlongAtItsSpeed(t *testing.T) {
+	seconds, shortM, fastest := landed27R(t)
+	t.Logf("clear after %.0f s, at up to %.0f kt, stopped %.0f m from the hold line", seconds, fastest, shortM)
+	assert.Less(t, seconds, 57.0)
+	assert.InDelta(t, 30, fastest, 3)
+	assert.Less(t, shortM, 25.0, "it stops where the way off ends")
+}
+
+// With another aircraft standing at the hold line it slows to taxi and stops behind it.
+func TestAHighSpeedExitIsNotRolledAlongTowardAnother(t *testing.T) {
+	standing := Neighbour{FlightID: "RPA3448", State: State{Position: charlie1[len(charlie1)-1], HeadingDeg: 225, OnGround: true}}
+	_, shortM, _ := landed27R(t, standing)
+	assert.Greater(t, shortM, 60.0)
+}

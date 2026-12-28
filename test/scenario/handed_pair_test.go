@@ -2,6 +2,7 @@ package scenario_test
 
 import (
 	"context"
+	"maps"
 	"math"
 	"testing"
 	"time"
@@ -96,13 +97,16 @@ func handedPair(t *testing.T, firstID, otherID string) *pairWorked {
 }
 
 // converging is the two of them, a minute and more from losing separation.
-func converging() (first, other contract.AircraftState) {
+func converging() (first, other contract.AircraftState) { return meetingIn(110 * time.Second) }
+
+// meetingIn is the two of them, this long from the same place.
+func meetingIn(until time.Duration) (first, other contract.AircraftState) {
 	first = contract.AircraftState{LatitudeDeg: 45.5, LongitudeDeg: -75.4, AltitudeFtMSL: 11500, HeadingDeg: 45, GroundspeedKts: 210}
 	other = first
 	other.AltitudeFtMSL = 10500
-	meet := first.Ahead(110 * time.Second)
+	meet := first.Ahead(until)
 	other.HeadingDeg = 315
-	metres := 210 * 110.0 / 3600 * 1852
+	metres := 210 * until.Hours() * 1852
 	other.LatitudeDeg = meet.LatitudeDeg + metres*math.Cos(135*math.Pi/180)/111320
 	other.LongitudeDeg = meet.LongitudeDeg + metres*math.Sin(135*math.Pi/180)/(111320*math.Cos(meet.LatitudeDeg*math.Pi/180))
 	return first, other
@@ -188,7 +192,8 @@ func TestDepartureLeavesAPairTheCentreHasWorked(t *testing.T) {
 	}
 }
 
-// Where Departure moves its own first, the centre may move the other as well: it
+// With less than a minute left neither waits for the other, and both may move. Where
+// Departure moves its own first, the centre may move the other as well: it
 // keeps five miles and Departure's turn gives three. The two together still keep
 // them apart.
 func TestBothControllersMovingAPairKeepItApart(t *testing.T) {
@@ -196,7 +201,7 @@ func TestBothControllersMovingAPairKeepItApart(t *testing.T) {
 		t.Run(ids[0]+" handed on", func(t *testing.T) {
 			p := handedPair(t, ids[0], ids[1])
 			p.checkIn(t)
-			first, other := converging()
+			first, other := meetingIn(90 * time.Second)
 			turn := moved(t, p.other, other, seenAs(p.firstID, first))
 			require.NotNil(t, turn)
 			require.NotNil(t, turn.Heading)
@@ -207,6 +212,49 @@ func TestBothControllersMovingAPairKeepItApart(t *testing.T) {
 			_, lost := terminal.LossWith(first, float64(p.levels[p.firstID].AltitudeFt),
 				seenAs(p.otherID, other), float64(p.levels[p.otherID].AltitudeFt), 5*time.Minute)
 			assert.False(t, lost, "the two moves undo each other")
+		})
+	}
+}
+
+// Both decide on the same report. One of the two is moved, whichever was handed on, and
+// it is the same one whoever is asked first.
+func TestTwoControllersDecidingAtOnceMoveOneOfAPair(t *testing.T) {
+	for _, ids := range eitherWay {
+		t.Run(ids[0]+" handed on", func(t *testing.T) {
+			p := handedPair(t, ids[0], ids[1])
+			p.checkIn(t)
+			// Both positions see the loss, each with more than a minute to go.
+			first, other := meetingIn(150 * time.Second)
+			before := maps.Clone(p.levels)
+			byCentre := moved(t, p.centre, first, seenAs(p.otherID, other))
+			// Departure has not seen what the centre has just decided.
+			clear(p.levels)
+			maps.Copy(p.levels, before)
+			byDeparture := moved(t, p.other, other, seenAs(p.firstID, first))
+			assert.Equal(t, p.firstID < p.otherID, byCentre != nil)
+			assert.Equal(t, p.otherID < p.firstID, byDeparture != nil)
+		})
+	}
+}
+
+// The one that is to move does not, whatever the reason. The other position does not
+// wait for it for ever.
+func TestTheOtherControllerMovesItsOwnWhereNothingComesOfWaiting(t *testing.T) {
+	for _, ids := range eitherWay {
+		t.Run(ids[0]+" handed on", func(t *testing.T) {
+			p := handedPair(t, ids[0], ids[1])
+			p.checkIn(t)
+			waits, own, to, theirs := p.centre, 0, p.otherID, 1
+			if p.firstID < p.otherID {
+				waits, own, to, theirs = p.other, 1, p.firstID, 0
+			}
+			at := func(until time.Duration) *contract.Element {
+				first, other := meetingIn(until)
+				pair := []contract.AircraftState{first, other}
+				return moved(t, waits, pair[own], seenAs(to, pair[theirs]))
+			}
+			assert.Nil(t, at(150*time.Second))
+			assert.NotNil(t, at(90*time.Second), "nobody moved either of the two")
 		})
 	}
 }

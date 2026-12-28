@@ -125,17 +125,24 @@ func (m *Module) vacated(ctx context.Context, rec *recorder, state State, input 
 	// Even that is better than "roger", which does not tell the pilot they have
 	// been released.
 	channel, _ := m.channelFor(ctx, input, contract.RoleGround)
-	rec.Add(eventHandedOff, handedOff{To: contract.RoleGround, FrequencyHz: channel})
+	silent := more && channel != 0 && channel == input.Station.FrequencyHz
+	words := handOnWords(callsign, line("position_ground"), channel, input.Station.FrequencyHz, m.standard(ctx, input))
+	handed := handedOff{To: contract.RoleGround, FrequencyHz: channel}
+	if !silent {
+		said := contract.PhraseOf(words)
+		handed.ID, handed.At, handed.Words, handed.Said = input.TransmissionID(), input.Since(), said.Text, said.Said
+	}
+	rec.Add(eventHandedOff, handed)
 	rec.coordinateAt(coordinationHandoff, contract.RoleGround, contract.StationOn(ctx, m.stations, input.Station.Facility, contract.RoleGround, channel), runwayCoordination{
 		Runway: saidRunway(state), Callsign: callsign,
 	})
-	if more && channel != 0 && channel == input.Station.FrequencyHz {
+	if silent {
 		// Ground is on this channel and is given the request directly. "Remain
 		// this frequency" would have the pilot ask again.
 		rec.callForGround(input)
 		return rec.Silent("tower_call_given_to_ground")
 	}
-	return rec.instruct(input, contract.CategoryInstruction, handOnWords(callsign, line("position_ground"), channel, input.Station.FrequencyHz, m.standard(ctx, input)),
+	return rec.instruct(input, contract.CategoryInstruction, words,
 		contract.ContactElements(string(contract.RoleGround), channel, input.Station.FrequencyHz))
 }
 

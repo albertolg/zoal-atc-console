@@ -62,6 +62,9 @@ func (d *diagram) crossingLines(path []string, destination contract.SurfaceNode)
 			if d.leaving(path, i, node.Runway) || d.taxiedAlong(edges[:i], node.Runway) {
 				continue
 			}
+		case d.overItsOwn(path, i, destination) && !d.overItsOwn(path, before, destination) && d.getsClear(path[before:i+1], runway):
+			// The runway it is going to: what was passed on the way is no crossing.
+			lines = slices.DeleteFunc(lines, func(line contract.SurfaceNode) bool { return places[line.ID] == before })
 		case !charted || !d.goesOver(path, before, i, runway) || !d.goesOver(path, i, d.nextLine(path, i, runway), runway):
 			continue
 		}
@@ -69,6 +72,45 @@ func (d *diagram) crossingLines(path []string, destination contract.SurfaceNode)
 		places[node.ID] = i
 	}
 	return lines
+}
+
+// overItsOwn reports a hold line on a path where the route goes over the runway it is
+// going to depart from, on its way to the line it ends at. A route that ends at the
+// line itself, as for an intersection departure, does not.
+func (d *diagram) overItsOwn(path []string, at int, destination contract.SurfaceNode) bool {
+	if at < 0 || at >= len(path) || destination.Kind != contract.SurfaceRunwayHold || path[at] == destination.ID ||
+		slices.Index(path, destination.ID) < at {
+		return false
+	}
+	line := d.nodes[path[at]]
+	runway, charted := d.surface.FindRunway(destination.Runway)
+	return charted && line.Kind == contract.SurfaceRunwayHold && runway.Designates(line.Runway) && d.entersFrom(path, at, runway)
+}
+
+// crossesItsOwn reports a taxi whose route goes over the runway it departs from.
+func (d *diagram) crossesItsOwn(instruction TaxiInstruction) bool {
+	for at := range instruction.Path {
+		if instruction.DestinationRunway && d.overItsOwn(instruction.Path, at, d.nodes[instruction.DestinationNode]) {
+			return true
+		}
+	}
+	return false
+}
+
+// getsClear reports a path that is properly clear of a runway somewhere.
+func (d *diagram) getsClear(path []string, runway contract.Runway) bool {
+	return slices.ContainsFunc(path, func(id string) bool {
+		node := d.nodes[id]
+		meters, measurable := metersFromRunway(runway, contract.AircraftState{LatitudeDeg: node.LatitudeDeg, LongitudeDeg: node.LongitudeDeg})
+		return measurable && meters > incursionClearMeters
+	})
+}
+
+// atItsOwnCrossing reports that the hold short in force is where the taxi goes over the
+// runway it departs from.
+func (i *TaxiInstruction) atItsOwnCrossing(field *diagram) bool {
+	return field != nil && i.DestinationRunway && i.HoldLine != "" &&
+		field.overItsOwn(i.Path, slices.Index(i.Path, i.HoldLine), field.nodes[i.DestinationNode])
 }
 
 // segments is a path of places as the diagram's own segments between them.
@@ -200,11 +242,16 @@ func holdsAfter(field *diagram, instruction *TaxiInstruction, crossed string) []
 	return instruction.destinationHold(field)
 }
 
-// destinationHold is the hold short of the runway a taxi is going to.
+// destinationHold is the hold short of the runway a taxi is going to. Its line is
+// kept where the route has been over that runway, to tell it from the ones behind.
 func (i *TaxiInstruction) destinationHold(field *diagram) []HoldPoint {
 	if field != nil {
 		if arrival, found := field.nodes[i.DestinationNode]; found && arrival.Kind == contract.SurfaceRunwayHold {
-			return []HoldPoint{{Runway: field.flowEnd(arrival.Runway, i.Flow)}}
+			hold := HoldPoint{Runway: field.flowEnd(arrival.Runway, i.Flow)}
+			if field.crossesItsOwn(*i) {
+				hold.Line = arrival.ID
+			}
+			return []HoldPoint{hold}
 		}
 	}
 	if i.DestinationRunway {

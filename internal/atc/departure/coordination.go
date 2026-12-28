@@ -59,6 +59,10 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		rec.Add(eventSpeedWithdrawn, vectorEnded{ID: result.TransmissionID})
 		return rec.Silent("departure_speed_not_delivered", readbacks.Cancel(result.TransmissionID))
 	}
+	headings, headingLost := headingResult(rec, state, input)
+	if headingLost && (state.Climb == nil || state.Climb.ID != result.TransmissionID) {
+		return rec.Silent("departure_heading_not_delivered", headings...)
+	}
 	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
 		return outcome, err
 	}
@@ -80,6 +84,9 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 		return rec.Silent("departure_climb_delivered", restart...)
 	}
 	rec.Add(eventClimbWithdrawn, climbWithdrawn{ID: result.TransmissionID, Reason: result.Reason})
+	if headingLost {
+		return rec.Silent("departure_climb_and_heading_not_delivered", headings...)
+	}
 	return rec.Silent("departure_climb_not_delivered", readbacks.Cancel(result.TransmissionID))
 }
 

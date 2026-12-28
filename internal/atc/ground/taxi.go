@@ -153,6 +153,12 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		return rec.speak(input, contract.CategoryAdvisory, sayDestinationWords(callsign))
 	}
 	origin, located := m.locate(field, input, request.Origin)
+	if _, on, _ := field.start(input.World.Ownship); on != nil && change.On == nil {
+		change.On = on
+		if field.blockedAhead(input.World.Ownship.Position(), field.nodes[on.To]) {
+			return rec.Silent("ground_no_way_round_from_here")
+		}
+	}
 	if change.On != nil {
 		origin, located = field.nodes[change.On.To]
 	}
@@ -420,7 +426,7 @@ func (d *diagram) crossesFromStart(path []string) bool {
 // first; the pilot's own words are the fallback for an aircraft whose position
 // is missing or nowhere near the field.
 func (*Module) locate(field *diagram, input contract.Input, said string) (contract.SurfaceNode, bool) {
-	if node, meters, found := field.nearest(input.World.Ownship); found && meters <= locatedMeters {
+	if node, _, found := field.start(input.World.Ownship); found {
 		return node, true
 	}
 	return field.named(said)

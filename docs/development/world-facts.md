@@ -188,6 +188,9 @@ Which runway a field is using, as one answer every role reads.
   configuration an aircraft is given, and its departure frequency.
 - [`side.go`](../../internal/runwayinuse/side.go) — which of several parallels an
   arrival is given, by the side it comes from.
+- [`departure_side.go`](../../internal/runwayinuse/departure_side.go) — and a
+  departure, by the side its SID turns to, or by which is used least
+  ([`departure_spread.go`](../../internal/runwayinuse/departure_spread.go)).
 - [`blocked.go`](../../internal/runwayinuse/blocked.go) — a runway an aircraft has
   stopped on, and which arrivals are given another.
 - [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
@@ -261,6 +264,36 @@ field `preferences.yaml` lists the ends it lands on and departs from, from the
 FAA's Airport Capacity Profile. They replace what each flow says of those ends,
 for every class, and the choice between them is made as at any other field. An
 end not listed keeps its flow's row, and frequencies stay the flow's.
+
+At Denver every arrival of a simulated three hours (kden/3, 28 December 2026) was
+given 34L, or 26 in a west wind, and 57 of 97 were never flown for want of a gap on it.
+Its entry lands on two runways and departs from two: 35L and 35R, 34L and 34R in the
+north flow, 16L and 16R, 17L and 17R in the south. It leaves out two of the departure
+runways the profile lists, 08 and 25. The table cannot add an end to a flow, and neither
+the north nor the south one names them. Missed approaches cross them too: 35L's and 35R's
+cross 08, 16L's and 16R's cross 25. A departure has to wait for those (FAA JO 7110.65
+3-9-9), and Tower only does that where the runways themselves cross. The profile also
+lands on 34R and 17R. They are given to departures, which would otherwise have one runway
+between them.
+
+A departure off parallels leaves from the side its SID turns to, as an arrival lands on
+the side it comes from (`departure_side.go`). In kden/3 the eastbound had recorded 34L
+and the westbound were given 34R as the nearest, so that of the pairs off the two runways
+nine in ten would have crossed, and Tower holds the second of each. The runway the flight
+filed gives way to this. It keeps it where the SID goes within 25 degrees of straight
+ahead for eight miles or has nothing to tell by, and where the other runway cannot be
+reached without crossing one. Off parallels at the fields flown so far, SIDs turned less
+than 15 degrees or more than 30.
+
+One whose SID has no side gets the parallel that the turning ones use least
+(`departure_spread.go`). "Least" is counted over every day in the timetable file, because
+the runway has to stay the same while the aircraft taxis, after a restart and on every
+console: so every console needs the same file. It is not moved where its path would cross
+that of a departure off another parallel, as at Atlanta, where the busiest runway would be
+no less busy for it, as at Denver going south, or at a field the timetable has no
+departures from. At Denver going north it gives 34L 381 of the day's 661 departures and
+34R 280, where it was 251 and 410. What a field's procedures and taxiways say is worked
+out once and kept (`departures.go`): Ground asks on every report.
 
 Miami has no entry. Its flows land on 08L and 09 and depart from 08R and 12, which
 is what the FAA's 2014 capacity profile lists. The FAA's 2020 boards also land on

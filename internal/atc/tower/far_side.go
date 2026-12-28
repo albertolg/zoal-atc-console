@@ -151,6 +151,21 @@ func startedOff(crossing Crossing, ownship contract.AircraftState) bool {
 	return at.SurfaceMeters(crossing.IssuedAt.point()) > startedMeters
 }
 
+// waitsWhereTold reports an aircraft stopped where it last heard about this crossing:
+// told to hold short there, or cleared from there and the clearance taken back.
+func waitsWhereTold(crossing Crossing, ownship contract.AircraftState) bool {
+	at := ownship.Position()
+	if ownship.GroundspeedKts > stoppedKts || !at.Usable() {
+		return false
+	}
+	for _, told := range []*place{crossing.HeldAt, crossing.IssuedAt} {
+		if told != nil && at.SurfaceMeters(told.point()) <= startedMeters {
+			return true
+		}
+	}
+	return false
+}
+
 // roundAndAway reports a crossing aircraft that has started round the end of the
 // runway and turned away from it, moving or stopped in traffic. It is clear of the
 // runway and of the line of it beyond the end, and farther from that line than
@@ -184,7 +199,7 @@ func metersFromCentreline(runway contract.Runway, at geo.Point) float64 {
 // the hold line on the far side, all of it or stopped there, or farther than
 // vacatedMeters where the field publishes no line.
 func acrossAndClear(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
-	if meters > vacatedMeters {
+	if meters > vacatedMeters || passedTheLine(crossing, ownship) {
 		return true
 	}
 	if !overTheRunway(crossing, runway, ownship) {

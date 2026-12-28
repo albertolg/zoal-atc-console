@@ -189,12 +189,15 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 // identifiedAndClimbing says the aircraft is identified and, where the strip
 // says what it is climbing to, confirms that level in the same transmission.
 //
-// The level is always the strip's. Where clearedAltitude returns nothing, no
-// level is given. Where the level belongs to somebody else's airspace, the
+// The level is always the strip's. Where neither clearedAltitude nor
+// climbNotPublished returns one, no level is given. Where the level belongs to somebody else's airspace, the
 // aircraft is climbed as high as this position's own airspace goes.
 func (m *Module) identifiedAndClimbing(ctx context.Context, rec *recorder, state State, input contract.Input, contact radarContact, identified contract.Words) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	cleared := contact.ClearedAltitudeFt
+	if cleared <= 0 {
+		cleared = m.climbNotPublished(ctx, state, input)
+	}
 	switch {
 	case cleared <= 0, state.Climb != nil:
 		// No level on the board, or this position has already assigned one and

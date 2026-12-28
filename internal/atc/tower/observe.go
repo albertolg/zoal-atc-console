@@ -55,6 +55,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		// sent around for it meanwhile.
 		m.holdTheGoAround(ctx, input, state.WentAroundFrom)
 	}
+	if state.HoldsPavement == "" && groundCallOwed(state, input) {
+		return repeatGroundCall(state, input)
+	}
 	if state.HoldsPavement == "" {
 		return contract.Outcome{NoActionReason: "tower_holds_no_runway_for_this_aircraft"}, nil
 	}
@@ -251,7 +254,8 @@ func (m *Module) handOn(ctx context.Context, rec *recorder, state State, input c
 	}
 	// The channel may be zero, and the position is then named alone. That still
 	// tells the pilot they have been released.
-	channel, _ := m.channelFor(ctx, input, next)
+	channel, _ := m.channelOf(ctx, input, contract.SectorQuery{Flight: input.Flight.ID, Facility: input.Station.Facility,
+		Role: next, At: input.World.Ownship, Handoff: next == contract.RoleDeparture})
 	name, station := positionName(next), contract.StationOn(ctx, m.stations, input.Station.Facility, next, channel)
 	if lent, found := m.lender(ctx, state, input, next); found {
 		// A crossing goes back to the position that lent it, which has
@@ -270,7 +274,7 @@ func (m *Module) handOn(ctx context.Context, rec *recorder, state State, input c
 	}
 	words := handOnWords(input.Flight.Callsign, name, channel, input.Station.FrequencyHz, m.standard(ctx, input))
 	said := contract.PhraseOf(words)
-	rec.Add(eventHandedOff, handedOff{To: next, FrequencyHz: channel, Words: said.Text, Said: said.Said})
+	rec.Add(eventHandedOff, handedOff{ID: input.TransmissionID(), At: input.Since(), To: next, FrequencyHz: channel, Words: said.Text, Said: said.Said})
 	rec.coordinateAt(coordinationHandoff, next, station, runwayCoordination{
 		Runway: saidRunway(state), Callsign: input.Flight.Callsign,
 	})
@@ -470,7 +474,8 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 		return rec.Silent("tower_line_up_traffic_on_final")
 	}
 	initial, _ := m.divergingHeading(ctx, input, on)
-	if _, behind := m.wakeAhead(ctx, input, on, initial); behind {
+	if leader, behind := m.wakeAhead(ctx, input, on, initial); behind {
+		m.keepNextTurn(ctx, input, surface, on, leader)
 		return rec.Silent("tower_line_up_wake_turbulence")
 	}
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
@@ -720,9 +725,10 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input con
 		state.Crossing = &crossing
 		return m.followAcross(ctx, rec, state, input, surface, on, meters)
 	}
-	// Past the end of the runway the line itself can be farther out than that.
+	// Past the end of the runway the line itself can be farther out than that, and the
+	// line to it farther still.
 	_, atLine := entryOf(surface, on, input.World.Ownship.Position())
-	if !measurable || (meters > heldShortMeters && !atLine) {
+	if !measurable || (meters > heldShortMeters && !atLine && !waitsWhereTold(crossing, input.World.Ownship)) {
 		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_crossing_not_at_the_runway")
 	}

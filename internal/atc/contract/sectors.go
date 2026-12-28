@@ -18,7 +18,8 @@ import "context"
 // channel it would have named anyway. A clearance never depends on it.
 //
 // An arrival's first handoff to Approach may go to a quieter position than its
-// arrival gate's (docs/development/routing-and-delivery.md).
+// arrival gate's, and a departure's to a quieter one than its clearance named
+// (docs/development/routing-and-delivery.md).
 type Sectors interface {
 	// Working reports the position that works this aircraft, where the field
 	// publishes several for the role and the aircraft can be placed among
@@ -34,10 +35,15 @@ type SectorQuery struct {
 	Facility string
 	Role     Role
 	At       AircraftState
-	// Handoff is a radar controller handing the aircraft to the role now, the
-	// one time how busy the channels are may choose between them. A question
-	// about a frequency leaves it false.
+	// Handoff is the aircraft being handed to the role now, by a radar
+	// controller to Approach or by Tower to Departure: the one time how busy
+	// the channels are may choose between them. A question about a frequency
+	// leaves it false.
 	Handoff bool
+	// Cleared is the departure frequency the aircraft's clearance named. It is
+	// where a handoff to Departure goes unless that channel is far busier than
+	// another.
+	Cleared FrequencyHz
 	// GoAround is Tower sending an arrival that did not land back to Approach,
 	// which goes to the position that last worked it. A departure sent to
 	// Approach leaves it false.

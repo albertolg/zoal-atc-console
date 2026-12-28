@@ -23,6 +23,12 @@ import (
 // are one runway for this (5-8-3 a), and wakeAhead separates two departures off
 // them once the first is in the air.
 //
+// Off parallels farther apart than that, courses that do not cross still have to turn
+// apart by fifteen degrees within two miles of the runway (5-8-3 b). Where they do not, or
+// where nothing says which way one of them turns, the second waits until the first is as
+// far ahead as it would have to be off one runway. The ten degrees 5-8-3 c gives two RNAV
+// departures are not used: a procedure here does not say that it is one.
+//
 // An aircraft that has been cleared and has not begun to roll cannot be told from
 // one that is waiting, so each departure is noted in the runway authority, under
 // names of its own beside the field's pavements: departing from its takeoff
@@ -71,11 +77,19 @@ const (
 	headingNM = 2
 	// interceptNM stands in for a leg that ends where it meets another course.
 	interceptNM = 2
+	// courseFromFixNM is how much of the course published to a fix is looked at.
+	courseFromFixNM = 30
 	// climbOutKts is the speed of a departure over its first miles.
 	climbOutKts = 200.0
 	// passingSeconds is how long after another a departure may come to a place where
 	// their courses cross: three miles, and what the times are uncertain by.
 	passingSeconds = 70.0
+	// immediatelyNM is how far past the end of the runway a turn made immediately after
+	// departure has begun.
+	immediatelyNM = 2.0
+	// stillApartNM is how far past the end of the runway two courses that turned apart
+	// have to be apart still.
+	stillApartNM = 4.0
 	// closeParallelMeters is 2,500 feet.
 	closeParallelMeters = 762
 )
@@ -87,10 +101,10 @@ func (m *Module) takeTurn(ctx context.Context, input contract.Input, surface con
 		return contract.RunwayHold{}, true
 	}
 	airport, _ := m.airport(ctx, input)
-	courses := m.takeoffCourses(ctx, input.Station.Facility, airport, on, input.Flight.ID, initial)
+	courses, published := m.takeoffCourses(ctx, input.Station.Facility, airport, on, input.Flight.ID, initial)
 	if next, found := m.recorded(ctx, input, recordNext, wholeField); found {
 		if off, resolved := runwayFor(surface, State{}, next.Purpose, ""); resolved &&
-			!samePavement(off.name, on.name) && m.inTheWay(ctx, input, airport, on, courses, off, next.FlightID, initialHeading{}) {
+			!samePavement(off.name, on.name) && m.inTheWay(ctx, input, airport, on, courses, published, off, next.FlightID, initialHeading{}) {
 			next.Purpose = purposeDeparture
 			return next, false
 		}
@@ -108,7 +122,7 @@ func (m *Module) takeTurn(ctx context.Context, input contract.Input, surface con
 			off := pavement{runway: runway, name: contract.PavementName(runway.Name()), spoken: end.Ident}
 			for _, record := range []string{recordDeparting, recordDeparted} {
 				standing, found := m.recorded(ctx, input, record, end.Ident)
-				if !found || !m.inTheWay(ctx, input, airport, on, courses, off, standing.FlightID, headingFrom(standing.Purpose)) {
+				if !found || !m.inTheWay(ctx, input, airport, on, courses, published, off, standing.FlightID, headingFrom(standing.Purpose)) {
 					continue
 				}
 				m.forget(ctx, input, recordDeparting, on.spoken)
@@ -125,6 +139,23 @@ func (m *Module) takeTurn(ctx context.Context, input contract.Input, surface con
 // keepTurn renews the note of a departure that has its clearance and has not gone.
 func (m *Module) keepTurn(ctx context.Context, input contract.Input, on pavement, initial initialHeading) {
 	m.record(ctx, input, recordDeparting, on.spoken, headingPurpose(initial), departureHold)
+}
+
+// keepNextTurn keeps the next turn for an aircraft on the runway that waits for distance
+// behind a departure off another one. Without it the other runway, whose next departure
+// can have that distance sooner, would send one after another in front of it.
+func (m *Module) keepNextTurn(ctx context.Context, input contract.Input, surface contract.Surface, on pavement, leader contract.Track) {
+	for _, runway := range surface.Runways {
+		if leader.FlightID == "" || samePavement(runway.Name(), on.name) {
+			continue
+		}
+		for _, end := range runway.Ends {
+			if gone, found := m.recorded(ctx, input, recordDeparted, end.Ident); found && gone.FlightID == leader.FlightID {
+				m.record(ctx, input, recordNext, wholeField, on.spoken, nextTurnHold)
+				return
+			}
+		}
+	}
 }
 
 // takenOff notes a departure that is in the air, before its runway goes back.
@@ -150,14 +181,17 @@ func headingFrom(purpose string) initialHeading {
 }
 
 // inTheWay is a departure off another runway that would be where the courses cross
-// within passingSeconds of this one.
-func (m *Module) inTheWay(ctx context.Context, input contract.Input, airport contract.Airport, on pavement, courses [][]geo.Point, off pavement, flightID string, initial initialHeading) bool {
+// within passingSeconds of this one, or beside it on a course that does not diverge.
+func (m *Module) inTheWay(ctx context.Context, input contract.Input, airport contract.Airport, on pavement, courses [][]geo.Point, known bool, off pavement, flightID string, initial initialHeading) bool {
 	track, seen := trackOf(input, flightID)
 	airborne := seen && !track.OnGround
 	if !airborne && closeParallels(on, off) {
 		return true
 	}
-	others := m.takeoffCourses(ctx, input.Station.Facility, airport, off, flightID, initial)
+	others, otherKnown := m.takeoffCourses(ctx, input.Station.Facility, airport, off, flightID, initial)
+	if !(known && otherKnown && turnApart(on, courses, off, others)) && beside(on, courses, off, track, airborne) {
+		return true
+	}
 	after := secondsToFly(off, contract.AircraftState{
 		LatitudeDeg: track.LatitudeDeg, LongitudeDeg: track.LongitudeDeg, GroundspeedKts: track.GroundspeedKts,
 	})
@@ -264,16 +298,18 @@ func trackOf(input contract.Input, flightID string) (contract.Track, bool) {
 
 // takeoffCourses is the line a departure flies from the start of its runway, as far
 // as courseLookNM. One given a heading has two: Departure may leave it on the
-// heading, or turn it toward its route.
-func (m *Module) takeoffCourses(ctx context.Context, facility string, airport contract.Airport, on pavement, flightID string, initial initialHeading) [][]geo.Point {
+// heading, or turn it toward its route. The second return is false where nothing says
+// which way it turns, and the line is the runway's own.
+func (m *Module) takeoffCourses(ctx context.Context, facility string, airport contract.Airport, on pavement, flightID string, initial initialHeading) ([][]geo.Point, bool) {
 	threshold, far, found := ends(on)
 	if !found {
-		return nil
+		return nil, false
 	}
 	from, end := threshold.Position(), far.Position()
 	line := flownLine{points: []geo.Point{from}, at: end, courseDeg: from.BearingTo(end)}
 	line.along(line.courseDeg, turnNM)
 	var courses [][]geo.Point
+	known := initial.HeadingDeg > 0
 	if initial.HeadingDeg > 0 {
 		straight := line
 		straight.points = slices.Clone(line.points)
@@ -290,45 +326,70 @@ func (m *Module) takeoffCourses(ctx context.Context, facility string, airport co
 	if ident := strings.TrimSpace(strip.DepartureProcedure); ident != "" {
 		for _, procedure := range airport.Departures(on.spoken) {
 			if strings.EqualFold(procedure.Ident, ident) {
-				m.flyProcedure(ctx, &line, procedure.Path(on.spoken, strip.DepartureTransition), airport)
+				flown := m.flyProcedure(ctx, &line, procedure.Path(on.spoken, strip.DepartureTransition), airport)
+				known = known || flown
 				break
 			}
 		}
 	} else if bearing, routed := m.routeBearing(ctx, strip, true, far); routed {
 		line.along(bearing, courseLookNM)
+		known = true
 	}
 	line.along(line.courseDeg, courseLookNM)
-	return append(courses, line.points)
+	return append(courses, line.points), known
 }
 
 // flyProcedure follows a departure procedure's legs, to the end or to a leg flown
-// until the next controller says otherwise.
-func (m *Module) flyProcedure(ctx context.Context, line *flownLine, legs []contract.ProcedureLeg, airport contract.Airport) {
-	for _, leg := range legs {
+// until the next controller says otherwise. It answers false for one it cannot follow
+// that far.
+func (m *Module) flyProcedure(ctx context.Context, line *flownLine, legs []contract.ProcedureLeg, airport contract.Airport) bool {
+	followed := len(legs) > 0
+	for i, leg := range legs {
 		if leg.CourseDeg > 0 && headingOrCourseLeg(leg.Path) {
 			course := math.Mod(float64(leg.CourseDeg)+airport.MagneticVariationDeg+360, 360)
 			switch {
 			case leg.Vectored():
 				line.along(course, courseLookNM)
-				return
+				return followed
 			case leg.AltitudeFt > 0:
 				line.along(course, (float64(leg.AltitudeFt)-airport.ElevationFt)/climbFtPerNM-line.flownNM)
 			default:
-				line.along(course, interceptNM)
+				line.along(course, m.toTheNextCourse(ctx, line.at, course, legs[i+1:], airport))
 			}
 			continue
 		}
 		if leg.Fix == "" || m.fixes == nil {
+			followed = false
 			continue
 		}
 		fix, found, err := m.fixes.Fix(ctx, leg.Fix, line.at.LatitudeDeg, line.at.LongitudeDeg)
 		if err != nil || !found {
-			return
+			return false
 		}
 		if to := fix.Position(); line.at.DistanceNM(to) > turnNM {
 			line.along(line.at.BearingTo(to), line.at.DistanceNM(to))
 		}
 	}
+	return followed
+}
+
+// toTheNextCourse is how far an aircraft on a course flies until it meets the course
+// published to the next leg's fix, or interceptNM where it does not meet one.
+func (m *Module) toTheNextCourse(ctx context.Context, at geo.Point, courseDeg float64, then []contract.ProcedureLeg, airport contract.Airport) float64 {
+	if len(then) == 0 || then[0].Path != "CF" || then[0].CourseDeg == 0 || m.fixes == nil {
+		return interceptNM
+	}
+	fix, found, err := m.fixes.Fix(ctx, then[0].Fix, at.LatitudeDeg, at.LongitudeDeg)
+	if err != nil || !found {
+		return interceptNM
+	}
+	to := fix.Position()
+	back := float64(then[0].CourseDeg) + airport.MagneticVariationDeg + 180
+	meets, cross := linesCross(at, at.Destination(courseDeg, courseLookNM), to, to.Destination(back, courseFromFixNM))
+	if !cross {
+		return interceptNM
+	}
+	return at.DistanceNM(meets)
 }
 
 // flownLine is a line being drawn as an aircraft would fly it.
@@ -383,4 +444,61 @@ func closeParallels(on, off pavement) bool {
 	}
 	apart, measurable := offCentreline(on.runway, otherStart)
 	return measurable && apart < closeParallelMeters
+}
+
+// beside reports a departure off a parallel less than three miles away that is still on
+// the ground, or not yet as far ahead as one off this runway has to be.
+func beside(on pavement, courses [][]geo.Point, off pavement, track contract.Track, airborne bool) bool {
+	from, to, found := ends(on)
+	otherFrom, otherTo, otherFound := ends(off)
+	if !found || !otherFound || len(courses) == 0 {
+		return false
+	}
+	start, otherStart := from.Position(), otherFrom.Position()
+	runway := start.BearingTo(to.Position())
+	if angleBetween(runway, otherStart.BearingTo(otherTo.Position())) >= departureDivergingDeg {
+		return false
+	}
+	if !airborne {
+		apart, measurable := offCentreline(on.runway, otherStart)
+		return !measurable || apart < departureRadarNM*metersPerNauticalMile
+	}
+	divergence := angleBetween(track.GroundTrackDeg, runway+turnedRight(courses[0], immediatelyNM+turnStepNM))
+	return start.DistanceNM(track.Position()) < departureRadarMinimumNM(divergence)
+}
+
+// turnApart reports that every course off one of two parallels turns away from every
+// course off the other, by the fifteen degrees and as soon as 5-8-3 asks, and does not
+// turn back beside it.
+func turnApart(on pavement, courses [][]geo.Point, off pavement, others [][]geo.Point) bool {
+	from, to, _ := ends(on)
+	otherFrom, _, _ := ends(off)
+	start := from.Position()
+	x, y := start.OffsetMeters(otherFrom.Position())
+	runway := start.BearingTo(to.Position()) * math.Pi / 180
+	away := 1.0
+	if x*math.Cos(runway)-y*math.Sin(runway) > 0 {
+		away = -1 // the other runway is on the right
+	}
+	for nm := immediatelyNM + turnStepNM; nm <= stillApartNM; nm += turnStepNM {
+		for _, course := range courses {
+			for _, other := range others {
+				if away*(turnedRight(course, nm)-turnedRight(other, nm)) < departureDivergingDeg {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+// turnedRight is how far right of its runway a departure has turned, this far past the
+// end of it. A turn past half a circle is not taken for one the other way.
+func turnedRight(course []geo.Point, nm float64) float64 {
+	turned, flown := 0.0, turnNM
+	for i := 2; i < len(course) && flown < nm; i++ {
+		turned += math.Mod(course[i-1].BearingTo(course[i])-course[i-2].BearingTo(course[i-1])+540, 360) - 180
+		flown += course[i-1].DistanceNM(course[i])
+	}
+	return turned
 }

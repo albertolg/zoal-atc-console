@@ -37,8 +37,9 @@ const (
 	// traffic to follow: near enough to pick out in visual conditions.
 	leaderCallNM = 12.0
 	// unheardAfter is how long a clearance can go without the cockpit saying
-	// anything about it before it is taken to have never played. It is
-	// generous: speech and queueing normally take seconds.
+	// anything about it before this position finds out whether it is still in line
+	// (result_missing.go). It is generous: speech and queueing normally take
+	// seconds.
 	unheardAfter = 60 * time.Second
 )
 

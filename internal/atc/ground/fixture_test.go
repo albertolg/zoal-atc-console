@@ -27,15 +27,16 @@ const groundChannel contract.FrequencyHz = 121900000
 // The link off the North Ramp has no taxiway name, because apt.dat often leaves
 // such stand connections unnamed.
 var places = map[string][2]float64{
-	"gate12": {39.000000, -104.000000},
-	"nramp":  {39.002978, -103.993610},
-	"hold07": {39.000082, -104.003755},
-	"a1":     {39.000899, -104.000847},
-	"a2":     {39.003876, -103.994457},
-	"hold14": {39.006365, -103.989117},
-	"a3":     {39.007631, -103.986401},
-	"a4":     {39.011073, -103.979016},
-	"hold25": {39.014884, -103.971994},
+	"gate12":     {39.000000, -104.000000},
+	"nramp":      {39.002978, -103.993610},
+	"hold07":     {39.000082, -104.003755},
+	"a1":         {39.000899, -104.000847},
+	"a2":         {39.003876, -103.994457},
+	"hold14":     {39.006365, -103.989117},
+	"hold14east": {39.007419, -103.986855},
+	"a3":         {39.007631, -103.986401},
+	"a4":         {39.011073, -103.979016},
+	"hold25":     {39.014884, -103.971994},
 	// On the middle of runway 07/25, past any hold line for it.
 	"on0725": {39.008083, -103.988900},
 	// Away from the field, for an aircraft the console cannot place on it.
@@ -63,6 +64,7 @@ func faaComplex() contract.Surface {
 			node("FAA_COMPLEX_A1", contract.SurfaceTaxiway, "A", "", "a1"),
 			node("FAA_COMPLEX_A2", contract.SurfaceTaxiway, "A", "", "a2"),
 			node("FAA_COMPLEX_H14", contract.SurfaceRunwayHold, "", "14", "hold14"),
+			node("FAA_COMPLEX_H14E", contract.SurfaceRunwayHold, "", "14", "hold14east"),
 			node("FAA_COMPLEX_A3", contract.SurfaceTaxiway, "A", "", "a3"),
 			node("FAA_COMPLEX_A4", contract.SurfaceTaxiway, "A", "", "a4"),
 			node("FAA_COMPLEX_H25", contract.SurfaceRunwayHold, "", "25", "hold25"),
@@ -73,7 +75,8 @@ func faaComplex() contract.Surface {
 			{From: "FAA_COMPLEX_A1", To: "FAA_COMPLEX_H07", Taxiway: "A"},
 			{From: "FAA_COMPLEX_A1", To: "FAA_COMPLEX_A2", Taxiway: "A"},
 			{From: "FAA_COMPLEX_A2", To: "FAA_COMPLEX_H14", Taxiway: "A"},
-			{From: "FAA_COMPLEX_H14", To: "FAA_COMPLEX_A3", Taxiway: "A"},
+			{From: "FAA_COMPLEX_H14", To: "FAA_COMPLEX_H14E", Taxiway: "A"},
+			{From: "FAA_COMPLEX_H14E", To: "FAA_COMPLEX_A3", Taxiway: "A"},
 			{From: "FAA_COMPLEX_A3", To: "FAA_COMPLEX_A4", Taxiway: "A"},
 			{From: "FAA_COMPLEX_A4", To: "FAA_COMPLEX_H25", Taxiway: "B"},
 		},

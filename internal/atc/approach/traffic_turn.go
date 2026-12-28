@@ -76,7 +76,7 @@ func (m *Module) turnAway(ctx context.Context, rec *recorder, state State, input
 	assignment := Assignment{ID: input.TransmissionID(), HeadingDeg: f.assignedHeading(heading), HeadingTrueDeg: heading, At: input.Since(),
 		Turn: turnWord(input.World.Ownship.HeadingDeg, heading)}
 	if state.Assigned != nil {
-		assignment.AltitudeFt = state.Assigned.AltitudeFt
+		assignment.AltitudeFt, assignment.LevelKept = state.Assigned.AltitudeFt, true
 	}
 	// The heading alone is read back.
 	turn := headingClause(assignment.Turn, assignment.HeadingDeg)

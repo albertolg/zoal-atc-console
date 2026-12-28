@@ -92,6 +92,23 @@ end
 return bodies
 `)
 
+// inLineForFlight is the bodies of what is in a station's queue for one flight, in
+// order, for the holder only.
+var inLineForFlight = redisgo.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return {}
+end
+local bodies = {}
+for _, id in ipairs(redis.call('ZRANGE', KEYS[2], 0, -1)) do
+  local body = redis.call('HGET', KEYS[3], id)
+  local ok, waiting = pcall(cjson.decode, body or '{}')
+  if ok and waiting.decided and waiting.decided.flight_id == ARGV[2] then
+    bodies[#bodies + 1] = body
+  end
+end
+return bodies
+`)
+
 // spokenAirtime removes one transmission from the queue and records that it was
 // said, for the holder only. It also counts the separation instructions taken out
 // in a row, which a routine transmission ends. One carried up the line by a
@@ -391,6 +408,23 @@ func (s *AirtimeStore) Separations(ctx context.Context, station, consumer string
 		if json.Unmarshal([]byte(body), &waiting) == nil && waiting.Duty == transmission.DutySeparation {
 			out = append(out, waiting)
 		}
+	}
+	return out, nil
+}
+
+func (s *AirtimeStore) InLineFor(ctx context.Context, station, consumer, flightID string) ([]transmission.Waiting, error) {
+	bodies, err := inLineForFlight.Run(ctx, s.redis.Raw(),
+		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station)}, consumer, flightID).StringSlice()
+	if err != nil && !errors.Is(err, redisgo.Nil) {
+		return nil, fmt.Errorf("redis airtime: read what is in line for %s on %s: %w", flightID, station, err)
+	}
+	var out []transmission.Waiting
+	for _, body := range bodies {
+		var waiting transmission.Waiting
+		if err := json.Unmarshal([]byte(body), &waiting); err != nil {
+			continue // reported when it is reached (Next)
+		}
+		out = append(out, waiting)
 	}
 	return out, nil
 }

@@ -45,12 +45,14 @@ func (s *State) keepRoute(id string) {
 }
 
 // withdrawRoute puts the route back as it was before a transmission nobody
-// heard. A level given since stands, and so does the suspension it made.
+// heard. A level given since stands, and so do the suspension it made and what is
+// owed after it: the level this transmission replaced, where the one owed is its own.
 func (s *State) withdrawRoute(id string) {
 	before := s.RouteBefore
 	if before == nil || before.ID != id {
 		return
 	}
+	saidLevel := s.levelSaidIn(id)
 	s.RouteBefore = nil
 	s.Arrival, s.ArrivalTransition, s.ArrivalVia = before.Arrival, before.ArrivalTransition, before.ArrivalVia
 	s.ArrivalRunway, s.ArrivalClearance = before.ArrivalRunway, before.ArrivalClearance
@@ -58,10 +60,34 @@ func (s *State) withdrawRoute(id string) {
 	s.ViaSuspended, s.ViaCancelled = before.ViaSuspended, before.ViaCancelled
 	s.Direct, s.DirectClearance = before.Direct, before.DirectClearance
 	s.OnVector, s.Deviating = before.OnVector, before.Deviating
-	s.WantedFt, s.WantedOverGround = before.WantedFt, before.WantedOverGround
+	since := s.Assigned != nil && s.Assigned.ID != id && (before.Assigned == nil || before.Assigned.ID != s.Assigned.ID)
+	switch {
+	case !since:
+		s.WantedFt, s.WantedOverGround = before.WantedFt, before.WantedOverGround
+	case s.WantedFt != 0 && s.WantedFt == saidLevel && before.WantedFt != 0:
+		s.WantedFt, s.WantedOverGround = before.WantedFt, before.WantedOverGround
+	case s.WantedFt != 0 && s.WantedFt == saidLevel && before.Assigned != nil:
+		s.WantedFt, s.WantedOverGround = before.Assigned.AltitudeFt, false
+	}
 	if s.Assigned == nil || s.Assigned.ID == id {
 		s.Assigned = before.Assigned
 	} else if before.DescendVia {
 		s.DescendVia, s.ViaSuspended = false, true
 	}
+}
+
+// levelSaidIn is the level an arrival or a direct came with, in feet, and zero for one
+// that came with none.
+func (s *State) levelSaidIn(id string) int {
+	for _, cleared := range []*Instruction{s.ArrivalClearance, s.DirectClearance} {
+		if cleared == nil || cleared.ID != id {
+			continue
+		}
+		for _, element := range cleared.Elements {
+			if element.Altitude != nil {
+				return element.Altitude.Feet
+			}
+		}
+	}
+	return 0
 }

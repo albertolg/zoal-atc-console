@@ -17,7 +17,8 @@ import (
 // procedure serves, and of those the one it planned, each narrowing only where
 // something is left.
 //
-// A departure takes the nearest threshold, for the shortest taxi; an arrival is
+// A departure takes the nearest threshold, for the shortest taxi, until its SID says
+// which side it goes to (onItsSide); an arrival is
 // spread across them by its flight ID and, on parallels, the side it comes from
 // (forArrival), which keep it on one runway however it moves. An aircraft with
 // neither takes the flow's first. It finds nothing for a query about the field,

@@ -8,6 +8,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
+	"github.com/x-z7a/zoal-atc-console/internal/panel"
 )
 
 // Delta 2071 at Atlanta gave up on a busy Ground twelve times while pilots who
@@ -51,4 +52,34 @@ func TestThePilotWhoHasTriedLongestCallsFirst(t *testing.T) {
 	// Once it has called, its place is gone.
 	p.minds["DAL2071"].leaveLine()
 	assert.True(t, p.minds["DAL2071"].wanted.IsZero())
+}
+
+// SWA2896 left runway 26 at Denver at minute 113.4 of kden/3 and asked for its taxi at
+// 129.8, behind departures at their gates that had waited longer.
+func TestAnArrivalOffTheRunwayCallsBeforeADepartureAtItsGate(t *testing.T) {
+	const ground = contract.FrequencyHz(127_500_000)
+	now := time.Date(2026, 12, 28, 8, 35, 0, 0, time.UTC)
+	listening := func(key string, wanted time.Time) *pilotMind {
+		return &pilotMind{mind: Mind{Tuned: ground}, due: now, waiting: now, wanted: wanted,
+			action: Action{Kind: Press, Item: panel.PilotMenuItem{Key: key}}}
+	}
+	p := &Pilots{minds: map[string]*pilotMind{
+		"departure": listening("pushback", now.Add(-10*time.Minute)),
+		"SWA2896":   listening("taxi_gate", now.Add(-time.Minute)),
+	}}
+	turn := func(id string) bool { return p.inTurn(id, ground, frequency.Site{}, p.minds[id].airborne) }
+
+	assert.True(t, turn("SWA2896"))
+	assert.False(t, turn("departure"))
+
+	// Between two arrivals, the one that has waited longest.
+	p.minds["SWA989"] = listening("taxi_gate", now.Add(-3*time.Minute))
+	assert.False(t, turn("SWA2896"))
+	assert.True(t, turn("SWA989"))
+
+	// An aircraft in the air still goes before both.
+	p.minds["inbound"] = listening("check_in", now)
+	p.minds["inbound"].airborne = true
+	assert.False(t, turn("SWA989"))
+	assert.True(t, turn("inbound"))
 }

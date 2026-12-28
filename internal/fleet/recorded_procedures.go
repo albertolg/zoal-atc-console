@@ -12,11 +12,14 @@ import (
 // A timetable flight's departure and arrival were recorded against the runway
 // the field was using that day, and today it may be using another. A SID flown
 // off the wrong end leads the wrong way out, so each end of the recorded route
-// is kept only where the runway it was recorded on is the one the field gives
-// this aircraft now:
+// is kept only where it leads from or to the runway the field gives this aircraft
+// now:
 //
 //   1. The runways match: the recorded SID or STAR is filed with its runway.
-//   2. They do not: the flight does not file the procedure, and the controllers
+//   2. They do not, but the SID is published for the runway given too: it is filed
+//      with that runway. The field gives parallels by the way the SID turns, and
+//      could not without it.
+//   3. Otherwise the flight does not file the procedure, and the controllers
 //      choose one for the runway in use as they do for any flight that filed
 //      none (Delivery the departure, Center the arrival). An arrival files the
 //      runway the field gives it now. The field chose it by the gate of the
@@ -34,6 +37,8 @@ import (
 type endInUse struct {
 	Runway string
 	Known  bool
+	// ServesSID is the recorded departure being published for Runway.
+	ServesSID bool
 	// Others are the ends it could as well give an arrival
 	// (contract.RunwayInUse).
 	Others []string
@@ -45,10 +50,14 @@ type endInUse struct {
 func refitProcedures(f timetable.Flight, departure, arrival endInUse) timetable.Flight {
 	tokens := strings.Fields(f.Route)
 	if f.SID != "" && departure.Known && !sameRunway(f.DepartureRunway, departure.Runway) {
-		if len(tokens) > 0 && strings.EqualFold(tokens[0], f.SID) {
-			tokens = tokens[1:]
+		if departure.ServesSID {
+			f.DepartureRunway = departure.Runway
+		} else {
+			if len(tokens) > 0 && strings.EqualFold(tokens[0], f.SID) {
+				tokens = tokens[1:]
+			}
+			f.SID, f.DepartureRunway = "", ""
 		}
-		f.SID, f.DepartureRunway = "", ""
 	}
 	if f.STAR != "" && arrival.Known && !sameRunway(f.ArrivalRunway, arrival.Runway) {
 		if n := len(tokens); n > 0 && strings.EqualFold(tokens[n-1], f.STAR) {
@@ -107,6 +116,7 @@ func (s *spawner) refit(ctx context.Context, f timetable.Flight, flightID string
 	var departure endInUse
 	if departing && f.SID != "" {
 		departure = s.runwayFor(ctx, f.Origin, contract.RunwayDeparture, f, flightID, at)
+		departure.ServesSID = s.servesSID(ctx, f, departure.Runway)
 	}
 	var arrival endInUse
 	if f.STAR != "" {
@@ -121,6 +131,20 @@ func (s *spawner) refit(ctx context.Context, f timetable.Flight, flightID string
 			"route", fitted.Route)
 	}
 	return fitted, arrival
+}
+
+// servesSID reports whether the recorded departure is published for a runway of its
+// origin.
+func (s *spawner) servesSID(ctx context.Context, f timetable.Flight, runway string) bool {
+	if s.data.dataset == nil || runway == "" {
+		return false
+	}
+	airport, found, err := s.data.dataset.Airport(ctx, f.Origin)
+	if err != nil || !found {
+		return false
+	}
+	sid, published := filedProcedure(airport.Procedures, contract.ProcedureSID, f.SID)
+	return published && sid.Serves(runway)
 }
 
 // recordedPlan is the plan a flight files as it was recorded, the runways

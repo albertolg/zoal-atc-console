@@ -28,6 +28,11 @@ type diagram struct {
 	// against is the segments, from and to, that go against the direction a
 	// taxiway is preferred in (directed).
 	against map[[2]string]bool
+	// closed is steps no route may take, because they go onto a runway with no
+	// hold line before it (openEntry).
+	closed map[[2]string]bool
+	// strips is the field's runways as the ground they cover (openEntry).
+	strips []strip
 }
 
 // avoiding is a copy of the diagram whose routes keep off the pavement some
@@ -65,6 +70,7 @@ func (d *diagram) obstructed(from, to string) bool {
 func newDiagram(surface contract.Surface) *diagram {
 	d := &diagram{
 		surface: surface,
+		strips:  stripsOf(surface),
 		nodes:   make(map[string]contract.SurfaceNode, len(surface.Nodes)),
 		out:     make(map[string][]contract.SurfaceEdge, len(surface.Nodes)),
 	}
@@ -235,7 +241,29 @@ func (d *diagram) taxiwayBetween(from, to string) (string, bool) {
 // on to the next, because the holds ahead of an aircraft may all be at the far
 // end of the runway. Its answer is used only if no pass reaches a full-length
 // entry. It is not used where aircraft stand in the way (avoiding).
+//
+// A route that goes onto a runway with no hold line of it to stop at first is planned
+// again without that way, and is none where there is no other (openEntry).
 func (d *diagram) route(from string, facing facing, candidates []contract.SurfaceNode, fromThreshold []float64) ([]contract.SurfaceEdge, contract.SurfaceNode, bool) {
+	for range mostOpenWays {
+		path, arrival, found := d.routeAnyWay(from, facing, candidates, fromThreshold)
+		if !found {
+			break
+		}
+		leg, open := d.openEntry(facing.at, nodeIDs(from, path), arrival)
+		if !open {
+			return path, arrival, true
+		}
+		if leg == 0 {
+			break
+		}
+		d = d.without(path[leg-1].From, path[leg-1].To)
+	}
+	return nil, contract.SurfaceNode{}, false
+}
+
+// routeAnyWay is route, whatever it goes over.
+func (d *diagram) routeAnyWay(from string, facing facing, candidates []contract.SurfaceNode, fromThreshold []float64) ([]contract.SurfaceEdge, contract.SurfaceNode, bool) {
 	fullLength := math.Inf(1)
 	for _, length := range fromThreshold {
 		fullLength = math.Min(fullLength, length+fullLengthSlackMeters)
@@ -530,7 +558,7 @@ func (d *diagram) shortest(from, to string, avoidRunways bool, facing facing, ah
 			return unwind(previous, from, to), true
 		}
 		for _, edge := range d.out[current] {
-			if done[edge.To] || (avoidRunways && edge.OnRunway) || d.obstructed(current, edge.To) ||
+			if done[edge.To] || d.closed[[2]string{edge.From, edge.To}] || (avoidRunways && edge.OnRunway) || d.obstructed(current, edge.To) ||
 				d.refuses(previous[current].From, current, edge.To) {
 				continue
 			}

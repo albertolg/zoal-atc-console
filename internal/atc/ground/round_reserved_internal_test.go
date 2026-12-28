@@ -36,6 +36,15 @@ func besideAlpha(north float64, runway bool) *diagram {
 			{Ident: "36", LatitudeDeg: south.LatitudeDeg, LongitudeDeg: south.LongitudeDeg},
 			{Ident: "18", LatitudeDeg: up.LatitudeDeg, LongitudeDeg: up.LongitudeDeg},
 		}, WidthFt: 150}}
+		// Its hold lines on Bravo.
+		for id, east := range map[string]float64{"west": 900, "east": 1100} {
+			line := metersEastNorth(id, east, north)
+			line.Kind, line.Runway = contract.SurfaceRunwayHold, "36"
+			surface.Nodes = append(surface.Nodes, line)
+		}
+		surface.Edges[3] = contract.SurfaceEdge{From: "d", To: "west", Taxiway: "B"}
+		surface.Edges = append(surface.Edges, contract.SurfaceEdge{From: "west", To: "east", Taxiway: "B"},
+			contract.SurfaceEdge{From: "east", To: "e", Taxiway: "B"})
 	}
 	return newDiagram(surface)
 }
@@ -62,7 +71,11 @@ func TestAWayRoundIsNeitherMuchLongerNorOverAnotherRunway(t *testing.T) {
 			to := target{candidates: []contract.SurfaceNode{field.nodes["c"]}}
 			round, _, found := field.goingRound(coming).route("a", facing{}, to.candidates, nil)
 			require.True(t, found)
-			require.Equal(t, []string{"a", "d", "e", "c"}, nodeIDs("a", round))
+			by := []string{"a", "d", "e", "c"}
+			if test.runway {
+				by = []string{"a", "d", "west", "east", "e", "c"}
+			}
+			require.Equal(t, by, nodeIDs("a", round))
 			assert.Equal(t, test.worth, field.worthGoingRound("a", at, to, round))
 		})
 	}

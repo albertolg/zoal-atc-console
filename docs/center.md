@@ -3163,3 +3163,65 @@ climbing to that level hears it once more, as one with a cruise on its strip alw
 centre may still be climbed back by the next.
 
 **Tests.** `only_level_test.go`. Not verified in the simulator.
+
+## C120 — a pair held by two positions, and both moved their own (#1607)
+
+**What was found.** 26 December 2026, making Departure hand over sooner (P66). Of two aircraft one position works, one is moved
+(`contract.OtherAircraft.WorkedInstead`). With one on Departure and the other on Center, nothing said which: both deciding on the same
+report, both moved their own. Two moves were never seen to undo each other. The second is an instruction nobody needed.
+
+**What changed.**
+
+- `contract.EncounterWatch.Due`, which Departure and Center use, leaves a predicted loss to the other position when the aircraft that is to
+  move is theirs. It is the same one of the two as before: of two going the same way the one behind, and otherwise the lower flight ID.
+- It waits only while the loss is more than a minute away. If it is still coming then, that aircraft could not be moved, and this
+  position moves its own. Unsafe proximity is said to both, as before.
+- Who works an aircraft is read from the shared level record. Departure takes its name off at the handoff, and Center wrote its own only with
+  the first level it gave. Now it puts its name on the level an aircraft came with when that aircraft calls (`takeLevelOver`).
+
+**Why not wait longer, or always.** A position cannot see why another does not act: an instruction still waiting, no level free, a
+heading it may not give. Neither moving is worse than both.
+
+**Left as it is.** Approach climbs or turns one of a pair by flight ID whoever holds the other (A107, A116). It may still stop its own
+aircraft's climb or descent short of traffic the other position is moving. That is one instruction more and takes neither toward the other.
+Inside a minute both Departure and Center may act.
+
+**Heard by pilots.** Fewer turns and levels for traffic another controller is already moving, and some a minute later than before.
+
+**Tests.** `test/scenario/handed_pair_test.go` flies the real Departure and Center on one encounter, each way round: both deciding at once,
+and the chosen one not moving. `encounter_test.go`. Not verified in the simulator.
+
+## C113 — what a call lost under a safety alert had in it
+
+**What was found.** 28 December 2026. A safety alert that says where to fly now sends back every older call still in line that does (A143),
+and Center is told each was never said. Tests through the module showed what Center then did:
+
+| Never said | What Center did |
+| --- | --- |
+| A climb or descent | Right: the level the alert replaced was owed, and given when the traffic had passed. |
+| An arrival, or the turn back to the route after a vector | Right: decided again on a later report. |
+| A direct the pilot had asked for | Took it back and forgot the request. The pilot would have had to ask again. |
+| Any direct | Put back what was owed before it, and so lost the level the alert had taken the aircraft off. It would have stayed at the alert's level. |
+| A deviation around weather with "when able, direct" | Forgot the request, and kept "deviating" on record. |
+| "Radar contact" with a level | Gave the level later, and never said "radar contact". |
+
+AAL2285 at a simulated O'Hare, 27 December 2026, is the last one: "radar contact, climb and maintain flight level three four zero" was in
+line when it was told to descend for traffic.
+
+**What changed.**
+
+- `unsaid.go` keeps the call that said "radar contact" (`State.Contact`) and the pilot's request for a direct or a deviation
+  (`State.RouteAsked`) until they are heard. "Radar contact" is said on the next report after one that was not. The request is answered
+  again through the same rules, from where the aircraft is then, once the alert is over and its level is read back.
+- Taking an arrival or a direct back (`withdrawRoute`) leaves the level owed since. Where that level was the direct's own, the one before
+  it is owed.
+- A deviation that comes with a direct is taken back with it.
+
+It is the same for a call lost any other way, such as one to an aircraft that had left the frequency.
+
+**Left as it is.** "Deviation approved, maintain flight level two four zero", off an arrival, is sent with no elements. So an alert does not
+send it back, and it can still be said after one.
+
+**Heard by pilots.** "Radar contact" and "proceed direct" after an alert, where there was nothing.
+
+**Tests.** `overruled_test.go`. Not verified in the simulator.

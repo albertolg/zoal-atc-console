@@ -33,6 +33,19 @@ airports:
     # apt.dat lands jets on 10 or 28 alone and departs them from 08R or 26L
     # alone (#1507).
     source: "FAA Airport Capacity Profile, ATL, 2018, current operations, every weather condition, east and west flow: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/ATL-Airport-Capacity-Profile-2018.pdf"
+  KDEN:
+    uses:
+      arrivals: ["16L", "16R", "35L", "35R"]
+      departures: ["17L", "17R", "34L", "34R"]
+    # apt.dat lands jets on 34L or 16R alone and departs them from 35L or 17R alone.
+    # The profile lands on 34R and 17R as well as departing from them. Here they only
+    # depart: without 08 and 25, which the profile also departs from, one runway is
+    # left for every departure. Those two stay out because no north or south flow in
+    # apt.dat names them, and because missed approaches cross them, 35L's and 35R's
+    # 08 and 16L's and 16R's 25: Tower keeps traffic apart only where the runways
+    # themselves cross. The profile does not describe landing west, which keeps 26
+    # and 25.
+    source: "FAA Airport Capacity Profile, DEN, 2014, current operations, south flow in visual conditions, north flow in marginal and instrument conditions: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/DEN-Airport-Capacity-Profile-2014.pdf"
   KDFW:
     uses:
       arrivals: ["17C", "17L", "18R", "35C", "35R", "36L"]

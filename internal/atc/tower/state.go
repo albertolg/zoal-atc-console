@@ -280,6 +280,9 @@ type State struct {
 	// HandedToHz is the channel the handoff named, which the cockpit offers
 	// as one press to tune.
 	HandedToHz contract.FrequencyHz `json:"handedToHz,omitempty"`
+	// GroundCall is a "contact Ground" until the pilot is known to have heard it
+	// (ground_call.go).
+	GroundCall *GroundCall `json:"groundCall,omitempty"`
 
 	// TerrainAlert is the alert this aircraft was given for the ground, until
 	// it is clear of it.
@@ -368,6 +371,9 @@ type goAroundSeen struct {
 	HeightFt int `json:"heightFt,omitempty"`
 }
 type handedOff struct {
+	// ID is the transmission that said so and At when, empty where nothing was said.
+	ID          string               `json:"id,omitempty"`
+	At          time.Time            `json:"at,omitzero"`
 	To          contract.Role        `json:"to"`
 	FrequencyHz contract.FrequencyHz `json:"frequencyHz,omitempty"`
 	// Words are the instruction as it was said, so it can be said again.
@@ -487,7 +493,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.GoAroundIssued = false
 		s.WentAroundFrom = ""
 		s.GoAroundAcknowledged = false
-		s.HandedTo, s.HandedToHz = "", 0
+		s.HandedTo, s.HandedToHz, s.GroundCall = "", 0, nil
 		// A clearance onto a runway is what the aircraft is doing now, and its
 		// readback must not be checked against a finished crossing.
 		s.Crossing = nil
@@ -618,6 +624,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		lent := Crossing{
 			Runway: payload.Runway, Destination: payload.Destination,
 			Intersection: payload.Intersection, Lender: payload.Lender,
+			AnotherCrossing: payload.AnotherCrossing, Passing: payload.Passing,
 		}
 		if s.Crossing != nil && s.HoldsPavement != "" && s.HoldPurpose == purposeCrossing &&
 			samePavement(s.Crossing.Runway, lent.Runway) {
@@ -625,6 +632,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			// stands, and so does what it has not heard.
 			standing := *s.Crossing
 			standing.Destination, standing.Intersection, standing.Lender = lent.Destination, lent.Intersection, lent.Lender
+			standing.AnotherCrossing, standing.Passing = lent.AnotherCrossing, lent.Passing
 			lent = standing
 		}
 		s.Crossing = &lent
@@ -654,7 +662,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// Clearing an aircraft across a runway is working it. A hand-back still
 		// recorded from before would otherwise stop the aircraft being sent to
 		// Ground when the crossing ends.
-		s.HandedTo, s.HandedToHz = "", 0
+		s.HandedTo, s.HandedToHz, s.GroundCall = "", 0, nil
 
 	case eventCrossingHeld:
 		payload, err := contract.DecodeEvent[crossingHeld](contract.RoleTower, event)
@@ -861,7 +869,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		// The aircraft is this position's again, so the earlier hand-off is
 		// over.
-		s.HandedTo, s.HandedToHz = "", 0
+		s.HandedTo, s.HandedToHz, s.GroundCall = "", 0, nil
 		if payload.From == contract.RoleApproach {
 			// On another approach. The go-around that ended the last one says
 			// nothing about this one, which may need its own.
@@ -880,11 +888,26 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.HandedTo = string(payload.To)
 		s.Handoff, s.HandoffSaid = payload.Words, payload.Said
 		s.HandedToHz = payload.FrequencyHz
+		s.GroundCall = groundCalled(payload)
 		s.Clearance = nil
 		// Handed on, the aircraft is not being crossed any more. A crossing
 		// left on record unread back would have later readbacks checked against
 		// it.
 		s.Crossing = nil
+
+	case eventGroundCallRepeated:
+		payload, err := contract.DecodeEvent[groundCallRepeated](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		s.groundCallRepeated(payload)
+
+	case eventGroundCallSettled:
+		payload, err := contract.DecodeEvent[groundCallSettled](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		s.groundCallSettled(payload)
 
 	case eventFieldUnavailable:
 		payload, err := contract.DecodeEvent[fieldUnavailable](contract.RoleTower, event)
@@ -947,6 +970,12 @@ type Crossing struct {
 	// Destination is where Ground's taxi was going, carried so the hand-back
 	// names the runway the aircraft is still heading for.
 	Destination string `json:"destination,omitempty"`
+	// AnotherCrossing is whether Ground's route goes over another runway before
+	// it gets there, or nil where Ground did not say.
+	AnotherCrossing *bool `json:"anotherCrossing,omitempty"`
+	// Passing is set for an aircraft that only goes past this runway's hold line,
+	// and is the last such line on its way (passing.go).
+	Passing *place `json:"passing,omitempty"`
 	// Lender is the Ground position that handed the aircraft over to be
 	// crossed, and the one it goes back to. The far side of a runway can be
 	// another Ground sector's, and that sector has no taxi for the aircraft.
@@ -1007,10 +1036,12 @@ type Crossing struct {
 
 // crossingExpected is Ground saying an aircraft is on its way here to cross.
 type crossingExpected struct {
-	Runway       string `json:"runway"`
-	Destination  string `json:"destination,omitempty"`
-	Intersection string `json:"intersection,omitempty"`
-	Lender       string `json:"lender,omitempty"`
+	Runway          string `json:"runway"`
+	Destination     string `json:"destination,omitempty"`
+	Intersection    string `json:"intersection,omitempty"`
+	AnotherCrossing *bool  `json:"anotherCrossing,omitempty"`
+	Passing         *place `json:"passing,omitempty"`
+	Lender          string `json:"lender,omitempty"`
 }
 
 // crossingIssued is the clearance this position gave, in the words it used.

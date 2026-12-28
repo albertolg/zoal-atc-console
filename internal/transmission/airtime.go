@@ -171,6 +171,10 @@ type Airtime interface {
 	// they are reached, and in order, which a role may rely on to learn that
 	// the line has got that far. Only the console holding the station may ask.
 	Separations(ctx context.Context, station, consumer string) ([]Waiting, error)
+	// InLineFor is everything in line for one flight, in order, so what an alert to
+	// it overrules is never said after the alert. Only the console holding the
+	// station may ask.
+	InLineFor(ctx context.Context, station, consumer, flightID string) ([]Waiting, error)
 	// Settle records what becomes of a transmission in line, and is false where
 	// that has been settled already or this console no longer holds the
 	// station. The first settlement stands, so a transmission is never both

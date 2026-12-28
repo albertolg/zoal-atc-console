@@ -104,8 +104,11 @@ func TestAnArrivalToAnotherParallelDoesNotHoldTheTurnOntoFinal(t *testing.T) {
 // ended in a turn back out. One to another runway, well ahead, or behind holds nobody.
 func TestABaseWaitsForTheArrivalJustAheadFromTheSameSide(t *testing.T) {
 	waits := func(runway string, own, other [2]float64, otherTrack float64) bool {
-		input := ohareWith(own, other, 4000, 4000, 90, otherTrack)
-		return ohareApproach(givenRunway{"own": "27C", "other": runway}).baseWaits(t.Context(), State{}, input, ohareFinal("27C"))
+		// A thousand feet apart, or the base would lead into the other (baseLeadsInto).
+		input := ohareWith(own, other, 4000, 5000, 90, otherTrack)
+		m := ohareApproach(givenRunway{"own": "27C", "other": runway})
+		m.levels = recordedLevels{"other": {FlightID: "other", AltitudeFt: 5000, Role: contract.RoleApproach}}
+		return m.baseWaits(t.Context(), State{}, input, ohareFinal("27C"))
 	}
 	assert.True(t, waits("27C", [2]float64{13, 6}, [2]float64{16, 5}, 180), "on its base, just ahead")
 	assert.False(t, waits("27R", [2]float64{13, 6}, [2]float64{16, 5}, 180), "to another runway")
