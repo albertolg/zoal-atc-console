@@ -237,7 +237,14 @@ const LineUpRollM = 60.0
 // the route. Any before that is a crossing and still stops it.
 //
 // It ends a take-off clearance not used yet: the aircraft lines up and waits.
+//
+// Said again on the way there, it changes nothing about the way: the route, the
+// hold short it was let past and any crossing before that stay as they are.
 func (f *Flight) LineUp(runway Runway) {
+	if f.Phase == PhaseTaxiing && f.now.LiningUp && f.now.Runway.Ident == runway.Ident {
+		f.now.Rolling, f.now.Paused = false, false
+		return
+	}
 	f.now.Runway, f.now.Rolling, f.now.LineUpHold = runway, false, nil
 	var route, holds []Point
 	from := f.State.Position
@@ -411,8 +418,7 @@ func (f *Flight) DescendVia(legs []Leg) {
 	if len(legs) == 0 {
 		return
 	}
-	f.Fly(legs)
-	f.now.Via = append([]Leg(nil), legs...)
+	f.now.Via = append([]Leg(nil), f.FlyArrival(legs)...)
 }
 
 // viaAltitude is the altitude a descend via is flying to now, from the legs

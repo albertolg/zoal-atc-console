@@ -103,3 +103,26 @@ func TestTheQueueKeepsAPlaceAndPutsAdvisoriesLast(t *testing.T) {
 	f.decideTransmission("last", f.now.Add(30*time.Second), contract.Transmission{Category: contract.CategoryInstruction, Text: "last"})
 	assert.Equal(t, []string{"owed", "first", "last"}, f.spoken())
 }
+
+// A routine call out of date is dropped, and its role told, when the line
+// reaches it and not before. Every role puts reminders in line that rely on it,
+// some already out of date, to learn that what they stand behind has had its turn.
+func TestARoutineCallOutOfDateKeepsItsTurn(t *testing.T) {
+	occupancy := redisstore.NewOccupancyStore(sharedRedis(t))
+	f := newFrequency(t, func(cfg *transmission.WorkerConfig) { cfg.Occupancy = occupancy })
+	pilot := channel.PilotHolder("pilot")
+	require.NoError(t, occupancy.Occupy(t.Context(), airtimeChannel, channel.Site{}, pilot, f.now.Add(time.Hour)))
+	f.decideTransmission("clearance", f.now.Add(-2*time.Minute), contract.Transmission{Category: contract.CategoryInstruction, Text: "clearance"})
+	f.decideTransmission("marker", f.now.Add(-time.Minute), contract.Transmission{
+		Category: contract.CategoryInstruction, Text: "marker", StaleAt: f.now.Add(-time.Minute),
+	})
+	assert.Empty(t, f.spoken())
+	assert.Empty(t, told(t, f.streams, airtimeFlight), "the clearance has not had its turn")
+
+	require.NoError(t, occupancy.Release(t.Context(), airtimeChannel, pilot))
+	f.decideTransmission("next", f.now, contract.Transmission{Category: contract.CategoryInstruction, Text: "next"})
+	assert.Equal(t, []string{"clearance"}, f.spoken())
+	inputs := told(t, f.streams, airtimeFlight)
+	require.Len(t, inputs, 1)
+	assert.Equal(t, contract.DeliveryResult{TransmissionID: "marker", Reason: contract.DeliveryStale}, *inputs[0].Delivery)
+}

@@ -45,6 +45,20 @@ func (p *tap) Ack(ctx context.Context, stream, group string, ids ...string) erro
 	return p.Streams.Ack(ctx, stream, group, ids...)
 }
 
+// tappedLine is the real line, which publishes to the streams as well and is
+// refused with them.
+type tappedLine struct {
+	*redisstore.AirtimeStore
+	streams *tap
+}
+
+func (l *tappedLine) Publish(ctx context.Context, settlement transmission.Settlement) (bool, error) {
+	if settlement.Stream == l.streams.refused {
+		return false, errDown
+	}
+	return l.AirtimeStore.Publish(ctx, settlement)
+}
+
 // tapped is an arbitrated frequency whose streams can be refused, with on tuned
 // to it.
 func tapped(t *testing.T, on transmission.Flights, with ...func(*transmission.WorkerConfig)) (*frequency, *tap) {
@@ -55,12 +69,12 @@ func tapped(t *testing.T, on transmission.Flights, with ...func(*transmission.Wo
 	if on == nil {
 		on = &listening{at: f.now}
 	}
+	streams := &tap{Streams: f.streams}
 	cfg := transmission.WorkerConfig{Consumer: "console-a", Roles: []contract.Role{contract.RoleGround},
-		Arbiter: f.airtime, Now: func() time.Time { return f.now }}
+		Arbiter: &tappedLine{AirtimeStore: f.airtime, streams: streams}, Now: func() time.Time { return f.now }}
 	for _, edit := range with {
 		edit(&cfg)
 	}
-	streams := &tap{Streams: f.streams}
 	worker, err := transmission.NewWorker(on, redisstore.NewGenerationStore(client),
 		redisstore.NewTransmissionLedgerStore(client, 0), streams, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	require.NoError(t, err)

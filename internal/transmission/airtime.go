@@ -98,6 +98,9 @@ type Waiting struct {
 	// slow model call does not lose its place to one that came after it.
 	QueuedAt time.Time      `json:"queued_at"`
 	Decided  event.Envelope `json:"decided"`
+	// Settled is what has already been settled about it (Airtime.Settle), nil
+	// for nothing: read with it, and never part of what is put in line.
+	Settled *Settlement `json:"-"`
 	// Timing travels with the transmission while it waits, so its
 	// acknowledgement can report the wait as one of the hops.
 	Timing Timing `json:"timing,omitzero"`
@@ -114,6 +117,28 @@ func (w *Waiting) Validate() error {
 		return fmt.Errorf("transmission: a queued transmission needs a time")
 	}
 	return nil
+}
+
+// Fate is what becomes of a transmission in line.
+type Fate string
+
+const (
+	// FateSaid is one its aircraft is sent.
+	FateSaid Fate = "said"
+	// FateUnsaid is one its role is told went unsaid.
+	FateUnsaid Fate = "unsaid"
+)
+
+// Settlement is what becomes of a transmission, with the event that makes it
+// so: the words for its aircraft's stream, or the report for its role's. It is
+// kept with the transmission, so a console that finds it settled and still in
+// line publishes this very event rather than deciding again.
+type Settlement struct {
+	Fate     Fate           `json:"fate"`
+	Stream   string         `json:"stream"`
+	Envelope event.Envelope `json:"envelope"`
+	// At is when it was settled, by the store's clock.
+	At time.Time `json:"-"`
 }
 
 // Airtime is one station's frequency: who is speaking on it, and what is
@@ -146,8 +171,19 @@ type Airtime interface {
 	// they are reached, and in order, which a role may rely on to learn that
 	// the line has got that far. Only the console holding the station may ask.
 	Separations(ctx context.Context, station, consumer string) ([]Waiting, error)
-	// Spoken takes one transmission out of the line, once it has been said or
-	// established that nobody is there to hear it.
+	// Settle records what becomes of a transmission in line, and is false where
+	// that has been settled already or this console no longer holds the
+	// station. The first settlement stands, so a transmission is never both
+	// said and reported unsaid, whichever console stops where.
+	Settle(ctx context.Context, station, consumer, id string, settlement Settlement) (Settlement, bool, error)
+	// Publish publishes what was settled, and may be asked again by a console
+	// that cannot tell whether it was. Words are put on their aircraft's stream
+	// once however often it is asked, because nothing between there and the
+	// pilot's ear would notice a second; it is false where they were there. A
+	// report may be there twice, and its role reads it once, by its ID.
+	Publish(ctx context.Context, settlement Settlement) (bool, error)
+	// Spoken takes one transmission out of the line, once it is settled or can
+	// never be.
 	Spoken(ctx context.Context, station, consumer, id string) error
 	// Yield gives the microphone back. Only the holder may.
 	Yield(ctx context.Context, station, consumer string) error

@@ -323,7 +323,8 @@ func departureConsole() exploration.Console {
 			cancelled(heard("cross", "CYOW_TWR", kind(contract.ElementCrossRunway)), toGround),
 			// That a crossing was given at all, for the leg that ends with it.
 			heard("crossed once", "CYOW_TWR", kind(contract.ElementCrossRunway)),
-			heard("takeoff", "CYOW_TWR", kind(contract.ElementClearedTakeoff)),
+			// "Cancel takeoff clearance" is said with "hold position" (3-7-2).
+			cancelled(heard("takeoff", "CYOW_TWR", kind(contract.ElementClearedTakeoff)), kind(contract.ElementHoldPosition)),
 			heard("centre", "CZUL_CTR", kind(contract.ElementIdentified)),
 			heard("centre climb", "CZUL_CTR", kind(contract.ElementClimb)),
 		},

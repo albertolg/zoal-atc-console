@@ -319,7 +319,8 @@ func (w *Worker) take(ctx context.Context, delivery event.Delivery) (station str
 	if w.airtime == nil || strings.TrimSpace(station) == "" {
 		// No arbiter, or a transmission belonging to no published position:
 		// there is no frequency to take turns on, so it is sent at once.
-		return "", false, w.send(ctx, envelope, outcome, timing)
+		_, err := w.send(ctx, Waiting{Decided: envelope, Timing: timing}, outcome)
+		return "", false, err
 	}
 	waiting := waitingFor(envelope, outcome, envelope.OccurredAt, timing)
 	if err := waiting.Validate(); err != nil {
@@ -363,6 +364,15 @@ func (w *Worker) drain(ctx context.Context, station string) (more bool, err erro
 		if err != nil || !found {
 			return err != nil, err
 		}
+		if waiting.Settled != nil {
+			if err := w.finish(ctx, waiting); err != nil {
+				return true, err
+			}
+			if err := w.airtime.Spoken(ctx, station, w.config.Consumer, waiting.ID); err != nil {
+				return true, err
+			}
+			continue
+		}
 		var outcome atcruntime.OutcomeEvent
 		if err := json.Unmarshal(waiting.Decided.Payload, &outcome); err != nil {
 			// It was a valid outcome when it went into the queue, so this is
@@ -384,7 +394,7 @@ func (w *Worker) drain(ctx context.Context, station string) (more bool, err erro
 		if outcome.Outcome.Transmission.Stale(w.config.Now()) {
 			// What it says was true when it was decided and is not now, such as
 			// a turn from a place the aircraft has left.
-			if err := w.stale(ctx, waiting, outcome); err != nil {
+			if settled, err := w.stale(ctx, waiting, outcome); err != nil || !settled {
 				return true, err
 			}
 			if err := w.airtime.Spoken(ctx, station, w.config.Consumer, waiting.ID); err != nil {
@@ -413,7 +423,7 @@ func (w *Worker) drain(ctx context.Context, station string) (more bool, err erro
 		}
 		// A send that fails transiently leaves the entry in line, so the next
 		// drain says it rather than the pilot never hearing it.
-		if err := w.send(ctx, waiting.Decided, outcome, waiting.Timing); err != nil {
+		if settled, err := w.send(ctx, waiting, outcome); err != nil || !settled {
 			return true, err
 		}
 		if waiting.Duty.ahead() && w.occupancy != nil && channel != 0 {
@@ -445,8 +455,10 @@ func (w *Worker) dropLateSeparations(ctx context.Context, station string) error 
 		if !outcome.Outcome.Transmission.Stale(w.config.Now()) {
 			continue
 		}
-		if err := w.stale(ctx, waiting, outcome); err != nil {
+		if settled, err := w.stale(ctx, waiting, outcome); err != nil {
 			return err
+		} else if !settled {
+			continue // said already, or no longer this console's: Next knows
 		}
 		if err := w.airtime.Spoken(ctx, station, w.config.Consumer, waiting.ID); err != nil {
 			return err
@@ -497,11 +509,15 @@ func (w *Worker) pausedFor(ctx context.Context, outcome atcruntime.OutcomeEvent)
 // on the channel, or reports it undelivered where the pilot is not there to
 // hear it. The order of the steps matters: who owes hearing it before anybody
 // is sent it, the ledger before the queue, and the voice before the words.
-func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcruntime.OutcomeEvent, timing Timing) error {
+//
+// It is false where the transmission turns out to be settled, or another
+// console's to settle: this one has then said nothing (Airtime.Settle).
+func (w *Worker) send(ctx context.Context, waiting Waiting, outcome atcruntime.OutcomeEvent) (bool, error) {
+	decided, timing := waiting.Decided, waiting.Timing
 	transmission := *outcome.Outcome.Transmission
 	record, found, err := w.flights.Get(ctx, outcome.FlightID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	now := w.config.Now()
 	if !found || !record.Addressable(transmission.FrequencyHz, w.config.Freshness, now) {
@@ -513,12 +529,12 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 			"station", transmission.StationID, "transmission_id", transmission.ID,
 			"connected", record.Connected, "tuned_hz", record.ActiveFrequencyHz,
 			"station_hz", transmission.FrequencyHz)
-		return w.undelivered(ctx, decided, outcome, transmission, record, reasonNotListening)
+		return w.undelivered(ctx, waiting, outcome, record, reasonNotListening)
 	}
 
 	generation, err := w.generations.Next(ctx, outcome.FlightID)
 	if err != nil {
-		return err
+		return false, err
 	}
 	voice := voiceIn(w.voice(ctx, outcome.Facility, transmission.StationID),
 		transmission.SaidIn(), transmission.StationID)
@@ -540,7 +556,7 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 	if err != nil {
 		w.log.Error("transmission could not be encoded",
 			"flight_id", outcome.FlightID, "transmission_id", transmission.ID, "error", err)
-		return nil
+		return true, nil
 	}
 	envelope.StationID = transmission.StationID
 	// The correlation is the turn the pilot spoke, carried through the
@@ -563,36 +579,73 @@ func (w *Worker) send(ctx context.Context, decided event.Envelope, outcome atcru
 			Role: outcome.Role, FrequencyHz: transmission.FrequencyHz,
 		},
 	}); err != nil {
-		return err
+		return false, err
 	}
-	if _, err := w.stream.Publish(ctx, gateway.EgressStream(outcome.FlightID), envelope); err != nil {
-		return err
+	if settled, err := w.settle(ctx, waiting, FateSaid, gateway.EgressStream(outcome.FlightID), envelope); err != nil || !settled {
+		return false, err
 	}
 	if !transmission.Datalink {
-		// Datalink is not on the air: nobody else hears it, and it holds
-		// the channel for nobody.
+		// Datalink is not on the air: nobody else hears it, it holds the
+		// channel for nobody, and it waited for nobody.
 		w.partyLine(ctx, decided, transmission, voice, listeners, heard)
-	}
-	// After the frames, so the words reach a HUD no sooner than the voice.
-	// A failure leaves it in line, and the record is written on the retry: a
-	// line missing from the pilot's record is worse than one said twice, and
-	// the egress envelope's stable ID keeps it from being said twice.
-	if err := w.aired(ctx, decided, now); err != nil {
-		return err
-	}
-	if !transmission.Datalink {
 		if !unheard {
 			w.markInUse(ctx, transmission, site, now)
 		}
-		// Datalink waits for nobody, so it says nothing about the channel.
 		w.noteWait(ctx, transmission, site, timing, now)
+	}
+	// After the frames, so the words reach a HUD no sooner than the voice, and
+	// last, because a failure leaves it in line for drain to do only this again.
+	if err := w.aired(ctx, decided, now); err != nil {
+		return true, err
 	}
 	w.log.Info("transmission queued", append([]any{
 		"flight_id", outcome.FlightID, "role", outcome.Role, "station", transmission.StationID,
 		"generation", generation, "epoch", record.Epoch, "turn_id", envelope.CorrelationID,
 		"frequency_hz", int64(transmission.FrequencyHz), "datalink", transmission.Datalink,
 	}, timing.hops(now, time.Time{}, 0)...)...)
-	return nil
+	return true, nil
+}
+
+// settle records what becomes of a transmission and publishes it. It is false
+// where that has been settled or is no longer this console's to do. One that was
+// never in line has nobody to race, and is only published.
+func (w *Worker) settle(ctx context.Context, waiting Waiting, fate Fate, stream string, envelope event.Envelope) (bool, error) {
+	if waiting.ID == "" {
+		_, err := w.stream.Publish(ctx, stream, envelope)
+		return err == nil, err
+	}
+	settled, ours, err := w.airtime.Settle(ctx, waiting.Station, w.config.Consumer, waiting.ID,
+		Settlement{Fate: fate, Stream: stream, Envelope: envelope})
+	if err != nil || !ours {
+		return false, err
+	}
+	_, err = w.airtime.Publish(ctx, settled)
+	return err == nil, err
+}
+
+// finish does what is left of a transmission a console settled and then stopped,
+// or failed, before it had taken it out of the line. What was settled is
+// published as it was recorded, and nothing is decided again: not even where
+// the words have gone out of date since, because the pilot may have them.
+func (w *Worker) finish(ctx context.Context, waiting Waiting) error {
+	published, err := w.airtime.Publish(ctx, *waiting.Settled)
+	if err != nil || waiting.Settled.Fate != FateSaid {
+		return err
+	}
+	now := w.config.Now()
+	if outcome, ok := event.Read[atcruntime.OutcomeEvent](waiting.Decided, waiting.Decided.Type); published && ok &&
+		outcome.Outcome.Transmission != nil && !outcome.Outcome.Transmission.Datalink {
+		// Sent only now, so nobody else on the channel has heard it either.
+		said, site, hearing := *outcome.Outcome.Transmission, w.siteOf(ctx, outcome.FlightID, waiting.Station), ""
+		if w.hearings != nil {
+			hearing = said.ID
+		}
+		w.partyLine(ctx, waiting.Decided, said, voiceIn(w.voice(ctx, outcome.Facility, said.StationID), said.SaidIn(), said.StationID),
+			w.othersOn(ctx, outcome.FlightID, said.FrequencyHz, now), hearing)
+		w.markInUse(ctx, said, site, now)
+		w.noteWait(ctx, said, site, waiting.Timing, now)
+	}
+	return w.aired(ctx, waiting.Decided, now)
 }
 
 // expectHearing finds the other aircraft on the channel and records every real

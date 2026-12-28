@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/event"
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
@@ -54,7 +55,12 @@ type PilotsConfig struct {
 	// Optional: nil is never.
 	Arrived           func(flightID string) bool
 	StoppedForTraffic func(flightID string) bool
-	Now               func() time.Time
+	// Standing is what an aircraft on the ground is doing and what it waits for,
+	// false for one in the air or not known. It goes in the warning about an
+	// aircraft cleared for takeoff that stands still. Optional: without it there
+	// is no such warning.
+	Standing func(flightID string) (motion.Standing, bool)
+	Now      func() time.Time
 }
 
 // Pilots flies the radio of every AI aircraft aboard one cockpit: it keeps
@@ -155,6 +161,8 @@ type pilotMind struct {
 	stall    string
 	stalled  time.Time
 	reported string
+	// takeoff is a takeoff clearance heard and not used yet.
+	takeoff takeoffClearance
 	// asked is when the pilot last asked for the menu of the channel it is
 	// on, having none.
 	asked time.Time
@@ -201,6 +209,7 @@ func (p *Pilots) Heard(h Heard) {
 	m.window = h.FrequencyHz
 	m.mind.Heard++
 	m.owed = append(m.owed, h.Elements...)
+	m.takeoff.hear(h.Elements, h.At)
 	for _, element := range h.Elements {
 		if element.Kind == contract.ElementContact && element.Frequency != 0 {
 			m.mind.Contact = element.Frequency
@@ -261,11 +270,16 @@ func (p *Pilots) tick(ctx context.Context) {
 	// Asked before taking p.mu: the position comes from whoever flies the
 	// aircraft, under a lock of its own.
 	stopped, arrived := map[string]bool{}, map[string]bool{}
-	blocked := map[string]bool{}
+	blocked, standing := map[string]bool{}, map[string]motion.Standing{}
 	for id := range aboard {
 		blocked[id] = p.cfg.StoppedForTraffic != nil && p.cfg.StoppedForTraffic(id)
 		stopped[id] = p.cockpit.Stopped(id, now)
 		arrived[id] = p.cfg.Arrived != nil && p.cfg.Arrived(id)
+		if p.cfg.Standing != nil {
+			if s, onGround := p.cfg.Standing(id); onGround {
+				standing[id] = s
+			}
+		}
 	}
 	var todo, ready []work
 	type flying struct {
@@ -298,6 +312,11 @@ func (p *Pilots) tick(ctx context.Context) {
 			m.mind.Menu = nil
 		}
 		m.mind.StoppedForTraffic = blocked[id]
+		if s, onGround := standing[id]; onGround {
+			p.watchTakeoff(id, m, now, s, stopped[id])
+		} else if p.cfg.Standing != nil {
+			m.takeoff = takeoffClearance{}
+		}
 		// A stand-by answer may outlast the original traffic picture.
 		stillWaiting := m.mind.PressedKey == trafficReport && m.mind.Heard > m.mind.PressedHeard &&
 			now.Sub(m.mind.PressedAt) >= RepeatMax

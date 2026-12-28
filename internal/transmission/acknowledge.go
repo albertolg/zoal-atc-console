@@ -156,7 +156,11 @@ func (w *Worker) acknowledge(ctx context.Context, delivery event.Delivery) error
 // one. Without it a role waits for a readback of words the pilot never heard.
 // Every role undoes what it said on a failed delivery and says nothing, so this
 // cannot start a conversation.
-func (w *Worker) undelivered(ctx context.Context, decided event.Envelope, outcome atcruntime.OutcomeEvent, transmission contract.Transmission, record flight.Record, reason string) error {
+//
+// It is false where the transmission turns out to be settled, or another
+// console's to settle (Airtime.Settle).
+func (w *Worker) undelivered(ctx context.Context, waiting Waiting, outcome atcruntime.OutcomeEvent, record flight.Record, reason string) (bool, error) {
+	transmission := *outcome.Outcome.Transmission
 	input := contract.Input{
 		EventID:    transmission.ID + ":undelivered",
 		Kind:       contract.InputDeliveryResult,
@@ -179,26 +183,30 @@ func (w *Worker) undelivered(ctx context.Context, decided event.Envelope, outcom
 	if err != nil {
 		w.log.Error("could not build delivery input",
 			"flight_id", outcome.FlightID, "transmission_id", transmission.ID, "error", err)
-		return nil
+		return true, nil
 	}
-	controllerInput.Trace(decided)
-	_, err = w.stream.Publish(ctx, atcruntime.InputStreamFor(outcome.Role, controllerInput.FlightID), controllerInput)
-	return err
+	controllerInput.Trace(waiting.Decided)
+	return w.settle(ctx, waiting, FateUnsaid, atcruntime.InputStreamFor(outcome.Role, controllerInput.FlightID), controllerInput)
 }
 
 // stale tells the controller that a transmission went unsaid because its words
-// stopped being true while it waited for the channel.
-func (w *Worker) stale(ctx context.Context, waiting Waiting, outcome atcruntime.OutcomeEvent) error {
+// stopped being true while it waited for the channel. Like undelivered, it is
+// false where that is not so or not this console's to say.
+func (w *Worker) stale(ctx context.Context, waiting Waiting, outcome atcruntime.OutcomeEvent) (bool, error) {
 	transmission := *outcome.Outcome.Transmission
 	record, _, err := w.flights.Get(ctx, outcome.FlightID)
 	if err != nil {
-		return err
+		return false, err
+	}
+	settled, err := w.undelivered(ctx, waiting, outcome, record, contract.DeliveryStale)
+	if err != nil || !settled {
+		return false, err
 	}
 	w.log.Info("transmission not said, out of date before the channel was free",
 		"flight_id", outcome.FlightID, "role", outcome.Role, "station", transmission.StationID,
 		"transmission_id", transmission.ID, "category", transmission.Category,
 		"waited", w.config.Now().Sub(waiting.Decided.OccurredAt).Round(time.Second))
-	return w.undelivered(ctx, waiting.Decided, outcome, transmission, record, contract.DeliveryStale)
+	return true, nil
 }
 
 // reasonNotListening is a transmission never sent, because the aircraft was

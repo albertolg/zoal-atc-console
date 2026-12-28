@@ -241,3 +241,53 @@ func TestAtTheHoldLineTheRunwayGoesBackWhenTheCancellationIsHeard(t *testing.T) 
 	pavement, spot = has27L(runways)
 	assert.False(t, pavement || spot)
 }
+
+// Speaking gives the pilot longer once, not for as long as they go on speaking.
+func TestAPilotWhoKeepsTalkingDoesNotKeepTheRunway(t *testing.T) {
+	h, _ := standingOn27L(t)
+	silentFor(t, h, time.Minute)
+	delivered(t, h, hears(t, h, 30*time.Second, stillCleared27L).ID, true)
+	for range 5 {
+		h.Captured(towerState(t, h).PilotTurns + 1)
+		silentFor(t, h, 30*time.Second)
+	}
+	h.Captured(towerState(t, h).PilotTurns + 1)
+	hears(t, h, 30*time.Second, leave27L)
+}
+
+// One that has not heard the cancellation was offered "clear of runway", which sends a
+// departure back to Ground.
+func TestADepartureThatLostItsClearanceIsNotOfferedClearOfTheRunway(t *testing.T) {
+	h, _ := clearedAtTheLine(t)
+	delivered(t, h, towerState(t, h).Clearance.ID, true)
+	silentFor(t, h, 90*time.Second)
+	delivered(t, h, hears(t, h, 30*time.Second, stillCleared27L).ID, true)
+	silentFor(t, h, time.Minute)
+	delivered(t, h, hears(t, h, 30*time.Second, stayShortOf27L).ID, false)
+	menu, _, err := h.Menu(t.Context())
+	require.NoError(t, err)
+	assert.True(t, menu.Lists("ready_departure"))
+	assert.False(t, menu.Lists("runway_vacated"))
+}
+
+// It took off on the clearance it had heard: neither the cancellation nor the clearance
+// after it was played. Tower took it for an arrival and never sent it on.
+func TestADepartureWhoseLastClearanceWasNotPlayedIsSentToDeparture(t *testing.T) {
+	h, _ := clearedAtTheLine(t)
+	delivered(t, h, towerState(t, h).Clearance.ID, true)
+	silentFor(t, h, 90*time.Second)
+	delivered(t, h, hears(t, h, 30*time.Second, stillCleared27L).ID, true)
+	silentFor(t, h, time.Minute)
+	delivered(t, h, hears(t, h, 30*time.Second, stayShortOf27L).ID, false)
+	again, err := h.Press(t.Context(), "ready_departure")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission, again.NoActionReason)
+	delivered(t, h, again.Transmission.ID, false)
+	require.Nil(t, towerState(t, h).Clearance)
+
+	own := moving(ual436, 160)
+	own.OnGround = false
+	h.World(seenFrom(own))
+	reportAfter(t, h, 30*time.Second)
+	assert.Equal(t, string(contract.RoleDeparture), towerState(t, h).HandedTo)
+}

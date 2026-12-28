@@ -162,6 +162,7 @@ func span(d time.Duration) string {
 // policy here looks.
 var turnFields = map[string]bool{
 	"issuedAtTurn": true, "ordinal": true, "armed_at_turn": true, "turns_captured": true,
+	"turns": true, // tower.Standing
 }
 
 func ordinals(value any, turns uint64) any {

@@ -117,11 +117,11 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	case onGround && crossing != nil && crossing.HoldShort == "":
 		// Put across and going back to Ground on the other side: there is
 		// nothing to ask Tower for until then.
-	case onGround && workedThisArrival(state) && !callsWhenReady &&
+	case onGround && workedThisArrival(state) && state.HeldShort.cancelled() == nil &&
 		(clearance == nil || clearance.Kind.Arrival()):
 		// Landed on this position's runway: the report that gives it back. A
-		// takeoff clearance holds the runway too, and an aircraft holding short
-		// for departure has nothing to be clear of.
+		// takeoff clearance holds the runway too, also for a while after it is
+		// cancelled, and a departure has nothing to be clear of.
 		vacated := station + ", " + callsign + ", clear of the runway"
 		offer(menuVacated, "Clear of runway", vacated, intentRunwayVacated, nil)
 	case onGround && clearance == nil && state.HandedTo == "":

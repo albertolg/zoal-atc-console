@@ -86,6 +86,12 @@ const (
 // the two is ahead is judged the same way for both, off the nose and along the
 // route still to taxi.
 func (f *Flight) closingOn() bool {
+	_, closing := f.following()
+	return closing
+}
+
+// following is the aircraft closingOn stops for.
+func (f *Flight) following() (Neighbour, bool) {
 	var path []Point
 	if f.taxi != nil {
 		path = f.taxi.ahead(f.State.Position, FollowM)
@@ -104,7 +110,7 @@ func (f *Flight) closingOn() bool {
 			continue
 		}
 		if neighbour.Piloted {
-			return true
+			return neighbour, true
 		}
 		// Each is ahead of the other, as when two converge on a junction: the
 		// nearer one goes and the other waits. If both waited, neither would
@@ -113,9 +119,9 @@ func (f *Flight) closingOn() bool {
 			(back > ahead || back == ahead && f.State.Position.LatitudeDeg < other.Position.LatitudeDeg) {
 			continue
 		}
-		return true
+		return neighbour, true
 	}
-	return false
+	return Neighbour{}, false
 }
 
 // aheadM is how far ahead of s, at the nearer of off its nose and along the

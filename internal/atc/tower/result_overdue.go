@@ -163,6 +163,7 @@ func (m *Module) takeoffUnresolved(ctx context.Context, rec *recorder, state Sta
 	_, taken, _ := m.take(ctx, input, on, purposeDeparture, departureHold)
 	taken = m.keepIntersections(ctx, input, surface, on, purposeDeparture) && taken
 	if !standing.resultOverdue(input.Since()) || input.World.Ownship.GroundspeedKts > stoppedKts {
+		m.keepTurn(ctx, input, on, standing.Initial)
 		return contract.Outcome{}, false, nil
 	}
 	initial, _ := m.divergingHeading(ctx, input, on)
@@ -173,6 +174,9 @@ func (m *Module) takeoffUnresolved(ctx context.Context, rec *recorder, state Sta
 			return out, true, err
 		}
 	} else if !possible {
+		return contract.Outcome{}, false, nil
+	}
+	if _, free := m.takeTurn(ctx, input, surface, on, initial); !free {
 		return contract.Outcome{}, false, nil
 	}
 	m.spotUntilEntered(ctx, input, on, meters)

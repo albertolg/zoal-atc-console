@@ -127,6 +127,7 @@ func (m *Module) give(ctx context.Context, input contract.Input, pavementName st
 	}
 	for end := range strings.SplitSeq(pavementName, "/") {
 		m.giveSpot(ctx, input, end)
+		m.forget(ctx, input, recordDeparting, end)
 	}
 	return err == nil
 }

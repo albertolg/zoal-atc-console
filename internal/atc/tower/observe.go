@@ -185,6 +185,13 @@ func leftTheLine(crossing Crossing, meters float64) bool {
 // next. The release does not depend on the handoff being heard, so an aircraft
 // that has left this frequency still frees the runway.
 func (m *Module) released(ctx context.Context, rec *recorder, state State, input contract.Input, reason string, next contract.Role) (contract.Outcome, error) {
+	if next == contract.RoleDeparture {
+		var initial initialHeading
+		if state.Clearance != nil {
+			initial = state.Clearance.Initial
+		}
+		m.takenOff(ctx, input, saidRunway(state), initial)
+	}
 	if !m.give(ctx, input, state.HoldsPavement) {
 		return rec.Silent("tower_runway_release_failed")
 	}
@@ -210,10 +217,14 @@ func (m *Module) keptToDepart(ctx context.Context, rec *recorder, state State, i
 }
 
 // departing is an aircraft this position has as a departure: held short for
-// the runway, lined up on it, cleared off it, or holding it to leave.
+// the runway, lined up on it, cleared off it, or holding it to leave. So is one whose
+// last clearance was not played: it may be going on the one before.
 func departing(state State) bool {
 	if standing := state.Clearance; standing != nil &&
 		(standing.Kind == ClearanceLineUp || standing.Kind == ClearanceTakeoff) {
+		return true
+	}
+	if unheard := state.Unheard; unheard != nil && (unheard.Kind == ClearanceLineUp || unheard.Kind == ClearanceTakeoff) {
 		return true
 	}
 	return state.HeldShort != nil || state.HoldPurpose == purposeDeparture
@@ -465,7 +476,10 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
 		return rec.Silent("tower_line_up_traffic_not_seen_lately")
 	}
-	if _, taken, _ := m.takeForDeparture(ctx, input, surface, on); !taken {
+	if _, taken, reason := m.takeForDeparture(ctx, input, surface, on, initial); !taken {
+		if reason == reasonDepartureAcross {
+			return rec.Silent("tower_line_up_departure_across_its_course")
+		}
 		return rec.Silent("tower_line_up_runway_still_held")
 	}
 	rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeDeparture})
@@ -536,7 +550,7 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 		// Somebody else is next: a departure lined up, or an arrival cleared.
 		return m.lineUp(ctx, rec, state, input, on, "")
 	}
-	standing, taken, _ := m.takeForDeparture(ctx, input, surface, on)
+	standing, taken, _ := m.takeForDeparture(ctx, input, surface, on, initial)
 	if !taken {
 		if standing.FlightID != "" && standing.Purpose == purposeDeparture {
 			return m.lineUp(ctx, rec, state, input, on, standing.FlightID)

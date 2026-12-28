@@ -216,6 +216,17 @@ func (f *sky) stoppedForTraffic(flightID string) bool {
 	return found && flown.flight.StoppedForTraffic()
 }
 
+// standing is the pilots' Standing hook.
+func (f *sky) standing(flightID string) (motion.Standing, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	if !found {
+		return motion.Standing{}, false
+	}
+	return flown.flight.Standing()
+}
+
 // obey is the pilots' Fly hook: what an AI pilot read back, flown. Until it
 // has departed the instructions are about its origin; after, its
 // destination.

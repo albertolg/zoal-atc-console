@@ -69,10 +69,14 @@ func meet(a, b contract.Runway) (geo.Point, bool) {
 	if len(a.Ends) != 2 || len(b.Ends) != 2 {
 		return geo.Point{}, false
 	}
-	from := a.Ends[0].Position()
-	ax, ay := from.OffsetMeters(a.Ends[1].Position())
-	bx, by := from.OffsetMeters(b.Ends[0].Position())
-	toX, toY := from.OffsetMeters(b.Ends[1].Position())
+	return linesCross(a.Ends[0].Position(), a.Ends[1].Position(), b.Ends[0].Position(), b.Ends[1].Position())
+}
+
+// linesCross is where the line between two places crosses the line between two others.
+func linesCross(from, to, otherFrom, otherTo geo.Point) (geo.Point, bool) {
+	ax, ay := from.OffsetMeters(to)
+	bx, by := from.OffsetMeters(otherFrom)
+	toX, toY := from.OffsetMeters(otherTo)
 	dx, dy := toX-bx, toY-by
 	area := ax*dy - ay*dx
 	if area == 0 {
@@ -82,7 +86,6 @@ func meet(a, b contract.Runway) (geo.Point, bool) {
 	if alongA < 0 || alongA > 1 || alongB < 0 || alongB > 1 {
 		return geo.Point{}, false
 	}
-	to := a.Ends[1].Position()
 	return from.Destination(from.BearingTo(to), from.DistanceNM(to)*alongA), true
 }
 
@@ -281,13 +284,19 @@ func turningOff(on pavement, ownship contract.AircraftState) bool {
 			angleBetween(course, start.BearingTo(far.Position())) >= turningOffDeg
 }
 
-// takeForDeparture takes the runway and its intersections for a takeoff clearance.
-func (m *Module) takeForDeparture(ctx context.Context, input contract.Input, surface contract.Surface, on pavement) (contract.RunwayHold, bool, string) {
+// takeForDeparture takes the runway and its intersections for a takeoff clearance, and
+// its turn among the departures off other runways.
+func (m *Module) takeForDeparture(ctx context.Context, input contract.Input, surface contract.Surface, on pavement, initial initialHeading) (contract.RunwayHold, bool, string) {
+	if standing, free := m.takeTurn(ctx, input, surface, on, initial); !free {
+		return standing, false, reasonDepartureAcross
+	}
 	if standing, free := m.takeIntersections(ctx, input, surface, on, purposeDeparture); !free {
+		m.forget(ctx, input, recordDeparting, on.spoken)
 		return standing, false, "crossing_runway_in_use"
 	}
 	standing, taken, reason := m.take(ctx, input, on, purposeDeparture, departureHold)
 	if !taken {
+		m.forget(ctx, input, recordDeparting, on.spoken)
 		m.giveIntersections(ctx, input, surface, on)
 	}
 	return standing, taken, reason
