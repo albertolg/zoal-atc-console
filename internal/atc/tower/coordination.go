@@ -22,6 +22,8 @@ func (m *Module) handleCoordination(ctx context.Context, state State, input cont
 		return m.groundHandoff(ctx, rec, state, input, event)
 	case coordinationApproachHandoff:
 		return m.approachHandoff(ctx, rec, state, input, event)
+	case coordinationWayHeld:
+		return m.wayIsHeld(ctx, rec, state, input, event)
 	case coordinationReleased:
 		return m.releaseAnswered(ctx, rec, state, input, event)
 	case coordinationEmergencyTraffic:

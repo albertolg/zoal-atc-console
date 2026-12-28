@@ -166,14 +166,15 @@ func TestADepartureCallsAgainstItsSchedule(t *testing.T) {
 	assert.Equal(t, late.Add(15*time.Minute), callTime(30*time.Minute, timetable.TimeOfDay(late), late), "00:05, across midnight")
 }
 
-// A departure is put at its stand three quarters of an hour before it takes
-// off and stands there twenty minutes before it calls, so a pilot loading in
-// at a field finds the next 45 minutes' departures already parked rather than
-// watching each appear and call. One loaded at 12:00 taking off at 12:44 calls
+// A departure is put at its stand fifty minutes before it takes off and stands
+// there 25 minutes before it calls, so a pilot loading in at a field finds the
+// next 50 minutes' departures already parked rather than watching each appear
+// and call. One loaded at 12:00 taking off at 12:44 calls
 // at 12:19, on its schedule.
 func TestADepartureStandsBeforeItCalls(t *testing.T) {
-	assert.Equal(t, 45*time.Minute, departBefore)
-	assert.Equal(t, 20*time.Minute, departBefore-taxiOut-callBefore, "parked before its call")
+	assert.Equal(t, 50*time.Minute, departBefore)
+	assert.Equal(t, 5*time.Minute, departLatest)
+	assert.Equal(t, 25*time.Minute, departBefore-taxiOut-callBefore, "parked before its call")
 	noon := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
 	assert.Equal(t, noon.Add(19*time.Minute), callTime(12*time.Hour+44*time.Minute, timetable.TimeOfDay(noon), noon))
 }
@@ -288,7 +289,7 @@ func TestADepartureIsNotBoardedAtAStandHeldForAnArrival(t *testing.T) {
 
 	s := &spawner{standHolds: authority, log: slog.New(slog.DiscardHandler)}
 	f := timetable.Flight{ID: 780, Origin: "CYYZ"}
-	until := standHeldUntil(now, 40*time.Minute)
+	until := standHeldUntil(now.Add(15 * time.Minute))
 	stand := s.standFor(context.Background(), stands, map[string]bool{}, nil, need("C", 35.9), f, "ai:tt:780", until)
 	require.NotNil(t, stand)
 	assert.Equal(t, "Gate A9", stand.Name, "never the gate Ground holds")
@@ -305,11 +306,9 @@ func TestADepartureIsNotBoardedAtAStandHeldForAnArrival(t *testing.T) {
 	assert.NotNil(t, down.standFor(context.Background(), stands, map[string]bool{}, nil, need("C", 35.9), f, "ai:tt:1", until))
 }
 
-// A departure holds its stand from boarding until a quarter of an hour past
-// its off-block time, and one boarded with less than its taxi time left holds
-// it a quarter of an hour from now.
+// A departure holds its stand from boarding until a quarter of an hour past its
+// off-block time, which is ten minutes after it calls.
 func TestADepartureHoldsItsStandPastItsOffBlockTime(t *testing.T) {
 	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
-	assert.Equal(t, now.Add(45*time.Minute), standHeldUntil(now, 45*time.Minute))
-	assert.Equal(t, now.Add(15*time.Minute), standHeldUntil(now, 10*time.Minute))
+	assert.Equal(t, now.Add(25*time.Minute), standHeldUntil(now))
 }

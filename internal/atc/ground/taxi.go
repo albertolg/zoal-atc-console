@@ -37,6 +37,8 @@ type amendment struct {
 	Reason contract.Words
 	// Around are aircraft standing where no route may pass (reroute).
 	Around []geo.Point
+	// Clear is an aircraft the route has to pass with room for both wings (breakHeadOn).
+	Clear *contract.Track
 	// Round is pavement the route may not go over the way it is held (roundReserved).
 	Round []contract.SurfaceZone
 	// On is the piece of taxiway the aircraft is on, the way it points, where
@@ -189,6 +191,10 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		}
 	}
 
+	if change.Clear != nil && !m.clearOf(ctx, field, input, *change.Clear, places) {
+		return rec.Silent("ground_way_round_blocked")
+	}
+
 	// A target this position cannot account for, or one coming the other way,
 	// stops the aircraft before any authority is taken. An aircraft going the
 	// same way is a queue, and the instruction goes out behind it.
@@ -224,7 +230,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	}
 	holds := field.holdPoints(places, arrival, flow)
 	reservedTo := reserveUpTo(field, places, path, arrival, destination.place, holds)
-	reservation, authoritative := m.reserveRoute(ctx, input, places, reservedTo)
+	reservation, authoritative := m.reserveNewRoute(ctx, input, places, reservedTo)
 	if authoritative && !reservation.Granted {
 		rec.refused = reservation.Conflicts
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{

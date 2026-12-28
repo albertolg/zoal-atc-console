@@ -412,16 +412,16 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 		// carried on while it is clear, as far as one is for traffic.
 		return contract.Outcome{}, false, nil
 	}
-	if vectoring.Visual && !state.FieldInSight && !vectoring.InstrumentExpected && procedure.Ident != "" {
-		return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Base: true, Expected: true},
-			expectInsteadWords(procedure, vectoring.Runway))
-	}
 	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); outbound > lastBaseNM {
 		// A downwind that ended beyond the last base, at the end of an
 		// extension, is turned back toward it. A base square to final from
 		// there would cross the centreline beyond the window it can be joined
 		// in.
 		heading = f.windowHeading(ownship)
+	}
+	if vectoring.Visual && !state.FieldInSight && !vectoring.InstrumentExpected && procedure.Ident != "" {
+		return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Base: true, Expected: true},
+			expectInsteadWords(procedure, vectoring.Runway))
 	}
 	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Base: true})
 }

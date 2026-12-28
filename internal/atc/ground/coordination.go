@@ -24,6 +24,10 @@ func (m *Module) handleCoordination(ctx context.Context, state State, input cont
 		return m.keptByTower(rec, state, event)
 	case coordinationHandoffAccepted:
 		return m.handoffAccepted(ctx, rec, state, input, event)
+	case coordinationWayReturned:
+		return m.wayReturned(ctx, rec, state, input, event)
+	case coordinationWayWanted:
+		return m.wayWanted(ctx, rec, state, input, event)
 	case coordinationHandoffRefused:
 		return m.handoffRefused(rec, state, event)
 	default:

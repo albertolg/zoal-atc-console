@@ -21,6 +21,9 @@ import (
 // heardOn is the channel a flight outside the bubble was chosen for being
 // heard on; 0 is a flight inside it, flown whatever its channel.
 func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetable.Point, now time.Time, heardOn contract.FrequencyHz, with *aloft) {
+	if s.airframeAboard(f) {
+		return // boarded this very tick, as another of its flights
+	}
 	heading := 0.0
 	if p.TrackDeg != nil {
 		heading = float64(*p.TrackDeg)
@@ -81,7 +84,7 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 		// slowed to.
 		fl.Speed(0)
 	}
-	if !s.board(ctx, f, flightID, fl, fixes, base, now) {
+	if !s.board(ctx, f, flightID, fl, fixes, base, 0, now) {
 		// Not flown here. Another console flying it holds the same code under
 		// the same flight ID; otherwise nobody squawks it, and it goes back.
 		if _, elsewhere := s.refused[f.ID]; !elsewhere && s.codes != nil {

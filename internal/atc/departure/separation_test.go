@@ -80,7 +80,9 @@ func TestADepartureBehindIsNotClimbedIntoTheLevelAhead(t *testing.T) {
 	h := separatedDeparture(t, book, judgementStub{
 		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "8000"},
 	})
-	h.World(ahead(out(6, 45, 4000), "ac21", 2, 6000))
+	climbing := ahead(out(6, 45, 4000), "ac21", 2, 6000)
+	climbing.Tracks[len(climbing.Tracks)-1].VerticalSpeedFpm = 1500
+	h.World(climbing)
 
 	result, err := h.Pilot(context.Background(), "request eight thousand")
 	require.NoError(t, err)

@@ -73,7 +73,8 @@ func (m *Module) pushAheadOf(ctx context.Context, field *diagram, input contract
 	push := append(contract.ZonesAlong(facility, flightID, "pushback", until, plan.path), faced)
 	push = append(push, pushStops(facility, flightID, until, plan.path)...)
 	// Asked for and not kept: the marks, as for every push, and the way on.
-	asked := marked(push, "pushback")
+	asked := append(marked(push, "pushback"), marksOf(givenBack, "pushback", push)...)
+	asked = append(asked, marksOf(wanted, "pushback", push)...)
 	asked = append(asked, contract.ZonesAlong(facility, flightID, "pushback", until, plan.onward)[2:]...)
 	reservation, err := m.zones.Reserve(ctx, append(slices.Clone(push), asked...))
 	if err != nil || !reservation.Granted {

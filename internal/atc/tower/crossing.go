@@ -44,6 +44,7 @@ func (m *Module) cross(ctx context.Context, rec *recorder, state State, input co
 			Runway: on.spoken, Reason: refusal.reason, At: placeOf(input.World.Ownship),
 		})
 		m.waitForATurn(ctx, rec, input, surface, on, crossing, refusal)
+		m.workTheWay(rec, input, on, crossing, refusal)
 		return rec.speak(input, contract.CategoryInstruction, crossingUnavailableWords(callsign, on.spoken, refusal.words))
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, said)
@@ -101,6 +102,10 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 			Pavement: on.name, Reason: "traffic_coming_beyond", HeldBy: track.Callsign,
 		})
 		return refusal{reason: "traffic_coming_beyond", words: reasonTrafficBeyond}, true
+	}
+	// Last, so that Ground is asked for it only when the crossing could be given.
+	if !crossing.hasTheWay() {
+		return refusal{reason: reasonWayGivenBack}, true
 	}
 	standing, taken, reason := m.take(ctx, input, on, purposeCrossing, crossingHold)
 	if !taken {

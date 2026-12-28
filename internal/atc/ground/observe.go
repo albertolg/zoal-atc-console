@@ -96,18 +96,29 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if state.Merge != nil && !state.HandedToTower && state.AwayAtTower == "" && state.OfferedToTower == "" {
 		return m.watchMerge(ctx, rec, field, state, input)
 	}
-	if outcome, decided, err := m.watchRamp(ctx, rec, field, state, input); decided || err != nil {
+	// Two bound for one junction from different sides are put in order before either is
+	// stopped for what is ahead of it.
+	order := m.orderAtJoins(ctx, field, state, input)
+	ahead := order.withoutThem(input)
+	if outcome, decided, err := m.watchRamp(ctx, rec, field, state, ahead); decided || err != nil {
 		return outcome, err
 	}
 	push := m.pushAhead(ctx, field, state, input)
 	if push == nil || push.out {
 		// One still to be pushed is not on the route, so no other way goes round it.
-		if outcome, decided, err := m.breakHeadOn(ctx, rec, field, state, input); decided || err != nil {
+		if outcome, decided, err := m.breakHeadOn(ctx, rec, field, state, ahead, order); decided || err != nil {
 			return outcome, err
 		}
 	}
-	if outcome, decided, err := keepSpacing(rec, field, state, input, push); decided || err != nil {
-		return outcome, err
+	if order.waitFor != nil {
+		if outcome, decided, err := stopForJoin(rec, state, input, order); decided || err != nil {
+			return outcome, err
+		}
+	}
+	if order.waitFor == nil || state.SpacingHeld == "" {
+		if outcome, decided, err := keepSpacing(rec, field, state, ahead, push); decided || err != nil {
+			return outcome, err
+		}
 	}
 	// Before the aircraft is handed over at the runway it was sent to, because
 	// the field may now be departing another one.

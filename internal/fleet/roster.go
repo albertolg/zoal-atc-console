@@ -23,6 +23,8 @@ type roster struct {
 	lease *gateway.Lease
 	// who is each aircraft aboard, for saving it.
 	who map[string]aipilot.Aircraft
+	// unsaved is the ones among them not saved since they came aboard.
+	unsaved map[string]bool
 	// records is what a spawner knew of each aircraft adopted by a console
 	// with no spawner of its own. It is carried through this console's saves
 	// unchanged, because the next console needs it to let the aircraft go.
@@ -30,7 +32,8 @@ type roster struct {
 }
 
 func newRoster(store *redisstore.AIAircraftStore, log *slog.Logger) *roster {
-	return &roster{store: store, log: log, who: map[string]aipilot.Aircraft{}, records: map[string]spawnedAs{}}
+	return &roster{store: store, log: log, who: map[string]aipilot.Aircraft{},
+		unsaved: map[string]bool{}, records: map[string]spawnedAs{}}
 }
 
 // Holding is whether this console flies the fleet now.
@@ -68,7 +71,7 @@ func (r *roster) giveUp() {
 func (r *roster) boarded(aircraft aipilot.Aircraft) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.who[aircraft.FlightID] = aircraft
+	r.who[aircraft.FlightID], r.unsaved[aircraft.FlightID] = aircraft, true
 }
 
 // aircraft is every aircraft this console has boarded, by flight ID.
@@ -76,6 +79,20 @@ func (r *roster) aircraft() map[string]aipilot.Aircraft {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return maps.Clone(r.who)
+}
+
+// markSaved records that an aircraft has been saved.
+func (r *roster) markSaved(flightID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.unsaved, flightID)
+}
+
+// isUnsaved is whether an aircraft aboard has not been saved yet.
+func (r *roster) isUnsaved(flightID string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.unsaved[flightID]
 }
 
 // carry keeps the spawner record of an aircraft adopted without a spawner.
@@ -99,6 +116,7 @@ func (r *roster) drop(flightID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	delete(r.who, flightID)
+	delete(r.unsaved, flightID)
 	delete(r.records, flightID)
 }
 

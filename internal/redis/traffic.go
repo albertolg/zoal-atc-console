@@ -59,6 +59,15 @@ func (s *TrafficStore) PutParticipant(ctx context.Context, p traffic.Participant
 	return applied == 1, nil
 }
 
+// RemoveParticipant takes a flight out of the picture at once, rather than when its
+// last state is too old to draw.
+func (s *TrafficStore) RemoveParticipant(ctx context.Context, flightID string) error {
+	if err := s.redis.Raw().HDel(ctx, s.redis.Key("traffic", "participants"), flightID).Err(); err != nil {
+		return fmt.Errorf("redis traffic: remove participant %s: %w", flightID, err)
+	}
+	return nil
+}
+
 func (s *TrafficStore) Participants(ctx context.Context, now time.Time, maxAge time.Duration) ([]traffic.Participant, error) {
 	result, err := s.redis.Raw().HGetAll(ctx, s.redis.Key("traffic", "participants")).Result()
 	if err != nil {

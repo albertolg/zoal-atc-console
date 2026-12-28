@@ -47,6 +47,17 @@ const (
 // Without the port Ground still taxis aircraft. A single console sees every
 // route it has issued; what it cannot do is coordinate with a second one.
 func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []string, to string) (contract.SurfaceReservation, bool) {
+	return m.reserve(ctx, input, path, to, false)
+}
+
+// reserveNewRoute is reserveRoute for a route this flight does not have yet. It is
+// refused too for pavement an aircraft waiting to cross has asked for again
+// (way_back.go).
+func (m *Module) reserveNewRoute(ctx context.Context, input contract.Input, path []string, to string) (contract.SurfaceReservation, bool) {
+	return m.reserve(ctx, input, path, to, true)
+}
+
+func (m *Module) reserve(ctx context.Context, input contract.Input, path []string, to string, fresh bool) (contract.SurfaceReservation, bool) {
 	if m.zones == nil || len(path) < 2 {
 		return contract.SurfaceReservation{Granted: true}, false
 	}
@@ -55,6 +66,11 @@ func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []
 		input.Since().Add(routeAuthority), path)
 	_, after := piece(zones, path, to)
 	taking := append(slices.Clone(zones), marked(after, "taxi")...)
+	var asked []string
+	if fresh {
+		marks := marksOf(wanted, "", zones)
+		taking, asked = append(taking, marks...), namesOf(marks)
+	}
 	before, err := m.zones.Held(ctx, input.Station.Facility, input.Flight.ID)
 	if err != nil {
 		return contract.SurfaceReservation{}, true
@@ -66,8 +82,8 @@ func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []
 		return contract.SurfaceReservation{}, true
 	}
 	reservation = m.notPastAPush(ctx, input, taking, before, reservation)
-	if reservation.Granted && len(after) > 0 {
-		places := make([]string, 0, len(after))
+	if reservation.Granted && len(after)+len(asked) > 0 {
+		places := slices.Clone(asked)
 		for _, zone := range after {
 			places = append(places, zone.Place)
 		}
@@ -162,6 +178,12 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 		return
 	}
 	over := wentOver(field, input, instruction)
+	if instruction.GivenBack && !over {
+		if input.Since().Sub(instruction.Reserved) >= routeRenewal {
+			m.renewHeld(ctx, rec, input)
+		}
+		return
+	}
 	if !over && !instruction.Reserved.IsZero() && input.Since().Sub(instruction.Reserved) < routeRenewal {
 		return
 	}
@@ -661,7 +683,7 @@ func conflictPlace(field *diagram, zone contract.SurfaceZone) string {
 	if field == nil {
 		return ""
 	}
-	zone.Place = strings.TrimPrefix(zone.Place, pastCrossing)
+	zone.Place = unmarked(zone.Place)
 	if from, to, isSegment := zone.Between(); isSegment {
 		if taxiway, named := field.taxiwayBetween(from, to); named {
 			return taxiway

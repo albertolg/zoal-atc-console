@@ -184,7 +184,16 @@ type Aircraft struct {
 	Callsign string
 	ICAOType string
 	ModeS    uint32
+	// Unattended is an aircraft parked with no crew aboard. It reports where it
+	// stands, for the ones around it, and nothing else: its radio is off, no pilot
+	// works it, and it is reported less often.
+	Unattended bool `json:",omitempty"`
 }
+
+// unattendedEvery is how many times rarer an unattended aircraft's reports are.
+// Six seconds at the usual two: surveillance and the cockpits that draw it wait
+// fifteen before they take an aircraft for gone, so one report may be lost.
+const unattendedEvery = 3
 
 // IDPrefix begins the flight ID of every aircraft this console flies.
 const IDPrefix = flight.SimulatedPrefix
@@ -289,18 +298,21 @@ func (c *Cockpit) board(ctx context.Context, aircraft Aircraft, position Positio
 		b.tuned.Store(uint64(radio.Tuned))
 	}
 	b.squawk.Store(int64(radio.Squawk))
+	connected := gateway.Connected{Identity: identity, Language: string(contract.LanguageEnglish), At: now}
+	if !aircraft.Unattended {
+		// It takes a clearance by datalink where a field gives one.
+		connected.Capabilities = []string{wire.CapabilityDatalink}
+	}
 	if err := c.publish(ctx, gateway.PresenceStream, event.TypePluginConnected,
-		identity.ConnectionID+":connected", now, aircraft.FlightID, gateway.Connected{
-			Identity: identity, Language: string(contract.LanguageEnglish), At: now,
-			// It takes a clearance by datalink where a field gives one.
-			Capabilities: []string{wire.CapabilityDatalink},
-		}); err != nil {
+		identity.ConnectionID+":connected", now, aircraft.FlightID, connected); err != nil {
 		_ = c.own.Release(ctx, lease)
 		return err
 	}
-	if err := c.stream.EnsureGroup(ctx, gateway.EgressStream(aircraft.FlightID), gateway.EgressGroup); err != nil {
-		_ = c.own.Release(ctx, lease)
-		return err
+	if !aircraft.Unattended {
+		if err := c.stream.EnsureGroup(ctx, gateway.EgressStream(aircraft.FlightID), gateway.EgressGroup); err != nil {
+			_ = c.own.Release(ctx, lease)
+			return err
+		}
 	}
 	flying, stop := context.WithCancel(context.WithoutCancel(ctx))
 	b.stop, b.flying = stop, flying
@@ -487,6 +499,19 @@ func (c *Cockpit) Aboard() []string {
 	return out
 }
 
+// attended is the ones of them with a crew.
+func (c *Cockpit) attended() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make([]string, 0, len(c.flights))
+	for id, b := range c.flights {
+		if !b.aircraft.Unattended {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 func (c *Cockpit) renew(ctx context.Context) {
 	c.mu.Lock()
 	leases := make([]gateway.Lease, 0, len(c.flights))
@@ -536,9 +561,14 @@ func (c *Cockpit) landAll(ctx context.Context) {
 func (c *Cockpit) fly(ctx context.Context, b *boarded) {
 	defer close(b.done)
 	var radio sync.WaitGroup
-	radio.Go(func() { c.listen(ctx, b) })
+	every := c.cfg.TelemetryEvery
+	if b.aircraft.Unattended {
+		every *= unattendedEvery
+	} else {
+		radio.Go(func() { c.listen(ctx, b) })
+	}
 	c.report(ctx, b)
-	ticker := time.NewTicker(c.cfg.TelemetryEvery)
+	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	for {
 		select {

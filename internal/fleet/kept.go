@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
@@ -77,6 +78,9 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			s.giveUpOn(ctx, record.FlightID, epoch, err)
 			continue
 		}
+		if s.spawner != nil && k.Spawned != nil {
+			s.spawner.expectCall(record.FlightID, *k.Spawned)
+		}
 		boarding = append(boarding, record)
 		who[record.FlightID], expected[record.FlightID] = k, keptFlight{flown: k.Flown, saved: record.Body}
 	}
@@ -88,6 +92,15 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 		}
 	}
 	s.fleet.expect(expected, pilots)
+	// The earliest to call first, so those whose time passed while nobody flew
+	// them are given new calls in that order (callsResumed).
+	calls := func(record redisstore.KeptAircraft) time.Time {
+		if mind := who[record.FlightID].Mind; mind != nil {
+			return mind.ReadyAt
+		}
+		return time.Time{}
+	}
+	slices.SortStableFunc(boarding, func(a, b redisstore.KeptAircraft) int { return calls(a).Compare(calls(b)) })
 	for _, record := range boarding {
 		k := who[record.FlightID]
 		// What is flown on is read again once the lease is held (Resume): the
@@ -106,6 +119,9 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			}
 			if err := s.fleet.resume(newest.FlightID, &k.Flown, newest.Body); err != nil {
 				return aipilot.Radio{}, errors.Join(errCannotFlyOn, err)
+			}
+			if s.spawner != nil {
+				s.spawner.callsResumed(newest.FlightID, &k, newest.SavedAt, now)
 			}
 			if k.Mind != nil {
 				// Before the radio is on, or a menu that arrives first is lost.
@@ -156,16 +172,21 @@ func spawnedRecord(flightID string, saved *spawnedAs) (spawnedAs, bool) {
 	return spawnedAs{Timetable: id}, true
 }
 
-// save writes every aircraft aboard under the fleet epoch, and reports false
+// save writes every aircraft aboard under the fleet epoch, the resting ones only
+// every saveRestingEvery or when they are new, and reports false
 // when a newer holder has written one: this console no longer flies the fleet.
 func (s *holder) save(ctx context.Context, now time.Time) bool {
 	if !s.Holding() {
 		return true
 	}
 	who := s.aircraft()
+	resting := now.Sub(s.savedResting) >= saveRestingEvery
+	if resting {
+		s.savedResting = now
+	}
 	for _, id := range s.cockpit.Aboard() {
 		aircraft, known := who[id]
-		if !known {
+		if !known || aircraft.Unattended && !resting && !s.isUnsaved(id) {
 			continue
 		}
 		if !s.saveOne(ctx, aircraft, now) {
@@ -191,6 +212,7 @@ func (s *holder) saveOne(ctx context.Context, aircraft aipilot.Aircraft, now tim
 		s.log.Warn("ai aircraft not saved", "flight_id", aircraft.FlightID, "error", err)
 		return true
 	}
+	s.markSaved(aircraft.FlightID)
 	return written
 }
 

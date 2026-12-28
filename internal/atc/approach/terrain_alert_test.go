@@ -728,3 +728,68 @@ func TestTheTerrainAlertIsSaidInThePilotsLanguage(t *testing.T) {
 		}
 	}
 }
+
+// A cockpit that played none of the last instructions is left alone for a minute, and
+// not by this alert.
+func TestASilentCockpitIsAlertedToTheGroundAtOnce(t *testing.T) {
+	hills := &rising{feet: 2500}
+	h := (&warned{terrain: hills.relief()}).asking(t, relativeTo(8, 4, 279, 3000))
+	for range 2 {
+		_, turn := observed(t, h.Advance(5*time.Second), relativeTo(14, 4, 279, 3000))
+		require.NotNil(t, turn)
+		_, err := h.Delivery(context.Background(), contract.DeliveryResult{TransmissionID: turn.ID, Reason: "aircraft_speech_unavailable"})
+		require.NoError(t, err)
+	}
+	_, more := observed(t, h.Advance(5*time.Second), relativeTo(14.3, 4, 279, 3000))
+	require.Nil(t, more, "left alone")
+	hills.up = true
+	_, alert := observed(t, h.Advance(5*time.Second), sinkingAt(relativeTo(14.6, 4, 279, 0), 2600, 1000))
+	require.NotNil(t, alert)
+	assert.Equal(t, contract.CategorySafetyAlert, alert.Category)
+}
+
+// After the two tries it goes on being given while the ground is still ahead, as an
+// ordinary call every 30 seconds. One that plays ends that.
+func TestATerrainAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead(t *testing.T) {
+	for name, flown := range map[string]struct {
+		start, from contract.WorldView
+		groundFt    float64
+	}{
+		"told to climb":    {onTheDownwind, sinkingAt(onTheDownwind, 5500, 1000), 5000},
+		"told to check it": {besideTheFinal, sinkingAt(relativeTo(12, 0, trueCourse08R, 0), 2600, 1000), 2500},
+	} {
+		t.Run(name, func(t *testing.T) {
+			hills, from := &rising{feet: flown.groundFt}, flown.from
+			h := (&warned{terrain: hills.relief()}).asking(t, flown.start)
+			hills.up = true
+			var at []int
+			for second := 0; second <= 120; second += 5 {
+				text, next := observed(t, h.Advance(5*time.Second), from)
+				if !strings.Contains(text, "altitude alert") {
+					require.Nil(t, next, "nothing else is said meanwhile: %s", text)
+					continue
+				}
+				at = append(at, second)
+				if len(at) <= 2 {
+					assert.Equal(t, contract.CategorySafetyAlert, next.Category)
+				} else {
+					assert.NotEqual(t, contract.CategorySafetyAlert, next.Category, "ahead of nobody")
+					assert.False(t, next.Separates)
+				}
+				_, err := h.Delivery(context.Background(), contract.DeliveryResult{TransmissionID: next.ID, Reason: "aircraft_speech_unavailable"})
+				require.NoError(t, err)
+				assert.LessOrEqual(t, approachState(t, h).TerrainAlert.Attempts, 2)
+			}
+			assert.Equal(t, []int{0, 5, 35, 65, 95}, at)
+
+			heard := 0
+			for range 24 {
+				if text, _ := observed(t, h.Advance(5*time.Second), from); strings.Contains(text, "altitude alert") {
+					heard++
+					require.NoError(t, h.Played(context.Background()))
+				}
+			}
+			assert.Equal(t, 1, heard, "one that played is not given again")
+		})
+	}
+}

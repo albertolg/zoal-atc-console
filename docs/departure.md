@@ -2408,3 +2408,8 @@ contact" that was sent back with its climb is not said again either (Center's C1
 **What pilots hear.** The heading, a little later, where they heard nothing.
 
 **Tests.** `heading_unheard_test.go`, `heading_unheard_internal_test.go`. Not verified in the simulator.
+
+## A level is taken until the aircraft at it is seen leaving it (#1740)
+
+The check this position makes before it gives a level now counts an aircraft at the level it is still flying, as well as at the
+one it was given, until it is seen on its way (FAA JO 7110.65 5-5-5). The reasons and the numbers are in A148 (`docs/approach.md`).

@@ -77,6 +77,9 @@ that has passed) and asks to push at **off-block**, both seeded so a bank does n
 timetable carries off-block; the pilot is told it at boarding. The load test then boards from the timetable
 for a busy hour at CYYZ rather than sixty at once.
 
+As built, a departure whose call time has passed when it is put at its stand does not call at once: those of
+one field call three minutes apart (`traffic.md`, "The bubble").
+
 **Touches:** the spawner and `aipilot.Aircraft` (a schedule), `aipilot.Decide` (a call not before its time),
 `scripts/load_traffic.py` (board from the timetable). No controller.
 

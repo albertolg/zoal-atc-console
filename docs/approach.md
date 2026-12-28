@@ -4766,3 +4766,100 @@ where it was. They stayed 3.6 miles apart.
 **What pilots hear.** The same words, sometimes with a level one or two thousand feet higher.
 
 **Tests.** `level_taken_internal_test.go`. Not verified in the simulator.
+
+## A133: an arrival whose cockpit played nothing twice was never spoken to again
+
+**What happened.** Simulated Denver, kden/5, 28 December 2026. The machine stalled at minute 104, and SWA1365 heard neither the base it was given after
+its go-around nor the one after that. Both were taken back, as they should be. After two in a row not played, A88 gives nothing more until something has
+played there. A pilot who does not know that also says nothing, so nothing ever did. It flew on at 9,000 feet for 19 minutes, 88 miles out, with 557 reports looked at and
+nothing said. The only case in five recorded flights, but a real cockpit that drops out for a moment would be left the same way.
+
+**What changed** (`stale_decisions.go`, `leftAlone`). A cockpit that played neither of the last two is tried again a minute later, and every minute
+after that, with whatever the aircraft needs from where it is by then. It has to be identified and on the frequency, as for every call. The try takes its place at the
+back of the line of its own kind: a turn onto final does not go ahead there. Something played ends it, as before.
+
+**Why A88 still holds.** Such a cockpit is not sent the same turn on every report: one call a minute is the most. A handoff, traffic calls, answers and alerts
+never waited for it, and still do not.
+
+**What pilots hear.** After a drop-out, the next instruction within a minute, with no need to call.
+
+**Tests.** `silent_cockpit_internal_test.go`, `TestASilentCockpitIsAlertedToTheGroundAtOnce`. Not verified in the simulator.
+
+## A134: a base given beyond the last one was square to the final
+
+**What happened.** Found while flying SWA1365 on with A133. Past the last base, 22 miles out, the turn in leads back to where the final can be
+joined. An arrival vectored for the visual that is told at its base to expect the instrument approach instead was given its heading before that was worked out: 280
+at 14 miles, and still 280 at 40. It would have reached the final far outside where it can be joined, and needed another turn there.
+
+**What changed** (`base`). The heading is worked out first, for both.
+
+**What pilots hear.** A heading back toward the field, where the base is given late.
+
+**Tests.** `TestATurnBeyondTheLastBaseLeadsBack`. Not verified in the simulator.
+
+## A135: an urgent traffic alert that did not play was not given again
+
+**What happened.** Found by reading, after A133, and shown by a test: not in a flight. All 1,167 alerts sent in five recorded flights played. A88 says that one that did
+not play is looked at afresh on the next report. It was not. The traffic stayed on record as alerted urgently, so nothing more was said of it while the
+encounter lasted, and a climb nobody heard stayed on record as given.
+
+**What changed** (`alert_again.go`). The climb is taken back, and the next report decides the alert again from where both aircraft are. After a second that does not play
+it is every 30 seconds, while the two are still in unsafe proximity (7110.65 2-1-6). The words take 5 seconds in the recordings and 12 at most.
+
+A safety alert skips the line and does not wait for a clear channel. One given again does neither: it is said as an ordinary instruction, or as advice where it has
+no level, behind everybody already waiting. A cockpit that plays nothing cannot hold up those that hear. It is dropped after 45 seconds in line, as the first is.
+The first alert for any other traffic is a safety alert as before, and one that played is not given again.
+
+**What does not change.** An ordinary climb, stop or turn for traffic that did not play (`alertClimbed`, `alertStopped`, `alertTurned`) is still not taken back.
+
+**What pilots hear.** The traffic alert again, with the present clock position and distance.
+
+**Tests.** `alert_again_internal_test.go`. Not verified in the simulator.
+
+## A136: a terrain alert that did not play twice was not given again
+
+**What happened.** Found by reading, after A133; no terrain alert has failed to play in a recorded flight. One that did not play was sent once more (A92), and then
+nothing until the aircraft was clear of the ground, however long it flew on towards it.
+
+**Why there were two.** A cockpit that cannot speak would be sent one on every report, and each goes ahead of everybody. That is kept: the first two are
+safety alerts on the next report, and no more are.
+
+**What changed** (`terrainAlert`). After those, one that has still not played is decided again every 30 seconds while the ground is still ahead (`alertedAgainAfter`,
+A135), with the level for where the aircraft is then. 7110.65 2-1-6 has the alert given while the aircraft is in unsafe proximity, and the ground is looked at 40 seconds ahead, so
+one falls inside that. It is said in turn like the traffic alert, and ahead of nobody. One that played is said once, as before.
+
+**What does not change.** For a minute after each of them no turn, descent or approach is given (A92), so while the ground is ahead a cockpit that plays
+nothing gets the alert alone, and not the calls of A133. Tower, Departure and Center still stop after two.
+
+**What pilots hear.** The terrain alert again, once their radio works.
+
+**Tests.** `TestATerrainAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead`. Not verified in the simulator.
+
+## A148: a level was given while the aircraft at it had not left it (#1740)
+
+**What was found.** Simulated Denver, 28 December 2026 (kden/4). UAL1047 was stopped at 12,000 ft with UAL1607 level there, and they met
+0.41 miles apart. UAL1607 was on record for 11,000, in a call that was never said because the channel was full. The shared record counts a
+level from when it is decided.
+
+**The rule.** "Assign an altitude to an aircraft after the aircraft previously at that altitude has been issued a climb/descent clearance and
+is observed (valid Mode C), or reports leaving the altitude" (FAA JO 7110.65 5-5-5).
+
+**What changed** (`contract.Separation.AtLevel`, which Approach, Departure and Center all ask before they give a level). An aircraft given
+another level counts at the one it is flying as well, until it is within 300 ft of the new one or seen going to it at 300 feet a minute or
+more. So it no longer matters whether the call was heard, or how long the pilot takes.
+
+**Left as it is.** The rule is for giving a level. Whether two aircraft are in conflict is still judged by the levels they were given, or a
+pair that has just been separated would be separated again. `waitingLevel` still reads the levels given alone.
+
+**Measured** in the arrivals model, with the limits set first: severe pairs up by at most 5% at the upper end of the 95% interval,
+and landings down by at most 1%.
+
+| | Streams | Severe pairs | Landings | |
+| --- | --- | --- | --- | --- |
+| First | 160 | +1.8% (-3.1 to +6.7) | -0.6% (-1.0 to -0.2) | missed |
+| Second and last, all new, judged alone | 480 | -2.2% (-5.4 to +1.1) | +0.1% (-0.1 to +0.3) | met |
+
+It does no harm there. It is not shown to be an improvement: the interval holds zero. The model has full channels, and a call that
+waits too long in one is dropped, as UAL1607's was. A pilot there hears every call that is said, and does it at once.
+
+**Tests.** `TestALevelIsTakenUntilTheAircraftAtItIsSeenLeavingIt`. Not verified in the simulator.

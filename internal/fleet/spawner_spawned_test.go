@@ -198,14 +198,14 @@ func (c *spawnedRival) Claim(_ context.Context, name, _ string) (bool, error) {
 
 func (*spawnedRival) Unclaim(context.Context, string) error { return nil }
 
-// A departure of the next three quarters of an hour is found parked at a gate
+// A departure of the next fifty minutes is found parked at a gate
 // of a field a pilot is at, on Clearance Delivery, with its plan filed and its
 // gate held in the authority Ground reads. One that could no longer make its
 // slot and one further off are not there.
 func TestADepartureOfThePilotsFieldStandsAtAGateItHolds(t *testing.T) {
 	t.Parallel()
 	r := spawnedOver(t, spawnedNoon, spawnedDeparture(1, spawnedNoon+40*time.Minute),
-		spawnedDeparture(2, spawnedNoon+5*time.Minute), spawnedDeparture(3, spawnedNoon+50*time.Minute))
+		spawnedDeparture(2, spawnedNoon+4*time.Minute), spawnedDeparture(3, spawnedNoon+51*time.Minute))
 	r.pilotAt(worldWest, true, 121_900_000)
 	started := time.Now()
 	require.NoError(t, r.tick(t.Context()))

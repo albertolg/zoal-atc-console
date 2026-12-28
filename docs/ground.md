@@ -4575,3 +4575,97 @@ no such wait is left on this recording once the route is kept.
 
 **Test.** `TestTwoThatGiveWayToEachOtherKeepTheirTaxis` has the recorded positions;
 `TestPavementKeptWhileGivingWayIsGivenBackToOneThatDoesNotMove` has the lock. Not verified in the simulator.
+
+## G141: two aircraft bound for one junction were each held for the other
+
+**What happened.** At a simulated Denver (28 Dec, third flight) SWA2104 came south on Hotel and FFT3294 west on Alpha
+Sierra to where the two join. SWA1445 stood in the junction for the queue ahead of it, and SWA2104 was told to hold
+position for it, at 17.8 minutes. FFT3294 was told to hold for SWA2104 twelve seconds later. They stopped 28 and 30
+metres short, 48 from each other. SWA1445 taxied on, but now FFT3294 was the one ahead of SWA2104, so its hold went on.
+Neither moved again in 162 minutes. By minute 100 there were 38 aircraft behind them. In the flight before, UAL2354 and
+SWA1755 stood 32 minutes that way at Kilo and Alpha Alpha (#1739).
+
+**Why.** "Ahead" is anything on the route within 45 degrees of the nose, and at a junction each is ahead of the other.
+Nothing settled who goes first. The only order Ground gave was "give way", when the taxi was issued: FFT3294 was told to
+follow SWA1445, and so got none, and UAL2354's was for an aircraft long gone. The hold came at 110 metres from the other
+aircraft and not at a distance from the junction, so both stopped where the other had no room to pass.
+
+**What changed.** The first to come near a junction takes it from the shared authority (`orderAtJoins`), so two consoles
+cannot both send one. It is not stopped for the others bound there from another side. They are told "hold position" soon
+enough to stop 65 metres short, and go on once it is through. One told to give way does not take the junction from one
+still coming. One held behind something else does not keep it. One that has no room to pass, by both wings and never less
+than 45 metres, does not take it.
+
+**Safe because.** Being first gives no pavement and lifts no hold short, and it ends the moment another is in the way.
+Everything else ahead still stops the aircraft. The mark lapses after twenty seconds if its aircraft is no longer seen.
+
+**On the recording.** Flown again from where they were at 17.3 minutes, with SWA1445 as it was recorded and nine seconds
+for a pilot to do what is said, both are through and come no nearer than 96 metres. Without the change they come within
+30. UAL2354 and SWA1755 without it stand 43 metres apart for good, and with it both are through.
+
+**G128 made it likely.** It sends departures for 34L by Whiskey Alpha and not D2, and so down Hotel: of the 80 taxis to
+34L and 34R in this flight 40 go by this junction with it, and 16 would without. SWA2104 is one of the 24. FFT3294's own
+way was north on Hotel, against that stream, and so it was sent south through the junction instead. The rule of G128 is
+kept: 44 and 67 taxis went through the same junction in the two flights before, and nothing put them in order either.
+
+**Test.** `TestTwoBoundForOneJunctionDoNotBothHold`, `TestTwoToldToGiveWayAtOneJunctionDoNotBothStand`. Not verified in
+the simulator.
+
+## G150: nothing ended it where two at a junction had no room to pass each other
+
+**What happened.** The two pairs of G141 stood until a runway change, or for good. A hold ends when the aircraft ahead
+has gone, and one that is not going to move is routed round (`breakHeadOn`), but not where it holds the same pavement
+the same way: that is a queue. Two bound for one junction leave it the same way, so each took the other for its queue.
+UAL2354 asked fourteen times and was told "stand by".
+
+**What changed.** Where neither has room to pass, and the hold has lasted this aircraft's patience, it gets "traffic
+ahead, new route", if there is a route that passes the other with room for both wings (`clearOf`). The way is measured from
+where the aircraft stands: planned from the junction ahead, FFT3294's would have taken it past SWA2104 at 28 metres. The
+other goes on as soon as it has room. An aircraft that is first, and stands there all the same, is told "continue taxi"
+when its pilot reports holding for traffic. Before, it could be told to hold for the one that waits for it.
+
+**Safe because.** Only a route clear of the other aircraft is given, or one that comes no nearer than it stands now. A
+queue is still never routed round: one that stopped short enough has left the other room, and only waits for its turn.
+
+**On the recorded positions.** SWA1755 is sent by Alpha Sierra after a minute, and UAL2354 goes on. For SWA2104 and
+FFT3294 there is no safe way at all, and both stay: every way on goes by the other. Only G141 keeps it from coming to
+that. SWA1755's new route begins eight metres behind it, and Ground does not know whether a pilot can turn there.
+
+**Test.** `TestOfTwoLockedAtAJunctionOneGoesAnotherWay`, `TestNeitherOfTwoLockedIsSentIntoTheOther`,
+`TestTheFirstIsSentOnWhenItsPilotAsks`. Not verified in the simulator.
+
+## G142: pushes held for pavement beyond a runway somebody was waiting to cross (#1693)
+
+**What happened.** Simulated O'Hare (kord/23). AAL570 waited 26 minutes to be pushed and UAL2212 18. The junction
+each needed on Uniform was reserved by arrivals standing south of 27L, waiting for Tower to clear them across.
+UAL1558 was first in that line for 15 minutes, and three more came up behind it, each with its way on reserved.
+
+**Why.** G106 takes the way beyond before the aircraft is offered to Tower, and kept it until the aircraft was across.
+
+**What changed** (`way_back.go`, and Tower's `way_beyond.go`, T117).
+
+- Tower, having refused a crossing for a minute, records that it no longer has the way beyond and tells Ground,
+  which gives the pavement back.
+- When nothing else is in the way Tower asks for it. Ground takes it as it did before the offer, and answers only
+  that it is held. Tower clears the crossing on that answer and on no other: each question has a number.
+- Asked for and not free, the pavement is marked as wanted for 45 seconds, and again with each question. No new
+  route the other way and no push is given it. Those already on it, or on their way over it, go first.
+
+**Why it cannot stop an aircraft on the runway.** Tower starts both steps and writes each down before Ground hears
+of it. If Ground gave the way back by itself, a clearance could cross that message. A message lost leaves the
+pavement held, or the question asked again after 15 seconds.
+
+**Why it cannot leave two facing each other.** The mark refuses newcomers only, so the aircraft at the line waits
+only for those who had their pavement first (G106). A push is let onto pavement given back only where its whole way
+to its runway is free. One that could leave only over that crossing is held, as before.
+
+**Searched.** `TestConsoleCrossingRefusedHasNoDeadEnds` is the departure with another aircraft on the runway when it gets
+there. The ordinary departure search meets nobody, so its crossings are never refused. 695,527 states, no dead end. In it
+the positions always answer each other and nobody else wants the way beyond; those are scenario tests.
+
+**Not covered.** The mark is on the taxiways and not on the junctions, so traffic straight across the way beyond can
+still be given a junction on it.
+
+**Expected** on that recording, before it was built: AAL570 25 minutes earlier and UAL2212 18, some 76 minutes saved
+in all for 29 of new waits at crossings, and the median crossing unchanged at 2.9 minutes. It is an estimate from one
+flight. No flight has shown it yet.

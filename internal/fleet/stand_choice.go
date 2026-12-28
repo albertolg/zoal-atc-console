@@ -31,6 +31,8 @@ type parkedAircraft struct {
 	at       motion.Point
 	spanM    float64
 	icaoType string
+	// resting is one of the fleet's between two flights, which gives its stand up.
+	resting bool
 }
 
 // freeStand is the stand a departure is put on, nil where none will do.

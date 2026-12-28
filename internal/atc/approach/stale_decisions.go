@@ -47,6 +47,7 @@ const (
 	eventRadarDecided = "approach.radar_decided"
 	eventUnsaid       = "approach.unsaid"
 	eventAnswered     = "approach.answered"
+	eventTriedAgain   = "approach.tried_again"
 )
 
 // radarDecision is something said of this position's own accord and not yet
@@ -68,6 +69,8 @@ type radarDecision struct {
 	HeadingTrueDeg float64 `json:"headingTrueDeg,omitempty"`
 	// SpeedResumed is one that ended the speed assigned.
 	SpeedResumed bool `json:"speedResumed,omitempty"`
+	// UrgentTrack is the traffic an urgent alert was for.
+	UrgentTrack string `json:"urgentTrack,omitempty"`
 }
 
 // worked is the part of the record a radar decision changes.
@@ -112,17 +115,49 @@ func (s *State) worked() worked {
 // maxUnplayed is how many instructions in a row are worked out again for a
 // cockpit that did not hear them. After that its radio is taken not to be
 // working, or the pilot to be on another channel, and this position gives no
-// more of its own accord until something has played there: the answer to the
-// pilot's next call, or traffic.
+// more than one every triedAgainAfter of its own accord until something has
+// played there. Alerts and answers do not wait for that.
 const maxUnplayed = 2
+
+// triedAgainAfter is how long a silent cockpit is left between two tries. A pilot
+// who does not know that nothing plays does not call either, so a position that
+// never tried again would leave the aircraft on its last heading for good.
+const triedAgainAfter = time.Minute
+
+// triedAgain is something said of this position's own accord to a silent cockpit.
+type triedAgain struct {
+	At time.Time `json:"at"`
+}
+
+// silent reports a cockpit that played none of the last instructions.
+func (s *State) silent() bool { return s.Unplayed >= maxUnplayed }
+
+// leftAlone reports a silent cockpit tried less than triedAgainAfter ago.
+func (s *State) leftAlone(at time.Time) bool {
+	return s.silent() && at.Sub(s.TriedAt) < triedAgainAfter
+}
+
+// tried notes a try at a silent cockpit, which the next one waits triedAgainAfter
+// for.
+func tried(state State, input contract.Input, outcome contract.Outcome, err error) (contract.Outcome, error) {
+	if err != nil || !state.silent() || outcome.Transmission == nil {
+		return outcome, err
+	}
+	event, err := contract.Event(eventTriedAgain, triedAgain{At: input.Since()})
+	if err != nil {
+		return contract.Outcome{}, err
+	}
+	outcome.Events = append(outcome.Events, event)
+	return outcome, nil
+}
 
 // goneBackOn reports a decision to put back as it was because it was not
 // heard. One dropped as out of date always is. One that was not sent or not
 // played is only where it instructed the aircraft, which would otherwise be
-// left with an instruction on record it never got. An alert is not: every
-// report looks at the traffic again.
+// left with an instruction on record it never got, and an urgent alert, which is
+// decided again (alertAgain). Traffic called in any other way is not.
 func goneBackOn(decision radarDecision, reason string) bool {
-	return reason == contract.DeliveryStale || decision.Instructs && !decision.Calls
+	return reason == contract.DeliveryStale || decision.Instructs && !decision.Calls || decision.UrgentTrack != ""
 }
 
 // unsaid is a transmission that never went out, and the level the aircraft is
@@ -148,10 +183,15 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 	if err := decision.gives(outcome); err != nil {
 		return contract.Outcome{}, err
 	}
-	for _, event := range outcome.Events {
-		decision.Calls = decision.Calls || event.Kind == eventTrafficCalled || event.Kind == eventSafetyAlert
+	again, err := decision.calls(outcome)
+	if err != nil {
+		return contract.Outcome{}, err
 	}
 	outcome.Transmission.StaleAt = input.Since().Add(life)
+	if again || state.silent() && outcome.Transmission.Category != contract.CategorySafetyAlert {
+		// It takes its place behind everybody waiting, because it may play to nobody.
+		return withDecision(outcome, decision)
+	}
 	if instructs && !state.OwedSince.IsZero() {
 		decision.Since = state.OwedSince
 		outcome.Transmission.OwedSince = state.OwedSince
@@ -162,12 +202,43 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 		// decided, and still never after its life.
 		outcome.Transmission.OwedSince = place
 	}
+	return withDecision(outcome, decision)
+}
+
+// withDecision records what was decided ahead of the events that carry it out.
+func withDecision(outcome contract.Outcome, decision radarDecision) (contract.Outcome, error) {
 	event, err := contract.Event(eventRadarDecided, decision)
 	if err != nil {
 		return contract.Outcome{}, err
 	}
 	outcome.Events = append([]contract.DomainEvent{event}, outcome.Events...)
 	return outcome, nil
+}
+
+// calls records the traffic the decision called, and reports an alert given again.
+func (d *radarDecision) calls(outcome contract.Outcome) (again bool, err error) {
+	for _, event := range outcome.Events {
+		switch event.Kind {
+		case eventTrafficCalled:
+			d.Calls = true
+		case eventSafetyAlert:
+			payload, err := contract.DecodeEvent[safetyAlert](contract.RoleApproach, event)
+			if err != nil {
+				return false, err
+			}
+			d.Calls, again = true, payload.Again
+			if payload.urgent() {
+				d.UrgentTrack = payload.TrackID
+			}
+		case eventTerrainAlert:
+			payload, err := contract.DecodeEvent[terrainAlerted](contract.RoleApproach, event)
+			if err != nil {
+				return false, err
+			}
+			again = payload.Again
+		}
+	}
+	return again, nil
 }
 
 // gives records the level and heading the decision assigned.
@@ -282,10 +353,12 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 		switch event.Kind {
 		case eventHandedOff, eventRunwayChanged, eventEmergencyDeclared, eventPassingThrough:
 			return 0, false
+		case eventTerrainAlert:
+			life = calledFor
 		case eventSafetyAlert:
 			// A climb for traffic level with it goes to a level others use, and a turn
 			// is clear of where they were.
-			if payload, err := contract.DecodeEvent[safetyAlert](contract.RoleApproach, event); err == nil && (payload.FromLevel || payload.Kind == alertTurned) {
+			if payload, err := contract.DecodeEvent[safetyAlert](contract.RoleApproach, event); err == nil && (payload.FromLevel || payload.Kind == alertTurned || payload.urgent()) {
 				life = calledFor
 			}
 		case eventApproachCleared:
@@ -450,6 +523,10 @@ func (s *State) unsay(gone unsaid) {
 		// The first vectors after a change of runway, never heard: it still has no
 		// arrival to fly, and is owed them however far out it is (startNM).
 		s.OffArrival = true
+	}
+	if gone.Unplayed && decision.UrgentTrack != "" {
+		s.alertUnplayed(decision)
+		return
 	}
 	if !decision.Calls {
 		return

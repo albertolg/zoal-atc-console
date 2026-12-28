@@ -292,8 +292,8 @@ func TestABaseTheCockpitDidNotPlayIsGivenAgain(t *testing.T) {
 	}
 }
 
-// A cockpit that plays nothing is not sent the same turn for ever. The turn is
-// given again once something has played there.
+// A cockpit that plays nothing is not sent the same turn on every report. The turn is
+// given again at once when something has played there.
 func TestACockpitThatPlaysNothingIsNotVectoredForEver(t *testing.T) {
 	ctx := context.Background()
 	h, _ := vectoredArrival(t, relativeTo(8, 4, 279, 3000), nil)

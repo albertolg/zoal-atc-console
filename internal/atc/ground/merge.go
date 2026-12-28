@@ -39,7 +39,19 @@ func (m *Module) trafficReport(ctx context.Context, rec *recorder, state State, 
 			own := input.World.Ownship.Position()
 			return holdForTrack(rec, input, peer, own.SurfaceMeters(peer.Position()), false, merge)
 		}
-		if ahead, meters, found := trafficAhead(field, state, input); found && meters < spacingHoldMeters &&
+		order := m.orderAtJoins(ctx, field, state, input)
+		ahead, meters, found := trafficAhead(field, state, order.withoutThem(input))
+		if order.goesNow() && (!found || meters >= spacingResumeMeters) {
+			// The others wait for this one, whatever its pilot is waiting for.
+			outcome, err := sayContinue(rec, state, input, 0)
+			if taxi := state.Taxi.Taxi; outcome.Transmission != nil && taxi != nil && taxi.GiveWayAt != nil {
+				element := &outcome.Transmission.Elements[0]
+				element.GiveWayAt, element.Passing = taxi.GiveWayAt, order.before[0].FlightID
+				outcome.Transmission.StaleAt = input.Since().Add(trafficFreshness)
+			}
+			return outcome, err
+		}
+		if found && meters < spacingHoldMeters &&
 			!inRunwayQueue(field, *state.Taxi, input.World.Ownship) {
 			return sayHold(rec, input, ahead, meters, false)
 		}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/flight"
 	"github.com/x-z7a/zoal-atc-console/internal/flightplan"
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
 	"github.com/x-z7a/zoal-atc-console/internal/wire"
@@ -23,20 +26,20 @@ import (
 const (
 	spawnEvery = 5 * time.Second
 	// departBefore is how long before its take-off time a departure is put at
-	// its stand. It is there twenty minutes before it calls for its clearance
+	// its stand. It is there 25 minutes before it calls for its clearance
 	// (take-off less taxiOut less callBefore), so a pilot at the field sees
 	// the stands full of the coming departures, each calling at its own time.
-	departBefore = 45 * time.Minute
-	// departLatest is the latest before take-off a departure still appears:
-	// later and it could not make its slot.
-	departLatest = 10 * time.Minute
+	departBefore = 50 * time.Minute
+	// departLatest is the latest before take-off a departure still appears. One
+	// that near is late already, and calls in its turn (first_calls.go).
+	departLatest = 5 * time.Minute
 	// taxiOut is the off-block time before take-off the timetable does not
 	// record, and callBefore how long before off-block a departure calls for
 	// its clearance (docs/architecture/traffic-flow.md, 2).
 	taxiOut    = 15 * time.Minute
 	callBefore = 10 * time.Minute
-	// parkedFor is how long an arrival stands at its stand before it goes, and
-	// strandedFor how long one stands anywhere else: long enough for a queue
+	// parkedFor is how long an arrival stands at its stand before its flight ends
+	// and it rests there (resting.go), and strandedFor how long one stands anywhere else: long enough for a queue
 	// to move, and not for ever where nobody taxies it in.
 	parkedFor   = 2 * time.Minute
 	strandedFor = 30 * time.Minute
@@ -119,6 +122,14 @@ type spawner struct {
 	// (metering.go).
 	landing map[string]string
 	waiting map[int64]time.Time
+	// overdue is the call given to each departure put at its stand after its
+	// time to call, by flight ID (first_calls.go).
+	overdue map[string]overdueCall
+	// airframes is which aircraft flies each flight here, where it was recorded
+	// (timetable.Flight.Airframe), and rests the ones between two flights, by the
+	// flight ID they rest under.
+	airframes map[string]string
+	rests     map[string]rest
 }
 
 // tuning is the channel a timetable flight would be tuned to, and when that
@@ -137,7 +148,8 @@ func (s *spawner) reset() {
 	s.flown, s.spawned, s.stands, s.stopped = map[int64]bool{}, map[string]int64{}, map[string]map[string]bool{}, map[string]time.Time{}
 	s.standOf, s.refused = map[string][2]string{}, map[int64]time.Time{}
 	s.landing, s.waiting = map[string]string{}, map[int64]time.Time{}
-	s.left = map[int64]leftAloft{}
+	s.left, s.overdue = map[int64]leftAloft{}, map[string]overdueCall{}
+	s.airframes, s.rests = map[string]string{}, map[string]rest{}
 }
 
 // spawnedAs is what the spawner knows of one flight it flies, kept with the
@@ -147,6 +159,13 @@ type spawnedAs struct {
 	Timetable int64     `json:"timetable"`
 	Stand     [2]string `json:"stand,omitzero"`
 	Stopped   time.Time `json:"stopped,omitzero"`
+	// Overdue is the call given to a departure that was late to make it, which
+	// the next one given is spaced from.
+	Overdue time.Time `json:"overdue,omitzero"`
+	// Airframe is the aircraft that flies it, and Rest what is known of one between
+	// two flights.
+	Airframe string `json:"airframe,omitempty"`
+	Rest     *rest  `json:"rest,omitempty"`
 }
 
 // record is what the spawner knows of a flight, false for one it did not
@@ -156,7 +175,12 @@ func (s *spawner) record(flightID string) (spawnedAs, bool) {
 	if !found {
 		return spawnedAs{}, false
 	}
-	return spawnedAs{Timetable: id, Stand: s.standOf[flightID], Stopped: s.stopped[flightID]}, true
+	as := spawnedAs{Timetable: id, Stand: s.standOf[flightID], Stopped: s.stopped[flightID],
+		Overdue: s.overdue[flightID].at, Airframe: s.airframes[flightID]}
+	if resting, found := s.rests[flightID]; found {
+		as.Rest = &resting
+	}
+	return as, true
 }
 
 // adopt takes on a flight another console spawned.
@@ -173,18 +197,45 @@ func (s *spawner) adopt(flightID string, as spawnedAs) {
 	if !as.Stopped.IsZero() {
 		s.stopped[flightID] = as.Stopped
 	}
+	if as.Airframe != "" {
+		s.airframes[flightID] = as.Airframe
+	}
+	if as.Rest != nil {
+		s.rests[flightID] = *as.Rest
+	}
+	s.expectCall(flightID, as)
+}
+
+// expectCall notes the call an aircraft another console boarded was given.
+func (s *spawner) expectCall(flightID string, as spawnedAs) {
+	if !as.Overdue.IsZero() {
+		s.overdue[flightID] = overdueCall{field: as.Stand[0], at: as.Overdue}
+	}
+}
+
+// vacate is a flight no longer on its stand. One that rested there and flies on has the
+// stand under its new flight ID, and it stays taken.
+func (s *spawner) vacate(flightID string) {
+	at, held := s.standOf[flightID]
+	if !held {
+		return
+	}
+	delete(s.standOf, flightID)
+	if !slices.Contains(slices.Collect(maps.Values(s.standOf)), at) {
+		delete(s.stands[at[0]], at[1])
+	}
 }
 
 // forget drops a flight this console no longer flies from its own books,
 // whether the flight left or another console now flies it.
 func (s *spawner) forget(flightID string) {
-	if at, held := s.standOf[flightID]; held {
-		delete(s.stands[at[0]], at[1])
-		delete(s.standOf, flightID)
-	}
+	s.vacate(flightID)
 	delete(s.spawned, flightID)
 	delete(s.stopped, flightID)
 	delete(s.landing, flightID)
+	delete(s.overdue, flightID)
+	delete(s.airframes, flightID)
+	delete(s.rests, flightID)
 }
 
 func (s *spawner) tick(ctx context.Context) error {
@@ -194,9 +245,11 @@ func (s *spawner) tick(ctx context.Context) error {
 		return err
 	}
 	s.letGo(ctx, pilots, now)
+	s.forgetOldCalls(now)
 	if len(pilots) == 0 {
 		return nil
 	}
+	s.clearStands(ctx, now)
 	points := pilotPoints(pilots)
 	at := s.clock(now)
 	tod := timetable.TimeOfDay(at)
@@ -229,7 +282,7 @@ func (s *spawner) tick(ctx context.Context) error {
 	var beyond []string
 	for _, f := range airborne {
 		_, wasLeft := s.left[f.ID]
-		if s.flown[f.ID] && !wasLeft || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.fleet.flying(f.Callsign) {
+		if s.flown[f.ID] && !wasLeft || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.fleet.flying(f.Callsign) || s.airframeAboard(f) {
 			continue
 		}
 		track, err := s.day.Track(ctx, f.ID)
@@ -257,7 +310,9 @@ func (s *spawner) tick(ctx context.Context) error {
 	}
 	flownNow := map[string]bool{}
 	for _, id := range s.fleet.IDs() {
-		flownNow[id] = true
+		if _, resting := s.rests[id]; !resting {
+			flownNow[id] = true
+		}
 	}
 	with := s.aloftNow(ctx, pilots)
 	for _, c := range chooseInBubble(points, candidates, flownNow) {
@@ -286,17 +341,19 @@ func (s *spawner) tick(ctx context.Context) error {
 		}
 	}
 	if len(heard) > 0 {
-		for _, c := range chooseHeard(pilots, heard, len(s.fleet.IDs()), with.onChannel) {
+		for _, c := range chooseHeard(pilots, heard, s.working(), with.onChannel) {
 			s.flyAirborne(ctx, byID[c.ID], where[c.ID], now, c.Channel, with)
 		}
 	}
 
-	// Departures: from a field near a pilot, at a stand, before their time.
+	// Departures: from a field near a pilot, at a stand, before their time. First
+	// the ones whose aircraft is on its stand already.
+	s.flyOn(ctx, now)
 	for _, f := range s.departures(ctx, points, at) {
-		if len(s.fleet.IDs()) >= fleetCap {
+		if s.working() >= fleetCap {
 			break
 		}
-		if s.elsewhere(f.ID, now) || s.fleet.flying(f.Callsign) {
+		if s.elsewhere(f.ID, now) || s.fleet.flying(f.Callsign) || s.airframeAboard(f) {
 			continue
 		}
 		s.flyDeparture(ctx, f, now)
@@ -360,9 +417,19 @@ func (s *spawner) departures(ctx context.Context, pilots []motion.Point, at time
 	return out
 }
 
+// nextModeS is an address no aircraft aboard has. The count starts again on a console
+// that takes the fleet over, whose aircraft may have been given the first of them.
 func (s *spawner) nextModeS() uint32 {
-	s.issued++
-	return aiModeSBase + 0x8000 + s.issued
+	taken := map[uint32]bool{}
+	for _, aircraft := range s.roster.aircraft() {
+		taken[aircraft.ModeS] = true
+	}
+	for {
+		s.issued++
+		if modeS := aiModeSBase + 0x8000 + s.issued; !taken[modeS] {
+			return modeS
+		}
+	}
 }
 
 // file is the flight plan an AI flight files: the day's, with the route the
@@ -409,7 +476,11 @@ func (s *spawner) airportPoint(ctx context.Context, icao string) *motion.Point {
 	return &at
 }
 
-func (s *spawner) board(ctx context.Context, f timetable.Flight, flightID string, fl *motion.Flight, fixes []flightplan.Fix, base wire.TelemetrySnapshot, now time.Time) bool {
+// board starts a flight: claimed, its plan filed, and its aircraft in the sky and
+// aboard. modeS is the address of an aircraft that is here already, zero for a new
+// one.
+func (s *spawner) board(ctx context.Context, f timetable.Flight, flightID string, fl *motion.Flight, fixes []flightplan.Fix,
+	base wire.TelemetrySnapshot, modeS uint32, now time.Time) bool {
 	if !s.claim(ctx, f, flightID, now) {
 		return false
 	}
@@ -421,7 +492,10 @@ func (s *spawner) board(ctx context.Context, f timetable.Flight, flightID string
 	toward := s.airportPoint(ctx, f.Destination)
 	fl.Route(routePoints(fixes))
 	s.fleet.add(flightID, fl, f.Origin, f.Destination, toward, base)
-	aircraft := aipilot.Aircraft{FlightID: flightID, Callsign: f.Callsign, ICAOType: f.ICAOType, ModeS: s.nextModeS()}
+	aircraft := aipilot.Aircraft{FlightID: flightID, Callsign: f.Callsign, ICAOType: f.ICAOType, ModeS: modeS}
+	if modeS == 0 {
+		aircraft.ModeS = s.nextModeS()
+	}
 	s.fleet.identify(flightID, aircraft.Callsign, aircraft.ICAOType, aircraft.ModeS)
 	if err := s.cockpit.Board(ctx, aircraft, s.fleet.position(flightID)); err != nil {
 		s.fleet.remove(flightID)
@@ -430,6 +504,9 @@ func (s *spawner) board(ctx context.Context, f timetable.Flight, flightID string
 		return false
 	}
 	s.flown[f.ID], s.spawned[flightID] = true, f.ID
+	if airframe := f.Airframe(); airframe != "" {
+		s.airframes[flightID] = airframe
+	}
 	delete(s.left, f.ID)
 	s.roster.boarded(aircraft)
 	s.log.Info("traffic flight spawned", "flight_id", flightID, "callsign", f.Callsign,
@@ -448,42 +525,77 @@ func (s *spawner) flyDeparture(ctx context.Context, f timetable.Flight, now time
 		taken = map[string]bool{}
 		s.stands[f.Origin] = taken
 	}
-	stations, err := s.data.directory.At(ctx, f.Origin)
-	if err != nil {
-		return
-	}
-	tuned := firstOf(stations, contract.RoleDelivery, contract.RoleGround, contract.RoleTower)
+	tuned := s.firstChannel(ctx, f.Origin)
 	if tuned == 0 {
 		return
 	}
 	until := ((f.Takeoff-s.timeOfDay(now))%timetable.Day + timetable.Day) % timetable.Day
 	flightID := timetableFlightID(f, now, until)
+	calls, overdue := s.firstCall(f.Origin, f.Takeoff, now)
 	need := s.standNeed(ctx, f.ICAOType)
-	stand := s.standFor(ctx, airport.Stands, taken, s.parked(ctx, airport), need, f, flightID, standHeldUntil(now, until))
+	stand := s.standFor(ctx, airport.Stands, taken, s.parked(ctx, airport), need, f, flightID, standHeldUntil(calls))
+	if s.clearForDeparture(ctx, f.Origin, airport, stand, need, fmt.Sprint(f.ID)) {
+		if stand != nil {
+			s.releaseStand(ctx, f.Origin, stand.Name, flightID)
+		}
+		stand = s.standFor(ctx, airport.Stands, taken, s.parked(ctx, airport), need, f, flightID, standHeldUntil(calls))
+	}
 	if stand == nil {
 		return
 	}
+	if !s.boardAtStand(ctx, f, flightID, airport, *stand, tuned, calls, overdue, 0, now) {
+		s.releaseStand(ctx, f.Origin, stand.Name, flightID)
+	}
+}
+
+// firstChannel is the channel a departure calls on first at a field, zero where it has
+// none.
+func (s *spawner) firstChannel(ctx context.Context, airport string) contract.FrequencyHz {
+	stations, err := s.data.directory.At(ctx, airport)
+	if err != nil {
+		return 0
+	}
+	return firstOf(stations, contract.RoleDelivery, contract.RoleGround, contract.RoleTower)
+}
+
+// boardAtStand boards a departure at a stand of its field, to call at the moment
+// given, and answers whether it is aboard.
+func (s *spawner) boardAtStand(ctx context.Context, f timetable.Flight, flightID string, airport *navdata.Airport, stand navdata.Stand,
+	tuned contract.FrequencyHz, calls time.Time, overdue bool, modeS uint32, now time.Time) bool {
 	f, _ = s.refit(ctx, f, flightID, geo.At(stand.LatitudeDeg, stand.LongitudeDeg), true)
 	base := wire.TelemetrySnapshot{COM1FreqMHz: float64(tuned) / 1e6, ActiveCOM: 1, TransponderCode: 1200,
 		AirportID: airport.ICAO, AirportName: airport.Name}
-	fl := motion.Parked(motion.At(stand.LatitudeDeg, stand.LongitudeDeg), stand.HeadingDeg, airport.ElevationFt, motion.PerformanceOf(f.ICAOType))
-	if s.board(ctx, f, flightID, fl, s.route(ctx, f, fl.State.Position), base, now) {
-		taken[stand.Name] = true
-		s.standOf[flightID] = [2]string{f.Origin, stand.Name}
-		s.pilots.ReadyAt(flightID, callTime(f.Takeoff, s.timeOfDay(now), now))
-		return
+	fl := standingOn(stand, airport, f.ICAOType)
+	if !s.board(ctx, f, flightID, fl, s.route(ctx, f, fl.State.Position), base, modeS, now) {
+		return false
 	}
-	s.releaseStand(ctx, f.Origin, stand.Name, flightID)
+	at := [2]string{f.Origin, stand.Name}
+	if s.stands[at[0]] == nil {
+		s.stands[at[0]] = map[string]bool{}
+	}
+	s.stands[at[0]][at[1]], s.standOf[flightID] = true, at
+	s.pilots.ReadyAt(flightID, calls)
+	if overdue {
+		s.overdue[flightID] = overdueCall{field: f.Origin, at: calls}
+	}
+	return true
 }
 
-// letGo ends every flown flight that has left the bubble, or has finished
-// its flight and stood long enough at its stand.
+// letGo ends every flown flight that has left the bubble, or has finished its flight
+// and stood long enough at its stand. The aircraft of one that has stays there, resting
+// (resting.go).
 func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) {
-	for flightID, id := range s.spawned {
+	for flightID, id := range maps.Clone(s.spawned) {
 		state, found := s.fleet.Position(flightID)
 		if !found {
-			delete(s.spawned, flightID)
+			// An operator took it away.
+			s.forget(flightID)
 			continue
+		}
+		if at, held := s.standOf[flightID]; held && s.fleet.offStand(flightID) {
+			// Free for the next aircraft, and for that one to stay on.
+			s.releaseStand(ctx, at[0], at[1], flightID)
+			s.vacate(flightID)
 		}
 		reason := ""
 		switch {
@@ -506,24 +618,37 @@ func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) 
 			// Moving again: its next stop is counted from the start.
 			delete(s.stopped, flightID)
 		}
-		if reason == "" {
+		if reason == "" || reason == "parked" && !s.stay(ctx, flightID, state.Position, now) {
 			continue
 		}
-		if err := s.cockpit.Leave(ctx, flightID, reason); err != nil {
+		if err := s.end(ctx, flightID, reason); err != nil {
 			// Its session may not have ended, so it does not come back.
 			s.log.Warn("traffic flight did not leave", "flight_id", flightID, "error", err)
 		} else if !state.OnGround {
 			s.letGoAloft(ctx, flightID, id, state.Position, now)
 		}
-		s.pilots.Forget(flightID)
-		s.fleet.remove(flightID)
-		if at, held := s.standOf[flightID]; held {
-			s.releaseStand(ctx, at[0], at[1], flightID)
+		if reason != "parked" {
+			continue
 		}
-		s.forget(flightID)
-		s.roster.left(ctx, flightID)
-		s.log.Info("traffic flight left", "flight_id", flightID, "reason", reason)
+		if err := s.fleet.undraw(ctx, flightID); err != nil {
+			s.log.Debug("parked traffic flight still drawn", "flight_id", flightID, "error", err)
+		}
 	}
+}
+
+// end ends one flight and drops all that is known of it here. Its error is one of
+// ending its session.
+func (s *spawner) end(ctx context.Context, flightID, reason string) error {
+	err := s.cockpit.Leave(ctx, flightID, reason)
+	s.pilots.Forget(flightID)
+	s.fleet.remove(flightID)
+	if at, held := s.standOf[flightID]; held {
+		s.releaseStand(ctx, at[0], at[1], flightID)
+	}
+	s.forget(flightID)
+	s.roster.left(ctx, flightID)
+	s.log.Info("traffic flight left", "flight_id", flightID, "reason", reason)
+	return err
 }
 
 // landedAndStopped is whether a flown flight has flown and stands still: at its

@@ -112,3 +112,32 @@ func TestEachEncounterIsDueOnceOfEachKind(t *testing.T) {
 		break
 	}
 }
+
+// UAL1047 was stopped at 12,000 ft over Denver with UAL1607 level there. UAL1607 had been
+// given 11,000 in a call that was never said, and they met 0.41 miles apart.
+func TestALevelIsTakenUntilTheAircraftAtItIsSeenLeavingIt(t *testing.T) {
+	minima := contract.Separation{LateralNM: 3}
+	horizon := contract.LevelHorizon{Levelled: 2 * time.Minute, Longest: 5 * time.Minute}
+	input := contract.Input{}
+	input.World.Ownship = contract.AircraftState{LatitudeDeg: 45, LongitudeDeg: -75, AltitudeFtMSL: 14000, HeadingDeg: 90, GroundspeedKts: 250}
+	given := func(rateFpm float64, known bool) func(context.Context, contract.Input) []contract.OtherAircraft {
+		return func(context.Context, contract.Input) []contract.OtherAircraft {
+			return []contract.OtherAircraft{{TargetFt: 11000, LevelKnown: known, Track: contract.Track{ID: "UAL1607",
+				LatitudeDeg: 45, LongitudeDeg: -74.98, AltitudeFtMSL: 12000, GroundTrackDeg: 90, GroundspeedKts: 250, VerticalSpeedFpm: rateFpm}}}
+		}
+	}
+	for name, tc := range map[string]struct {
+		levelFt int
+		rateFpm float64
+		lost    bool
+	}{
+		"level, its descent not begun": {12000, 0, true},
+		"climbing the wrong way":       {12000, 500, true},
+		"seen descending":              {12000, -1500, false},
+		"the one it was given":         {11000, 0, true},
+		"one that nobody is at":        {13000, 0, false},
+	} {
+		_, lost := minima.AtLevel(t.Context(), input, tc.levelFt, horizon, given(tc.rateFpm, true))
+		assert.Equal(t, tc.lost, lost, name)
+	}
+}
