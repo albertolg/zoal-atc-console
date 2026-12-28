@@ -86,8 +86,9 @@ type Clearance struct {
 	// ClimbVia is which FAA altitude sentence this clearance carries, decided by
 	// the assigned procedure. 4-3-2 e.4 issues "climb via SID" for a departure
 	// with published crossing restrictions and no vector segment; e.5 issues
-	// "climb and maintain (altitude)" for one with a vector segment. They cannot
-	// be swapped: "maintain" cancels the published restrictions (e.5 note 2).
+	// "climb and maintain (altitude)" for one with a vector segment, or one that names
+	// no altitude. They cannot be swapped: "maintain" cancels the published
+	// restrictions (e.5 note 2).
 	//
 	// Under climb-via the level the pilot asked for is only the one to expect.
 	ClimbVia bool `json:"climbVia,omitempty"`

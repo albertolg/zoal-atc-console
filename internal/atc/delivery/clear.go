@@ -141,12 +141,17 @@ func (m *Module) clear(ctx context.Context, rec *recorder, state State, filed co
 		// A departure with a radar vector segment takes "climb and maintain". One
 		// with published crossing restrictions and no vector takes "climb via
 		// SID", because "climb and maintain" would cancel those restrictions
-		// (4-3-2 e.5 note 2).
+		// (4-3-2 e.5 note 2). One that names no altitude has nothing to cancel and
+		// nothing to climb to, so it takes a level too.
 		clearance.ClimbVia = clearance.Departure != "" &&
 			!clearance.PublishedClimb && !procedure.RadarVectored
-		if clearance.ClimbVia && profile.ClimbViaToLevel {
+		switch {
+		case !clearance.ClimbVia:
+		case profile.ClimbViaToLevel:
 			// ICAO flies the restrictions to a level this position gives.
 			clearance.ClimbVia, clearance.ClimbViaTo = false, true
+		case namesNoAltitude(procedure, runway, transition):
+			clearance.ClimbVia = false
 		}
 
 		// Limit the level to what this facility may assign, but only where the

@@ -104,6 +104,12 @@ func publishedTop(procedure contract.Procedure, runway, transition string) int {
 	return top
 }
 
+// namesNoAltitude reports a departure procedure known to publish no altitude off this
+// runway and onto this transition. Without its legs nobody can say.
+func namesNoAltitude(procedure contract.Procedure, runway, transition string) bool {
+	return len(procedure.Path(runway, transition)) > 0 && publishedTop(procedure, runway, transition) == 0
+}
+
 // climbsToAnAltitude is a leg that ends where the aircraft reaches an altitude:
 // CA, FA, VA and HA.
 func climbsToAnAltitude(path string) bool {

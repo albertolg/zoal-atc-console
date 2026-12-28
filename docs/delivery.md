@@ -3339,3 +3339,26 @@ without it.
 **Left as it is.** "Contact Ground" with no result is not said again.
 
 Tests: `result_missing_test.go`. Not verified in the simulator.
+
+## D80 — "climb via SID" on a SID that names no altitude
+
+**What was wrong** (#1700). Delivery said "climb via SID" for every FAA departure procedure with no radar vector, also for one
+that publishes no altitude at all. In the simulated Denver flight of 28 December 2026 (kden/3) 53 of 98 departures were cleared
+that way, on PIKES3, PLAIN2, ROCKI7 and YELLO5. They had nothing to climb to, and flew level between 6,900 and 9,100 ft.
+
+**The rule.** "When a SID does not contain published crossing restrictions ... instruct aircraft to MAINTAIN (altitude)"
+(FAA JO 7110.65 4-3-2 e.5).
+
+**What changed** (`clear.go`, `namesNoAltitude`). Such a SID is cleared "climb and maintain" with the level this facility may
+assign, and the rest to expect, as one with a vector segment is. The level is on the strip, so Departure works from it and
+P69's climb at check-in is not needed. The level must be read back.
+
+- The altitude a first climb ends at (VA, CA) is not a restriction and does not count.
+- Where the dataset has no legs for the procedure off that runway, nobody can say, and it stays "climb via SID". P69 does not
+  climb that one either.
+- Canada and ICAO are as they were: a Canadian SID carries its climb on the chart, and ICAO's climb-via names a level.
+
+**Left as it is.** A top altitude printed only on the chart is not in the dataset, so the level can differ from it. And one with
+crossing restrictions but no top altitude should be "climb via SID except maintain (altitude)" (e.4 b), which is not said.
+
+Tests: `climb_via_without_altitudes_test.go`. Not verified in the simulator.
