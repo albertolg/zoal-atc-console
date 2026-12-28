@@ -68,9 +68,10 @@ func (m *Module) oppositeAhead(ctx context.Context, input contract.Input, f fina
 // its approach is joined while another turns in ahead of it from the other
 // side or while it waits for its base near one already down (waitsAbove), and the
 // joining altitude itself otherwise or where it is already below the step. Then it is
-// kept off the level of anybody else waiting near it (freeOfWaiting).
-func (m *Module) stepped(ctx context.Context, state State, input contract.Input, f final, joinFt int) int {
-	return m.freeOfWaiting(ctx, state, input, m.steppedForFinal(ctx, state, input, f, joinFt))
+// kept off the level of anybody else waiting near it (freeOfWaiting). It is never under
+// groundFt, and what the ground raises it to is kept off them too.
+func (m *Module) stepped(ctx context.Context, state State, input contract.Input, f final, joinFt, groundFt int) int {
+	return m.freeOfWaiting(ctx, state, input, max(groundFt, m.steppedForFinal(ctx, state, input, f, joinFt)))
 }
 
 // steppedForFinal is that for the arrivals to this final alone.

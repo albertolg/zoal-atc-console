@@ -141,6 +141,22 @@ func landedOn(airport *navdata.Airport, flowName string) []string {
 	return ends
 }
 
+// namedFor is every end the named flow uses for jets, which is what a broadcast names. At
+// Dallas the flow also has runways for light aircraft, and a crew listening for its own
+// runway would be told those first.
+func namedFor(airport *navdata.Airport, flowName string, operation contract.RunwayOperation) []string {
+	if flowName == "" {
+		return nil
+	}
+	var ends []string
+	for _, rule := range usesFor(airport, flowName, contract.RunwayQuery{Operation: operation}, "jets", nil) {
+		if !slices.Contains(ends, rule.Runway) {
+			ends = append(ends, rule.Runway)
+		}
+	}
+	return ends
+}
+
 // usedFor is whether a flow's runway use is for the operation.
 func usedFor(rule navdata.FlowRule, operation string) bool {
 	for _, op := range rule.Operations {

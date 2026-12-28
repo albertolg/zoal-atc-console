@@ -27,6 +27,38 @@ const (
 	mostOpenWays = 24
 )
 
+// stopMeters is how much farther a taxi may go not to stop at a runway's hold line. A
+// stop is a call to Tower, a wait and a call back: at least a minute, in which an
+// aircraft taxis this far. Without it a way past the end of a runway, over no
+// pavement but through its hold lines, was taken to save fifty metres.
+const stopMeters = 400.0
+
+// stopsOf is every step from a runway's hold line that comes nearer to that runway than
+// the line is: over it, or round its end inside its lines. A step away from it, coming
+// off, is not one.
+func (d *diagram) stopsOf() map[[2]string]bool {
+	stops := map[[2]string]bool{}
+	for _, line := range d.surface.Nodes {
+		if line.Kind != contract.SurfaceRunwayHold {
+			continue
+		}
+		runway, charted := d.surface.FindRunway(line.Runway)
+		if !charted || len(runway.Ends) != 2 {
+			continue
+		}
+		start, end, at := runway.Ends[0].Position(), runway.Ends[1].Position(), line.Position()
+		stands := at.MetersFromSegment(start, end)
+		for _, edge := range d.out[line.ID] {
+			to := d.placeOf(edge.To)
+			nearest := min(to.MetersFromSegment(start, end), start.MetersFromSegment(at, to), end.MetersFromSegment(at, to))
+			if nearest < stands-insideLineMeters || d.edgeCrossings(edge) > 0 {
+				stops[[2]string{edge.From, edge.To}] = true
+			}
+		}
+	}
+	return stops
+}
+
 // strip is a runway as a rectangle: how far down it and to the side of it a place is.
 type strip struct {
 	runway        contract.Runway

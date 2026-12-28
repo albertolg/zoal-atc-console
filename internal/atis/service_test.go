@@ -150,7 +150,7 @@ func TestAnUnconfiguredServiceKeepsAReportForNinetyMinutes(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			assert.Equal(t, report.current, broadcast.Current())
-			assert.Empty(t, broadcast.RunwayInUse, "nothing here says which runway is in use")
+			assert.Empty(t, broadcast.Runways, "nothing here says which runway is in use")
 		})
 	}
 }

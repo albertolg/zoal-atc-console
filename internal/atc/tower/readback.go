@@ -21,6 +21,9 @@ func requiresReadback(category contract.TransmissionCategory) bool {
 // the timer.
 func (m *Module) readback(ctx context.Context, rec *recorder, state State, stateVersion uint64, input contract.Input) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
+	if state.besideLast() {
+		return m.besideReadback(ctx, rec, *state.Beside, stateVersion, input)
+	}
 	if state.Clearance == nil {
 		if state.HeldShort != nil {
 			return m.holdShortReadback(ctx, rec, state, stateVersion, input)

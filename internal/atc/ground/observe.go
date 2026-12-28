@@ -77,9 +77,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	// how long a taxi takes.
 	m.releasePassed(ctx, input, field, instruction.Path)
 	if state.RampHeld == "" || !state.ClearSince.IsZero() {
-		// An arrival giving way has given its pavement ahead back on purpose,
-		// until the way is clear.
 		m.renewRoute(ctx, rec, input, field, instruction)
+	} else if m.zones != nil && input.Since().Sub(instruction.Reserved) >= routeRenewal {
+		// An arrival giving way may have given its pavement ahead back on purpose.
+		// It keeps what it still holds and takes nothing more until the way is clear.
+		m.renewHeld(ctx, rec, input)
 	}
 
 	if outcome, decided, err := m.watchHoldShort(ctx, rec, field, state, instruction, input); decided || err != nil {
@@ -643,8 +645,15 @@ func (m *Module) resumeHeldTaxi(ctx context.Context, state State, input contract
 		// An alert overruled its taxi, and it has not stopped yet.
 		return contract.Outcome{NoActionReason: "ground_waits_for_the_aircraft_to_stop"}, nil
 	}
-	attempt := &recorder{}
-	outcome, err := m.taxi(ctx, attempt, state, input, judgement{Intent: intentTaxiRequest, Confidence: 1})
+	attempt := &recorder{trial: true}
+	judged := judgement{Intent: intentTaxiRequest, Confidence: 1}
+	var reason contract.Words
+	if now, changed := m.followsTheChange(ctx, state, input); changed {
+		request := *state.openTaxiConversation(input.Since())
+		request.Destination, request.InUse = "runway "+now, now
+		state.TaxiConversation, reason = &request, runwayChangeWords()
+	}
+	outcome, err := m.taxiWith(ctx, attempt, state, input, judged, reason)
 	if err != nil {
 		return contract.Outcome{}, err
 	}
@@ -657,6 +666,18 @@ func (m *Module) resumeHeldTaxi(ctx context.Context, state State, input contract
 		return rerouted, err
 	}
 	return contract.Outcome{NoActionReason: "ground_still_held_for_traffic"}, nil
+}
+
+// followsTheChange is the runway now in use, for an aircraft held since it asked for
+// the one that was in use then. Another runway than that was the pilot's own choice, and
+// stands, as it does for a taxi under way (watchRunwayChange).
+func (m *Module) followsTheChange(ctx context.Context, state State, input contract.Input) (string, bool) {
+	request := state.openTaxiConversation(input.Since())
+	if request == nil || request.InUse == "" || !sameRunway(normalizeRunwaySlot(request.Destination), request.InUse) {
+		return "", false
+	}
+	now := m.inUse(ctx, input)
+	return now, now != "" && !sameRunway(now, request.InUse)
 }
 
 // atRunwayMeters is how close to the holding point a taxi ends at counts as
@@ -733,7 +754,7 @@ func (m *Module) watchRunwayChange(ctx context.Context, rec *recorder, state Sta
 	}
 	judged := judgement{Intent: intentTaxiRequest, Confidence: 1,
 		Slots: contract.Slots{"destination": "runway " + now}}
-	trial := &recorder{}
+	trial := &recorder{trial: true}
 	outcome, err := m.taxiWith(ctx, trial, state, input, judged, runwayChangeWords())
 	if err != nil {
 		return contract.Outcome{}, true, err

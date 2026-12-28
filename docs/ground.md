@@ -2933,7 +2933,8 @@ Findings, and what changed:
 5. **An arrival kept coming at a departure coming out.** An arrival watches
    300 m ahead for an aircraft on its stand, coming down its route the
    other way, or standing on the route and not queued its way. It is stopped
-   short, its pavement ahead goes back so the departure can be routed out,
+   short, its pavement ahead goes back so the departure can be routed out
+   (since G140 not where the other has a route already),
    and it is told "continue taxi" once the way is clear (`watchRamp`). If its
    stand is still occupied after its patience (about three minutes), it is
    routed again, which gives it another gate. Tests:
@@ -4458,3 +4459,119 @@ places, so a wide turn is not seen.
 
 **Tests.** `open_runway_test.go`, on both aircraft's recorded positions, and `open_runway_internal_test.go`. The test field had no line
 for 14 on the east side of it, and has one now. Not verified in the simulator.
+
+## G132: a field with several runways was said to have one (#1704)
+
+**What was found** (#1704). A pilot heard one runway, the first of the field's configuration: "Denver information Charlie, runway three four
+left in use", and "runway change, runway three four left now in use". At Denver to the north nobody lands on 34L. At Atlanta the one named
+is for landings only, and at Dallas to the south no jet uses it. The runway each aircraft was given itself was right.
+
+**The rule.** An ATIS gives the "landing and departure runway(s) in use" (FAA JO 7110.65 2-9-3).
+
+**What changed.** The field's configuration says which ends jets land on and depart from (`contract.FieldRunways`), and the runway-change call says
+"landing runways three five left and three five right, departing runways three four left and three four right". A field that does everything
+on one runway, or publishes no configuration, is said as before. Four languages.
+
+**Tests.** The sentence is tested in Tower, and the choice of runways in `contract` and `runwayinuse`. Not verified in the simulator.
+
+## G127: a taxi that was only tried gave back the pavement of the one in force
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/4). At minute 59.4 the field turned from 34 to 25 with a line on Foxtrot for
+34R. Ground tried to send UAL2806 to 25, could not, said nothing and left it on its taxi to 34R. Twelve minutes later UAL652 was sent
+south to 25 over the same piece of Foxtrot, and then UAL1003, SWA264, UAL1026, UAL619, SWA1715 and others. From minute 83 UAL1003 and
+UAL2806 stood nose to nose to the end of the flight.
+
+**Why.** "Hold position" replaces a taxi, so `holdRequest` gives back the pavement of the old one. Ground also plans a taxi only to see
+whether it can go: after a runway change, and to go round an aircraft that is not moving. Where it cannot, what it says is thrown away,
+and the aircraft stays on its old taxi. The pavement had been given back all the same, on every report. In this flight no taxi went
+against another aircraft's route before minute 59.4. 29 did after it, 18 of them against aircraft in this wait.
+
+**What changed** (`recorder.trial`, `holdRequest`). A taxi that is only tried gives nothing back. No field is added to the state.
+
+**Safe because** it only keeps pavement with the aircraft that is still on its way over it. A "hold position" that is said still gives
+it back, and so does a new taxi.
+
+**On the recording.** 16 scored departures that never flew stood behind that pair or behind those sent against the line. Aircraft waited
+1,932 minutes there in all. Not all of it is won: the line for 34R did not move either (G128), so some would have waited elsewhere.
+
+**Left as it is.** Two already nose to nose with no other way still wait for each other. An arrival that gives way still gives back all
+its route ahead: FFT2350 did for a minute's traffic at 48.9 and went on at 101, with up to ten landed aircraft behind it.
+
+**Test.** `TestARunwayChangeThatCannotGoKeepsThePavement`, on the recorded positions. Not verified in the simulator.
+
+## G128: a taxi went through a runway's hold line to save fifty metres
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/4). 19 of 64 aircraft for 34L were taxied by Whiskey Bravo and Delta two, 420 m
+past the south end of 34R. That way goes over no pavement of 34R but through its hold line, so each was told to hold short of it and
+given to Tower to cross. The others went by Whiskey Alpha, with nothing to stop for. The first four stood at the line one to eight
+minutes until they were cleared. From minute 40 it did not move again, and the line behind it closed 34R as well.
+
+**Why.** A route is chosen by the runway centrelines it crosses and then by its length. Whiskey Bravo crosses none and is 40 to 90 m
+shorter. Nobody was coming the other way on Whiskey Alpha at any of these times.
+
+**What changed** (`stopsOf`, `weigh`). A step from a runway's hold line toward that runway, over it or round its end, counts as 400 m
+more. That is what an aircraft taxis in a minute, and no stop took less. Fewest crossings still comes first. No field is added to the
+state.
+
+**Safe because** it only chooses between routes. Hold shorts, reservations and what Tower is asked for are as before.
+
+**On the recording.** Of the 21 routes given that way, 18 go by Whiskey Alpha instead without passing the line, never more than 54 m farther
+than the shortest way past 34R. 20 scored departures that never flew stood in that line or were waiting for it. Tower's part, which kept the
+crossings from going, is its own. Of 14,125 sampled routes at 64 fields 352 change, 121 m longer on average, with none lost.
+
+**Left as it is.** Three taxis down Foxtrot pass the same hold line going away from 34R, and are still told to hold short there.
+
+**Test.** `runway_stop_test.go`, on the recorded positions. Not verified in the simulator.
+
+## G129: a taxi held since before a runway change was sent to the old runway
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/4). UAL1521 asked for 34L at minute 32 and was held for pavement others had.
+The field turned to 25 at 59.4. At 60.0 the way was clear and Ground taxied it to 34L. SKW5306, UAL1836 and LYM3102 were sent to 34L and
+UAL2733 to 34R in the same way, and UAL302 to 25 after the field turned back. None of the first five flew.
+
+**Why.** A held request keeps the runway the pilot asked for. The taxi was then issued with 25 as the runway in use, so 34L looked like
+the pilot's own choice, which a runway change does not move.
+
+**What changed** (`TaxiConversation.InUse`, `followsTheChange`). A held taxi keeps the runway that was in use when it was asked for. If
+that is the runway asked for and the field has changed, the taxi is given to the new one, with "runway change" before it. One field is
+added to the state, `taxiConversation.inUse`.
+
+**Safe because** a runway other than the one in use is still the pilot's choice and stands. The new taxi is planned, reserved and read
+back like any other. A request held by an older console has no such runway and is answered as before.
+
+**Left as it is.** An aircraft on Tower's frequency to cross a runway is not told. It is sent to the new runway when it is back with
+Ground, if that taxi can go.
+
+**Test.** `TestAHeldTaxiFollowsARunwayChange`, on UAL1521's recorded position. Not verified in the simulator.
+
+## G140: an arrival that gave way gave back its whole taxi
+
+**What happened.** At the simulated Denver (28 Dec) FFT2350 and DAL1113 stood three metres apart on Papa, taxiing in
+the same way. DAL1113 turned on the spot and rolled, so for a moment it came the other way. FFT2350 gave way to it and
+gave back its whole route. DAL1113 then found FFT2350 with no route its way, gave way too, and gave back its own.
+DAL1113 was on its way after 1.4 minutes. FFT2350 stood 52.
+
+**Why.** An aircraft giving way goes on only when all of its route is free at once, and the last lane, two kilometres
+off, was taken in turn by a push and by departures. With no pavement ahead it also no longer counted as queued the same
+way, so each arrival behind it gave way to it and gave back a route as well: nine more, for 23 to 53 minutes each.
+NASH47 went on 32 minutes after FFT2350 did, for a crossing three kilometres off was never free.
+
+**What changed.** The pavement ahead is kept while the aircraft given way to holds a taxi route leading on from where
+it is (`yieldPavement`, `hasWayOn`). Two routes that contend are never both held, so it needs none of what is kept.
+It all goes back, as before, where the other has no route yet, has given way itself, or cannot be read. What is kept is
+extended like any other, and nothing is added to it until the way is clear.
+
+**Safe because.** The hold itself is unchanged, and so is what ends it. Nobody is given pavement another holds. It
+cannot lock two aircraft: when the other is still standing there and this one's patience is out, all of the pavement goes
+back whatever the other holds, since it may wait for a third that needs it. From then on it is as it was before.
+
+**On the recording.** Of the 31 times an arrival gave way (486 minutes in all), the ten long ones from FFT2350 to
+NASH47 (407 minutes) follow from the first. The aircraft given way to had no route in four, and those lasted 0.3 to 2.8
+minutes. SKW4741 (23 minutes) gave way to one taxiing off with a route of its own, and would have kept its pavement.
+
+**Left as it is.** One that did give its route back, and finds it taken again and again, still waits without a word.
+Planning it round after some minutes would not have helped NASH47, whose way was closed by a stream that crosses it, and
+no such wait is left on this recording once the route is kept.
+
+**Test.** `TestTwoThatGiveWayToEachOtherKeepTheirTaxis` has the recorded positions;
+`TestPavementKeptWhileGivingWayIsGivenBackToOneThatDoesNotMove` has the lock. Not verified in the simulator.

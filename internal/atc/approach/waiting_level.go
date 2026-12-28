@@ -134,14 +134,18 @@ func (m *Module) baseLeadsInto(ctx context.Context, state State, input contract.
 	})
 }
 
-// givenBase is the state of an arrival as it will be once the base now being
-// given it is, so that the descent said with the base goes all the way down.
-func givenBase(state State) State {
+// withBase is the state of an arrival as it will be with the vector now being given, so
+// that a descent said with a base goes all the way down, and one said with a turn back
+// out of the base does not.
+func withBase(state State, base bool) State {
+	if !base && state.Vectoring == nil {
+		return state
+	}
 	vectoring := Vectoring{}
 	if state.Vectoring != nil {
 		vectoring = *state.Vectoring
 	}
-	vectoring.Base = true
+	vectoring.Base = base
 	state.Vectoring = &vectoring
 	return state
 }

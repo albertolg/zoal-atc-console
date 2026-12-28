@@ -17,7 +17,7 @@ func broadcastingInfo(letter string) contract.ATIS {
 	return contract.ATISFunc(func(_ context.Context, airportID string) (contract.Broadcast, bool, error) {
 		return contract.Broadcast{
 			Facility: airportID, FrequencyHz: 121150000,
-			Letter: letter, RunwayInUse: "25",
+			Letter: letter, Runways: contract.FieldRunways{Runway: "25"},
 		}, true, nil
 	})
 }

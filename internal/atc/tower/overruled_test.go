@@ -38,8 +38,8 @@ func TestALandingClearanceOverruledByAGoAroundIsNotTheAircrafts(t *testing.T) {
 	}
 }
 
-// The clearance is not given again by itself: the runway is for the aircraft in
-// distress, and the pilot calls when ready, as one who heard the clearance does.
+// It is cleared again once the aircraft in distress is done with the runway
+// (after_distress_test.go).
 func TestATakeoffClearanceOverruledByHoldPositionIsNotTheAircrafts(t *testing.T) {
 	h, _, clearance := clearedForTakeoff(t)
 	held, err := h.World(at("holdshort25", true)).Coordination(t.Context(), emergencyTraffic())

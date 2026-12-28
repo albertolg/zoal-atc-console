@@ -313,6 +313,14 @@ path, so it is cheap and runs in the gate) for every explored flight.
   despawns. A stall is a dead end the explorer missed, and it is filed and
   fixed like one.
 
+An arrival does not turn off toward another runway where it can help it (#1717). The way off is drawn to
+100 metres past the hold line, and at Northwest Arkansas (KXNA) that is the centreline of the next runway:
+16L and 16R are 180 metres apart, with 22 metres between their hold lines. ENY3453 and SKW5434 were on 16R
+that way before anybody had spoken to them (kord/23, 27 December 2026). Now an exit that leads to another
+runway's hold line counts as a kilometre farther on, so the same taxiway on the other side is taken, or the
+next one. Where there is no other, the way off ends 25 metres short of that line
+(`Places.Exit`, `exit_beside_runway_test.go`). Not flown yet.
+
 ## Uplink elements
 
 The AI pilot has to know what it was told. Parsing our own English back out of

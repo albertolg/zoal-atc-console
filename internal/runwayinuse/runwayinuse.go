@@ -88,25 +88,31 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 	if err != nil || !found || len(airport.Surface.Runways) == 0 {
 		return contract.RunwayInUse{}, false, err
 	}
-	airport = withUses(airport, preferences[strings.ToUpper(strings.TrimSpace(icao))].Uses)
+	preference := preferences[strings.ToUpper(strings.TrimSpace(icao))]
+	airport = withUses(airport, preference.Uses)
 	observation, reported, err := f.observations.Observed(ctx, icao)
 	if err != nil {
 		return contract.RunwayInUse{}, false, err
 	}
-	choice, chosen := Select(observation, reported, airport.Flows, airport.Surface.Runways,
-		calmWindPreferred(icao, ApproachPreference(airport.Procedures)))
-	decided, chosen, err := f.decide(ctx, icao, choice, chosen, observation, reported, airport)
+	preferred := calmWindPreferred(icao, ApproachPreference(airport.Procedures))
+	decided, chosen, err := f.decide(ctx, icao, func(flow string) (Choice, bool) {
+		return Select(observation, reported, withWindLimits(airport, preference.Winds, observation, flow), airport.Surface.Runways, preferred)
+	}, observation, reported, airport)
 	if err != nil {
 		return contract.RunwayInUse{}, false, err
 	}
 	if !chosen {
 		return contract.RunwayInUse{}, false, nil
 	}
-	choice = decided.Choice
+	choice := decided.Choice
 	inUse := contract.RunwayInUse{
 		Runway: choice.Ident, Flow: choice.Flow, Reason: choice.Reason,
 		DepartureFrequencyHz: departureFrequency(airport.Flows, choice.Flow, choice.Ident),
 		Arrivals:             landedOn(airport, choice.Flow),
+	}
+	if query.Operation == contract.RunwayForField {
+		inUse.Landing = namedFor(airport, choice.Flow, contract.RunwayArrival)
+		inUse.Departing = namedFor(airport, choice.Flow, contract.RunwayDeparture)
 	}
 	class := ""
 	if f.config.Classes != nil && strings.TrimSpace(query.AircraftType) != "" {
@@ -140,15 +146,19 @@ func (f *Fields) InUse(ctx context.Context, icao string, query contract.RunwayQu
 }
 
 // decide is the field's recorded configuration after weighing this
-// observation. Two consoles weighing one observation reach one decision, so
+// observation. choose is what the observation alone would choose, for a field that is
+// using the flow it is given. Two consoles weighing one observation reach one decision, so
 // the one that loses the race reads the winner's.
-func (f *Fields) decide(ctx context.Context, icao string, fresh Choice, chosen bool,
+func (f *Fields) decide(ctx context.Context, icao string, choose func(flow string) (Choice, bool),
 	observation contract.Observation, reported bool, airport *navdata.Airport) (Decision, bool, error) {
+	var fresh Choice
+	var chosen bool
 	for range 3 {
 		current, revision, held, err := f.decisions.Decided(ctx, icao)
 		if err != nil {
 			return Decision{}, false, err
 		}
+		fresh, chosen = choose(current.Flow)
 		next, write, change := Settle(current, held, fresh, chosen, observation, reported, airport.Flows, airport.Surface.Runways)
 		if !write {
 			// Either the decision has weighed this observation already, or

@@ -75,6 +75,11 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		return rec.repeatClearance(input, *standing)
 	}
 
+	if owed := state.GaveWay.owed(); owed != nil && samePavement(owed.Pavement, on.name) && owed.stillWanted(input) {
+		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "emergency_traffic", HeldBy: owed.For})
+		return rec.instruct(input, contract.CategoryInstruction, holdForEmergencyWords(callsign, false),
+			[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
+	}
 	if arriving, meters, inbound := departureFinal(on, m.departingHere(ctx, surface, on, input)); inbound {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_on_final", HeldBy: arriving.Callsign,

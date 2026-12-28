@@ -53,6 +53,11 @@ const (
 	eventEmergencyDeclared     = "tower.emergency_declared"
 	eventGaveWay               = "tower.gave_way"
 	eventGaveWayReadBack       = "tower.gave_way_read_back"
+	eventHoldBeside            = "tower.hold_short_beside"
+	eventHoldBesideReadBack    = "tower.hold_short_beside_read_back"
+	eventHoldBesideUnheard     = "tower.hold_short_beside_unheard"
+	eventHoldBesideHeard       = "tower.hold_short_beside_heard"
+	eventHoldBesideAsked       = "tower.hold_short_beside_asked"
 	eventGoAroundAcknowledged  = "tower.go_around_acknowledged"
 	eventGoAroundSeen          = "tower.go_around_seen"
 	eventArrivalOnFinal        = "tower.arrival_on_final"
@@ -250,6 +255,9 @@ type State struct {
 	// GaveWay is the instruction that took this aircraft off a runway an
 	// aircraft in distress needed. It is kept so its readback can be checked.
 	GaveWay *GaveWay `json:"gaveWay,omitempty"`
+	// Beside is the hold short an arrival was given for the runway next to its own
+	// (hold_beside.go).
+	Beside *HoldBeside `json:"beside,omitempty"`
 	// GoAroundAcknowledged is the pilot having said "going around" after this
 	// position sent them around. Until then that is the call expected of
 	// them, not another inbound report.
@@ -474,6 +482,35 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.GaveWay.ReadBack = true
 		}
 
+	case eventHoldBeside:
+		payload, err := contract.DecodeEvent[HoldBeside](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		s.Beside = &payload
+
+	case eventHoldBesideReadBack:
+		if s.Beside != nil {
+			s.Beside.ReadBack = true
+		}
+
+	case eventHoldBesideHeard:
+		payload, err := contract.DecodeEvent[besideHeard](contract.RoleTower, event)
+		if err != nil {
+			return err
+		}
+		if s.Beside != nil {
+			s.Beside.HeardAt, s.Beside.Turns = payload.At, payload.Turns
+		}
+
+	case eventHoldBesideAsked:
+		if s.Beside != nil {
+			s.Beside.Asked = true
+		}
+
+	case eventHoldBesideUnheard:
+		s.Beside = nil
+
 	case eventHoldShortReadBack:
 		if s.HeldShort != nil {
 			s.HeldShort.ReadBack = true
@@ -488,6 +525,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.Continuing = nil
 		s.Unheard = nil
 		s.GaveWay = nil
+		s.Beside = nil
 		clearance := payload.Clearance
 		s.Clearance = &clearance
 		s.GoAroundIssued = false

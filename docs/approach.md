@@ -4692,3 +4692,77 @@ A142, was -14.2% (-20.3 to -8.1), and on kord/22's own arrivals -6.4% (-16.6 to 
 **What pilots hear.** More of them wait a thousand feet or more higher, and get the rest of the descent later.
 
 **Tests.** `waiting_apart_internal_test.go`. Not verified in the simulator.
+
+## A147: a field with several runways was said to have one (#1704)
+
+**What was found** (#1704). A pilot heard one runway, the first of the field's configuration: "Denver information Charlie, runway three four
+left in use", and "runway change, runway three four left now in use". At Denver to the north nobody lands on 34L. At Atlanta the one named
+is for landings only, and at Dallas to the south no jet uses it. The runway each aircraft was given itself was right.
+
+**The rule.** An ATIS gives the "landing and departure runway(s) in use" (FAA JO 7110.65 2-9-3).
+
+**What changed.** The field's configuration says which ends jets land on and depart from (`contract.FieldRunways`), and the runway-change call says
+"landing runways three five left and three five right, departing runways three four left and three four right". A field that does everything
+on one runway, or publishes no configuration, is said as before. Four languages.
+
+**Tests.** The sentence is tested in Tower, and the choice of runways in `contract` and `runwayinuse`. Not verified in the simulator.
+
+## A128: an arrival sent out of its base was brought down to a level taken
+
+**What happened.** Simulated Denver, kden/4, 28 December 2026. A142 keeps an arrival with no base off the level of any other that waits. One
+sent out of its base again, with a descent in the same call, was still counted as on it: SWA2124 went from 11,000 feet, which nobody else had,
+to 9,000 with UAL1424 there, 9 miles away. Eight arrivals were told both in one call. For three of them another level was free.
+
+**What changed** (`withBase`, `vectorsAmended.stillOnBase`). The descent said with a heading goes by the vectors the heading leaves it on. Only
+a base, or a correction of one, is brought all the way down.
+
+**What pilots hear.** "Turn right heading one niner five", and the descent later, when the level is free or with the next base.
+
+**Tests.** `denver_waiting_internal_test.go`. Not verified in the simulator.
+
+## A129: a level raised over the ground was not kept off the others
+
+**What happened.** The same flight. The level an arrival is due was kept off the others' (A142), and only then raised to what the ground on the
+way allows. UAL1378 was due 9,000, which was free, and was given 10,200: 800 feet under SKW4741, 9 miles away. 11 levels were given so,
+and 14 in kden/3.
+
+**What changed** (`stepped`, `owedLevel`, `stepTowardOwed`). The level is raised first, and what comes out is kept off the others.
+
+**What pilots hear.** Some wait a thousand feet or more higher over high ground while another is near.
+
+**Tests.** `denver_waiting_internal_test.go`. Not verified in the simulator.
+
+## A130: an arrival whose first vectors after a runway change were never heard was forgotten
+
+**What happened.** The same flight. The runway changed while UAL1311 was on vectors, so it had no arrival left to fly and was turned to the new
+runway from where it was, 21 miles out (`OffArrival`). It heard neither that turn nor the next: the channel was full, and both were dropped. They
+were taken back, and the mark was not put back with them. By then it was 34 miles out and flying away, and an arrival still on its published
+route is not vectored beyond 25. It left on its old heading, 108 miles out, never cleared.
+
+**What changed** (`unsay`). An arrival left with no vectors by a call nobody heard is off its arrival again if it was before that call.
+
+**What pilots hear.** The turn, given again.
+
+**Tests.** `denver_waiting_internal_test.go`. Not verified in the simulator.
+
+## A132: a level given for traffic was one somebody else was at
+
+**What happened.** Four recorded flights, Denver (kden/3 and 4) and O'Hare (kord/22 and 23). A climb or a stop for traffic is given at the nearest
+level that is separated from everybody, each flying straight on. Arrivals turn. SKW5634 was climbed to 10,000 with UAL1716 there, and met it at 0.15
+miles; VOI760 and SWA3967 were climbed to 10,000 half a minute apart, and met at 0.23; UAL1311 was stopped at 10,000 with SKW420X there, and met it at 0.16.
+Another level was nobody's each time.
+
+**What changed** (`level_taken.go`). Of the separated levels, the nearest that nobody else is at, or was given, comes first: within 10 miles for a climb
+(`resolution`, `climbFromLevel`), and 20 for a descent stopped short (`plannedStop`). Where every one is somebody's, the nearest separated
+one is given, as before. No alert waits for it or is left out. One already given to the aircraft stays its own.
+
+**In the recordings.** 608 levels for traffic were heard. With the new one put in, and every aircraft flown as it was, 211 differ: 37 would have passed
+others farther off, 16 nearer and the rest about the same. Pairs inside the minima fall by 23, and those inside 1.5 miles by 10. In kden/4 alone
+it is one pair and none. It says nothing of what would have been said next.
+
+**What does not change.** UAL330, at 11,100 feet, is still stopped at SWA1182's 10,000, 6 miles away: no level between them is short enough of
+where it was. They stayed 3.6 miles apart.
+
+**What pilots hear.** The same words, sometimes with a level one or two thousand feet higher.
+
+**Tests.** `level_taken_internal_test.go`. Not verified in the simulator.

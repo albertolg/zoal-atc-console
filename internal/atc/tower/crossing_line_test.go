@@ -132,10 +132,15 @@ var (
 // crossing34R is an aircraft lent to Tower to cross 34R, and what it is told when it calls.
 func crossing34R(t *testing.T, view contract.WorldView) (*scenario.Harness, *contract.Transmission) {
 	t.Helper()
+	return crossing34ROn(t, roundTheEndOf34R(), view)
+}
+
+func crossing34ROn(t *testing.T, surface contract.Surface, view contract.WorldView) (*scenario.Harness, *contract.Transmission) {
+	t.Helper()
 	h := working(t, "KDEN", "KDEN_TWR", tower.Dependencies{
 		Model: judging("crossing_request", 0.95, map[string]string{"runway": "34R"}),
 		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
-			return roundTheEndOf34R(), true, nil
+			return surface, true, nil
 		}),
 		Runways: newAuthority(), Stations: stations(),
 	})
@@ -191,4 +196,58 @@ func TestAnAircraftThatTaxiedAwayFromWhereItWasToldToHoldIsNotCleared(t *testing
 	gone := reportAfter(t, h.World(seenFrom(facingAt(39.860383, -104.694367, 270))), time.Minute)
 	assert.Nil(t, gone.Transmission)
 	assert.Equal(t, "tower_held_crossing_not_at_the_runway", gone.Outcome.NoActionReason)
+}
+
+// eastOf34R is the other side of the same end: Foxtrot comes down past the end of the
+// runway to the hold line, and Charlie Sierra and Bravo November join it from the east.
+func eastOf34R() contract.Surface {
+	surface := roundTheEndOf34R()
+	node := func(id string, latitude, longitude float64) contract.SurfaceNode {
+		return contract.SurfaceNode{ID: id, Kind: contract.SurfaceTaxiway, LatitudeDeg: latitude, LongitudeDeg: longitude}
+	}
+	surface.Nodes = append(surface.Nodes,
+		node("north", 39.864270, -104.685060), node("junction", 39.861402, -104.685093), node("south", 39.856890, -104.685150),
+		node("golf", 39.861390, -104.683940), node("november", 39.860310, -104.683950))
+	surface.Edges = append(surface.Edges,
+		contract.SurfaceEdge{From: "north", To: "junction", Taxiway: "F"}, contract.SurfaceEdge{From: "junction", To: "far", Taxiway: "F"},
+		contract.SurfaceEdge{From: "far", To: "south", Taxiway: "F"}, contract.SurfaceEdge{From: "golf", To: "junction", Taxiway: "CS"},
+		contract.SurfaceEdge{From: "november", To: "far", Taxiway: "BN"}, contract.SurfaceEdge{From: "golf", To: "november", Taxiway: "G"})
+	return surface
+}
+
+// The recorded positions there, 90 minutes into a simulated flight.
+var (
+	skw5686 = facingAt(39.860462, -104.685111, 191) // First, at the hold line and farthest from the runway.
+	skw3876 = facingAt(39.861068, -104.685097, 181) // Behind it on Foxtrot.
+	skw5757 = facingAt(39.861399, -104.684762, 271) // On Charlie Sierra.
+	skw5306 = facingAt(39.861666, -104.685090, 180) // Behind SKW3876.
+	ual1521 = facingAt(39.862260, -104.685080, 180) // Behind that one, still with Ground.
+	fft2797 = facingAt(39.860315, -104.684342, 270) // On Bravo November.
+)
+
+// SKW5686 was held behind the aircraft behind it for 137 minutes, because they were
+// nearer the runway. They were cleared five times and could not move.
+func TestTheFirstAtALineRoundTheEndOfTheRunwayIsClearedAcrossFirst(t *testing.T) {
+	everybody := []contract.AircraftState{skw5686, skw3876, skw5757, skw5306, ual1521, fft2797}
+	others := func(i int) []contract.AircraftState {
+		return append(append([]contract.AircraftState{}, everybody[:i]...), everybody[i+1:]...)
+	}
+	_, said := crossing34ROn(t, eastOf34R(), seenFrom(skw5686, others(0)...))
+	assert.Contains(t, said.Text, "cross runway three four right")
+	for i, own := range everybody[1:] {
+		_, said = crossing34ROn(t, eastOf34R(), seenFrom(own, others(i+1)...))
+		assert.Equal(t, "TEST123, hold short of runway three four right.", said.Text, "%+v", own)
+	}
+
+	h, said := crossing34ROn(t, eastOf34R(), seenFrom(skw3876, others(1)...))
+	require.Contains(t, said.Text, "hold short")
+	cleared := reportAfter(t, h.World(seenFrom(skw3876, everybody[2:]...)), time.Minute)
+	require.NotNil(t, cleared.Transmission, "the next goes when the first has gone")
+	assert.Contains(t, cleared.Transmission.Text, "cross runway three four right")
+}
+
+// One stopped just past the line is still in front of the one at it.
+func TestOneStoppedJustPastTheLineRoundTheEndIsAhead(t *testing.T) {
+	_, said := crossing34ROn(t, eastOf34R(), seenFrom(skw5686, facingAt(39.859900, -104.685150, 191)))
+	assert.Equal(t, "TEST123, hold short of runway three four right.", said.Text)
 }

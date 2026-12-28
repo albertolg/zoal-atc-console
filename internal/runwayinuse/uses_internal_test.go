@@ -122,3 +122,11 @@ func TestArrivalsToConvergingRunwaysLandOnTheirOwnSide(t *testing.T) {
 		}
 	}
 }
+
+// What a broadcast names is the runways jets use, not the ones only light aircraft get.
+func TestTheFieldsRunwaysAreTheOnesJetsUse(t *testing.T) {
+	airport := atlanta()
+	assert.Equal(t, []string{"10"}, namedFor(airport, "Easterly flow", contract.RunwayArrival))
+	assert.Equal(t, []string{"08R"}, namedFor(airport, "Easterly flow", contract.RunwayDeparture))
+	assert.Empty(t, namedFor(airport, "", contract.RunwayArrival), "no authored flow applied")
+}

@@ -136,8 +136,10 @@ func (m *Module) lookedUp(ctx context.Context, input contract.Input, call answer
 		on := frequency(broadcast.FrequencyHz, standard)
 		if broadcast.Current() {
 			parts := []contract.Words{line("atis_information", "place", place, "letter", contract.SpellOut(broadcast.Letter))}
-			if runway := strings.TrimSpace(broadcast.RunwayInUse); runway != "" {
+			if runway, one := broadcast.Runways.One(); one {
 				parts = append(parts, line("runway_in_use", "runway", spokenRunway(runway)))
+			} else if len(broadcast.Runways.Landing) > 0 {
+				parts = append(parts, contract.SaidFieldRunways(broadcast.Runways, spokenRunway, line))
 			}
 			parts = append(parts, line("atis_is_on", "frequency", on))
 			return joined(", ", parts...)

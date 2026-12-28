@@ -25,6 +25,9 @@ type Preference struct {
 	// Uses is what the field really uses its runways for, where its flows are
 	// too coarse to say.
 	Uses RunwayUses `yaml:"uses"`
+	// Winds is the crosswind the field really uses its flows up to, where they are
+	// written as wind directions alone (wind_limits.go).
+	Winds WindLimits `yaml:"winds"`
 	// Source is where the preference is published.
 	Source string `yaml:"source"`
 }
@@ -79,6 +82,10 @@ func ParsePreferences(data []byte) (map[string]Preference, error) {
 			if contract.NormalizeRunway(runway) == "" {
 				return nil, fmt.Errorf("runway preferences: %s uses %q, which is no runway", key, runway)
 			}
+		}
+		if winds := preference.Winds; len(winds.Flows) > 0 && (winds.CrosswindKts <= 0 || winds.WetCrosswindKts <= 0) ||
+			len(winds.Flows) == 0 && winds.CrosswindKts+winds.WetCrosswindKts != 0 {
+			return nil, fmt.Errorf("runway preferences: %s gives a wind limit without its flows, dry or wet", key)
 		}
 		if strings.TrimSpace(preference.Source) == "" {
 			return nil, fmt.Errorf("runway preferences: %s gives no source", key)

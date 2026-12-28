@@ -158,7 +158,7 @@ func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input 
 		}
 		names = append(names, name)
 	}
-	trial := &recorder{}
+	trial := &recorder{trial: true}
 	trial.Add(eventTaxiRerouted, taxiRerouted{Around: names, Why: why})
 	outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), amendment{Reason: routeAmendedWords(), Around: obstacles})
 	if err != nil {
@@ -240,7 +240,7 @@ func (m *Module) refusing(ctx context.Context, state State, input contract.Input
 	var around []contract.Track
 	var obstacles []geo.Point
 	for len(around) < mostRefusals {
-		trial := &recorder{}
+		trial := &recorder{trial: true}
 		outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), amendment{Around: obstacles})
 		if err != nil {
 			return nil, nil, err
@@ -295,7 +295,7 @@ func (m *Module) roundReserved(ctx context.Context, state State, input contract.
 			break
 		}
 		change.Round = append(change.Round, refused...)
-		trial := &recorder{}
+		trial := &recorder{trial: true}
 		trial.Add(eventTaxiRerouted, taxiRerouted{Around: holdersOf(input, change.Round), Why: "reserved"})
 		outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), change)
 		if err != nil {
@@ -464,10 +464,9 @@ func standingNear(field *diagram, input contract.Input, already []contract.Track
 // and sends it on when that traffic has gone.
 //
 // The departure goes first, because it has no other way out and the arrival can
-// wait short of the lane. The arrival's pavement ahead goes back while it
-// waits: a departure is refused a route over pavement an arrival holds the
-// other way, and each would wait for the other. The arrival is sent on once it
-// can take that pavement again.
+// wait short of the lane. The arrival's pavement ahead goes back where the other
+// may need it (yieldPavement), and the arrival is sent on once it can take that
+// pavement again.
 //
 // An arrival that has waited its patience and still has traffic in the way is
 // routed round it.
@@ -489,7 +488,7 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 		if !found {
 			return contract.Outcome{}, false, nil
 		}
-		m.releaseAhead(ctx, input, field, instruction.Path)
+		m.yieldPavement(ctx, input, field, instruction.Path, out, false)
 		if state.SpacingHeld == out.ID || state.SpacingHeld != "" && holdWaiting(state, input) {
 			// Already told to hold, for this aircraft or in words still on their
 			// way to the pilot: the hold stands, and only what ends it changes.
@@ -502,16 +501,17 @@ func (m *Module) watchRamp(ctx context.Context, rec *recorder, field *diagram, s
 	}
 
 	if found {
+		outOfPatience := waited(state.RampHeldAt, input, true) && standingStill(out, input)
+		m.yieldPavement(ctx, input, field, instruction.Path, out, outOfPatience)
 		if !state.ClearSince.IsZero() {
 			// Traffic again, and way is given again.
-			m.releaseAhead(ctx, input, field, instruction.Path)
 			notClear(rec, state, input, out, meters, true)
 		}
 		if holdUnheard(state, input) && ownship.GroundspeedKts > spacingMovingKts {
 			outcome, err := sayHold(rec, input, out, meters, true)
 			return outcome, true, err
 		}
-		if waited(state.RampHeldAt, input, true) && standingStill(out, input) {
+		if outOfPatience {
 			if outcome, decided, err := m.reroute(ctx, rec, state, input, destinationSlot(instruction), []contract.Track{out}, "ramp"); decided || err != nil {
 				return outcome, true, err
 			}
@@ -645,6 +645,54 @@ func metersDown(from, to, at geo.Point) float64 {
 	}
 	atEast, atNorth := from.OffsetMeters(at)
 	return (atEast*east + atNorth*north) / length
+}
+
+// yieldPavement gives back what an aircraft giving way holds ahead of it, where
+// the one it gives way to may need it.
+//
+// One that holds a taxi route on from where it is needs none of it: two routes
+// that contend are never both held. Any other is refused its route while this one
+// is held, and each would wait for the other. And whatever the other holds,
+// none is kept from one still standing there when this aircraft's patience is out:
+// it may be waiting for a third that needs this pavement.
+func (m *Module) yieldPavement(ctx context.Context, input contract.Input, field *diagram, path []string, to contract.Track, outOfPatience bool) {
+	if !outOfPatience && m.hasWayOn(ctx, input, field, to) {
+		return
+	}
+	m.releaseAhead(ctx, input, field, path)
+}
+
+// hasWayOn reports a flight holding taxi pavement that leads on from the place
+// it is nearest to. One that has given way holds only what leads up to it. What
+// cannot be read is no.
+func (m *Module) hasWayOn(ctx context.Context, input contract.Input, field *diagram, track contract.Track) bool {
+	taxiing := m.taxiing(ctx, input)
+	if taxiing == nil || track.FlightID == "" {
+		return false
+	}
+	held, _ := taxiing(track.FlightID)
+	at := track.Position()
+	nearest, nearestMeters, leadsOn := "", math.MaxFloat64, map[string]bool{}
+	for _, zone := range held {
+		from, to, segment := zone.Between()
+		if zone.Purpose != "taxi" || !segment {
+			continue
+		}
+		if zone.Movement == from {
+			from, to = to, from
+		}
+		leadsOn[from] = true
+		for _, id := range []string{from, to} {
+			node, known := field.nodes[id]
+			if !known {
+				continue
+			}
+			if meters := at.SurfaceMeters(node.Position()); meters < nearestMeters {
+				nearest, nearestMeters = id, meters
+			}
+		}
+	}
+	return leadsOn[nearest]
 }
 
 // releaseAhead gives back the pavement ahead of an aircraft that has stopped

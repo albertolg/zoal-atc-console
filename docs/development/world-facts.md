@@ -194,8 +194,9 @@ Which runway a field is using, as one answer every role reads.
 - [`blocked.go`](../../internal/runwayinuse/blocked.go) — a runway an aircraft has
   stopped on, and which arrivals are given another.
 - [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
-  wind runway of a field whose files would choose another, and the runways a hub
-  lands on and departs from where its flows give nearly every flight one.
+  wind runway of a field whose files would choose another, the runways a hub
+  lands on and departs from where its flows give nearly every flight one, and the
+  crosswind it uses a flow up to ([`wind_limits.go`](../../internal/runwayinuse/wind_limits.go)).
 - [`change.go`](../../internal/runwayinuse/change.go) — a field turning round,
   published on `field-runway-changed`.
 
@@ -238,7 +239,10 @@ world, so each rechecks what it gave at once rather than at the next report; the
 ATIS letter follows the runway. On each channel one aircraft tuned there is
 marked (`WorldEvent.Announce`), and Ground, Tower or Approach says "attention
 all aircraft, runway change, runway … now in use" to it, which everybody on the
-frequency hears (#1237). That announcement is the one transmission allowed to
+frequency hears (#1237). A field with more to name hears "landing runways … and …,
+departing runway …" instead (`contract.FieldRunways`, #1704): the ends the flow gives
+jets, so that Dallas does not read out its light-aircraft runways. The ATIS names the
+same ones, and its letter changes with any of them. That announcement is the one transmission allowed to
 name no aircraft: `CategoryBroadcast`, which the runtime refuses if it wants a
 readback or instructs anything. A field that publishes neither gets the
 question, because there is nothing to send anybody to.
@@ -251,6 +255,20 @@ turns on the first report after a flow's hours end rather than on the minute. A
 report of ten kilometres or more meets any visibility, and one that gives none
 rules nothing out. A rule may name another field's report; the field's own is
 used.
+
+The winds of a flow are directions, whatever the strength, and Denver's north flow ends
+at 300 degrees. In kden/4, 290 at 14 knots turned it to its west flow, which lands on one
+runway and departs from another, for the busiest hour. The FAA's page for Denver goes
+west only for more than 25 knots across the north and south runways. So
+`preferences.yaml` can give flows a crosswind limit (`wind_limits.go`), and Denver's
+north and south have the lower one of FAA Order 8400.9: 20 knots with gusts, 15 in rain.
+They are then used in any wind within it that is not behind any of their runways, by the
+true course. Past the limit, and in snow, ice, a thunderstorm or less than a mile, the
+flow's own directions decide, as at every field without limits. The surface is read from
+the present weather alone: a report does not say that a runway is still wet after the
+rain. The flow in use is kept up to the limit, and another is taken up only three knots
+inside it, because a wind on the limit would otherwise turn the field at every second
+report. Over the day of that flight's weather Denver turns twice instead of seven times.
 
 A field's runway uses name a departure frequency each, and the runway in use
 carries the departure frequency of its flow: Montreal departs 06 on 124.65 and

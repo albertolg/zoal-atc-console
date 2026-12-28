@@ -243,6 +243,12 @@ type vectorsAmended struct {
 	Away string `json:"away,omitempty"`
 }
 
+// stillOnBase is whether the arrival is on a base once this is applied: a plain
+// correction keeps the one it has.
+func (v *vectorsAmended) stillOnBase(state State) bool {
+	return v.Base || state.Vectoring != nil && state.Vectoring.Base && !v.Extended && !v.Again && v.Away == ""
+}
+
 type altitudeIssued struct {
 	Assignment Assignment `json:"assignment"`
 }

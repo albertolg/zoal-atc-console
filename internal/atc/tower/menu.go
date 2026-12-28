@@ -232,6 +232,8 @@ func owedPhrase(state State, callsign string) (contract.Phrase, bool) {
 		return state.Crossing.Cancelled.Phrase, true
 	case state.Clearance != nil && !state.Clearance.ReadBack && strings.TrimSpace(state.Clearance.Text) != "":
 		return state.Clearance.Phrase, true
+	case state.besideOwed():
+		return state.Beside.Phrase, true
 	case state.Clearance == nil && state.HeldShort.cancelled().awaited() != "":
 		return state.HeldShort.Cancelled.Phrase, true
 	case state.Clearance == nil && state.HeldShort != nil && !state.HeldShort.ReadBack:
