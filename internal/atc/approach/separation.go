@@ -196,8 +196,8 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 	// A turn for one waits until nobody else needs an alert or a level.
 	var turnFor []meeting
 	for _, other := range others {
-		urgentAlready := slices.Contains(state.UrgentTracks, other.Track.ID)
-		if urgentAlready {
+		again, due := state.alertAgain(other.Track.ID, input.Since())
+		if !due || slices.Contains(state.UrgentTracks, other.Track.ID) {
 			if found, lost := planned.loses(other, alertHorizon); lost {
 				rec.turns.because(other, found, notTurnedAlerted)
 			}
@@ -248,7 +248,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		}
 		rec.Add(eventSafetyAlert, safetyAlert{
 			At: input.Since(), TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()), DistanceNM: found.Miles,
-			Kind: alertUrgent, FromLevel: fromLevel,
+			Kind: alertUrgent, FromLevel: fromLevel, Again: again,
 		})
 		if state.Approach != nil && state.Emergency != nil {
 			// An aircraft in distress keeps its approach; the other one moves
@@ -262,7 +262,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		cancelling := state.Approach != nil && level > 0
 		text := m.safetyAlertWords(ctx, input, where, other.Track, level, climbing, cancelling)
 		if level == 0 {
-			outcome, err := rec.speak(input, contract.CategorySafetyAlert, text)
+			outcome, err := rec.speak(input, alertCategory(again, false), text)
 			return outcome, true, err
 		}
 		if cancelling {
@@ -270,22 +270,22 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			// approach is over, and the vectors to another give the levels
 			// back (breakingOff, startVectors).
 			rec.Add(eventMissedApproach, missedApproach{Runway: state.Approach.Runway, Cancelled: true})
-			outcome, err := m.issueAlertLevel(ctx, rec, input, contract.CategorySafetyAlert, level, climbing, text, cancelOutstanding(state)...)
+			outcome, err := m.issueAlertLevel(ctx, rec, input, alertCategory(again, true), level, climbing, text, cancelOutstanding(state)...)
 			if err == nil && outcome.Transmission != nil {
 				// Goes before the level: the aircraft leaves the approach to
 				// take it.
 				outcome.Transmission.Elements = append(
 					[]contract.Element{contract.Actionless(contract.ElementCancelApproach)}, outcome.Transmission.Elements...)
 			}
-			return outcome, true, err
+			return inTurn(again, outcome), true, err
 		}
 		// A resolution is for one encounter. The level it replaces is owed to
 		// the aircraft once the traffic is clear.
 		oweReplacedLevel(rec, state, replaced, level)
 		// What is read back, reminded and corrected is the instruction, not the
 		// alert, whose traffic position is out of date a few seconds later.
-		outcome, err := m.issueAlertLevel(ctx, rec, input, contract.CategorySafetyAlert, level, climbing, text)
-		return outcome, true, err
+		outcome, err := m.issueAlertLevel(ctx, rec, input, alertCategory(again, true), level, climbing, text)
+		return inTurn(again, outcome), true, err
 	}
 	for _, met := range turnFor {
 		if outcome, said, err := m.turnAway(ctx, rec, state, input, met.other, met.found, met.where); said || err != nil {
@@ -564,7 +564,11 @@ type safetyAlert struct {
 	Kind string `json:"kind,omitempty"`
 	// FromLevel is a climb for traffic at the aircraft's own level.
 	FromLevel bool `json:"fromLevel,omitempty"`
+	// Again is one given because the last did not play.
+	Again bool `json:"again,omitempty"`
 }
+
+func (a *safetyAlert) urgent() bool { return a.Kind == "" || a.Kind == alertUrgent }
 
 // flownAs is the aircraft as it will be flown for the next few minutes, which
 // is what unsafe proximity is predicted from.

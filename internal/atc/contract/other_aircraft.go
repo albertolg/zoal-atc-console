@@ -2,6 +2,7 @@ package contract
 
 import (
 	"context"
+	"math"
 	"time"
 )
 
@@ -50,6 +51,35 @@ func OthersAirborne(ctx context.Context, levels Levels, input Input, near func(T
 		out = append(out, other)
 	}
 	return out
+}
+
+const (
+	// leavingFpm is the least rate towards the level it was given at which an aircraft
+	// is seen to be leaving the one it is at.
+	leavingFpm = 300.0
+	// atLevelFt is how near an aircraft is to its level to be at it.
+	atLevelFt = 300.0
+)
+
+// notLeaving is those of the others that were given a level and are not seen going to
+// it, each taken to stay where it is. A controller may "assign an altitude to an aircraft
+// after the aircraft previously at that altitude has been issued a climb/descent
+// clearance and is observed ..., or reports leaving the altitude" (FAA JO 7110.65
+// 5-5-5). The clearance may still be waiting to be said, or never be heard.
+func notLeaving(others []OtherAircraft) []OtherAircraft {
+	var staying []OtherAircraft
+	for _, other := range others {
+		toGo := other.TargetFt - other.Track.AltitudeFtMSL
+		towards := other.Track.VerticalSpeedFpm
+		if toGo < 0 {
+			towards = -towards
+		}
+		if other.LevelKnown && math.Abs(toGo) > atLevelFt && towards < leavingFpm {
+			other.TargetFt = other.Track.AltitudeFtMSL
+			staying = append(staying, other)
+		}
+	}
+	return staying
 }
 
 // projected is the aircraft flown on along its own track to its level.

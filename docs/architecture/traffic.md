@@ -51,7 +51,7 @@ Each of these is argued in the section named.
 | D3 | A transmission carries what it instructed as structured **uplink elements**, closed vocabulary, produced by the same phraseology call as the words. | [Uplink elements](#uplink-elements) |
 | D4 | A role marks the menu item a normally flown flight would press now (`MenuItem.Expected`). The AI pilot presses it. The role owns when it appears. | [The AI pilot](#the-ai-pilot) |
 | D5 | Which flights exist is the real traffic of the recorded day with today's weekday, shifted to today at the same UTC time of day. Its route comes from what was flown, and its clearance from our controllers. | [Where the flights come from](#where-the-flights-come-from) |
-| D6 | Aircraft within 30 NM of a connected real pilot are flown and drawn; they spawn at 30 NM and despawn past 35 NM. Beyond that, an aircraft on a real pilot's channel is flown, not drawn, out to 80 NM (85 to despawn). At most 12 to a channel, and arrivals to a runway two minutes apart. | [The bubble](#the-bubble) |
+| D6 | Aircraft within 30 NM of a connected real pilot are flown and drawn; they spawn at 30 NM and despawn past 35 NM. One that has landed stays at its stand and flies its next flight. Beyond that, an aircraft on a real pilot's channel is flown, not drawn, out to 80 NM (85 to despawn). At most 12 to a channel, and arrivals to a runway two minutes apart. | [The bubble](#the-bubble) |
 | D7 | The AI simulation runs 2 s ahead of the wall clock. A pilot's reaction delay is never shorter than that lead, so no sample is ever retracted. | [Time](#time) |
 | D8 | Real pilots' telemetry is relayed to other cockpits the moment it arrives, unchanged. The cockpit smooths it. | [Drawing](#drawing) |
 | D9 | The cockpit stops reporting TCAS traffic. Surveillance stays a picture of every aircraft, AI and real, built from what each one actually does and never from what it was told, so controllers can catch a pilot of either kind not complying. Fusion is deleted. | [Surveillance](#surveillance-every-aircraft-watched) |
@@ -502,7 +502,7 @@ timetable.sqlite
   Wednesday. Of two recordings of a weekday the later is flown; a weekday
   with none is flown from the nearest recorded one before it, so a file of
   one day still flies every day. Where: a departure is one from a field near
-  a pilot, due off in the next 10 to 45 minutes; an aircraft caught aloft is
+  a pilot, due off in the next 5 to 50 minutes; an aircraft caught aloft is
   one whose recorded track puts it in a cell near a pilot at this moment. The
   console logs which day each weekday is flown from when it opens the file.
 - **What comes from the data and what does not**. Who, what type, from where,
@@ -657,20 +657,54 @@ for that minute.
   Approach and Oceanic (`…CalledColdOn…HasNoDeadEnds`). Outside the bubble a flight is only a row and
   a track: nothing is simulated, nothing is published.
 - **Departures from a field inside the bubble** spawn at a stand
-  (`contract.Stands`, the authority Ground already uses) 45 minutes before
+  (`contract.Stands`, the authority Ground already uses) 50 minutes before
   their takeoff time, and stand there until their own call for the
   clearance, 25 minutes before it. A pilot who loads in at a field finds
-  every departure of the next 45 minutes already parked, and none of them
-  leaves ahead of its schedule; one already past its call time calls at
-  once, as it would have. They call Delivery, as every departure does.
+  every departure of the next 5 to 50 minutes already parked. They call
+  Delivery, as every departure does.
+- **Overdue departures call one at a time** (`internal/fleet/first_calls.go`).
+  When a field's stands fill at once, because a pilot loads in or a destination
+  joins the bubble, every departure of the next 25 minutes is past its call time.
+  They all used to call at once: 18 in the first minute at a simulated Denver
+  (kden/5, 28 December 2026), and Ground's channel was then 87 to 92% busy for
+  ten minutes. In the next two flights calls to Ground waited up to 97 and 145 seconds
+  to be said in the first quarter of an hour. Now they call three minutes apart at
+  each field, the earliest take-off first (`overdueGap`). A departure took 46 seconds
+  of Ground's airtime in kden/5, its push, its taxi and the readbacks of both (the
+  mean of 91), and a ground channel worked well up to 54% busy (`traffic-flow.md`,
+  4). The overdue ones get half of that, 46 seconds in every 170. Delivery needs
+  35 seconds for a clearance read out by voice, a fifth of its channel.
+  - A departure that is not overdue keeps its own time and is not counted. Kept clear
+    of those too, the last overdue one at Denver would call after an hour and three
+    quarters.
+  - So this bounds only what a field filling at once adds. The timetable's own
+    departures at Denver from 16Z to 19Z would by themselves fill one ground channel,
+    and at a field without datalink one Delivery channel.
+  - The price is that they leave late: 21 overdue at Denver at 16Z take an hour to
+    call, the last an hour behind its schedule, 41 minutes on average.
+  - Each aircraft's call is saved with it, so a console that takes the fleet over
+    keeps every call where it was. A call whose time passed while nobody flew the
+    aircraft is given a new one in the same way (`callsResumed`).
+
+  First calls at Denver after a pilot loads in, by the timetable alone
+  (`TestMeasureFirstCalls`):
+
+  | Loaded in at | Minute 1, before | now | Minutes 1 to 10, before | now | Last overdue call |
+  |---|---|---|---|---|---|
+  | 15:00Z | 12 | 3 | 20 | 14 | minute 36 |
+  | 16:00Z | 18 | 3 | 19 | 7 | minute 60 |
+  | 17:00Z | 18 | 3 | 28 | 16 | minute 57 |
+  | 18:00Z | 15 | 2 | 27 | 17 | minute 54 |
 - **Arrivals into a field inside the bubble** are captured on their way in,
-  land, taxi to a stand, and despawn 2 minutes after parking at it. One that
+  land and taxi to a stand. Their flight ends 2 minutes after parking at it, and the
+  aircraft stays ([Between two flights](#between-two-flights)). One that
   stands anywhere else, waiting for its taxi or for traffic, goes after 30.
 - **Despawn** happens when a flight is more than 35 NM from every real pilot
-  (the 5 NM is hysteresis), is stalled, or has parked. A flight leaving the
+  (the 5 NM is hysteresis), or is stalled. A flight leaving the
   bubble mid-conversation has its session ended, as a pilot pressing "new
   flight" would. The controllers forget it.
-- **A cap**: at most 50 AI flights per console, nearest-to-a-pilot first.
+- **A cap**: at most 50 AI flights per console, nearest-to-a-pilot first. Aircraft
+  resting between two flights are not counted; they have a limit of their own.
   It counts the console's own fleet, so more consoles against one Redis fly
   more, each claiming its own flights; a traffic frame carries the nearest
   120 aircraft, other pilots included. When the cap binds, the
@@ -679,6 +713,67 @@ for that minute.
 
 Busy fields stay busy. A real CYYZ hour has around fifty movements, and most
 of them are inside 30 NM of a pilot at the field.
+
+### Between two flights
+
+An aircraft that lands does not disappear (`internal/fleet/resting.go`). It stays at
+its stand while a pilot is near, and flies out as the next flight the timetable has for
+the same aircraft: same stand, type and address, a new callsign, flight ID and plan.
+
+- **Which flight is next** is never guessed (`timetable.NextFlight`). It is the first
+  flight after the recorded landing, today or tomorrow, by the same address, or by the
+  same registration where no address was read. It counts only if it leaves the field the
+  aircraft landed at. Of 584 landings in the Denver recording 361 next leave Denver the
+  same day and 8 leave another field, which means a flight between was not recorded.
+  An aircraft with no next flight from here stays parked.
+- **At the stand it rests.** Its flight ends 2 minutes after it parked, exactly as
+  before, so every controller lets that flight go. The aircraft is then flown as
+  `ai:stand:<flight>`, unattended (`aipilot.Aircraft.Unattended`): no radio, pilot or
+  plan. Ground sees it on surveillance and keeps others off its stand. It is put on the
+  stand's published place and heading, because the push-back is worked out from there;
+  one that taxied in crooked is seen to straighten once.
+- **50 minutes before take-off the next flight is boarded** in its place and calls when
+  the timetable has it call. The new flight is aboard before the resting aircraft
+  leaves, so a failure in between never loses the aircraft; the next tick, on this
+  console or another, lets the older one go.
+- **An aircraft is flown once.** No departure is put at a stand, and no flight in the
+  air, while its aircraft is in the fleet as another flight.
+- **A late arrival leaves late.** It does not go off blocks less than 44 minutes after it
+  parked (`turnround`): the full servicing turn round of an A320 in Airbus's "Aircraft
+  Characteristics - Airport and Maintenance Planning", figure 5-2-0-991-006-A01, July
+  2026. Its call is then spaced like any overdue one. The same figure is used for every
+  type, though a wide-body needs longer.
+- **A stand that is needed is given up** (`internal/fleet/stand_needed.go`). Aircraft
+  with no next flight go first, the longest parked first; then those with one, the last
+  to leave first, and that flight is an ordinary departure again. It happens
+  - for an arrival within 30 NM, or landed and not parked, when no gate it fits is free.
+    Free means what it means to Ground: nobody within 40 metres. Real pilots past their
+    top of descent count too;
+  - for a departure with no stand. If it has one that is not an airline gate, only an
+    aircraft with no next flight goes;
+  - for a real pilot who loads in on that stand.
+- **At most 60 rest** (`restingCap`), beside the 50 that fly. A traffic frame carries the
+  nearest 120 aircraft, which leaves ten for other pilots.
+- **They cost little.** A resting aircraft reports every 6 seconds rather than 2 and is
+  saved every 30 seconds rather than 2, and no pilot is run for it. The reports cannot
+  be rarer: surveillance and the cockpits take an aircraft for gone after 15 seconds.
+  Measured for a minute with the console's own settings (`TestMeasureRestingAircraft`,
+  28 December 2026):
+
+  | 60 aircraft parked | Console | Redis | Redis commands | Position reports |
+  |---|---|---|---|---|
+  | none | 0.0% of a core | 0.6% | 2 a second | 0 a second |
+  | resting | 1.0% | 1.1% | 343 | 9 |
+  | with a pilot aboard, as a departure has | 2.0% | 1.4% | 603 | 29 |
+
+  That is the fleet alone. Everything that reads position reports reads these too: 9 a
+  second beside the 25 of fifty aircraft flying.
+- **Gates are left.** Denver publishes 143 airline gates. With 60 aircraft at gates chosen
+  at random, 66 have nobody within 40 metres.
+
+What it does not do: an aircraft that landed before the pilot came is not there until 50
+minutes before its next flight; and one whose next recorded flight leaves from another
+field holds back the later flights of the same aircraft here until it goes.
 
 ## Time
 

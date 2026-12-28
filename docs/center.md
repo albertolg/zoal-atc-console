@@ -3239,3 +3239,8 @@ is for landings only, and at Dallas to the south no jet uses it. The runway each
 on one runway, or publishes no configuration, is said as before. Four languages.
 
 **Tests.** `TestAnATISNamesTheLandingAndTheDepartingRunways`. Not verified in the simulator.
+
+## A level is taken until the aircraft at it is seen leaving it (#1740)
+
+The check this position makes before it gives a level now counts an aircraft at the level it is still flying, as well as at the
+one it was given, until it is seen on its way (FAA JO 7110.65 5-5-5). The reasons and the numbers are in A148 (`docs/approach.md`).

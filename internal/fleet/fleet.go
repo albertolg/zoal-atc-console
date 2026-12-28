@@ -24,7 +24,6 @@ import (
 	redisstore "github.com/x-z7a/zoal-atc-console/internal/redis"
 	"github.com/x-z7a/zoal-atc-console/internal/routing"
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
-	"github.com/x-z7a/zoal-atc-console/internal/traffic"
 	"github.com/x-z7a/zoal-atc-console/internal/transmission"
 )
 
@@ -98,7 +97,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	// The pilots work the radio through the cockpit: they read back, tune and
 	// make the call each position expects (aipilot.Decide). The fleet moves
 	// each aircraft, obeying what its pilot read back.
-	var drawn traffic.Store
+	var drawn picture
 	if cfg.Traffic {
 		drawn = redisstore.NewTrafficStore(cfg.Shared)
 	}

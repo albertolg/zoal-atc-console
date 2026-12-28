@@ -100,6 +100,12 @@ func relative(value any, now time.Time) any {
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for key, item := range v {
+			if since, ok := item.(string); ok && fineWindows[key] != 0 {
+				if at, err := time.Parse(time.RFC3339Nano, since); err == nil && at.Year() >= 2000 {
+					out[key] = "@due " + strconv.FormatBool(now.Sub(at) >= fineWindows[key])
+					continue
+				}
+			}
 			out[key] = relative(item, now)
 		}
 		return out
@@ -134,6 +140,12 @@ var windows = []time.Duration{
 	20 * time.Second, 30 * time.Second, 45 * time.Second, 90 * time.Second,
 	2 * time.Minute, 3 * time.Minute, 5 * time.Minute, 8 * time.Minute,
 	10 * time.Minute, 15 * time.Minute,
+}
+
+// fineWindows are times only one policy compares, with one window of its own. Kept out of
+// windows, they do not divide every other time a state holds.
+var fineWindows = map[string]time.Duration{
+	"wayRefusedAt": time.Minute, "wayAskedAt": 15 * time.Second, // tower/way_beyond.go
 }
 
 // span is a duration as a state tells it apart: which of the policy windows it

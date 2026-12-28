@@ -283,6 +283,9 @@ type State struct {
 	// encounter first worked by stopping short or calling the traffic may
 	// still get one urgent alert.
 	UrgentTracks []string `json:"urgentTracks,omitempty"`
+	// UnplayedAlerts are the urgent alerts the cockpit did not play, until one
+	// for the same traffic plays or the encounter is over.
+	UnplayedAlerts []unplayedAlert `json:"unplayedAlerts,omitempty"`
 	// AltimeterGiven is an arrival that has had the field's altimeter.
 	AltimeterGiven bool `json:"altimeterGiven,omitempty"`
 	// AlertedAt is when the latest alert was given.
@@ -346,6 +349,9 @@ type State struct {
 	// Unplayed counts the instructions in a row that did not reach the
 	// cockpit, up to maxUnplayed.
 	Unplayed uint8 `json:"unplayed,omitempty"`
+	// TriedAt is when a cockpit that played none of those was last tried
+	// (leftAlone).
+	TriedAt time.Time `json:"triedAt,omitzero"`
 	// FieldInSight is the pilot's own report, and 7-4-3 will not let a visual
 	// approach be issued without it.
 	FieldInSight bool `json:"fieldInSight,omitempty"`
@@ -721,7 +727,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if !slices.Contains(s.AlertedTracks, payload.TrackID) {
 			s.AlertedTracks = append(s.AlertedTracks, payload.TrackID)
 		}
-		if payload.Kind == "" || payload.Kind == alertUrgent {
+		if payload.urgent() {
 			s.UrgentTracks = append(s.UrgentTracks, payload.TrackID)
 		}
 		s.AlertedAt = payload.At
@@ -754,6 +760,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			}
 		}
 		s.UrgentTracks = urgent
+		s.alertPlayed(payload.TrackID)
 
 	case eventLevelOwed:
 		payload, err := contract.DecodeEvent[levelOwed](contract.RoleApproach, event)
@@ -1020,7 +1027,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if payload.Delivered {
-			s.LastDeliveryFailure, s.Unplayed = "", 0
+			s.LastDeliveryFailure, s.Unplayed, s.TriedAt = "", 0, time.Time{}
 			if s.Assigned != nil && s.Assigned.ID == payload.TransmissionID {
 				s.Assigned.Heard = true
 				if payload.At.After(s.Assigned.At) {
@@ -1038,9 +1045,12 @@ func (s *State) apply(event contract.DomainEvent) error {
 			// eventUnsaid follows and settles it.
 			if payload.Reason != contract.DeliveryStale && s.Unplayed < maxUnplayed {
 				s.Unplayed++
+				if s.silent() {
+					s.TriedAt = payload.At
+				}
 			}
-		} else {
-			s.settle(payload.TransmissionID)
+		} else if decision, found := s.settle(payload.TransmissionID); found && payload.Delivered {
+			s.alertPlayed(decision.UrgentTrack)
 		}
 
 	case eventRadarDecided:
@@ -1049,6 +1059,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.decided(payload)
+
+	case eventTriedAgain:
+		payload, err := contract.DecodeEvent[triedAgain](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.TriedAt = payload.At
 
 	case eventAnswered:
 		payload, err := contract.DecodeEvent[radarDecision](contract.RoleApproach, event)

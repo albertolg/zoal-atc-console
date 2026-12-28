@@ -64,6 +64,8 @@ type holder struct {
 	// saved is when the fleet was last saved; spawned when the spawner last
 	// ran; renewed when the lease was. Only run's goroutine reads them.
 	saved, spawned, renewed time.Time
+	// savedResting is when the resting aircraft last were (saveRestingEvery).
+	savedResting time.Time
 }
 
 func newHolder(leases gateway.Ownership, aboard *roster, cockpit *aipilot.Cockpit, pilots *aipilot.Pilots,

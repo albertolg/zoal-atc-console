@@ -107,6 +107,8 @@ type crossingCoordination struct {
 	Runway   string `json:"runway"`
 	Callsign string `json:"callsign,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	// RequestID is which of Tower's questions this belongs to (way_back.go).
+	RequestID string `json:"requestId,omitempty"`
 	// Purpose is why the aircraft is being handed over: handoffForDeparture or
 	// handoffForCrossing. Empty is read as a departure, for coordination from
 	// consoles that do not send the field.

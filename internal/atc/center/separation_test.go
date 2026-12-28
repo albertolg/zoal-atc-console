@@ -65,6 +65,12 @@ func participant(view contract.WorldView, flightID string, bearingDeg, miles, al
 	return view
 }
 
+// climbing is a view whose last track is on its way up to the level it was given.
+func climbing(view contract.WorldView) contract.WorldView {
+	view.Tracks[len(view.Tracks)-1].VerticalSpeedFpm = 1500
+	return view
+}
+
 func separating(t *testing.T, book *levelBook, turns ...judgementStub) *scenario.Harness {
 	t.Helper()
 	model := &speaking{turns: append([]judgementStub{{
@@ -90,7 +96,7 @@ func TestALevelTakenByTrafficAheadIsNotGivenAgain(t *testing.T) {
 		FlightID: "ac21", AltitudeFt: 40000, At: scenarioStart(), Until: scenarioStart().Add(time.Hour),
 	}))
 	h := separating(t, book, requesting("40000"))
-	world := participant(westbound(13000), "ac21", 270, 4, 20000, 270, 400)
+	world := climbing(participant(westbound(13000), "ac21", 270, 4, 20000, 270, 400))
 	h.World(world)
 	_, err := h.Pilot(context.Background(), "montreal center, delta one fourteen, one three thousand")
 	require.NoError(t, err)
@@ -229,7 +235,7 @@ func TestTwoAircraftInTrailAreNotClearedToOneLevel(t *testing.T) {
 		FlightID: "ac21", AltitudeFt: 40000, At: scenarioStart(), Until: scenarioStart().Add(time.Hour),
 	}))
 	h := separating(t, book, requesting("40000"))
-	h.World(participant(westbound(24651), "ac21", 270, 2.8, 27376, 262, 410))
+	h.World(climbing(participant(westbound(24651), "ac21", 270, 2.8, 27376, 262, 410)))
 	_, err := h.Pilot(context.Background(), "montreal center, delta one fourteen")
 	require.NoError(t, err)
 

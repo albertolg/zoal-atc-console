@@ -50,9 +50,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		if outcome, said, err := m.keepApart(ctx, rec, state, input); said || err != nil {
 			return outcome, err
 		}
-		if state.Unplayed < maxUnplayed && !state.sinceTerrainAlert(input.Since()) {
+		if !state.leftAlone(input.Since()) && !state.sinceTerrainAlert(input.Since()) {
 			if outcome, said, err := m.resayVisual(ctx, rec, state, input); said || err != nil {
-				return outcome, err
+				return tried(state, input, outcome, err)
 			}
 		}
 	}
@@ -67,9 +67,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		return rec.Silent("approach_ground_first")
 	}
 	if settling(state, input) {
-		if !transit && state.Unplayed < maxUnplayed {
+		if !transit && !state.leftAlone(input.Since()) {
 			if outcome, turned, err := m.interceptInTheTurn(ctx, rec, state, input); turned || err != nil {
-				return outcome, err
+				return tried(state, input, outcome, err)
 			}
 		}
 		return rec.Silent("approach_last_instruction_settling")
@@ -83,7 +83,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return outcome, err
 		}
 	}
-	if !transit && state.Unplayed < maxUnplayed && !clearanceWaiting(state, input) {
+	if !transit && !state.leftAlone(input.Since()) && !clearanceWaiting(state, input) {
 		var steps []observeStep
 		if state.HandedTo == "" {
 			steps = append(steps, m.followRunwayChange, m.vectorAgain, m.owedLevel, m.offVectors)
@@ -102,7 +102,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 		for _, step := range steps {
 			if outcome, said, err := step(ctx, rec, state, input); said || err != nil {
-				return outcome, err
+				return tried(state, input, outcome, err)
 			}
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"compress/zlib"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -169,10 +170,16 @@ func worldTimetable(t *testing.T, flights ...worldFlight) *timetable.Timetable {
 	require.NoError(t, err)
 	for _, f := range flights {
 		takeoff := int64(f.Takeoff / time.Second)
-		exec(`INSERT INTO flights (id, callsign, operator, icao_type, hex, origin, destination, takeoff_at, takeoff_s,
+		hex := fmt.Sprintf("%06x", 0xc00000+f.ID) // each its own aircraft, unless it says whose it is
+		if f.ModeS != 0 {
+			hex = fmt.Sprintf("%06x", f.ModeS)
+		} else if f.Registration != "" {
+			hex = ""
+		}
+		exec(`INSERT INTO flights (id, callsign, operator, icao_type, registration, hex, origin, destination, takeoff_at, takeoff_s,
 			duration_s, source_day, cruise_ft, departure_runway, arrival_runway, sid, star, route)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			f.ID, f.Callsign, f.Operator, f.ICAOType, "c0ffee", f.Origin, f.Destination, date.Unix()+takeoff, takeoff,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			f.ID, f.Callsign, f.Operator, f.ICAOType, f.Registration, hex, f.Origin, f.Destination, date.Unix()+takeoff, takeoff,
 			int64(f.Duration/time.Second), recorded, f.CruiseFt, f.DepartureRunway, f.ArrivalRunway, f.SID, f.STAR, f.Route)
 		if f.Track == nil {
 			continue

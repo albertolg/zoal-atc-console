@@ -160,7 +160,11 @@ func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input 
 	}
 	trial := &recorder{trial: true}
 	trial.Add(eventTaxiRerouted, taxiRerouted{Around: names, Why: why})
-	outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), amendment{Reason: routeAmendedWords(), Around: obstacles})
+	change := amendment{Reason: routeAmendedWords(), Around: obstacles}
+	if why == whyLocked {
+		change.Clear = &around[0]
+	}
+	outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), change)
 	if err != nil {
 		return contract.Outcome{}, true, err
 	}
@@ -175,8 +179,9 @@ func (m *Module) reroute(ctx context.Context, rec *recorder, state State, input 
 // round it. An aircraft ahead that is nose to nose with this one, holding for
 // something else or parked in the way will not move, so the spacing hold would
 // never end. One holding this route the same way is a queue and is waited for
-// however long it takes.
-func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input) (contract.Outcome, bool, error) {
+// however long it takes, except where two at one junction stand in each other's way
+// (orderAtJoins): then one goes another way, if there is one with room.
+func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram, state State, input contract.Input, order joinOrder) (contract.Outcome, bool, error) {
 	if state.Taxi == nil || state.SpacingHeld == "" || state.RampHeld != "" || !state.ClearSince.IsZero() ||
 		state.HandedToTower || state.AwayAtTower != "" || state.OfferedToTower != "" || state.Emergency {
 		return contract.Outcome{}, false, nil
@@ -186,14 +191,21 @@ func (m *Module) breakHeadOn(ctx context.Context, rec *recorder, field *diagram,
 		return contract.Outcome{}, false, nil
 	}
 	ahead, seen := trackWithID(input, state.SpacingHeld)
+	if order.locked {
+		ahead, seen = *order.waitFor, true
+	}
 	if !seen || !standingStill(ahead, input) {
 		return contract.Outcome{}, false, nil
 	}
 	remaining, _ := pathAhead(field, input, state.Taxi.Path)
-	if m.goesThisWay(ctx, input, ahead, remaining) {
+	if !order.locked && m.goesThisWay(ctx, input, ahead, remaining) {
 		return contract.Outcome{}, false, nil
 	}
-	return m.reroute(ctx, rec, state, input, destinationSlot(*state.Taxi), []contract.Track{ahead}, "head_on")
+	why := "head_on"
+	if order.locked {
+		why = whyLocked
+	}
+	return m.reroute(ctx, rec, state, input, destinationSlot(*state.Taxi), []contract.Track{ahead}, why)
 }
 
 // mostRefusals is how many aircraft standing in the way one new route is planned
@@ -372,6 +384,23 @@ func (d *diagram) metersOf(from string, path []contract.SurfaceEdge) float64 {
 	plain := *d
 	plain.against = nil
 	return plain.pathMeters(from, path)
+}
+
+// whyLocked is two aircraft at one junction with no room for either to pass the other.
+const whyLocked = "locked"
+
+// clearOf reports a route that passes an aircraft with room for both wings, from where this
+// one stands and not from the first place on it. It may begin nearer than that if it comes no
+// nearer than it is now.
+func (m *Module) clearOf(ctx context.Context, field *diagram, input contract.Input, other contract.Track, places []string) bool {
+	own, at := input.World.Ownship.Position(), other.Position()
+	way := []geo.Point{own}
+	for _, id := range places {
+		node := field.nodes[id]
+		way = append(way, node.Position())
+	}
+	const reported = 1 // a metre: positions are no better than that
+	return metersFromWay(at, way) >= min(m.wingClearance(ctx, input, other), own.SurfaceMeters(at)-reported)
 }
 
 // standingBy is the pieces of a way round where an aircraft standing still leaves

@@ -42,9 +42,9 @@ func marked(zones []contract.SurfaceZone, movement string) []contract.SurfaceZon
 // placesOf is the pavement these zones are on, with the mark on each, which is
 // how it is given back.
 func placesOf(zones []contract.SurfaceZone) []string {
-	places := make([]string, 0, 2*len(zones))
+	places := make([]string, 0, 4*len(zones))
 	for _, zone := range zones {
-		places = append(places, zone.Place, pastCrossing+zone.Place)
+		places = append(places, zone.Place, pastCrossing+zone.Place, givenBack+zone.Place, wanted+zone.Place)
 	}
 	return places
 }

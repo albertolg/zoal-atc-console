@@ -31,15 +31,3 @@ func timetableShift(at string, now time.Time) (time.Duration, error) {
 	want := time.Duration(clock.Hour())*time.Hour + time.Duration(clock.Minute())*time.Minute
 	return ((want-timetable.TimeOfDay(now))%timetable.Day + timetable.Day) % timetable.Day, nil
 }
-
-// callTime is when a departure taking off at a time of day calls for its
-// clearance: off-block (take-off less taxiOut) less callBefore, the nearest
-// such moment to now, which is now itself when it has passed. tod is the
-// timetable's time of day at now.
-func callTime(takeoff, tod time.Duration, now time.Time) time.Time {
-	until := ((takeoff-taxiOut-callBefore-tod)%timetable.Day + timetable.Day) % timetable.Day
-	if until > timetable.Day/2 {
-		return now // already past
-	}
-	return now.Add(until)
-}

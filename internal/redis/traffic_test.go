@@ -183,3 +183,18 @@ func TestAParticipantLongGoneIsForgotten(t *testing.T) {
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"quiet", "fresh"}, kept)
 }
+
+// A flight taken out of the picture is gone at once, and the others stay.
+func TestARemovedParticipantIsGoneAtOnce(t *testing.T) {
+	store := trafficStore(t)
+	now := time.Now()
+	for _, id := range []string{"a", "b"} {
+		_, err := store.PutParticipant(t.Context(), traffic.Participant{FlightID: id, ObservedAt: now})
+		require.NoError(t, err)
+	}
+	require.NoError(t, store.RemoveParticipant(t.Context(), "a"))
+	left, err := store.Participants(t.Context(), now, time.Minute)
+	require.NoError(t, err)
+	require.Len(t, left, 1)
+	assert.Equal(t, "b", left[0].FlightID)
+}

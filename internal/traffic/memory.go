@@ -44,6 +44,14 @@ func (s *MemoryStore) PutParticipant(_ context.Context, p Participant) (bool, er
 	return true, nil
 }
 
+// RemoveParticipant takes a flight out of the picture at once.
+func (s *MemoryStore) RemoveParticipant(_ context.Context, flightID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.participants, flightID)
+	return nil
+}
+
 func (s *MemoryStore) Participants(_ context.Context, now time.Time, maxAge time.Duration) ([]Participant, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

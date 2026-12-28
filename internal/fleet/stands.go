@@ -71,10 +71,10 @@ const standTries = 8
 // on it.
 const standHeldAfterOffBlock = 15 * time.Minute
 
-// standHeldUntil is how long a departure boarded now, taking off in until,
-// holds its stand.
-func standHeldUntil(now time.Time, until time.Duration) time.Time {
-	return now.Add(max(until-taxiOut, 0) + standHeldAfterOffBlock)
+// standHeldUntil is how long a departure holds its stand, from when it calls for
+// its clearance.
+func standHeldUntil(calls time.Time) time.Time {
+	return calls.Add(callBefore + standHeldAfterOffBlock)
 }
 
 // standNeed is what a type needs of a stand: its code letter, its span, and

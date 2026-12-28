@@ -410,6 +410,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 	if handled, err := questions.Apply(&s.Asking, event); handled {
 		return err
 	}
+	if handled, err := s.applyWay(event); handled {
+		return err
+	}
 	if handled, err := s.applyRelease(event); handled {
 		return err
 	}
@@ -695,7 +698,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.Phrase = payload.Phrase
 			s.Crossing.HoldShort = payload.HoldShort
 			s.Crossing.HoldUntil, s.Crossing.Renewed, s.Crossing.Cancelled = payload.HoldUntil, false, nil
-			s.Crossing.RefusedAt, s.Crossing.TurnUntil = time.Time{}, time.Time{}
+			s.Crossing.RefusedAt, s.Crossing.TurnUntil, s.Crossing.WayRefusedAt = time.Time{}, time.Time{}, time.Time{}
 		}
 		// Clearing an aircraft across a runway is working it. A hand-back still
 		// recorded from before would otherwise stop the aircraft being sent to
@@ -1051,6 +1054,10 @@ type Crossing struct {
 	// was given between departures is over (crossing_turn.go).
 	RefusedAt time.Time `json:"refusedAt,omitzero"`
 	TurnUntil time.Time `json:"turnUntil,omitzero"`
+	// WayRefusedAt is when it began to be refused with the way beyond held for it, and
+	// Way what has become of that way (way_beyond.go).
+	WayRefusedAt time.Time  `json:"wayRefusedAt,omitzero"`
+	Way          *WayBeyond `json:"way,omitempty"`
 	// Started records that the aircraft has been seen on the pavement. Distance
 	// alone cannot tell an aircraft holding short from one that has finished
 	// crossing.

@@ -700,7 +700,12 @@ const stoppedKts = 3
 // coming (FAA JO 7110.65 3-7-2), so they wait rather than ask again. The checks
 // are the ones the pilot's own call gets, and a runway still busy says nothing.
 func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
-	rec := &recorder{}
+	return m.giveTheHeldCrossing(ctx, &recorder{}, state, input)
+}
+
+// giveTheHeldCrossing is workTheHeldCrossing for a turn that has already recorded
+// something.
+func (m *Module) giveTheHeldCrossing(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, error) {
 	crossing := *state.Crossing
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency")
@@ -740,6 +745,7 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input con
 	}
 	if refusal, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing); refused {
 		m.waitForATurn(ctx, rec, input, surface, on, crossing, refusal)
+		m.workTheWay(rec, input, on, crossing, refusal)
 		return rec.Silent("tower_held_crossing_runway_busy")
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, "")

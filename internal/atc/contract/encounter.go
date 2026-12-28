@@ -45,7 +45,8 @@ func (h *LevelHorizon) To(ownship AircraftState, levelFt int) time.Duration {
 }
 
 // AtLevel is the first aircraft a level would lose separation with inside the
-// horizon. The others are asked for only where the aircraft is in flight.
+// horizon. One given another level counts at the level it is flying as well, until it is
+// seen to leave it. The others are asked for only where the aircraft is in flight.
 func (s *Separation) AtLevel(ctx context.Context, input Input, levelFt int, horizon LevelHorizon,
 	others func(context.Context, Input) []OtherAircraft) (Encounter, bool) {
 
@@ -53,7 +54,11 @@ func (s *Separation) AtLevel(ctx context.Context, input Input, levelFt int, hori
 	if !ownship.InFlight() {
 		return Encounter{}, false
 	}
-	return s.FirstOf(ownship, float64(levelFt), others(ctx, input), horizon.To(ownship, levelFt))
+	around, ahead := others(ctx, input), horizon.To(ownship, levelFt)
+	if found, lost := s.FirstOf(ownship, float64(levelFt), around, ahead); lost {
+		return found, true
+	}
+	return s.FirstOf(ownship, float64(levelFt), notLeaving(around), ahead)
 }
 
 // EncounterOverAt is the altitude an encounter is measured against to be over.

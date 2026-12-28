@@ -423,7 +423,7 @@ func TestALevelShortOfTheOneAskedForCarriesItsElement(t *testing.T) {
 	require.NoError(t, book.Assign(context.Background(), contract.LevelAssignment{
 		FlightID: "ac21", AltitudeFt: 40000, At: scenarioStart(), Until: scenarioStart().Add(time.Hour)}))
 	h = separating(t, book, requesting("40000"))
-	h.World(participant(westbound(13000), "ac21", 270, 4, 20000, 270, 400))
+	h.World(climbing(participant(westbound(13000), "ac21", 270, 4, 20000, 270, 400)))
 	_, err := h.Pilot(context.Background(), "montreal center, one three thousand")
 	require.NoError(t, err)
 	short = asked(t, h, "request flight level four zero zero")

@@ -263,7 +263,7 @@ func (p *Pilots) tick(ctx context.Context) {
 	p.acting.Lock()
 	defer p.acting.Unlock()
 	aboard := map[string]bool{}
-	for _, id := range p.cockpit.Aboard() {
+	for _, id := range p.cockpit.attended() {
 		aboard[id] = true
 	}
 	now := p.cfg.Now()

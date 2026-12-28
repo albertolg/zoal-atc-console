@@ -45,7 +45,9 @@ the terminal minimum of 3 NM and any thousand feet, and Approach resolves an
 alert only upward because nothing here holds a minimum vectoring altitude: the
 published minimum sector altitude floors its vectors and descents, or at a field
 in mountains the ground along the way (A96, `docs/architecture/terrain.md`), and
-neither is enough to descend anybody out of a conflict on. Every aircraft is a
+neither is enough to descend anybody out of a conflict on. A level an
+aircraft has been told to leave stays taken until it is seen leaving it, heard or
+not (5-5-5, A148 in `docs/approach.md`). Every aircraft is a
 participant and gets those minima. "Traffic alert … immediately" is for unsafe
 proximity (2-1-6): `contract.Proximity`, 1.5 NM and 500 feet within 40 seconds
 at Departure and Approach, 2.5 NM and half the vertical minimum within 75 at

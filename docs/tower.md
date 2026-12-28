@@ -3285,3 +3285,11 @@ and no clearance that is taken back.
 **Tests.** `TestTheFirstAtALineRoundTheEndOfTheRunwayIsClearedAcrossFirst`, on the recorded positions,
 `TestOneStoppedJustPastTheLineRoundTheEndIsAhead` and `TestNoTwoGoingToTheLineRoundTheEndAreBehindEachOther`. Not verified in the
 simulator.
+
+## T117: the way beyond a crossing given back while it waits, and asked for again (#1693)
+
+A crossing refused for a minute gives back the pavement beyond the runway, which Ground had reserved since before the
+offer (`way_beyond.go`). The check that Ground has it again is the last before the runway is taken, so Ground is
+asked only when the crossing could otherwise be given. The question goes to the Ground position that lent the
+aircraft, every 15 seconds until it is answered. The answer clears nobody by itself: every check is made again.
+An aircraft that only passes the hold line gives nothing back. The reasons and the numbers are in G142 (`docs/ground.md`).

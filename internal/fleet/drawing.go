@@ -59,12 +59,13 @@ func (f *sky) identify(flightID, callsign, icaoType string, modeS uint32) {
 
 // flying is whether an aircraft of the fleet has this callsign now. An aircraft
 // that comes in late and leaves again under the same one is one aircraft, and
-// two of a callsign on a frequency cannot be told apart.
+// two of a callsign on a frequency cannot be told apart. One resting at its stand
+// is on none.
 func (f *sky) flying(callsign string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, flown := range f.flights {
-		if callsign != "" && flown.who.Callsign == callsign {
+		if callsign != "" && !flown.resting && flown.who.Callsign == callsign {
 			return true
 		}
 	}
@@ -100,6 +101,16 @@ func (f *sky) draw(ctx context.Context) {
 	for _, p := range out {
 		_, _ = f.drawn.PutParticipant(ctx, p)
 	}
+}
+
+// undraw takes a flight out of what the cockpits draw. An aircraft that goes on
+// under another flight ID would otherwise be drawn twice at its stand until the last
+// state of the first was too old.
+func (f *sky) undraw(ctx context.Context, flightID string) error {
+	if f.drawn == nil {
+		return nil
+	}
+	return f.drawn.RemoveParticipant(ctx, flightID)
 }
 
 // drawnState is a motion state as a cockpit draws it: its attitude and

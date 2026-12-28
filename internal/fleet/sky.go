@@ -25,13 +25,20 @@ type sky struct {
 	// drawn is where each flight's newest sample is written for the
 	// cockpits that draw it (docs/architecture/traffic.md, "Drawing"); nil
 	// draws nothing.
-	drawn traffic.Store
+	drawn picture
 
 	mu      sync.Mutex
 	flights map[string]*flown
 	// pilots is every real pilot on the ground, where they last reported
 	// (seePilots).
 	pilots []motion.Neighbour
+}
+
+// picture is where the fleet's aircraft are written for the cockpits that draw them
+// (redis.TrafficStore).
+type picture interface {
+	PutParticipant(ctx context.Context, p traffic.Participant) (bool, error)
+	RemoveParticipant(ctx context.Context, flightID string) error
 }
 
 // Lead is how far ahead of the clock each aircraft is flown
@@ -61,6 +68,9 @@ type flown struct {
 	// boarded: it is flown on for the others to see, and reported and drawn by
 	// nobody here.
 	unclaimed bool
+	// resting is an aircraft standing at its stand between two flights, with no
+	// crew (resting.go).
+	resting bool
 	// saved is the save an unclaimed one is flown on from.
 	saved []byte
 }
@@ -77,7 +87,7 @@ func (f *sky) boundFor(flightID string) (destination string, at motion.Point, fl
 	return strings.ToUpper(strings.TrimSpace(flown.destination)), flown.flight.State.Position, true
 }
 
-func newSky(places motion.Places, drawn traffic.Store) *sky {
+func newSky(places motion.Places, drawn picture) *sky {
 	return &sky{places: places, drawn: drawn, every: 250 * time.Millisecond, flights: map[string]*flown{}}
 }
 
@@ -100,10 +110,44 @@ func (f *sky) onGround() []parkedAircraft {
 	var out []parkedAircraft
 	for _, flown := range f.flights {
 		if s := flown.flight.State; s.OnGround {
-			out = append(out, parkedAircraft{at: s.Position, icaoType: flown.who.ICAOType})
+			out = append(out, parkedAircraft{at: s.Position, icaoType: flown.who.ICAOType, resting: flown.resting})
 		}
 	}
 	return out
+}
+
+// comingIn is the type of every aircraft that will want a stand at a field soon: in
+// the air within standsWithinNM of it, or landed and not at a stand yet.
+func (f *sky) comingIn(airport string, field motion.Point) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []string
+	for _, flown := range f.flights {
+		if !flown.departed && flown.flight.State.OnGround || flown.flight.Arrived() || !strings.EqualFold(strings.TrimSpace(flown.destination), airport) ||
+			motion.DistanceNM(flown.flight.State.Position, field) > standsWithinNM {
+			continue
+		}
+		out = append(out, flown.who.ICAOType)
+	}
+	return out
+}
+
+// offStand is whether a flight has gone from the stand it was boarded at: pushed back
+// and past it, or in the air.
+func (f *sky) offStand(flightID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	return found && flown.flight.Phase != motion.PhaseParked && flown.flight.Phase != motion.PhasePushback
+}
+
+// rest marks an aircraft as resting between two flights.
+func (f *sky) rest(flightID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if flown, found := f.flights[flightID]; found {
+		flown.resting = true
+	}
 }
 
 // Position is where a flown flight is now, from its trajectory.
@@ -326,6 +370,9 @@ func (f *sky) keepDistance() {
 		}
 	}
 	for id, flown := range f.flights {
+		if flown.flight.Phase == motion.PhaseParked {
+			continue // going nowhere, and there may be a hundred of them
+		}
 		if !flown.flight.State.OnGround {
 			flown.flight.Traffic(nil)
 			continue
@@ -383,6 +430,7 @@ type flownState struct {
 	Origin      string                 `json:"origin,omitempty"`
 	Destination string                 `json:"destination,omitempty"`
 	Departed    bool                   `json:"departed,omitempty"`
+	Resting     bool                   `json:"resting,omitempty"`
 	Base        wire.TelemetrySnapshot `json:"base"`
 	Who         traffic.Participant    `json:"who"`
 }
@@ -396,7 +444,7 @@ func (f *sky) state(flightID string) (flownState, bool) {
 		return flownState{}, false
 	}
 	return flownState{Flight: flown.flight.Snapshot(), Simulated: flown.simulated,
-		Origin: flown.origin, Destination: flown.destination, Departed: flown.departed,
+		Origin: flown.origin, Destination: flown.destination, Departed: flown.departed, Resting: flown.resting,
 		Base: flown.base, Who: flown.who}, true
 }
 
@@ -408,7 +456,7 @@ func (f *sky) restored(s *flownState) (*flown, error) {
 	if err != nil {
 		return nil, err
 	}
-	entry := &flown{flight: flight, origin: s.Origin, destination: s.Destination, departed: s.Departed,
+	entry := &flown{flight: flight, origin: s.Origin, destination: s.Destination, departed: s.Departed, resting: s.Resting,
 		base: s.Base, who: s.Who, simulated: s.Simulated}
 	entry.trajectory.Append(motion.Sample{At: s.Simulated, State: flight.State})
 	return entry, nil

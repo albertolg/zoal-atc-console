@@ -31,9 +31,10 @@ import (
 // (safetyAlert).
 
 const (
-	// maxTerrainAlertAttempts is how often one alert is sent where the cockpit
-	// reports it never played. A cockpit that cannot speak at all would
-	// otherwise be sent one on every report.
+	// maxTerrainAlertAttempts is how often one alert is sent on the next report where
+	// the cockpit reports it never played. A cockpit that cannot speak at all would
+	// otherwise be sent one on every report, ahead of everybody. After that it is
+	// given again every alertedAgainAfter, in turn.
 	maxTerrainAlertAttempts = 2
 	// terrainAnswerWithin is how soon after the alert the pilot's next words are
 	// taken as the answer to it, and how long nothing here sends the aircraft
@@ -61,6 +62,8 @@ type terrainAlerted struct {
 	// whether that ended its approach clearance.
 	ClimbFt   int  `json:"climbFt,omitempty"`
 	Cancelled bool `json:"cancelled,omitempty"`
+	// Again is one given after maxTerrainAlertAttempts did not play.
+	Again bool `json:"again,omitempty"`
 }
 
 // sinceTerrainAlert reports an aircraft still too close to the ground and told
@@ -77,11 +80,17 @@ func (m *Module) terrainAlert(ctx context.Context, rec *recorder, state *State, 
 	}
 	found := m.groundAhead(ctx, *state, input)
 	state.TerrainAlert = rec.StandingTerrainAlert(eventTerrainCleared, state.TerrainAlert, found)
-	due, isDue := state.TerrainAlert.Next(input, found, maxTerrainAlertAttempts)
+	attempts, again := maxTerrainAlertAttempts, false
+	if last := state.TerrainAlert; last != nil && last.Unheard && last.Attempts >= attempts &&
+		input.Since().Sub(last.At) >= alertedAgainAfter {
+		attempts, again = last.Attempts+1, true
+	}
+	due, isDue := state.TerrainAlert.Next(input, found, attempts)
 	if !isDue {
 		return contract.Outcome{}, false, nil
 	}
-	alerted := terrainAlerted{TerrainAlerted: due}
+	due.Alert.Attempts = min(due.Alert.Attempts, maxTerrainAlertAttempts)
+	alerted := terrainAlerted{TerrainAlerted: due, Again: again}
 	minimumFt := 0
 	if m.navigatedHere(ctx, *state, input) {
 		minimumFt = m.vectoringMinimum(ctx, *state, input)
@@ -94,7 +103,7 @@ func (m *Module) terrainAlert(ctx context.Context, rec *recorder, state *State, 
 	words := terrainAlertWords(input.Flight.Callsign, m.airportFor(ctx, input), minimumFt, alerted.ClimbFt,
 		alerted.Cancelled, m.alertAltimeter(ctx, input, alerted.ClimbFt))
 	if alerted.ClimbFt == 0 {
-		outcome, err := rec.speak(input, contract.CategorySafetyAlert, words)
+		outcome, err := rec.speak(input, alertCategory(again, false), words)
 		return outcome, true, err
 	}
 	outcome, err := m.climbOffGround(ctx, rec, *state, input, alerted, words)
@@ -130,7 +139,7 @@ func (m *Module) climbOffGround(ctx context.Context, rec *recorder, state State,
 		}
 	}
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
-	return rec.instruct(input, contract.CategorySafetyAlert, words, elements,
+	return rec.instruct(input, alertCategory(alerted.Again, true), words, elements,
 		append(timers, readbacks.Arm(assignment.ID, input.Since()))...)
 }
 

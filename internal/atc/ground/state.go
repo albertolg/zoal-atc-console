@@ -151,6 +151,10 @@ type TaxiInstruction struct {
 	// far as, where the rest is taken before the crossing (onward.go). Empty is
 	// the whole route.
 	ReservedTo string `json:"reservedTo,omitempty"`
+	// GivenBack is that the rest was taken and given back while Tower could not clear
+	// the crossing, and WayID the question of Tower's it was last taken for (way_back.go).
+	GivenBack bool   `json:"givenBack,omitempty"`
+	WayID     string `json:"wayId,omitempty"`
 }
 
 // taxiElement is a taxi instruction as an element: where to, the way, the
@@ -629,6 +633,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 	if handled, err := questions.Apply(&s.Asking, event); handled {
 		return err
 	}
+	if handled, err := s.applyWay(event); handled {
+		return err
+	}
 	switch event.Kind {
 	case eventFacilityWorked:
 		payload, err := contract.DecodeEvent[facilityWorked](contract.RoleGround, event)
@@ -1046,7 +1053,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Taxi != nil {
 			s.Taxi.Reserved = payload.At
 			if payload.ReservedTo != nil {
-				s.Taxi.ReservedTo = *payload.ReservedTo
+				s.Taxi.ReservedTo, s.Taxi.GivenBack = *payload.ReservedTo, false
 			}
 		}
 
@@ -1080,8 +1087,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.OfferedToTower = payload.Runway
 		s.OfferedPurpose = payload.Purpose
 		s.TowerChannel = payload.Channel
-		if s.Taxi != nil && payload.ReservedTo != nil {
-			s.Taxi.ReservedTo = *payload.ReservedTo
+		if s.Taxi != nil {
+			s.Taxi.WayID = ""
+			if payload.ReservedTo != nil {
+				s.Taxi.ReservedTo, s.Taxi.GivenBack = *payload.ReservedTo, false
+			}
 		}
 
 	case eventHandoffRefused:
