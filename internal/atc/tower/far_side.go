@@ -2,6 +2,7 @@ package tower
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -34,6 +35,16 @@ const (
 	// farLineMeters is the longest way across a runway from one hold line to
 	// the other.
 	farLineMeters = 500.0
+	// comingMeters is how far from the far hold line an aircraft taxiing to it is met
+	// there: about as far as it goes at 15 knots while the other is told to cross and
+	// goes over the runway.
+	comingMeters = 300.0
+	// comingDeg is how nearly it has to be going toward the line. The turn off a
+	// parallel is most of a right angle.
+	comingDeg = 60.0
+	// turningOffKts is faster than an aircraft turns off a runway at a right angle.
+	// One still rolling out faster goes on past.
+	turningOffKts = 30.0
 	// adjacentHoldMeters is how far from an aircraft at the crossing the hold
 	// line of an intersecting departure runway can be for the crossing to end
 	// there. Most of that distance is the runway itself.
@@ -281,6 +292,43 @@ func noRoomBeyond(surface contract.Surface, on pavement, input contract.Input) (
 		}
 	}
 	return contract.Track{}, false
+}
+
+// comingToTheFarLine is an arrival turning off another runway toward the hold line this
+// one would cross to. The two would meet nose to nose with
+// this one's tail on the runway. It is asked only before a crossing is given: whoever
+// it is has gone by or stopped within a minute, and noRoomBeyond sees one that stopped.
+func comingToTheFarLine(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
+	near, found := holdLineNear(surface, on.runway, input.World.Ownship.Position())
+	if !found {
+		return contract.Track{}, false
+	}
+	nodes, next := taxiways(surface)
+	way := wayAcross(on.runway, nodes, next, near)
+	if way == nil {
+		return contract.Track{}, false
+	}
+	far := nodes[way[len(way)-1]]
+	line := far.Position()
+	for _, track := range input.World.Tracks {
+		at := track.Position()
+		if !track.OnGround || flightOf(track) == input.Flight.ID || track.Motion != contract.MotionMoving ||
+			track.GroundspeedKts > turningOffKts || sideOf(on.runway, at) != sideOf(on.runway, line) {
+			continue
+		}
+		if at.SurfaceMeters(line) <= comingMeters && offAnother(surface, on, at) && angleBetween(track.GroundTrackDeg, at.BearingTo(line)) <= comingDeg {
+			return track, true
+		}
+	}
+	return contract.Track{}, false
+}
+
+// offAnother reports a place on another runway or at its edge.
+func offAnother(surface contract.Surface, on pavement, at geo.Point) bool {
+	return slices.ContainsFunc(surface.Runways, func(runway contract.Runway) bool {
+		meters, measurable := metersFromRunway(runway, stateAt(at))
+		return measurable && meters <= occupiedMeters && !strings.EqualFold(runway.Name(), on.runway.Name())
+	})
 }
 
 // farSide is the taxiway an aircraft at this hold line needs on the far side of

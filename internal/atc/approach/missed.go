@@ -58,9 +58,9 @@ func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State,
 	altitude = m.raisedOver(ctx, input, altitude, ground.needFt)
 	assignment := Assignment{
 		ID: input.TransmissionID(), AltitudeFt: altitude, HeadingDeg: final.assignedHeading(heading),
-		At: input.Since(), HeadingTrueDeg: heading,
+		At: input.Since(), HeadingTrueDeg: heading, Turn: turnWord(ownship.HeadingDeg, heading),
 	}
-	assignment.Phrase = contract.PhraseOf(missedWords(callsign, turnWord(ownship.HeadingDeg, heading), assignment.HeadingDeg,
+	assignment.Phrase = contract.PhraseOf(missedWords(callsign, assignment.Turn, assignment.HeadingDeg,
 		altitude, float64(altitude) > ownship.AltitudeFtMSL+100, procedure, runway, m.airportFor(ctx, input)))
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 	rec.Add(eventVectorsStarted, vectorsStarted{Vectoring: Vectoring{
@@ -73,7 +73,7 @@ func (m *Module) missedApproach(ctx context.Context, rec *recorder, state State,
 // missedWords is the missed approach acknowledged and the aircraft sequenced
 // again: "roger, turn right heading zero niner zero, climb and maintain four
 // thousand, vectors ILS runway two seven right approach."
-func missedWords(callsign, turn string, heading, altitudeFt int, climbing bool, procedure contract.Procedure, runway string, field contract.Airport) contract.Words {
+func missedWords(callsign string, turn contract.TurnDirection, heading, altitudeFt int, climbing bool, procedure contract.Procedure, runway string, field contract.Airport) contract.Words {
 	verb := verbMaintain
 	if climbing {
 		verb = verbClimb

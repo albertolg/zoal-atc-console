@@ -528,9 +528,11 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	}
 	if _, queued := aheadInLine(surface, on, input); queued {
 		// Second at the line: the one ahead goes first.
+		m.losePlace(ctx, input, held, on)
 		return rec.Silent("tower_held_departure_behind_another")
 	}
 	if _, _, inbound := departureFinal(on, m.departingHere(ctx, surface, on, input)); inbound {
+		m.losePlace(ctx, input, held, on)
 		return rec.Silent("tower_held_departure_traffic_on_final")
 	}
 	if track, busy := m.occupant(ctx, on.runway, input); busy {
@@ -545,6 +547,9 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	initial, _ := m.divergingHeading(ctx, input, on)
 	if leader, behind := m.wakeAhead(ctx, input, on, initial); behind {
 		return m.lineUp(ctx, rec, state, input, on, leader.Callsign)
+	}
+	if outcome, held, err := m.holdForCrossing(ctx, rec, state, input, on); held || err != nil {
+		return outcome, err
 	}
 	if _, claimed := m.takeSpot(ctx, input, on.spoken); !claimed {
 		// Somebody else is next: a departure lined up, or an arrival cleared.
@@ -721,7 +726,8 @@ func (m *Module) workTheHeldCrossing(ctx context.Context, state State, input con
 		// Taxied away from the line, so it is not waiting for this runway.
 		return rec.Silent("tower_held_crossing_not_at_the_runway")
 	}
-	if _, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing); refused {
+	if refusal, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing); refused {
+		m.waitForATurn(ctx, rec, input, surface, on, crossing, refusal)
 		return rec.Silent("tower_held_crossing_runway_busy")
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, "")

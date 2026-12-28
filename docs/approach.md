@@ -4462,3 +4462,34 @@ inside 3 miles, 0.19 and 0.19 of the closest. Without a late arrival nothing cha
   more to its beginning. They were headed for a fix of their arrival, so they are not turned. That is the simulation's to mend.
 
 **Tests.** `past_arrival_internal_test.go`. Not verified in the simulator.
+
+## A127: the direction of a turn was said and not sent
+
+ABX583 at Miami on 27 December (kmia/1, minute 145.9) was told "turn right heading zero seven five", and 12 seconds later "turn right heading
+zero six five, maintain four thousand until established on the localizer, cleared ILS runway zero niner approach". It turned left through
+south, toward AAL2955. An aircraft the console flies acts on what is sent with the words (`contract/uplink.go`), and that had no direction in the
+first and no heading at all in the second.
+
+**What was found.** In kmia/1 and kord/22 every turn Approach gave was sent without its direction, and every clearance with a turn onto final,
+59 and 193 of them, without its heading. The other 55 messages of kord/22 that say a turn and send no heading are all "verify readback": those
+clearances said a second time.
+
+**What changed.** The direction is worked out once, kept with the assignment or the clearance (`Turn`), and both the words and the element are
+made from it. A clearance sends its heading before the approach, in the order it is said. A turn to the same heading as before is sent too.
+
+**What pilots hear.** The same words. The elements never leave the console: a real pilot's client is not sent them.
+
+**What it is worth on the recording.**
+
+| | kmia/1 | kord/22 |
+| --- | --- | --- |
+| Headings flown 90 degrees or more the other way than told | 8 of 267 | 20 of 1,276 |
+| Clearances whose heading is now flown to the final | 57 of 57 | 163 of 179 |
+
+The other 16 do not meet their final 5 to 40 miles out, and join as they did. The second row counts a heading once for each aircraft it
+was given to.
+
+**Left as it is.** "Verify readback" and "negative" send nothing for a heading, as for every other instruction: they are about one already sent.
+
+**Tests.** `test/scenario/elements.go` holds every transmission of every scenario to it: the direction sent is the one said, and a heading said
+beside other elements is sent. Not verified in the simulator.

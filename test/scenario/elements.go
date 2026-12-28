@@ -2,6 +2,7 @@ package scenario
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -35,6 +36,7 @@ func ElementsSaid(text string, elements []contract.Element) error {
 	runway := func(designator string) string {
 		return strings.TrimRightFunc(strings.TrimSpace(designator), unicode.IsLetter)
 	}
+	turned := len(elements) == 0
 	for _, e := range elements {
 		if e.Altitude != nil {
 			if e.Altitude.FlightLevel {
@@ -49,7 +51,17 @@ func ElementsSaid(text string, elements []contract.Element) error {
 			}
 		}
 		if e.Heading != nil {
-			has("heading", fmt.Sprintf("%03d", *e.Heading))
+			heading := fmt.Sprintf("heading %03d", *e.Heading)
+			if e.Turn != contract.TurnEither {
+				heading = "turn " + string(e.Turn) + " " + heading
+			}
+			has("instruction", heading)
+			for _, way := range []contract.TurnDirection{contract.TurnLeft, contract.TurnRight} {
+				if e.Turn == contract.TurnEither && strings.Contains(said, compact("turn "+string(way)+" "+heading)) {
+					missing = append(missing, "no way to turn, and it was told "+string(way)+" to "+heading)
+				}
+			}
+			turned = true
 		}
 		if e.SpeedKts != nil {
 			has("speed", strconv.Itoa(*e.SpeedKts))
@@ -85,12 +97,18 @@ func ElementsSaid(text string, elements []contract.Element) error {
 			has(string(e.Kind)+" fix", e.Fix)
 		}
 	}
+	if !turned && headingSaid.MatchString(said) {
+		missing = append(missing, "no heading")
+	}
 	if len(missing) > 0 {
 		return fmt.Errorf("transmission does not say what its elements carry (%s): %q",
 			strings.Join(missing, ", "), text)
 	}
 	return nil
 }
+
+// headingSaid is an aircraft told a heading, in the form values are compared in.
+var headingSaid = regexp.MustCompile(`(TURN(LEFT|RIGHT)|FLY)HEADING\d{3}`)
 
 // megahertz is a channel written with at most the given decimals and no
 // trailing zeros: 132800000 is "132.8", 118025000 is "118.025".

@@ -13,11 +13,7 @@ func (c *Clearance) elements() []contract.Element {
 	case ClearanceTakeoff:
 		out := []contract.Element{contract.OnRunway(contract.ElementClearedTakeoff, c.Runway)}
 		if c.Initial.HeadingDeg > 0 {
-			turn := contract.TurnEither
-			if c.Initial.Right {
-				turn = contract.TurnRight
-			}
-			out = append(out, contract.FlyHeading(c.Initial.HeadingDeg, turn))
+			out = append(out, contract.FlyHeading(c.Initial.HeadingDeg, c.Initial.turn()))
 		}
 		return out
 	case ClearanceLanding, ClearanceOption, ClearanceTouchAndGo:

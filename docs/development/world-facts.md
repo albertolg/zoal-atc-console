@@ -216,7 +216,9 @@ on the side it comes from (`side.go`, #1518), so that streams from two sides do 
 cross in front of the field; a middle runway takes some of each side. The side is
 the gate of the STAR it filed, or its origin where it filed none, never where it
 is. One from within 30° of the runways' line is from neither side and is spread
-over them all. Every role asks with the filed plan
+over them all. What it could as well have been given is in the answer
+(`RunwayInUse.Others`), and the fleet files one of those for an arrival whose own
+runway is full. Every role asks with the filed plan
 (`contract.FiledQuery`), so they agree. Which configuration the field works is
 decided once and recorded (`internal/runwayinuse`, `redis.RunwayDecisionStore`,
 #1230): the first console to ask after a new observation weighs it

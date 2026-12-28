@@ -176,9 +176,9 @@ func (m *Module) turnOn(ctx context.Context, rec *recorder, input contract.Input
 	clearance := Clearance{
 		ID: input.TransmissionID(), Kind: string(procedure.Approach),
 		Ident: procedure.Ident, Runway: runway, SpeedKts: m.finalSpeed(ctx, input, f),
-		HeadingDeg: assigned, At: input.Since(), OffRoute: true,
+		HeadingDeg: assigned, Turn: turnWord(ownship.HeadingDeg, heading), At: input.Since(), OffRoute: true,
 	}
-	clearance.Phrase = contract.PhraseOf(interceptWords(input.Flight.Callsign, turnWord(ownship.HeadingDeg, heading),
+	clearance.Phrase = contract.PhraseOf(interceptWords(input.Flight.Callsign, clearance.Turn,
 		assigned, maintain, clearance.SpeedKts, procedure, runway, m.airportFor(ctx, input)))
 	rec.Add(eventApproachCleared, approachCleared{Clearance: clearance})
 	return rec.instruct(input, contract.CategoryClearance, contract.Prefaced(clearance.Words(), preface), clearance.elements(),

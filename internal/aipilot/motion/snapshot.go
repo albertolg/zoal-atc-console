@@ -1,6 +1,10 @@
 package motion
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+)
 
 // A snapshot is a flight as data: everything Advance and Obey read, with no
 // pointer and no function in it, so another console can fly the aircraft on
@@ -111,6 +115,9 @@ type FinalSnapshot struct {
 	Floors []float64 `json:"floors,omitempty"`
 	// Name is the approach it is.
 	Name string `json:"name,omitempty"`
+	// OnHeading is the final not met yet, on the heading its clearance gave
+	// (Progress.HeadingDeg, final_heading.go).
+	OnHeading bool `json:"on_heading,omitempty"`
 }
 
 // Progress is what a flight has been told and how far it has got with it, the
@@ -123,8 +130,11 @@ type Progress struct {
 	Cleared    float64 `json:"cleared,omitempty"`
 	HeadingDeg float64 `json:"heading_deg,omitempty"`
 	HasHeading bool    `json:"has_heading,omitempty"`
-	// CircleDeg is what is left of a three-sixty being flown, positive to the
-	// right.
+	// HeadingTurn is the way it was told to turn to HeadingDeg, until it is in the
+	// air and begins to.
+	HeadingTurn contract.TurnDirection `json:"heading_turn,omitempty"`
+	// CircleDeg is what is left of a three-sixty, or of a turn told left or right,
+	// being flown, positive to the right.
 	CircleDeg float64 `json:"circle_deg,omitempty"`
 	// Departure is the procedure the clearance named, flown after take-off.
 	Departure string `json:"departure,omitempty"`

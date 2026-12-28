@@ -2776,3 +2776,153 @@ Everyone went. Without the turn the longest wait was 273 seconds instead of 159 
   other traffic, and has to call again.
 
 **Tests.** `departure_paths_test.go`. Not verified in the simulator.
+
+## T94: two taxiways meet at the runway, and the one behind was cleared first
+
+**What happened.** Simulated Miami, 27 December 2026 (kmia/1). Mike, along 08R from the east, and Quebec, from the south,
+each have a hold line for 08R, 42 metres apart, and one way onto the runway. An aircraft first on Quebec has to pass the one
+first on Mike. Four times the one on Quebec called first and was cleared, and could not move:
+
+| Cleared on Quebec | Standing on Mike | Cleared, and taken back (minutes) | Took off |
+| --- | --- | --- | --- |
+| DAL2428 | DAL1211 | 12.5 to 15.7 | 20 |
+| AAL1868 | AAL1018 | 66.9 to 70.2 | 81 |
+| UAL2417 | LXJ462 | 88.2 to 91.5 | |
+| UAL2417 | AAL1557 | 96.4 to 99.7 | 106 |
+
+The one on Mike was told "hold short, traffic departing" for it. AAL1445 on the live console (T93, issue #1644) probably
+stood there for the same reason, but its surroundings were not recorded.
+
+**Why.** T78 lets go of one stopped at the hold line of another entry unless it is off this one's nose, or within 20 metres
+of the straight way to where the runway begins. The one on Mike is 40 metres from that. It is 16 from the way straight
+onto the runway. T80 looked only along the taxiway to the hold line, so T93 had to take the clearance back, three minutes later.
+
+**What changed.**
+- `onTheWayOut`: the way straight onto the runway from the hold line counts too. The one standing there goes first, whoever
+  called first and whether or not it has called. The other is cleared when it has gone, without calling again.
+- `inTheWayOut`: if one stops there after the other was cleared, T80 takes the clearance back at once.
+- `keepPlace`: a departure that lost its takeoff clearance is not told to line up (T80), so each later one that could be went
+  in front of it. When it is next it now keeps the line-up spot while it waits for the runway. It gives the spot back when
+  another stands in front of it, which would otherwise wait for it, and when an arrival is within six miles.
+
+**Two are never behind each other.** The one ahead has to be five metres nearer the runway.
+
+**What a pilot hears.** No new words. The one behind hears "hold short of runway zero eight right, traffic departing".
+
+**Checked against the recordings.** On the recorded positions the rule holds the clearances above and DAL2428's "line up and
+wait" before the first, and no other of the 78 at Miami. At O'Hare, kord/18 to 22, it changes none of 865 takeoff and
+line-up clearances and none of 263 crossings.
+
+**Left as it is.**
+- The one on Quebec waits for everybody who reaches the line on Mike before it can go. With a steady stream on Mike that is
+  long. Tower has no way to stop the next one short of the line.
+- One on Mike that never calls, or waits there for something else, holds the one on Quebec, as in T80. A pilot could go round
+  by Mike one, and the diagram shows that way. It is not looked at.
+- The simulated pilot stops for anything within 25 metres of its way, and this counts 20. UAL2744 (T78) was at 23, and has to
+  be let go of.
+
+**Tests.** `meeting_entries_test.go`, on the recorded positions. Not verified in the simulator.
+
+## T95: cleared across toward an arrival turning off the other runway
+
+**What happened.** Simulated Miami, 27 December 2026 (kmia/1). At minute 77.1 ENY3640 was told "cross runway zero eight
+right". The crossing ends on Lima niner, and AAL2591 was turning off 08L onto it at 15 knots, 240 metres from the hold
+line. AAL2591 stopped there half a minute later. ENY3640 had not moved, for another reason (T96), and its crossing was
+cancelled at minute 78.5. Had it gone, the two would have met nose to nose with its tail on 08R.
+
+**Why.** Tower looked for an aircraft standing beyond the runway (`noRoomBeyond`), not for one on its way there.
+
+**What changed** (`comingToTheFarLine`). A crossing is not given while an arrival is turning off another runway toward the
+far hold line: at the edge of that runway or on it, at 30 knots or less, within 300 metres of the line and heading within
+60 degrees of it. The first call is answered "traffic on the far side", as for one standing there.
+
+**Safe because** it only makes a crossing wait. The arrival has gone by or stopped within a minute, and one that stopped is
+seen as before. Traffic on a taxiway beyond the runway does not count, so a busy one holds nobody. For N74VZ's place it is so in 49
+of 719 pictures ten seconds apart. A crossing not begun after a minute is cancelled for it, as it is for no room.
+
+**Left as it is.** An arrival faster than 30 knots, or still in the air, may turn off there too.
+
+**Tests.** `TestACrossingWaitsForAnArrivalTurningOffTowardIt`, on the recorded positions. Not verified in the simulator.
+
+## T96: cleared across from behind one stopped at the hold line
+
+**What happened.** Simulated Miami, 27 December 2026 (kmia/1). N74VZ stood at the hold line of 08R on Mike niner from minute
+73.7. ENY3640 stood 54 metres behind it on Mike, and at minute 77.1 was the one told to cross. It could not move, and 08R was held
+for it for a minute and a half.
+
+**Why.** On the taxiway beside a runway one is ahead only if it could not itself be waiting for this one, whichever way it
+faces (T90). Facing south, N74VZ could have been.
+
+**What changed** (`firstAtTheLine`). One stopped within 20 metres of the hold line this one is on its way to is ahead, whichever
+way it faces along its taxiway: this one cannot get past it. It is not counted where it would itself be told to wait for this
+one, by distance or beside the runway.
+
+**Safe because** it only makes the one behind wait. Two aircraft were put on every pair of places by 08R at Miami, 27C at
+O'Hare and 24L at Los Angeles, 18,451 pairs, and no two waited for each other.
+
+**Left as it is.** N74VZ and ENY3640 never crossed in the 106 minutes left. After minute 77 the way was free five
+times for N74VZ, for 10 to 80 seconds, and each time 08R belonged to a departure or to another crossing. After minute 98.8
+somebody was always on the runway or standing beyond it. This change does not give a crossing a turn between departures.
+
+**Tests.** `TestACrossingWaitsForOneStoppedAtTheHoldLine`, on the recorded positions, and
+`TestNoTwoCrossingAircraftAreBehindEachOther`. Not verified in the simulator.
+
+## T97: a crossing waited fourteen minutes while seven departures went
+
+**What happened.** Simulated Miami, 27 December 2026 (kmia/1). AAL2560 asked to cross 08R at minute 102.9 and was told to at
+116.7. AAL1240 waited 11 minutes before it, and AAL2543 and AAL1593 ten and seven. Each departure lined up as the one before
+rolled, then stood on the runway for up to a minute, so there was "traffic on the runway" nearly all the time.
+
+**What changed** (`crossing_turn.go`). The first in line to cross that has been refused for five minutes has a turn. For three
+minutes at most no other departure is lined up or cleared for takeoff on that runway, and the crossing is given when the
+runway is free.
+
+- A departure already lined up, cleared or on the pavement goes first, and nothing is taken back from it. One in an
+  emergency does not wait.
+- Arrivals are not touched: whether a crossing should have a turn before them is not decided.
+- There is a turn only while the use of the runway is all that prevents the crossing. With an arrival inside three miles or
+  the runway given to one, somebody ahead in the line, no room beyond or an arrival turning off toward it (T95), departures
+  go. N74VZ would have stopped them for a hundred minutes otherwise.
+- A turn not used is over, and the five minutes begin again. The next turn on a runway begins six minutes after the last one
+  did, whoever's it is, so departures go in between.
+
+The turn is a lease of 15 seconds in the runway authority, renewed on the aircraft's reports. It is gone when the crossing is
+given or when the aircraft leaves the frequency or the line. No flight reads another's state.
+
+**What a pilot hears.** "Hold short of runway zero eight right, traffic crossing", in words Tower already had. A departure
+told so is lined up or cleared without calling again.
+
+**Why three minutes.** The rule put through the recorded positions, with the departures it holds taken out of the picture. It is
+an estimate: the others would be somewhere else.
+
+| Longest turn, Miami 08R | Turns | Crossings given | Departures later | In all | Longest |
+| --- | --- | --- | --- | --- | --- |
+| 2 min | 6 | 0 | 4 of 48 | 5 min | 115 s |
+| 2.5 min | 4 | 2 | 5 | 13 min | 200 s |
+| 3 min | 3 | 3 | 11 | 11 min | 103 s |
+| 4 min | 3 | 3 | 11 | 11 min | 103 s |
+
+A departure lined up just before the turn begins goes first, and from its first clearance to airborne takes 1.6 minutes, 2.5 for
+one in ten. In two minutes the turn was over before the runway was free. With three AAL2560 crosses 7 minutes sooner and AAL1240
+3.5, and N74VZ, which never crossed, at minute 92.
+
+At O'Hare (kord/22) nothing changes. The six that waited over five minutes at 27C waited for arrivals, and no departure
+used that runway.
+
+**Left as it is.** A departure that is cleared and does not go (UAL2417, twice) uses up a turn. One stopped on the runway for
+good gives a crossing turns that are never used, which cost nothing there.
+
+**Tests.** `crossing_turn_test.go`. Not verified in the simulator, nor by the dead-end search.
+
+## T98: "turn left" with a takeoff clearance was sent with no direction
+
+A takeoff clearance with a heading sent "right" with a right turn, and nothing with a left one, so an aircraft the console
+flies turned to it the shorter way. Found with Approach's A127.
+
+**What changed.** The words and the element ask the heading for its side (`initialHeading.turn`), and left is sent as right is.
+The words are the same.
+
+**On the recordings.** 56 left turns in kord/22 were sent without it, and none in kmia/1. None was flown the other way: a
+diverging heading is less than half a circle from the runway's.
+
+**Tests.** Every scenario (`test/scenario/elements.go`). Not verified in the simulator.

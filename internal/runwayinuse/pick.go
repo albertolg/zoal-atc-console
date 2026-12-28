@@ -33,12 +33,29 @@ func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQue
 	if query.Operation == contract.RunwayForField || flowName == "" {
 		return navdata.FlowRule{}, false
 	}
-	thresholds := map[string]geo.Point{}
-	for _, runway := range airport.Surface.Runways {
-		for _, end := range runway.Ends {
-			thresholds[contract.NormalizeRunway(end.Ident)] = geo.At(end.LatitudeDeg, end.LongitudeDeg)
+	thresholds := thresholdsOf(airport)
+	candidates := usesFor(airport, flowName, query, class, avoided)
+	switch {
+	case len(candidates) == 0:
+		return navdata.FlowRule{}, false
+	case query.Operation == contract.RunwayDeparture && query.Position != nil:
+		best, bestMeters := candidates[0], math.Inf(1)
+		for _, rule := range candidates {
+			if meters := query.Position.SurfaceMeters(thresholds[contract.NormalizeRunway(rule.Runway)]); meters < bestMeters {
+				best, bestMeters = rule, meters
+			}
 		}
+		return best, true
+	case query.Operation == contract.RunwayArrival && query.FlightID != "":
+		return forArrival(airport, candidates, query.FlightID, comesFrom), true
 	}
+	return candidates[0], true
+}
+
+// usesFor is the uses of the named flow left to an aircraft, before one is picked.
+func usesFor(airport *navdata.Airport, flowName string, query contract.RunwayQuery, class string,
+	avoided func(end string) bool) []navdata.FlowRule {
+	thresholds := thresholdsOf(airport)
 	var candidates []navdata.FlowRule
 	for _, flow := range airport.Flows {
 		if flow.Name != flowName {
@@ -89,21 +106,18 @@ func pickUse(airport *navdata.Airport, flowName string, query contract.RunwayQue
 	if planned := contract.NormalizeRunway(airport.Surface.CurrentRunway(query.Runway)); planned != "" {
 		narrow(func(rule navdata.FlowRule) bool { return contract.NormalizeRunway(rule.Runway) == planned })
 	}
-	switch {
-	case len(candidates) == 0:
-		return navdata.FlowRule{}, false
-	case query.Operation == contract.RunwayDeparture && query.Position != nil:
-		best, bestMeters := candidates[0], math.Inf(1)
-		for _, rule := range candidates {
-			if meters := query.Position.SurfaceMeters(thresholds[contract.NormalizeRunway(rule.Runway)]); meters < bestMeters {
-				best, bestMeters = rule, meters
-			}
+	return candidates
+}
+
+// thresholdsOf is where each runway end of a field is.
+func thresholdsOf(airport *navdata.Airport) map[string]geo.Point {
+	thresholds := map[string]geo.Point{}
+	for _, runway := range airport.Surface.Runways {
+		for _, end := range runway.Ends {
+			thresholds[contract.NormalizeRunway(end.Ident)] = geo.At(end.LatitudeDeg, end.LongitudeDeg)
 		}
-		return best, true
-	case query.Operation == contract.RunwayArrival && query.FlightID != "":
-		return forArrival(airport, candidates, query.FlightID, comesFrom), true
 	}
-	return candidates[0], true
+	return thresholds
 }
 
 // landedOn is every end the named flow lands on that the field has.

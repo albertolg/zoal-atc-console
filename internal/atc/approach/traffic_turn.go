@@ -73,12 +73,13 @@ func (m *Module) turnAway(ctx context.Context, rec *recorder, state State, input
 		At: input.Since(), TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()), DistanceNM: found.Miles, Kind: alertTurned,
 	})
 	rec.Add(eventVectorsAmended, vectorsAmended{Away: other.Track.ID, At: input.Since()})
-	assignment := Assignment{ID: input.TransmissionID(), HeadingDeg: f.assignedHeading(heading), HeadingTrueDeg: heading, At: input.Since()}
+	assignment := Assignment{ID: input.TransmissionID(), HeadingDeg: f.assignedHeading(heading), HeadingTrueDeg: heading, At: input.Since(),
+		Turn: turnWord(input.World.Ownship.HeadingDeg, heading)}
 	if state.Assigned != nil {
 		assignment.AltitudeFt = state.Assigned.AltitudeFt
 	}
 	// The heading alone is read back.
-	turn := headingClause(turnWord(input.World.Ownship.HeadingDeg, heading), assignment.HeadingDeg)
+	turn := headingClause(assignment.Turn, assignment.HeadingDeg)
 	assignment.Phrase = contract.PhraseOf(address(input.Flight.Callsign, then(turn, ".")))
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 	parts := append(trafficParts(where, other.Track), turn)

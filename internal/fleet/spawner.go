@@ -463,7 +463,7 @@ func (s *spawner) flyDeparture(ctx context.Context, f timetable.Flight, now time
 	if stand == nil {
 		return
 	}
-	f = s.refit(ctx, f, flightID, geo.At(stand.LatitudeDeg, stand.LongitudeDeg), true)
+	f, _ = s.refit(ctx, f, flightID, geo.At(stand.LatitudeDeg, stand.LongitudeDeg), true)
 	base := wire.TelemetrySnapshot{COM1FreqMHz: float64(tuned) / 1e6, ActiveCOM: 1, TransponderCode: 1200,
 		AirportID: airport.ICAO, AirportName: airport.Name}
 	fl := motion.Parked(motion.At(stand.LatitudeDeg, stand.LongitudeDeg), stand.HeadingDeg, airport.ElevationFt, motion.PerformanceOf(f.ICAOType))

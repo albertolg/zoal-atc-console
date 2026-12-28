@@ -37,12 +37,13 @@ var choiceAt = geo.At(43.68, -79.6)
 // against the runway its own field is using.
 func TestADepartureIsRefittedAtBothEnds(t *testing.T) {
 	field := &choiceField{inUse: map[string]string{"CYYZ": "24R", "KORD": "10C"}}
-	got := choiceRefitting(field).refit(t.Context(), recordedFlight(), "f1", choiceAt, true)
-	assert.Equal(t, timetable.Flight{Origin: "CYYZ", Destination: "KORD", Route: "HOCKE DCT WYNDE"}, got)
+	got, _ := choiceRefitting(field).refit(t.Context(), recordedFlight(), "f1", choiceAt, true)
+	assert.Equal(t, timetable.Flight{Origin: "CYYZ", Destination: "KORD", ArrivalRunway: "10C", Route: "HOCKE DCT WYNDE"}, got)
 	assert.Equal(t, []contract.RunwayOperation{contract.RunwayDeparture, contract.RunwayArrival}, field.asked)
 
 	field = &choiceField{inUse: map[string]string{"CYYZ": "06L", "KORD": "28C"}}
-	assert.Equal(t, recordedFlight(), choiceRefitting(field).refit(t.Context(), recordedFlight(), "f1", choiceAt, true),
+	got, _ = choiceRefitting(field).refit(t.Context(), recordedFlight(), "f1", choiceAt, true)
+	assert.Equal(t, recordedFlight(), got,
 		"both fields are using the runways it was recorded on")
 }
 
@@ -50,7 +51,7 @@ func TestADepartureIsRefittedAtBothEnds(t *testing.T) {
 // now, and only its arrival is asked about.
 func TestAFlightCaughtAloftKeepsTheDepartureItHasFlown(t *testing.T) {
 	field := &choiceField{inUse: map[string]string{"CYYZ": "24R", "KORD": "10C"}}
-	got := choiceRefitting(field).refit(t.Context(), recordedFlight(), "f1", choiceAt, false)
+	got, _ := choiceRefitting(field).refit(t.Context(), recordedFlight(), "f1", choiceAt, false)
 	assert.Equal(t, "GOPUP4", got.SID)
 	assert.Equal(t, "06L", got.DepartureRunway)
 	assert.Empty(t, got.STAR)
@@ -63,7 +64,8 @@ func TestAFlightCaughtAloftKeepsTheDepartureItHasFlown(t *testing.T) {
 func TestAFlightWithNoRecordedProcedureAsksNoField(t *testing.T) {
 	field := &choiceField{inUse: map[string]string{"CYYZ": "24R", "KORD": "10C"}}
 	f := timetable.Flight{Origin: "CYYZ", Destination: "KORD", DepartureRunway: "06L", Route: "HOCKE DCT WYNDE"}
-	assert.Equal(t, f, choiceRefitting(field).refit(t.Context(), f, "f1", choiceAt, true))
+	got, _ := choiceRefitting(field).refit(t.Context(), f, "f1", choiceAt, true)
+	assert.Equal(t, f, got)
 	assert.Empty(t, field.asked)
 }
 
@@ -79,13 +81,15 @@ func TestARecordingStandsWhereTheFieldHasNoRunwayToGive(t *testing.T) {
 		"the field cannot be reached": &choiceField{inUse: map[string]string{"CYYZ": "24R", "KORD": "10C"},
 			err: errors.New("redis down")},
 	} {
-		assert.Equal(t, f, choiceRefitting(field).refit(t.Context(), f, "f1", choiceAt, true), name)
+		got, _ := choiceRefitting(field).refit(t.Context(), f, "f1", choiceAt, true)
+		assert.Equal(t, f, got, name)
 	}
 
 	nowhere := f
 	nowhere.Destination = " "
 	field := &choiceField{inUse: map[string]string{"CYYZ": "06L", " ": "10C"}}
-	assert.Equal(t, nowhere, choiceRefitting(field).refit(t.Context(), nowhere, "f1", choiceAt, true), "no destination to ask about")
+	got, _ := choiceRefitting(field).refit(t.Context(), nowhere, "f1", choiceAt, true)
+	assert.Equal(t, nowhere, got, "no destination to ask about")
 }
 
 // Taking an arrival off a route takes the DCT before it too: a route ending

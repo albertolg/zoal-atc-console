@@ -51,6 +51,7 @@ func (f *Flight) rollout(dt float64) {
 	if !f.planned {
 		f.planned = true
 		f.planExit()
+		f.rollPastTaken()
 	}
 
 	if f.exitPlan == nil {
@@ -71,6 +72,11 @@ func (f *Flight) rollout(dt float64) {
 		return
 	}
 
+	if !f.weighed && f.toExitM()-f.exitLeadM <= exitWeighM {
+		// Somebody can have stopped in it since the wheels met the runway.
+		f.weighed = true
+		f.rollPastTaken()
+	}
 	toGo := f.toExitM()
 	speed, decel := f.exitProfile(toGo)
 	f.State = Step(f.State, Targets{TrackDeg: track, HasTrack: true,
@@ -106,15 +112,20 @@ func (f *Flight) toExitM() float64 {
 // it means to make. None where the airport draws no such exit ahead.
 func (f *Flight) planExit() {
 	f.exitPlan = nil
-	if f.exit == nil {
-		return
+	if f.exit != nil {
+		f.exitFrom(f.State.Position, func([]Point) bool { return true })
 	}
+}
+
+// exitFrom plans the first exit ahead of from that the aircraft can make and that
+// suits. The plan stands as it was where none does.
+func (f *Flight) exitFrom(from Point, suits func(route []Point) bool) {
 	firm := f.Perf.landingDecel() * RolloutFirmBraking
-	from := f.State.Position
+	was, wasKts, wasLeadM := f.exitPlan, f.exitKts, f.exitLeadM
 	for range rolloutExitsWeighed {
 		route := f.exit(from, f.now.Runway.CourseDeg)
 		if len(route) < 2 {
-			return
+			break
 		}
 		turn := AngleDiff(f.now.Runway.CourseDeg, BearingDeg(route[0], route[1]))
 		kts := f.Perf.rapidExitKts()
@@ -124,13 +135,13 @@ func (f *Flight) planExit() {
 		f.exitPlan, f.exitKts, f.exitLeadM = route, kts, TurnLeadM(turn, kts)+exitSettleM
 		s := f.toExitM() - f.exitLeadM
 		v, u := f.State.GroundspeedKts*mpsPerKt, kts*mpsPerKt
-		if s > 0 && (v <= u || (v*v-u*u)/(2*s)/mpsPerKt <= firm) {
+		if s > 0 && (v <= u || (v*v-u*u)/(2*s)/mpsPerKt <= firm) && suits(route) {
 			return
 		}
-		f.exitPlan = nil
 		// Past this one: the next exit beyond it.
 		from = Destination(route[0], f.now.Runway.CourseDeg, 1/MetresPerNM)
 	}
+	f.exitPlan, f.exitKts, f.exitLeadM = was, wasKts, wasLeadM
 }
 
 // RolloutFirmBraking is how much harder than its usual rate a crew brakes to

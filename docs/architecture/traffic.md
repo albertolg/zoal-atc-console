@@ -267,6 +267,15 @@ path, so it is cheap and runs in the gate) for every explored flight.
 - A takeoff or line-up clearance said again on the way to the runway keeps the
   taxi route, its hold shorts and the traffic it waits for. A takeoff
   clearance said again during the roll changes nothing.
+- Landing, it rolls past an exit another aircraft stands in to the next, where it
+  can make that one, it is no more than 1,000 m on and nobody is near it
+  (`motion/exit_taken.go`). Otherwise it turns off where it would have.
+- It turns to a heading the way it was told, however far round, and the short way
+  where no way was. More than 60 degrees past the heading counts as told: nearer
+  than that it has turned through it, and turns back.
+- An approach clearance that turns it is flown on that heading, at the level it
+  has, until it is time to turn onto the final. A heading that will not meet the
+  final 5 to 40 miles out is let go, and it joins as with none.
 - One cleared for takeoff that has not moved for a minute is logged once, with
   what it waits for and the flight in its way (`takeoff_watch.go`). AAL1445
   stood at Miami that way on 27 December, with every departure behind it.
@@ -574,8 +583,10 @@ for that minute.
   (`roomToLand`, `internal/fleet/metering.go`). Until #1518 it was five miles,
   within 60 NM: at 300 knots that is one minute, so a runway was sent twice what
   it can land. The runway is the one the field gives the flight, because the
-  recorded one is often not in use. One with no gap is asked about
-  again every fifteen seconds. The cap of 12 on a channel counts inside the
+  recorded one is often not in use. One that comes from neither side of the
+  parallels, and has no gap on the runway it is given, takes another it could as
+  well have been given (`contract.RunwayInUse.Others`) where that has one, and
+  files it. One with no gap is asked about again every fifteen seconds. The cap of 12 on a channel counts inside the
   30 NM disc as well.
 - **The destination** is a second centre from the pilot's top of descent
   (#1187): once a pilot in the air is within three miles for every thousand

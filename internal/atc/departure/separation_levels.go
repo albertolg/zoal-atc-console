@@ -87,10 +87,9 @@ func (m *Module) alertWords(ctx context.Context, where relative, track contract.
 
 // safetyAlertTurnWords is the alert with a heading as its resolution.
 func (m *Module) safetyAlertTurnWords(ctx context.Context, input contract.Input, where relative, track contract.Track, turn Vector) contract.Words {
-	right := strings.Contains(turn.Text, "turn right")
 	return address(input.Flight.Callsign, then(joined(", ",
 		m.alertWords(ctx, where, track, 0, false, input),
-		line("advise_turn_immediately", "direction", spokenDirection(right), "heading", spokenHeading(turn.HeadingDeg))), "."))
+		line("advise_turn_immediately", "direction", spokenDirection(turn.Turn), "heading", spokenHeading(turn.HeadingDeg))), "."))
 }
 
 func levelsIssued(outcome contract.Outcome) []int {

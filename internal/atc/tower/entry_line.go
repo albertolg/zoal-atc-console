@@ -38,16 +38,40 @@ func entryOf(surface contract.Surface, on pavement, at geo.Point) (contract.Surf
 	return line, found && linePosition.SurfaceMeters(at) <= atHoldLineMeters
 }
 
-// waitsAtAnotherEntry reports an aircraft stopped at a hold line on another taxiway
-// than this one's, and not where this one goes. Two lines on one taxiway can be one
-// behind the other, so they count as one entry.
+// waitsAtAnotherEntry reports an aircraft stopped at the hold line of another entry
+// than this one's, and not where this one goes.
 func waitsAtAnotherEntry(surface contract.Surface, on pavement, line contract.SurfaceNode, ownship contract.AircraftState, track contract.Track) bool {
+	return standsAtAnotherEntry(surface, on, line, track) && !onTheWayOut(on, ownship, track.Position())
+}
+
+// inTheWayOut is an aircraft stopped at the hold line of another entry and ahead of this
+// one (queuedBehind), where it has to pass from its own. Two taxiways that meet at the
+// runway have one way onto it.
+func inTheWayOut(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
+	ownship := input.World.Ownship
+	line, found := entryOf(surface, on, ownship.Position())
+	if !found {
+		return contract.Track{}, false
+	}
+	var inTheWay []contract.Track
+	for _, track := range input.World.Tracks {
+		if standsAtAnotherEntry(surface, on, line, track) && onTheWayOut(on, ownship, track.Position()) {
+			inTheWay = append(inTheWay, track)
+		}
+	}
+	input.World.Tracks = inTheWay
+	return queuedBehind(on, input)
+}
+
+// standsAtAnotherEntry reports an aircraft stopped at a hold line on another taxiway
+// than this one's. Two lines on one taxiway can be one behind the other, so they count
+// as one entry.
+func standsAtAnotherEntry(surface contract.Surface, on pavement, line contract.SurfaceNode, track contract.Track) bool {
 	if !track.OnGround || track.Motion != contract.MotionStopped {
 		return false
 	}
 	other, found := entryOf(surface, on, track.Position())
-	return found && other.ID != line.ID && onDifferentTaxiways(surface, line, other) &&
-		!onTheWayOut(on, ownship, track.Position())
+	return found && other.ID != line.ID && onDifferentTaxiways(surface, line, other)
 }
 
 // onDifferentTaxiways reports two hold lines on taxiways the field names, with no
@@ -88,12 +112,24 @@ func facing(on pavement, ownship contract.AircraftState) bool {
 }
 
 // onTheWayOut reports a place in front of an aircraft at its hold line: off its
-// nose, or on the way straight to where the runway begins. One stopped with its
-// nose over its own hold line can be there.
+// nose, on the way straight to where the runway begins, or on the way straight onto
+// the runway from there. One stopped with its nose over its own hold line can be there.
 func onTheWayOut(on pavement, ownship contract.AircraftState, at geo.Point) bool {
 	here := ownship.Position()
-	from, _, known := departureEnd(on)
-	return !known ||
-		at.MetersFromSegment(here, here.Destination(ownship.HeadingDeg, queueMeters/geo.MetersPerNauticalMile)) <= onTaxiwayMeters ||
-		at.MetersFromSegment(here, from.Position()) <= onTaxiwayMeters
+	from, heading, known := departureEnd(on)
+	along, _, measured := besideRunway(on, here)
+	if !known || !measured {
+		return true
+	}
+	begins := from.Position()
+	for _, to := range []geo.Point{
+		here.Destination(ownship.HeadingDeg, queueMeters/geo.MetersPerNauticalMile),
+		begins,
+		begins.Destination(heading, max(0, along)/geo.MetersPerNauticalMile),
+	} {
+		if at.MetersFromSegment(here, to) <= onTaxiwayMeters {
+			return true
+		}
+	}
+	return false
 }

@@ -110,6 +110,7 @@ func (f *Flight) backAt(airport, name string, hold Point, places Places) bool {
 // (contract/uplink.go), at an airport it is at or bound for. An element it
 // has no use for (contact, squawk, information) is the pilot's or nothing.
 func (f *Flight) Obey(elements []contract.Element, airport string, places Places) {
+	var turned *contract.Element
 	for _, e := range elements {
 		switch e.Kind {
 		case contract.ElementClearedAsFiled:
@@ -184,7 +185,8 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			}
 		case contract.ElementFlyHeading:
 			if e.Heading != nil {
-				f.Heading(float64(*e.Heading) + places.Variation(f.State.Position))
+				turned = &e
+				f.Turn(float64(*e.Heading)+places.Variation(f.State.Position), e.Turn)
 			}
 		case contract.ElementThreeSixty:
 			f.ThreeSixty(e.Turn == contract.TurnLeft)
@@ -234,6 +236,11 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 					if legs, found := places.Procedure(airport, e.Procedure, runway.Ident); found && !joined {
 						f.final.Via(offsetVia(runway, legs))
 					}
+				}
+				if turned != nil && !joined {
+					// "Turn left heading ..., cleared ILS ...": the heading is the
+					// way to the final.
+					f.MeetFinal(float64(*turned.Heading)+places.Variation(f.State.Position), turned.Turn)
 				}
 			}
 		case contract.ElementClearedLand:

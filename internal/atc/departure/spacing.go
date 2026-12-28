@@ -283,13 +283,13 @@ func (m *Module) spacingVector(ctx context.Context, input contract.Input, closin
 	ownship := input.World.Ownship
 	heading := assignableHeading(contract.SpokenHeadingDegrees(ownship.HeadingDeg + turn - field.MagneticVariationDeg))
 	vector := Vector{
-		ID: input.TransmissionID(), HeadingDeg: heading, Issued: input.Since(),
+		ID: input.TransmissionID(), HeadingDeg: heading, Turn: turnOf(turn), Issued: input.Since(),
 		Spacing: closing.other.Track.ID,
 	}
 	if toward, onRoute, known := m.onCourse(ctx, input); known && onRoute {
 		vector.Toward = toward.Ident
 	}
-	vector.Phrase = contract.PhraseOf(spacingVectorWords(input.Flight.Callsign, heading, turn > 0))
+	vector.Phrase = contract.PhraseOf(spacingVectorWords(input.Flight.Callsign, heading, vector.Turn))
 	return vector, true
 }
 
@@ -342,9 +342,9 @@ func resumeSpeedWords(callsign string) contract.Words {
 	return address(callsign, line("resume_normal_speed"))
 }
 
-func spacingVectorWords(callsign string, headingDeg int, right bool) contract.Words {
+func spacingVectorWords(callsign string, headingDeg int, turn contract.TurnDirection) contract.Words {
 	return address(callsign, then(joined(", ", line("turn_heading",
-		"direction", spokenDirection(right), "heading", spokenHeading(headingDeg)),
+		"direction", spokenDirection(turn), "heading", spokenHeading(headingDeg)),
 		line("vector_for_spacing")), "."))
 }
 

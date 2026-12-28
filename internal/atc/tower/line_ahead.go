@@ -35,7 +35,8 @@ func notAtTheLineYet(surface contract.Surface, on pavement, ownship contract.Air
 
 // stuckBehind is an aircraft standing in the way of this one, which has stopped
 // behind it short of the runway. Where the field's diagram shows the way to the hold
-// line, only one on it counts: one stopped at the next entry is in nobody's way.
+// line, only one on it counts, and one at the next entry only where this one has to
+// pass it.
 func stuckBehind(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
 	ownship := input.World.Ownship
 	meters, measurable := metersFromRunway(on.runway, ownship)
@@ -50,7 +51,10 @@ func stuckBehind(surface contract.Surface, on pavement, input contract.Input) (c
 	}
 	input.World.Tracks = standing
 	if way := wayToTheLine(surface, on, ownship); way != nil {
-		return onTheWay(way, on, input)
+		if track, ahead := onTheWay(way, on, input); ahead {
+			return track, true
+		}
+		return inTheWayOut(surface, on, input)
 	}
 	return queuedBehind(on, inThisLine(surface, on, input))
 }

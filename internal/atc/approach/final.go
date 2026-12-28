@@ -852,17 +852,18 @@ func angleBetween(a, b float64) float64 {
 	return math.Mod(a-b+540, 360) - 180
 }
 
-// turnWord is which way an aircraft turns to a new heading, or "fly" for one it
-// is already close to.
-func turnWord(currentTrueDeg, newTrueDeg float64) string {
+// turnWord is which way an aircraft is told to turn to a new heading: neither, "fly
+// heading", for one it is already close to. The record of the instruction keeps it,
+// so what is said and what is sent (elements.go) are the one value.
+func turnWord(currentTrueDeg, newTrueDeg float64) contract.TurnDirection {
 	difference := angleBetween(newTrueDeg, currentTrueDeg)
 	switch {
 	case math.Abs(difference) < 5:
-		return "fly"
+		return contract.TurnEither
 	case difference > 0:
-		return "turn right"
+		return contract.TurnRight
 	default:
-		return "turn left"
+		return contract.TurnLeft
 	}
 }
 

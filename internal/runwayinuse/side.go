@@ -42,41 +42,65 @@ const (
 	finalMeters = 10 * 1852.0
 )
 
-// forArrival is the one of the uses an arrival is given. There is at least one.
+// forArrival is the one of the uses an arrival is given, by its flight ID. There
+// is at least one.
 func forArrival(airport *navdata.Airport, uses []navdata.FlowRule, flightID string,
 	comesFrom func() (geo.Point, bool)) navdata.FlowRule {
 	h := fnv.New32a()
 	_, _ = h.Write([]byte(flightID))
-	spread := h.Sum32()
-	byID := uses[spread%uint32(len(uses))]
+	shared := sharedFrom(airport, uses, comesFrom)
+	return shared[h.Sum32()%uint32(len(shared))]
+}
+
+// sharedFrom is the uses that arrivals from one place are shared out over, a
+// runway once for each part of them it takes: all of them where the place is on
+// neither side.
+func sharedFrom(airport *navdata.Airport, uses []navdata.FlowRule, comesFrom func() (geo.Point, bool)) []navdata.FlowRule {
 	if len(uses) < 2 || comesFrom == nil {
-		return byID
+		return uses
 	}
 	across, courseDeg, ordered := leftToRight(airport, uses)
 	if !ordered {
-		return byID
+		return uses
 	}
 	from, known := comesFrom()
 	if !known {
-		return byID
+		return uses
 	}
 	field := geo.At(airport.LatitudeDeg, airport.LongitudeDeg)
 	if !field.Usable() || !from.Usable() {
-		return byID
+		return uses
 	}
 	// Clockwise from the way they land: 0 to 180 is the pilots' right.
 	relative := math.Mod(field.BearingTo(from)-courseDeg+360, 360)
 	if off := math.Mod(relative, 180); off < straightInDeg || off > 180-straightInDeg {
-		return byID
+		return uses
 	}
-	n := uint32(len(across))
-	// Where in its half of the parallels this flight falls. Counted in half
-	// runways, because the middle one of three is in both halves.
-	place := spread % n
-	if relative < 180 {
-		place += n
+	// Its half of the parallels, counted in half runways, because the middle one
+	// of three is in both halves.
+	half := make([]navdata.FlowRule, len(across))
+	for place := range half {
+		if relative < 180 {
+			half[place] = across[(place+len(across))/2]
+		} else {
+			half[place] = across[place/2]
+		}
 	}
-	return across[place/2]
+	return half
+}
+
+// othersFrom is the ends beside the one given that an arrival from the same place
+// could have been given, leaving out the avoided.
+func othersFrom(airport *navdata.Airport, uses []navdata.FlowRule, given string, avoided func(end string) bool,
+	comesFrom func() (geo.Point, bool)) []string {
+	var others []string
+	for _, use := range sharedFrom(airport, uses, comesFrom) {
+		same := func(end string) bool { return contract.NormalizeRunway(end) == contract.NormalizeRunway(use.Runway) }
+		if !same(given) && !slices.ContainsFunc(others, same) && !avoided(use.Runway) {
+			others = append(others, use.Runway)
+		}
+	}
+	return others
 }
 
 // leftToRight is the uses' runways from the left as an arrival sees them, each

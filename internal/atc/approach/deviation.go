@@ -102,13 +102,13 @@ func (m *Module) offVectors(ctx context.Context, rec *recorder, state State, inp
 	check := *assigned
 	check.ID, check.At = input.TransmissionID(), input.Since()
 	check.Heard, check.ReadBack, check.Check = false, false, true
-	check.SpeedKts, check.SpeedResumed, check.Expedite = 0, false, false
+	check.SpeedKts, check.SpeedResumed, check.Expedite, check.Turn = 0, false, false, contract.TurnEither
 	var said []contract.Words
 	var elements []contract.Element
 	if offHeading {
-		said = append(said, line("check_heading"),
-			headingClause(turnWord(ownship.HeadingDeg, assigned.HeadingTrueDeg), assigned.HeadingDeg))
-		elements = append(elements, contract.FlyHeading(assigned.HeadingDeg, contract.TurnEither))
+		check.Turn = turnWord(ownship.HeadingDeg, assigned.HeadingTrueDeg)
+		said = append(said, line("check_heading"), headingClause(check.Turn, check.HeadingDeg))
+		elements = append(elements, contract.FlyHeading(check.HeadingDeg, check.Turn))
 	}
 	if offLevel {
 		said = append(said, line("check_altitude"),

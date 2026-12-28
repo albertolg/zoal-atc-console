@@ -61,7 +61,8 @@ func nearerTheRunway(on pavement, own float64, input contract.Input) (contract.T
 // On that taxiway everybody is as far from the runway as everybody else, and one to
 // cross can be going either way along it. So one on the way to the hold line, as the
 // field's diagram has it, is ahead too, unless it may itself be waiting for this one:
-// two behind each other would both wait for good.
+// two behind each other would both wait for good. One stopped at the hold line itself
+// is ahead even then (firstAtTheLine).
 func queuedToCross(surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
 	ownship := input.World.Ownship
 	here := ownship.Position()
@@ -83,7 +84,7 @@ func queuedToCross(surface contract.Surface, on pavement, input contract.Input) 
 			}
 			return track, true
 		}
-		if _, ahead := onTheWay(way, on, input); ahead && !mayFollow(surface, on, at, here) {
+		if _, ahead := onTheWay(way, on, input); ahead && (firstAtTheLine(surface, on, track, here) || !mayFollow(surface, on, at, here)) {
 			return track, true
 		}
 	}
@@ -106,6 +107,33 @@ func standingAt(here, ahead geo.Point) contract.Input {
 	return contract.Input{World: contract.WorldView{Ownship: stateAt(here), Tracks: []contract.Track{{
 		LatitudeDeg: ahead.LatitudeDeg, LongitudeDeg: ahead.LongitudeDeg, OnGround: true, Motion: contract.MotionStopped,
 	}}}}
+}
+
+// firstAtTheLine reports an aircraft stopped at a hold line, which one here cannot get
+// past, whichever way it faces along its taxiway. One that would itself be told to wait
+// for the aircraft here, by distance or beside the runway, is not counted.
+func firstAtTheLine(surface contract.Surface, on pavement, track contract.Track, here geo.Point) bool {
+	at := track.Position()
+	line, found := holdLineNear(surface, on.runway, at)
+	linePosition := line.Position()
+	if !found || track.Motion != contract.MotionStopped || linePosition.SurfaceMeters(at) > noseAtLineMeters {
+		return false
+	}
+	input := standingAt(at, here)
+	if toldByDistance(on, input) {
+		return false
+	}
+	nodes, _ := taxiways(surface)
+	north, south := stateAt(at), stateAt(at)
+	south.HeadingDeg = 180
+	for _, id := range append(taxiwayAhead(surface, nodes, north), taxiwayAhead(surface, nodes, south)...) {
+		node := nodes[id]
+		input.World.Ownship.HeadingDeg = at.BearingTo(node.Position())
+		if _, along := aheadOnTheParallel(on, input); along {
+			return false
+		}
+	}
+	return true
 }
 
 // mayFollow reports that an aircraft here may be in the line behind the one ahead.
@@ -237,6 +265,9 @@ const (
 	// same hold line can be: a few airliner lengths along the taxiway, and
 	// not the next entry along the runway.
 	queueMeters = 150.0
+	// noseAtLineMeters is how far from a hold line the centre of an aircraft stopped
+	// with its nose at it is: half an airliner's length.
+	noseAtLineMeters = 20.0
 	// lineMeters is how far from the runway a departure can be and still be in
 	// the line for it: behind the last one that counts as at the hold line.
 	lineMeters = heldShortMeters + queueMeters

@@ -2336,3 +2336,20 @@ What a shorter channel does to the calls that wait on it was not modelled.
   controlled airspace does not ask for the pilot to be told they are identified at all.
 
 Tests: `seen_departing_test.go`. Not verified in the simulator.
+
+## P68: the direction of a turn was said and not sent
+
+"Turn left heading zero four zero" was sent to an aircraft the console flies as heading 040
+with no direction, so it turned the shorter way (found with Approach's A127, ABX583 at Miami
+on 27 December).
+
+**What changed.** A vector keeps the way it turns (`Vector.Turn`). The words of a turn for
+traffic or for spacing, the traffic alert's "advise you turn", and the element are all made
+from it. The alert read it back out of its own English before. "Fly heading" still sends no
+direction. The words are the same.
+
+**On the recordings.** 49 turns in kord/22 and 3 in kmia/1 went without a direction. None was
+flown the other way: a turn for traffic or spacing is of 45 degrees or less. The 10 messages of kord/22 that say a turn and send no heading are all "verify readback" for
+one already sent, as are the 33 that say "fly heading".
+
+Tests: every scenario (`test/scenario/elements.go`). Not verified in the simulator.

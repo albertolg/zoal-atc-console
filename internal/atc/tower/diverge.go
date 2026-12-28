@@ -63,6 +63,14 @@ type initialHeading struct {
 	TrueDeg float64 `json:"trueDeg,omitempty"`
 }
 
+// turn is the way the aircraft turns onto it, as said and as sent.
+func (h *initialHeading) turn() contract.TurnDirection {
+	if h.Right {
+		return contract.TurnRight
+	}
+	return contract.TurnLeft
+}
+
 // divergingHeading is the heading this departure is given with its takeoff
 // clearance, where a departure ahead of it is on a common course and it has
 // no procedure to fly. False where it flies the runway heading or its

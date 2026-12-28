@@ -408,7 +408,7 @@ func (m *Module) resolutionTurn(ctx context.Context, state State, input contract
 	if chosen {
 		heading := assignableHeading(contract.SpokenHeadingDegrees(best - field.MagneticVariationDeg))
 		vector := Vector{
-			ID: input.TransmissionID(), HeadingDeg: heading, Issued: input.Since(),
+			ID: input.TransmissionID(), HeadingDeg: heading, Turn: turnOf(turn), Issued: input.Since(),
 			Spacing: other.Track.ID, Alert: true,
 		}
 		if state.Vector != nil && state.Vector.Toward != "" {
@@ -416,7 +416,7 @@ func (m *Module) resolutionTurn(ctx context.Context, state State, input contract
 		} else if toward, onRoute, known := m.onCourse(ctx, input); known && onRoute {
 			vector.Toward = toward.Ident
 		}
-		vector.Phrase = contract.PhraseOf(turnWords(input.Flight.Callsign, heading, turn > 0))
+		vector.Phrase = contract.PhraseOf(turnWords(input.Flight.Callsign, heading, vector.Turn))
 		return vector, true
 	}
 	return Vector{}, false
@@ -446,9 +446,9 @@ func closestApproachNM(ownship contract.AircraftState, targetFt float64, other o
 
 // turnWords is a heading given with the direction of the turn: "turn left
 // heading zero two zero".
-func turnWords(callsign string, headingDeg int, right bool) contract.Words {
+func turnWords(callsign string, headingDeg int, turn contract.TurnDirection) contract.Words {
 	return address(callsign, then(line("turn_heading",
-		"direction", spokenDirection(right), "heading", spokenHeading(headingDeg)), "."))
+		"direction", spokenDirection(turn), "heading", spokenHeading(headingDeg)), "."))
 }
 
 // advisoryHorizon is how far ahead traffic is looked for that may come inside

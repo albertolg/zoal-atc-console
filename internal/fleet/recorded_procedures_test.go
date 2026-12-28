@@ -27,9 +27,8 @@ func TestARecordedProcedureOffTheRunwayInUseIsKept(t *testing.T) {
 		"one runway however it is written")
 }
 
-// Where it is using another, the flight files neither the procedure nor the
-// runway, as if it had filed none, and the controllers choose one for the
-// runway in use.
+// Where it is using another, the flight does not file the procedure, and the
+// controllers choose one for the runway in use. An arrival files that runway.
 func TestARecordedProcedureOffAnotherRunwayIsNotFiled(t *testing.T) {
 	f := recordedFlight()
 
@@ -42,7 +41,7 @@ func TestARecordedProcedureOffAnotherRunwayIsNotFiled(t *testing.T) {
 	got = refitProcedures(f, endInUse{Runway: "06L", Known: true}, endInUse{Runway: "10C", Known: true})
 	assert.Equal(t, "GOPUP4", got.SID)
 	assert.Equal(t, "", got.STAR)
-	assert.Equal(t, "", got.ArrivalRunway)
+	assert.Equal(t, "10C", got.ArrivalRunway)
 	assert.Equal(t, "GOPUP4 HOCKE DCT WYNDE", got.Route)
 
 	got = refitProcedures(f, endInUse{Runway: "24R", Known: true}, endInUse{Runway: "10C", Known: true})
