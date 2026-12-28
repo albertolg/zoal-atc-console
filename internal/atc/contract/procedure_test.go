@@ -342,3 +342,15 @@ func TestARunwayTransitionPublishedForEveryRunwayIsTheOneAskedFor(t *testing.T) 
 	assert.Equal(t, []string{"ROLLR", "VIVET"}, fixesOf(procedure.Path("15R", "")))
 	assert.Equal(t, []string{"VIVET"}, fixesOf(procedure.Path("", "")))
 }
+
+// A controller reads a fix once. The aircraft flies to it and then out from it.
+func TestALegOutFromAFixIsFlownAndNotReadAsAnotherFix(t *testing.T) {
+	procedure := contract.Procedure{Kind: contract.ProcedureSID, Segments: []contract.ProcedureSegment{
+		{Kind: contract.SegmentRunway, Runways: []string{"25"}, Legs: []contract.ProcedureLeg{
+			{Path: "CF", Fix: "ALPHA"}, {Path: "FD", Fix: "ALPHA"}, {Path: "CF", Fix: "BRAVO"},
+		}},
+		{Kind: contract.SegmentCommon, Legs: []contract.ProcedureLeg{{Path: "IF", Fix: "BRAVO"}, {Path: "TF", Fix: "CHARL"}}},
+	}}
+	assert.Equal(t, []string{"ALPHA", "BRAVO", "CHARL"}, fixesOf(procedure.Path("25", "")))
+	assert.Equal(t, []string{"ALPHA", "ALPHA", "BRAVO", "CHARL"}, fixesOf(procedure.Flown("25", "")))
+}

@@ -36,8 +36,8 @@ func newIntercept(leg Leg, then []Leg) Steerer {
 	return &interceptLeg{course: leg.CourseDeg, from: from, to: to}
 }
 
-// courseOf is the course these legs begin on: a CF's to its fix, an FA's or
-// FM's from its fix, or the track between the first two fixes of a route that
+// courseOf is the course these legs begin on: a CF's to its fix, an FA's,
+// FC's, FD's or FM's from its fix, or the track between the first two fixes of a route that
 // begins with an IF. False for any other leg, and where no course is published.
 func courseOf(legs []Leg) (from, to Point, known bool) {
 	if len(legs) == 0 || !legs[0].HasFix {
@@ -47,7 +47,7 @@ func courseOf(legs []Leg) (from, to Point, known bool) {
 	switch first.Path {
 	case "CF":
 		return Destination(first.Fix, first.CourseDeg+180, CourseLineNM), first.Fix, first.CourseDeg != 0
-	case "FA", "FM":
+	case "FA", "FC", "FD", "FM":
 		return first.Fix, Destination(first.Fix, first.CourseDeg, CourseLineNM), first.CourseDeg != 0
 	case "IF":
 		if len(legs) > 1 && legs[1].Path == "TF" && legs[1].HasFix {

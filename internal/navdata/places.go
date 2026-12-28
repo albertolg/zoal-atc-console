@@ -103,16 +103,16 @@ func (p *Places) Fix(ident string, near motion.Point) (motion.Point, bool) {
 }
 
 // Procedure is the airport's procedure whose Ident equals name
-// (case-insensitive), flown off runway: procedure.Path(runway, "") resolved leg
+// (case-insensitive), flown off runway: procedure.Flown(runway, "") resolved leg
 // by leg into motion.Leg. A leg with a Fix gets the fix's position and HasFix;
 // a fix that cannot be found makes the whole procedure false. CourseDeg is the
 // published magnetic course plus Variation at the airport, wrapped to [0, 360),
-// and only where the leg publishes one (CourseDeg != 0). Missed-approach legs
+// or the course published true, and only where the leg publishes one. Missed-approach legs
 // are left out. A leg that ends at a distance or a radial gets it with its
 // navaid's position, where the navaid is known. False when there is no such procedure or it has no legs.
 func (p *Places) Procedure(airport, name, runway string) ([]motion.Leg, bool) {
 	return p.procedureLegs(airport, name, func(proc *contract.Procedure) []contract.ProcedureLeg {
-		return proc.Path(runway, "")
+		return proc.Flown(runway, "")
 	})
 }
 
@@ -176,7 +176,10 @@ func (p *Places) procedureLegs(airport, name string, pick func(*contract.Procedu
 			AltitudeFt:   float64(leg.AltitudeFt),
 			AltitudeRule: leg.AltitudeRule,
 		}
-		if leg.CourseDeg != 0 {
+		switch {
+		case leg.TrueCourseDeg != 0:
+			mLeg.CourseDeg = float64(leg.TrueCourseDeg)
+		case leg.CourseDeg != 0:
 			mLeg.CourseDeg = motion.Wrap360(float64(leg.CourseDeg) + variation)
 		}
 		if end := leg.End; end.LatitudeDeg != 0 || end.LongitudeDeg != 0 {
@@ -204,6 +207,9 @@ func (p *Places) procedureLegs(airport, name string, pick func(*contract.Procedu
 			}
 			mLeg.Fix = fixPos
 			mLeg.HasFix = true
+			if leg.Path == "FC" && leg.End.DistanceNM > 0 {
+				mLeg.Navaid, mLeg.DistanceNM = fixPos, leg.End.DistanceNM
+			}
 		}
 		out = append(out, mLeg)
 	}

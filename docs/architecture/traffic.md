@@ -685,7 +685,9 @@ before.
   already decodes these. A heading to an intercept (`VI`, `CI`) ends in time to
   turn onto the course of the leg after it, or at once where it will not meet
   that course. A leg to a distance or a radial of a navaid (`VD CD VR CR`) ends
-  there, or at once where the navaid is not known or the leg does not lead to it;
+  there, or at once where the navaid is not known or the leg does not lead to it.
+  A leg out from a fix to a distance (`FC FD`) is flown along its course from the
+  fix, and as `TF` where the distance or the course is not known;
 - an ILS or RNAV final from the approach's legs, with a 3° path to the
   threshold, flare, rollout and the first exit it can make;
 - taxi along the `Route` points of a `taxi` element at 15 kt, 8 kt in turns,

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/navdata/internal/cifp"
 )
 
 // airportIndex is the small chunk every console loads: enough to find an
@@ -380,26 +381,30 @@ func (b *Builder) attachLocalizers(ctx context.Context, layout *Layout, airports
 }
 
 // attachCIFPProcedures reads the per-airport CIFP files of the fields the
-// export did not cover, and counts every procedure attached either way.
+// export did not cover, and counts every procedure attached either way. Of a
+// field it did cover, the file says whether the courses are true.
 // renumber gives the runways the files' numbers too, where no export has.
 func (b *Builder) attachCIFPProcedures(ctx context.Context, layout *Layout, airports map[string]*Airport, exported map[string][]contract.Procedure, renumber bool, manifest *Manifest) error {
 	procedures := manifest.Counts["navigraph_procedures"]
 	for _, source := range layout.Of(KindProcedures) {
 		airport, known := airports[strings.ToUpper(source.Label)]
-		if _, covered := exported[strings.ToUpper(source.Label)]; covered {
-			// The export has this field's procedures, from the same data. A
-			// renamed field's file under its old identifier is from the cycle
-			// before the rename, and finds no airport here.
-			continue
-		}
 		if !known {
 			// A procedure file for a field this installation's apt.dat does not
-			// describe has nothing to attach to.
+			// describe has nothing to attach to. A renamed field's file under its
+			// old identifier, from the cycle before the rename, is one.
 			continue
 		}
 		body, err := os.ReadFile(source.Path)
 		if err != nil {
 			return fmt.Errorf("navdata: read %s: %w", source.Path, err)
+		}
+		if _, covered := exported[strings.ToUpper(source.Label)]; covered {
+			// The export has this field's procedures, from the same data.
+			if cifp.PublishesTrue(string(body)) {
+				readCoursesTrue(airport.Procedures)
+				manifest.Counts["courses_published_true"]++
+			}
+			continue
 		}
 		airport.Procedures = ParseProcedures(string(body))
 		if renumber {

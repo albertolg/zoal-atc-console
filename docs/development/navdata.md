@@ -16,7 +16,7 @@ per-airport chunks, and activated by switching one pointer with the previous
 dataset left to roll back to. apt.dat, atc.dat and every earth_*.dat file are
 parsed; CIFP procedures are decoded with their legs — per runway, common and
 enroute segment, each leg's fix, path terminator, published course and altitude,
-and the distance or radial of a navaid it ends at (`contract.LegEnd`)
+and the distance or radial it ends at (`contract.LegEnd`)
 — so a vector off a SID is the heading its vector leg publishes toward the fix
 after it, never the console's own course to the far end of the route. Obstacles
 are discovered, hashed and versioned but not yet decoded.
@@ -33,6 +33,15 @@ where it comes from. A facility exists where a pilot is: routing resolves a
 channel against the positions published for the airport an aircraft is at, then
 against the airspace it is in. A field with no diagram gets "stand by", never an
 invented route.
+
+## Courses published true
+
+46 fields write every procedure course true, not magnetic, by the T in their CIFP
+files: 41 in northern Canada, Thule, and four in the Antarctic. The Navigraph export
+has the same numbers and never says so (`is_true_course` is 0 on all 543,183 legs),
+so a field's CIFP file is asked even where the export has its procedures. Such a
+course is kept as `TrueCourseDeg` and a simulated pilot flies it. `CourseDeg` is
+then zero, so no controller says it as a heading (#1652).
 
 ## Airport frequencies
 

@@ -26,6 +26,8 @@ const (
 	// radial of a navaid.
 	SteererDistance = "distance"
 	SteererRadial   = "radial"
+	// SteererOutbound is a course flown out from a fix to a distance.
+	SteererOutbound = "outbound"
 	SteererDone     = "done"
 	// SteererTaxi and SteererFinal are the flight's own Taxi and Final.
 	SteererTaxi  = "taxi"
@@ -38,7 +40,8 @@ const (
 // HoldPhase, HoldArrivals, HoldHF, HoldHA), manual (CourseDeg), intercept
 // (CourseDeg flown, and the course From to Fix it meets), distance
 // (CourseDeg, Fix the navaid, DistanceNM, Side), radial (CourseDeg, Fix the
-// navaid, RadialDeg), done, taxi, final (none: they are the flight's Taxi and Final).
+// navaid, RadialDeg), outbound (CourseDeg, From the fix, Fix the navaid,
+// DistanceNM), done, taxi, final (none: they are the flight's Taxi and Final).
 type SteererSnapshot struct {
 	Kind         string  `json:"kind"`
 	Fix          Point   `json:"fix,omitzero"`
@@ -309,6 +312,8 @@ func snapshotSteerer(g Steerer, taxi *Taxi, final *FinalApproach) SteererSnapsho
 		return SteererSnapshot{Kind: SteererDistance, CourseDeg: v.course, Fix: v.navaid, DistanceNM: v.distance, Side: v.side}
 	case *radialLeg:
 		return SteererSnapshot{Kind: SteererRadial, CourseDeg: v.course, Fix: v.navaid, RadialDeg: v.radial}
+	case *outboundLeg:
+		return SteererSnapshot{Kind: SteererOutbound, CourseDeg: v.course, From: v.fix, Fix: v.navaid, DistanceNM: v.distance}
 	case *doneLeg:
 		return SteererSnapshot{Kind: SteererDone}
 	default:
@@ -349,6 +354,8 @@ func restoreSteerer(s SteererSnapshot, taxi *Taxi, final *FinalApproach) (Steere
 		return &distanceLeg{course: s.CourseDeg, navaid: s.Fix, distance: s.DistanceNM, side: s.Side}, nil
 	case SteererRadial:
 		return &radialLeg{course: s.CourseDeg, navaid: s.Fix, radial: s.RadialDeg}, nil
+	case SteererOutbound:
+		return &outboundLeg{fix: s.From, course: s.CourseDeg, navaid: s.Fix, distance: s.DistanceNM}, nil
 	case SteererDone:
 		return &doneLeg{}, nil
 	default:

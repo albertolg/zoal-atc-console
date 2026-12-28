@@ -379,7 +379,7 @@ func decodeLeg(fields []string) contract.ProcedureLeg {
 		Path: strings.ToUpper(strings.TrimSpace(fields[11])),
 	}
 	if len(fields) > 20 {
-		leg.CourseDeg = publishedCourse(fields[20])
+		leg.CourseDeg, leg.TrueCourseDeg = publishedCourse(fields[20])
 	}
 	if len(fields) > 21 {
 		leg.End = contract.LegEndOf(leg.Path, fields[13], fields[14], tenths(fields[21]), tenths(fields[18]))
@@ -429,21 +429,42 @@ func tenths(value string) float64 {
 }
 
 // publishedCourse is a leg's magnetic course in whole degrees, from the file's
-// tenths. A course the file marks true (a trailing T) is left out rather than
-// said as magnetic, because the two differ by the variation and a heading said
-// true is a turn that far wrong.
-func publishedCourse(value string) int {
-	value = strings.TrimSpace(value)
-	if value == "" || strings.HasSuffix(strings.ToUpper(value), "T") {
-		return 0
+// tenths, or its true course, which the file writes in whole degrees and a T. The
+// two are kept apart because they differ by the variation: a heading said true is
+// a turn that far wrong.
+func publishedCourse(value string) (magnetic, trueCourse int) {
+	value = strings.ToUpper(strings.TrimSpace(value))
+	if whole, isTrue := strings.CutSuffix(value, "T"); isTrue {
+		degrees, err := strconv.Atoi(whole)
+		if err != nil || degrees <= 0 || degrees > 360 {
+			return 0, 0
+		}
+		return 0, degrees
 	}
 	tenths, err := strconv.Atoi(value)
 	if err != nil || tenths <= 0 {
-		return 0
+		return 0, 0
 	}
 	degrees := (tenths + 5) / 10
 	if degrees > 360 {
-		return 0
+		return 0, 0
 	}
-	return degrees
+	return degrees, 0
+}
+
+// PublishesTrue is whether an airport's CIFP file writes its courses true. A field
+// writes all of them one way.
+func PublishesTrue(text string) bool {
+	for line := range strings.SplitSeq(text, "\n") {
+		if !strings.Contains(line, "T,") {
+			continue
+		}
+		_, rest, _ := strings.Cut(line, ":")
+		if fields := strings.Split(rest, ","); len(fields) > 20 {
+			if _, trueCourse := publishedCourse(fields[20]); trueCourse > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }

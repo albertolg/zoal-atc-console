@@ -98,6 +98,10 @@ type ProcedureLeg struct {
 	// CourseDeg is the published magnetic course or heading, whole degrees,
 	// zero where the leg publishes none.
 	CourseDeg int `json:"course_deg,omitempty"`
+	// TrueCourseDeg is the course where the file publishes it true rather than
+	// magnetic, as fields near the poles do, and CourseDeg is then zero. It is for
+	// flying the leg: said as a heading it would be wrong by the variation.
+	TrueCourseDeg int `json:"true_course_deg,omitempty"`
 	// AltitudeFt and AltitudeRule are the published restriction: "+" at or
 	// above, "-" at or below, "@" at, "B" between, empty where there is none.
 	AltitudeFt   int    `json:"altitude_ft,omitempty"`
@@ -117,21 +121,22 @@ type ProcedureLeg struct {
 	// approach ends at the missed approach point; these legs are what an
 	// aircraft flies after it.
 	Missed bool `json:"missed,omitempty"`
-	// End is where a VD, CD, VR or CR leg ends. Empty on every other leg.
+	// End is where a VD, CD, VR, CR, FC or FD leg ends. Empty on every other leg.
 	End LegEnd `json:"end,omitzero"`
 }
 
 // LegEnd is the end of a leg that is flown to a distance or a radial of a navaid,
-// as published.
+// or to a distance from the fix it leaves (FC), as published.
 type LegEnd struct {
-	// Navaid is the ident of the navaid, and Region the ICAO region it is in.
-	Navaid string `json:"navaid"`
+	// Navaid is the ident of the navaid, and Region the ICAO region it is in. Both
+	// are empty on an FC leg.
+	Navaid string `json:"navaid,omitempty"`
 	Region string `json:"region,omitempty"`
 	// LatitudeDeg and LongitudeDeg are where the navaid is, both zero where no
 	// file has it.
 	LatitudeDeg  float64 `json:"latitude_deg,omitempty"`
 	LongitudeDeg float64 `json:"longitude_deg,omitempty"`
-	// DistanceNM is the distance a VD or CD leg ends at, zero on the others.
+	// DistanceNM is the distance a VD, CD, FC or FD leg ends at, zero on the others.
 	DistanceNM float64 `json:"distance_nm,omitempty"`
 	// RadialDeg is the radial a VR or CR leg ends on, 360 for north and zero on
 	// the others. It is magnetic by the station: true = RadialDeg + VariationDeg.
@@ -140,12 +145,15 @@ type LegEnd struct {
 }
 
 // LegEndOf is the end of a leg measured from a navaid: its distance where the leg
-// ends at one, its radial where it ends on one. Empty for any other leg, and where
+// ends at one, its radial where it ends on one. An FC's distance is from its own
+// fix, whatever navaid is written beside it. Empty for any other leg, and where
 // the file publishes no such end.
 func LegEndOf(path, navaid, region string, distanceNM, radialDeg float64) LegEnd {
 	end := LegEnd{Navaid: strings.ToUpper(strings.TrimSpace(navaid)), Region: strings.ToUpper(strings.TrimSpace(region))}
 	switch path {
-	case "VD", "CD":
+	case "FC":
+		return LegEnd{DistanceNM: max(distanceNM, 0)}
+	case "VD", "CD", "FD":
 		end.DistanceNM = distanceNM
 	case "VR", "CR":
 		end.RadialDeg = radialDeg
@@ -222,6 +230,19 @@ func (l *ProcedureLeg) Vectored() bool {
 // procedure does not publish contributes nothing, so a caller that names
 // neither gets the common route alone.
 func (p *Procedure) Path(runway, transition string) []ProcedureLeg {
+	return p.path(runway, transition, func(*ProcedureLeg) bool { return false })
+}
+
+// Flown is Path for whoever flies the procedure rather than reads its fixes: a
+// leg flown out from a fix to a distance (FC, FD) is kept after the leg that ends
+// at that fix.
+func (p *Procedure) Flown(runway, transition string) []ProcedureLeg {
+	return p.path(runway, transition, func(leg *ProcedureLeg) bool { return leg.Path == "FC" || leg.Path == "FD" })
+}
+
+// path is the legs in the order they are flown, without a leg at the fix the one
+// before it ends at, unless own says it is a leg of its own.
+func (p *Procedure) path(runway, transition string, own func(*ProcedureLeg) bool) []ProcedureLeg {
 	var runwaySegment, common, enroute, final *ProcedureSegment
 	wantedRunway := NormalizeRunway(runway)
 	wantedTransition := strings.ToUpper(strings.TrimSpace(transition))
@@ -271,7 +292,7 @@ func (p *Procedure) Path(runway, transition string) []ProcedureLeg {
 				// what follows it is MissedApproach.
 				break
 			}
-			if n := len(legs); n > 0 && leg.Fix != "" && legs[n-1].Fix == leg.Fix {
+			if n := len(legs); n > 0 && leg.Fix != "" && legs[n-1].Fix == leg.Fix && !own(&leg) {
 				// The joining fix, published at the end of one segment and
 				// again as the start of the next. What the fix is to the
 				// approach is written on the approach's own copy of it.

@@ -186,13 +186,14 @@ func scanNavigraphLeg(scan func(...any) error, owner *int64, extra ...any) (cont
 		// it from the others of its ident.
 		leg.End.LatitudeDeg, leg.End.LongitudeDeg = latitude, longitude
 	}
-	// A course published true is left out rather than said as magnetic, as
-	// ParseProcedures does. An arc has no one course, and CIFP publishes none
-	// on it.
-	if trueCourse == 0 && course > 0 && leg.Path != "RF" {
+	// An arc has no one course, and CIFP publishes none on it.
+	if course > 0 && leg.Path != "RF" {
 		if degrees := int(math.Round(course)); degrees <= 360 {
 			leg.CourseDeg = degrees
 		}
+	}
+	if trueCourse != 0 {
+		readTrue(&leg)
 	}
 	if feet := int(math.Round(altitude)); feet > 0 {
 		leg.AltitudeFt = feet
@@ -204,6 +205,26 @@ func scanNavigraphLeg(scan func(...any) error, owner *int64, extra ...any) (cont
 		}
 	}
 	return leg, nil
+}
+
+// readTrue takes a leg's course as published true.
+func readTrue(leg *contract.ProcedureLeg) {
+	if leg.CourseDeg > 0 {
+		leg.CourseDeg, leg.TrueCourseDeg = 0, leg.CourseDeg
+	}
+}
+
+// readCoursesTrue takes every course of these procedures as published true. The
+// export writes the numbers of a field that publishes true and does not say so:
+// its is_true_course is 0 on every leg, and only the field's CIFP file tells.
+func readCoursesTrue(procedures []contract.Procedure) {
+	for i := range procedures {
+		for _, segment := range procedures[i].Segments {
+			for j := range segment.Legs {
+				readTrue(&segment.Legs[j])
+			}
+		}
+	}
 }
 
 func navigraphProcedureLegs(ctx context.Context, db *sql.DB, rows map[int64]*navigraphProcedureRow) error {
