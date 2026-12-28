@@ -25,6 +25,10 @@ So is the place where two runways cross (FAA JO 7110.65
 3-9-8, 3-10-4): a departure takes it with its runway and an arrival at three
 miles, and each gives it back once it is through or turning off
 (`internal/atc/tower/crossing_runways.go`).
+A departure is also noted there from its takeoff clearance until a minute after
+it is in the air, with the heading it was given, so that one off another runway
+whose course crosses its own can wait for it (5-8-3,
+`internal/atc/tower/departure_paths.go`).
 
 ## Separation, and the level each aircraft was given
 

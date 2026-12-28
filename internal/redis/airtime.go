@@ -61,7 +61,22 @@ if not body then
   redis.call('ZREM', KEYS[2], front[1])
   return {1, ''}
 end
-return {1, body, front[2]}
+return {1, body, front[2], redis.call('HGET', KEYS[3], ARGV[5] .. front[1]) or ''}
+`)
+
+// settleAirtime records what becomes of a transmission in line, for the holder
+// only and once, with when that was. It touches nothing but the station's own
+// keys: what it says is to be published is on another key, and is published
+// after (Publish).
+var settleAirtime = redisgo.NewScript(`
+if redis.call('GET', KEYS[1]) ~= ARGV[1] or not redis.call('ZSCORE', KEYS[2], ARGV[2]) or
+    redis.call('HEXISTS', KEYS[3], ARGV[3]) == 1 then
+  return 0
+end
+local now = redis.call('TIME')
+local at = now[1] * 1000 + math.floor(now[2] / 1000)
+redis.call('HSET', KEYS[3], ARGV[3], string.format('%.0f', at) .. ' ' .. ARGV[4])
+return at
 `)
 
 // separationsInLine is the bodies of what is in the separation part of a
@@ -96,7 +111,7 @@ elseif place >= tonumber(ARGV[4]) then
   end
 end
 redis.call('ZREM', KEYS[2], ARGV[2])
-redis.call('HDEL', KEYS[3], ARGV[2])
+redis.call('HDEL', KEYS[3], ARGV[2], ARGV[7])
 redis.call('SADD', KEYS[4], ARGV[2])
 redis.call('PEXPIRE', KEYS[4], ARGV[3])
 return 1
@@ -151,6 +166,8 @@ return 1
 // so within one duty pilots are answered in the order they called.
 type AirtimeStore struct {
 	redis *Client
+	// streams is where Settle publishes.
+	streams *Streams
 	// retain is how long an unspoken transmission stays in line before the
 	// queue itself lapses. It only bounds what a station nobody hosts leaves
 	// behind.
@@ -167,7 +184,7 @@ func NewAirtimeStore(client *Client, retain time.Duration) *AirtimeStore {
 	if retain <= 0 {
 		retain = DefaultAirtimeRetention
 	}
-	return &AirtimeStore{redis: client, retain: retain}
+	return &AirtimeStore{redis: client, streams: NewStreams(client), retain: retain}
 }
 
 func stationTag(station string) string {
@@ -185,6 +202,10 @@ func (s *AirtimeStore) queueKey(station string) string {
 func (s *AirtimeStore) bodyKey(station string) string {
 	return s.redis.Key("airtime-body", stationTag(station))
 }
+
+// settledPrefix begins the field of the body key that says what was settled
+// about a transmission, beside its words so the two last exactly as long.
+const settledPrefix = "settled:"
 
 // saidKey is the set of transmissions this station has already made. It is kept
 // as long as an unsaid transmission would be, which is how long a redelivery
@@ -315,7 +336,7 @@ func (s *AirtimeStore) Claim(ctx context.Context, station, consumer string, leas
 func (s *AirtimeStore) Next(ctx context.Context, station, consumer string) (transmission.Waiting, bool, error) {
 	result, err := nextAirtime.Run(ctx, s.redis.Raw(),
 		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station), s.runKey(station)},
-		consumer, number(separationFloor), number(routineFloor), transmission.MostSeparationsRunning).Slice()
+		consumer, number(separationFloor), number(routineFloor), transmission.MostSeparationsRunning, settledPrefix).Slice()
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return transmission.Waiting{}, false, fmt.Errorf("redis airtime: read %s: %w", station, err)
 	}
@@ -345,6 +366,13 @@ func (s *AirtimeStore) Next(ctx context.Context, station, consumer string) (tran
 			waiting.Duty = transmission.DutySeparation
 		}
 	}
+	if len(result) > 3 && result[3] != "" {
+		settled, err := readSettlement(fmt.Sprint(result[3]))
+		if err != nil {
+			return transmission.Waiting{}, false, fmt.Errorf("redis airtime: decode what was settled of %s on %s: %w", waiting.ID, station, err)
+		}
+		waiting.Settled = &settled
+	}
 	return waiting, true, nil
 }
 
@@ -367,11 +395,50 @@ func (s *AirtimeStore) Separations(ctx context.Context, station, consumer string
 	return out, nil
 }
 
+// readSettlement reads a settlement as settleAirtime writes it.
+func readSettlement(kept string) (transmission.Settlement, error) {
+	var settlement transmission.Settlement
+	at, body, _ := strings.Cut(kept, " ")
+	millis, err := strconv.ParseInt(at, 10, 64)
+	if err != nil {
+		return settlement, err
+	}
+	err = json.Unmarshal([]byte(body), &settlement)
+	settlement.At = time.UnixMilli(millis)
+	return settlement, err
+}
+
+func (s *AirtimeStore) Settle(ctx context.Context, station, consumer, id string, settlement transmission.Settlement) (transmission.Settlement, bool, error) {
+	if err := settlement.Envelope.Validate(); err != nil {
+		return settlement, false, err
+	}
+	body, err := json.Marshal(settlement)
+	if err != nil {
+		return settlement, false, fmt.Errorf("redis airtime: encode what becomes of %s: %w", id, err)
+	}
+	at, err := settleAirtime.Run(ctx, s.redis.Raw(),
+		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station)},
+		consumer, id, settledPrefix+id, string(body)).Int64()
+	if err != nil {
+		return settlement, false, fmt.Errorf("redis airtime: settle %s on %s as %s: %w", id, station, settlement.Fate, err)
+	}
+	settlement.At = time.UnixMilli(at)
+	return settlement, at != 0, nil
+}
+
+func (s *AirtimeStore) Publish(ctx context.Context, settlement transmission.Settlement) (bool, error) {
+	if settlement.Fate != transmission.FateSaid {
+		_, err := s.streams.Publish(ctx, settlement.Stream, settlement.Envelope)
+		return err == nil, err
+	}
+	return s.streams.publishOnce(ctx, settlement.Stream, settlement.Envelope, settlement.At)
+}
+
 func (s *AirtimeStore) Spoken(ctx context.Context, station, consumer, id string) error {
 	err := spokenAirtime.Run(ctx, s.redis.Raw(),
 		[]string{s.leaseKey(station), s.queueKey(station), s.bodyKey(station), s.saidKey(station), s.runKey(station)},
 		consumer, id, s.retain.Milliseconds(),
-		number(separationFloor), number(routineFloor), int(transmission.DutySeparation)).Err()
+		number(separationFloor), number(routineFloor), int(transmission.DutySeparation), settledPrefix+id).Err()
 	if err != nil && !errors.Is(err, redisgo.Nil) {
 		return fmt.Errorf("redis airtime: clear %s on %s: %w", id, station, err)
 	}

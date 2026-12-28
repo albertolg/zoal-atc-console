@@ -264,6 +264,12 @@ path, so it is cheap and runs in the gate) for every explored flight.
   reads where every real pilot on the ground is once a second. At
   Minneapolis on 10 December FFT2166, shown only the fleet's own aircraft,
   taxied into DAL506 waiting at the 30L hold line.
+- A takeoff or line-up clearance said again on the way to the runway keeps the
+  taxi route, its hold shorts and the traffic it waits for. A takeoff
+  clearance said again during the roll changes nothing.
+- One cleared for takeoff that has not moved for a minute is logged once, with
+  what it waits for and the flight in its way (`takeoff_watch.go`). AAL1445
+  stood at Miami that way on 27 December, with every departure behind it.
 - It leaves a pile-up (`motion/pileup.go`). Two aircraft within 20 m of each
   other, centre to centre, are on top of each other: a taxi stops 50 m and more
   behind another, so only a fault puts them there. Keeping their distance then
@@ -497,6 +503,10 @@ timetable.sqlite
   nobody would choose one. A flight caught aloft has already flown its
   departure, so only its arrival is checked. The approach is not recorded,
   and Approach gives the one for the runway it lands the aircraft on.
+- **An arrival is joined where the aircraft is** (`motion.FlyArrival`). A flight
+  caught aloft is often cleared via an arrival it is on already. It flies the
+  legs still ahead, and past the last fix the heading the arrival ends on. One
+  that has not come to the arrival flies all of it.
 - The timetable is hashed like a navdata source and loaded under `-timetable`.
   A missing timetable means no traffic, with a warning, and nothing else
   changes.

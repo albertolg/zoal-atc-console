@@ -459,3 +459,94 @@ func TestSeparationInstructionsNeverShutOutRoutineCalls(t *testing.T) {
 		}, order)
 	})
 }
+
+// What becomes of a transmission is settled once, by the console that holds the
+// station, and the next console to hold it finds the very event to publish. Its
+// aircraft is sent it once however often it is published.
+func TestATransmissionInLineIsSettledOnce(t *testing.T) {
+	check := func(t *testing.T, client *redisstore.Client) {
+		store, streams := redisstore.NewAirtimeStore(client, 0), redisstore.NewStreams(client)
+		now := time.Now().UTC().Truncate(time.Millisecond)
+		settle := func(consumer, id string, fate transmission.Fate) (transmission.Settlement, bool) {
+			t.Helper()
+			envelope, err := event.New(id+":<"+string(fate)+">", event.TypePluginEgress, now, map[string]string{"by": consumer})
+			require.NoError(t, err)
+			settled, ours, err := store.Settle(t.Context(), "CYOW_GND", consumer, id,
+				transmission.Settlement{Fate: fate, Stream: "went-out", Envelope: envelope})
+			require.NoError(t, err)
+			return settled, ours
+		}
+		refused := func(consumer, id string, fate transmission.Fate, why string) {
+			t.Helper()
+			_, ours := settle(consumer, id, fate)
+			assert.False(t, ours, why)
+		}
+		publish := func(settled transmission.Settlement) bool {
+			t.Helper()
+			published, err := store.Publish(t.Context(), settled)
+			require.NoError(t, err)
+			return published
+		}
+		next := func(consumer string) transmission.Waiting {
+			t.Helper()
+			held, err := store.Claim(t.Context(), "CYOW_GND", consumer, time.Minute)
+			require.NoError(t, err)
+			require.True(t, held)
+			waiting, found, err := store.Next(t.Context(), "CYOW_GND", consumer)
+			require.NoError(t, err)
+			require.True(t, found, "it is in line until it is finished with")
+			return waiting
+		}
+		require.NoError(t, store.Wait(t.Context(), queued("first", transmission.DutyRoutine, now)))
+		require.NoError(t, store.Wait(t.Context(), queued("second", transmission.DutyRoutine, now.Add(time.Second))))
+
+		assert.Nil(t, next("console-a").Settled)
+		refused("console-b", "first", transmission.FateSaid, "only the holder may")
+		refused("console-a", "never queued", transmission.FateSaid, "nor what is not in line")
+		first, ours := settle("console-a", "first", transmission.FateSaid)
+		require.True(t, ours)
+		refused("console-a", "first", transmission.FateUnsaid, "the pilot may have it")
+		refused("console-a", "first", transmission.FateSaid, "and only once")
+		require.NoError(t, store.Yield(t.Context(), "CYOW_GND", "console-a"))
+
+		waiting := next("console-b")
+		assert.Equal(t, "first", waiting.ID)
+		require.NotNil(t, waiting.Settled)
+		assert.Equal(t, first, *waiting.Settled)
+		assert.True(t, publish(*waiting.Settled))
+		assert.False(t, publish(first), "the console that settled it, going on after a pause")
+		require.NoError(t, store.Spoken(t.Context(), "CYOW_GND", "console-b", "first"))
+
+		waiting = next("console-b")
+		assert.Equal(t, "second", waiting.ID)
+		assert.Nil(t, waiting.Settled)
+		second, ours := settle("console-b", "second", transmission.FateUnsaid)
+		require.True(t, ours)
+		refused("console-b", "second", transmission.FateSaid, "its role may have been told")
+		assert.True(t, publish(second))
+
+		want := []event.Envelope{first.Envelope, second.Envelope}
+		require.NoError(t, streams.EnsureGroup(t.Context(), "went-out", "settle-test"))
+		deliveries, err := streams.ReadNew(t.Context(), "went-out", "settle-test", "reader", 8, 50*time.Millisecond)
+		require.NoError(t, err)
+		var out, journalled []event.Envelope
+		for _, delivery := range deliveries {
+			out = append(out, delivery.Event)
+		}
+		assert.Equal(t, want, out)
+		flow, err := streams.RecentFlow(t.Context(), 8)
+		require.NoError(t, err)
+		for _, record := range flow {
+			assert.Equal(t, "went-out", record.Stream)
+			journalled = append(journalled, record.Event)
+		}
+		assert.Equal(t, want, journalled, "and in the journal, as everything published is")
+	}
+	t.Run("shared", func(t *testing.T) { check(t, isolatedClient(t)) })
+	t.Run("standalone", func(t *testing.T) {
+		client, err := redisstore.Open(t.Context(), redisstore.Config{Prefix: redistest.Prefix(t)})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = client.Close() })
+		check(t, client)
+	})
+}

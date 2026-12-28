@@ -102,12 +102,9 @@ func (s *Streams) EnsureGroup(ctx context.Context, stream, group string) error {
 }
 
 func (s *Streams) Publish(ctx context.Context, stream string, envelope event.Envelope) (string, error) {
-	if err := envelope.Validate(); err != nil {
-		return "", err
-	}
-	body, err := json.Marshal(envelope)
+	body, journalled, err := streamBodies(envelope)
 	if err != nil {
-		return "", fmt.Errorf("redis streams: encode %s: %w", envelope.ID, err)
+		return "", err
 	}
 	id, err := s.redis.Raw().XAdd(ctx, &redisgo.XAddArgs{
 		Stream: s.key(stream), MaxLen: StreamCap(stream), Approx: true,
@@ -119,15 +116,69 @@ func (s *Streams) Publish(ctx context.Context, stream string, envelope event.Env
 	// The diagnostic journal is best-effort. Failing here would make the caller
 	// retry an authority event that has already been published, duplicating the
 	// work.
-	journalled := body
-	if len(body) > flowBodyLimit {
-		journalled = journalStub(envelope, len(body))
-	}
+	s.journal(ctx, stream, journalled)
+	return id, nil
+}
+
+func (s *Streams) journal(ctx context.Context, stream string, body []byte) {
 	_, _ = s.redis.Raw().XAdd(ctx, &redisgo.XAddArgs{
 		Stream: s.key(flowStream), MaxLen: flowMaxLength, Approx: true,
-		Values: map[string]any{"stream": stream, "envelope": string(journalled)},
+		Values: map[string]any{"stream": stream, "envelope": string(body)},
 	}).Result()
-	return id, nil
+}
+
+// publishOnce puts an envelope on its stream unless one of the same ID was put
+// there since a moment, and reports whether it did. An envelope begins with its
+// ID.
+var publishOnce = redisgo.NewScript(`
+for _, entry in ipairs(redis.call('XREVRANGE', KEYS[1], '+', ARGV[1])) do
+  if string.sub(entry[2][2], 1, #ARGV[2]) == ARGV[2] then
+    return 0
+  end
+end
+redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[3], '*', 'envelope', ARGV[4])
+return 1
+`)
+
+// clocksApart is how far apart the clocks of two Redis nodes are taken to be.
+const clocksApart = 5 * time.Second
+
+// publishOnce is Publish for a stream whose reader would act on a repeat. It
+// reads every entry since that moment, so it is for a quiet stream, such as one
+// flight's egress, and a recent moment.
+func (s *Streams) publishOnce(ctx context.Context, stream string, envelope event.Envelope, since time.Time) (bool, error) {
+	body, journalled, err := streamBodies(envelope)
+	if err != nil {
+		return false, err
+	}
+	id, err := json.Marshal(envelope.ID)
+	if err != nil {
+		return false, fmt.Errorf("redis streams: encode the id of %s: %w", envelope.ID, err)
+	}
+	published, err := publishOnce.Run(ctx, s.redis.Raw(), []string{s.key(stream)},
+		since.Add(-clocksApart).UnixMilli(), `{"id":`+string(id)+`,`, StreamCap(stream), string(body)).Int64()
+	if err != nil {
+		return false, fmt.Errorf("redis streams: publish %s to %s once: %w", envelope.ID, stream, err)
+	}
+	if published == 1 {
+		s.journal(ctx, stream, journalled)
+	}
+	return published == 1, nil
+}
+
+// streamBodies is an envelope as its stream carries it, and as the journal does.
+func streamBodies(envelope event.Envelope) (body, journalled []byte, err error) {
+	if err := envelope.Validate(); err != nil {
+		return nil, nil, err
+	}
+	body, err = json.Marshal(envelope)
+	if err != nil {
+		return nil, nil, fmt.Errorf("redis streams: encode %s: %w", envelope.ID, err)
+	}
+	if len(body) > flowBodyLimit {
+		return body, journalStub(envelope, len(body)), nil
+	}
+	return body, body, nil
 }
 
 func (s *Streams) RecentFlow(ctx context.Context, count int64) ([]event.FlowRecord, error) {

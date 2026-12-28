@@ -2643,7 +2643,7 @@ given before the runway is free if it will be free when the roll starts. It says
 | 90 seconds | "you are cleared for takeoff runway two seven left, say intentions", if it could still be cleared now |
 | 90 seconds, with an arrival on the final | takes the clearance back at once, "landing traffic" |
 | 90 seconds after hearing the question | takes the clearance back |
-| the pilot has spoken meanwhile | 90 seconds more |
+| the pilot has spoken meanwhile | 90 seconds more, once |
 
 - Any movement, onto the runway or down it, starts the time again and nothing is said.
 - Each of the two may be said for ten seconds after it was decided. An aircraft that begins to roll while the words wait in
@@ -2669,7 +2669,110 @@ AAL1445's: that one is a test.
   that has been at speed on it. It could count a stand of three minutes, or read the `blocked` hold.
 - An aircraft that keeps creeping is never asked. Nor is one lined up and waiting, heard, that does not enter the runway.
 - One at the hold line that never calls again stays in the way of those behind it.
-- What a pilot answers to "say intentions" gets the answer any other call gets, and 90 seconds.
+- What a pilot answers to "say intentions" gets the answer any other call gets, and 90 seconds, once.
 - An aircraft that is on another channel when the clearance is taken back keeps the runway until it has been told.
 
+**Afterwards.** The dead-end search did not end on its takeoff leg with this in (27 December 2026), and showed three faults.
+- Each word from the pilot gave 90 seconds more, without end, so one who went on talking and did not go kept the runway
+  until there was an arrival. It is given once now.
+- Until the pilot had heard the cancellation, the panel offered "clear of runway" to a departure at the hold line, and
+  that call sent it to Ground. It offers "ready for departure" now, also for the clearances T80 and T83 take back.
+- One that heard neither the cancellation nor the clearance after it, and took off on the first, was taken for an arrival
+  and stayed with Tower. It is sent to Departure now.
+
+The search also counted the pilot's turns kept in `standing` as they were, not as how far back they are. That is why it
+never ended, and `test/exploration/key.go` now lists the field with the others like it. Its pilot also took off after being
+told "cancel takeoff clearance"; now it does not.
+
 **Tests.** `departure_standing_test.go`. Not verified in the simulator.
+
+## T91: two departures off different runways, sent across each other
+
+**What happened.** Simulated O'Hare, 26 December 2026 (kord/22). AAL1994 was cleared off 22L at minute 103.27, to go west
+once in the air. AAL1670 was cleared off 27L 40 seconds later, to go south. Both left the ground at 105.0 and they met
+two minutes later, 0.05 miles and 44 feet apart. AAL461 off 27L and AAL463 off 28R, cleared 15 seconds apart, were given
+headings 255 and 295, toward each other, and passed at 0.03 miles and 163 feet half a minute after take-off. Nine such
+pairs came within 0.7 miles and 1,000 feet in the four minutes after take-off.
+
+**Why.** Tower compared a departure with aircraft in the air within two miles of its own centreline, and with nothing
+else. In all nine pairs the first aircraft was still on the ground when the second was cleared: AAL1994 was taxiing to
+its runway. Looking at aircraft in the air alone would have caught none of them.
+
+**The rule.** FAA JO 7110.65 5-8-3: "Separate aircraft departing from the same airport/heliport/vertiport or adjacent
+airports/heliports/vertiports in accordance with the following minima provided radar identification with the aircraft will
+be established within 1 mile of the takeoff runway end/helipad/vertipad and courses will diverge by at least the minimum
+required, as stated below." a: "Between successive departures from the same runway/helipad/vertipad or parallel
+runways/takeoff courses separated by less than 2,500 feet- 1 mile if courses diverge by 15 degrees or more immediately
+after departure." b: "Between simultaneous departures departing in the same direction from parallel runways/takeoff
+courses, authorize simultaneous takeoffs if the centerlines/takeoff courses are separated by at least 2,500 feet and
+courses diverge by 15 degrees or more immediately after departure." For diverging runways: "Nonintersecting runways.
+Authorize simultaneous takeoffs if runways diverge by 15 degrees or more", and "Intersecting runways and/or takeoff
+courses that diverge by 15 degrees or more. Authorize takeoff of a succeeding aircraft when the preceding aircraft has
+passed the point of runway and/or takeoff course intersection." 5-8-4 and 5-8-5 are about a departure and an arrival, and
+are not used here.
+
+The runways of AAL1994 and AAL1670 diverge by 50 degrees. Their courses, once each had turned, did not.
+
+**What changed** (`departure_paths.go`).
+- Before a takeoff clearance Tower draws the course of the aircraft and of each departure off another runway: the runway
+  to four hundred feet, then the procedure on the strip, or straight to the first fix of the route. One given a heading
+  is drawn both on that heading and turning to its route after two miles. The first eight miles are compared.
+- Where two courses cross and the aircraft would be there within 70 seconds of each other, the second waits. That is
+  three miles, and what the times are uncertain by. Courses that do not cross never hold anybody.
+- Parallel runways less than 2,500 feet apart are one runway: the second is not cleared while the first is on the ground.
+  In the air, the distance on one runway applies as before. 08L and 08R at Miami are such a pair.
+- A departure is noted in the runway authority from its takeoff clearance until a minute after it is in the air, with its
+  heading, so that another console sees it before it moves.
+- An aircraft waits only for others that already have their clearance. While it waits it has the next turn, and nobody
+  whose course would cross its own is cleared in front of it. One that has something else to wait for, such as an arrival,
+  loses the turn after 20 seconds.
+- One that has its clearance and does not go is waited for until it has heard that the clearance is taken back (T93). One
+  still standing on the runway after that stops nobody off another runway. Cleared again, it is noted again. One that never
+  hears it, on another channel, stops being waited for three minutes after the clearance is taken back.
+- Where nothing says that the clearance was heard (T86) and the aircraft stands, it is not given again in front of one that
+  has the turn. It is not waited for any longer either. If it did hear and begins to move, it is waited for again.
+
+**What a pilot hears.** No new words. "Line up and wait" can now be for a departure off another runway, which is not named.
+
+**What it costs.** Every take-off of the recordings put through the new rule again, later ones moved with it:
+
+| Recording | Take-offs | Waited | Median, 90%, longest wait | Later in all, mean of every take-off | Within 0.7 NM and 1,000 ft |
+| --- | --- | --- | --- | --- | --- |
+| O'Hare, kord/22 | 164 | 42 | 35, 67, 129 s | 73, 38 s | 9 to 0 |
+| O'Hare, kord/20 | 102 | 17 | 47, 63, 81 s | 34, 27 s | 0 to 0 |
+| Los Angeles, klax/4, 6 and 9 | 263 | 0 | | 0 | 0 to 0 |
+| Ottawa, 9 December, six banks | 60 | 0 | | 0 | 0 to 0 |
+
+The recorded aircraft keep the vectors Departure gave them then, so the last column is an estimate. O'Hare has no
+published departure procedure here for the runways it uses, so its aircraft turn to their first fix as soon as they can,
+and many turn across each other. Los Angeles' and Ottawa's procedures do not.
+
+**Generated departures.** The same flights with their order on each runway shuffled, 40 streams each, on seeds not used
+to choose the change:
+
+| | Take-offs | Waited | Longest wait | Mean of every take-off | Within 0.7 NM and 1,000 ft |
+| --- | --- | --- | --- | --- | --- |
+| kord/22 | 6,560 | 1,691 | 167 s | 30 s | 165 to 34 |
+| kord/20 | 4,080 | 1,199 | 271 s | 39 s | 102 to 30 |
+| klax/6 | 3,720 | 45 | 69 s | 0 s | 1 to 1 |
+| kord/22, a fifth closer together | 6,560 | 2,739 | 345 s | 68 s | 222 to 59 |
+
+Everyone went. Without the turn the longest wait was 273 seconds instead of 159 on twelve streams of kord/22.
+
+**Tried and left out.**
+- Waiting until the first aircraft is past the crossing, whenever that is: 59 of 164 waited, up to 467 seconds, and the
+  mean take-off was 218 seconds later.
+- Comparing a heading only as given, which leaves AAL1670 and AAL1994 together, or only with its turn to the route, which
+  put UAL2802 and ENY3695 within half a mile.
+
+**Left as it is.**
+- Straight out off parallels 2,500 feet and more apart is not held for one still on the ground, although 5-8-3 b asks for 15 degrees.
+- UAL530 off 22L and AAL2731 off 28R (0.92 miles) are still cleared together. Their courses do not cross within eight
+  miles, and Departure turned one toward the other.
+- Tower still chooses a diverging heading by the aircraft ahead alone. Two that cross now wait. A heading clear of the
+  other runway's departures would save some of the waits.
+- Departures against arrivals to another runway, and wake turbulence where courses cross.
+- One on the runway that lost its clearance (T93) and calls ready while another crosses its course is told to exit, as for
+  other traffic, and has to call again.
+
+**Tests.** `departure_paths_test.go`. Not verified in the simulator.

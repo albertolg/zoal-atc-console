@@ -119,6 +119,15 @@ func TestAnOutageIsNeverReadAsAnAnswer(t *testing.T) {
 			assert.False(t, found)
 			return waiting, err
 		},
+		"settle a transmission": func(ctx context.Context) (any, error) {
+			_, settled, err := airtime.Settle(ctx, "CYOW_GND", "console-a", "tx-1",
+				transmission.Settlement{Fate: transmission.FateSaid, Stream: "tx", Envelope: queued("tx-1", 0, now).Decided})
+			return settled, err
+		},
+		"publish what was settled": func(ctx context.Context) (any, error) {
+			return airtime.Publish(ctx, transmission.Settlement{Fate: transmission.FateSaid, Stream: "tx",
+				Envelope: queued("tx-1", 0, now).Decided, At: now})
+		},
 		"mark spoken": func(ctx context.Context) (any, error) {
 			return nil, airtime.Spoken(ctx, "CYOW_GND", "console-a", "tx-1")
 		},

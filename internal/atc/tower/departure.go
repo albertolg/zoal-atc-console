@@ -130,7 +130,7 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		// to land: either goes first, and this one rolls through the spot.
 		return m.lineUp(ctx, rec, state, input, on, "")
 	}
-	standing, taken, reason := m.takeForDeparture(ctx, input, surface, on)
+	standing, taken, reason := m.takeForDeparture(ctx, input, surface, on, initial)
 	if !taken {
 		if standing.FlightID != "" && standing.Purpose == purposeDeparture {
 			// Given to a departure ahead of this one that has not finished with

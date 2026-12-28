@@ -429,11 +429,35 @@ acknowledgement. It never chooses or rewrites words.
 6. It picks the voice. The first time a station speaks it is assigned the
    least-used voice at its facility from those with its place's accent, and
    that choice is stored. A combined station uses its host's voice.
-7. It records the transmission in the ledger, then publishes the `atc_reply`
-   frame to the flight's egress stream with a stable envelope ID
-   (`<transmission>:egress`).
+7. It records the transmission in the ledger, settles it as said
+   (`Airtime.Settle`), and publishes the `atc_reply` frame to the flight's egress
+   stream (`Airtime.Publish`).
 8. Other aircraft on the same frequency receive the same words with no
    generation, so only the addressee acknowledges.
+
+**A transmission is said or reported unsaid, never both.** `Airtime.Settle`
+records which, with the exact event to publish and its stream, only for the
+console holding the station and only once. The event is published after that,
+because its stream is on another Redis key and one script keeps to the station's.
+A console that stops anywhere after settling leaves the transmission in line, and
+the next look (`Waiting.Settled`) publishes the same event, writes the record of
+what was said, and takes it out. It decides nothing, even where the words have
+gone out of date. If the pilot has reconnected since, the event is for the old
+connection: the gateway does not send it and reports it undelivered. Before, that look
+decided afresh: the role was told that a call the pilot had heard was unsaid
+(#1578), or the pilot heard it twice.
+
+The next look cannot know whether the event went out, so it may publish a repeat.
+A role commits an input once by its event ID, so a second report changes nothing.
+An aircraft would say a second frame: the gateway, the plugin and the simulated
+cockpit all take what they are sent. So `Airtime.Publish` puts words on the
+aircraft's stream only if they are not there already, in one script on that
+stream, which looks back as far as when they were settled.
+
+A transmission costs one call to Redis more than when nothing was settled: 17
+where there were 16 for one said, 12 where there were 11 for one out of date. If
+a console stops after the addressee was sent the words and before step 8, the
+other aircraft do not hear them.
 
 Reading never waits for speaking. Until 25 December 2026 each role's loop asked
 for the microphone of every station the console had ever queued for between two

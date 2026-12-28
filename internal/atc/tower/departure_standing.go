@@ -21,8 +21,8 @@ const (
 	// additional instructions" (3-9-4). Of 501 departures that went, in five recorded
 	// flights, none stood longer than 24 seconds.
 	askAfter = 90 * time.Second
-	// goAfterAsked is how long it then has to go, from when it heard that or last
-	// spoke.
+	// goAfterAsked is how long it then has to go, from when it heard that, and once
+	// more if its pilot has spoken by then.
 	goAfterAsked = 90 * time.Second
 	// standingWordsStand is how long either of the two may be said after it was
 	// decided: one that has begun to roll meanwhile does not hear it.
@@ -49,6 +49,9 @@ type Standing struct {
 	Until time.Time `json:"until,omitzero"`
 	// Turns is how often the pilot had spoken when Until was last set.
 	Turns uint64 `json:"turns,omitempty"`
+	// Longer is the pilot having been given longer for speaking, which is done once:
+	// one who goes on speaking and does not go would keep the runway.
+	Longer bool `json:"longer,omitempty"`
 }
 
 // takenBackAt is when the clearance is taken back, asked or not.
@@ -77,6 +80,7 @@ func (m *Module) notRolling(ctx context.Context, rec *recorder, state State, inp
 		// The hold ran out while it moved, and the runway is somebody else's.
 		return m.takeBackStanding(ctx, rec, input, on, clearance, meters, "")
 	}
+	m.keepTurn(ctx, input, on, clearance.Initial)
 	if state.Standing == nil {
 		rec.Add(eventDepartureStanding, Standing{For: clearance.ID, Since: now, Turns: input.Flight.TurnsCaptured})
 		return contract.Outcome{}, false, nil
@@ -89,8 +93,8 @@ func (m *Module) notRolling(ctx context.Context, rec *recorder, state State, inp
 		return m.takeBackStanding(ctx, rec, input, on, clearance, meters, arriving.Callsign)
 	}
 	if !now.Before(standing.takenBackAt()) {
-		if input.PilotIsAnswering(standing.Turns) {
-			standing.Until, standing.Turns = now.Add(goAfterAsked), input.Flight.TurnsCaptured
+		if !standing.Longer && input.PilotIsAnswering(standing.Turns) {
+			standing.Until, standing.Longer = now.Add(goAfterAsked), true
 			rec.Add(eventDepartureStanding, standing)
 			return contract.Outcome{}, false, nil
 		}
@@ -165,6 +169,7 @@ func (m *Module) didNotGo(ctx context.Context, input contract.Input, held HeldSh
 			m.takeSpot(ctx, input, on.spoken)
 		}
 		if cancelled.Heard {
+			m.forget(ctx, input, recordDeparting, on.spoken)
 			m.giveIntersections(ctx, input, surface, on)
 		}
 		if !moving && input.OnFrequency() && (cancelled.Failed || !now.Before(cancelled.SayAgainAt)) {
@@ -217,7 +222,7 @@ func (m *Module) readyOnTheRunway(ctx context.Context, rec *recorder, state Stat
 	}
 	initial, _ := m.divergingHeading(ctx, input, on)
 	if m.takeoffStillPossible(ctx, surface, on, input, initial) {
-		if _, taken, _ := m.takeForDeparture(ctx, input, surface, on); taken {
+		if _, taken, _ := m.takeForDeparture(ctx, input, surface, on, initial); taken {
 			rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeDeparture})
 			out, err := m.clearForTakeoff(ctx, rec, state, input, on, initial)
 			return out, true, err

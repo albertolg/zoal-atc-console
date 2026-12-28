@@ -159,6 +159,10 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 				f.LineUp(runway)
 			}
 		case contract.ElementClearedTakeoff:
+			if f.Phase == PhaseTakeoff || !f.State.OnGround {
+				// Said again: it is on its way.
+				continue
+			}
 			runway, ok := places.Runway(airport, e.Runway)
 			if !ok {
 				continue
@@ -196,7 +200,7 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			}
 		case contract.ElementClearedArrival:
 			if legs, ok := arrival(places, airport, e); ok {
-				f.Fly(legs)
+				f.FlyArrival(legs)
 			}
 		case contract.ElementDescendVia:
 			legs, _ := arrival(places, airport, e)

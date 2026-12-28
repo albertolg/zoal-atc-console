@@ -66,6 +66,12 @@ func (f *Flight) givingWay() bool {
 // joinBusy is whether another aircraft on the ground is at the join or
 // moving toward it.
 func (f *Flight) joinBusy(join Point) bool {
+	_, busy := f.atJoin(join)
+	return busy
+}
+
+// atJoin is the aircraft joinBusy waits for.
+func (f *Flight) atJoin(join Point) (Neighbour, bool) {
 	for _, neighbour := range f.traffic {
 		other := neighbour.State
 		if !other.OnGround || f.drivesOutOf(neighbour) {
@@ -82,16 +88,16 @@ func (f *Flight) joinBusy(join Point) bool {
 			continue
 		}
 		if away <= giveWayAtM {
-			return true
+			return neighbour, true
 		}
 		if away > giveWayComingM || other.GroundspeedKts < giveWayMovingKts {
 			continue
 		}
 		if abs(AngleDiff(other.HeadingDeg, BearingDeg(other.Position, join))) <= giveWayTowardDeg {
-			return true
+			return neighbour, true
 		}
 	}
-	return false
+	return Neighbour{}, false
 }
 
 // standsGivingWay is the way on of an aircraft standing short of its join with
