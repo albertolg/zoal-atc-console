@@ -22,6 +22,9 @@ type diagram struct {
 	// obstacles are aircraft standing where they are not going to move from,
 	// which no route may pass (avoiding).
 	obstacles []geo.Point
+	// refused is pavement other flights hold, by its place, which no route may go
+	// over against them (goingRound).
+	refused map[string][]contract.SurfaceZone
 	// against is the segments, from and to, that go against the direction a
 	// taxiway is preferred in (directed).
 	against map[[2]string]bool
@@ -241,7 +244,7 @@ func (d *diagram) route(from string, facing facing, candidates []contract.Surfac
 	var fallbackTo contract.SurfaceNode
 	fellBack := false
 	for _, avoidRunways := range []bool{true, false} {
-		if !avoidRunways && len(d.obstacles) > 0 {
+		if !avoidRunways && d.roundTraffic() {
 			// A route round traffic is a taxiway route or none: an aircraft
 			// that cannot be taxied round on taxiways waits where it is, rather
 			// than being sent along a runway in use.
@@ -261,7 +264,7 @@ func (d *diagram) route(from string, facing facing, candidates []contract.Surfac
 			}
 		}
 	}
-	if len(d.obstacles) > 0 && fellBack {
+	if d.roundTraffic() && fellBack {
 		// Traffic is in the way of the full-length entries. An aircraft waits for it
 		// rather than being sent to an entry further down, or to the far end.
 		return nil, contract.SurfaceNode{}, false
@@ -527,7 +530,8 @@ func (d *diagram) shortest(from, to string, avoidRunways bool, facing facing, ah
 			return unwind(previous, from, to), true
 		}
 		for _, edge := range d.out[current] {
-			if done[edge.To] || (avoidRunways && edge.OnRunway) || d.obstructed(current, edge.To) {
+			if done[edge.To] || (avoidRunways && edge.OnRunway) || d.obstructed(current, edge.To) ||
+				d.refuses(previous[current].From, current, edge.To) {
 				continue
 			}
 			if ahead && current == from && !facing.leaves(d.nodes[edge.To]) {

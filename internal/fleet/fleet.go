@@ -125,6 +125,10 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	if err != nil {
 		return nil, err
 	}
+	away, err := redisstore.NewClaimStore(cfg.Shared, "traffic-flown", awayFor)
+	if err != nil {
+		return nil, err
+	}
 	ends, err := redisstore.NewClaimStore(cfg.Shared, "ai-session-ended", time.Hour)
 	if err != nil {
 		return nil, err
@@ -193,7 +197,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 		spawning = &spawner{day: day, data: data, flights: flights, cockpit: cockpit, pilots: pilots,
 			fleet: flying, plans: plans, sizes: aircraft.FAACharacteristics(), codes: codes, strips: strips,
 			standHolds: redisstore.NewStandStore(cfg.Shared),
-			field:      field, claims: flown, console: cfg.Consumer, roster: aboard, log: log, shift: shift}
+			field:      field, claims: flown, away: away, console: cfg.Consumer, roster: aboard, log: log, shift: shift}
 		spawning.reset()
 	}
 	// One console flies the fleet at a time, and spawns for it; any other

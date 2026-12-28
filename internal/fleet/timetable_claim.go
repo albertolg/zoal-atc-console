@@ -37,7 +37,8 @@ func timetableOf(flightID string) (int64, bool) {
 
 // givesBackFlown is whether a flight that ended for this reason may be flown
 // again: its console stopped or died, which is nothing the flight did. One
-// that left the bubble, parked or was taken off by an operator is flown.
+// that parked or was taken off by an operator is flown. One that left the bubble in
+// the air is given back by the spawner, which knows where it was (left_aloft.go).
 func givesBackFlown(reason string) bool {
 	return reason == aipilot.ReasonConsoleStopping || reason == aipilot.ReasonAbandoned
 }

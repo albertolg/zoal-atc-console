@@ -66,8 +66,6 @@ func (m *Module) followRunwayChange(ctx context.Context, rec *recorder, state St
 	}
 	id := input.TransmissionID()
 	words := runwayChangeArrivalWords(input.Flight.Callsign, next.Ident, state.DescendVia, landing)
-	payload.ID, payload.Phrase = id, contract.PhraseOf(words)
-	rec.Add(eventArrivalCleared, payload)
 	said := runway
 	if landing == nil {
 		said = ""
@@ -76,6 +74,8 @@ func (m *Module) followRunwayChange(ctx context.Context, rec *recorder, state St
 	if state.DescendVia {
 		elements = descendViaElements(next.Ident, said)
 	}
+	payload.ID, payload.Phrase, payload.Elements = id, contract.PhraseOf(words), elements
+	rec.Add(eventArrivalCleared, payload)
 	outcome, err := rec.instruct(input, contract.CategoryClearance, words, elements,
 		readbacks.Arm(id, input.Since()))
 	return outcome, true, err

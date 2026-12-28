@@ -40,6 +40,9 @@ type Reminder struct {
 	Since time.Time `json:"since"`
 	// Unsaid is one dropped before it was said, and so still owed.
 	Unsaid bool `json:"unsaid,omitempty"`
+	// Marker is one decided only to learn when the line reaches it
+	// (result_missing.go).
+	Marker bool `json:"marker,omitempty"`
 }
 
 // reminderSettled is what became of a reminder.
@@ -77,17 +80,25 @@ func reminderResult(rec *recorder, state State, input contract.Input) (contract.
 	if last == nil || last.Unsaid || last.ID != result.TransmissionID {
 		return contract.Outcome{}, false, nil
 	}
-	unsaid := !result.Delivered && result.Reason == contract.DeliveryStale
+	unsaid := !result.Delivered && (last.Marker || result.Reason == contract.DeliveryStale)
 	rec.Add(eventReminderSettled, reminderSettled{ID: last.ID, Unsaid: unsaid})
 	if state.Taxi == nil || state.Taxi.ReadBack || state.Taxi.ID != last.For {
 		outcome, err := rec.Silent("ground_reminder_no_longer_owed")
 		return outcome, true, err
 	}
 	clock := readbackTimer(last.For, input.Since(), nil)
-	if unsaid {
+	switch {
+	case unsaid && last.Marker:
+		// The taxi may have gone out just ahead of the marker, so its result is
+		// given the time the taxi takes to play.
+		clock = readbackTimer(last.For, input.Since(), state.Taxi.Words())
+	case unsaid:
 		// Looked at again at once, from the timer: it says whether the pilot is
 		// answering and whether they are still on the channel, and this does not.
 		clock.Deadline = input.Since()
+	case result.Delivered && !state.Taxi.Heard:
+		// It says the taxi, so the pilot has heard that too.
+		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: last.For})
 	}
 	outcome, err := rec.Silent("ground_reminder_settled", clock)
 	return outcome, true, err
@@ -97,7 +108,7 @@ func reminderResult(rec *recorder, state State, input contract.Input) (contract.
 // yet.
 func (s *State) reminderInLine(now time.Time) bool {
 	last := s.Reminding
-	return last != nil && s.Taxi != nil && last.For == s.Taxi.ID && !last.Unsaid && now.Sub(last.At) < reminderLostAfter
+	return last != nil && !last.Marker && s.Taxi != nil && last.For == s.Taxi.ID && !last.Unsaid && now.Sub(last.At) < reminderLostAfter
 }
 
 // reminderOwed reports a reminder about the taxi that was dropped before it was
@@ -119,7 +130,7 @@ func (s *State) reminderSettled(settled reminderSettled) {
 	reminder := *s.Reminding
 	reminder.Unsaid = true
 	s.Reminding = &reminder
-	if s.Taxi != nil && s.Taxi.ID == reminder.For && s.Taxi.Reminders > 0 {
+	if !reminder.Marker && s.Taxi != nil && s.Taxi.ID == reminder.For && s.Taxi.Reminders > 0 {
 		s.Taxi.Reminders--
 	}
 }

@@ -38,6 +38,10 @@ type CancelledDeparture struct {
 	// Unresolved is a clearance taken back because nothing said whether it was
 	// heard (result_overdue.go), not because of another aircraft.
 	Unresolved bool `json:"unresolved,omitempty"`
+	// DidNotGo is one taken back because the aircraft stood there, and OnRunway that
+	// it stood on the runway when it was last told (departure_standing.go).
+	DidNotGo bool `json:"didNotGo,omitempty"`
+	OnRunway bool `json:"onRunway,omitempty"`
 }
 
 // awaited is its transmission while that still wants reading back.
@@ -91,20 +95,33 @@ func (m *Module) clearedBehind(ctx context.Context, rec *recorder, input contrac
 // sayDepartureCancelled tells the pilot, or records that they are still to be told.
 func sayDepartureCancelled(rec *recorder, input contract.Input, runway, pavementName, heldBy string, cancelled CancelledDeparture, timers ...contract.TimerChange) (contract.Outcome, error) {
 	takeoff, callsign := cancelled.Kind == ClearanceTakeoff, input.Flight.Callsign
-	cancelled.saidIn(input, cancelDepartureWords(callsign, runway, takeoff, nil))
-	reason := reasonTrafficDeparting
+	reason, elements := reasonTrafficDeparting, stopShort(runway)
 	if cancelled.Unresolved {
 		reason = nil
 	}
+	readBack, said := cancelDepartureWords(callsign, runway, takeoff, nil), cancelDepartureWords(callsign, runway, takeoff, reason)
+	if cancelled.DidNotGo {
+		if reason = nil; heldBy != "" {
+			reason = reasonTrafficLanding
+		}
+		readBack, said = didNotGoWords(callsign, runway, cancelled.OnRunway, nil), didNotGoWords(callsign, runway, cancelled.OnRunway, reason)
+		if cancelled.OnRunway {
+			elements = leaveTheRunway(runway)
+		}
+	}
+	cancelled.saidIn(input, readBack)
 	rec.Add(eventDepartureCancelled, departureCancelled{
 		Runway: runway, Pavement: pavementName, HeldBy: heldBy, Cancelled: cancelled,
 	})
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}
-	out, err := rec.instruct(input, contract.CategoryInstruction,
-		cancelDepartureWords(callsign, runway, takeoff, reason), stopShort(runway), timers...)
-	return cancelled.limited(input, out), err
+	out, err := rec.instruct(input, contract.CategoryInstruction, said, elements, timers...)
+	out = cancelled.limited(input, out)
+	if cancelled.DidNotGo && out.Transmission != nil {
+		out.Transmission.StaleAt = input.Since().Add(standingWordsStand)
+	}
+	return out, err
 }
 
 // departureTakenBack is a departure on the ground whose clearance was cancelled. The
@@ -113,6 +130,10 @@ func sayDepartureCancelled(rec *recorder, input contract.Input, runway, pavement
 // gone before it heard. The second return is false when nothing is left to do but
 // work it as any other departure held short.
 func (m *Module) departureTakenBack(ctx context.Context, input contract.Input, held HeldShort) (contract.Outcome, bool, error) {
+	if held.Cancelled.DidNotGo {
+		out, err := m.didNotGo(ctx, input, held)
+		return out, true, err
+	}
 	rec, cancelled := &recorder{}, *held.Cancelled
 	moving := input.World.Ownship.GroundspeedKts > stoppedKts
 	if !cancelled.Returned {
@@ -170,6 +191,10 @@ func (m *Module) departureCancellationReadback(ctx context.Context, rec *recorde
 		rec.Add(eventDepartureCancellationReadBack, transmissionConfirmed{ID: held.Cancelled.ID, ReadBack: true})
 		return rec.Silent("tower_departure_cancellation_read_back")
 	case readback.Incorrect:
+		if held.Cancelled.DidNotGo && input.World.Ownship.GroundspeedKts >= rollingKts {
+			// It is going, and nobody else has the runway.
+			return rec.Silent("tower_cancelled_departure_rolling")
+		}
 		return sayDepartureCancelled(rec, input, held.Runway, held.Pavement, "", *held.Cancelled)
 	default:
 		return rec.speak(input, contract.CategorySayAgain, sayAgainWords(input.Flight.Callsign))
@@ -203,7 +228,7 @@ func (s *State) applyDepartureCancelled(event contract.DomainEvent) (bool, error
 			return true, err
 		}
 		// Back to a departure held short, which is worked without a call.
-		s.Clearance = nil
+		s.Clearance, s.Standing = nil, nil
 		s.HeldShort = &HeldShort{Runway: payload.Runway, Pavement: payload.Pavement, Cancelled: &payload.Cancelled}
 	case eventDepartureCancellationHeard, eventDepartureCancellationUnheard, eventDepartureCancellationReadBack:
 		payload, err := contract.DecodeEvent[transmissionConfirmed](contract.RoleTower, event)
@@ -230,6 +255,8 @@ func (s *State) heldShortAgain(told departureHeldShort) {
 		kept := *cancelled
 		// Heard already, it is the hold short that wants reading back now.
 		kept.ReadBack = kept.ReadBack || kept.Heard
+		// It has called, and is owed the takeoff.
+		kept.DidNotGo = false
 		held.Cancelled = &kept
 	}
 	s.HeldShort = &held

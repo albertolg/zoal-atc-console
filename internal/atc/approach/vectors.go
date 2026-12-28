@@ -19,6 +19,9 @@ const vectorsStartNM = 25
 // close for a downwind, so the radar controller gives it a heading, or direct
 // to a fix on the approach, from the start (FAA JO 7110.65 5-6-1, 5-9-1,
 // 4-8-1).
+//
+// One past the end of its arrival and flying away is given it from as far
+// (past_arrival.go).
 const routeStartNM = 60
 
 // startVectors runs an identified arrival onto the approach it was told to
@@ -43,12 +46,8 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 		return contract.Outcome{}, false, nil
 	}
 	ownship := input.World.Ownship
-	startNM := float64(vectorsStartNM)
-	if !m.flyingArrival(ctx, state, input, field) {
-		startNM = routeStartNM
-	}
 	fieldPosition := field.Position()
-	if fieldPosition.DistanceNM(ownship.Position()) > startNM {
+	if fieldPosition.DistanceNM(ownship.Position()) > m.startNM(ctx, state, input, field) {
 		return contract.Outcome{}, false, nil
 	}
 	procedure, runway, expecting := m.expectedFor(ctx, state, input, state.Runway)

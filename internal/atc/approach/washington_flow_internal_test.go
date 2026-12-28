@@ -53,9 +53,9 @@ type call struct {
 	to    *inbound
 	said  *contract.Transmission
 	since time.Time
-	// asked is when the wait began: since, but for a turn onto final and "contact
-	// Tower", whose places in line are earlier than they were decided (turnOnAhead,
-	// contactAhead).
+	// asked is when the wait began: since, but for a turn onto final, a turn back out
+	// and "contact Tower", whose places in line are earlier than they were decided
+	// (placeInLine, contactPlace).
 	asked  time.Time
 	seq    int
 	onAir  time.Time
@@ -182,7 +182,7 @@ func (p *potomac) sees(a *inbound) contract.WorldView {
 	return world
 }
 
-func (p *potomac) queue(a *inbound, said *contract.Transmission) {
+func (p *potomac) queue(a *inbound, said *contract.Transmission, decided ...contract.DomainEvent) {
 	if said == nil {
 		return
 	}
@@ -191,7 +191,7 @@ func (p *potomac) queue(a *inbound, said *contract.Transmission) {
 		since = said.OwedSince
 	}
 	asked := since
-	if said.Category == contract.CategoryClearance ||
+	if said.Category == contract.CategoryClearance || turnsBackOut(contract.Outcome{Events: decided}) ||
 		slices.ContainsFunc(said.Elements, func(e contract.Element) bool { return e.Kind == contract.ElementContact }) {
 		asked = p.now
 	}
@@ -289,7 +289,7 @@ func (p *potomac) fly(minutes int) int {
 			} else if (second+i)%4 == 0 {
 				result, err := a.h.WorldChanged(ctx, contract.WorldPositionReport, "")
 				require.NoError(p.t, err)
-				p.queue(a, result.Transmission)
+				p.queue(a, result.Transmission, result.Events...)
 			}
 		}
 		p.radio()

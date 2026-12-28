@@ -37,6 +37,8 @@ type amendment struct {
 	Reason contract.Words
 	// Around are aircraft standing where no route may pass (reroute).
 	Around []geo.Point
+	// Round is pavement the route may not go over the way it is held (roundReserved).
+	Round []contract.SurfaceZone
 	// On is the piece of taxiway the aircraft is on, the way it points, where
 	// the route has to start there rather than at the nearest charted point,
 	// which can be on the taxiway beside it (watchRoute).
@@ -53,8 +55,12 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		return rec.noDiagram(input, issue)
 	}
 	field = field.directed(m.fieldRunway(ctx, input))
+	usual := field
 	if len(change.Around) > 0 {
 		field = field.avoiding(change.Around)
+	}
+	if len(change.Round) > 0 {
+		field = field.goingRound(change.Round)
 	}
 	said := request.Destination
 	if taxiway, asked := intersectionOnly(said); asked {
@@ -168,6 +174,14 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		origin = field.nodes[on.From]
 	}
 	places := nodeIDs(origin.ID, path)
+	if len(change.Round) > 0 {
+		if !usual.worthGoingRound(origin.ID, facingOf(input.World.Ownship, origin), destination, path) {
+			return rec.Silent("ground_way_round_too_long")
+		}
+		if rec.refused = m.standingBy(ctx, field, input, places); len(rec.refused) > 0 {
+			return rec.Silent("ground_way_round_blocked")
+		}
+	}
 
 	// A target this position cannot account for, or one coming the other way,
 	// stops the aircraft before any authority is taken. An aircraft going the
@@ -206,6 +220,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	reservedTo := reserveUpTo(field, places, path, arrival, destination.place, holds)
 	reservation, authoritative := m.reserveRoute(ctx, input, places, reservedTo)
 	if authoritative && !reservation.Granted {
+		rec.refused = reservation.Conflicts
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
 			Where: conflictsPlace(field, reservation.Conflicts), Why: "reserved", Conversation: request,
 		}, change.Reason)
@@ -266,6 +281,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 		Reserved:          input.Since(),
 		ReservedTo:        reservedTo,
 		AskedAt:           input.Since(),
+		IssuedAt:          input.Since(),
 	}
 	instruction.setHolds(holds)
 	instruction.Route, instruction.AlongRunways = field.routeLegs(origin.ID, path)

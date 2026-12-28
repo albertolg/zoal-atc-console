@@ -15,7 +15,8 @@ parsed, built once under a lease into immutable
 per-airport chunks, and activated by switching one pointer with the previous
 dataset left to roll back to. apt.dat, atc.dat and every earth_*.dat file are
 parsed; CIFP procedures are decoded with their legs — per runway, common and
-enroute segment, each leg's fix, path terminator, published course and altitude
+enroute segment, each leg's fix, path terminator, published course and altitude,
+and the distance or radial of a navaid it ends at (`contract.LegEnd`)
 — so a vector off a SID is the heading its vector leg publishes toward the fix
 after it, never the console's own course to the far end of the route. Obstacles
 are discovered, hashed and versioned but not yet decoded.

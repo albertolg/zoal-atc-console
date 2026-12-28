@@ -16,8 +16,7 @@ const (
 // It is what a controller says about a procedure and what it needs to know to
 // say it: the name, the runways and transitions, and the legs an aircraft
 // flies, with each fix, how the leg ends, and its published course and
-// altitude. What a controller never uses, such as reference navaids and arc
-// radii, stays in the file.
+// altitude. What nothing here uses, such as arc radii, stays in the file.
 type Procedure struct {
 	Kind  ProcedureKind `json:"kind"`
 	Ident string        `json:"ident"`
@@ -118,6 +117,43 @@ type ProcedureLeg struct {
 	// approach ends at the missed approach point; these legs are what an
 	// aircraft flies after it.
 	Missed bool `json:"missed,omitempty"`
+	// End is where a VD, CD, VR or CR leg ends. Empty on every other leg.
+	End LegEnd `json:"end,omitzero"`
+}
+
+// LegEnd is the end of a leg that is flown to a distance or a radial of a navaid,
+// as published.
+type LegEnd struct {
+	// Navaid is the ident of the navaid, and Region the ICAO region it is in.
+	Navaid string `json:"navaid"`
+	Region string `json:"region,omitempty"`
+	// LatitudeDeg and LongitudeDeg are where the navaid is, both zero where no
+	// file has it.
+	LatitudeDeg  float64 `json:"latitude_deg,omitempty"`
+	LongitudeDeg float64 `json:"longitude_deg,omitempty"`
+	// DistanceNM is the distance a VD or CD leg ends at, zero on the others.
+	DistanceNM float64 `json:"distance_nm,omitempty"`
+	// RadialDeg is the radial a VR or CR leg ends on, 360 for north and zero on
+	// the others. It is magnetic by the station: true = RadialDeg + VariationDeg.
+	RadialDeg    float64 `json:"radial_deg,omitempty"`
+	VariationDeg float64 `json:"variation_deg,omitempty"`
+}
+
+// LegEndOf is the end of a leg measured from a navaid: its distance where the leg
+// ends at one, its radial where it ends on one. Empty for any other leg, and where
+// the file publishes no such end.
+func LegEndOf(path, navaid, region string, distanceNM, radialDeg float64) LegEnd {
+	end := LegEnd{Navaid: strings.ToUpper(strings.TrimSpace(navaid)), Region: strings.ToUpper(strings.TrimSpace(region))}
+	switch path {
+	case "VD", "CD":
+		end.DistanceNM = distanceNM
+	case "VR", "CR":
+		end.RadialDeg = radialDeg
+	}
+	if end.Navaid == "" || end.DistanceNM <= 0 && end.RadialDeg <= 0 {
+		return LegEnd{}
+	}
+	return end
 }
 
 // FixRole is the part a fix plays in an approach (ARINC 424 5.17, the fourth

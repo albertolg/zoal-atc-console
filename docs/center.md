@@ -42,7 +42,7 @@ whether it is the right one for the direction of flight. Neither is a preference
 level is one the aircraft would fly against everybody coming the other way.
 
 And it says nothing at all where nothing is owed, which is most of the time: no
-strip, no cruise written on it, an aircraft already at or above the level, a
+strip, no level written on it (C112), an aircraft already at or above the level, a
 level this position does not own, or a climb-via procedure that assigns its own.
 None of those is an error, none of them reaches the radio, and the pilot may
 still ask.
@@ -3099,3 +3099,67 @@ said, a few seconds later than before.
 heard the old calls, so this is an estimate.
 
 **Tests.** `handoff_waiting_test.go`. Not verified in the simulator.
+
+## C111 — waiting for ever for word of a level or an arrival
+
+**What happened.** Simulated O'Hare, 25 December 2026, with jammed channels: AAL1670's climb waited 58 minutes (#1602). With
+no delivery result the readback clock set itself again every 30 seconds and did nothing else. In the clean flight of 26
+December (kord/22) 3 of the 2,339 things Center said had no result, all in the last seconds of a session or of the recording,
+and the slowest result took 93 seconds.
+
+**What changed** (`result_missing.go`). What Departure does since P63. After 90 seconds without a result a marker goes in line:
+a reminder already out of date, which is never said. Word that it was dropped means the line has got past the call. If there
+is still no result one window and the length of the call later, the call is said again as "verify readback", with what it told
+the aircraft to do, from the marker's place in line. With no word of the marker for ten minutes it is said again without it. A
+level or a direct whose time was not recorded has its marker at the first look.
+
+**Why it is safe.** The call counts as heard only when one of the two has played, and a late "not played" for the first does
+not withdraw it once the second is decided. So it is said again only while both a pilot who has it and one who has not may fly
+it:
+- Not at all once something newer has replaced it: another route, a level in place of an arrival's altitudes, a deviation, a
+  handoff, or a direct's fix passed.
+- Not yet while the traffic or the ground does not allow it, the aircraft is on a heading or was just alerted, or the pilot is
+  on another channel. It stays watched.
+- An arrival some of whose fixes are behind the aircraft is said without its element: one that flies the element from its
+  start would turn back.
+- Two at most, then it is left, neither heard nor withdrawn.
+
+**Left as it is.** "Cross WYNDE at one one thousand" said again after WYNDE still names it.
+
+**Tests.** `result_missing_test.go`, `result_missing_internal_test.go`. Not verified in the simulator.
+
+## C112 — an aircraft Departure stopped low was never climbed
+
+**What happened.** Simulated O'Hare, 26 December 2026.
+- RPA4768 out of Louisville: Departure gave it four thousand at minute 60.3 and handed it on 13 seconds later. Center said
+  "radar contact" in five sectors, one after the other, and it flew to Chicago at four thousand.
+- GJS4601 out of St Louis: the same at eight thousand from minute 94, filed for FL230.
+- RPA3448 and ENY3352: the same at four thousand.
+
+**Why.** Center climbed a check-in to the cruise on its strip, and read a strip without one as "nothing owed". No separate
+cruise means that the level and the cruise are the same (`contract.Strip`), and Departure reads it so.
+
+**Whose strips are like that.** An aircraft the console flies, caught in the air already cleared to its cruise. A real pilot
+too: Delivery writes a cruise only where it cleared them to something lower first, so one cleared straight to the filed level
+has none.
+
+**What changed** (`climb.go`). With no cruise on the strip, its only level is owed, by the rules of any other climb: whose sky
+it is, the direction of flight, and traffic. It is not owed to an aircraft that
+- has no IFR clearance or no level on the strip. No level is taken from anywhere else.
+- is within 300 feet of the level, or above it.
+- is coming down, or cleared to a level below where it is.
+- was brought down by the last centre, for its destination or because the pilot asked. The level is handed on with a mark that
+  says so (`lowered`). ENY3398 would otherwise have been climbed back from ten thousand to fourteen.
+- is nearer its destination than where the descent from that level begins.
+
+**Checked against the recording.** The new rule was worked out for each aircraft's first call to each Center position. 54 such
+calls, from 38 aircraft that were still climbing or had been stopped, would be answered with the climb. No arrival would. The
+aircraft were flown as they heard the old calls, so this is an estimate.
+
+**Heard by pilots.** "Radar contact, climb and maintain flight level two three zero", where it was "radar contact". One already
+climbing to that level hears it once more, as one with a cruise on its strip always has.
+
+**Left as it is.** A strip with a cruise beside its level does not look at the `lowered` mark: an aircraft brought down by one
+centre may still be climbed back by the next.
+
+**Tests.** `only_level_test.go`. Not verified in the simulator.

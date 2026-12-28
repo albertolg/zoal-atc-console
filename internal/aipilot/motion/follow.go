@@ -14,6 +14,9 @@ package motion
 // DrivingOut is one leaving a pile-up (pileup.go), and First whether it goes
 // before this aircraft when both are: whoever shows aircraft to each other
 // says so, the same way round for both.
+//
+// GivingWay is the way on of one standing at GivingWayAt for other traffic, and
+// nil for any other (giveway.go). First decides between two of those as well.
 type Neighbour struct {
 	FlightID   string
 	State      State
@@ -22,6 +25,9 @@ type Neighbour struct {
 	LiningUp   bool
 	DrivingOut bool
 	First      bool
+
+	GivingWay   []Point
+	GivingWayAt Point
 }
 
 // Neighbour is this aircraft as the others around it see it.
@@ -31,6 +37,9 @@ func (f *Flight) Neighbour() Neighbour {
 		n.Ahead = f.taxi.ahead(f.State.Position, FollowM)
 		n.LiningUp = f.now.LiningUp
 		n.DrivingOut = f.drivingOut()
+		if n.GivingWay = f.standsGivingWay(); n.GivingWay != nil {
+			n.GivingWayAt = *f.taxi.now.GiveWay
+		}
 	}
 	return n
 }

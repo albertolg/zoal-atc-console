@@ -195,10 +195,10 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 	if m.groundFloor(ctx, state, input, wanted) > 0 {
 		return contract.Outcome{}, false, nil
 	}
+	climbing := float64(wanted) > input.World.Ownship.AltitudeFtMSL
 	assignment := Assignment{
-		ID: input.TransmissionID(), AltitudeFt: wanted,
-		Phrase: contract.PhraseOf(altitudeWords(input.Flight.Callsign, wanted,
-			float64(wanted) > input.World.Ownship.AltitudeFtMSL, input.Station.Standard())),
+		ID: input.TransmissionID(), AltitudeFt: wanted, Lowered: !climbing,
+		Phrase: contract.PhraseOf(altitudeWords(input.Flight.Callsign, wanted, climbing, input.Station.Standard())),
 	}
 	rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})
 	outcome, err := rec.instruct(input, contract.CategoryInstruction, assignment.Words(), assignment.elements(input),

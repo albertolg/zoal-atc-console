@@ -381,6 +381,9 @@ func decodeLeg(fields []string) contract.ProcedureLeg {
 	if len(fields) > 20 {
 		leg.CourseDeg = publishedCourse(fields[20])
 	}
+	if len(fields) > 21 {
+		leg.End = contract.LegEndOf(leg.Path, fields[13], fields[14], tenths(fields[21]), tenths(fields[18]))
+	}
 	if code := fields[8]; len(code) >= 4 {
 		leg.Role = contract.FixRoleOf(code[3])
 	}
@@ -413,6 +416,16 @@ func decodeLeg(fields []string) contract.ProcedureLeg {
 		}
 	}
 	return leg
+}
+
+// tenths reads a distance or a bearing the file writes in tenths, zero where the
+// field holds no plain number.
+func tenths(value string) float64 {
+	n, err := strconv.Atoi(strings.TrimSpace(value))
+	if err != nil || n <= 0 {
+		return 0
+	}
+	return float64(n) / 10
 }
 
 // publishedCourse is a leg's magnetic course in whole degrees, from the file's

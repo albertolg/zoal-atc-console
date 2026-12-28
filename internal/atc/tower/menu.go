@@ -56,10 +56,11 @@ func (m *Module) expected(ctx context.Context, state State, input contract.Input
 			// button stays for a pilot who wants to go now.
 			continue
 		}
-		if key == menuReady && state.HeldShort != nil {
+		if key == menuReady && state.HeldShort != nil && !state.HeldShort.callsWhenReady() {
 			// Held short, the departure has made its call and is owed the
 			// takeoff, which Tower issues as the runway clears. The button
-			// stays for a pilot who wants to call again.
+			// stays for a pilot who wants to call again. One that lost its
+			// clearance by not going is told to call.
 			continue
 		}
 		if menu.Lists(key) {
@@ -100,6 +101,10 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	if runway == "" {
 		runway = m.inUse(ctx, input)
 	}
+	callsWhenReady := state.HeldShort.callsWhenReady()
+	if callsWhenReady {
+		runway = state.HeldShort.Runway
+	}
 	clearance := state.Clearance
 	crossing := state.Crossing
 	switch {
@@ -112,7 +117,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	case onGround && crossing != nil && crossing.HoldShort == "":
 		// Put across and going back to Ground on the other side: there is
 		// nothing to ask Tower for until then.
-	case onGround && workedThisArrival(state) &&
+	case onGround && workedThisArrival(state) && !callsWhenReady &&
 		(clearance == nil || clearance.Kind.Arrival()):
 		// Landed on this position's runway: the report that gives it back. A
 		// takeoff clearance holds the runway too, and an aircraft holding short

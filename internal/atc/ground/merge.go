@@ -2,10 +2,12 @@ package ground
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
 // mergeHold is a reported stop on a different entrance to the same junction.
@@ -18,6 +20,7 @@ type mergeHold struct {
 }
 
 const (
+	// How far before the junction, along its own route, an aircraft stops for it.
 	mergeWatchMeters = 75
 	// Centreline clearance for two narrow-bodies, widened for larger types.
 	mergeClearMeters = 45.0
@@ -66,7 +69,8 @@ func (m *Module) stoppedAtMerge(ctx context.Context, field *diagram, state State
 	}
 	entry, exit := field.nodes[path[i-1]], field.nodes[path[i+1]]
 	from, to := entry.Position(), exit.Position()
-	if own.MetersFromSegment(from, *join) > pavementMeters {
+	myWay, there := wayIn(field, own, path[:i+1])
+	if !there {
 		return contract.Track{}, nil
 	}
 	mine := contract.Intersection(input.Station.Facility, input.Flight.ID, path[i-1], path[i], path[i+1])
@@ -88,7 +92,7 @@ func (m *Module) stoppedAtMerge(ctx context.Context, field *diagram, state State
 			theirs, _ := m.sizes.AircraftSize(ctx, track.AircraftType)
 			clearance = max(clearance, (mine.WingspanFt+theirs.WingspanFt)*0.3048/2+5)
 		}
-		if at.MetersFromSegment(from, *join) < clearance || at.MetersFromSegment(*join, to) < clearance ||
+		if metersFromWay(at, myWay) < clearance || at.MetersFromSegment(*join, to) < clearance ||
 			own.MetersFromSegment(*join, to) < clearance {
 			return contract.Track{}, nil
 		}
@@ -103,7 +107,11 @@ func (m *Module) stoppedAtMerge(ctx context.Context, field *diagram, state State
 			entry, _, _ := strings.Cut(zone.Movement, ">")
 			node, known := field.nodes[entry]
 			approach := node.Position()
-			if !known || at.MetersFromSegment(approach, *join) > pavementMeters || own.MetersFromSegment(approach, *join) < clearance {
+			if !known {
+				continue
+			}
+			theirWay, there := wayIn(field, at, heldWayTo(held, entry, path[i]))
+			if !there || metersFromWay(own, theirWay) < clearance {
 				continue
 			}
 			turn := headingDifference(approach.BearingTo(*join), join.BearingTo(to))
@@ -116,6 +124,65 @@ func (m *Module) stoppedAtMerge(ctx context.Context, field *diagram, state State
 		}
 	}
 	return peer, hold
+}
+
+// wayIn is what an aircraft at a place still has to taxi of a route that ends at
+// a junction, from the start of the segment it is on, and false where it is not
+// on the route within mergeWatchMeters of the junction. The last segment can be
+// shorter than the distance an aircraft stops at: AAL2419 stood 70 metres from
+// its junction at O'Hare, and the last segment was 21.
+func wayIn(field *diagram, at geo.Point, path []string) ([]geo.Point, bool) {
+	if len(path) == 0 {
+		return nil, false
+	}
+	last, known := field.nodes[path[len(path)-1]]
+	if !known {
+		return nil, false
+	}
+	way, beyond := []geo.Point{last.Position()}, 0.0
+	for i := len(path) - 2; i >= 0 && beyond <= mergeWatchMeters; i-- {
+		node, known := field.nodes[path[i]]
+		if !known {
+			return nil, false
+		}
+		from, to := node.Position(), way[0]
+		way = slices.Insert(way, 0, from)
+		if at.MetersFromSegment(from, to) <= pavementMeters && beyond+at.SurfaceMeters(to) <= mergeWatchMeters {
+			return way, true
+		}
+		beyond += from.SurfaceMeters(to)
+	}
+	return nil, false
+}
+
+// metersFromWay is how far a place is from the nearest point of a way.
+func metersFromWay(at geo.Point, way []geo.Point) float64 {
+	nearest := math.Inf(1)
+	for i := 1; i < len(way); i++ {
+		nearest = min(nearest, at.MetersFromSegment(way[i-1], way[i]))
+	}
+	return nearest
+}
+
+// heldWayTo is another flight's route up to a junction it enters from entry, as
+// far back as the pavement it holds tells.
+func heldWayTo(held []contract.SurfaceZone, entry, junction string) []string {
+	path := []string{entry, junction}
+	for len(path) <= len(held) {
+		before := ""
+		for _, zone := range held {
+			at, intersection := zone.At()
+			in, out, _ := strings.Cut(zone.Movement, ">")
+			if intersection && zone.Purpose == "taxi" && at == path[0] && out == path[1] {
+				before = in
+			}
+		}
+		if before == "" {
+			break
+		}
+		path = slices.Insert(path, 0, before)
+	}
+	return path
 }
 
 // watchMerge keeps the hold on the named crossing traffic even while it is

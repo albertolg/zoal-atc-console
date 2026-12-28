@@ -4324,3 +4324,141 @@ decided, and would not have been said.
 still be followed by it.
 
 **Tests.** `reminder_test.go`. Not verified in the simulator.
+
+## A123: a turn back out heard too late
+
+**What happened.** Simulated O'Hare, run 22 of 26 December 2026, minutes 24 to 96. An arrival that cannot join its final yet is sent
+back out. 91 such turns were heard, a median 24 seconds after they were decided and 45 of them more than 25, and 16 were never said.
+EVA608's was decided at minute 44.81 and heard 57 seconds later, JIA5221's at 45.33 and heard 45 seconds later. They came within 0.22
+miles at 5,000 feet. Of 29 severe pairs put down to an instruction said late, 15 of the late ones were this turn.
+
+**Why.** Only the turn onto final goes up the line (A111). The turn back out joined the back of it, and until it is heard the arrival
+flies on at the final it cannot join.
+
+**What changed** (`stale_decisions.go`, `placeInLine`). It takes a place two minutes earlier than it was decided, as the turn onto final
+does. It is right for 60 seconds, as before.
+
+- **What goes first.** Safety alerts and instructions for separation, whenever they were decided.
+- **Never ahead of the aircraft's own.** With an instruction still to hear or read back it stays at the back. With traffic called to it and not
+  yet heard it stands just behind that call.
+- **The base keeps its place.** Said on time it would have kept 2 of 12 severe pairs apart, and this turn 12 of 14.
+
+**What pilots hear.** The turn back out sooner on a busy channel, and the same words.
+
+**What it is worth on the recording.** The moments the channels were free, given out again in the new order, minutes 24 to 96:
+
+| | Before | With it |
+| --- | --- | --- |
+| Turns back out heard, and dropped | 87, 20 | 96, 11 |
+| Waited, median and 90% | 20 s, 50 s | 10 s, 36 s |
+| More than 25 seconds | 37 | 20 |
+| Clearances heard, and dropped | 85, 36 | 81, 40 |
+
+"Before" is the same model with the old order, which is why it is not quite what was flown. EVA608 hears its turn 10 seconds sooner.
+JIA5221 gains nothing: it had been called traffic six seconds before.
+
+**What it is worth on generated arrivals.** 1,280 streams of 24,000 arrivals at Washington and O'Hare, none used before, 800 of them with
+every call taking twice as long:
+
+| | Before | With it |
+| --- | --- | --- |
+| Pairs inside 3 miles and 1,000 feet | 33,027 | 31,838 |
+| Inside 1.5 miles | 16,437 | 15,552 |
+| Inside 1.5 miles and 500 feet | 14,690 | 13,865 |
+| Safety alerts | 47,185 | 45,504 |
+| Turns back out never said | 7,019 | 4,693 |
+| Turns onto final dropped | 6,929 | 7,039 |
+| "Contact Tower" waited, each | 15.3 s | 15.9 s |
+| Landed | 23,989 | 23,992 |
+
+The severe pairs are down by 6% (z 4.6). The rise in turns onto final dropped is no more than chance (z 0.8).
+
+**Left as it is.** Going ahead of traffic already called as well, the same streams had 13,343 severe pairs, and JIA5221 would have heard
+its turn after 14 seconds. The line says traffic calls to an aircraft the console flies after every instruction in any case. For a real
+pilot the call would come after the turn, with a clock position from before it. An answer that gives no instruction, such as "roger", is
+not on Approach's record, so the turn can go ahead of one.
+
+**Tests.** `back_out_place_internal_test.go`, with JIA5221's position from the flight. Not flown at O'Hare, and not verified in the
+simulator.
+
+## A124: nobody could say why a pair was not turned
+
+**What happened.** Simulated O'Hare, run 22 of 26 December 2026. In 22 severe pairs both flew on and no way out was given. In 12 of
+them a moment to turn one (A116) looked open, and for 8 of the 12 nobody could say why nobody was turned. The recording holds what was
+decided and not what was left alone.
+
+**What changed** (`not_turned.go`). An aircraft foreseen to lose separation within two minutes, and not turned for it, has the reason in
+the outcome: `approach.not_turned`, with the other's track, the seconds and miles to the loss, and one of these:
+
+| Reason | |
+| --- | --- |
+| `safety_alert_given`, `level_given`, `other_traffic_first` | Something else was said. An aircraft is not turned after an urgent alert for the same traffic |
+| `more_than_a_minute_away` | A turn is given within a minute of the loss |
+| `not_on_vectors`, `cleared_for_approach`, `on_a_final`, `just_left_a_final`, `circling` | What it is flying |
+| `in_distress`, `missed_or_broken_off`, `instruction_still_to_be_said`, `turned_lately`, `turned_often_enough` | |
+| `final_not_drawn`, `final_curves` | |
+| `other_not_with_approach`, `other_is_the_one_to_turn` | Whose turn it is |
+| `no_heading_clear` | With how many of the eight headings came to a final, to traffic, or to ground |
+
+- **When.** Once for each reason: when it changes, and when the pair is over. A pair is over when it is turned, gone, or not foreseen to
+  lose separation within four minutes. The counts are from when the reason was first given.
+- **How much.** The record holds the reason and the track for at most eight pairs, and drops them when they are over. A ninth is not
+  written down until one is.
+- **Not covered.** Reports in which the aircraft is not looked at for traffic: off the frequency, handed on, or being told of the ground.
+
+**What it changes for pilots.** Nothing, and no decision either: 192 generated streams of 3,600 arrivals came out the same in every
+number, with and without it. They had 89,430 of these events in 1,193,651 reports, 25 for each arrival.
+
+**Tests.** `not_turned_internal_test.go`. Not flown at O'Hare.
+
+## A122: an arrival that checked in past the field, and was left to fly away
+
+**What happened.** Simulated O'Hare, run 22 of 26 December 2026. RPA3454 and SKW4739 came in on the WATSN4, which ends 42 miles east of the
+field on heading 270 until told otherwise. They waited 681 and 596 seconds for a quiet channel to check in, and by then were 24
+and 14 miles past the field at 18,000 feet. When they had read back what came with "radar contact" both were 34 miles out. They were given
+speeds, and no heading. SKW4739 was still flying west two hours later, 800 miles away.
+
+**Why.** An aircraft with a published arrival is given its way to final only within 25 miles of the field, because until then it flies
+the arrival. That held as well for one with no arrival left to fly.
+
+**What changed** (`past_arrival.go`, `startNM`). An arrival past the end of its published arrival and flying away is given vectors from as far as
+one with no arrival has always been, 60 miles. They are the same vectors, with the same checks of the ground, the traffic and the room on the
+final. An approach with a curved final is begun from as far too. It counts as past the end when all of these are so:
+
+- the field and the last fix of the arrival are behind it;
+- it is more than five miles from every part of the arrival, and headed for no fix on it (45 degrees either side);
+- it has flown straight for two minutes since it was identified, longer than a leg of a hold is flown.
+
+Not one climbing, on the published missed approach, handed back by Tower, or bound for another field. An arrival that cannot be
+drawn is taken to be still flown, as before.
+
+**What pilots hear.** "Turn right heading zero eight five, descend and maintain four thousand, vectors ILS runway two eight center approach", where
+there was silence. The words are not new.
+
+**What it is worth on the recording.** From where they were when they had read back, flying on as they did: SKW4739 is given its heading within 10 seconds,
+35 miles out, and RPA3454 after 40, at 39 miles.
+
+**What it is worth on generated arrivals.** 360 O'Hare streams with one to three arrivals each on the WATSN4, first heard 11 to 38 miles
+past the field:
+
+| | Before | With it |
+| --- | --- | --- |
+| Late arrivals that landed, of 720 | 351 | 720 |
+| All arrivals that landed, of 5,040 | 4,671 | 5,040 |
+| Pairs inside 3 miles and 1,000 feet | 2,476 | 2,599 |
+| Inside 1.5 miles | 1,062 | 1,122 |
+| Inside 1.5 miles and 500 feet | 905 | 967 |
+
+There are more close pairs because 369 more aircraft come back and land. For each landing there are as many as before: 0.53 and 0.52
+inside 3 miles, 0.19 and 0.19 of the closest. Without a late arrival nothing changes.
+
+**Left as it is.**
+
+- One first heard more than about 45 miles past the field can be beyond 60 before it is given a heading, and is still left. So is one that has not
+  checked in: Approach gives nothing to an aircraft it has not identified.
+- The downwind is on the side of the final the aircraft is on, as for any other. One coming back south of the field to the northern parallel
+  crosses the finals of the others on its base.
+- In the same run AAL423, JIA5221, AAL2644, UAL2414, UAL2465 and ENY3413 were put in the air near the end of the WATSN4 and flew back 50 miles or
+  more to its beginning. They were headed for a fix of their arrival, so they are not turned. That is the simulation's to mend.
+
+**Tests.** `past_arrival_internal_test.go`. Not verified in the simulator.

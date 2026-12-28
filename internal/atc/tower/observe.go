@@ -126,6 +126,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 				if out, cancelled, err := m.clearedBehind(ctx, rec, input, surface, on, *standing); cancelled || err != nil {
 					return out, err
 				}
+				if out, decided, err := m.notRolling(ctx, rec, state, input, surface, on, meters); decided || err != nil {
+					return out, err
+				}
 			}
 			m.spotUntilEntered(ctx, input, on, meters)
 			return rec.Silent("tower_departure_still_on_the_ground")
@@ -573,7 +576,7 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 	}
 	if track, busy := m.landingTraffic(ctx, on, input); busy {
 		meters, measurable := metersFromRunway(on.runway, input.World.Ownship)
-		if measurable && meters <= goAroundMeters && !state.GoAroundIssued {
+		if measurable && meters <= goAroundMeters {
 			rec.Add(eventGoAroundIssued, goAroundIssued{
 				Runway: continuing.Runway, Reason: "runway_occupied", Traffic: track.Callsign,
 			})
@@ -582,16 +585,23 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		}
 		return rec.Silent("tower_continuing_arrival_runway_occupied")
 	}
-	if _, _, ahead := landingAhead(on, byNow(on, m.landingHere(ctx, surface, on, input))); ahead {
+	if track, _, ahead := landingAhead(on, byNow(on, m.landingHere(ctx, surface, on, input))); ahead {
 		// The arrival ahead has not landed yet.
-		return rec.Silent("tower_continuing_arrival_traffic_ahead")
+		return m.uncleared(rec, state, input, on, blocked{
+			silent: "tower_continuing_arrival_traffic_ahead", reason: "landing_traffic_ahead", traffic: track.Callsign,
+			words: reasonTrafficLanding, passing: !m.landingAheadStays(ctx, state, input, on, track),
+		})
 	}
 	if tooFarToLand(on, input.World.Ownship) {
 		// Not near enough the runway to be cleared onto it yet.
 		return rec.Silent("tower_continuing_arrival_still_far_out")
 	}
-	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeArrival); unsure {
-		return rec.Silent("tower_continuing_arrival_traffic_not_seen_lately")
+	if track, unsure := m.notSeenLately(ctx, surface, on, input, purposeArrival); unsure {
+		// It may be on the runway and may not, so the pilot is told of no traffic.
+		return m.uncleared(rec, state, input, on, blocked{
+			silent: "tower_continuing_arrival_traffic_not_seen_lately", reason: reasonNotSeenLately,
+			traffic: track.Callsign, passing: true,
+		})
 	}
 	if standing, free := m.intersectionsToLand(ctx, input, surface, on); !free {
 		if out, around, err := m.intersectionTaken(ctx, rec, state, input, on, standing); around || err != nil {
@@ -599,15 +609,17 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		}
 		return rec.Silent("tower_continuing_arrival_crossing_runway_in_use")
 	}
-	if _, claimed := m.claimSpot(ctx, input, on.spoken, purposeArrival, arrivalHold); !claimed {
+	if standing, claimed := m.claimSpot(ctx, input, on.spoken, purposeArrival, arrivalHold); !claimed {
 		// A departure is lined up and waiting, and goes first.
 		m.giveIntersections(ctx, input, surface, on)
-		return rec.Silent("tower_continuing_arrival_departure_lined_up")
+		return m.uncleared(rec, state, input, on,
+			keptFrom(input, on, standing, "tower_continuing_arrival_departure_lined_up", "line_up_spot_held"))
 	}
-	if _, taken, _ := m.take(ctx, input, on, purposeArrival, arrivalHold); !taken {
+	if standing, taken, reason := m.take(ctx, input, on, purposeArrival, arrivalHold); !taken {
 		m.giveSpot(ctx, input, on.spoken)
 		m.giveIntersections(ctx, input, surface, on)
-		return rec.Silent("tower_continuing_arrival_runway_still_held")
+		return m.uncleared(rec, state, input, on,
+			keptFrom(input, on, standing, "tower_continuing_arrival_runway_still_held", reason))
 	}
 	rec.Add(eventRunwayHeld, runwayHeld{Pavement: on.name, Purpose: purposeArrival})
 	kind := continuing.Kind

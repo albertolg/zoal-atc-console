@@ -104,7 +104,8 @@ func TestNoPushEndsOnTheJunctionAnotherPushIsFacing(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, held.Transmission)
 	assert.Contains(t, held.Transmission.Text, "expect pushback", "not pushed into the first one's way")
-	assert.Empty(t, zones.places("rou1701"))
+	assert.NotEmpty(t, zones.placesAt("PUSH", "fjo67m"))
+	assert.Empty(t, zones.placesAt("PUSH", "rou1701"), "a held push takes no pavement")
 
 	// The first aircraft taxis, and its push's pavement is released.
 	require.NoError(t, zones.Release(ctx, "PUSH", "fjo67m"))

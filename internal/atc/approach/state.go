@@ -53,6 +53,7 @@ const (
 	eventLeaderReported        = "approach.leader_reported"
 	eventLevelHeld             = "approach.level_held"
 	eventAlongFinal            = "approach.along_final"
+	eventTurnsNoted            = "approach.not_turned"
 	eventLeavingNoted          = "approach.leaving_noted"
 	eventWindNoted             = "approach.wind_noted"
 	eventApproachRequested     = "approach.approach_requested"
@@ -280,6 +281,9 @@ type State struct {
 	// last left one.
 	AlongFinal  bool      `json:"alongFinal,omitempty"`
 	LeftFinalAt time.Time `json:"leftFinalAt,omitzero"`
+	// NotTurned is why it was last not turned for each aircraft it is foreseen to
+	// lose separation with (not_turned.go).
+	NotTurned []notTurned `json:"notTurned,omitempty"`
 	// Assigned is the latest altitude, heading or speed instruction.
 	Assigned      *Assignment `json:"assigned,omitempty"`
 	SchemaVersion uint16      `json:"schemaVersion"`
@@ -840,6 +844,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.noteAlong(payload)
+
+	case eventTurnsNoted:
+		payload, err := contract.DecodeEvent[turnsNoted](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.noteTurns(payload)
 
 	case eventLeaderReported:
 		if _, err := contract.DecodeEvent[leaderReported](contract.RoleApproach, event); err != nil {

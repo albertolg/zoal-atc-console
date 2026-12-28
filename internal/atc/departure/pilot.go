@@ -178,8 +178,12 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 	contact.DistanceNM, contact.Bearing = where.DistanceNM, where.Bearing
 	contact.ByCode = byCode
 	rec.Add(eventRadarContact, contact)
+	place := fieldName(field)
+	if positionLeftOut(state, field, input.Station.Facility) {
+		place = ""
+	}
 	return m.identifiedAndClimbing(ctx, rec, state, input, contact,
-		radarContactWords(callsign, where, fieldName(field), field.Standard()))
+		radarContactWords(callsign, where, place, field.Standard()))
 }
 
 // identifiedAndClimbing says the aircraft is identified and, where the strip

@@ -5,8 +5,8 @@ package motion
 // (navdata, the role's procedure) is the caller's.
 type Leg struct {
 	// Path is the ARINC 424 path and terminator: IF, TF, CF, DF, CA, VA, FA,
-	// VM, FM, HM, HF, HA, or another, which is flown as TF where there is a fix
-	// and as VM where there is none.
+	// VI, CI, VD, CD, VR, CR, VM, FM, HM, HF, HA, or another, which is flown as TF where there is
+	// a fix and as VM where there is none.
 	Path   string
 	Fix    Point
 	HasFix bool
@@ -19,6 +19,12 @@ type Leg struct {
 	// at or below, "@" at, "B" between (AltitudeFt is the top), empty where
 	// nothing is published. Only a descend via flies it.
 	AltitudeRule string
+	// Navaid is where a VD, CD, VR or CR leg's end is measured from. DistanceNM is
+	// how far from it a VD or CD leg ends, and RadialDeg the true bearing from it,
+	// above 0 to 360, that a VR or CR leg ends on. Zero where the end is not known.
+	Navaid     Point   `json:",omitzero"`
+	DistanceNM float64 `json:",omitempty"`
+	RadialDeg  float64 `json:",omitempty"`
 }
 
 // Geometry the leg flier uses.
@@ -205,11 +211,16 @@ func endsOnCourse(g Steerer) bool {
 //   - CF: as TF, along the course CourseDeg into the fix.
 //   - CA, VA, FA: track CourseDeg. Done within LevelOffFt of AltitudeFt or
 //     above.
+//   - VI, CI: Done at once. Where they end depends on the leg after them, so
+//     steerers builds them (newIntercept).
 //   - VM, FM: track CourseDeg, never Done: the controller ends them.
 //   - HM, HF, HA: a hold at the fix, inbound course CourseDeg. To the fix, then
 //     outbound until HoldLegNM away, then inbound as a TF leg to the fix, and
 //     round again. HF is Done on its second arrival at the fix; HA inbound,
 //     once within LevelOffFt of AltitudeFt or above; HM never.
+//   - VD, CD: track CourseDeg. Done DistanceNM from Navaid (distanceLeg).
+//   - VR, CR: track CourseDeg. Done on RadialDeg from Navaid (radialLeg).
+//     Either is done at once where its end or its course is not known.
 //   - Any other path: TF where HasFix, VM where not.
 //   - IF, DF, TF or CF with no fix is Done at once, on the present heading.
 //
@@ -230,10 +241,22 @@ func NewLeg(leg Leg, from Point) Steerer {
 		if !leg.HasFix {
 			return &doneLeg{}
 		}
-		from = Destination(leg.Fix, leg.CourseDeg+180, 30)
+		from = Destination(leg.Fix, leg.CourseDeg+180, CourseLineNM)
 		return &trackLeg{from: from, fix: leg.Fix}
 	case "CA", "VA", "FA":
 		return &altitudeLeg{course: leg.CourseDeg, altitude: leg.AltitudeFt}
+	case "VI", "CI":
+		return &doneLeg{}
+	case "VD", "CD":
+		if leg.CourseDeg == 0 || leg.DistanceNM <= 0 {
+			return &doneLeg{}
+		}
+		return &distanceLeg{course: leg.CourseDeg, navaid: leg.Navaid, distance: leg.DistanceNM}
+	case "VR", "CR":
+		if leg.CourseDeg == 0 || leg.RadialDeg <= 0 {
+			return &doneLeg{}
+		}
+		return &radialLeg{course: leg.CourseDeg, navaid: leg.Navaid, radial: leg.RadialDeg}
 	case "VM", "FM":
 		return &manualLeg{course: leg.CourseDeg}
 	case "HM", "HF", "HA":

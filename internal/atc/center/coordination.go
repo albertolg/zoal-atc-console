@@ -48,7 +48,7 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 		// direct, who sent it, and an emergency. Nothing given here is given
 		// again.
 		rec.Add(eventHandoffReceived, handoffReceived{
-			From: handed.FromStation, AltitudeFt: handed.AltitudeFt,
+			From: handed.FromStation, AltitudeFt: handed.AltitudeFt, Lowered: handed.Lowered,
 			Arrival: handed.Arrival, DescendVia: handed.DescendVia,
 			ArrivalTransition: handed.ArrivalTransition, ArrivalVia: handed.ArrivalVia,
 			DescendViaFt: handed.DescendViaFt, DescendViaLanding: handed.DescendViaLanding,
@@ -83,6 +83,10 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	}
 	if state.HandedID != "" && state.HandedID == result.TransmissionID {
 		rec.Add(eventHandoffSettled, handoffSettled{At: input.Since(), Delivered: result.Delivered})
+	}
+	if !result.Delivered && state.saidAgain(result.TransmissionID) {
+		// The pilot has it from the second time, or is about to.
+		return rec.Silent("center_call_said_again_since")
 	}
 	if !result.Delivered && state.RouteBefore != nil && state.RouteBefore.ID == result.TransmissionID {
 		// An arrival or a direct the pilot never heard, with any level said in

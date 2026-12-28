@@ -132,7 +132,7 @@ func (m *Module) assign(ctx context.Context, rec *recorder, state State, input c
 		return rec.speak(input, contract.CategoryAdvisory, unableLevelWords(callsign, next))
 	}
 
-	level := Level{ID: input.TransmissionID(), AltitudeFt: requested}
+	level := Level{ID: input.TransmissionID(), AltitudeFt: requested, At: input.Since()}
 	said := levelWords(callsign, requested,
 		float64(requested) > input.World.Ownship.AltitudeFtMSL, input.Station.Standard())
 	level.Text, level.Said = said.In(contract.LanguageEnglish), everyLanguage(said)

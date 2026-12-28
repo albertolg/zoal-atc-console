@@ -181,11 +181,15 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		alertsEnded(rec, state, m.foresee(ctx, state, input, contract.EncounterOverAt(target, state.WantedFt)), others)
 	}
 	planned := m.foresee(ctx, state, input, target)
+	rec.turns = turnsWithheld{planned: planned, others: others}
 	// A turn for one waits until nobody else needs an alert or a level.
 	var turnFor []meeting
 	for _, other := range others {
 		urgentAlready := slices.Contains(state.UrgentTracks, other.Track.ID)
 		if urgentAlready {
+			if found, lost := planned.loses(other, alertHorizon); lost {
+				rec.turns.because(other, found, notTurnedAlerted)
+			}
 			continue
 		}
 		where := see(ownship, other.Track.LatitudeDeg, other.Track.LongitudeDeg)
@@ -195,7 +199,10 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			if !lost {
 				continue
 			}
+			// Until it is its turn below.
+			rec.turns.because(other, found, notTurnedOther)
 			if outcome, said, err := m.climbOverLevel(ctx, rec, state, input, other, found, where); said || err != nil {
+				rec.turns.because(other, found, notTurnedLevel)
 				return outcome, true, err
 			}
 			if m.theirsToWork(ctx, input, other) {
@@ -207,6 +214,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 				// Already worked: stopped short of it, or told about it.
 				// Inside a minute it is climbed over, or turned.
 				if outcome, said, err := m.climbOver(ctx, rec, state, input, other, found, where); said || err != nil {
+					rec.turns.because(other, found, notTurnedLevel)
 					return outcome, true, err
 				}
 				turnFor = append(turnFor, meeting{other, found, where})
@@ -218,6 +226,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			turnFor = append(turnFor, meeting{other, found, where})
 			continue
 		}
+		rec.turns.because(other, found, notTurnedAlerted)
 		level, climbing := m.resolution(ctx, input, found)
 		replaced, fromLevel := previousLevel(state), false
 		if level == 0 {
@@ -366,6 +375,7 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 	}
 	if level == 0 {
 		if outcome, said, err := m.climbOver(ctx, rec, state, input, other, found, where); said || err != nil {
+			rec.turns.because(other, found, notTurnedLevel)
 			return outcome, said, err
 		}
 		if state.Called(other.Track.ID) {
@@ -383,6 +393,7 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 			address(input.Flight.Callsign, then(joined(", ", traffic...), ".")))
 		return outcome, true, err
 	}
+	rec.turns.because(other, found, notTurnedLevel)
 	event.Kind = alertStopped
 	rec.Add(eventSafetyAlert, event)
 	oweReplacedLevel(rec, state, previousLevel(state), level)

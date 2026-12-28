@@ -17,7 +17,7 @@ import (
 //
 // One of a pair is turned and never both, on two positions that see each other's
 // aircraft and nothing else of each other. The rule is read from the flight IDs and
-// from who is flying down a final, which both can see (turnsForTraffic).
+// from who is flying down a final, which both can see (notTheOneToTurn).
 
 const (
 	// turnClearFor is how long the new heading has to keep the arrival clear of
@@ -62,17 +62,13 @@ type alongFinal struct {
 func (m *Module) turnAway(ctx context.Context, rec *recorder, state State, input contract.Input, other otherAircraft,
 	found encounter, where relative) (contract.Outcome, bool, error) {
 
-	if found.After > imminentHorizon || !mayTurnAway(state, input) {
+	f, heading, withheld := m.turnFor(ctx, state, input, other, found)
+	if withheld.Reason != "" {
+		rec.turns.because(other, found, withheld.Reason)
+		rec.turns.pairs[len(rec.turns.pairs)-1].Headings = withheld.Headings
 		return contract.Outcome{}, false, nil
 	}
-	f, _, drawn := m.vectoredApproach(ctx, input, *state.Vectoring)
-	if !drawn || curvedFinal(f.procedure) || !m.turnsForTraffic(ctx, input, f, other) {
-		return contract.Outcome{}, false, nil
-	}
-	heading, clear := m.headingClear(ctx, state, input, f, other)
-	if !clear {
-		return contract.Outcome{}, false, nil
-	}
+	rec.turns.done(other)
 	rec.Add(eventSafetyAlert, safetyAlert{
 		At: input.Since(), TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()), DistanceNM: found.Miles, Kind: alertTurned,
 	})
@@ -91,38 +87,79 @@ func (m *Module) turnAway(ctx context.Context, rec *recorder, state State, input
 	return contract.Separating(outcome), true, err
 }
 
-// mayTurnAway reports an arrival on vectors, not cleared for its approach, that this
-// position can turn and bring back.
-func mayTurnAway(state State, input contract.Input) bool {
-	now := input.Since()
-	switch {
-	case state.Vectoring == nil || state.Vectoring.Ident == "" || state.Approach != nil:
-		return false
-	case state.Emergency != nil || state.MissedPending || state.OnMissed || state.BrokenOff:
-		return false
-	case waitingToBeSaid(state, input) || circling(state, input):
-		return false
-	case state.AlongFinal || !state.LeftFinalAt.IsZero() && now.Sub(state.LeftFinalAt) < leftFinalFor:
-		return false
+// turnFor is the heading that turns this arrival clear of another, or why it is not
+// turned.
+func (m *Module) turnFor(ctx context.Context, state State, input contract.Input, other otherAircraft, found encounter) (final, float64, notTurned) {
+	if found.After > imminentHorizon {
+		return final{}, 0, notTurned{Reason: notTurnedLater}
 	}
-	return state.TurnsAway < mostTurnsAway && (state.TurnedAt.IsZero() || now.Sub(state.TurnedAt) >= turnAgainAfter)
+	if reason := mayNotTurnAway(state, input); reason != "" {
+		return final{}, 0, notTurned{Reason: reason}
+	}
+	f, _, drawn := m.vectoredApproach(ctx, input, *state.Vectoring)
+	if !drawn {
+		return final{}, 0, notTurned{Reason: notTurnedNoFinal}
+	}
+	if curvedFinal(f.procedure) {
+		return final{}, 0, notTurned{Reason: notTurnedCurved}
+	}
+	if reason := m.notTheOneToTurn(ctx, input, f, other); reason != "" {
+		return final{}, 0, notTurned{Reason: reason}
+	}
+	heading, shut, clear := m.headingClear(ctx, state, input, f, other)
+	if !clear {
+		return final{}, 0, notTurned{Reason: notTurnedNoHeading, Headings: &shut}
+	}
+	return f, heading, notTurned{}
 }
 
-// turnsForTraffic reports that of this arrival and another it is this one that is
-// turned: the other is flying down a final, or has the lower flight ID, as in
+// mayNotTurnAway is why this position cannot turn the arrival and bring it back, and
+// empty for one on vectors, not cleared for its approach, that it can.
+func mayNotTurnAway(state State, input contract.Input) string {
+	now := input.Since()
+	switch {
+	case state.Approach != nil:
+		return notTurnedCleared
+	case state.Vectoring == nil || state.Vectoring.Ident == "":
+		return notTurnedNoVectors
+	case state.Emergency != nil:
+		return notTurnedEmergency
+	case state.MissedPending || state.OnMissed || state.BrokenOff:
+		return notTurnedMissed
+	case waitingToBeSaid(state, input):
+		return notTurnedUnsaid
+	case circling(state, input):
+		return notTurnedCircling
+	case state.AlongFinal:
+		return notTurnedOnFinal
+	case !state.LeftFinalAt.IsZero() && now.Sub(state.LeftFinalAt) < leftFinalFor:
+		return notTurnedLeftFinal
+	case state.TurnsAway >= mostTurnsAway:
+		return notTurnedOften
+	case !state.TurnedAt.IsZero() && now.Sub(state.TurnedAt) < turnAgainAfter:
+		return notTurnedLately
+	}
+	return ""
+}
+
+// notTheOneToTurn is why of this arrival and another it is not this one that is
+// turned. It is, and this is empty, where the other is flying down a final, or has the lower flight ID, as in
 // climbFromLevel. If the one to turn may not be, neither is.
 //
 // The other is one Approach works. A departure's controller has a rule of its own,
 // and could turn it as well.
-func (m *Module) turnsForTraffic(ctx context.Context, input contract.Input, f final, other otherAircraft) bool {
+func (m *Module) notTheOneToTurn(ctx context.Context, input contract.Input, f final, other otherAircraft) string {
 	if other.Track.FlightID == "" || m.levels == nil {
-		return false
+		return notTurnedNotApproachs
 	}
 	given, found, err := m.levels.Assigned(ctx, other.Track.FlightID)
 	if err != nil || !found || given.Role != contract.RoleApproach {
-		return false
+		return notTurnedNotApproachs
 	}
-	return m.downFinal(ctx, input, f, trackState(other.Track), downFinalNM, downFinalDeg) || other.Track.FlightID < input.Flight.ID
+	if m.downFinal(ctx, input, f, trackState(other.Track), downFinalNM, downFinalDeg) || other.Track.FlightID < input.Flight.ID {
+		return ""
+	}
+	return notTurnedTheirs
 }
 
 // downFinal reports an aircraft flying down this final or a parallel's, within
@@ -182,8 +219,9 @@ func (s *State) noteAlong(noted alongFinal) {
 
 // headingClear is the smallest turn that keeps this arrival clear of everybody,
 // tried away from the traffic first. It keeps off every final, so nobody is turned
-// across a parallel, and is one the ground allows at the level the arrival has.
-func (m *Module) headingClear(ctx context.Context, state State, input contract.Input, f final, other otherAircraft) (float64, bool) {
+// across a parallel, and is one the ground allows at the level the arrival has. Where
+// there is none it says what shut them.
+func (m *Module) headingClear(ctx context.Context, state State, input contract.Input, f final, other otherAircraft) (float64, headingsShut, bool) {
 	ownship := input.World.Ownship
 	position := ownship.Position()
 	away := -1.0
@@ -192,19 +230,26 @@ func (m *Module) headingClear(ctx context.Context, state State, input contract.I
 	}
 	planned := m.foresee(ctx, state, input, ownship.HeadedFor(assignedLevel(state)))
 	others, finals := m.others(ctx, input), m.finalsBeside(ctx, input, f)
+	var shut headingsShut
 	for _, by := range []float64{30, 45, 60, 90} {
 		for _, side := range []float64{away, -away} {
 			heading := math.Mod(ownship.HeadingDeg+side*by+360, 360)
 			path := ownship.Vectored(heading)
-			if f.comesToFinal(path, finals) || !planned.clearOf(others, path, turnClearFor) {
+			if f.comesToFinal(path, finals) {
+				shut.Final++
+				continue
+			}
+			if !planned.clearOf(others, path, turnClearFor) {
+				shut.Traffic++
 				continue
 			}
 			if ground := m.overVector(ctx, state, input, f, heading); ground.asIs() && ground.levelFt == 0 {
-				return heading, true
+				return heading, shut, true
 			}
+			shut.Ground++
 		}
 	}
-	return 0, false
+	return 0, shut, false
 }
 
 // comesToFinal reports a path that crosses any of the finals beside this one, or

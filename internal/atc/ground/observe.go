@@ -425,11 +425,9 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		// The cockpit has not reported the words played, and nobody can be late
 		// reading back what they have not heard. The delivery result restarts
 		// the clock with the full window or withdraws the instruction; this
-		// restart only keeps a lost result from leaving the instruction
-		// unwatched.
+		// finds out what became of the call if that result is lost.
 		if !state.Taxi.Heard {
-			return rec.Silent("ground_instruction_not_yet_heard",
-				readbackTimer(state.Taxi.ID, input.Since(), state.Taxi.Words()))
+			return m.resultMissing(ctx, rec, state, input)
 		}
 		if !input.OnFrequency() {
 			// The aircraft is not listening on this frequency.

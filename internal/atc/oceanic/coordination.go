@@ -34,6 +34,10 @@ func (*Module) handleDelivery(state State, input contract.Input) (contract.Outco
 	if outcome, settled, err := reminderResult(rec, state, input); settled || err != nil {
 		return outcome, err
 	}
+	if !result.Delivered && state.saidAgain(result.TransmissionID) {
+		// The pilot has it from the second time, or is about to.
+		return rec.Silent("oceanic_level_said_again_since")
+	}
 	restart := playedAwaitingReadback(state, result, input.Since())
 	if state.Assigned == nil || state.Assigned.ID != result.TransmissionID {
 		return rec.Silent("oceanic_delivery_result_recorded", restart...)

@@ -17,6 +17,9 @@ type handoff struct {
 	Callsign   string `json:"callsign,omitempty"`
 	Runway     string `json:"runway,omitempty"`
 	AltitudeFt int    `json:"altitudeFt,omitempty"`
+	// Lowered is Assignment.Lowered for the level handed on, for the next
+	// centre. Additive and optional to a receiver.
+	Lowered bool `json:"lowered,omitempty"`
 	// Emergency is "distress" or "urgency" for an aircraft in one, and
 	// Problem what the pilot said is wrong, so the position taking it gives it
 	// priority without asking again.
@@ -55,6 +58,7 @@ func handoffOf(state State, input contract.Input, altitudeFt int) handoff {
 		DescendViaFt: state.DescendViaFt, DescendViaLanding: state.DescendViaLanding,
 		Direct: state.Direct,
 	}
+	sent.Lowered = state.Assigned != nil && state.Assigned.Lowered && state.Assigned.AltitudeFt == altitudeFt
 	if state.OnVector != nil {
 		sent.HeadingDeg, sent.Toward = state.OnVector.HeadingDeg, state.OnVector.Toward
 	}

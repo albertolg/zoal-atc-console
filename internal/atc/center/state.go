@@ -79,6 +79,9 @@ type Assignment struct {
 	Crossing string `json:"crossing,omitempty"`
 	// At is when it was issued, where the issuing path recorded it.
 	At time.Time `json:"at"`
+	// Lowered is a level the aircraft was brought down to for its destination
+	// or because the pilot asked for it, so the level on its strip is behind it.
+	Lowered bool `json:"lowered,omitempty"`
 }
 
 // awaited is its transmission while that still wants reading back.
@@ -98,6 +101,12 @@ type Instruction struct {
 	ReadBack bool `json:"readBack,omitempty"`
 	// At is when it was issued.
 	At time.Time `json:"at"`
+	// Elements is what it told the aircraft to do, for saying it again to a pilot
+	// who may never have heard it.
+	Elements []contract.Element `json:"elements,omitempty"`
+	// Reminders is how many times it was said again, until it is known to have
+	// been heard.
+	Reminders uint8 `json:"reminders,omitempty"`
 }
 
 // awaited is its transmission while that still wants reading back.
@@ -389,6 +398,7 @@ type levelHanded struct {
 type handoffReceived struct {
 	From              string `json:"from,omitempty"`
 	AltitudeFt        int    `json:"altitudeFt,omitempty"`
+	Lowered           bool   `json:"lowered,omitempty"`
 	Arrival           string `json:"arrival,omitempty"`
 	ArrivalTransition string `json:"arrivalTransition,omitempty"`
 	ArrivalVia        string `json:"arrivalVia,omitempty"`
@@ -434,6 +444,8 @@ type arrivalCleared struct {
 	// Supersedes is a descend-via given while a level stood: the arrival's
 	// altitudes replace it.
 	Supersedes bool `json:"supersedes,omitempty"`
+	// Elements is what it told the aircraft to do.
+	Elements []contract.Element `json:"elements,omitempty"`
 }
 
 // deviationApproved is a deviation around weather this position approved
@@ -462,6 +474,9 @@ type directCleared struct {
 	// Rejoins is a direct back onto an arrival whose altitudes wait until the
 	// aircraft is past high ground on the way to it.
 	Rejoins bool `json:"rejoins,omitempty"`
+	// At is when it was said, and Elements what it told the aircraft to do.
+	At       time.Time          `json:"at,omitzero"`
+	Elements []contract.Element `json:"elements,omitempty"`
 }
 
 // directRefused is a direct asked for and not given.
@@ -666,6 +681,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.RouteBefore != nil && s.RouteBefore.ID == payload.ID {
 			s.RouteBefore = nil
 		}
+		s.markerDone(payload.ID)
 		if s.Assigned != nil && s.Assigned.ID == payload.ID {
 			s.Assigned.Heard = true
 			s.Assigned.Reminders = 0
@@ -674,13 +690,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			}
 		}
 		if s.ArrivalClearance != nil && s.ArrivalClearance.ID == payload.ID {
-			s.ArrivalClearance.Heard = true
+			s.ArrivalClearance.Heard, s.ArrivalClearance.Reminders = true, 0
 			if payload.ReadBack {
 				s.ArrivalClearance.ReadBack = true
 			}
 		}
 		if s.DirectClearance != nil && s.DirectClearance.ID == payload.ID {
-			s.DirectClearance.Heard = true
+			s.DirectClearance.Heard, s.DirectClearance.Reminders = true, 0
 			if payload.ReadBack {
 				s.DirectClearance.ReadBack = true
 			}
@@ -712,9 +728,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		if s.Assigned != nil && s.Assigned.ID == payload.ID {
-			s.Assigned.Reminders++
-		}
+		s.countReminder(payload.ID, 1)
 
 	case eventReminderDecided:
 		payload, err := contract.DecodeEvent[Reminder](contract.RoleCenter, event)
@@ -768,7 +782,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Assigned = nil
 		}
 		if payload.ID != "" {
-			s.ArrivalClearance = &Instruction{ID: payload.ID, Phrase: payload.Phrase, At: payload.At}
+			s.ArrivalClearance = &Instruction{ID: payload.ID, Phrase: payload.Phrase, At: payload.At, Elements: payload.Elements}
 			s.LastIssued = payload.ID
 		}
 
@@ -795,7 +809,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.ViaCancelled, s.ViaSuspended = false, true
 		}
 		s.Direct = payload.Fix
-		s.DirectClearance = &Instruction{ID: payload.ID, Phrase: payload.Phrase}
+		s.DirectClearance = &Instruction{ID: payload.ID, Phrase: payload.Phrase, At: payload.At, Elements: payload.Elements}
 		s.LastIssued = payload.ID
 
 	case eventDeviationApproved:
@@ -923,7 +937,8 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if payload.AltitudeFt > 0 && (s.Assigned == nil || s.Assigned.AltitudeFt != payload.AltitudeFt) {
 			// Given and read back to the last centre: a level the pilot has,
 			// not one this position is waiting to hear back.
-			s.Assigned = &Assignment{ID: handedID, AltitudeFt: payload.AltitudeFt, Heard: true, ReadBack: true}
+			s.Assigned = &Assignment{ID: handedID, AltitudeFt: payload.AltitudeFt, Heard: true, ReadBack: true,
+				Lowered: payload.Lowered}
 		}
 		if payload.Arrival != "" {
 			s.Arrival = payload.Arrival

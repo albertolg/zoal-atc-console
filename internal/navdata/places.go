@@ -108,7 +108,8 @@ func (p *Places) Fix(ident string, near motion.Point) (motion.Point, bool) {
 // a fix that cannot be found makes the whole procedure false. CourseDeg is the
 // published magnetic course plus Variation at the airport, wrapped to [0, 360),
 // and only where the leg publishes one (CourseDeg != 0). Missed-approach legs
-// are left out. False when there is no such procedure or it has no legs.
+// are left out. A leg that ends at a distance or a radial gets it with its
+// navaid's position, where the navaid is known. False when there is no such procedure or it has no legs.
 func (p *Places) Procedure(airport, name, runway string) ([]motion.Leg, bool) {
 	return p.procedureLegs(airport, name, func(proc *contract.Procedure) []contract.ProcedureLeg {
 		return proc.Path(runway, "")
@@ -177,6 +178,16 @@ func (p *Places) procedureLegs(airport, name string, pick func(*contract.Procedu
 		}
 		if leg.CourseDeg != 0 {
 			mLeg.CourseDeg = motion.Wrap360(float64(leg.CourseDeg) + variation)
+		}
+		if end := leg.End; end.LatitudeDeg != 0 || end.LongitudeDeg != 0 {
+			mLeg.Navaid = motion.At(end.LatitudeDeg, end.LongitudeDeg)
+			mLeg.DistanceNM = end.DistanceNM
+			if end.RadialDeg > 0 {
+				mLeg.RadialDeg = motion.Wrap360(end.RadialDeg + end.VariationDeg)
+				if mLeg.RadialDeg == 0 {
+					mLeg.RadialDeg = 360
+				}
+			}
 		}
 		if ident := strings.TrimSpace(leg.Fix); ident != "" {
 			// The airport is in no fix or navaid file, and an arrival may end

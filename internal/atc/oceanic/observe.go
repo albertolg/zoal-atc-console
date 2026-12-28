@@ -78,11 +78,16 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		if state.Assigned == nil || state.Assigned.ReadBack {
 			return rec.Silent("oceanic_readback_already_complete")
 		}
+		if state.HandedTo != "" {
+			// The next controller's aircraft, and this level may be out of date.
+			return rec.Silent("oceanic_handed_on")
+		}
 		// The cockpit has not reported the words played, so the pilot cannot be
 		// late reading them back. The delivery result restarts the clock with
 		// the full window; arming it here keeps a lost result from leaving the
-		// instruction unwatched.
-		if !state.Assigned.Heard {
+		// instruction unwatched. Once the result is late, remind finds out
+		// whether the call is lost or still in line.
+		if !state.Assigned.Heard && !state.Assigned.resultLate(input.Since()) {
 			return rec.Silent("oceanic_level_not_yet_heard",
 				readbacks.Arm(state.Assigned.ID, input.Since()))
 		}
@@ -94,6 +99,11 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 				readbacks.Arm(state.Assigned.ID, input.Since()))
 		}
 		if !input.OnFrequency() {
+			if !state.Assigned.Heard {
+				// They may never have been told, so they are when they are back.
+				return rec.Silent("aircraft_not_addressable_on_oceanic_frequency",
+					readbacks.Arm(state.Assigned.ID, input.Since()))
+			}
 			return rec.Silent("aircraft_not_addressable_on_oceanic_frequency")
 		}
 		if state.Assigned.Reminders >= maxReadbackReminders {

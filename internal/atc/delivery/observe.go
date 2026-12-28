@@ -104,10 +104,9 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 		}
 		// The clearance has not finished playing in the cockpit, so it cannot
 		// be read back yet. The delivery result restarts the clock with the
-		// full window; this keeps the clearance watched if that result is lost.
+		// full window; this finds out what became of it if that result is lost.
 		if !state.Clearance.Heard {
-			return rec.Silent("delivery_clearance_not_yet_heard",
-				readbackTimer(state.Clearance.ID, input.Since()))
+			return resultMissing(rec, state, input)
 		}
 		if !input.OnFrequency() {
 			// The aircraft has left the frequency and would not hear a

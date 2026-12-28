@@ -111,7 +111,8 @@ func (m *Module) deviation(ctx context.Context, rec *recorder, state State, inpu
 	}
 	// "When able proceed direct" is a direct clearance, read back and checked
 	// like the one a pilot asks for.
-	rec.Add(eventDirectCleared, directCleared{Fix: fix, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words)})
+	rec.Add(eventDirectCleared, directCleared{Fix: fix, ID: input.TransmissionID(), Phrase: contract.PhraseOf(words),
+		At: input.Since(), Elements: elements})
 	return rec.instruct(input, contract.CategoryClearance, words, elements, timers...)
 }
 

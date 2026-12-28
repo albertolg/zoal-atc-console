@@ -90,7 +90,9 @@ func (m *Module) releasePassed(ctx context.Context, input contract.Input, field 
 	if m.zones == nil || field == nil || len(path) < 2 {
 		return
 	}
-	here, ok := progressAlong(field, input.World.Ownship, path)
+	// Only at a place, never between two. An aircraft that took a wrong turn may
+	// cross a later part of its route on the way back to this one.
+	here, ok := placeReached(field, input.World.Ownship, path)
 	if !ok || here < 2 {
 		return
 	}
@@ -143,10 +145,12 @@ const routeRenewal = routeAuthority / 3
 // so a taxi that outlasts routeAuthority does not lose the pavement to an
 // aircraft coming the other way.
 //
-// It reserves again what is ahead of the aircraft, from the place before the
-// one it is nearest. Where that is refused, because somebody was given a piece
-// of it after it lapsed, what the flight still holds is extended on its own,
-// and a head-on is left to breakHeadOn.
+// It reserves again what is ahead of the aircraft (pathAhead). Where that is
+// refused, because somebody was given a piece of it after it lapsed, what the
+// flight still holds is extended on its own, and a head-on is left to
+// breakHeadOn. So it is where the aircraft is off its route: taking the route
+// again would take what it has already passed. One that holds nothing any more
+// takes all of it, because the way ahead has to be its own.
 func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.Input, field *diagram, instruction TaxiInstruction) {
 	if m.zones == nil || field == nil || len(instruction.Path) < 2 {
 		return
@@ -157,10 +161,7 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 	}
 	facility, flightID := input.Station.Facility, input.Flight.ID
 	until := input.Since().Add(routeAuthority)
-	remaining := instruction.Path
-	if here, ok := progressAlong(field, input.World.Ownship, instruction.Path); ok && here >= 1 {
-		remaining = instruction.Path[here-1:]
-	}
+	remaining, known := pathAhead(field, input, instruction.Path)
 	if over {
 		// Across the runway without having been offered to Tower. It is on the
 		// rest of its route, so that is taken as soon as it is free.
@@ -172,7 +173,12 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 		if !instruction.Reserved.IsZero() && input.Since().Sub(instruction.Reserved) < routeRenewal {
 			return
 		}
-	} else if len(remaining) >= 2 {
+	}
+	held, err := m.heldForTaxi(ctx, input)
+	if err != nil {
+		return
+	}
+	if !over && (known || len(held) == 0) && len(remaining) >= 2 {
 		zones, after := piece(contract.ZonesAlong(facility, flightID, "taxi", until, remaining), remaining, instruction.ReservedTo)
 		reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marked(after, "taxi")...))
 		if err == nil && reservation.Granted {
@@ -180,23 +186,30 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 			return
 		}
 	}
-	held, err := m.zones.Held(ctx, facility, flightID)
-	if err != nil {
-		return
+	for i := range held {
+		held[i].Until = until
 	}
-	var renewing []contract.SurfaceZone
-	for _, zone := range held {
-		if zone.Purpose == "taxi" {
-			zone.Until = until
-			renewing = append(renewing, zone)
-		}
-	}
-	if len(renewing) > 0 {
-		if reservation, err := m.zones.Reserve(ctx, renewing); err != nil || !reservation.Granted {
+	if len(held) > 0 {
+		if reservation, err := m.zones.Reserve(ctx, held); err != nil || !reservation.Granted {
 			return
 		}
 	}
 	rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
+}
+
+// heldForTaxi is the pavement this flight holds for its taxi route.
+func (m *Module) heldForTaxi(ctx context.Context, input contract.Input) ([]contract.SurfaceZone, error) {
+	held, err := m.zones.Held(ctx, input.Station.Facility, input.Flight.ID)
+	if err != nil {
+		return nil, err
+	}
+	taxi := make([]contract.SurfaceZone, 0, len(held))
+	for _, zone := range held {
+		if zone.Purpose == "taxi" {
+			taxi = append(taxi, zone)
+		}
+	}
+	return taxi, nil
 }
 
 // renewPushback keeps the pavement a push holds while the aircraft stands on it
@@ -226,10 +239,40 @@ func (m *Module) renewPushback(ctx context.Context, state State, input contract.
 }
 
 // progressAlong is how far down its own route the aircraft has got, as the
-// index of the place it is nearest to. It reports false when the aircraft is
-// not within pavementMeters of any place on the route, because between two
-// places it is still on the segment joining them.
+// index of the place it is at, or of the last one it passed where it is on the
+// segment between two: places can be hundreds of metres apart. It reports false
+// for an aircraft off its route, and for one beside two separate parts of it,
+// where it could be on either.
 func progressAlong(field *diagram, position contract.AircraftState, path []string) (int, bool) {
+	if here, ok := placeReached(field, position, path); ok {
+		return here, true
+	}
+	at := position.Position()
+	if !at.Usable() {
+		return 0, false
+	}
+	first, last := -1, -1
+	for i := 0; i+1 < len(path); i++ {
+		from, fromKnown := field.nodes[path[i]]
+		to, toKnown := field.nodes[path[i+1]]
+		if !fromKnown || !toKnown || at.MetersFromSegment(from.Position(), to.Position()) > pavementMeters {
+			continue
+		}
+		switch {
+		case first < 0:
+			first = i
+		case i != last+1:
+			return 0, false
+		}
+		last = i
+	}
+	return max(first, 0), first >= 0
+}
+
+// placeReached is the index of the place on its own route the aircraft is
+// nearest to. It reports false when the aircraft is not within pavementMeters of
+// any.
+func placeReached(field *diagram, position contract.AircraftState, path []string) (int, bool) {
 	at := position.Position()
 	if !at.Usable() {
 		return 0, false

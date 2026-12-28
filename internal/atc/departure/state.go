@@ -46,6 +46,7 @@ const (
 	eventEmergencyDeclared     = "departure.emergency_declared"
 	eventExpectedFrom          = "departure.expected_from_tower"
 	eventNewDeparture          = "departure.new_departure"
+	eventSeenDeparting         = "departure.seen_departing"
 	eventHandoffWithdrawn      = "departure.handoff_withdrawn"
 	eventFieldUnavailable      = "departure.field_unavailable"
 	eventCoordinationSeen      = "departure.coordination_received"
@@ -187,7 +188,12 @@ type State struct {
 	CallTookSeconds int `json:"callTookSeconds,omitempty"`
 
 	DepartureRunway string `json:"departureRunway,omitempty"`
-	HandedTo        string `json:"handedTo,omitempty"`
+	// DepartureField is the airport Tower handed the aircraft up from.
+	DepartureField string `json:"departureField,omitempty"`
+	// SeenDeparting is this departure's target seen within a mile of the end of
+	// its runway, which identifies it before it calls (seen_departing.go).
+	SeenDeparting bool   `json:"seenDeparting,omitempty"`
+	HandedTo      string `json:"handedTo,omitempty"`
 	// LeftFrequency is an aircraft handed on and seen off this frequency. If it
 	// is heard here again it is arriving: where Departure and Approach share a
 	// channel, only Approach watches it against the ground.
@@ -310,6 +316,7 @@ type newDeparture struct{}
 
 type expectedFrom struct {
 	Runway string `json:"runway,omitempty"`
+	Field  string `json:"field,omitempty"`
 }
 
 type fieldUnavailable struct {
@@ -336,8 +343,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Facility != "" && s.Facility != payload.Facility {
 			// Another airport's position. Everything remembered was about the
-			// field the aircraft left.
-			*s = State{SchemaVersion: s.SchemaVersion}
+			// field the aircraft left, but for what this field's Tower has said.
+			next := State{SchemaVersion: s.SchemaVersion}
+			if s.leftFrom(payload.Facility) {
+				next.DepartureRunway, next.DepartureField = s.DepartureRunway, s.DepartureField
+				next.SeenDeparting = s.SeenDeparting
+			}
+			*s = next
 		}
 		s.Facility = payload.Facility
 
@@ -638,7 +650,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if err != nil {
 			return err
 		}
-		s.DepartureRunway = payload.Runway
+		s.DepartureRunway, s.DepartureField = payload.Runway, payload.Field
+		// Whatever was seen was the departure before this one.
+		s.SeenDeparting = false
+
+	case eventSeenDeparting:
+		if _, err := contract.DecodeEvent[seenDeparting](contract.RoleDeparture, event); err != nil {
+			return err
+		}
+		s.SeenDeparting = true
 
 	case "departure.handed_from_sector":
 		// Read flight history recorded before intra-facility handoffs were removed.

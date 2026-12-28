@@ -26,14 +26,23 @@ func remind(rec *recorder, input contract.Input, clearance Clearance) (contract.
 	rec.Add(eventTransmissionPending, transmissionPending{
 		ID: input.TransmissionID(), Kind: pendingReminder, At: now, For: clearance.ID,
 	})
+	var clock []contract.TimerChange
+	if !clearance.Heard {
+		// Stays watched: no result may come of this one either.
+		clock = append(clock, readbackTimer(clearance.ID, now))
+	}
 	if asked := element(clearance.AskedFor); asked != "" {
 		// The pilot owes only one element of the readback, so ask for that
 		// rather than the whole clearance.
 		return rec.speak(input, contract.CategoryAdvisory,
-			readBackWords(input.Flight.Callsign, asked))
+			readBackWords(input.Flight.Callsign, asked), clock...)
 	}
-	outcome, err := rec.speak(input, categoryFor(clearance.Rules),
-		verifyReadbackWords(input.Flight.Callsign, clearance))
+	var elements []contract.Element
+	if !clearance.Heard {
+		elements = clearance.elements()
+	}
+	outcome, err := rec.instruct(input, categoryFor(clearance.Rules),
+		verifyReadbackWords(input.Flight.Callsign, clearance), elements, clock...)
 	if err != nil {
 		return outcome, err
 	}
@@ -57,7 +66,7 @@ func reminderUnsaid(rec *recorder, state State, reminder Pending, input contract
 // reminderSettled keeps the place in line of a reminder that was dropped unsaid,
 // and forgets it once one has been said.
 func (s *State) reminderSettled(reminder Pending, unsaid bool) {
-	if reminder.Kind != pendingReminder || s.Clearance == nil || s.Clearance.ID != reminder.For {
+	if reminder.Kind != pendingReminder && reminder.Kind != pendingMarker || s.Clearance == nil || s.Clearance.ID != reminder.For {
 		return
 	}
 	switch {

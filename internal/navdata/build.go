@@ -214,6 +214,11 @@ func (b *Builder) build(ctx context.Context, layout *Layout, cycle Cycle, source
 	if err := b.attachCIFPProcedures(ctx, layout, airports, exported, !renumbered, &manifest); err != nil {
 		return Manifest{}, err
 	}
+	if text, found := b.readFirst(layout, KindNavaids); found {
+		located, missing := locateLegEnds(airports, ParseNavaids(text))
+		b.log.Info("procedure legs ending at a navaid", "located", located, "navaid_unknown", missing)
+		manifest.Counts["legs_to_a_navaid"] = located
+	}
 
 	if err := b.storeAirports(ctx, airports, &manifest); err != nil {
 		return Manifest{}, err

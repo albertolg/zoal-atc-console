@@ -1,0 +1,133 @@
+package ground_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/atc/ground"
+	"github.com/x-z7a/zoal-atc-console/test/scenario"
+)
+
+// ohareTaxi is Ground at the whole of O'Hare, landing and departing 27L, with one
+// aircraft asking to taxi to 22L.
+func ohareTaxi(t *testing.T, zones contract.SurfaceZones, callsign string) *scenario.Harness {
+	t.Helper()
+	surface := ohare(t)
+	h, err := scenario.New(ground.New(ground.Dependencies{
+		Model: judging("taxi_request", 0.95, map[string]string{"destination": "runway 22L"}), Zones: zones,
+		Field: contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
+			return contract.RunwayInUse{Runway: "27L"}, true, nil
+		}),
+		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+			return surface, true, nil
+		}),
+	}))
+	require.NoError(t, err)
+	h.Flight(contract.FlightView{ID: callsign, Callsign: callsign})
+	h.Station(contract.StationView{ID: "KORD_GND", Facility: "KORD", FrequencyHz: groundChannel})
+	h.Tune(groundChannel)
+	return h
+}
+
+// holding gives a flight the pavement along a path.
+func holding(zones *authority, callsign, purpose string, path ...string) {
+	for _, zone := range contract.ZonesAlong("KORD", callsign, purpose, time.Time{}, path) {
+		zones.give(zone)
+	}
+}
+
+// heldAt asks for the taxi and checks that it is held.
+func heldAt(t *testing.T, h *scenario.Harness, world contract.WorldView) {
+	t.Helper()
+	held, err := h.World(world).Pilot(t.Context(), "Ground, request taxi")
+	require.NoError(t, err)
+	require.NotNil(t, held.Transmission)
+	require.Contains(t, held.Transmission.Text, "hold position")
+}
+
+// At a simulated O'Hare UAL1094 stood on Golf for 22 minutes, because UAL441 and
+// UAL723, and then others, held pieces of its route by Victor. A way by November was
+// free and 314 metres longer. These are the positions at minute 40.
+func TestATaxiHeldForReservedPavementIsSentRoundIt(t *testing.T) {
+	zones := newAuthority()
+	// Each push holds the junction it will face, whichever way it leaves it.
+	holding(zones, "UAL441", "pushback", "s200", "j198", "n239")
+	zones.give(contract.Intersection("KORD", "UAL441", "j198", "n239", ""))
+	holding(zones, "UAL723", "pushback", "s206", "n695", "j207")
+	zones.give(contract.Intersection("KORD", "UAL723", "n695", "j207", ""))
+	h := ohareTaxi(t, zones, "UAL1094")
+	world := standingAt(41.982887, -87.905919)
+	world.Ownship.HeadingDeg = 90
+	heldAt(t, h, world)
+
+	h.Advance(30 * time.Second)
+	early, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assert.Nil(t, early.Transmission, "the pavement may come free in a moment")
+
+	h.Advance(90 * time.Second)
+	round, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, round.Transmission)
+	assert.Contains(t, round.Transmission.Text, "new route, taxi to runway two two left via Golf, Tango Tango, Bravo, Echo Echo, November")
+	taxi := groundState(t, h).Taxi
+	require.NotNil(t, taxi)
+	assert.NotContains(t, taxi.Path, "j198")
+	assert.NotContains(t, taxi.Path, "n695")
+	assert.Equal(t, "n708", taxi.ReservedTo, "held short of 28R, like any other")
+	assert.Contains(t, zones.placesAt("KORD", "UAL1094"), "segment:n706|n708", "reserved as far as the line")
+
+	// The usual way comes free. The aircraft keeps the one it has.
+	require.NoError(t, zones.Release(t.Context(), "KORD", "UAL441"))
+	require.NoError(t, zones.Release(t.Context(), "KORD", "UAL723"))
+	h.Advance(time.Minute)
+	after, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assert.Nil(t, after.Transmission)
+	assert.Equal(t, taxi.Path, groundState(t, h).Taxi.Path)
+}
+
+// SKW5890 waited behind the stream to 27L at minute 128. The free way joined Bravo
+// where AAL947 and AAL2419 stood waiting to do the same, both first. Behind them it
+// would have waited again, so it is not sent there while they stand.
+func TestATaxiIsNotSentRoundToWaitBehindAStandingAircraft(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		motion contract.TrackMotion
+		sent   bool
+	}{
+		{"standing", contract.MotionStopped, false},
+		{"moving", contract.MotionMoving, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			zones := newAuthority()
+			toBravo := []string{"n263", "n316", "n311", "n310", "n308", "n309", "n307", "n218", "n219", "n217", "n251", "n252"}
+			holding(zones, "AAL947", "taxi", append([]string{"n266", "n264", "n265"}, toBravo...)...)
+			holding(zones, "AAL2419", "taxi", append([]string{"j178", "n803", "n262"}, toBravo...)...)
+			h := ohareTaxi(t, zones, "SKW5890")
+			world := func(at time.Time) contract.WorldView {
+				view := standingAt(41.982888, -87.903923)
+				view.Ownship.HeadingDeg = 90
+				for _, other := range []parked{{"AAL947", 41.977143, -87.895238, 0.3}, {"AAL2419", 41.977826, -87.895831, 90.5}} {
+					view.Tracks = append(view.Tracks, contract.Track{
+						ID: other.callsign, FlightID: other.callsign, Callsign: other.callsign, AircraftType: "B738",
+						Class: contract.TrackParticipant, Actor: contract.ActorAircraft, Identification: contract.IdentificationReported,
+						Source: contract.SourceReported, Accuracy: contract.AccuracyPrecise, ObservedAt: at,
+						LatitudeDeg: other.lat, LongitudeDeg: other.lon, GroundTrackDeg: other.faces, OnGround: true, Motion: test.motion,
+					})
+				}
+				return view
+			}
+			heldAt(t, h, world(scenarioNow))
+			h.Advance(2 * time.Minute)
+			_, err := h.World(world(scenarioNow.Add(2*time.Minute))).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+			require.NoError(t, err)
+			assert.Equal(t, test.sent, groundState(t, h).Taxi != nil)
+		})
+	}
+}

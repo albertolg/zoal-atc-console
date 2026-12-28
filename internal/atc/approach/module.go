@@ -318,7 +318,11 @@ func say(input contract.Input, category contract.TransmissionCategory, words con
 	return contract.SayIn(contract.RoleApproach, spokenFor(input), category, words, requiresReadback(category))
 }
 
-type recorder struct{ contract.Recorder }
+type recorder struct {
+	contract.Recorder
+	// turns is why nobody was turned for traffic in this report (not_turned.go).
+	turns turnsWithheld
+}
 
 // coordinate addresses a handoff to the next role, naming the position the
 // pilot was told to contact so it reaches that one.

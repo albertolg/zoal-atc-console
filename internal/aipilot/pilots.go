@@ -288,7 +288,9 @@ func (p *Pilots) tick(ctx context.Context) {
 			flown = append(flown, flying{flightID: id, elements: m.owed})
 			m.owed = nil
 		}
-		m.mind.Tuned = p.cockpit.Tuned(id)
+		if tuned := p.cockpit.Tuned(id); tuned != m.mind.Tuned {
+			m.mind, m.echoed = m.mind.Tuning(tuned), ""
+		}
 		if seat, held := m.onChannel(m.mind.Tuned); held {
 			menu := seat.Menu
 			m.mind.Menu, m.shown = &menu, seat.ShownAt
@@ -321,7 +323,7 @@ func (p *Pilots) tick(ctx context.Context) {
 				m.echoed = mark
 				p.log.Warn("ai pilot will not make a call again: the position answered it and still asks for it",
 					"flight_id", id, "key", item.Key, "role", m.mind.Menu.Role, "station", m.mind.Menu.Station,
-					"times", m.mind.Echoes+1, "revision", m.mind.Menu.Revision)
+					"times", m.mind.EchoedBy[seatOf(*m.mind.Menu)]+1, "revision", m.mind.Menu.Revision)
 			}
 		}
 		if again, repeat := Repeat(m.mind, now); repeat {
@@ -364,7 +366,8 @@ func (p *Pilots) tick(ctx context.Context) {
 			m.mind = m.mind.Pressing(action)
 			m.mind.PressedAt = now
 		case Tune:
-			m.mind.Tuned, m.mind.Contact = action.Frequency, 0
+			m.mind, m.echoed = m.mind.Tuning(action.Frequency), ""
+			m.mind.Contact = 0
 		}
 		m.due = time.Time{}
 		todo = append(todo, w)

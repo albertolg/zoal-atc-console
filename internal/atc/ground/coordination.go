@@ -113,7 +113,7 @@ func (m *Module) backFromTower(ctx context.Context, rec *recorder, state State, 
 	}
 	words := continueTaxiWords(input.Flight.Callsign, rest, runwaysOf(rest.holds()))
 	resumed.TransmissionID, resumed.Phrase = input.TransmissionID(), contract.PhraseOf(words)
-	resumed.IssuedAtTurn, resumed.Unspoken = input.Flight.TurnsCaptured, !input.OnFrequency()
+	resumed.IssuedAtTurn, resumed.At, resumed.Unspoken = input.Flight.TurnsCaptured, input.Since(), !input.OnFrequency()
 	rec.Add(eventTaxiResumed, resumed)
 	if !input.OnFrequency() {
 		// Handed back but not on this frequency yet. The taxi is resumed in
@@ -178,6 +178,10 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	}
 
 	switch {
+	case !result.Delivered && state.saidAgain(result.TransmissionID):
+		// The pilot has it from the second time, or is about to.
+		return rec.Silent("ground_taxi_said_again_since")
+
 	case !result.Delivered && state.Correction != nil && state.Correction.ID == result.TransmissionID:
 		// A pilot who was not told they are off their route will not call about
 		// it. The previous instruction goes back on the record, and the next

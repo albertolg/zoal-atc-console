@@ -109,7 +109,8 @@ func sayAltitudeWords(callsign string) contract.Words {
 }
 
 // radarContactWords is identification, with the aircraft's position from the
-// field where the field is known.
+// field. With no field named it is identification alone: the field is not known,
+// or the position is not asked for (positionLeftOut).
 func radarContactWords(callsign string, where relative, field string, standard contract.Standard) contract.Words {
 	// "Radar contact" is the FAA's (5-3-3); ICAO and the UK say "identified".
 	words := line("radar_contact")

@@ -1,6 +1,7 @@
 package departure
 
 import (
+	"context"
 	"encoding/json"
 	"time"
 
@@ -9,7 +10,7 @@ import (
 
 // handleCoordination records a message from another controller. A tower handoff
 // also carries the runway the aircraft left from. It authorizes nothing.
-func (*Module) handleCoordination(state State, input contract.Input) (contract.Outcome, error) {
+func (m *Module) handleCoordination(ctx context.Context, state State, input contract.Input) (contract.Outcome, error) {
 	rec := &recorder{}
 	event := *input.Coordination
 	if event.Kind == coordinationTowerHandoff && event.From == contract.RoleTower && state.HandedTo != "" {
@@ -31,10 +32,13 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 	if err := json.Unmarshal(event.Payload, &payload); err != nil || payload.Runway == "" {
 		return rec.Silent("departure_coordination_recorded")
 	}
-	if state.DepartureRunway == payload.Runway {
+	if state.DepartureRunway == payload.Runway && state.leftFrom(input.Station.Facility) && !state.SeenDeparting {
+		m.watchDeparture(ctx, rec, state, input)
 		return rec.Silent("departure_coordination_recorded")
 	}
-	rec.Add(eventExpectedFrom, expectedFrom{Runway: payload.Runway})
+	rec.Add(eventExpectedFrom, expectedFrom{Runway: payload.Runway, Field: input.Station.Facility})
+	state.DepartureRunway, state.DepartureField, state.SeenDeparting = payload.Runway, input.Station.Facility, false
+	m.watchDeparture(ctx, rec, state, input)
 	return rec.Silent("departure_expects_this_aircraft")
 }
 

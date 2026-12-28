@@ -50,7 +50,8 @@ func TestTwoStandsAreNotPushedOntoOneSpot(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, held.Transmission)
 	assert.Contains(t, held.Transmission.Text, "expect pushback")
-	assert.Empty(t, zones.places("aca500"))
+	assert.NotEmpty(t, zones.placesAt("PUSH", "skw3841"))
+	assert.Empty(t, zones.placesAt("PUSH", "aca500"), "a held push takes no pavement")
 
 	// The first aircraft taxis, and its push's pavement is released.
 	require.NoError(t, zones.Release(ctx, "PUSH", "skw3841"))
