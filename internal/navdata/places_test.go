@@ -42,6 +42,12 @@ func (*ottawaSource) Airport(_ context.Context, icao string) (*Airport, bool, er
 					{Path: "CR", CourseDeg: 260, End: contract.LegEnd{Navaid: "YOW", LatitudeDeg: 45.44, LongitudeDeg: -75.9, RadialDeg: 200, VariationDeg: -15}},
 					{Path: "CD", CourseDeg: 260, End: contract.LegEnd{Navaid: "GONE", DistanceNM: 6}},
 				}}}},
+			{Kind: contract.ProcedureSID, Ident: "OTWA3", Runways: []string{"25"},
+				Segments: []contract.ProcedureSegment{{Kind: contract.SegmentRunway, Transition: "RW25", Runways: []string{"25"}, Legs: []contract.ProcedureLeg{
+					{Path: "CF", Fix: "TUKIR", TrueCourseDeg: 128},
+					{Path: "FC", Fix: "TUKIR", CourseDeg: 260, End: contract.LegEnd{DistanceNM: 4}},
+					{Path: "FD", Fix: "TUKIR", CourseDeg: 260, End: contract.LegEnd{Navaid: "YOW", LatitudeDeg: 45.44, LongitudeDeg: -75.9, DistanceNM: 30}},
+				}}}},
 			// Ends as some published arrivals do: a VM leg whose fix field is
 			// the airport, which is in no fix or navaid file.
 			{Kind: contract.ProcedureSTAR, Ident: "TUKIR2",
@@ -97,6 +103,17 @@ func TestPlacesResolveALegThatEndsAtANavaid(t *testing.T) {
 	assert.Equal(t, motion.Leg{Path: "CD", CourseDeg: 247, Navaid: motion.At(45.44, -75.9), DistanceNM: 6}, legs[0])
 	assert.Equal(t, motion.Leg{Path: "CR", CourseDeg: 247, Navaid: motion.At(45.44, -75.9), RadialDeg: 185}, legs[1])
 	assert.Equal(t, motion.Leg{Path: "CD", CourseDeg: 247}, legs[2])
+}
+
+// A leg out from a fix to a distance: an FC from the fix, an FD from the navaid.
+func TestPlacesResolveALegFlownOutFromItsFix(t *testing.T) {
+	legs, ok := NewPlaces(&ottawaSource{}).Procedure("CYOW", "OTWA3", "25")
+	require.True(t, ok)
+	require.Len(t, legs, 3, "the legs after the one to the fix")
+	tukir := motion.At(45.10, -76.10)
+	assert.Equal(t, 128.0, legs[0].CourseDeg, "published true, so with no variation added")
+	assert.Equal(t, motion.Leg{Path: "FC", Fix: tukir, HasFix: true, CourseDeg: 247, Navaid: tukir, DistanceNM: 4}, legs[1])
+	assert.Equal(t, motion.Leg{Path: "FD", Fix: tukir, HasFix: true, CourseDeg: 247, Navaid: motion.At(45.44, -75.9), DistanceNM: 30}, legs[2])
 }
 
 // A procedure leg naming the airport as its fix resolves to the airport. The

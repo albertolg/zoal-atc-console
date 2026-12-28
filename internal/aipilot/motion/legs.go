@@ -5,8 +5,8 @@ package motion
 // (navdata, the role's procedure) is the caller's.
 type Leg struct {
 	// Path is the ARINC 424 path and terminator: IF, TF, CF, DF, CA, VA, FA,
-	// VI, CI, VD, CD, VR, CR, VM, FM, HM, HF, HA, or another, which is flown as TF where there is
-	// a fix and as VM where there is none.
+	// VI, CI, VD, CD, VR, CR, FC, FD, VM, FM, HM, HF, HA, or another, which is flown as TF
+	// where there is a fix and as VM where there is none.
 	Path   string
 	Fix    Point
 	HasFix bool
@@ -19,8 +19,8 @@ type Leg struct {
 	// at or below, "@" at, "B" between (AltitudeFt is the top), empty where
 	// nothing is published. Only a descend via flies it.
 	AltitudeRule string
-	// Navaid is where a VD, CD, VR or CR leg's end is measured from. DistanceNM is
-	// how far from it a VD or CD leg ends, and RadialDeg the true bearing from it,
+	// Navaid is where the end of a VD, CD, VR, CR or FD leg is measured from, and on
+	// an FC leg its own fix. DistanceNM is how far from it the leg ends, and RadialDeg the true bearing from it,
 	// above 0 to 360, that a VR or CR leg ends on. Zero where the end is not known.
 	Navaid     Point   `json:",omitzero"`
 	DistanceNM float64 `json:",omitempty"`
@@ -221,6 +221,9 @@ func endsOnCourse(g Steerer) bool {
 //   - VD, CD: track CourseDeg. Done DistanceNM from Navaid (distanceLeg).
 //   - VR, CR: track CourseDeg. Done on RadialDeg from Navaid (radialLeg).
 //     Either is done at once where its end or its course is not known.
+//   - FC, FD: out from the fix along CourseDeg, cutting back onto it as TF does.
+//     Done DistanceNM from Navaid (outboundLeg). Flown as TF where its end or its
+//     course is not known.
 //   - Any other path: TF where HasFix, VM where not.
 //   - IF, DF, TF or CF with no fix is Done at once, on the present heading.
 //
@@ -271,6 +274,9 @@ func NewLeg(leg Leg, from Point) Steerer {
 			altitude: leg.AltitudeFt,
 		}
 	default:
+		if endsFromAFix(leg) {
+			return &outboundLeg{fix: leg.Fix, course: leg.CourseDeg, navaid: leg.Navaid, distance: leg.DistanceNM}
+		}
 		if leg.HasFix {
 			return &trackLeg{from: from, fix: leg.Fix}
 		}

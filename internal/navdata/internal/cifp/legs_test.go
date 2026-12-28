@@ -189,6 +189,9 @@ func TestOnlyAMagneticCourseIsAHeadingToSay(t *testing.T) {
 		leg := onlyLeg(t, altered(t, ottawaVector, "0390", published))
 		assert.Equal(t, want, leg.CourseDeg, "published as %q", published)
 	}
+	assert.Equal(t, 39, onlyLeg(t, altered(t, ottawaVector, "0390", "039T")).TrueCourseDeg, "kept to be flown")
+	assert.True(t, cifp.PublishesTrue(altered(t, ottawaVector, "0390", "039T")))
+	assert.False(t, cifp.PublishesTrue(ottawaVector))
 }
 
 func TestARestrictionIsAnAltitudeAndWhichSideOfIt(t *testing.T) {
@@ -263,12 +266,14 @@ func TestARowCutShortOrWithNoNameIsNoProcedure(t *testing.T) {
 	assert.Equal(t, "CYOW4", procedures[0].Ident)
 }
 
-// Los Angeles's GMN7 off 06 and 24, and Louisville's SPILR1 leg to a fix, which
+// Los Angeles's GMN7 off 06 and 24, Wattisham's and Menorca's teardrops, and Louisville's SPILR1 leg to a fix, which
 // writes a navaid, a bearing and a distance and ends at none of them.
 func TestALegCarriesTheDistanceOrRadialItEndsAt(t *testing.T) {
 	procedures := cifp.Parse(`SID:010,1,GMN7,RW06B, , , , ,    , ,   ,VD, ,LAX,K2,D, ,      ,    ,    ,0710,0030, ,     ,     ,18000, ,   ,    ,   , , , , , , , , ;
 SID:012,1,GMN7,RW24B, , , , ,    , ,   ,VR, ,SMO,K2,D, ,      ,1540,    ,2510,    ,-,03000,     ,18000, ,   ,    ,   , , , , , , , , ;
 SID:020,4,SPILR1,RW17R,WININ,K5,P,C,E   , ,   ,CF, ,ROD,K5,D, ,      ,2161,1552,1860,0048,+,02500,     ,     ,-,230,    ,   , , , , , , , , ;
+APPCH:030,A,I23,CLN,D002X,EG,P,C,E   , ,   ,FD, ,CLN,EG,D, ,      ,0025,0241,0020,0260, ,     ,     ,     , ,   ,    ,   , , , , , , , , ;
+APPCH:020,A,I19-X,MN,MN,LE,D,B,EY  , ,   ,FC, ,MHN,LE,D, ,      ,1829,0016,3510,0105,+,03000,     ,     , ,   ,    ,   , , , , , , , , ;
 SID:010,1,NONE1,RW06B, , , , ,    , ,   ,VD, , , , , ,      ,    ,    ,0710,0030, ,     ,     ,18000, ,   ,    ,   , , , , , , , , ;
 `)
 	end := func(ident string, segment int) contract.LegEnd {
@@ -282,6 +287,8 @@ SID:010,1,NONE1,RW06B, , , , ,    , ,   ,VD, , , , , ,      ,    ,    ,0710,0030
 	}
 	assert.Equal(t, contract.LegEnd{Navaid: "LAX", Region: "K2", DistanceNM: 3}, end("GMN7", 0))
 	assert.Equal(t, contract.LegEnd{Navaid: "SMO", Region: "K2", RadialDeg: 154}, end("GMN7", 1))
+	assert.Equal(t, contract.LegEnd{Navaid: "CLN", Region: "EG", DistanceNM: 26}, end("I23", 0))
+	assert.Equal(t, contract.LegEnd{DistanceNM: 10.5}, end("I19-X", 0), "from its own fix, not the navaid")
 	assert.Zero(t, end("SPILR1", 0))
 	assert.Zero(t, end("NONE1", 0), "no navaid to measure from")
 }

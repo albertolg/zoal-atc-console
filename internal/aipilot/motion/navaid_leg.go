@@ -81,6 +81,39 @@ func (r *radialLeg) Steer(s State) Steer {
 	return steer
 }
 
+// outboundLeg flies a published course out from a fix, cutting back onto it, until
+// it crosses a distance from a navaid, or from the fix itself. Whether it crosses
+// going out or coming in is the fix's to say, not where the aircraft is: it can
+// begin the leg a little to one side. It is done as well when the course does not
+// come that near.
+type outboundLeg struct {
+	fix      Point
+	course   float64
+	navaid   Point
+	distance float64
+}
+
+// endsFromAFix is whether a leg is flown from its fix to a distance (FC, FD), and
+// that distance and the course are known.
+func endsFromAFix(leg Leg) bool {
+	return (leg.Path == "FC" || leg.Path == "FD") && leg.HasFix && leg.CourseDeg != 0 && leg.DistanceNM > 0
+}
+
+func (o *outboundLeg) Steer(s State) Steer {
+	ahead := Destination(o.fix, o.course, 1)
+	cut := clamp(CrossTrackNM(o.fix, ahead, s.Position)*InterceptPerNM, -MaxInterceptDeg, MaxInterceptDeg)
+	steer := Steer{TrackDeg: Wrap360(o.course - cut)}
+	along, away := AlongTrackNM(o.fix, ahead, s.Position), DistanceNM(s.Position, o.navaid)
+	if DistanceNM(o.fix, o.navaid) < o.distance {
+		steer.Done = along > 0 && away >= o.distance
+		return steer
+	}
+	steer.Done = along > 0 && away <= o.distance ||
+		along >= AlongTrackNM(o.fix, ahead, o.navaid) ||
+		math.Abs(CrossTrackNM(o.fix, ahead, o.navaid)) >= o.distance
+	return steer
+}
+
 // established is whether an aircraft has turned onto a heading it is to fly.
 func established(s State, heading float64) bool {
 	return math.Abs(AngleDiff(s.HeadingDeg, heading)) <= OnHeadingDeg

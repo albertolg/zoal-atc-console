@@ -533,8 +533,12 @@ Physical stream partitioning is still to be selected. Requirements:
 - At-least-once delivery, therefore idempotent handlers.
 - Pending-entry recovery and a dead-letter policy.
 - Per-flight and per-station ordering where authority depends on it.
-- Redis Cluster transactions use a common hash tag for every key touched by one
-  Lua/function transaction.
+- One Redis (a single server, or a primary with replicas), not Redis Cluster. A
+  Cluster refuses a script whose keys are in different slots. The controller state
+  and ownership scripts keep their keys in one slot with a hash tag; several
+  others do not (airtime, zones, timers, custody, flights, beacon codes; #1659).
+  Tagging those renames their keys, so consoles of the old and new version could
+  not run side by side during that rollout.
 
 The controller state adapter atomically combines state CAS, the processed-input
 inbox and the original committed outcome, and uses one Redis Cluster hash tag.
@@ -2002,8 +2006,8 @@ A controller is complete only when:
    the dataset ID makes a disagreement visible instead of silent.
 2. Exact additive native protocol revision for flight identity and PTT radio
    metadata.
-3. Redis standalone/Sentinel versus Cluster deployment target and retention
-   requirements for audit/replay evidence.
+3. Retention requirements for audit/replay evidence. The deployment target is
+   settled: one Redis, not Redis Cluster (see the stream requirements above).
 4. Proposed 2 November 2026: controller memory per position rather than per
    role, so Wuhan Center and Kunming Center are two people who have never
    shared a notepad. See `docs/architecture/positions.md`. Workers stay per

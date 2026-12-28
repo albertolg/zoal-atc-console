@@ -3,6 +3,8 @@ package navdata_test
 import (
 	"context"
 	"database/sql"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -123,6 +125,7 @@ func TestAnApproachReadFromTheExportKnowsItsKindAndRunway(t *testing.T) {
 	assert.Equal(t, "@", legs[3].AltitudeRule, "the export's A is at")
 	assert.Zero(t, legs[4].CourseDeg, "an arc publishes no one course")
 	assert.Zero(t, legs[5].CourseDeg, "a true course is not said as magnetic")
+	assert.Equal(t, 57, legs[5].TrueCourseDeg)
 }
 
 func navigraphExport(t *testing.T, statements ...string) string {
@@ -163,6 +166,7 @@ func TestTheExportsLegsThatEndAtANavaid(t *testing.T) {
 			(1, 0, 'VR', 251, 0, 'SMO', 'K2', 34.01024444, -118.45671667, 0, 154),
 			(1, 0, 'CF', 71, 0, 'LAX', 'K2', 33.93315, -118.43201389, 9, 80),
 			(2, 0, 'VD', 190, 0, 'ILSQ', NULL, 40.69543056, -74.16156389, 2.2999999523162842, NULL),
+			(2, 0, 'FC', 190, 0, 'ILSQ', NULL, 40.69543056, -74.16156389, 5.5, NULL),
 			(2, 0, 'VD', 190, 0, NULL, NULL, NULL, NULL, 4, NULL)`)
 	procedures, err := navdata.ReadNavigraphProcedures(context.Background(), path)
 	require.NoError(t, err)
@@ -172,5 +176,39 @@ func TestTheExportsLegsThatEndAtANavaid(t *testing.T) {
 	assert.Zero(t, legs[2].End, "a leg that ends at a fix")
 	legs = procedures["KEWR"][0].Segments[0].Legs
 	assert.Equal(t, contract.LegEnd{Navaid: "ILSQ", LatitudeDeg: 40.69543056, LongitudeDeg: -74.16156389, DistanceNM: 2.3}, legs[0].End)
-	assert.Zero(t, legs[1].End, "a distance from nothing named")
+	assert.Equal(t, contract.LegEnd{DistanceNM: 5.5}, legs[1].End, "from its own fix, not the navaid")
+	assert.Zero(t, legs[2].End, "a distance from nothing named")
+}
+
+// Arctic Bay's EMETO1: the export writes 128 and that it is not true, and the
+// field's CIFP file writes 128T.
+func TestAFieldThatPublishesTrueCoursesIsReadSoFromTheExportToo(t *testing.T) {
+	const rows = "SID:010,4,EMETO1,RW13, , , , ,    , ,   ,VA, , , , , ,      ,    ,    ,%s,    ,+,00600,     ,18000, ,   ,    ,   , , , , , , , , ;\n"
+	for course, want := range map[string]contract.ProcedureLeg{
+		"128T": {Path: "VA", TrueCourseDeg: 128, AltitudeFt: 600, AltitudeRule: "+"},
+		"1280": {Path: "VA", CourseDeg: 128, AltitudeFt: 600, AltitudeRule: "+"},
+	} {
+		root := installation(t, smallField)
+		custom := filepath.Join(root, "Custom Data")
+		export := procedureExport(t,
+			`INSERT INTO approach VALUES (1, 'CTST', 'RW13', '13', 'GPS', 'D', 'EMETO1')`,
+			`INSERT INTO approach_leg (approach_id, is_missed, type, course, is_true_course, alt_descriptor, altitude1) VALUES (1, 0, 'VA', 128, 0, '+', 600)`)
+		body, err := os.ReadFile(export)
+		require.NoError(t, err)
+		for path, content := range map[string][]byte{
+			filepath.Join(custom, "little_navmap_db", "little_navmap_navigraph.sqlite"): body,
+			filepath.Join(custom, "CIFP", "CTST.dat"):                                   fmt.Appendf(nil, rows, course),
+		} {
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			require.NoError(t, os.WriteFile(path, content, 0o600))
+		}
+		store := newMemoryStore()
+		require.Equal(t, 1, build(t, root, store, "console-a").Manifest.Counts["navigraph_procedures"])
+		dataset, err := navdata.Open(context.Background(), store)
+		require.NoError(t, err)
+		airport, found, err := dataset.Airport(context.Background(), "CTST")
+		require.NoError(t, err)
+		require.True(t, found)
+		assert.Equal(t, want, airport.Procedures[0].Segments[0].Legs[0], course)
+	}
 }
