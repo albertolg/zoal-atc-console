@@ -21,6 +21,12 @@ import (
 // what was said, in order, and stops at the approach clearance.
 func flyVectors(t *testing.T, h *scenario.Harness, world contract.WorldView, minutes int) []string {
 	t.Helper()
+	return flyVectorsAt(t, h, world, minutes, true)
+}
+
+// flyVectorsAt is flyVectors for a pilot who comes down when told to, or never does.
+func flyVectorsAt(t *testing.T, h *scenario.Harness, world contract.WorldView, minutes int, descends bool) []string {
+	t.Helper()
 	own := world.Ownship
 	heading, target := own.HeadingDeg, own.AltitudeFtMSL
 	orbit, orbitTurn := 0, 30.0
@@ -54,7 +60,7 @@ func flyVectors(t *testing.T, h *scenario.Harness, world contract.WorldView, min
 			if state.Assigned.HeadingTrueDeg > 0 {
 				heading = state.Assigned.HeadingTrueDeg
 			}
-			if state.Assigned.AltitudeFt > 0 {
+			if descends && state.Assigned.AltitudeFt > 0 {
 				target = float64(state.Assigned.AltitudeFt)
 			}
 		}

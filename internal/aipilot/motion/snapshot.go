@@ -138,6 +138,9 @@ type Progress struct {
 	// HeadingTurn is the way it was told to turn to HeadingDeg, until it is in the
 	// air and begins to.
 	HeadingTurn contract.TurnDirection `json:"heading_turn,omitempty"`
+	// AirspeedKts is the airspeed it had when it was taken over coming down, and flies
+	// where no speed is assigned; zero for EnRouteIASKts.
+	AirspeedKts float64 `json:"airspeed_kts,omitempty"`
 	// CircleDeg is what is left of a three-sixty, or of a turn told left or right,
 	// being flown, positive to the right.
 	CircleDeg float64 `json:"circle_deg,omitempty"`
@@ -184,6 +187,9 @@ type Progress struct {
 	// PiledS is how many seconds the aircraft has been in a pile-up
 	// (pileup.go).
 	PiledS float64 `json:"piled_s,omitempty"`
+	// FacedS is how many seconds the aircraft has stood nose to nose with another
+	// (standoff.go).
+	FacedS float64 `json:"faced_s,omitempty"`
 	// Dressed is a flight whose attitude and configuration have been set
 	// (settle). A snapshot without them restores as false, and the flight is
 	// settled before it moves.

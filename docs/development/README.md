@@ -121,7 +121,7 @@ internal/weather       METAR parsing and the observation store worker
 internal/runwayinuse   which runway a field is using, and which an aircraft gets
 internal/atis          terminal information and its letter
 internal/flightplan    the SimBrief plan a pilot filed
-internal/aircraft      wake categories and wingspans by type designator
+internal/aircraft      wake categories, wingspans and lengths by type designator
 internal/airline       radio telephony names by operator designator
 
 internal/routing       which position a pilot is calling; per-flight turn order

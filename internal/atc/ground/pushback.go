@@ -382,8 +382,8 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 		// Nor onto pavement a taxi goes over after the crossing it is waiting for.
 		// The marks are asked for and not kept: once pushed, it is the pavement
 		// itself that refuses a taxi.
-		marks := append(marked(zones, "pushback"), marksOf(givenBack, "pushback", zones)...)
-		marks = append(marks, marksOf(wanted, "pushback", zones)...)
+		marks := append(marked(zones, "pushback"), waitingMarks(givenBack, zones)...)
+		marks = append(marks, waitingMarks(wanted, zones)...)
 		reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marks...))
 		if err != nil {
 			// Authority this console cannot reach is not permission.

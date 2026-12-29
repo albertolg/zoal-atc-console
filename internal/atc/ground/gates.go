@@ -238,6 +238,7 @@ func (m *Module) suggestStand(ctx context.Context, rec *recorder, field *diagram
 				continue
 			}
 			if m.holdStand(ctx, rec, input, choice.node) {
+				rec.reached = taken
 				return choice.node, true
 			}
 			if len(taken) > 0 && m.zones != nil {

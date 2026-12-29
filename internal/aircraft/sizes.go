@@ -54,6 +54,9 @@ func FAACharacteristics() *Sizes {
 		if len(fields) > 2 {
 			size.Engine = strings.TrimSpace(fields[2])
 		}
+		if len(fields) > 3 {
+			size.LengthFt, _ = strconv.ParseFloat(strings.TrimSpace(fields[3]), 64)
+		}
 		sizes.sizes[strings.ToUpper(strings.TrimSpace(fields[0]))] = size
 	}
 	sizes.Version = "FAA Aircraft Characteristics Database " + strings.Join(provenance, " ")

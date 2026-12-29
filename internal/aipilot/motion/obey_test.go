@@ -44,7 +44,7 @@ func (*field) HoldShort(_ string, route []Point, runways []string) []Point {
 	return []Point{route[len(route)-1]}
 }
 func (*field) Variation(Point) float64 { return -13 }
-func (*field) Exit(_, _ string, position Point, heading float64) []Point {
+func (*field) Exit(_, _ string, position Point, heading float64, _ Size) []Point {
 	off := Destination(position, heading, 0.3)
 	return []Point{off, Destination(off, Wrap360(heading+90), 0.1)}
 }

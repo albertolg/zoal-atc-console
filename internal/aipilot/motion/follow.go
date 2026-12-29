@@ -15,6 +15,8 @@ package motion
 // before this aircraft when both are: whoever shows aircraft to each other
 // says so, the same way round for both.
 //
+// Parked is one on its stand, which is in nobody's way.
+//
 // GivingWay is the way on of one standing at GivingWayAt for other traffic, and
 // nil for any other (giveway.go). First decides between two of those as well.
 type Neighbour struct {
@@ -23,6 +25,7 @@ type Neighbour struct {
 	Ahead      []Point
 	Piloted    bool
 	LiningUp   bool
+	Parked     bool
 	DrivingOut bool
 	First      bool
 
@@ -32,7 +35,7 @@ type Neighbour struct {
 
 // Neighbour is this aircraft as the others around it see it.
 func (f *Flight) Neighbour() Neighbour {
-	n := Neighbour{State: f.State}
+	n := Neighbour{State: f.State, Parked: f.Phase == PhaseParked}
 	if f.Phase == PhaseTaxiing && f.taxi != nil {
 		n.Ahead = f.taxi.ahead(f.State.Position, FollowM)
 		n.LiningUp = f.now.LiningUp
@@ -57,9 +60,8 @@ const (
 	// still in the way: one taxiway, not the next one over.
 	followLaneM = 25.0
 	// followSameWayDeg is how nearly the aircraft ahead has to face the same
-	// way to be followed. One facing this one is head on, and two that each
-	// stopped for the other would stand there forever: that is Ground's
-	// to sort out.
+	// way to be followed. One facing this one is only stopped for while it stands
+	// (standoff.go).
 	followSameWayDeg = 90.0
 	// alongLegDeg is how nearly an aircraft on the route ahead has to face along
 	// it to be going the same way.
@@ -103,6 +105,9 @@ func (f *Flight) following() (Neighbour, bool) {
 		}
 		if !neighbour.Piloted && abs(AngleDiff(other.HeadingDeg, f.State.HeadingDeg)) > followSameWayDeg &&
 			!goingAlong(path, other) {
+			if f.standsAcross(neighbour, path) {
+				return neighbour, true
+			}
 			continue
 		}
 		ahead, found := aheadM(f.State, path, f.now.LiningUp, other.Position)

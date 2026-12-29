@@ -18,8 +18,9 @@ import (
 //
 // Once asked for again, nobody new is given that pavement the other way until the
 // aircraft has it. Only newcomers are refused: one on its way takes the next piece of
-// its route all the same. Refused too, it could stand on the pavement this aircraft
-// waits for, and each would wait for the other.
+// its route all the same, and one standing in the way is given its route out (inTheWay).
+// Refused too, it could stand on the pavement this aircraft waits for, and each would
+// wait for the other.
 
 const (
 	coordinationWayReturned = "tower.way_beyond_returned"
@@ -34,8 +35,9 @@ const (
 	givenBack = "given back at a crossing "
 	// wanted marks pavement it has asked for again, the way it will go over it.
 	wanted = "wanted for a crossing "
-	// wantedLease outlives two questions of Tower's that are lost, and little more.
-	wantedLease = 45 * time.Second
+	// wantedLease is how long after Tower last asked the place in line is kept. Tower
+	// does not ask while anybody has the runway, which was up to four and a half minutes.
+	wantedLease = 5 * time.Minute
 )
 
 type wayGivenBack struct {
@@ -63,6 +65,34 @@ func marksOf(mark, movement string, zones []contract.SurfaceZone) []contract.Sur
 		marks = append(marks, zone)
 	}
 	return marks
+}
+
+// junctionsOf is the junctions of these zones, marked. Taxis share them, and one may
+// go straight across. A push stands on the junction it ends on, so only a push contends.
+func junctionsOf(mark, movement string, zones []contract.SurfaceZone) []contract.SurfaceZone {
+	marks := make([]contract.SurfaceZone, 0, len(zones))
+	for _, zone := range zones {
+		if _, junction := zone.At(); junction {
+			zone.Place, zone.Movement = mark+zone.Place, movement
+			marks = append(marks, zone)
+		}
+	}
+	return marks
+}
+
+// waitingMarks is what a push asks for so that it is not let out onto a way beyond
+// somebody waits for. They are asked for and not kept.
+func waitingMarks(mark string, push []contract.SurfaceZone) []contract.SurfaceZone {
+	return append(marksOf(mark, "pushback", push), junctionsOf(mark, "pushback", push)...)
+}
+
+// markedPlaces is every place of these zones with this mark on it.
+func markedPlaces(mark string, zones []contract.SurfaceZone) []string {
+	places := namesOf(zones)
+	for i := range places {
+		places[i] = mark + places[i]
+	}
+	return places
 }
 
 func namesOf(zones []contract.SurfaceZone) []string {
@@ -111,7 +141,8 @@ func (m *Module) wayReturned(ctx context.Context, rec *recorder, state State, in
 		return rec.Silent("ground_way_beyond_in_use")
 	}
 	// The mark first: a push asked for in between must see one of the two.
-	if marked, err := m.zones.Reserve(ctx, marksOf(givenBack, "taxi", beyond)); err != nil || !marked.Granted {
+	marks := append(marksOf(givenBack, "taxi", beyond), junctionsOf(givenBack, "taxi", beyond)...)
+	if marked, err := m.zones.Reserve(ctx, marks); err != nil || !marked.Granted {
 		return rec.Silent("ground_way_beyond_kept")
 	}
 	_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, append(namesOf(beyond), pastMarks(beyond)...)...)
@@ -138,7 +169,7 @@ func (m *Module) wayWanted(ctx context.Context, rec *recorder, state State, inpu
 		beyond, _ := m.beyondLine(field, input, *state.Taxi, runway)
 		var clear bool
 		if reservedTo, clear = m.takeOnward(ctx, input, field, *state.Taxi, runway); !clear {
-			marks := marksOf(wanted, "", beyond)
+			marks := append(marksOf(wanted, "", beyond), junctionsOf(wanted, "taxi", beyond)...)
 			for i := range marks {
 				marks[i].Purpose, marks[i].Until = "wanted", input.Since().Add(wantedLease)
 			}
@@ -162,7 +193,41 @@ func (m *Module) unmark(ctx context.Context, input contract.Input, beyond []cont
 		return
 	}
 	_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID,
-		append(namesOf(marksOf(givenBack, "", beyond)), namesOf(marksOf(wanted, "", beyond))...)...)
+		append(markedPlaces(givenBack, beyond), markedPlaces(wanted, beyond)...)...)
+}
+
+// inTheWay is a route refused only by aircraft waiting to cross that wait for pavement
+// this one was pushed out onto. It has to go first: refused, each would wait for the
+// other. The push says where it stands. What it holds does not: a route planned to see
+// what refuses it takes that pavement again as a taxi's.
+func (m *Module) inTheWay(ctx context.Context, input contract.Input, pushed []string, refusedBy []contract.SurfaceZone) bool {
+	if len(pushed) < 2 || len(refusedBy) == 0 {
+		return false
+	}
+	stands := markedPlaces(wanted, pushZones(input.Station.Facility, input.Flight.ID, input.Since(), pushed))
+	seen := map[string]bool{}
+	for _, mark := range refusedBy {
+		if !strings.HasPrefix(mark.Place, wanted) {
+			return false
+		}
+		if seen[mark.FlightID] {
+			continue
+		}
+		seen[mark.FlightID] = true
+		waiting, err := m.zones.Held(ctx, input.Station.Facility, mark.FlightID)
+		if err != nil || !slices.ContainsFunc(waiting, func(want contract.SurfaceZone) bool { return slices.Contains(stands, want.Place) }) {
+			return false
+		}
+	}
+	return true
+}
+
+// standsPushed is the path of the push an aircraft is still on, until it has a taxi.
+func (s *State) standsPushed() []string {
+	if s.Taxi != nil || s.Pushback == nil || !s.Pushback.Approved {
+		return nil
+	}
+	return s.Pushback.Path
 }
 
 // requestOf is which question of Tower's a message belongs to.
@@ -180,7 +245,7 @@ func (m *Module) pushedClear(ctx context.Context, input contract.Input, plan pus
 		slices.ContainsFunc(conflicts, func(zone contract.SurfaceZone) bool { return !strings.HasPrefix(zone.Place, givenBack) }) {
 		return false
 	}
-	asked := append(marked(zones, "pushback"), marksOf(wanted, "pushback", zones)...)
+	asked := append(marked(zones, "pushback"), waitingMarks(wanted, zones)...)
 	onward := contract.ZonesAlong(input.Station.Facility, input.Flight.ID, "pushback", input.Since().Add(routeAuthority), plan.onward)
 	kept := namesOf(zones)
 	for _, zone := range onward {

@@ -212,7 +212,8 @@ func (m *Module) watchMerge(ctx context.Context, rec *recorder, field *diagram, 
 	peer, found := trackOf(input, hold.Peer)
 	present := found && peer.OnGround && currentEnough(peer, input, lastSeenCounts) && join.SurfaceMeters(peer.Position()) <= spacingHoldMeters
 	if present && holdUnheard(state, input) {
-		return holdForTrack(rec, input, peer, join.SurfaceMeters(peer.Position()), false, hold)
+		outcome, err := holdForTrack(rec, input, peer, join.SurfaceMeters(peer.Position()), false, hold)
+		return contract.Separating(outcome), err
 	}
 	place := "holding for merge:" + hold.Node
 	if !present {

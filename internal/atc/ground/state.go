@@ -153,8 +153,11 @@ type TaxiInstruction struct {
 	ReservedTo string `json:"reservedTo,omitempty"`
 	// GivenBack is that the rest was taken and given back while Tower could not clear
 	// the crossing, and WayID the question of Tower's it was last taken for (way_back.go).
-	GivenBack bool   `json:"givenBack,omitempty"`
-	WayID     string `json:"wayId,omitempty"`
+	GivenBack bool `json:"givenBack,omitempty"`
+	// Standing is an arrival that has not moved since it was given this route where it
+	// stood (stranded.go).
+	Standing bool   `json:"standing,omitempty"`
+	WayID    string `json:"wayId,omitempty"`
 }
 
 // taxiElement is a taxi instruction as an element: where to, the way, the
@@ -286,6 +289,8 @@ type State struct {
 	HoldID      string    `json:"holdId,omitempty"`
 	HoldAt      time.Time `json:"holdAt,omitzero"`
 	HoldUnheard bool      `json:"holdUnheard,omitempty"`
+	// HoldOwed is when the first of the holds dropped unsaid was decided (whileItFits).
+	HoldOwed time.Time `json:"holdOwed,omitzero"`
 	// ClearSince is since when the way ahead of a held aircraft has been clear.
 	// Zero is traffic still there.
 	ClearSince time.Time `json:"clearSince,omitzero"`
@@ -295,7 +300,8 @@ type State struct {
 	ResumedFrom string `json:"resumedFrom,omitempty"`
 	// RampHeld is the aircraft an arrival was stopped short of the stand for:
 	// a departure coming out of the lane it is going into, or standing on
-	// the stand it was sent to (watchRamp). RampHeldAt is since when.
+	// the stand it was sent to, or for either an aircraft standing on its way with no
+	// route of its own (watchRamp). RampHeldAt is since when.
 	RampHeld   string    `json:"rampHeld,omitempty"`
 	RampHeldAt time.Time `json:"rampHeldAt"`
 	// HeardCallsign is the callsign the pilot calls themselves, kept only while
@@ -1039,6 +1045,14 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		s.HoldID, s.HoldUnheard = "", !payload.Delivered
+		if payload.Unsaid && s.Merge == nil {
+			if s.HoldOwed.IsZero() {
+				s.HoldOwed = s.HoldAt
+			}
+			s.endSpacingHold()
+		} else {
+			s.HoldOwed = time.Time{}
+		}
 
 	case eventTaxiRerouted:
 		if _, err := contract.DecodeEvent[taxiRerouted](contract.RoleGround, event); err != nil {
@@ -1166,6 +1180,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.forgetHandoff()
 
+	case eventTaxiBegun:
+		if s.Taxi != nil {
+			s.Taxi.Standing = false
+		}
+
 	case eventTaxiResumed:
 		payload, err := contract.DecodeEvent[taxiResumed](contract.RoleGround, event)
 		if err != nil {
@@ -1264,6 +1283,8 @@ type wayClear struct {
 // holdSettled is word of whether the pilot heard the hold.
 type holdSettled struct {
 	Delivered bool `json:"delivered,omitempty"`
+	// Unsaid is one dropped because it had come too late: the pilot was never told.
+	Unsaid bool `json:"unsaid,omitempty"`
 }
 
 // holdReadBack is the standing "hold position" read back correctly.

@@ -23,6 +23,9 @@ import (
 // the hold, so being wrong costs two calls and nothing else.
 const holdUnknownAfter = 4 * time.Minute
 
+// holdFitsAtLeast is the least a hold is given to be said: about one call before it.
+const holdFitsAtLeast = 5 * time.Second
+
 // holdWaiting reports a hold that may still be waiting to be said.
 func holdWaiting(state State, input contract.Input) bool {
 	return state.HoldID != "" && input.Since().Sub(state.HoldAt) < holdUnknownAfter
@@ -52,6 +55,24 @@ func holdForTrack(rec *recorder, input contract.Input, ahead contract.Track, met
 	}
 	return rec.instruct(input, contract.CategoryInstruction, address(input.Flight.Callsign, words),
 		[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
+}
+
+// whileItFits is a hold for traffic that is on the move, said only while it still stops
+// the aircraft where it was meant to: before it has gone this far. Later it would stop it
+// somewhere else, or for traffic long gone. It is then dropped, and the next report
+// decides again, with the place in line the first one had.
+//
+// One for an aircraft standing still is never dropped: that one is where it was, and
+// however late the words come they are the only ones that stop this aircraft short of it.
+func whileItFits(outcome contract.Outcome, state State, input contract.Input, ahead contract.Track, meters float64) contract.Outcome {
+	speed := input.World.Ownship.GroundspeedKts * metersPerSecondPerKnot
+	if said := outcome.Transmission; said != nil && speed > 0 && ahead.Motion == contract.MotionMoving {
+		said.StaleAt = input.Since().Add(max(holdFitsAtLeast, time.Duration(meters/speed*float64(time.Second))))
+		if input.Since().Sub(state.HoldOwed) < holdUnknownAfter {
+			said.OwedSince = state.HoldOwed
+		}
+	}
+	return outcome
 }
 
 // sayContinue ends the hold. Where the way cleared while the hold was still

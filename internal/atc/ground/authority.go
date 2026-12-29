@@ -47,17 +47,17 @@ const (
 // Without the port Ground still taxis aircraft. A single console sees every
 // route it has issued; what it cannot do is coordinate with a second one.
 func (m *Module) reserveRoute(ctx context.Context, input contract.Input, path []string, to string) (contract.SurfaceReservation, bool) {
-	return m.reserve(ctx, input, path, to, false)
+	return m.reserve(ctx, input, path, to, false, nil)
 }
 
 // reserveNewRoute is reserveRoute for a route this flight does not have yet. It is
 // refused too for pavement an aircraft waiting to cross has asked for again
-// (way_back.go).
-func (m *Module) reserveNewRoute(ctx context.Context, input contract.Input, path []string, to string) (contract.SurfaceReservation, bool) {
-	return m.reserve(ctx, input, path, to, true)
+// (way_back.go), unless this one was pushed out, by the path given, into its way.
+func (m *Module) reserveNewRoute(ctx context.Context, input contract.Input, path []string, to string, pushed []string) (contract.SurfaceReservation, bool) {
+	return m.reserve(ctx, input, path, to, true, pushed)
 }
 
-func (m *Module) reserve(ctx context.Context, input contract.Input, path []string, to string, fresh bool) (contract.SurfaceReservation, bool) {
+func (m *Module) reserve(ctx context.Context, input contract.Input, path []string, to string, fresh bool, pushed []string) (contract.SurfaceReservation, bool) {
 	if m.zones == nil || len(path) < 2 {
 		return contract.SurfaceReservation{Granted: true}, false
 	}
@@ -76,6 +76,10 @@ func (m *Module) reserve(ctx context.Context, input contract.Input, path []strin
 		return contract.SurfaceReservation{}, true
 	}
 	reservation, err := m.zones.Reserve(ctx, taking)
+	if err == nil && !reservation.Granted && m.inTheWay(ctx, input, pushed, reservation.Conflicts) {
+		taking, asked = taking[:len(taking)-len(asked)], nil
+		reservation, err = m.zones.Reserve(ctx, taking)
+	}
 	if err != nil {
 		// Another console may already have given this pavement away, so an
 		// unreachable authority refuses the route.

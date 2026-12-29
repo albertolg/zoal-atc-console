@@ -34,8 +34,9 @@ type Places interface {
 	// magnetic + variation.
 	Variation(at Point) float64
 	// Exit is the way off a runway for an aircraft rolling out on it: to
-	// the hold line ahead and past it onto the taxiway. Nil where none.
-	Exit(airport, runway string, position Point, headingDeg float64) []Point
+	// the hold line ahead and past it onto the taxiway, where an aircraft of this
+	// size stops. Nil where none.
+	Exit(airport, runway string, position Point, headingDeg float64, size Size) []Point
 }
 
 // LandingDecisionFt is how far above the runway an aircraft with no landing
@@ -298,7 +299,7 @@ func arrival(places Places, airport string, e contract.Element) ([]Leg, bool) {
 func (f *Flight) exitVia(airport, runway string, places Places) {
 	f.now.ExitAirport, f.now.ExitRunway = airport, runway
 	f.exit = func(position Point, headingDeg float64) []Point {
-		return places.Exit(airport, runway, position, headingDeg)
+		return places.Exit(airport, runway, position, headingDeg, f.Perf.Size)
 	}
 }
 

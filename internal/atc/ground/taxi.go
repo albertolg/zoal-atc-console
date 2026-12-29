@@ -49,7 +49,19 @@ type amendment struct {
 
 // taxiAround is taxi with an amendment: the taxi planned again by Ground rather
 // than asked for.
+//
+// An aircraft given no route keeps none of the pavement its gate was chosen by. To
+// everybody else it would be one on its way over it, standing there for good.
 func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement, change amendment) (contract.Outcome, error) {
+	rec.reached = nil
+	outcome, err := m.planTaxi(ctx, rec, state, input, judged, change)
+	if len(rec.reached) > 0 && m.zones != nil && (err != nil || !issues(outcome)) {
+		_ = m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, rec.reached...)
+	}
+	return outcome, err
+}
+
+func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input contract.Input, judged judgement, change amendment) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
 	request := assembleTaxiConversation(state, input, judged)
 	field, issue := m.field(ctx, input)
@@ -230,7 +242,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	}
 	holds := field.holdPoints(places, arrival, flow)
 	reservedTo := reserveUpTo(field, places, path, arrival, destination.place, holds)
-	reservation, authoritative := m.reserveNewRoute(ctx, input, places, reservedTo)
+	reservation, authoritative := m.reserveNewRoute(ctx, input, places, reservedTo, state.standsPushed())
 	if authoritative && !reservation.Granted {
 		rec.refused = reservation.Conflicts
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
@@ -309,6 +321,7 @@ func (m *Module) taxiAround(ctx context.Context, rec *recorder, state State, inp
 	// hears the words.
 	taxi.GiveWayAt = giveWayAt
 	instruction.Taxi = &taxi
+	instruction.Standing = m.markStanding(ctx, input, instruction.Inbound)
 	rec.Add(eventTaxiIssued, taxiIssued{Instruction: instruction})
 	if follow != nil {
 		rec.Add(eventTaxiFollowsTraffic, taxiFollowsTraffic{

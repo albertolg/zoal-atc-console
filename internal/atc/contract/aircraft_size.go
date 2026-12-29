@@ -9,6 +9,8 @@ type AircraftSize struct {
 	// Engine is the published engine class: "jet", "turboprop", "piston"
 	// and so on, which is what a stand's aircraft classes are written in.
 	Engine string `json:"engine,omitempty"`
+	// LengthFt is from nose to tail, 0 where it is not published.
+	LengthFt float64 `json:"length_ft,omitempty"`
 }
 
 // CodeLetter is the ICAO aerodrome reference code letter for the wingspan

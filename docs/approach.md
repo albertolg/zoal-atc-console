@@ -4889,25 +4889,64 @@ to +16.8). It does no harm there, and is not shown to be an improvement.
 
 **Tests.** `TestAnInstructionKeepsThePlaceOfOneStillInLine`, at the recorded times. Not verified in the simulator.
 
-## A138: a missed approach nobody reported, after an approach begun at a fix
+## A138: a missed approach nobody reported, on an approach the aircraft flew itself
 
-**What happened.** Simulated Denver, 28 December 2026 (kden/6). UAL1047 was cleared for the ILS to 35R from PURRL at 15,000 ft and 450 knots, and was too
-high for it. It flew over the runway at 10,000 ft and was told to climb for traffic seven miles beyond it. It then flew the published missed approach to its
-hold and told nobody. It was still there two hours and twenty minutes later, on record as cleared, and was given nothing more to do.
+**What happened.** Simulated Denver, 28 December 2026 (kden/6). UAL1047 was cleared for the ILS to 35R from the end of its arrival, "until PURRL", and was too
+high for it (A139). It flew over the runway at 10,000 ft and was told to climb for traffic seven miles beyond it. It then flew the published missed approach to
+its hold and told nobody. It was still there two hours and twenty minutes later, on record as cleared, and was given nothing more to do.
 
-**Why.** An arrival plainly not flying the approach it was cleared for has its clearance cancelled and is vectored again (`not_joining.go`), but one begun at a fix
-was left out, because the way to the fix and from it is the pilot's own navigation.
+**Why.** An arrival plainly not flying the approach it was cleared for has its clearance cancelled and is vectored again (`not_joining.go`), but only one
+cleared on a turn onto final. The way to the final along an arrival, or from a fix, is the pilot's own navigation.
 
-**What changed** (`clearedAlone`, `pastRunwayNM`). It is left out only until it is five miles past its runway. There, flying further away for 90 seconds in four
-positions, it counts like any other, climbing or not. It is not turned until it has climbed to where the missed approach goes, or to where the final is
-joined if that is lower. Five miles is further than an aircraft circles to land. The way to a fix on the
-approach never leads further from the runway there, and a procedure turn is on the other side of it.
+**What changed** (`ownWay`, `pastRunwayNM`). That is left to the pilot only until five miles past the runway. There, flying further away for 90 seconds in four
+positions, the aircraft counts like any other, climbing or not. It is not turned until it has climbed to where the missed approach goes, or to where the final is
+joined if that is lower. Five miles is further than an aircraft circles to land, and a procedure turn is on the other side of the runway. One still on the path
+of its arrival is left alone.
 
 **What does not change.** A missed approach the pilot or Tower reported, an aircraft with Tower, an emergency, a visual and a curved approach are left alone. Not
 more than two clearances are cancelled this way.
 
-**What pilots hear.** "Cancel approach clearance, turn left heading ...", once they have climbed, five miles or more past the runway with nothing said.
+**What pilots hear.** "Cancel approach clearance, turn right heading ...", once they have climbed, five miles or more past the runway with nothing said.
 
-**Left open.** Why it was cleared for the approach that high and fast.
+**Tests.** `TestAnApproachTheAircraftFlewItselfIsOverPastItsRunway`, on the recorded track, and `TestAnApproachTheAircraftFliesItselfIsLeftToThePilot`. Not verified in
+the simulator.
 
-**Tests.** `TestAnApproachBegunAtAFixIsOverPastItsRunway`, on the recorded track, and `TestAnApproachBegunAtAFixIsLeftToThePilot`. Not verified in the simulator.
+## A139: cleared for the approach from its arrival, far too high for it
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/6). UAL1047 was cleared for the ILS to 35R from its arrival at 15,285 ft, 19 miles of track from the
+final approach fix. It had been held up there for traffic, at 13,900 and then 15,000 ft. It crossed the runway at 10,000 ft (A138).
+
+**Why.** An approach begun at a fix is not given where a normal descent does not reach the final approach fix (`directTo`). One joined from the arrival was not
+checked for height at all (`clearFromArrival`).
+
+**What changed** (`tooHighToJoin`). The same check, along what is left of the arrival and the approach: 300 feet a mile, the top of what 7110.65 4-8-1 calls a normal
+descent. An aircraft above that is vectored as one with no approach to join, and comes down on the way. One whose way cannot be measured is
+cleared as before. Of 10 aircraft cleared this way at Denver in three flights UAL1047 is the only one it stops; the others were at 12,000 ft or below.
+
+**Left open.** Speed is not looked at. UAL1047 had 450 knots, but so had others that landed.
+
+**What pilots hear.** A heading and a descent in place of the approach clearance, when they are too high for it.
+
+**Tests.** `TestAnArrivalTooHighForTheApproachIsNotClearedFromItsRoute`. Not verified in the simulator.
+
+## A149: cleared for the approach on final, far too high for it
+
+**What happened.** The arrivals model, 28 December 2026. Three aircraft lined up on the final were cleared for the ILS to 27C with thousands of feet to lose. They
+crossed the runway at over 10,000 ft and were still coming down 9 to 13 miles beyond it. No recorded flight at Denver shows it.
+
+**Why.** An arrival is not turned onto the final above the glidepath (`tooHigh`), nor cleared from its arrival too high for it (A139). One already on the final was
+cleared with no look at its height (`clearEstablished`).
+
+**What changed** (`tooHighOnFinal`). An aircraft on the final is not cleared yet if it is more than 300 ft above the glidepath and would need more than 300 feet a mile to
+be at the altitude the final is joined at where the glidepath is. It is vectored like any other arrival too high to turn in: out and back, or a
+three-sixty where that is not enough. One below that altitude is cleared as before, and so are one in an emergency and one the ground leaves no vector for.
+
+**It does not go round for ever.** The limits are those of every vectored arrival, two extensions and one three-sixty. Then it is turned in and cleared, whatever its
+height. A pilot who never comes down gets there too, in five instructions at most in the test.
+
+**What does not change.** A visual, and an approach with a curved final.
+
+**What pilots hear.** On final and far too high, a heading out and "vectors ILS runway ..." in place of the clearance, which comes with the turn back in.
+
+**Tests.** `high_on_final_test.go`, `TestAnAircraftTooHighOnFinalIsClearedWhereItCannotBeVectored`. Not measured in the arrivals model yet, and not verified in the
+simulator.

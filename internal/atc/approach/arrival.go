@@ -81,6 +81,29 @@ func (m *Module) joinsFromArrival(ctx context.Context, input contract.Input, fie
 	return arrivalJoin{arrival: arrival, approach: approach, transition: end, until: until, untilFt: untilFt}, true
 }
 
+// tooHighToJoin reports an aircraft that would have to come down faster than a normal
+// descent to be where the final is joined by the final approach fix, along the arrival
+// and the approach. One whose way cannot be measured is not known to be.
+func (m *Module) tooHighToJoin(ctx context.Context, input contract.Input, f final, join arrivalJoin, runway string) bool {
+	points, nearest, flying := m.alongArrival(ctx, input.World.Ownship, f.field, join.arrival.Path(runway, ""))
+	legs := join.approach.Path(runway, join.transition)
+	places, placed := m.place(ctx, f, legs)
+	if !flying || !placed {
+		return false
+	}
+	miles, reaches := milesToFinalFix(legs, places, 0)
+	if !reaches {
+		return false
+	}
+	here := input.World.Ownship.Position()
+	for _, ahead := range points[nearest+1:] {
+		fix := geo.At(ahead.latitude, ahead.longitude)
+		miles += here.DistanceNM(fix)
+		here = fix
+	}
+	return input.World.Ownship.AltitudeFtMSL-float64(f.interceptFt) > miles*normalDescentFtPerNM
+}
+
 // filedArrival is the arrival the filed route ends on, published by this
 // field: the last word of the route that names one of its STARs.
 func filedArrival(field contract.Airport, route string) (contract.Procedure, bool) {

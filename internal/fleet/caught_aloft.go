@@ -78,11 +78,16 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	if level > 0 {
 		fl.Altitude(float64(level))
 	}
-	if !comingDown(p) && (goingUp(p) || state.AltitudeFt >= motion.SpeedLimitFt) {
-		// Its speed is where its climb had got to, not one it was assigned. One
-		// coming down, or level near a field, is flown at the speed it was
-		// slowed to.
+	switch high := state.AltitudeFt >= motion.SpeedLimitFt; {
+	case !comingDown(p) && (goingUp(p) || high):
+		// Its speed is where its climb had got to, not one it was assigned.
 		fl.Speed(0)
+	case high:
+		// Coming down, what it keeps is its airspeed: SWA4578, taken over at 442
+		// knots high up, had still 442 at 13,500 feet, 24 miles from Denver.
+		fl.KeepAirspeed()
+	default:
+		// Low, or level near a field, it is flown at the speed it was slowed to.
 	}
 	if !s.board(ctx, f, flightID, fl, fixes, base, 0, now) {
 		// Not flown here. Another console flying it holds the same code under

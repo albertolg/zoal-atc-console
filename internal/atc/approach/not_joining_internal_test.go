@@ -101,7 +101,6 @@ func TestAnApproachIsNotCancelledForAnyOther(t *testing.T) {
 		"in an emergency":                func(a *flownOn) { a.state.Emergency = &Emergency{} },
 		"on a visual":                    func(a *flownOn) { a.state.Approach.Kind = "visual" },
 		"on a curved approach":           func(a *flownOn) { a.state.Approach.Curved = true },
-		"on its published route":         func(a *flownOn) { a.state.Approach.OffRoute = false },
 		"not yet heard":                  func(a *flownOn) { a.state.Approach.Heard, a.state.Approach.ReadBack = false, false },
 		"cancelled twice, and no longer": func(a *flownOn) { a.state.Cancelled = mostCancelled },
 	} {
@@ -115,6 +114,12 @@ func TestAnApproachIsNotCancelledForAnyOther(t *testing.T) {
 		a := ohareArrival(14, -1, 205, 4000)
 		a.cleared()
 		a.state.Approach.From = "WAVIE"
+		assert.Nil(t, a.goesOn(t, 5*time.Minute))
+	})
+	t.Run("on its published route, through the final short of the runway", func(t *testing.T) {
+		a := ohareArrival(14, -1, 205, 4000)
+		a.cleared()
+		a.state.Approach.OffRoute = false
 		assert.Nil(t, a.goesOn(t, 5*time.Minute))
 	})
 	t.Run("on the final", func(t *testing.T) {
@@ -287,27 +292,14 @@ func TestAReadbackOfTheInstructionBeforeAClearanceWaitingIsNotWrong(t *testing.T
 	assert.Equal(t, contract.ElementClearedApproach, wrong.Transmission.Elements[0].Kind)
 }
 
-// ual1047 is UAL1047 at a simulated Denver, cleared from PURRL for the ILS to 35R and too
-// high for it, a mile short of the runway. It flew over it and the published missed
-// approach to its hold, told nobody, and was there two hours later, still on record as
-// cleared.
+// ual1047 is UAL1047 at a simulated Denver, cleared for the ILS to 35R from the end of
+// its arrival at PURRL and too high for it, a mile short of the runway. It flew over it
+// and the published missed approach to its hold, told nobody, and was there two hours
+// later, still on record as cleared.
 func ual1047(t *testing.T) *flownOn {
 	t.Helper()
-	a := denverArrival("35R", 39.8420, -104.6454, 10565, 319, 305)
-	end := func(ident string, latitude, longitude float64) contract.RunwayEnd {
-		return contract.RunwayEnd{Ident: ident, LatitudeDeg: latitude, LongitudeDeg: longitude}
-	}
-	a.m.surfaces = contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
-		return contract.Surface{AirportID: "KDEN", Runways: []contract.Runway{
-			{Ends: []contract.RunwayEnd{end("35R", 39.832019, -104.641726), end("17L", 39.864951, -104.641315)}}}}, true, nil
-	})
-	a.m.airports = contract.AirportsFunc(func(context.Context, string) (contract.Airport, bool, error) {
-		return contract.Airport{ICAO: "KDEN", Country: "United States", LatitudeDeg: 39.8617, LongitudeDeg: -104.6732, ElevationFt: 5434,
-			TransitionAltitudeFt: 18000, MagneticVariationDeg: -8, MagneticVariationKnown: true,
-			Procedures: []contract.Procedure{denverILS("I35R", "35R", "DRUMM", "FRONZ", 353)}}, true, nil
-	})
-	a.input.Flight.Callsign = "UAL1047"
-	a.state.Approach = &Clearance{Kind: "ils", Ident: "I35R", Runway: "35R", From: "PURRL", FromFt: 10900, OffRoute: true, Heard: true, ReadBack: true}
+	a := denver35R(39.8420, -104.6454, 10565, 319, 305)
+	a.state.Approach = &Clearance{Kind: "ils", Ident: "I35R", Runway: "35R", SpeedKts: 170, Heard: true, ReadBack: true}
 	a.state.Approach.ID = "clearance"
 	return a
 }
@@ -350,19 +342,24 @@ func (a *flownOn) asRecorded(t *testing.T, track [][7]float64) (*contract.Transm
 	return nil, 0
 }
 
-func TestAnApproachBegunAtAFixIsOverPastItsRunway(t *testing.T) {
-	a := ual1047(t)
-	said, after := a.asRecorded(t, overflew)
-	require.NotNil(t, said)
-	assert.Contains(t, said.Text, "cancel approach clearance, turn ")
-	assert.Less(t, after, 6.0, "minutes, and before it was in the hold")
-	assert.Greater(t, a.input.World.Ownship.AltitudeFtMSL, 8700.0, "it climbs before it is turned")
-	assert.Nil(t, a.state.Approach)
-	require.NotNil(t, a.state.Vectoring, "it is worked again")
-	assert.Equal(t, "I35R", a.state.Vectoring.Ident)
+func TestAnApproachTheAircraftFlewItselfIsOverPastItsRunway(t *testing.T) {
+	for name, from := range map[string]string{"from its arrival, as recorded": "", "from a fix": "PURRL"} {
+		t.Run(name, func(t *testing.T) {
+			a := ual1047(t)
+			a.state.Approach.From, a.state.Approach.OffRoute = from, from != ""
+			said, after := a.asRecorded(t, overflew)
+			require.NotNil(t, said)
+			assert.Contains(t, said.Text, "cancel approach clearance, turn ")
+			assert.Less(t, after, 6.0, "minutes, and before it was in the hold")
+			assert.Greater(t, a.input.World.Ownship.AltitudeFtMSL, 8700.0, "it climbs before it is turned")
+			assert.Nil(t, a.state.Approach)
+			require.NotNil(t, a.state.Vectoring, "it is worked again")
+			assert.Equal(t, "I35R", a.state.Vectoring.Ident)
+		})
+	}
 }
 
-func TestAnApproachBegunAtAFixIsLeftToThePilot(t *testing.T) {
+func TestAnApproachTheAircraftFliesItselfIsLeftToThePilot(t *testing.T) {
 	straight := func(minutes int, latitude, longitude, altitudeFt, track, knots, climb float64) (flown [][7]float64) {
 		here := geo.At(latitude, longitude)
 		for i := range minutes * 6 {
@@ -396,13 +393,16 @@ func TestAnApproachBegunAtAFixIsLeftToThePilot(t *testing.T) {
 		"a curved approach":                 {overflew, func(s *State) { s.Approach.Curved = true }},
 		"a visual":                          {overflew, func(s *State) { s.Approach.Kind = "visual" }},
 	} {
-		t.Run(name, func(t *testing.T) {
-			a := ual1047(t)
-			if c.but != nil {
-				c.but(&a.state)
-			}
-			said, after := a.asRecorded(t, c.track)
-			assert.Nil(t, said, "cancelled after %.1f minutes", after)
-		})
+		for _, from := range []string{"", "PURRL"} {
+			t.Run(name+" "+from, func(t *testing.T) {
+				a := ual1047(t)
+				a.state.Approach.From, a.state.Approach.OffRoute = from, from != ""
+				if c.but != nil {
+					c.but(&a.state)
+				}
+				said, after := a.asRecorded(t, c.track)
+				assert.Nil(t, said, "cancelled after %.1f minutes", after)
+			})
+		}
 	}
 }
