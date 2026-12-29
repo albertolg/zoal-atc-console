@@ -35,11 +35,13 @@ func TestATaxiStopsBehindTheAircraftAhead(t *testing.T) {
 	assert.Greater(t, f.State.GroundspeedKts, 5.0, "it moves on when the way is clear")
 }
 
-// One facing this aircraft is head on, and two that each stopped for the other
-// would never move; one on the next taxiway over is not in the way at all.
+// One on the next taxiway over is not in the way, nor is one on its stand. One that comes
+// the other way is Ground's to sort out while it moves (standoff.go).
 func TestATaxiIsNotHeldByTrafficNotAheadInItsLane(t *testing.T) {
 	for name, other := range map[string]func(Point) State{
-		"head on": func(p Point) State { return State{Position: metres(p, 90, 300), HeadingDeg: 270, OnGround: true} },
+		"head on": func(p Point) State {
+			return State{Position: metres(p, 90, 300), HeadingDeg: 270, GroundspeedKts: 10, OnGround: true}
+		},
 		"next taxiway": func(p Point) State {
 			return State{Position: metres(metres(p, 90, 300), 0, 60), HeadingDeg: 90, OnGround: true}
 		},

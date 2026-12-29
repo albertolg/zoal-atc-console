@@ -9,6 +9,8 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
+const metresPerFoot = 0.3048
+
 // Performance is how one class of aircraft flies (PerformanceOf). Speeds are
 // knots (groundspeed: there is no wind in this model), rates feet per minute.
 type Performance struct {
@@ -26,6 +28,13 @@ type Performance struct {
 	// rollout constants' (rollout.go).
 	LandingDecelKtsPerSec float64 `json:",omitempty"`
 	ExitKts               float64 `json:",omitempty"`
+	Size                  Size    `json:",omitzero"`
+}
+
+// Size is a type's own published dimensions, 0 where they are not known.
+type Size struct {
+	LengthM   float64 `json:",omitempty"`
+	WingspanM float64 `json:",omitempty"`
 }
 
 // Class is a kind of aircraft that flies alike: what its engines are, how
@@ -118,7 +127,12 @@ func ClassOf(icaoType string) Class {
 	return ClassNarrowbody
 }
 
-// PerformanceOf is the performance of an ICAO type designator: its class's.
+// PerformanceOf is the performance of an ICAO type designator: its class's, and its
+// own size.
 func PerformanceOf(icaoType string) Performance {
-	return performances[ClassOf(icaoType)]
+	perf := performances[ClassOf(icaoType)]
+	if size, sized := sizes.AircraftSize(context.Background(), strings.ToUpper(strings.TrimSpace(icaoType))); sized {
+		perf.Size = Size{LengthM: size.LengthFt * metresPerFoot, WingspanM: size.WingspanFt * metresPerFoot}
+	}
+	return perf
 }

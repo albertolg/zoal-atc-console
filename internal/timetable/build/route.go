@@ -47,9 +47,16 @@ type procedures struct {
 }
 
 type procedure struct {
-	name    string
-	fixes   map[string]bool
-	runways []string // none serves every runway
+	name     string
+	branches []branch
+	runways  []string // none serves every runway
+}
+
+// branch is one part of a procedure and the fixes on it: a runway's own, or one
+// with no runways, which every flight on the procedure may fly.
+type branch struct {
+	runways []string
+	fixes   []string
 }
 
 // charts is what a flight's route is read against: every fix and navaid,
@@ -136,13 +143,15 @@ func (c *charts) at(icao string) *procedures {
 func readProcedures(text string) *procedures {
 	out := &procedures{ends: navdata.ParseThresholds(text)}
 	for _, published := range navdata.ParseProcedures(text) {
-		p := procedure{name: published.Ident, fixes: map[string]bool{}, runways: published.Runways}
+		p := procedure{name: published.Ident, runways: published.Runways}
 		for _, segment := range published.Segments {
+			b := branch{runways: segment.Runways}
 			for _, leg := range segment.Legs {
 				if leg.Fix != "" {
-					p.fixes[leg.Fix] = true
+					b.fixes = append(b.fixes, leg.Fix)
 				}
 			}
+			p.branches = append(p.branches, b)
 		}
 		switch published.Kind {
 		case contract.ProcedureSID:
@@ -170,7 +179,8 @@ type filed struct {
 //	BOMET8 OMTOK DCT MIRUG DCT AMATU CAPTL5
 //
 // The SID is the origin's departure whose fixes the track passed most, serving
-// the runway it left, and its exit is the last of them passed. The STAR is the
+// the runway it left. Its exit is the last fix passed of those a flight off that
+// runway flies, and one that passed none of them did not fly it. The STAR is the
 // same at the destination, with the first of them as its entry. Between are
 // the airway points the track passed, in order, and only those: it also passes
 // VFR call-up points and approach waypoints, and no route is filed through
@@ -205,19 +215,25 @@ func (c *charts) file(f flown) filed {
 	var exit, entry string
 	outbound, inbound := flownBy(origin.sids, from), flownBy(destination.stars, to)
 	if sid := bestProcedure(outbound, origin.sids, out.departureRunway); sid != nil {
-		out.sid = sid.name
+		own := sid.fixes(out.departureRunway)
 		for _, p := range outbound {
-			if sid.fixes[p.ident] && p.when >= start {
+			if own[p.ident] && p.when >= start {
 				start, exit = p.when, p.ident
 			}
 		}
+		if exit != "" {
+			out.sid = sid.name
+		}
 	}
 	if star := bestProcedure(inbound, destination.stars, out.arrivalRunway); star != nil {
-		out.star = star.name
+		own := star.fixes(out.arrivalRunway)
 		for _, p := range inbound {
-			if star.fixes[p.ident] && p.when < end {
+			if own[p.ident] && p.when < end {
 				end, entry = p.when, p.ident
 			}
+		}
+		if entry != "" {
+			out.star = star.name
 		}
 	}
 	// On a short hop the two overlap: both are kept, with nothing between.
@@ -272,7 +288,7 @@ func bestProcedure(flown []passing, book []procedure, runway string) *procedure 
 			continue
 		}
 		shared := 0
-		for fix := range p.fixes {
+		for fix := range p.fixes("") {
 			if names[fix] {
 				shared++
 			}
@@ -287,13 +303,30 @@ func bestProcedure(flown []passing, book []procedure, runway string) *procedure 
 // serves is whether a procedure is flown from or to a runway. One published
 // for all of a set of parallels (ARINC's RW20B) is read as its left and its
 // right, and serves the one between them too.
-func (p *procedure) serves(runway string) bool {
-	if len(p.runways) == 0 || runway == "" || slices.Contains(p.runways, runway) {
+func (p *procedure) serves(runway string) bool { return servedBy(p.runways, runway) }
+
+func servedBy(runways []string, runway string) bool {
+	if len(runways) == 0 || runway == "" || slices.Contains(runways, runway) {
 		return true
 	}
 	number := strings.TrimRight(runway, "LCR")
-	return slices.Contains(p.runways, number) || runway == number+"C" &&
-		slices.Contains(p.runways, number+"L") && slices.Contains(p.runways, number+"R")
+	return slices.Contains(runways, number) || runway == number+"C" &&
+		slices.Contains(runways, number+"L") && slices.Contains(runways, number+"R")
+}
+
+// fixes is what a flight using that runway passes on the procedure. Another
+// runway's branch is not among them: a flight turned on course off its own can
+// pass over a fix of another by chance.
+func (p *procedure) fixes(runway string) map[string]bool {
+	own := map[string]bool{}
+	for _, b := range p.branches {
+		if servedBy(b.runways, runway) {
+			for _, fix := range b.fixes {
+				own[fix] = true
+			}
+		}
+	}
+	return own
 }
 
 // passing is a place a track passed, and when it was closest.

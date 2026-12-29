@@ -2,6 +2,7 @@ package ground_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,12 +18,16 @@ import (
 // aircraft asking to taxi to 22L.
 func ohareTaxi(t *testing.T, zones contract.SurfaceZones, callsign string) *scenario.Harness {
 	t.Helper()
+	return ohareTaxiNaming(t, zones, callsign, map[string]string{"destination": "runway 22L"})
+}
+
+// ohareTaxiNaming is ohareTaxi with what the pilot named. Departures are given 22L.
+func ohareTaxiNaming(t *testing.T, zones contract.SurfaceZones, callsign string, named map[string]string) *scenario.Harness {
+	t.Helper()
 	surface := ohare(t)
 	h, err := scenario.New(ground.New(ground.Dependencies{
-		Model: judging("taxi_request", 0.95, map[string]string{"destination": "runway 22L"}), Zones: zones,
-		Field: contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
-			return contract.RunwayInUse{Runway: "27L"}, true, nil
-		}),
+		Model: judging("taxi_request", 0.95, named), Zones: zones,
+		Field: &departing22L{},
 		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
 			return surface, true, nil
 		}),
@@ -32,6 +37,16 @@ func ohareTaxi(t *testing.T, zones contract.SurfaceZones, callsign string) *scen
 	h.Station(contract.StationView{ID: "KORD_GND", Facility: "KORD", FrequencyHz: groundChannel})
 	h.Tune(groundChannel)
 	return h
+}
+
+// departing22L is a field landing 27L that gives departures 22L.
+type departing22L struct{}
+
+func (*departing22L) InUse(_ context.Context, _ string, query contract.RunwayQuery) (contract.RunwayInUse, bool, error) {
+	if query.Operation == contract.RunwayForField {
+		return contract.RunwayInUse{Runway: "27L"}, true, nil
+	}
+	return contract.RunwayInUse{Runway: "22L"}, true, nil
 }
 
 // holding gives a flight the pavement along a path.
@@ -90,6 +105,49 @@ func TestATaxiHeldForReservedPavementIsSentRoundIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, after.Transmission)
 	assert.Equal(t, taxi.Path, groundState(t, h).Taxi.Path)
+}
+
+// A pilot who asks to taxi and names no runway is given the one in use, and is sent
+// round like any other. These are UAL1094's positions.
+func TestATaxiHeldThatNamedNoRunwayIsSentRoundToo(t *testing.T) {
+	zones := newAuthority()
+	holding(zones, "UAL441", "pushback", "s200", "j198", "n239")
+	zones.give(contract.Intersection("KORD", "UAL441", "j198", "n239", ""))
+	h := ohareTaxiNaming(t, zones, "UAL1094", nil)
+	world := standingAt(41.982887, -87.905919)
+	world.Ownship.HeadingDeg = 90
+	heldAt(t, h, world)
+	h.Advance(2 * time.Minute)
+	round, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, round.Transmission)
+	assert.Contains(t, round.Transmission.Text, "new route, taxi to runway two two left via Golf")
+}
+
+// Pavement an aircraft waiting to cross has asked for again refuses a new route, and
+// was not gone round: the same route was planned each time.
+func TestATaxiHeldForAWayWantedIsSentRoundIt(t *testing.T) {
+	zones := newAuthority()
+	free := ohareTaxi(t, newAuthority(), "UAL1094")
+	world := standingAt(41.982887, -87.905919)
+	world.Ownship.HeadingDeg = 90
+	_, err := free.World(world).Pilot(t.Context(), "Ground, request taxi")
+	require.NoError(t, err)
+	usual := groundState(t, free).Taxi
+	require.NotNil(t, usual)
+	require.Contains(t, usual.Path, "n239", "by Victor")
+	at := slices.Index(usual.Path, "n239")
+	mark := contract.Segment("KORD", "CROSSING", usual.Path[at+1], usual.Path[at])
+	mark.Place = "wanted for a crossing " + mark.Place
+	zones.give(mark)
+
+	h := ohareTaxi(t, zones, "UAL1094")
+	heldAt(t, h, world)
+	h.Advance(2 * time.Minute)
+	round, err := h.WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, round.Transmission)
+	assert.Contains(t, round.Transmission.Text, "new route, taxi to runway two two left")
 }
 
 // SKW5890 waited behind the stream to 27L at minute 128. The free way joined Bravo

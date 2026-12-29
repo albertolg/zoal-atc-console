@@ -10,6 +10,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	atcruntime "github.com/x-z7a/zoal-atc-console/internal/atc/runtime"
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
 	"github.com/x-z7a/zoal-atc-console/test/scenario"
 )
@@ -26,6 +27,8 @@ type bound struct {
 	said  *contract.Transmission
 	acts  time.Time
 	words []string
+	// ahead is its holds that go ahead of routine calls.
+	ahead int
 }
 
 func (b *bound) track(now time.Time) contract.Track {
@@ -91,6 +94,9 @@ func taxiOn(t *testing.T, minutes int, third passing, both ...*bound) float64 {
 			if out := tick(t, b.h, b.view(both[1-i], third, now.Add(2*time.Second))); out.Transmission != nil {
 				b.said, b.acts = out.Transmission, now.Add(9*time.Second)
 				b.words = append(b.words, now.Sub(scenarioNow).String()+" "+out.Transmission.Text)
+				if out.Transmission.Separates {
+					b.ahead++
+				}
 			}
 		}
 	}
@@ -137,6 +143,7 @@ func TestTwoBoundForOneJunctionDoNotBothHold(t *testing.T) {
 
 	nearest := taxiOn(t, 4, southwest1445, southwest, frontier)
 	t.Log(nearest, southwest.words, frontier.words)
+	assert.Equal(t, [2]int{1, 0}, [2]int{southwest.ahead, frontier.ahead}, "only the hold for the junction")
 	junction := geo.At(39.853071, -104.682038)
 	for _, b := range []*bound{southwest, frontier} {
 		assert.Greater(t, junction.SurfaceMeters(b.flight.State.Position), 300.0, "%s is through: %v", b.callsign, b.words)
@@ -165,6 +172,7 @@ func TestTwoToldToGiveWayAtOneJunctionDoNotBothStand(t *testing.T) {
 
 	nearest := taxiOn(t, 4, nobody, united, southwest)
 	t.Log(nearest, united.words, southwest.words)
+	assert.Equal(t, 1, united.ahead)
 	junction := geo.At(39.852307, -104.666383)
 	for _, b := range []*bound{united, southwest} {
 		assert.Greater(t, junction.SurfaceMeters(b.flight.State.Position), 300.0, "%s is through: %v", b.callsign, b.words)
@@ -248,4 +256,51 @@ func TestTheFirstIsSentOnWhenItsPilotAsks(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, answer.Transmission)
 	assert.Contains(t, answer.Transmission.Text, "continue taxi")
+}
+
+// SKW5267 stood on Green at Denver behind a queue that had gone, and SKW5315 came along Charlie
+// Sierra to the same junction. SKW5315 had been told to hold, but the words waited 47 seconds for
+// the channel and it taxied on. SKW5267 was told "continue taxi", and the two stopped 14 metres
+// apart. These are SKW5315's positions; it hears nothing.
+func TestAStandingAircraftIsNotSentPastOneStillRolling(t *testing.T) {
+	zones, inUse := newAuthority(), "34R"
+	first, other := denverFor(t, "SKW5267", "runway 34R", &inUse, zones), denverFor(t, "SKW5315", "runway 34R", &inUse, zones)
+	issuedTaxi(t, first, standing(39.86016, -104.68165, 298))
+	issuedTaxi(t, other, standing(39.862012, -104.677078, 248))
+	require.True(t, holds(t, zones, "SKW5315", "n401", "n403"), "both go by the junction")
+
+	itsOwn, err := zones.Reserve(t.Context(), []contract.SurfaceZone{contract.Segment("KDEN", "UAL2329", "n4", "s121")})
+	require.True(t, err == nil && itsOwn.Granted, "the leader is on a route of its own")
+	leader := stopped("UAL2329", 39.860726, -104.682, scenarioNow)
+	rolling := standing(39.86016, -104.68165, 298, leader)
+	rolling.Ownship.GroundspeedKts = 6
+	held := tick(t, first, rolling)
+	require.NotNil(t, held.Transmission)
+	heard(t, first, held.Transmission.ID)
+
+	view := func(at geo.Point, now time.Time) contract.WorldView {
+		seen := stopped("SKW5315", at.LatitudeDeg, at.LongitudeDeg, now)
+		seen.Identification = contract.IdentificationReported
+		seen.Motion, seen.GroundspeedKts, seen.GroundTrackDeg = contract.MotionMoving, 15, 270
+		return standing(39.86016, -104.68165, 298, seen)
+	}
+	now := scenarioNow
+	report := func(at geo.Point) atcruntime.Result {
+		now = now.Add(6 * time.Second)
+		first.Advance(6 * time.Second)
+		return tick(t, first, view(at, now))
+	}
+	for _, east := range []float64{371, 308, 262, 215, 169, 123, 76, 30} {
+		at := geo.At(39.861360, -104.682+east/85350)
+		require.Nil(t, report(at).Transmission, "SKW5315 is %v metres off and rolling", east)
+	}
+	var said []string
+	for _, west := range []float64{100, 200, 300, 400, 500, 600} {
+		at := geo.At(39.861360, -104.682-west/85350)
+		if out := report(at); out.Transmission != nil {
+			said = append(said, out.Transmission.Text)
+		}
+	}
+	require.Len(t, said, 1)
+	assert.Contains(t, said[0], "continue taxi")
 }

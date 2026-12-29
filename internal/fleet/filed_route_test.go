@@ -140,6 +140,65 @@ func TestTheProceduresARouteNamesAreFiledAsTheirFixes(t *testing.T) {
 	}(), "with no fields to read procedures from, the places alone, as before")
 }
 
+// EXTAN7 off Denver goes on past EXTAN to CABET and SHAYK, and UAL2637's route
+// left it at EXTAN for TXC. Drawn whole, the flight went 109 NM on to SHAYK,
+// turned round and came back to EXTAN. CLASH5 is the same at its other end:
+// SKW5391's route joined it at ROOTZ, and drawn whole it went back to CLASH.
+// Positions are the simulator's.
+func TestAProcedureIsFiledOnlyAsFarAsTheRouteFollowsIt(t *testing.T) {
+	leg := func(fix string) contract.ProcedureLeg { return contract.ProcedureLeg{Fix: fix, Path: "TF"} }
+	legs := func(fixes ...string) (out []contract.ProcedureLeg) {
+		for _, fix := range fixes {
+			out = append(out, leg(fix))
+		}
+		return out
+	}
+	places := fixesByName{}
+	for ident, at := range map[string][2]float64{
+		"EXTAN": {39.7433, -103.7572}, "CABET": {39.5942, -102.0108}, "SHAYK": {39.5456, -101.4095},
+		"TXC": {39.6983, -103.2149}, "AVNEW": {39.5190, -104.4222}, "CLASH": {39.2864, -103.6989},
+		"EVRLY": {39.4417, -103.9932}, "JURKY": {39.5555, -104.1908}, "ROOTZ": {39.6939, -104.5500},
+		"RPIDS": {39.7429, -104.6468},
+	} {
+		places[ident] = []navdata.Fix{{Ident: ident, LatitudeDeg: at[0], LongitudeDeg: at[1]}}
+	}
+	data := routeData{fixesByName: places, airports: map[string]*navdata.Airport{
+		"KDEN": {LatitudeDeg: 39.8617, LongitudeDeg: -104.6731, Procedures: []contract.Procedure{
+			{Kind: contract.ProcedureSID, Ident: "EXTAN7", Segments: []contract.ProcedureSegment{
+				{Kind: contract.SegmentCommon, Legs: legs("EXTAN", "CABET", "SHAYK")},
+			}},
+			{Kind: contract.ProcedureSID, Ident: "ROUND1", Segments: []contract.ProcedureSegment{
+				{Kind: contract.SegmentCommon, Legs: legs("EXTAN", "CABET", "TXC", "EXTAN", "SHAYK")},
+			}},
+			{Kind: contract.ProcedureSTAR, Ident: "CLASH5", Segments: []contract.ProcedureSegment{
+				{Kind: contract.SegmentCommon, Legs: legs("CLASH", "EVRLY")},
+				{Kind: contract.SegmentRunway, Transition: "RW16R", Runways: []string{"16R"},
+					Legs: legs("EVRLY", "JURKY", "ROOTZ", "RPIDS")},
+			}},
+		}},
+	}}
+	for _, filed := range []struct {
+		name, route string
+		ends        routeEnds
+		want        []string
+	}{
+		{"left short of its end", "EXTAN7 EXTAN DCT TXC", routeEnds{Origin: "KDEN"}, []string{"EXTAN", "TXC"}},
+		{"flown to its end", "EXTAN7 SHAYK", routeEnds{Origin: "KDEN"}, []string{"EXTAN", "CABET", "SHAYK"}},
+		{"left for a fix it does not pass", "EXTAN7 TXC", routeEnds{Origin: "KDEN"}, []string{"EXTAN", "CABET", "SHAYK", "TXC"}},
+		{"published round a loop", "ROUND1 EXTAN DCT AVNEW", routeEnds{Origin: "KDEN"}, []string{"EXTAN", "CABET", "TXC", "EXTAN", "AVNEW"}},
+		{"joined past its start", "AVNEW DCT ROOTZ CLASH5", routeEnds{Destination: "KDEN", ArrivalRunway: "16R"}, []string{"AVNEW", "ROOTZ", "RPIDS"}},
+		{"joined at its start", "SHAYK DCT CLASH CLASH5", routeEnds{Destination: "KDEN", ArrivalRunway: "16R"}, []string{"SHAYK", "CLASH", "EVRLY", "JURKY", "ROOTZ", "RPIDS"}},
+	} {
+		t.Run(filed.name, func(t *testing.T) {
+			var idents []string
+			for _, fix := range filedRouteFixes(context.Background(), &data, motion.At(39.8617, -104.6731), filed.route, filed.ends) {
+				idents = append(idents, fix.Ident)
+			}
+			assert.Equal(t, filed.want, idents)
+		})
+	}
+}
+
 // A procedure is revised by its number, and a route recorded against one cycle
 // names that cycle's revision. The one revision of the name is the procedure
 // filed; two of them, or a different name, is none.

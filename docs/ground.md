@@ -4648,7 +4648,7 @@ UAL1558 was first in that line for 15 minutes, and three more came up behind it,
   which gives the pavement back.
 - When nothing else is in the way Tower asks for it. Ground takes it as it did before the offer, and answers only
   that it is held. Tower clears the crossing on that answer and on no other: each question has a number.
-- Asked for and not free, the pavement is marked as wanted for 45 seconds, and again with each question. No new
+- Asked for and not free, the pavement is marked as wanted for 45 seconds (five minutes since G156), and again with each question. No new
   route the other way and no push is given it. Those already on it, or on their way over it, go first.
 
 **Why it cannot stop an aircraft on the runway.** Tower starts both steps and writes each down before Ground hears
@@ -4663,9 +4663,137 @@ to its runway is free. One that could leave only over that crossing is held, as 
 there. The ordinary departure search meets nobody, so its crossings are never refused. 695,527 states, no dead end. In it
 the positions always answer each other and nobody else wants the way beyond; those are scenario tests.
 
-**Not covered.** The mark is on the taxiways and not on the junctions, so traffic straight across the way beyond can
-still be given a junction on it.
+**Not covered.** For a taxi the mark is on the taxiways and not on the junctions, so traffic straight across the way beyond can
+still be given a junction on it. For a push it is on both since G156.
 
 **Expected** on that recording, before it was built: AAL570 25 minutes earlier and UAL2212 18, some 76 minutes saved
 in all for 29 of new waits at crossings, and the median crossing unchanged at 2.9 minutes. It is an estimate from one
 flight. No flight has shown it yet.
+
+## G151: an aircraft was sent past one that had not heard it was to hold
+
+**What happened.** On the fourth flight at the simulated Denver (28 Dec) SKW5267 stood on Green, held behind a queue.
+SKW5315 came along Charlie Sierra to the junction the two shared. Ground decided at 72.9 minutes that SKW5315 was to
+hold. The channel was full, the words were said 47 seconds later, and SKW5315 taxied 360 metres in that time. The queue
+had gone, and SKW5267 was told "continue taxi". When Ground saw that there was no room it stopped both, 14 metres apart.
+They stood there 106 minutes, with the west side of the field behind them.
+
+**Why.** Since G141 the first at a junction is not stopped for the others, because they were to stop for it. That was
+counted from when the hold was decided and not from when it was obeyed. One more than 300 metres off did not count at all.
+
+**What changed.** No aircraft is sent past one still rolling toward the junction, unless it will be through first
+(`getsThereFirst`). One that stands is counted 30 seconds to get going, which is what SKW5267 took. One that rolls goes on
+while it can still stop, and is stopped too if the other has not by then. Others count from 500 metres.
+
+**Safe because.** It only ever adds a hold, or makes one last longer. Once the other stands, the first goes as before.
+
+**Test.** `TestAStandingAircraftIsNotSentPastOneStillRolling`, on the recorded positions. Not verified in the simulator.
+
+## G153: an aircraft told to hold for its route kept the pavement of that route
+
+**What happened.** On the third and fourth flight at the simulated Denver (28 Dec) an arrival stood where its exit from 35L or 35R meets
+the taxiway beside the runway, waiting for its first route. UAL318 waited 16 minutes, SKW4692 until it was gone. Others
+taxied up that taxiway and through it at 15 knots. They were held for it only 90 to 120 metres off, and the words came
+after they had passed.
+
+**Why.** Ground chooses a gate the aircraft can reach, and takes the pavement to it to find out (`reachFrom`). The route
+itself asks for more, such as not to face an aircraft waiting to cross, and could still be refused. The aircraft was
+told to hold, and the pavement stayed with it, taken again at every report. So everybody else was refused that
+pavement, and to an aircraft coming the same way the one standing there was one in a queue on its way: the check that
+stops an arrival 300 metres short of traffic on its route (`watchRamp`) passes over those.
+
+**What changed.** Where no route is given, what was taken to choose the gate goes back at once.
+
+**In the recordings.** They do not hold the pavement authority, so that it was held there is inferred: from the "reserved"
+hold each of them was given, from `watchRamp` silent in the four passes traced, and from a model of the field, where
+arrivals waiting for a route were found with the whole of it reserved.
+
+## G154: a stream was taxied through an aircraft that had no route yet
+
+**What happened.** The same standing aircraft as in G153. With the pavement given back an arrival was stopped 300 metres
+short of it, but a departure still only at 120 metres, by words that could wait behind routine calls. At 15 knots that is
+14 seconds. And once the aircraft standing there had its route, the others were sent on, though it had not heard the
+route yet: in the model that took more than a minute, and they went through it.
+
+**Why.** An aircraft with a route the same way counted as one in a queue on its way, whether or not it had moved. And one
+stopped in the middle of a long piece of taxiway gave nothing back: Ground looked for the charted place it was at, and at
+Denver the next one can be 800 metres off. So it kept the pavement the standing one needed.
+
+**What changed.** An arrival given its route where it stands is marked as not moved in the pavement authority until it
+rolls (`stranded.go`). An aircraft without pavement, or with that mark, is in the way of arrivals and departures alike:
+an arrival stops 300 metres short, a departure 200. For one that stands the words go ahead of routine calls, and they are
+never dropped. What is given back begins at the next place ahead, however far off that is.
+
+**What pilots hear.** "Hold position, B739 ahead", sooner. Nothing new.
+
+**Safe because.** Holds are given sooner and last longer. The mark refuses nobody any pavement.
+
+**Test.** `TestNobodyIsTaxiedThroughAnAircraftWaitingForItsRoute` and `TestAnArrivalWithARouteIsInTheWayUntilItMoves`, on
+the recorded positions. Not verified in the simulator.
+
+## G152: a hold said late stopped an aircraft in the wrong place
+
+**What happened.** On the fourth flight at the simulated Denver (28 Dec) SKW5315 was to hold short of a junction for
+SKW5267. The words waited 47 seconds and stopped it 360 metres further on, 14 metres from SKW5267 (G151).
+
+**What changed.** A hold for traffic on the move is said only while it still stops the aircraft where it was meant to
+(`whileItFits`). Later it is dropped, and the next report decides again, with the place in line the first had. A hold for
+two that would meet at a junction goes ahead of routine calls (`contract.Separating`). A hold for an aircraft standing
+still is never dropped: that one is where it was, and driving through it is worse than stopping late.
+
+**Test.** `TestAHoldThatCameTooLateIsDropped`, `TestTwoBoundForOneJunctionDoNotBothHold`. Not verified in the simulator.
+
+## G156: the way beyond 35L was never free for the aircraft waiting to cross it
+
+**What happened.** On the seventh flight at the simulated Denver (29 Dec) arrivals from 35R stood at the line for 35L. UAL2772, the
+first of them, waited from minute 34 to 91, and UAL1770 from 131 to the end. Up to eight stood behind. Tower asked for the way beyond
+87 times for the one and 103 for the other. Ground found it taken, kept silent as it should, and told nobody.
+
+**Why.** Three things, all of them in the way given back at a crossing (G142):
+
+- The marks were on taxiways and not on junctions. A push stands on the junction it ends on. UAL1561 was pushed onto one on the way of
+  UAL1770 in the second it was given back. Nothing asked whether its own way out was free, and it was not: six aircraft
+  were coming up Hotel. It stood there 47 minutes. Three of those that kept UAL2772 waiting were let out so as well.
+- The mark for a way wanted lasted 45 seconds after each question. Tower asks nothing while somebody has the runway, up to four and
+  a half minutes. Eight new routes and pushes went out over the way of UAL2772, each 46 seconds or more after the last question.
+- An aircraft pushed out onto the way before it was wanted was refused its own route by the marks. Each waited for
+  the other.
+
+**What changed.** The marks are on the junctions too, and only a push contends for those: a taxi may go straight across as
+before. The mark lasts five minutes after the last question. One already pushed onto it is
+given its route out over the marks. It is told by the push recorded and not by the pavement held: planning a way round
+takes that pavement again as a taxi's, and by that sign it was still refused (found in a model of the field).
+
+**What it keeps.** A push whose whole way to its runway is free is still let onto a way given back (#1693), until it is wanted.
+
+**In the recordings.** They do not hold the pavement authority. It was rebuilt from the routes, pushes and positions recorded, and
+Ground's own code was asked. At minute 133 it approved UAL1561 as it did in the flight. With the change it
+holds it, and the way is free for UAL1770.
+
+**Test.** `TestAPushDoesNotEndOnAJunctionOfAWayGivenBack`, `TestAnAircraftPushedOntoAWantedWayIsGivenItsRouteOut`,
+`TestAPlaceInLineOutlastsAPauseInTheAsking`. Not verified in the simulator.
+
+**Left open.** Somebody else can still stand on the way for a long time, and then nobody is told and nothing is planned round it.
+
+## G157: a held pilot who named no runway was never sent round what held them
+
+**What happened.** Found in a test, not in a flight. A pilot who says "ready to taxi" is given the runway in use. Held for traffic,
+that aircraft waited until its usual way came free, however long: planning a way round (`rerouteHeld`) stopped where no
+destination was named. The simulated pilots always name the runway: none of the 523 held at Denver on five flights had left it out.
+
+**What changed.** The way round is planned to the runway in use, as the first route was.
+
+**Test.** `TestATaxiHeldThatNamedNoRunwayIsSentRoundToo`, on UAL1094's recorded positions. Not verified in the simulator.
+
+## G159: a way another aircraft had asked for again was not gone round
+
+**What happened.** Found reading the code for SWA1715, held 69 minutes at the simulated Denver (29 Dec). The way beyond a runway that an
+aircraft waiting to cross has asked for again refuses a new route (G142). When a way round was planned (`goingRound`) that
+mark was not known as pavement, so the same route was planned again and refused again, up to six times. G156 lets the mark last longer.
+
+**What changed.** Every mark is gone round as the pavement it is on.
+
+**What it does not change.** SWA1715 would have stood as long. The search ended after its first try and not its sixth. The one way
+round, by Foxtrot, crosses 34R and had aircraft standing on it at each of the seven minutes looked at.
+
+**Test.** `TestATaxiHeldForAWayWantedIsSentRoundIt`. Not verified in the simulator.

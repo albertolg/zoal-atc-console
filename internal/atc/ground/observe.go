@@ -76,6 +76,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	// Released by observed progress, not on a timer, because Ground cannot know
 	// how long a taxi takes.
 	m.releasePassed(ctx, input, field, instruction.Path)
+	m.begins(ctx, rec, state, input)
 	if state.RampHeld == "" || !state.ClearSince.IsZero() {
 		m.renewRoute(ctx, rec, input, field, instruction)
 	} else if m.zones != nil && input.Since().Sub(instruction.Reserved) >= routeRenewal {
@@ -589,7 +590,7 @@ func watchSpacing(rec *recorder, field *diagram, state State, input contract.Inp
 		return contract.Outcome{}, false, nil
 	}
 	outcome, err := sayHold(rec, input, ahead, meters, false)
-	return outcome, true, err
+	return whileItFits(outcome, state, input, ahead, meters), true, err
 }
 
 // trafficAhead is the nearest aircraft on the ground ahead of this one along

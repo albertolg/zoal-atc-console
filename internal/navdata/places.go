@@ -482,8 +482,10 @@ const exitMaxTurnDeg = 120.0
 //   - With no exit ahead, the hold nearest the aircraft within reach is taken
 //     instead, and the route is [hold, beyond], so it turns off where it is
 //     rather than going back up the runway.
+//   - Where the end would leave an aircraft of this size in the way on another
+//     taxiway, and there is room before it, beyond is short of that (stopsClear).
 //   - No airport, runway or candidate hold: nil.
-func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg float64) []motion.Point {
+func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg float64, size motion.Size) []motion.Point {
 	ctx, cancel := context.WithTimeout(context.Background(), placesTimeout)
 	defer cancel()
 
@@ -570,7 +572,10 @@ func (p *Places) Exit(airport, runway string, position motion.Point, headingDeg 
 	}
 	hold := motion.At(best.LatitudeDeg, best.LongitudeDeg)
 
-	off, _ := exitAlong(apt.Surface, best, endA, endB)
+	off, short := exitAlong(apt.Surface, best, endA, endB)
+	if !short {
+		off = stopsClear(apt.Surface, best, off, size)
+	}
 	if off == nil {
 		abeam := motion.Destination(endA, motion.BearingDeg(endA, endB), motion.AlongTrackNM(endA, endB, hold))
 		off = []motion.Point{motion.Destination(hold, motion.BearingDeg(abeam, hold), exitBeyondM/motion.MetresPerNM)}

@@ -55,14 +55,14 @@ const clearSide = `1202 1 2 twoway taxiway_E B
 // spoken to them (kord/23).
 func TestAnArrivalTurnsOffAwayFromACloseParallel(t *testing.T) {
 	places := navdata.NewPlaces(&oneField{parseField(t, besideRunway+clearSide+"99\n")})
-	exit := places.Exit("CTST", "27R", motion.At(45, -74.9940), 270)
+	exit := places.Exit("CTST", "27R", motion.At(45, -74.9940), 270, motion.Size{})
 	require.NotEmpty(t, exit)
 	assert.Greater(t, exit[len(exit)-1].LatitudeDeg, 45.0008)
 }
 
 func TestAnArrivalWithNoOtherWayOffStopsShortOfTheParallel(t *testing.T) {
 	places := navdata.NewPlaces(&oneField{parseField(t, besideRunway+"99\n")})
-	exit := places.Exit("CTST", "27R", motion.At(45, -74.9940), 270)
+	exit := places.Exit("CTST", "27R", motion.At(45, -74.9940), 270, motion.Size{})
 	require.NotEmpty(t, exit)
 	last := exit[len(exit)-1]
 	assert.Less(t, last.LatitudeDeg, 45.0-0.0006, "off its own runway")

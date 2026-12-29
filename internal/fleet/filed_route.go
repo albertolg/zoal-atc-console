@@ -115,9 +115,33 @@ func procedureFixes(ctx context.Context, finder routeFinder, name string, ends r
 			}
 			fixes = append(fixes, flightplan.Fix{Ident: fix.Ident, LatDeg: fix.LatitudeDeg, LonDeg: fix.LongitudeDeg})
 		}
-		return fixes, len(fixes) > 0
+		return joinedAt(kind, fixes, transition), len(fixes) > 0
 	}
 	return nil, false
+}
+
+// joinedAt is a procedure's fixes as far as the one the route names beside it.
+// A route may leave a departure at a fix short of its end, or join an arrival
+// past its start. Drawn whole, the aircraft would fly on to the departure's
+// last fix and turn back for the one it had passed, or turn back from the
+// arrival it had reached to begin it again. A fix the procedure does not pass
+// changes nothing.
+func joinedAt(kind contract.ProcedureKind, fixes []flightplan.Fix, beside string) []flightplan.Fix {
+	if kind == contract.ProcedureSTAR {
+		for i := range fixes {
+			if fixes[i].Ident == beside {
+				return fixes[i:]
+			}
+		}
+		return fixes
+	}
+	// The last time a departure passes it: some are published round a loop.
+	for i := len(fixes) - 1; i >= 0; i-- {
+		if fixes[i].Ident == beside {
+			return fixes[:i+1]
+		}
+	}
+	return fixes
 }
 
 // filedProcedure is the procedure of that kind a route names: the one with its

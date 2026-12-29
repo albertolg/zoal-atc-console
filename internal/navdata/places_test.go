@@ -340,7 +340,7 @@ func TestPlacesFindTheExitAhead(t *testing.T) {
 	places := NewPlaces(&exits{nodes: []contract.SurfaceNode{behind, far, ahead}})
 	rolling := motion.At(45.3215, -75.6540) // between 25's threshold and the hold ahead, heading down 25
 	course := motion.BearingDeg(motion.At(end25.LatitudeDeg, end25.LongitudeDeg), motion.At(end07.LatitudeDeg, end07.LongitudeDeg))
-	route := places.Exit("CYOW", "25", rolling, course)
+	route := places.Exit("CYOW", "25", rolling, course, motion.Size{})
 	require.Len(t, route, 3)
 	holdAt := motion.At(ahead.LatitudeDeg, ahead.LongitudeDeg)
 	assert.Equal(t, holdAt, route[1], "the nearest hold ahead, not the one behind")
@@ -348,8 +348,8 @@ func TestPlacesFindTheExitAhead(t *testing.T) {
 	assert.Less(t, abs(motion.CrossTrackNM(a, b, route[0]))*motion.MetresPerNM, 1.0, "abeam it, on the centreline")
 	assert.InDelta(t, 100, motion.DistanceNM(route[1], route[2])*motion.MetresPerNM, 1)
 	assert.Greater(t, abs(motion.CrossTrackNM(a, b, route[2])), abs(motion.CrossTrackNM(a, b, route[1])), "beyond is further off the runway")
-	assert.Nil(t, places.Exit("CYOW", "14", rolling, course))
-	assert.Nil(t, places.Exit("KJFK", "25", rolling, course))
+	assert.Nil(t, places.Exit("CYOW", "14", rolling, course, motion.Size{}))
+	assert.Nil(t, places.Exit("KJFK", "25", rolling, course, motion.Size{}))
 }
 
 type exits struct{ nodes []contract.SurfaceNode }
@@ -381,7 +381,7 @@ func TestTheExitIsNeverBehindTheAircraft(t *testing.T) {
 	}
 	justBehind, ahead := side(0.58), side(0.9)
 	places := NewPlaces(&exits{nodes: []contract.SurfaceNode{justBehind, ahead}})
-	route := places.Exit("CYOW", "25", rolling, course)
+	route := places.Exit("CYOW", "25", rolling, course, motion.Size{})
 	require.Len(t, route, 3)
 	assert.Equal(t, motion.At(ahead.LatitudeDeg, ahead.LongitudeDeg), route[1], "the hold ahead, not the nearer one behind")
 	for _, p := range route {
@@ -390,7 +390,7 @@ func TestTheExitIsNeverBehindTheAircraft(t *testing.T) {
 
 	// With nothing ahead it turns off where it is, never back to abeam.
 	places = NewPlaces(&exits{nodes: []contract.SurfaceNode{justBehind}})
-	route = places.Exit("CYOW", "25", rolling, course)
+	route = places.Exit("CYOW", "25", rolling, course, motion.Size{})
 	require.Len(t, route, 2)
 	assert.Equal(t, motion.At(justBehind.LatitudeDeg, justBehind.LongitudeDeg), route[0])
 }

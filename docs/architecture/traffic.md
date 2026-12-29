@@ -116,7 +116,10 @@ do for a real one:
   Delivery then clears an AI flight "as filed", exactly as it clears a pilot
   with an OFP. The route is a string in the timetable, so when the flight
   files, each place in it is looked up in navdata, nearest the point before
-  it, and filed as the plan's fixes, the way a SimBrief navlog's are. The
+  it, and filed as the plan's fixes, the way a SimBrief navlog's are. A
+  SID or STAR is drawn only between the runway and the fix the route names
+  beside it: a route may leave a SID short of its end or join a STAR past its
+  start, and drawn whole it would turn the aircraft back. The
   dashboard draws it fix by fix. With nothing assigned, the aircraft's own
   navigation flies those fixes in order, joining at the leg it is abeam, and
   only then turns for the destination. Before this, the AI flew the great
@@ -271,6 +274,11 @@ path, so it is cheap and runs in the gate) for every explored flight.
   reads where every real pilot on the ground is once a second. At
   Minneapolis on 10 December FFT2166, shown only the fleet's own aircraft,
   taxied into DAL506 waiting at the 30L hold line.
+- It stops the same way short of an aircraft that stands in its lane facing some
+  other way (`motion/standoff.go`). At the simulated Denver (28 Dec) one after
+  another taxied through arrivals standing across Mike and Papa. Of two nose to
+  nose, one goes on after ten minutes and the other lets it, if Ground has not
+  found one of them another way by then. Not flown yet.
 - A takeoff or line-up clearance said again on the way to the runway keeps the
   taxi route, its hold shorts and the traffic it waits for. A takeoff
   clearance said again during the roll changes nothing.
@@ -320,6 +328,13 @@ that way before anybody had spoken to them (kord/23, 27 December 2026). Now an e
 runway's hold line counts as a kilometre farther on, so the same taxiway on the other side is taken, or the
 next one. Where there is no other, the way off ends 25 metres short of that line
 (`Places.Exit`, `exit_beside_runway_test.go`). Not flown yet.
+
+Off the runway it stops with its tail 5 metres past the hold line, where going on would end in the way on another
+taxiway and there is room to stop before it: 26 metres from that taxiway's centreline to its nose and wingtips
+(`navdata/exit_stop.go`). FAA AIM 4-3-21: "Once all parts of the aircraft have crossed the runway holding position
+markings, the pilot must hold unless further instructions have been issued by ATC." Without the room it goes on as far as
+before, for clear of the runway comes first. At the simulated Denver (28 Dec) arrivals stopped on Mike and Papa, and
+others were taxied through them. Not flown yet.
 
 ## Uplink elements
 
@@ -643,7 +658,9 @@ for that minute.
   holding the one it was caught at. One coming down with none heard is cleared
   to the thousand feet below it, and its strip names no cruise to climb it to.
   One climbing, or level above 10,000 feet, keeps its own speed from there
-  rather than the one it was recorded at. That clearance goes on the board as its
+  rather than the one it was recorded at. One coming down above 10,000 feet keeps the
+  airspeed it was recorded at, which over the ground is less further down, and one
+  lower keeps its groundspeed. That clearance goes on the board as its
   strip (`contract.Strips`, cleared from its origin, the filed cruise above the
   level), because Departure and Center climb a check-in to the strip's level
   and say only "radar contact" to an aircraft without one; the cockpit takes
@@ -845,6 +862,15 @@ as the motion state carries it:
   rotation of about three seconds.
 - The gear comes up climbing through 400 feet and goes down on the final
   below 2,500, travelling over eight seconds.
+- With no speed assigned a jet flies 280 knots indicated above 10,000 feet, up to
+  its cruise (`ownSpeedKts`), and slows for the 250-knot limit before it goes down
+  through it. The model has no wind, so that is 331 over the ground at 11,000 feet and
+  418 at 25,000: the medians of 4,818 flights recorded on 9 December 2026 are within
+  25 knots of it, climbing and descending. Until 29 December 2026 it flew its cruise
+  speed, or the groundspeed it was taken over at, all the way down to 10,000 feet.
+  Aircraft crossed 25 miles from Denver at a median of 353 knots, and in the recorded
+  day at 256. SWA4578 came at 442, went through the final to 35L
+  and onto 35R's (kden/7).
 - The flaps go by speed: take-off setting taxiing out, clean 70 knots above
   the approach speed, full at it, up taxiing in.
 - Thrust is take-off thrust to 1,500 feet, then climb, cruise, descent and

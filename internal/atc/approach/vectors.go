@@ -64,11 +64,30 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 	}
 	visual := state.Requested == nil && m.visualExpected(ctx, input, field)
 	if !state.BrokenOff && onFinal(m.gapFor(ctx, input, final), final) {
+		if state.Emergency == nil && !visual && procedure.Ident != "" && final.tooHighOnFinal(ownship) {
+			if outcome, said, err := m.vectorToFinal(ctx, rec, state, input, final, procedure, runway, nil, false); said || err != nil {
+				return outcome, said, err
+			}
+			// No vector can be given, and it is not left with nothing.
+		}
 		return m.clearOnFinal(rec, input, final, procedure, runway, visual)
 	}
 	// Nobody asked, so use what the identification said to expect: the visual
 	// where the field's arrivals expect it.
 	return m.vectorToFinal(ctx, rec, state, input, final, procedure, runway, nil, visual)
+}
+
+// tooHighOnFinal reports an aircraft established on the final too high for the
+// approach: above the glidepath, and to be at the altitude the final is joined
+// at where the glidepath is, it would have to come down faster than a normal
+// descent. One below that altitude never is.
+func (f *final) tooHighOnFinal(ownship contract.AircraftState) bool {
+	if f.interceptFt <= 0 || !f.established(ownship) || !f.tooHigh(ownship) {
+		return false
+	}
+	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	miles := math.Max(outbound-f.glidepathNM(float64(f.interceptFt)), 0)
+	return ownship.AltitudeFtMSL-float64(f.interceptFt) > miles*normalDescentFtPerNM
 }
 
 // onFinal is an arrival that needs no vector to the final it is expecting,
@@ -132,7 +151,9 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	// Nobody is put onto the final, by any route, with somebody too close
 	// ahead on it (final_gap.go).
 	_, _, crowded := f.gapAhead(m.gapFor(ctx, input, f))
-	if join, joins := m.joinsFromArrival(ctx, input, f.field, runway, procedure, handedArrival(state, f.field.ICAO)); joins && !crowded {
+	if join, joins := m.joinsFromArrival(ctx, input, f.field, runway, procedure, handedArrival(state, f.field.ICAO)); joins && !crowded &&
+		!m.tooHighToJoin(ctx, input, f, join, runway) &&
+		(state.Emergency != nil || !f.tooHighOnFinal(input.World.Ownship)) {
 		outcome, err := m.clearFromArrival(ctx, rec, input, f, join, runway, preface)
 		return outcome, true, err
 	}

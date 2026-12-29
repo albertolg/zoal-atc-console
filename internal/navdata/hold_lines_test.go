@@ -153,7 +153,7 @@ func TestAnAddedLineStopsTheWayOnAndNotTheWayOff(t *testing.T) {
 	require.Len(t, held, 1)
 	assert.Less(t, motion.DistanceNM(held[0], line)*motion.MetresPerNM, 1.0)
 
-	exit := places.Exit("CTST", "27", motion.At(45, -74.9970), 270)
+	exit := places.Exit("CTST", "27", motion.At(45, -74.9970), 270, motion.Size{})
 	require.NotEmpty(t, exit)
 	last := exit[len(exit)-1]
 	assert.Greater(t, math.Abs(last.LatitudeDeg-45), 0.0007, "off past the line, and not stopped at it")

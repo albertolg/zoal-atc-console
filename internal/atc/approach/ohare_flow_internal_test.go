@@ -155,7 +155,9 @@ func (*oharePlaces) ApproachFrom(string, string, string, string) ([]motion.Leg, 
 func (*oharePlaces) MissedApproach(string, string, string) ([]motion.Leg, bool) { return nil, false }
 func (*oharePlaces) HoldShort(string, []motion.Point, []string) []motion.Point  { return nil }
 func (*oharePlaces) Variation(motion.Point) float64                             { return -3 }
-func (*oharePlaces) Exit(string, string, motion.Point, float64) []motion.Point  { return nil }
+func (*oharePlaces) Exit(string, string, motion.Point, float64, motion.Size) []motion.Point {
+	return nil
+}
 
 func newOhare(t *testing.T) *ohareSky {
 	at := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)

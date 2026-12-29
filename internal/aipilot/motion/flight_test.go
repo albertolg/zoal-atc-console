@@ -154,6 +154,58 @@ func TestOwnNavigationSkipsRoutePointsBehind(t *testing.T) {
 	assert.InDelta(t, BearingDeg(f.State.Position, ahead), f.State.HeadingDeg, 3)
 }
 
+// UAL1765 was taken over half a mile from a corner of its route, 40 miles from Denver, and
+// turned right round for the first point of it, near the field it had left.
+func TestAnAircraftTakenOverAtACornerFliesOn(t *testing.T) {
+	first := At(40.7, -81.0)
+	route := []Point{first, At(41.52, -91.61), At(40.38, -102.9), At(40.1795, -103.905), At(39.97, -104.35), At(39.89, -104.5)}
+	f := Airborne(State{Position: At(40.1818, -103.8990), AltitudeFt: 16239, HeadingDeg: 252, GroundspeedKts: 290}, a320)
+	f.Route(route)
+	next, found := f.ownNavigation()
+	require.True(t, found)
+	assert.Equal(t, route[4], next)
+	advance(f, 60, nil)
+	assert.InDelta(t, BearingDeg(f.State.Position, route[4]), f.State.HeadingDeg, 5)
+}
+
+// Wherever along its route an aircraft is taken over, nothing behind it is ahead.
+func TestARouteIsJoinedAheadAtEveryPointOfIt(t *testing.T) {
+	route := []Point{At(45, -75)}
+	for i, course := range []float64{90, 60, 130, 100, 20, 75} {
+		route = append(route, Destination(route[i], course, 25))
+	}
+	for i := 1; i < len(route)-1; i++ {
+		in, out := BearingDeg(route[i-1], route[i]), BearingDeg(route[i], route[i+1])
+		for name, c := range map[string]struct {
+			at   Point
+			next int
+		}{
+			"three miles before": {Destination(route[i], in+180, 3), i},
+			"just before":        {Destination(route[i], in+180, 0.5), i + 1},
+			"on it":              {route[i], i + 1},
+			"just after":         {Destination(route[i], out, 0.5), i + 1},
+			"three miles after":  {Destination(route[i], out, 3), i + 1},
+			"flown past it":      {Destination(route[i], in, 3), i + 1},
+		} {
+			f := Airborne(State{Position: c.at, AltitudeFt: 30000, HeadingDeg: in, GroundspeedKts: 440}, a320)
+			f.Route(route)
+			next, found := f.ownNavigation()
+			require.True(t, found)
+			assert.Equal(t, route[c.next], next, "point %d, %s", i, name)
+		}
+	}
+}
+
+// A departure that comes back by its field is flown from its first point, though a later
+// one is nearer the stand.
+func TestAParkedAircraftFliesItsRouteFromTheStart(t *testing.T) {
+	stand := At(45, -75)
+	route := []Point{Destination(stand, 270, 12), Destination(stand, 290, 5), Destination(stand, 290, 40)}
+	f := Parked(stand, 0, 374, a320)
+	f.Route(route)
+	assert.Equal(t, route, f.now.Route)
+}
+
 // A filed route carries its SID's fixes. An aircraft sent along the SID, or
 // direct to a fix on the route, picks the route up after the last of them
 // rather than turning back for the SID's first fix when the procedure ends.

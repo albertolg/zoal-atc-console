@@ -229,15 +229,17 @@ func TestAFlightIsCaughtAloftWithoutThePoolOrTheBoard(t *testing.T) {
 func TestAFlightCaughtClimbingSpeedsUpToItsCruise(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		verticalFPM, after int
-	}{"climbing": {1500, 250}, "coming down": {-1500, 166}} {
+		verticalFPM, at, to, speed, after int
+	}{
+		"climbing":    {1500, 5000, 9000, 166, 250},
+		"coming down": {-1500, 9000, 5000, 166, 166},
+		// As SWA4578 was, which still had 442 knots at 13,500 feet.
+		"coming down from high up": {-1800, 31000, 23000, 442, 383},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := spawnedOver(t, spawnedNoon)
-			altitude, speed, track, selected := 5000, 166, 90, 9000
-			if tc.verticalFPM < 0 {
-				altitude, selected = 9000, 5000
-			}
+			altitude, speed, track, selected := tc.at, tc.speed, 90, tc.to
 			f := spawnedAloft(1, spawnedEnroute, altitude).Flight
 			now := time.Now().UTC()
 			r.flyAirborne(t.Context(), f, timetable.Point{LatDeg: spawnedEnroute.LatitudeDeg, LonDeg: spawnedEnroute.LongitudeDeg,

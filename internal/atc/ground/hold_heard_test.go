@@ -87,7 +87,7 @@ func TestAHoldWaitingToBeSaidStandsForTheNextAircraftAhead(t *testing.T) {
 func TestAHoldThatWasNotHeard(t *testing.T) {
 	unheard := func(t *testing.T) *scenario.Harness {
 		h := taxiing(t)
-		_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: toldToHold(t, h), Reason: contract.DeliveryStale})
+		_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: toldToHold(t, h), Reason: "no_answer"})
 		require.NoError(t, err)
 		return h
 	}
@@ -104,6 +104,43 @@ func TestAHoldThatWasNotHeard(t *testing.T) {
 		require.NotNil(t, going.Transmission)
 		assert.Equal(t, "TEST123, continue taxi, hold short of runway one four.", going.Transmission.Text)
 		assert.Nil(t, reports(t, h, alone(t)).Transmission)
+	})
+}
+
+// Words that would stop the aircraft in the wrong place are not said. Nothing is owed for
+// them where the way has cleared, and an aircraft still closing is told again, in the place
+// in line the first words had.
+func TestAHoldThatCameTooLateIsDropped(t *testing.T) {
+	late := func(t *testing.T) (*scenario.Harness, *contract.Transmission) {
+		h := taxiing(t)
+		first := reports(t, h, along(t, 80, true)).Transmission
+		require.NotNil(t, first)
+		assert.False(t, first.Separates, "in line behind another, the pilot sees it")
+		assert.WithinDuration(t, first.StaleAt, scenarioNow, time.Minute)
+		word(t, h, first.ID, false)
+		return h, first
+	}
+	t.Run("clear", func(t *testing.T) {
+		h, _ := late(t)
+		assert.Nil(t, clearForLongEnough(t, h, alone(t)).Transmission)
+		assert.Empty(t, groundState(t, h).SpacingHeld)
+	})
+	t.Run("still closing", func(t *testing.T) {
+		h, _ := late(t)
+		again := reports(t, h, along(t, 70, true)).Transmission
+		require.NotNil(t, again)
+		assert.False(t, again.OwedSince.IsZero())
+		assert.True(t, again.OwedSince.Before(again.StaleAt))
+		heard(t, h, again.ID)
+		assert.Zero(t, groundState(t, h).HoldOwed)
+	})
+	t.Run("for one standing still", func(t *testing.T) {
+		h := taxiing(t)
+		view := along(t, 80, true)
+		view.Tracks[0].Motion = contract.MotionStopped
+		said := reports(t, h, view).Transmission
+		require.NotNil(t, said)
+		assert.Zero(t, said.StaleAt, "it is there however late the words are")
 	})
 }
 

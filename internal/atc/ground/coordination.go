@@ -222,7 +222,9 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 	case state.HoldID != "" && state.HoldID == result.TransmissionID:
 		// The next report sends the aircraft on where the way is clear, or stops
 		// it again where it was not heard and the aircraft is still closing.
-		rec.Add(eventHoldSettled, holdSettled{Delivered: result.Delivered})
+		rec.Add(eventHoldSettled, holdSettled{
+			Delivered: result.Delivered, Unsaid: result.Reason == contract.DeliveryStale,
+		})
 		return rec.Silent("ground_hold_settled")
 
 	case !result.Delivered && state.RouteWatch.ContinueID == result.TransmissionID:

@@ -13,7 +13,7 @@ import (
 // twoExits is a field whose runway has an exit 600 metres on and one 400 after it.
 type twoExits struct{ nowhere }
 
-func (*twoExits) Exit(_, _ string, at motion.Point, headingDeg float64) []motion.Point {
+func (*twoExits) Exit(_, _ string, at motion.Point, headingDeg float64, _ motion.Size) []motion.Point {
 	for _, along := range []float64{600, 1000} {
 		node := motion.Destination(worldWest, 90, along/motion.MetresPerNM)
 		if motion.AlongTrackNM(at, motion.Destination(at, headingDeg, 1), node)*motion.MetresPerNM >= 30 {

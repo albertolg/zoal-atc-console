@@ -443,6 +443,9 @@ type recorder struct {
 	// it says is thrown away and the aircraft stays on the taxi it has, so its
 	// pavement stays with it (holdRequest). It is not recorded.
 	trial bool
+	// reached is the pavement taken to see whether the gate chosen can be reached
+	// (reachFrom). Without a route to it, it goes back (taxiAround). It is not recorded.
+	reached []string
 }
 
 // coordinate addresses another controller. Ground sends these to ask for

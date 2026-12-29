@@ -15,14 +15,14 @@ import (
 
 type nowhere struct{}
 
-func (*nowhere) Runway(string, string) (motion.Runway, bool)                      { return motion.Runway{}, false }
-func (*nowhere) Fix(string, motion.Point) (motion.Point, bool)                    { return motion.Point{}, false }
-func (*nowhere) Procedure(string, string, string) ([]motion.Leg, bool)            { return nil, false }
-func (*nowhere) ApproachFrom(string, string, string, string) ([]motion.Leg, bool) { return nil, false }
-func (*nowhere) MissedApproach(string, string, string) ([]motion.Leg, bool)       { return nil, false }
-func (*nowhere) HoldShort(string, []motion.Point, []string) []motion.Point        { return nil }
-func (*nowhere) Variation(motion.Point) float64                                   { return 0 }
-func (*nowhere) Exit(string, string, motion.Point, float64) []motion.Point        { return nil }
+func (*nowhere) Runway(string, string) (motion.Runway, bool)                            { return motion.Runway{}, false }
+func (*nowhere) Fix(string, motion.Point) (motion.Point, bool)                          { return motion.Point{}, false }
+func (*nowhere) Procedure(string, string, string) ([]motion.Leg, bool)                  { return nil, false }
+func (*nowhere) ApproachFrom(string, string, string, string) ([]motion.Leg, bool)       { return nil, false }
+func (*nowhere) MissedApproach(string, string, string) ([]motion.Leg, bool)             { return nil, false }
+func (*nowhere) HoldShort(string, []motion.Point, []string) []motion.Point              { return nil }
+func (*nowhere) Variation(motion.Point) float64                                         { return 0 }
+func (*nowhere) Exit(string, string, motion.Point, float64, motion.Size) []motion.Point { return nil }
 
 // The fleet flies Lead ahead of the clock, and what it has computed is never
 // taken back, even when the pilot acts on a new instruction in between

@@ -50,7 +50,7 @@ func TestAnExitGoesOnAlongTheTaxiway(t *testing.T) {
 	abeamEcho := motion.Destination(end25, course, motion.AlongTrackNM(end25, end07, at("n226")))
 	rolling := motion.Destination(abeamEcho, course+180, 300/motion.MetresPerNM)
 
-	route := NewPlaces(&realOttawa{surface}).Exit("CYOW", "25", rolling, course)
+	route := NewPlaces(&realOttawa{surface}).Exit("CYOW", "25", rolling, course, motion.Size{})
 	require.GreaterOrEqual(t, len(route), 3)
 	assert.Equal(t, at("n226"), route[1], "off at Echo's hold line")
 
@@ -111,7 +111,7 @@ func TestAnExitLeavesTheRunwayWhereItsTaxiwayDoes(t *testing.T) {
 
 	// Just past B2's junction with the runway (n247).
 	slowed := motion.At(45.47185, -73.75086)
-	route := places.Exit("CYUL", "24R", slowed, course)
+	route := places.Exit("CYUL", "24R", slowed, course, motion.Size{})
 	require.NotEmpty(t, route)
 	nose := motion.Destination(slowed, course, 1)
 	for _, p := range route {
@@ -124,7 +124,7 @@ func TestAnExitLeavesTheRunwayWhereItsTaxiwayDoes(t *testing.T) {
 	// Rolling 300 metres short of B2's junction, it is B2, driven along B2.
 	junction := motion.At(byID["n247"].LatitudeDeg, byID["n247"].LongitudeDeg)
 	short := motion.Destination(junction, course+180, 300/motion.MetresPerNM)
-	route = places.Exit("CYUL", "24R", short, course)
+	route = places.Exit("CYUL", "24R", short, course, motion.Size{})
 	require.GreaterOrEqual(t, len(route), 3)
 	assert.Equal(t, junction, route[0], "off the runway where B2 leaves it")
 	assert.Contains(t, route, motion.At(byID["n220"].LatitudeDeg, byID["n220"].LongitudeDeg), "to B2's hold")

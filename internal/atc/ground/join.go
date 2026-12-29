@@ -19,9 +19,15 @@ const (
 	joinStopSeconds = 15.0
 	// joinClaimSeconds is how much sooner than that an aircraft asks to be first.
 	joinClaimSeconds = 8.0
-	// joinWatchMeters is how far from the junction another aircraft counts, and the
-	// distance from which a pilot giving way waits for one still coming.
-	joinWatchMeters = 300.0
+	// joinWatchMeters is how far from the junction another aircraft counts, which at taxi
+	// speed is about as long as one told to go takes to be through.
+	joinWatchMeters = 500.0
+	// joinGivesWayMeters is the distance from which a pilot giving way waits for one still
+	// coming.
+	joinGivesWayMeters = 300.0
+	// joinGoSeconds is from Ground sending an aircraft that stands until it moves, on a busy
+	// frequency. SKW5267 took thirty at Denver.
+	joinGoSeconds = 30.0
 	// joinRollSeconds is how far on one that has yet to stop is counted to be.
 	joinRollSeconds = 3.0
 )
@@ -37,8 +43,10 @@ type joining struct {
 
 type joiningPeer struct {
 	track contract.Track
-	// way is what it still has to taxi to the junction and out of it.
-	way []geo.Point
+	// way is what it still has to taxi to the junction and out of it, and meters how far the
+	// junction is.
+	way    []geo.Point
+	meters float64
 	// first is that it has taken the junction.
 	first bool
 }
@@ -113,8 +121,8 @@ func (m *Module) orderAtJoins(ctx context.Context, field *diagram, state State, 
 const firstThrough = "first through:"
 
 // goesBefore is the aircraft this one waits for at a junction, and nil for none: one that
-// has taken it, one still coming that this one was told to give way to, or one with no room
-// to pass it, by both wings. The second return is that this one leaves it no room either.
+// has taken it, one still coming that this one was told to give way to, one that gets there
+// before this one is through (getsThereFirst), or one with no room to pass it, by both wings. The second return is that this one leaves it no room either.
 func (m *Module) goesBefore(ctx context.Context, field *diagram, state State, input contract.Input, join joining) (*contract.Track, bool) {
 	node := field.nodes[join.node]
 	givesWay := state.Taxi.Taxi != nil && state.Taxi.Taxi.GiveWayAt != nil && *state.Taxi.Taxi.GiveWayAt == node.Position() && join.meters > 0
@@ -130,12 +138,36 @@ func (m *Module) goesBefore(ctx context.Context, field *diagram, state State, in
 		if peer.track.Motion == contract.MotionMoving {
 			rolls = joinRollSeconds * peer.track.GroundspeedKts * metersPerSecondPerKnot
 		}
-		if peer.first || givesWay && rolls > 0 && peer.track.GroundspeedKts > spacingMovingKts ||
+		if peer.first || givesWay && rolls > 0 && peer.track.GroundspeedKts > spacingMovingKts && peer.meters <= joinGivesWayMeters ||
+			getsThereFirst(input.World.Ownship, join, peer) ||
 			metersFromWay(peer.track.Position(), way) < m.wingClearance(ctx, input, peer.track)+rolls {
 			return &peer.track, !peer.first && metersFromWay(input.World.Ownship.Position(), peer.way) < m.wingClearance(ctx, input, peer.track)
 		}
 	}
 	return nil, false
+}
+
+// getsThereFirst reports another aircraft still rolling that would be at the junction before
+// this one is through. Deciding that it holds does not stop it: the words wait for the
+// channel, and SKW5315 taxied 360 metres at Denver before it heard them. So one that stands is
+// not sent past it, and one that rolls stops while it can.
+func getsThereFirst(ownship contract.AircraftState, join joining, peer joiningPeer) bool {
+	if peer.track.Motion != contract.MotionMoving || peer.track.GroundspeedKts <= spacingMovingKts {
+		return false
+	}
+	through := (join.meters + mergeClearMeters) / (max(ownship.GroundspeedKts, usualTaxiKts) * metersPerSecondPerKnot)
+	if ownship.GroundspeedKts <= spacingMovingKts {
+		through += joinGoSeconds
+	} else if join.meters <= joinStopMeters || join.meters > stopsWithin(ownship) {
+		// Too late to stop short of it, or still time to see whether the other does.
+		return false
+	}
+	return peer.meters/(peer.track.GroundspeedKts*metersPerSecondPerKnot) < through
+}
+
+// stopsWithin is how far before a junction an aircraft has to be told to stop.
+func stopsWithin(ownship contract.AircraftState) float64 {
+	return joinStopMeters + ownship.GroundspeedKts*metersPerSecondPerKnot*joinStopSeconds
 }
 
 // heldBehindAnother reports an aircraft held for one that is still ahead of it and not bound
@@ -198,7 +230,7 @@ func (m *Module) joinsAhead(ctx context.Context, field *diagram, taxi TaxiInstru
 				first := slices.ContainsFunc(held, func(zone contract.SurfaceZone) bool {
 					return zone.Place == firstThrough+joins[i].node && zone.Until.After(input.Since())
 				})
-				joins[i].peers = append(joins[i].peers, joiningPeer{track: track, way: way, first: first})
+				joins[i].peers = append(joins[i].peers, joiningPeer{track: track, way: way, meters: metersAlong(way[:len(way)-1]), first: first})
 			}
 		}
 	}
@@ -275,9 +307,11 @@ func stopForJoin(rec *recorder, state State, input contract.Input, order joinOrd
 			return contract.Outcome{}, false, nil
 		}
 	}
-	if speed <= spacingMovingKts || order.meters > joinStopMeters+speed*metersPerSecondPerKnot*joinStopSeconds {
+	if speed <= spacingMovingKts || order.meters > stopsWithin(input.World.Ownship) {
 		return contract.Outcome{}, false, nil
 	}
 	outcome, err := sayHold(rec, input, *order.waitFor, meters, false)
-	return outcome, true, err
+	// Two that would meet: said ahead of routine calls, and not once it is too late to stop.
+	outcome = whileItFits(outcome, state, input, *order.waitFor, order.meters-mergeClearMeters)
+	return contract.Separating(outcome), true, err
 }

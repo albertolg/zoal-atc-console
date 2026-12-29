@@ -91,11 +91,11 @@ func (*national) Procedure(_, name, _ string) ([]motion.Leg, bool) {
 	}
 	return out, name == rnavY19.Ident
 }
-func (*national) ApproachFrom(string, string, string, string) ([]motion.Leg, bool) { return nil, false }
-func (*national) MissedApproach(string, string, string) ([]motion.Leg, bool)       { return nil, false }
-func (*national) HoldShort(string, []motion.Point, []string) []motion.Point        { return nil }
-func (*national) Variation(motion.Point) float64                                   { return -11 }
-func (*national) Exit(string, string, motion.Point, float64) []motion.Point        { return nil }
+func (*national) ApproachFrom(string, string, string, string) ([]motion.Leg, bool)       { return nil, false }
+func (*national) MissedApproach(string, string, string) ([]motion.Leg, bool)             { return nil, false }
+func (*national) HoldShort(string, []motion.Point, []string) []motion.Point              { return nil }
+func (*national) Variation(motion.Point) float64                                         { return -11 }
+func (*national) Exit(string, string, motion.Point, float64, motion.Size) []motion.Point { return nil }
 
 // readsBack is a pilot who checks in and reads everything back correctly.
 func readsBack() contract.LanguageModel {
