@@ -24,9 +24,11 @@ const alertedAgainAfter = 30 * time.Second
 // unplayedAlert is an urgent alert for traffic the cockpit did not play, when it was
 // last decided, and whether that was more than once.
 type unplayedAlert struct {
-	TrackID string    `json:"trackId"`
-	At      time.Time `json:"at"`
-	Twice   bool      `json:"twice,omitempty"`
+	TrackID string `json:"trackId"`
+	// At has a name of its own because the search of a flight's states keeps it apart
+	// from other times by that (test/exploration/key.go).
+	At    time.Time `json:"alertUnplayedAt"`
+	Twice bool      `json:"twice,omitempty"`
 }
 
 func (s *State) unplayedFor(trackID string) int {

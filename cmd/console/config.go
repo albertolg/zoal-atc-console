@@ -85,7 +85,7 @@ func parseConfig(arguments []string) (config, error) {
 	flags.BoolVar(&cfg.OpenLookups, "open-lookups", true,
 		"the open tier of answering, where the model's checked sentence is spoken")
 	add("open-lookups", "OPEN_LOOKUPS")
-	flags.BoolVar(&cfg.PilotsHearPilots, "pilots-hear-pilots", false,
+	flags.BoolVar(&cfg.PilotsHearPilots, "pilots-hear-pilots", true,
 		"speak a real pilot's call to the other real pilots tuned to its frequency")
 	add("pilots-hear-pilots", "PILOTS_HEAR_PILOTS")
 	flags.BoolVar(&cfg.Traffic, "traffic", true,

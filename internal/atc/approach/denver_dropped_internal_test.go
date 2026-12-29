@@ -77,7 +77,7 @@ func denverArrival(runway string, latitude, longitude, altitudeFt, track, knots 
 }
 
 // decides records something said of this position's own accord, not heard yet.
-func (a *flownOn) decides(t *testing.T, id string, after time.Duration, assigned Assignment, also ...contract.DomainEvent) {
+func (a *flownOn) decides(t *testing.T, id string, after time.Duration, assigned Assignment, also ...contract.DomainEvent) *contract.Transmission {
 	t.Helper()
 	at := a.input.OccurredAt.Add(after)
 	assigned.ID, assigned.At = id, at
@@ -92,6 +92,7 @@ func (a *flownOn) decides(t *testing.T, id string, after time.Duration, assigned
 	require.NoError(t, err)
 	a.state, err = decodeState(reduced)
 	require.NoError(t, err)
+	return outcome.Transmission
 }
 
 func (a *flownOn) hears(t *testing.T, id string, after time.Duration) {
@@ -203,4 +204,48 @@ func TestASpeedNeverHeardIsGivenAgain(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, said)
 	assert.Contains(t, outcome.Transmission.Text, "reduce speed to")
+}
+
+// ual1475 is UAL1475 at a simulated Denver, level at 11,000 on 197 degrees past its base,
+// 29 miles south of the field.
+func ual1475() *flownOn {
+	a := denverArrival("26", 39.3806, -104.5893, 11000, 197, 210)
+	a.told(Assignment{AltitudeFt: 11000})
+	return a
+}
+
+// Its base was decided ten times in 20 minutes and never said. The report that one was
+// dropped came after the next had been decided, and each went to the back of a line longer
+// than its minute. The times are the recorded ones.
+func TestAnInstructionKeepsThePlaceOfOneStillInLine(t *testing.T) {
+	a := ual1475()
+	base := func(heading int) Assignment {
+		return Assignment{AltitudeFt: 10000, HeadingDeg: heading, HeadingTrueDeg: float64(heading + 8), Turn: contract.TurnRight}
+	}
+	first := a.decides(t, "first", 0, base(325))
+	assert.True(t, first.OwedSince.IsZero())
+
+	began, last := a.input.OccurredAt, a.input.OccurredAt
+	for i, after := range []time.Duration{92 * time.Second, 182 * time.Second, 264 * time.Second} {
+		next := a.decides(t, "next"+string(rune('0'+i)), after, base(335+10*i))
+		assert.True(t, next.OwedSince.After(last), "behind the one before it, which would be said first")
+		assert.WithinDuration(t, began, next.OwedSince, time.Second, "and ahead of everybody who came later")
+		assert.Equal(t, a.input.OccurredAt.Add(after+vectoredFor), next.StaleAt, "it is right for no longer than before")
+		last = next.OwedSince
+	}
+
+	// Word of them comes late, and takes nothing from the one after.
+	a.state = dropped(t, dropped(t, dropped(t, dropped(t, a.state, "first"), "next0"), "next1"), "next2")
+	again := a.decides(t, "again", 300*time.Second, base(325))
+	assert.WithinDuration(t, began, again.OwedSince, time.Second)
+
+	a.hears(t, "again", 310*time.Second)
+	assert.True(t, a.decides(t, "level", 400*time.Second, Assignment{AltitudeFt: 9000}).OwedSince.IsZero(), "it was heard")
+}
+
+// One that may still be said is not given up on, and what follows it takes its own turn.
+func TestAnInstructionTakesItsOwnTurnBehindOneThatMayStillBeSaid(t *testing.T) {
+	a := ual1475()
+	a.decides(t, "turn", 0, Assignment{AltitudeFt: 11000, HeadingDeg: 285, HeadingTrueDeg: 293, Turn: contract.TurnRight})
+	assert.True(t, a.decides(t, "level", 40*time.Second, Assignment{AltitudeFt: 10000}).OwedSince.IsZero())
 }
