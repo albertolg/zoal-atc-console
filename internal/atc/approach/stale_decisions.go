@@ -196,6 +196,11 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 		decision.Since = state.OwedSince
 		outcome.Transmission.OwedSince = state.OwedSince
 	}
+	if last, waited := state.lastGivenUpOn(input.Since()); instructs && waited && outcome.Transmission.OwedSince.IsZero() {
+		// Just behind it, so that nothing for this aircraft is said out of order.
+		decision.Since = last.Since.Add(time.Millisecond)
+		outcome.Transmission.OwedSince = decision.Since
+	}
 	if place := placeInLine(state, decision, life, outcome); outcome.Transmission.OwedSince.IsZero() && place.Before(decision.At) ||
 		place.Before(outcome.Transmission.OwedSince) {
 		// Only the order of the line changes. The turn is said sooner after it was
@@ -203,6 +208,19 @@ func perishable(state State, input contract.Input, outcome contract.Outcome) (co
 		outcome.Transmission.OwedSince = place
 	}
 	return withDecision(outcome, decision)
+}
+
+// lastGivenUpOn is the last instruction, where it is still in line and this position
+// no longer waits for it. It is reported dropped only when it reaches the front. On a
+// channel with a longer line than that, each one after it would go to the back, and be
+// out of date in its turn.
+func (s *State) lastGivenUpOn(at time.Time) (radarDecision, bool) {
+	for _, d := range slices.Backward(s.Unheard) {
+		if d.Instructs {
+			return d, at.Sub(d.At) > vectoredFor
+		}
+	}
+	return radarDecision{}, false
 }
 
 // withDecision records what was decided ahead of the events that carry it out.

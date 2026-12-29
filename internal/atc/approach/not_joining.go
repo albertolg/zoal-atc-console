@@ -16,8 +16,9 @@ import (
 // and it is vectored again: "cancel approach clearance, turn left heading zero
 // niner five".
 //
-// Only the turn onto final counts (Clearance.OffRoute): a visual, a curved
-// approach and one flown from a fix are the pilot's own navigation.
+// A turn onto final counts anywhere (Clearance.OffRoute). An approach begun at a fix is
+// the pilot's own navigation, and counts only past its runway, where none of it is left
+// but the missed approach. A visual and a curved approach never count.
 
 const (
 	// notJoiningNM is how far from the final an aircraft has to be. One turned on
@@ -33,6 +34,9 @@ const (
 	// furtherNM the least distance.
 	notJoiningEvery = 10 * time.Second
 	furtherNM       = 0.1
+	// pastRunwayNM is how far past the runway an approach begun at a fix is over, and
+	// further than an aircraft circles to land (4.5 miles at most).
+	pastRunwayNM = 5.0
 	// oldPosition is one too old to count.
 	oldPosition = 10 * time.Second
 	// climbingFpm is an aircraft climbing, which may be going around.
@@ -66,12 +70,12 @@ func (l *Leaving) plain() bool {
 	return l != nil && l.Reports >= notJoiningReports && l.At.Sub(l.Since) >= notJoiningFor
 }
 
-// joiningAlone is an arrival whose turn onto final was heard and which nobody
-// else is working: not with Tower, not going around, not in an emergency.
-func joiningAlone(state State) bool {
+// clearedAlone is an arrival whose clearance for an instrument approach was heard and
+// which nobody else is working: not with Tower, not going around, not in an emergency.
+func clearedAlone(state State) bool {
 	cleared := state.Approach
 	return cleared != nil && (cleared.Heard || cleared.ReadBack) &&
-		cleared.OffRoute && cleared.From == "" && !cleared.Curved && cleared.Ident != "" && cleared.Kind != "visual" &&
+		cleared.OffRoute && !cleared.Curved && cleared.Ident != "" && cleared.Kind != "visual" &&
 		state.HandedTo == "" && !state.OnMissed && !state.MissedPending && !state.BrokenOff && state.Emergency == nil
 }
 
@@ -79,7 +83,7 @@ func joiningAlone(state State) bool {
 // cleared for, and hands it back as it now is.
 func (m *Module) noteLeaving(ctx context.Context, rec *recorder, state State, input contract.Input) *Leaving {
 	last := state.Leaving
-	if joiningAlone(state) && input.Since().Sub(input.World.ObservedAt) > oldPosition {
+	if clearedAlone(state) && input.Since().Sub(input.World.ObservedAt) > oldPosition {
 		// The mark stands, and nothing is decided from it on this report.
 		return nil
 	}
@@ -106,7 +110,7 @@ func (m *Module) noteLeaving(ctx context.Context, rec *recorder, state State, in
 // flying away from it, nil for any other.
 func (m *Module) leaving(ctx context.Context, state State, input contract.Input) *Leaving {
 	ownship := input.World.Ownship
-	if !joiningAlone(state) || ownship.OnGround || ownship.GroundspeedKts <= 0 || ownship.VerticalSpeedFpm > climbingFpm {
+	if !clearedAlone(state) || ownship.OnGround || ownship.GroundspeedKts <= 0 {
 		return nil
 	}
 	f, drawn := m.clearedFinal(ctx, state, input)
@@ -114,6 +118,15 @@ func (m *Module) leaving(ctx context.Context, state State, input contract.Input)
 		return nil
 	}
 	here := ownship.Position()
+	if state.Approach.From != "" {
+		// Climbing or not: this far past the runway, a missed approach has been
+		// reported or will not be.
+		if outbound, _ := f.position(here.LatitudeDeg, here.LongitudeDeg); outbound > -pastRunwayNM {
+			return nil
+		}
+	} else if ownship.VerticalSpeedFpm > climbingFpm {
+		return nil
+	}
 	there := here.Ahead(ownship.HeadingDeg, ownship.GroundspeedKts, notJoiningEvery)
 	finalNM, runwayNM := f.offBy(here.LatitudeDeg, here.LongitudeDeg)
 	finalNext, runwayNext := f.offBy(there.LatitudeDeg, there.LongitudeDeg)
@@ -137,7 +150,7 @@ func (f *final) offBy(latitude, longitude float64) (finalNM, runwayNM float64) {
 // vectorAgain cancels the approach clearance of an arrival plainly not flying it,
 // and gives it a heading back.
 func (m *Module) vectorAgain(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
-	if !state.Leaving.plain() || !joiningAlone(state) || state.Cancelled >= mostCancelled {
+	if !state.Leaving.plain() || !clearedAlone(state) || state.Cancelled >= mostCancelled {
 		return contract.Outcome{}, false, nil
 	}
 	f, drawn := m.clearedFinal(ctx, state, input)
@@ -145,6 +158,10 @@ func (m *Module) vectorAgain(ctx context.Context, rec *recorder, state State, in
 		return contract.Outcome{}, false, nil
 	}
 	ownship := input.World.Ownship
+	if state.Approach.From != "" && ownship.AltitudeFtMSL < f.missedClimbFt(ownship)-levelBandFt {
+		// Low over the field, it climbs before it is turned.
+		return contract.Outcome{}, false, nil
+	}
 	vectoring := Vectoring{Runway: state.Approach.Runway, Ident: state.Approach.Ident, AltitudeFt: f.joinAltitude(ownship)}
 	timers := cancelOutstanding(state)
 	heading, base := f.wayBack(ownship)
@@ -160,4 +177,14 @@ func (m *Module) vectorAgain(ctx context.Context, rec *recorder, state State, in
 	outcome.Transmission.Elements = append(
 		[]contract.Element{contract.Actionless(contract.ElementCancelApproach)}, outcome.Transmission.Elements...)
 	return outcome, true, nil
+}
+
+// missedClimbFt is how high an aircraft on the missed approach is before it is
+// vectored again: where that climbs to, or where the final is joined if it is lower.
+func (f *final) missedClimbFt(ownship contract.AircraftState) float64 {
+	joined := f.joinAltitude(ownship)
+	if missed := missedAltitude(f.procedure); missed > 0 {
+		return float64(min(missed, joined))
+	}
+	return float64(joined)
 }

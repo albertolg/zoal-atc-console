@@ -90,7 +90,7 @@ timetable: timetable.sqlite
 
 # With several pilots on one console, speak each one's calls to the others on
 # the same frequency.
-#pilots_hear_pilots: false
+pilots_hear_pilots: true
 
 
 # ---- Files ------------------------------------------------------------------

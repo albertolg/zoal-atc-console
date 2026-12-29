@@ -1122,7 +1122,7 @@ D10 is what makes the frequency feel busy instead of broken.
   lines, so both halves of the exchange are heard.
 - A real pilot's call is text too. The same mechanism lets the other real
   pilots hear it. That is a free consequence, behind a setting
-  (`-pilots-hear-pilots`, `ZOAL_ATC_PILOTS_HEAR_PILOTS`, off by default).
+  (`-pilots-hear-pilots`, `ZOAL_ATC_PILOTS_HEAR_PILOTS`, on by default).
 - **Nothing an AI aircraft hears or says counts until the real pilots on the
   channel have heard it (#1135).** The console decides in milliseconds and a
   cockpit speaks one transmission after another, so on a busy channel a real

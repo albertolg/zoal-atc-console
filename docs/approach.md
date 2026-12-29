@@ -4863,3 +4863,51 @@ It does no harm there. It is not shown to be an improvement: the interval holds 
 waits too long in one is dropped, as UAL1607's was. A pilot there hears every call that is said, and does it at once.
 
 **Tests.** `TestALevelIsTakenUntilTheAircraftAtItIsSeenLeavingIt`. Not verified in the simulator.
+
+## A137: on a full channel the same aircraft were never spoken to
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/6). UAL1475 was given its base ten times in 20 minutes and heard none of them. It flew
+its downwind for 88 miles, and out of the area. FFT2350 heard no instruction for 16 minutes and UAL1597 for 14. Approach's channel was full from
+minute 20 to minute 100: 89 calls in every 20 minutes were not said, and 91 were.
+
+**Why it was always the same ones.** A call that waits too long is dropped, and the next keeps its place in line (`State.OwedSince`). But it is
+reported dropped only when it reaches the front of the line, and this position decides again 15 seconds after the call has gone out of date. On a line longer
+than 75 seconds the next was decided first, knew of no place to keep, and went to the back. It was out of date in its turn before it was reached, and so
+was each one after it. 90 instructions lost their place like that, and 17 of them were heard. In kden/5, with a shorter line, 4 did.
+
+**What changed** (`lastGivenUpOn`). An instruction decided while an older one, more than a minute old, is still in line takes its place just behind that
+one. It is never said before an older instruction to the same aircraft. How long it is right for does not change, alerts and separation still go first, and
+a cockpit that plays nothing still waits behind everybody (A133).
+
+**What it does not do.** It makes no room on the channel. The time lost by the few is shared by all.
+
+**Measured** in the arrivals model, with the limits set first: severe pairs up by at most 5% at the upper end of the 95% interval, and landings down by at
+most 1%. On 480 new streams severe pairs were +0.1% (-2.9 to +3.1) and landings 0.0% (-0.2 to +0.2). 40 streams before that had settled nothing (+6.1%, -4.7
+to +16.8). It does no harm there, and is not shown to be an improvement.
+
+**What pilots hear.** On a busy channel, the turn or level they are waiting for sooner, and nobody left out.
+
+**Tests.** `TestAnInstructionKeepsThePlaceOfOneStillInLine`, at the recorded times. Not verified in the simulator.
+
+## A138: a missed approach nobody reported, after an approach begun at a fix
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/6). UAL1047 was cleared for the ILS to 35R from PURRL at 15,000 ft and 450 knots, and was too
+high for it. It flew over the runway at 10,000 ft and was told to climb for traffic seven miles beyond it. It then flew the published missed approach to its
+hold and told nobody. It was still there two hours and twenty minutes later, on record as cleared, and was given nothing more to do.
+
+**Why.** An arrival plainly not flying the approach it was cleared for has its clearance cancelled and is vectored again (`not_joining.go`), but one begun at a fix
+was left out, because the way to the fix and from it is the pilot's own navigation.
+
+**What changed** (`clearedAlone`, `pastRunwayNM`). It is left out only until it is five miles past its runway. There, flying further away for 90 seconds in four
+positions, it counts like any other, climbing or not. It is not turned until it has climbed to where the missed approach goes, or to where the final is
+joined if that is lower. Five miles is further than an aircraft circles to land. The way to a fix on the
+approach never leads further from the runway there, and a procedure turn is on the other side of it.
+
+**What does not change.** A missed approach the pilot or Tower reported, an aircraft with Tower, an emergency, a visual and a curved approach are left alone. Not
+more than two clearances are cancelled this way.
+
+**What pilots hear.** "Cancel approach clearance, turn left heading ...", once they have climbed, five miles or more past the runway with nothing said.
+
+**Left open.** Why it was cleared for the approach that high and fast.
+
+**Tests.** `TestAnApproachBegunAtAFixIsOverPastItsRunway`, on the recorded track, and `TestAnApproachBegunAtAFixIsLeftToThePilot`. Not verified in the simulator.
