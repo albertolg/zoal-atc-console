@@ -174,6 +174,9 @@ type Dependencies struct {
 	// Field is how the field is being run. It supplies the runway in use for a
 	// pilot who asks to taxi without naming one.
 	Field contract.Configuration
+	// Weather is the field's own report. Its wind says whether a departure in line may
+	// keep a runway the field has stopped using. Without it, it may not.
+	Weather contract.Weather
 	// Airspace answers who owns the airspace at a point. Ground uses it to
 	// choose between several published frequencies for one role.
 	Airspace contract.Airspace
@@ -209,6 +212,7 @@ type Module struct {
 	stations      contract.Stations
 	sectors       contract.Sectors
 	configuration contract.Configuration
+	weather       contract.Weather
 	zones         contract.SurfaceZones
 	airspace      contract.Airspace
 	sizes         contract.AircraftSizes
@@ -221,7 +225,7 @@ func New(deps Dependencies) *Module {
 		telephony: deps.Telephony,
 		model:     deps.Model, surfaces: deps.Surfaces, airports: deps.Airports,
 		stations: deps.Stations, sectors: deps.Sectors, configuration: deps.Field,
-		zones: deps.Zones, airspace: deps.Airspace,
+		weather: deps.Weather, zones: deps.Zones, airspace: deps.Airspace,
 		sizes: deps.Sizes, wake: deps.Wake, stands: deps.Stands,
 	}
 }

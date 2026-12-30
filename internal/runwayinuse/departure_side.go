@@ -38,12 +38,16 @@ const (
 // parallel to it that is on the side its SID turns to. The runway it planned gives
 // way to that, and nothing else does: only a departure runway of the flow its class
 // and its SID may use is taken, only where the SID turns the same way off it, and
-// only where the aircraft reaches it without crossing a runway.
+// only where the aircraft reaches it without crossing a runway. One that filed no SID the
+// field publishes is shared out instead (departure_share.go).
 func (f *Fields) onItsSide(ctx context.Context, airport *navdata.Airport, flowName string, query contract.RunwayQuery,
 	class string, picked navdata.FlowRule) navdata.FlowRule {
-	sid, filed := filedSID(airport, query.Procedure)
-	if !filed || query.Position == nil {
+	if query.Position == nil {
 		return picked
+	}
+	sid, filed := filedSID(airport, query.Procedure)
+	if !filed {
+		return f.departures(airport).shared(ctx, flowName, query, class, picked)
 	}
 	parallels := parallelTo(airport, picked, usesFor(airport, flowName, unplanned(query), class, nil))
 	if len(parallels) < 2 {

@@ -413,6 +413,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 	if handled, err := s.applyWay(event); handled {
 		return err
 	}
+	if handled, err := s.applyStopped(event); handled {
+		return err
+	}
 	if handled, err := s.applyRelease(event); handled {
 		return err
 	}
@@ -1074,6 +1077,8 @@ type Crossing struct {
 	// it was taken again once for an aircraft that had not started.
 	HoldUntil time.Time `json:"holdUntil,omitzero"`
 	Renewed   bool      `json:"renewed,omitempty"`
+	// Stopped is the aircraft standing past where it was cleared (crossing_stopped.go).
+	Stopped *CrossingStopped `json:"stopped,omitempty"`
 	// Cancelled is the crossing taken back before the aircraft started, until it
 	// is cleared again.
 	Cancelled *CancelledCrossing `json:"cancelled,omitempty"`

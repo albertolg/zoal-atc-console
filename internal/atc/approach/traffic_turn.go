@@ -144,8 +144,9 @@ func mayNotTurnAway(state State, input contract.Input) string {
 }
 
 // notTheOneToTurn is why of this arrival and another it is not this one that is
-// turned. It is, and this is empty, where the other is flying down a final, or has the lower flight ID, as in
-// climbFromLevel. If the one to turn may not be, neither is.
+// turned. It is, and this is empty, where the other is flying down a final or cleared for
+// its approach, because neither is turned (mayNotTurnAway). Otherwise it is the one with
+// the higher flight ID, as in climbFromLevel. If the one to turn may not be, neither is.
 //
 // The other is one Approach works. A departure's controller has a rule of its own,
 // and could turn it as well.
@@ -157,7 +158,8 @@ func (m *Module) notTheOneToTurn(ctx context.Context, input contract.Input, f fi
 	if err != nil || !found || given.Role != contract.RoleApproach {
 		return notTurnedNotApproachs
 	}
-	if m.downFinal(ctx, input, f, trackState(other.Track), downFinalNM, downFinalDeg) || other.Track.FlightID < input.Flight.ID {
+	if m.downFinal(ctx, input, f, trackState(other.Track), downFinalNM, downFinalDeg) || other.Track.FlightID < input.Flight.ID ||
+		m.clearedForApproach(ctx, input, other.Track.FlightID) {
 		return ""
 	}
 	return notTurnedTheirs
@@ -236,7 +238,7 @@ func (m *Module) headingClear(ctx context.Context, state State, input contract.I
 		for _, side := range []float64{away, -away} {
 			heading := math.Mod(ownship.HeadingDeg+side*by+360, 360)
 			path := ownship.Vectored(heading)
-			if f.comesToFinal(path, finals) {
+			if f.comesToFinal(path, finals, turnClearFor) {
 				shut.Final++
 				continue
 			}
@@ -253,13 +255,13 @@ func (m *Module) headingClear(ctx context.Context, state State, input contract.I
 	return 0, shut, false
 }
 
-// comesToFinal reports a path that crosses any of the finals beside this one, or
+// comesToFinal reports a path that inside the horizon crosses any of the finals beside this one, or
 // comes within clearOfFinalNM of one. An aircraft nearer than that already may only
 // fly away from it.
-func (f *final) comesToFinal(path contract.Path, finals []float64) bool {
+func (f *final) comesToFinal(path contract.Path, finals []float64, horizon time.Duration) bool {
 	from := path(0)
 	_, start := f.position(from.LatitudeDeg, from.LongitudeDeg)
-	for elapsed := time.Duration(0); elapsed <= turnClearFor; elapsed += turnSample {
+	for elapsed := time.Duration(0); elapsed <= horizon; elapsed += turnSample {
 		at := path(elapsed)
 		out, left := f.position(at.LatitudeDeg, at.LongitudeDeg)
 		for _, beside := range finals {
@@ -327,5 +329,6 @@ func (m *Module) turnBack(ctx context.Context, rec *recorder, state State, input
 		return contract.Outcome{}, false, nil
 	}
 	heading, base := f.wayBack(input.World.Ownship)
-	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})
+	outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})
+	return outcome, said, err
 }

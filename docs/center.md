@@ -3244,3 +3244,73 @@ on one runway, or publishes no configuration, is said as before. Four languages.
 
 The check this position makes before it gives a level now counts an aircraft at the level it is still flying, as well as at the
 one it was given, until it is seen on its way (FAA JO 7110.65 5-5-5). The reasons and the numbers are in A148 (`docs/approach.md`).
+
+## C122: a climb through the level of traffic it met was given
+
+**What was found.** Denver, simulated, 30 December 2026. Departure turned UAL647 four times for FFT2818 and the arrivals around it, and
+handed it on level at 12,000 feet. Center answered its first call with "climb and maintain flight level three three zero". FFT2818 was
+nine miles ahead at 12,900 feet, the other way. Center said "traffic alert" a second later, with nothing to do about it, and they passed
+at 0.52 miles and 340 feet.
+
+The level was checked. The check lets a moment inside both minima pass where the two are moving apart vertically, so that an aircraft can
+leave a level it shares. UAL647 was to pass 13,000 feet after half a minute, 4.2 miles from the arrival, and to be moving apart from it
+from then on. So nothing was found.
+
+**The rule.** Radar separation is five miles, or a thousand feet (FAA JO 7110.65 5-5-4, 4-5-1), through the climb and not only at the end.
+
+**What changed.** `climbedThrough` also looks for an aircraft whose level the climb or descent goes through and that comes inside both
+minima on the way. The climb is then owed, as it is behind any other traffic, and given on the first report it is clear.
+
+**What pilots hear.** "Radar contact, unable flight level three three zero due traffic, expect higher", and the climb a minute or so
+later.
+
+**What it costs.** The recorded pictures of six simulated runs were asked again: 1,262 climbs, 20 of them newly held. Of those 20, 14
+did come inside five miles and a thousand feet.
+
+**Left as it is.** `contract.EncounterWatch`, which looks on every report, makes the same allowance. Approach uses the same check and has
+the same gap. Both are in `contract`, and were not changed here.
+
+**Tests.** `climbed_through_test.go`, from the recorded positions. Not verified in the simulator.
+
+## C123: a direct turned an aircraft back towards the traffic it had been alerted about
+
+**What was found.** The same meeting as C122. UAL647 came to Center on Departure's heading of 215, given for FFT2818. Center alerted it about
+FFT2818, and four seconds later said "cleared direct WITNE". WITNE was northeast, behind it. It turned left, across the nose of the
+arrival eight miles off, and they passed at half a mile.
+
+The turn back from a vector was checked for traffic, on a straight track from where the aircraft was. That track was clear. The turn onto it,
+through 180 degrees, was not looked at. A direct that a pilot asked for was not checked for traffic at all.
+
+**What changed** (`turnBackBlocked`).
+
+- A direct is not given to the side of an aircraft there is an alert open about. A turn of more than 150 degrees may be flown either way and
+  counts as both sides.
+- A direct a pilot asks for, and the direct back onto an arrival, are checked for traffic as the turn back from a vector is.
+- All of them also look for a climb or descent through the level of traffic (C122), inside the same three minutes.
+
+A turn back from a vector waits, and is given on the first report it is clear.
+
+**What pilots hear.** "Unable direct WITNE due traffic" where they asked. On a vector nobody asked about, the direct a little later. Four
+languages.
+
+**What it costs.** In four simulated runs Center gave 67 directs, 7 of them with an alert open. At most those 7 would have waited for the
+alert to end.
+
+**Left as it is.** The turn itself is still not predicted where no alert is open. "When able, proceed direct", with a deviation around
+weather, is not checked: nobody knows when the pilot will turn.
+
+**Tests.** `direct_traffic_test.go`, and `direct_traffic_internal_test.go` from the recorded positions. Not verified in the simulator.
+
+## C130: a terrain alert that did not play twice was not given again
+
+**What was found.** Read in the code beside Approach's A136, 30 December 2026. No terrain alert has failed to play in a recorded flight that was looked at. One that did
+not play was sent once more, and then nothing until the aircraft was clear of the ground, however long it flew on towards it.
+
+**What changed** (`terrainAlert`), as Approach does it. After the two tries it is given again every 30 seconds while the ground is still ahead (`alertedAgainAfter`).
+Those are said in turn and not ahead of everybody, because a cockpit that cannot speak would otherwise go first each time. One still waiting for the channel when the next is due is not said (`StaleAt`). One that played is said once, as before.
+
+**What it costs.** For a minute after each, nothing here sends the aircraft down (`terrainAnswerWithin`).
+
+**What pilots hear.** The terrain alert again, once their radio works.
+
+**Tests.** `TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead`. Not verified in the simulator.

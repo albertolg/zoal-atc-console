@@ -100,6 +100,12 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 				verifyCallsignWords(callsign, slot(judged, "callsign")))
 		}
 		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: instruction.ID, ReadBack: true})
+		if m.standard(ctx, input) == contract.StandardFAA {
+			// FAA JO 7110.65 2-4-3 has the controller make sure a readback is right,
+			// and gives nothing to say when it is. A wrong one is
+			// still corrected.
+			return rec.Silent("ground_readback_correct", cancelReadbackTimer(instruction.ID))
+		}
 		return rec.speak(input, contract.CategoryAdvisory, readbackCorrectWords(callsign),
 			cancelReadbackTimer(instruction.ID))
 

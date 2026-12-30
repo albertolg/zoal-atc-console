@@ -140,11 +140,14 @@ func (m *Module) direct(ctx context.Context, rec *recorder, state State, input c
 				continue
 			}
 			if state.ViaCancelled && points[i].arrival && state.Arrival != "" {
-				return m.rejoinArrival(ctx, rec, state, input, requested)
+				return m.rejoinArrival(ctx, rec, state, input, points[i])
 			}
 			level, clears := m.directOver(ctx, state, input, requested, state.DescendVia)
 			if !clears {
 				return refuseDirectOverGround(rec, input, requested)
+			}
+			if m.directBlocked(ctx, state, input, points[i], level) {
+				return refuseDirectForTraffic(rec, input, requested)
 			}
 			return m.sendDirect(rec, state, input, points[i], level)
 		}
@@ -171,6 +174,23 @@ func refuseDirectOverGround(rec *recorder, input contract.Input, fix string) (co
 	rec.Add(eventDirectRefused, directRefused{Fix: fix, Reason: string(heldByTerrain)})
 	return rec.speak(input, contract.CategoryAdvisory,
 		address(input.Flight.Callsign, line("unable_direct_terrain", "fix", spokenFix(fix))))
+}
+
+// directBlocked reports traffic in the way of a direct, at the level said with it
+// where there is one.
+func (m *Module) directBlocked(ctx context.Context, state State, input contract.Input, point routePoint, levelFt int) bool {
+	if levelFt > 0 {
+		state.Assigned, state.DescendVia = &Assignment{AltitudeFt: levelFt}, false
+	}
+	_, blocked := m.turnBackBlocked(ctx, state, input, point)
+	return blocked
+}
+
+// refuseDirectForTraffic refuses a direct because of the traffic it would meet.
+func refuseDirectForTraffic(rec *recorder, input contract.Input, fix string) (contract.Outcome, error) {
+	rec.Add(eventDirectRefused, directRefused{Fix: fix, Reason: string(heldByTraffic)})
+	return rec.speak(input, contract.CategoryAdvisory,
+		address(input.Flight.Callsign, line("unable_direct_traffic", "fix", spokenFix(fix))))
 }
 
 // canadian reports a position in Canada. A centre's facility is its ICAO
@@ -202,17 +222,17 @@ func unableDirectWords(callsign, fix string) contract.Words {
 // A pilot asking to resume the arrival may name no fix. A controller puts the
 // aircraft back on at one: "proceed direct (fix), descend via the (arrival)"
 // (FAA JO 7110.65 4-5-7).
-func (m *Module) arrivalFixAhead(ctx context.Context, input contract.Input) (string, bool) {
+func (m *Module) arrivalFixAhead(ctx context.Context, input contract.Input) (routePoint, bool) {
 	points, next, found := m.routeAhead(ctx, input)
 	if !found {
-		return "", false
+		return routePoint{}, false
 	}
 	for i := next; i < len(points); i++ {
 		if points[i].arrival {
-			return points[i].ident, true
+			return points[i], true
 		}
 	}
-	return "", false
+	return routePoint{}, false
 }
 
 // saidRunway is runway where the landing words said one, and nothing where
@@ -231,11 +251,16 @@ func saidRunway(landing, runway string) string {
 // Where the ground on the way to the fix is above the altitude the arrival has
 // there, the direct comes with a level instead, and the altitudes once the
 // aircraft is past it (descendVia).
-func (m *Module) rejoinArrival(ctx context.Context, rec *recorder, state State, input contract.Input, fix string) (contract.Outcome, error) {
-	id := input.TransmissionID()
+func (m *Module) rejoinArrival(ctx context.Context, rec *recorder, state State, input contract.Input, point routePoint) (contract.Outcome, error) {
+	id, fix := input.TransmissionID(), point.ident
 	level, clears := m.directOver(ctx, state, input, fix, true)
 	if !clears {
 		return refuseDirectOverGround(rec, input, fix)
+	}
+	flown := state
+	flown.DescendVia = true
+	if m.directBlocked(ctx, flown, input, point, level) {
+		return refuseDirectForTraffic(rec, input, fix)
 	}
 	if level > 0 {
 		words, elements, timers := m.withLevel(rec, state, input, level,

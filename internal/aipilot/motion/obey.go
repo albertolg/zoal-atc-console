@@ -68,20 +68,45 @@ func (f *Flight) linesOf(airport, runway string, places Places) []Point {
 	return places.HoldShort(airport, f.taxi.now.Route, slices.Repeat([]string{runway}, mostCrossings))
 }
 
-// stops is which runway each hold short of the taxi is of.
-func (f *Flight) stops(airport string, runways []string, places Places) (stops []RunwayStop) {
-	for i, name := range runways {
-		runway, known := places.Runway(airport, name)
-		if !known || slices.Contains(runways[:i], name) {
+// holdsAhead is where a taxi just given holds short of each runway it names, from where the
+// aircraft is on it. Ground says the whole route again after a crossing, and names only what
+// is still to be held short of. A runway named once there can be crossed twice on the route,
+// and the crossing it means is then the one to come. The second return is which runway
+// every line of those runways on the route is of, the ones behind as well: the aircraft can
+// still be on that runway.
+func (f *Flight) holdsAhead(airport string, route []Point, runways []string, places Places) (holds []Point, stops []RunwayStop) {
+	var every []Point
+	lines := map[string][]Point{}
+	for _, name := range runways {
+		if _, asked := lines[name]; asked {
 			continue
 		}
-		for _, line := range f.linesOf(airport, name, places) {
-			if slices.Contains(f.taxi.now.Holds, line) {
+		lines[name] = places.HoldShort(airport, route, slices.Repeat([]string{name}, mostCrossings))
+		runway, known := places.Runway(airport, name)
+		for _, line := range lines[name] {
+			if slices.Contains(every, line) {
+				continue
+			}
+			every = append(every, line)
+			if known {
 				stops = append(stops, RunwayStop{Hold: line, Runway: runway})
 			}
 		}
 	}
-	return stops
+	slices.SortStableFunc(every, func(a, b Point) int { return slices.Index(route, a) - slices.Index(route, b) })
+	whole := NewTaxi(route, every)
+	whole.now.Stops = stops
+	whole.join(f.State)
+	ahead := every[whole.now.Hold:]
+	for _, name := range runways {
+		next := slices.IndexFunc(lines[name], func(line Point) bool {
+			return slices.Contains(ahead, line) && !slices.Contains(holds, line)
+		})
+		if next >= 0 {
+			holds = append(holds, lines[name][next])
+		}
+	}
+	return holds, stops
 }
 
 // cross lets the aircraft past its next hold short, where that is of the runway
@@ -142,8 +167,9 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			}
 		case contract.ElementTaxi:
 			route := points(e.Route)
-			f.Taxi(route, places.HoldShort(airport, route, e.HoldShort))
-			f.taxi.now.Stops = f.stops(airport, e.HoldShort, places)
+			holds, stops := f.holdsAhead(airport, route, e.HoldShort, places)
+			f.Taxi(route, holds)
+			f.taxi.now.Stops = stops
 			f.now.ToStand = e.Runway == "" && e.Fix != ""
 			if e.GiveWayAt != nil {
 				f.GiveWay(*e.GiveWayAt)
@@ -235,6 +261,10 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 				if joined && f.flyingFrom(runway, e.Procedure) {
 					// The same clearance said again: it is being flown, and
 					// its first fix may be behind.
+					continue
+				}
+				if !joined && turned == nil && f.cannotFly(runway) {
+					f.now.UnableApproach = true
 					continue
 				}
 				if joined {

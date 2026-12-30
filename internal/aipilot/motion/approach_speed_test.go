@@ -33,8 +33,10 @@ func speedAt(t *testing.T, f *Flight, nm float64) float64 {
 func TestTheSpeedAssignedWithTheApproachIsHeldToFiveMiles(t *testing.T) {
 	f := onFinal(t, 15, 210)
 	f.Speed(170) // after the clearance, as Obey reads "cleared ILS ..., maintain 170 until five mile final"
-	assert.InDelta(t, 170, speedAt(t, f, 10), 1)
-	assert.InDelta(t, 170, speedAt(t, f, 5.2), 1, "still 170 just outside five miles")
+	speedAt(t, f, 10)
+	assert.InDelta(t, 170, f.State.IndicatedKts(), 1)
+	speedAt(t, f, 5.2)
+	assert.InDelta(t, 170, f.State.IndicatedKts(), 1, "still 170 just outside five miles")
 	assert.InDelta(t, a320.ApproachKts, speedAt(t, f, 3), 3, "slowed to land inside five miles")
 	advance(f, 600, func(f *Flight) bool { return f.Phase != PhaseFinal })
 	assert.Equal(t, PhaseRollout, f.Phase, "and landed")

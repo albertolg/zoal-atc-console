@@ -32,7 +32,8 @@ func TestAnAircraftOnFinalIsClearedOnlyWhereItCanComeDown(t *testing.T) {
 	}{
 		"on the glidepath":                   {6, 2200, true},
 		"a little above it":                  {9.8, 3400, true},
-		"level at the altitude it is joined": {5, 3000, true},
+		"level at the altitude it is joined": {8, 3000, true},
+		"at that altitude and too near":      {4, 3000, false},
 		"five thousand feet above it":        {9.8, 8000, false},
 		"four miles out and just as high":    {4, 7000, false},
 	} {

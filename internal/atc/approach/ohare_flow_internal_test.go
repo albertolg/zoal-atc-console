@@ -74,6 +74,8 @@ type ohareAircraft struct {
 	// callsBack when it is due to check in with Approach again.
 	withTower bool
 	callsBack time.Time
+	// baseAt is when its last base was given, until it is sent somewhere else.
+	baseAt time.Time
 	// toLand is cleared to land.
 	toLand  bool
 	cleared bool
@@ -245,7 +247,7 @@ func (s *ohareSky) sees(a *ohareAircraft) contract.WorldView {
 	world := contract.WorldView{ObservedAt: s.now, Ownship: contract.AircraftState{
 		LatitudeDeg: now.Position.LatitudeDeg, LongitudeDeg: now.Position.LongitudeDeg, AltitudeFtMSL: now.AltitudeFt,
 		GroundspeedKts: now.GroundspeedKts, HeadingDeg: now.HeadingDeg, GroundTrackDeg: now.HeadingDeg, GroundTrackKnown: true,
-		IndicatedAirspeedKts: now.GroundspeedKts, AircraftType: a.aircraftType, VerticalSpeedFpm: now.VerticalSpeedFPM,
+		IndicatedAirspeedKts: now.IndicatedKts(), AircraftType: a.aircraftType, VerticalSpeedFpm: now.VerticalSpeedFPM,
 	}}
 	for _, b := range s.aircraft {
 		seen := s.seen[b.callsign]

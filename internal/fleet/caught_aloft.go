@@ -87,7 +87,7 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 		// knots high up, had still 442 at 13,500 feet, 24 miles from Denver.
 		fl.KeepAirspeed()
 	default:
-		// Low, or level near a field, it is flown at the speed it was slowed to.
+		// Low, or level near a field, it is flown at the airspeed it was slowed to.
 	}
 	if !s.board(ctx, f, flightID, fl, fixes, base, 0, now) {
 		// Not flown here. Another console flying it holds the same code under

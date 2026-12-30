@@ -121,9 +121,16 @@ func (m *Module) expectedFinal(ctx context.Context, state State, input contract.
 func (m *Module) baseWaits(ctx context.Context, state State, input contract.Input, f final) bool {
 	ownship := input.World.Ownship
 	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
-	if state.Emergency != nil || outbound >= lastBaseNM-2 {
+	if state.Emergency != nil || outbound >= interceptMaxNM {
 		// An aircraft in distress waits for nobody, and a downwind is not
-		// carried past the last base.
+		// carried past where final can be joined.
+		return false
+	}
+	if m.wouldBeTakenBack(ctx, state, input, f) {
+		return true
+	}
+	if outbound >= lastBaseNM-2 {
+		// The turn from here is flown to the last base.
 		return false
 	}
 	if f.turnsInClose(m.gapFor(ctx, input, f)) || m.followsClose(ctx, input, f) {
@@ -179,7 +186,7 @@ const (
 // out to lose height or to make room.
 func (f *final) leadsToFinal(ownship contract.AircraftState) bool {
 	outbound, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
-	if !f.converging(ownship) && outbound < lastBaseNM && math.Abs(left) <= interceptLateralNM {
+	if !f.converging(ownship) && outbound < interceptMaxNM && math.Abs(left) <= interceptLateralNM {
 		return true
 	}
 	east, north := f.downwindEnd(ownship, f.gate(ownship))
@@ -220,7 +227,8 @@ func (m *Module) turnAgain(ctx context.Context, rec *recorder, state State, inpu
 		// offVectors handles. A circle is not a heading, and is not said again.
 		return contract.Outcome{}, false, nil
 	}
-	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})
+	outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, heading, vectorsAmended{Again: true, Base: base})
+	return outcome, said, err
 }
 
 // wayBack is the heading that brings an arrival flying away back to the final, and

@@ -113,7 +113,7 @@ func Modules(roles []contract.Role, deps Dependencies) []contract.Module {
 			VariedPhrasing: deps.VariedPhrasing,
 			Model:          deps.Model, Surfaces: deps.Surfaces, Airports: deps.Airports,
 			Stations: deps.Stations, Sectors: deps.Sectors,
-			Field: deps.Field, Zones: deps.Zones,
+			Field: deps.Field, Weather: deps.Weather, Zones: deps.Zones,
 			Airspace: deps.Airspace, Telephony: deps.Telephony,
 			Sizes: deps.Sizes, Wake: deps.Wake, Stands: deps.Stands,
 			Plans: deps.Plans, Exchanges: deps.Exchanges,

@@ -112,6 +112,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		}
 	}
 	noteLocked(rec, state, input, order)
+	if outcome, decided, err := repeatSendFirst(rec, field, state, input, order); decided || err != nil {
+		return outcome, err
+	}
 	if order.waitFor != nil {
 		if outcome, decided, err := stopForJoin(rec, state, input, order); decided || err != nil {
 			return outcome, err
@@ -119,7 +122,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	if order.waitFor == nil || state.SpacingHeld == "" {
 		if outcome, decided, err := keepSpacing(rec, field, state, ahead, push); decided || err != nil {
-			return outcome, err
+			return order.pastHolding(state, outcome), err
 		}
 	}
 	// Before the aircraft is handed over at the runway it was sent to, because
@@ -132,7 +135,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	if outcome, decided, err := m.watchArrival(ctx, rec, state, field, instruction, input); decided || err != nil {
 		return outcome, err
 	}
-	if outcome, decided, err := m.watchParked(ctx, rec, field, instruction, input); decided || err != nil {
+	if outcome, decided, err := m.watchParked(ctx, rec, field, state, instruction, input); decided || err != nil {
 		return outcome, err
 	}
 	if outcome, decided, err := m.watchRoute(ctx, rec, field, state, input); decided || err != nil {
@@ -305,7 +308,7 @@ func (m *Module) askForHoldShorts(rec *recorder, state State, input contract.Inp
 // the aircraft is stopped where it was sent (docs/architecture/exploration.md).
 // Ground offers a new taxi only when none is in force, so without this a parked
 // aircraft could not ask for another.
-func (m *Module) watchParked(ctx context.Context, rec *recorder, field *diagram, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
+func (m *Module) watchParked(ctx context.Context, rec *recorder, field *diagram, state State, instruction TaxiInstruction, input contract.Input) (contract.Outcome, bool, error) {
 	ownshipPosition := input.World.Ownship.Position()
 	if instruction.DestinationRunway || instruction.DestinationNode == "" || !ownshipPosition.Usable() {
 		return contract.Outcome{}, false, nil
@@ -320,6 +323,10 @@ func (m *Module) watchParked(ctx context.Context, rec *recorder, field *diagram,
 	reach := float64(arrivedMeters)
 	if node.Kind == contract.SurfaceParking {
 		reach = atStandMeters
+		if state.SpacingHeld != "" {
+			// Held short of it, it has not arrived. Without its taxi nobody would send it on.
+			reach = onStandMeters
+		}
 	}
 	if ownshipPosition.SurfaceMeters(node.Position()) > reach ||
 		input.World.Ownship.GroundspeedKts >= arrivedBelowKts {
@@ -615,7 +622,7 @@ func trafficAhead(field *diagram, state State, input contract.Input) (contract.T
 			continue
 		}
 		if field != nil && route != nil {
-			if _, _, on := placeOnRoute(field, track, route); !on {
+			if _, _, on := placeOnRoute(field, track, route); !on || onOtherStand(field, track, route) {
 				continue
 			}
 		}
@@ -744,7 +751,8 @@ const changeWaitsFor = 2 * time.Minute
 // other.
 //
 // Only a taxi sent to the runway in use is moved: a different runway the pilot
-// asked for stands. An aircraft already offered or given to Tower is Tower's.
+// asked for stands, and so does the runway of one already in line for it
+// (keepsRunway). An aircraft already offered or given to Tower is Tower's.
 // Where the new route is held by traffic or cannot be routed, nothing is said:
 // the aircraft keeps its instruction and Ground tries again on the next report.
 // After changeWaitsFor it goes on with the taxi it has as well, and is given to
@@ -763,6 +771,9 @@ func (m *Module) watchRunwayChange(ctx context.Context, rec *recorder, state Sta
 	}
 	now := m.inUse(ctx, input)
 	if now == "" || sameRunway(now, instruction.FieldRunway) {
+		return contract.Outcome{}, false, nil
+	}
+	if m.keepsRunway(ctx, rec, state, input, now) {
 		return contract.Outcome{}, false, nil
 	}
 	judged := judgement{Intent: intentTaxiRequest, Confidence: 1,

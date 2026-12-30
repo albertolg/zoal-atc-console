@@ -2,8 +2,10 @@ package ground
 
 import (
 	"context"
+	"math"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 	"github.com/x-z7a/zoal-atc-console/internal/geo"
@@ -68,6 +70,8 @@ type joinOrder struct {
 	// room to pass all the same.
 	node   string
 	passes []junctionPair
+	// taker is the one it waits for, where that one has taken the junction.
+	taker *joiningPeer
 }
 
 // withoutThem is the picture without the aircraft this one goes before. They stop for
@@ -79,6 +83,34 @@ func (o *joinOrder) withoutThem(input contract.Input) contract.Input {
 		})
 	}
 	return input
+}
+
+// standAtJoin is the junctions on a new route, nearer than the aircraft it follows, where
+// another stands so that this one has no room to pass. Its pilot is told to give way there,
+// and stops short without a further word. A "hold position" can come too late: SWA1661
+// taxied 200 metres at Denver before it heard one, up to UAL405, and neither could pass.
+func (m *Module) standAtJoin(ctx context.Context, field *diagram, input contract.Input, path []string, merging []contract.SurfaceZone, leader contract.Track) []contract.SurfaceZone {
+	own := input.World.Ownship.Position()
+	return slices.DeleteFunc(slices.Clone(merging), func(zone contract.SurfaceZone) bool {
+		node, isPoint := zone.At()
+		track, seen := trackOf(input, zone.FlightID)
+		i := slices.Index(path, node)
+		if !isPoint || !seen || i < 1 || i+1 >= len(path) || track.ID == leader.ID ||
+			track.Motion != contract.MotionStopped || !currentEnough(track, input, reportsCount(false)) {
+			return true
+		}
+		junction, exit := field.nodes[node], field.nodes[path[i+1]]
+		in, there := wayTo(field, own, path[:i+1], path[i+1])
+		if !there || metersAlong(in) <= joinStopMeters {
+			return true
+		}
+		if _, _, before := placeOnRoute(field, leader, path[:i+1]); before {
+			return true
+		}
+		at := track.Position()
+		return at.SurfaceMeters(junction.Position()) > joinStopMeters ||
+			metersFromWay(at, append(in, exit.Position())) >= m.wingClearance(ctx, input, track)
+	})
 }
 
 // goesNow reports an aircraft standing at a junction it is first at, with the others
@@ -121,6 +153,9 @@ func (m *Module) orderAtJoins(ctx context.Context, field *diagram, state State, 
 		}
 		if waitFor != nil && order.waitFor == nil && join.meters > 0 {
 			order.waitFor, order.meters, order.locked, order.node = waitFor, join.meters, locked, join.node
+			if at := slices.IndexFunc(join.peers, func(peer joiningPeer) bool { return peer.first && peer.track.ID == waitFor.ID }); at >= 0 {
+				order.taker = &join.peers[at]
+			}
 		}
 	}
 	return order
@@ -349,14 +384,51 @@ func stopForJoin(rec *recorder, state State, input contract.Input, order joinOrd
 		}
 	}
 	// One still rolling may be through before this one has to stop. One that stands is not.
-	early := order.waitFor.Motion == contract.MotionMoving && order.meters > stopsWithin(input.World.Ownship)
-	if speed <= spacingMovingKts || early {
+	early := order.waitFor.Motion == contract.MotionMoving && order.meters > stopsWithin(input.World.Ownship) &&
+		(order.taker == nil || throughBefore(*order.taker, input.World.Ownship, order.meters-joinStopMeters))
+	if (speed <= spacingMovingKts || early) && !startsIntoTheirWay(state, input, order) {
 		return contract.Outcome{}, false, nil
 	}
 	outcome, err := sayHold(rec, input, *order.waitFor, meters, false)
 	// Two that would meet: said ahead of routine calls, and not once it is too late to stop.
 	outcome = whileItFits(outcome, state, input, *order.waitFor, order.meters-mergeClearMeters)
 	return contract.Separating(outcome), true, err
+}
+
+// throughBefore reports that the one that has taken the junction is out of it by the time this
+// aircraft has gone so far, both at the speed they have.
+func throughBefore(taker joiningPeer, ownship contract.AircraftState, meters float64) bool {
+	return (taker.meters+mergeClearMeters)*ownship.GroundspeedKts < meters*taker.track.GroundspeedKts
+}
+
+// startsIntoTheirWay reports an aircraft that has yet to move on its taxi, or to go on after a
+// hold, with the junction taken by another that is coming, and its start so near that one's way that it could not stop
+// clear of it once it rolls. Its stop is said with its taxi, or with its "continue taxi".
+func startsIntoTheirWay(state State, input contract.Input, order joinOrder) bool {
+	if input.World.Ownship.GroundspeedKts > spacingMovingKts || state.SpacingHeld != "" || order.taker == nil ||
+		order.waitFor.Motion != contract.MotionMoving ||
+		state.ResumedID == "" && state.Taxi.Heard && input.Since().Sub(state.Taxi.IssuedAt) > joinGoSeconds*time.Second {
+		return false
+	}
+	return metersFromWay(input.World.Ownship.Position(), order.taker.way) < mergeClearMeters+joinStopSeconds*usualTaxiKts*metersPerSecondPerKnot
+}
+
+// pastHolding names, in a "continue taxi" for an aircraft told to give way at a junction it is
+// now first at, the one that stands there for it. Its pilot goes on giving way to whoever is
+// near the junction otherwise, and the other stands there because of this one.
+func (o *joinOrder) pastHolding(state State, outcome contract.Outcome) contract.Outcome {
+	said, taxi := outcome.Transmission, state.Taxi
+	if said == nil || len(said.Elements) != 1 || said.Elements[0].Kind != contract.ElementContinueTaxi || o.waitFor != nil ||
+		taxi == nil || taxi.Taxi == nil || taxi.Taxi.GiveWayAt == nil || state.ResumedMerge != nil {
+		return outcome
+	}
+	at, nearest := *taxi.Taxi.GiveWayAt, math.Inf(1)
+	for _, second := range o.before {
+		if meters := at.SurfaceMeters(second.Position()); second.Motion == contract.MotionStopped && second.FlightID != "" && meters < nearest {
+			said.Elements[0].GiveWayAt, said.Elements[0].Passing, nearest = &at, second.FlightID, meters
+		}
+	}
+	return outcome
 }
 
 // noteLocked records, once for each hold, that this aircraft is sent past one standing in its

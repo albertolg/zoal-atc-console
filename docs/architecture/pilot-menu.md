@@ -123,7 +123,7 @@ accept in the state it is in.
 | Ground | readback; holding short (of the hold short, or the destination runway); request taxi (runway in use); pushback; taxi to the gate |
 | Tower | readback (clearance, crossing, hold short); ready for departure; inbound for landing; clear of the runway; going around |
 | Departure | readback; check-in (passing, and climbing to the level set in the cockpit); climb to the filed or selected level |
-| Approach | readback; check-in (altitude); ILS, RNAV, field in sight; descent to the selected level; missed approach |
+| Approach | readback; check-in (altitude); ILS, RNAV, field in sight; descent to the selected level; missed approach; unable the approach, until a minute after it is read back |
 | Center | readback; check-in (level); climb or descent to the selected or filed level |
 | Oceanic | readback; position report (level and the next filed fix ahead); the filed level |
 

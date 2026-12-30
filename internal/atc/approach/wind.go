@@ -121,8 +121,7 @@ func windOn(ownship contract.AircraftState) *Wind {
 
 // trueAirspeed is the aircraft's speed through the air, from its indicated
 // airspeed and the standard atmosphere at its altitude. Its groundspeed stands
-// in where it reports no airspeed, or reports the groundspeed as one, as the
-// aircraft this console flies do.
+// in where it reports no airspeed, or reports the groundspeed as one.
 func trueAirspeed(ownship contract.AircraftState) float64 {
 	indicated := ownship.IndicatedAirspeedKts
 	if indicated <= 0 || math.Abs(indicated-ownship.GroundspeedKts) < 0.1 {

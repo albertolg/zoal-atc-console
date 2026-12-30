@@ -80,9 +80,16 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 // tooHighOnFinal reports an aircraft established on the final too high for the
 // approach: above the glidepath, and to be at the altitude the final is joined
 // at where the glidepath is, it would have to come down faster than a normal
-// descent. One below that altitude never is.
+// descent. One at or below that altitude is only where it is too near the
+// runway to come down to it at the steepest.
 func (f *final) tooHighOnFinal(ownship contract.AircraftState) bool {
-	if f.interceptFt <= 0 || !f.established(ownship) || !f.tooHigh(ownship) {
+	if !f.established(ownship) {
+		return false
+	}
+	if f.pastJoining(ownship) {
+		return true
+	}
+	if f.interceptFt <= 0 || !f.tooHigh(ownship) {
 		return false
 	}
 	outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
@@ -226,6 +233,18 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	if ground.refused {
 		return published()
 	}
+	away := ""
+	if instrument && input.Kind == contract.InputWorldChanged {
+		// Nobody asked for it, so it can wait for a report on which it leads into nobody.
+		instead, from, keep := m.firstInstead(ctx, state, input, f, heading)
+		if keep {
+			return contract.Outcome{}, false, nil
+		}
+		if away = from; away != "" {
+			heading, onBase, extended = instead, false, false
+			ground = m.overVector(ctx, state, input, f, heading)
+		}
+	}
 	join := f.joinAltitude(ownship)
 	needFt := max(ground.needFt, m.lowestFurtherOn(ctx, input, f, heading, onBase))
 	lowest := m.raisedOver(ctx, input, join, needFt)
@@ -309,6 +328,9 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		started.Extensions = 1
 	}
 	rec.Add(eventVectorsStarted, vectorsStarted{Vectoring: started})
+	if away != "" {
+		rec.Add(eventVectorsAmended, vectorsAmended{Away: away, At: input.Since()})
+	}
 	outcome, err := rec.instruct(input, contract.CategoryInstruction, contract.Prefaced(assignment.Words(), preface), m.assignmentElements(ctx, input, assignment, state.Assigned),
 		readbacks.Arm(assignment.ID, input.Since()))
 	return outcome, true, err
@@ -395,14 +417,18 @@ func (m *Module) towardGate(ctx context.Context, rec *recorder, state State, inp
 		// Not on the downwind yet, and already turned toward where it goes.
 		return contract.Outcome{}, false, nil
 	}
-	if state.Assigned != nil && state.Assigned.HeadingDeg == f.assignedHeading(heading) {
-		// This is the heading it already has, and it is still turning to it.
+	if state.Assigned != nil && state.Assigned.HeadingDeg != 0 &&
+		math.Abs(angleBetween(float64(f.assignedHeading(heading)), float64(state.Assigned.HeadingDeg))) <= 5 {
+		// It has this heading already, or the next one in five-degree steps. The way
+		// to the turn-in point hovers about the middle of two, and each was given in
+		// turn: 045, 040, 045.
 		return contract.Outcome{}, false, nil
 	}
 	if m.waitsForGround(ctx, state, input, f, heading) {
 		return contract.Outcome{}, false, nil
 	}
-	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{})
+	outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, heading, vectorsAmended{})
+	return outcome, said, err
 }
 
 // base turns an aircraft at the end of its downwind square to final, toward
@@ -424,7 +450,8 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 			m.waitsForGround(ctx, state, input, f, widen) {
 			return contract.Outcome{}, false, nil
 		}
-		return m.assignHeading(ctx, rec, state, input, f, widen, vectorsAmended{})
+		outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, widen, vectorsAmended{})
+		return outcome, said, err
 	}
 	heading := f.baseHeading(input.World.Ownship)
 	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); outbound < lastBaseNM-2 &&
@@ -464,7 +491,8 @@ func (m *Module) towardWindow(ctx context.Context, rec *recorder, state State, i
 	if m.waitsForGround(ctx, state, input, f, heading) {
 		return contract.Outcome{}, false, nil
 	}
-	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{})
+	outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, heading, vectorsAmended{})
+	return outcome, said, err
 }
 
 // assignHeading gives a heading on vectors, keeping the altitude assigned
@@ -475,6 +503,13 @@ func (m *Module) towardWindow(ctx context.Context, rec *recorder, state State, i
 // A preface is said ahead of the heading and is no part of what is read back.
 func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, input contract.Input, f final, trueHeading float64,
 	amended vectorsAmended, preface ...contract.Words) (contract.Outcome, bool, error) {
+	return m.assignHeadingClimbing(ctx, rec, state, input, f, trueHeading, 0, amended, preface...)
+}
+
+// assignHeadingClimbing is assignHeading with a level to climb to for traffic along the
+// heading (climbAlong), zero for none. The level it leaves is owed to it.
+func (m *Module) assignHeadingClimbing(ctx context.Context, rec *recorder, state State, input contract.Input, f final, trueHeading float64,
+	climbTo int, amended vectorsAmended, preface ...contract.Words) (contract.Outcome, bool, error) {
 	ground := m.overVector(ctx, state, input, f, trueHeading)
 	if ground.refused {
 		if state.Vectoring == nil || state.FieldInSight {
@@ -497,7 +532,12 @@ func (m *Module) assignHeading(ctx context.Context, rec *recorder, state State, 
 	needFt := max(ground.needFt, m.lowestFurtherOn(ctx, input, f, trueHeading, amended.Base))
 	lowest := m.raisedOver(ctx, input, join, needFt)
 	oweOverGround(rec, state, join, lowest)
-	if raised := m.raisedFurther(ctx, input, trueHeading, ground.levelFt, needFt); raised > 0 {
+	raised := m.raisedFurther(ctx, input, trueHeading, ground.levelFt, needFt)
+	if climbTo > raised {
+		raised = climbTo
+		oweReplacedLevel(rec, state, m.levelAfterClimb(ctx, state, input, climbTo), climbTo)
+	}
+	if raised > 0 {
 		verb := m.verbTo(ctx, input, raised)
 		assignment.AltitudeFt, assignment.LevelKept = raised, false
 		assignment.Phrase = contract.PhraseOf(together(input.Flight.Callsign, assignment.Words(),

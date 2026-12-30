@@ -60,7 +60,7 @@ func (m *Module) readback(ctx context.Context, rec *recorder, state State, state
 
 	switch verdict.Result {
 	case readback.Correct:
-		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: clearance.ID, ReadBack: true})
+		rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: clearance.ID, ReadBack: true, At: input.Since()})
 		return rec.Silent("approach_readback_correct", readbacks.Cancel(clearance.ID))
 
 	case readback.Incorrect:

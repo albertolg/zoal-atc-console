@@ -257,8 +257,13 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 	// held for a leader that may be a long way from the join.
 	var giveWay *taxiGivesWay
 	var giveWayAt *geo.Point
-	if follow == nil && reservation.Granted {
-		for _, joining := range reservation.Merging {
+	merging := reservation.Merging
+	if follow != nil {
+		// One that stands at a junction before the leader comes first.
+		merging = m.standAtJoin(ctx, field, input, places, merging, ahead.track)
+	}
+	if (follow == nil || len(merging) > 0) && reservation.Granted {
+		for _, joining := range merging {
 			track, seen := trackOf(input, joining.FlightID)
 			if !seen {
 				continue

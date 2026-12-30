@@ -463,7 +463,7 @@ func (m *Module) viaOverGround(ctx context.Context, state State, input contract.
 		if state.OnVector != nil {
 			heading = m.trueHeading(ctx, ownship, state.OnVector.HeadingDeg)
 		}
-		_, _, below := m.belowGround(ctx, input, fix, way{ownship.Vectored(heading), contract.UnplannedVector})
+		_, _, below := m.belowGround(ctx, input, fix.ident, way{ownship.Vectored(heading), contract.UnplannedVector})
 		return below
 	}
 	for _, fix := range []string{state.Direct, state.ArrivalVia} {

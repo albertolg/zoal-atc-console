@@ -222,7 +222,36 @@ func TestTheAlertIsSaidOnceUntilClear(t *testing.T) {
 	require.NotNil(t, resent)
 	assert.Contains(t, resent.Text, "low altitude alert", "once more")
 	undelivered(resent)
-	assert.NotContains(t, said(t, h, low), "altitude alert", "and no more than that")
+	assert.NotContains(t, said(t, h, low), "altitude alert", "and not on every report")
+}
+
+// Two that did not play are followed by one every 30 seconds, in turn. One that plays ends it.
+func TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead(t *testing.T) {
+	for name, climbs := range map[string]bool{"told to climb": true, "told to check it": false} {
+		t.Run(name, func(t *testing.T) {
+			h, from := (&scene{terrain: peak()}).fly(t, flying(-71.4, 9000, 90)), sinking(-71.4, 6000, 2000)
+			if climbs {
+				h, from = (&scene{terrain: peak(), turns: []judgementStub{wanting("EASTC")}}).fly(t, flying(-72.5, 9000, 90)), sinking(-72.4, 5500, 1000)
+				asked(t, h, "request direct EASTC")
+			}
+			var at []int
+			for second := 0; second <= 90; second += 5 {
+				alert := observed(t, h.Advance(5*time.Second), from)
+				if alert == nil || !strings.Contains(alert.Text, "altitude alert") {
+					continue
+				}
+				at = append(at, second)
+				assert.Equal(t, climbs, strings.Contains(alert.Text, "climb and maintain"))
+				assert.Equal(t, len(at) <= 2, alert.Category == contract.CategorySafetyAlert, "at %d s", second)
+				assert.Equal(t, len(at) <= 2, alert.StaleAt.IsZero(), "at %d s", second)
+				if len(at) < 4 {
+					_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: alert.ID, Reason: "no audio"})
+					require.NoError(t, err)
+				}
+			}
+			assert.Equal(t, []int{0, 5, 35, 65}, at)
+		})
+	}
 }
 
 // The alert is said only to an aircraft on this frequency.

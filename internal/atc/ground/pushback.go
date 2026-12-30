@@ -30,6 +30,10 @@ const (
 	// it: a stand's point is its nose wheel, and a long fuselage parks well
 	// off it.
 	atStandMeters = 40.0
+	// onStandMeters is how close to a stand one that Ground has told to hold is parked on it,
+	// and one beside the way is in nobody's. SKW5082 held at Denver 35 metres short of its own,
+	// and every aircraft that had stopped there itself stood within 12.
+	onStandMeters = 15.0
 	// pushMaxMeters bounds the lead-in a push follows: a tug pushes an
 	// aircraft onto the taxiway behind it, not across the apron.
 	pushMaxMeters = 150.0

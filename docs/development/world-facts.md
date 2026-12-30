@@ -190,7 +190,9 @@ Which runway a field is using, as one answer every role reads.
   arrival is given, by the side it comes from.
 - [`departure_side.go`](../../internal/runwayinuse/departure_side.go) — and a
   departure, by the side its SID turns to, or by which is used least
-  ([`departure_spread.go`](../../internal/runwayinuse/departure_spread.go)).
+  ([`departure_spread.go`](../../internal/runwayinuse/departure_spread.go)), or
+  shared out where it filed none
+  ([`departure_share.go`](../../internal/runwayinuse/departure_share.go)).
 - [`blocked.go`](../../internal/runwayinuse/blocked.go) — a runway an aircraft has
   stopped on, and which arrivals are given another.
 - [`preferences.yaml`](../../internal/runwayinuse/preferences.yaml) — the calm
@@ -312,6 +314,19 @@ no less busy for it, as at Denver going south, or at a field the timetable has n
 departures from. At Denver going north it gives 34L 381 of the day's 661 departures and
 34R 280, where it was 251 and 410. What a field's procedures and taxiways say is worked
 out once and kept (`departures.go`): Ground asks on every report.
+
+A departure that filed no SID the field publishes, and planned no runway the flow departs
+from, is shared out by its flight ID (`departure_share.go`). It used to get the nearest,
+which changes as it taxis, and Ground calls that a runway change. At O'Hare, which
+publishes no SID, that sent 29 departures from 27L to 28R in the three hours of kord/23
+and 7 in kord/24, with the field unchanged. The shares bring the runways level over the days
+in the timetable file, counting first the flights recorded off a runway of the flow. On
+the recorded positions of those two flights nobody's runway changes on the way out any
+more, where it did for 35 of 201 and 8 of 129 departures. First given, they are 75 off 27L,
+75 off 22L and 51 off 28R in kord/23, where the nearest gave 112, 68 and 21. The runway given
+is 170 metres farther from the gate in a straight line, on average. Only runways it can
+reach without crossing one are shared; an aircraft that reaches none that way still gets
+the nearest. This was worked out on the recordings and not flown.
 
 Miami has no entry. Its flows land on 08L and 09 and depart from 08R and 12, which
 is what the FAA's 2014 capacity profile lists. The FAA's 2020 boards also land on

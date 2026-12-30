@@ -84,6 +84,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 
 	switch state.HoldPurpose {
 	case purposeCrossing:
+		if state.Crossing != nil {
+			watchStopped(rec, input, *state.Crossing)
+		}
 		// Distance alone cannot tell an aircraft holding short from one that
 		// has finished crossing, because a hold line can be inside
 		// vacatedMeters. The aircraft must first be seen on the pavement.
@@ -163,7 +166,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		// it rolls out.
 		m.giveSpot(ctx, input, on.spoken)
 		m.keepIntersections(ctx, input, surface, on, purposeArrival)
-		if reason, rolling := rollingOut(rec, state, input.World.Ownship, meters); rolling {
+		if reason, rolling := m.rollingOut(ctx, rec, state, surface, on.runway, input.World.Ownship, meters); rolling {
 			if out, said, err := m.holdBeside(rec, state, input, surface, on, meters); said || err != nil {
 				return out, err
 			}
@@ -331,7 +334,7 @@ func (m *Module) landedAfterGoAround(ctx context.Context, state State, input con
 	if !measurable {
 		return rec.Silent("tower_has_no_usable_position")
 	}
-	if reason, rolling := rollingOut(rec, state, input.World.Ownship, meters); rolling {
+	if reason, rolling := m.rollingOut(ctx, rec, state, surface, on.runway, input.World.Ownship, meters); rolling {
 		return rec.Silent(reason)
 	}
 	return m.handOn(ctx, rec, state, input, contract.RoleGround)
@@ -679,7 +682,10 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 // pavement before being away from it means it has vacated. One stopped off the
 // pavement is released all the same, so a runway is never held for an aircraft
 // that will not reach it.
-func rollingOut(rec *recorder, state State, ownship contract.AircraftState, meters float64) (string, bool) {
+//
+// All of it past the hold line is clear of the runway, however near the line is. One
+// still to read back a hold short of the next runway is kept until vacatedMeters.
+func (m *Module) rollingOut(ctx context.Context, rec *recorder, state State, surface contract.Surface, runway contract.Runway, ownship contract.AircraftState, meters float64) (string, bool) {
 	if stoppedOffThePavement(ownship, meters) {
 		return "", false
 	}
@@ -690,7 +696,8 @@ func rollingOut(rec *recorder, state State, ownship contract.AircraftState, mete
 		}
 		return "tower_arrival_not_yet_on_the_runway", true
 	}
-	if meters <= vacatedMeters {
+	owes := state.Beside != nil && !state.Beside.ReadBack
+	if meters <= vacatedMeters && (owes || !m.wholePastTheLine(ctx, surface, runway, ownship, meters)) {
 		return "tower_arrival_still_on_the_runway", true
 	}
 	return "", false

@@ -124,6 +124,7 @@ proceed_direct_rejoin = proceed direct {fix} rejoin STAR
 cleared_direct = cleared direct {fix}.
 unable_direct = unable direct {fix}.
 unable_direct_terrain = unable direct {fix} due terrain.
+unable_direct_traffic = unable direct {fix} due traffic.
 deviation_approved = deviation {direction} of course approved
 deviations_approved = deviations left and right of course approved
 when_able_direct = when able proceed direct {fix}

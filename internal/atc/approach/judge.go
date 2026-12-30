@@ -42,6 +42,9 @@ const (
 	// intentMissedApproach is the pilot reporting a missed approach or a
 	// go-around.
 	intentMissedApproach intent = "missed_approach"
+	// intentUnableApproach is the pilot unable to fly the approach they were cleared
+	// for. It comes from the button alone: no prompt asks the model for it.
+	intentUnableApproach intent = "unable_approach"
 	// intentDistress and intentUrgency are mayday and pan-pan, said or meant.
 	intentDistress intent = "distress"
 	intentUrgency  intent = "urgency"

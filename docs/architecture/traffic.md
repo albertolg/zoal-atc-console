@@ -262,6 +262,11 @@ path, so it is cheap and runs in the gate) for every explored flight.
   the runway, or too near to stop short of it, goes on until it is clear, though it
   is told to hold position (`motion/runway_ahead.go`). Only a runway Ground named to
   hold short of is waited for.
+- A route said again on the way is held short of only where it is still ahead. After a
+  crossing Ground says the whole route again and names the runways left. At
+  Springfield, over 32, 20 and 32 again, the last 32 was taken for the one just
+  crossed, and SKW5250 stood at 20 for an hour, cleared over it thirteen times
+  (kord/24, 29 December 2026; `holdsAhead` in `motion/obey.go`).
 - A crossing cancelled with "hold short of" the same runway is taken back,
   and the same crossing said twice lets it past one hold short, not two.
 - It does not take off without a takeoff clearance. Without a landing
@@ -288,6 +293,9 @@ path, so it is cheap and runs in the gate) for every explored flight.
 - It turns to a heading the way it was told, however far round, and the short way
   where no way was. More than 60 degrees past the heading counts as told: nearer
   than that it has turned through it, and turns back.
+- A speed assigned is an airspeed, as a controller means it (FAA JO 7110.65 5-7-1),
+  and so is the airspeed it reports. Until 29 December 2026 both were its groundspeed:
+  "maintain 250 knots" at 17,000 feet was flown at 195 on the airspeed indicator.
 - An approach clearance that turns it is flown on that heading, at the level it
   has, until it is time to turn onto the final. A heading that will not meet the
   final 5 to 40 miles out is let go, and it joins as with none.
@@ -318,6 +326,10 @@ path, so it is cheap and runs in the gate) for every explored flight.
   AAL2419 and AAL947 stood 88 minutes that way at O'Hare. A real pilot at the
   junction is always waited for.
 - It flies the missed approach published for the approach it was cleared for.
+- An approach clearance it cannot fly from where it is, it does not fly: too high for the
+  miles left, or with the join behind it on a final it is already beside. It goes on as it
+  was, and its pilot says "unable the approach" in place of the readback
+  (`docs/approach.md` A158).
 - A pilot with no progress for ten minutes (no new state, no press, no
   movement) is **stalled**. So is a flight in the air more than 50 NM from
   its destination and getting further from it: movement is not progress, and
@@ -664,9 +676,8 @@ for that minute.
   holding the one it was caught at. One coming down with none heard is cleared
   to the thousand feet below it, and its strip names no cruise to climb it to.
   One climbing, or level above 10,000 feet, keeps its own speed from there
-  rather than the one it was recorded at. One coming down above 10,000 feet keeps the
-  airspeed it was recorded at, which over the ground is less further down, and one
-  lower keeps its groundspeed. That clearance goes on the board as its
+  rather than the one it was recorded at. One coming down keeps the airspeed it was
+  recorded at, which over the ground is less further down. That clearance goes on the board as its
   strip (`contract.Strips`, cleared from its origin, the filed cruise above the
   level), because Departure and Center climb a check-in to the strip's level
   and say only "radar contact" to an aircraft without one; the cockpit takes

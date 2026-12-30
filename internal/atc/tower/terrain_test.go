@@ -277,7 +277,27 @@ func TestTheTerrainAlertIsSaidInThePilotsLanguage(t *testing.T) {
 	}
 }
 
-// One that never played is said once more, and not for ever.
+// Two that did not play are followed by one every 30 seconds, in turn. One that plays ends it.
+func TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead(t *testing.T) {
+	h := watched(t, "USA United States", level(t))
+	var at []int
+	for second := 0; second <= 90; second += 5 { // a report moves the clock two seconds
+		alert := reported(t, h.Advance(3*time.Second), descending(2.3, 90))
+		if alert == nil || !strings.Contains(alert.Text, "low altitude alert") {
+			continue
+		}
+		at = append(at, second)
+		assert.Equal(t, len(at) <= 2, alert.Category == contract.CategorySafetyAlert, "at %d s", second)
+		assert.Equal(t, len(at) <= 2, alert.StaleAt.IsZero(), "at %d s", second)
+		if len(at) < 4 {
+			_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: alert.ID, Reason: "voice_failed"})
+			require.NoError(t, err)
+		}
+	}
+	assert.Equal(t, []int{0, 5, 35, 65}, at)
+}
+
+// One that never played is said once more on the next report, and not on every report.
 func TestAnAlertThatNeverPlayedIsSaidAgainOnce(t *testing.T) {
 	ctx := context.Background()
 	h := watched(t, "USA United States", level(t))

@@ -269,7 +269,10 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 		if err != nil {
 			return outcome, err
 		}
-		return answered(state, turn.Input, outcome)
+		if outcome, err = answered(state, turn.Input, outcome); err != nil {
+			return outcome, err
+		}
+		return m.clearanceStands(ctx, state, turn.Input, outcome)
 	case contract.InputWorldChanged:
 		if ended := turn.Input.WorldEvent; ended != nil && ended.Kind == contract.WorldSessionEnded {
 			// The pilot pressed "new flight". A console knows a flight by its
@@ -285,6 +288,9 @@ func (m *Module) dispatch(ctx context.Context, state State, turn contract.Turn) 
 			return outcome, err
 		}
 		if outcome, err = perishable(state, turn.Input, outcome); err != nil {
+			return outcome, err
+		}
+		if outcome, err = m.clearanceStands(ctx, state, turn.Input, outcome); err != nil {
 			return outcome, err
 		}
 		return m.announceRunwayChange(ctx, turn.Input, outcome), nil

@@ -102,6 +102,8 @@ type Clearance struct {
 	Heard     bool  `json:"heard,omitempty"`
 	ReadBack  bool  `json:"readBack,omitempty"`
 	Reminders uint8 `json:"reminders,omitempty"`
+	// ReadBackAt is when it was read back; zero in a flight recorded before it was kept.
+	ReadBackAt time.Time `json:"approachReadBackAt,omitzero"`
 	// Curved is an approach with no straight final, flown from where it is
 	// published to begin.
 	Curved bool `json:"curved,omitempty"`
@@ -493,8 +495,9 @@ type approachRefused struct {
 	Reason string `json:"reason"`
 }
 type transmissionConfirmed struct {
-	ID       string `json:"id"`
-	ReadBack bool   `json:"readBack,omitempty"`
+	ID       string    `json:"id"`
+	ReadBack bool      `json:"readBack,omitempty"`
+	At       time.Time `json:"at,omitzero"`
 }
 type approachWithdrawn struct {
 	ID     string `json:"id"`
@@ -806,6 +809,10 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.Approach = &clearance
 		s.BrokenOff, s.OnMissed = false, false
 		s.forgetOwedOverGround()
+		if feet := clearance.levelFt(); feet > 0 && s.WantedFt >= feet {
+			// It goes lower than what was owed.
+			s.WantedFt = 0
+		}
 		s.Runway = clearance.Runway
 		s.keepFieldRunway()
 		s.Withdrawn, s.GivenUp, s.Leaving = nil, nil, nil
@@ -916,7 +923,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Approach.Reminders = 0
 			s.markerDone(payload.ID)
 			if payload.ReadBack {
-				s.Approach.ReadBack = true
+				s.Approach.ReadBack, s.Approach.ReadBackAt = true, payload.At
 			}
 		}
 
@@ -928,6 +935,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Approach != nil && s.Approach.ID == payload.ID && payload.Reason == reasonNotJoining {
 			s.Approach, s.Leaving = nil, nil
 			s.Cancelled++
+		} else if s.Approach != nil && s.Approach.ID == payload.ID && payload.Reason == reasonUnable {
+			// They heard it. What they reported stands, and nothing is said again.
+			s.Approach, s.Leaving = nil, nil
 		} else if s.Approach != nil && s.Approach.ID == payload.ID {
 			// They never heard it, so they are not cleared for anything.
 			gone := *s.Approach
@@ -954,6 +964,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 				// where it was: at the back of a long line each would be taken back
 				// before it was reached, and none ever said.
 				s.OwedSince = decision.Since
+			} else if dropped := (radarDecision{At: gone.At}); !waiting && payload.Reason == contract.DeliveryStale && s.lastInstructed(dropped) {
+				// Dropped when its turn came. What replaces it has waited as long, and
+				// it does not count as said to a cockpit that did not play it.
+				s.OwedSince = gone.At
+				s.Resaid -= min(s.Resaid, 1)
 			}
 		}
 

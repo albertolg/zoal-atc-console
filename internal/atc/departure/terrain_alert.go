@@ -59,9 +59,14 @@ type terrainAlerted struct {
 
 const (
 	// maxTerrainAlertAttempts is how often one alert is sent where the cockpit
-	// reports it never played, so a cockpit that cannot speak is not sent one
-	// on every report.
+	// reports it never played, one on each report. After that it is given again
+	// every alertedAgainAfter.
 	maxTerrainAlertAttempts = 2
+	// alertedAgainAfter is how long after the last try one that has still not played is
+	// given again while the ground is ahead. It is said in turn: a cockpit that cannot
+	// speak would otherwise put it ahead of everybody each time. One still waiting for the
+	// channel when the next is due is not said.
+	alertedAgainAfter = 30 * time.Second
 	// terrainAnswerWithin is how soon after the alert the pilot's next words
 	// are taken as the answer to it.
 	terrainAnswerWithin = time.Minute
@@ -73,6 +78,11 @@ const (
 	landingWithinNM = 15.0
 )
 
+// givenAgain is an alert that did not play in any of its tries, and is due once more.
+func (a *TerrainAlert) givenAgain(at time.Time) bool {
+	return a != nil && a.Unheard && a.Attempts >= maxTerrainAlertAttempts && at.Sub(a.At) >= alertedAgainAfter
+}
+
 // terrainAlert says the alert where one is due, and ends the last one where the
 // aircraft has flown clear of it.
 func (m *Module) terrainAlert(ctx context.Context, rec *recorder, state *State, input contract.Input) (contract.Outcome, bool, error) {
@@ -82,30 +92,47 @@ func (m *Module) terrainAlert(ctx context.Context, rec *recorder, state *State, 
 	terrainWatch := m.terrainWatch(ctx, *state, input)
 	found := terrainWatch.Look(ctx, m.terrain)
 	standing := state.TerrainAlert
+	again := standing.givenAgain(input.Since())
 	if found.Verdict == contract.TerrainClear && standing != nil {
 		state.TerrainAlert = nil
 		rec.Add(eventTerrainCleared, struct{}{})
 		return contract.Outcome{}, false, nil
 	}
 	if found.Verdict != contract.TerrainUnsafe ||
-		(standing != nil && !(standing.Unheard && standing.Attempts < maxTerrainAlertAttempts)) {
+		(standing != nil && !again && !(standing.Unheard && standing.Attempts < maxTerrainAlertAttempts)) {
 		return contract.Outcome{}, false, nil
 	}
 	climb, told := m.terrainClimb(ctx, *state, input)
 	alert := TerrainAlert{ID: input.TransmissionID(), At: input.Since(), Attempts: 1, Climb: told}
 	if standing != nil {
-		alert.Attempts += standing.Attempts
+		alert.Attempts = min(standing.Attempts+1, maxTerrainAlertAttempts)
 	}
 	rec.Add(eventTerrainAlert, terrainAlerted{
 		Alert: alert, InSeconds: int(found.After.Seconds()),
 		AboveFt: int(math.Round(found.AboveFt)), GroundFt: int(math.Round(found.GroundFt)),
 	})
 	if told {
-		outcome, err := m.issueTerrainClimb(ctx, rec, *state, input, climb)
-		return outcome, true, err
+		category := contract.CategorySafetyAlert
+		if again {
+			category = contract.CategoryInstruction
+		}
+		outcome, err := m.issueTerrainClimb(ctx, rec, *state, input, climb, category)
+		return standsUntilNext(again, input, outcome), true, err
 	}
-	outcome, err := rec.speak(input, contract.CategorySafetyAlert, m.terrainCheckWords(ctx, input))
-	return outcome, true, err
+	category := contract.CategorySafetyAlert
+	if again {
+		category = contract.CategoryAdvisory
+	}
+	outcome, err := rec.speak(input, category, m.terrainCheckWords(ctx, input))
+	return standsUntilNext(again, input, outcome), true, err
+}
+
+// standsUntilNext lets an alert given again wait for the channel until the next is due.
+func standsUntilNext(again bool, input contract.Input, outcome contract.Outcome) contract.Outcome {
+	if again && outcome.Transmission != nil {
+		outcome.Transmission.StaleAt = input.Since().Add(alertedAgainAfter)
+	}
+	return outcome
 }
 
 // watchedHere reports whether the aircraft is this position's to warn. One
@@ -236,7 +263,8 @@ func (m *Module) turnFromGround(ctx context.Context, state State, input contract
 
 // issueTerrainClimb says the alert and records its climb as the assigned level.
 // What is read back is the climb, and the turn where there is one.
-func (m *Module) issueTerrainClimb(ctx context.Context, rec *recorder, state State, input contract.Input, climb terrainClimb) (contract.Outcome, error) {
+func (m *Module) issueTerrainClimb(ctx context.Context, rec *recorder, state State, input contract.Input, climb terrainClimb,
+	category contract.TransmissionCategory) (contract.Outcome, error) {
 	if state.WantedFt != 0 && state.WantedFt < climb.levelFt {
 		// Owed for traffic, and under what the ground needs.
 		rec.Add(eventLevelOwed, levelOwed{})
@@ -244,7 +272,7 @@ func (m *Module) issueTerrainClimb(ctx context.Context, rec *recorder, state Sta
 	spoken := m.terrainClimbWords(ctx, input, climb)
 	if climb.turn != nil {
 		_, elements := m.recordClimbingTurn(ctx, rec, input, *climb.turn, climb.levelFt)
-		return rec.instruct(input, contract.CategorySafetyAlert,
+		return rec.instruct(input, category,
 			together(input.Flight.Callsign, spoken, climb.turn.Words()), elements,
 			readbacks.Arm(input.TransmissionID(), input.Since()))
 	}
@@ -255,7 +283,7 @@ func (m *Module) issueTerrainClimb(ctx context.Context, rec *recorder, state Sta
 		alone.Phrase = contract.Phrase{Text: alone.Own, Said: alone.OwnSaid}
 		rec.Add(eventVectorIssued, vectorIssued{Vector: alone})
 	}
-	return m.issueAlertLevel(ctx, rec, input, contract.CategorySafetyAlert, climb.levelFt, true, spoken)
+	return m.issueAlertLevel(ctx, rec, input, category, climb.levelFt, true, spoken)
 }
 
 // terrainAnswered is the pilot's first words after the alert. Once the pilot

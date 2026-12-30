@@ -1,7 +1,10 @@
 package tower_test
 
 import (
+	"bytes"
 	"encoding/json"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -136,4 +139,34 @@ func TestWhoIsNotInTheWayPastTheLineDoesNotHoldIt(t *testing.T) {
 		require.NotNil(t, sent.Transmission)
 		assert.Equal(t, proceedPast28R, sent.Transmission.Text)
 	})
+}
+
+// GJS4613 stood past the line for 138 minutes and nothing said so. It keeps the runway, and
+// the log says that once each time it stops.
+func TestAnAircraftStoppedPastTheLineKeepsTheRunwayAndIsLoggedOnce(t *testing.T) {
+	var log bytes.Buffer
+	before := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&log, nil)))
+	t.Cleanup(func() { slog.SetDefault(before) })
+	logged := func() int { return strings.Count(log.String(), "has stopped, and keeps the runway") }
+
+	h, runways, said := passingTheEnd(t)
+	require.Equal(t, proceedPast28R, said)
+	silentFor(t, h, 30*time.Second)
+	stopped := facingAt(41.970410, -87.882990, 76.7)
+	h.World(seenFrom(moving(stopped, 8), ual723))
+	silentFor(t, h, 30*time.Second)
+	h.World(seenFrom(stopped, ual723))
+	silentFor(t, h, 2*time.Minute)
+	assert.Zero(t, logged())
+	silentFor(t, h, 10*time.Minute)
+	assert.Equal(t, 1, logged())
+	assert.Contains(t, log.String(), "nearest=OTHER")
+	assert.True(t, holds28R(runways))
+
+	h.World(seenFrom(moving(stopped, 8), ual723))
+	silentFor(t, h, 30*time.Second)
+	h.World(seenFrom(stopped, ual723))
+	silentFor(t, h, 5*time.Minute)
+	assert.Equal(t, 2, logged(), "stopped again")
 }

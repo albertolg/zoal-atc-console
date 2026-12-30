@@ -20,6 +20,16 @@ func assignedLevel(state State) (int, bool) {
 	return 0, false
 }
 
+// climbingTo is the level an aircraft is on its way to: the one this position gave
+// it, and otherwise the initial one Delivery cleared, which it flies until told
+// something else. The level a pilot reported is not one anybody assigned.
+func climbingTo(state State) (int, bool) {
+	if level, assigned := assignedLevel(state); assigned {
+		return level, true
+	}
+	return state.ClearedAltitudeFt, state.ClearedAltitudeFt > 0
+}
+
 // issueLevel assigns a level with the words given, to be read back.
 func (m *Module) issueLevel(ctx context.Context, rec *recorder, input contract.Input, level int, text contract.Words, also ...contract.Element) (contract.Outcome, error) {
 	climb := Climb{ID: input.TransmissionID(), AltitudeFt: level, Phrase: contract.PhraseOf(text), Issued: input.Since()}

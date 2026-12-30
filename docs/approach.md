@@ -5024,3 +5024,226 @@ level given here, was told the one on the board. It is told the altitude it flie
 **Left open.** An aircraft that this position is climbing for traffic, turned in before it is up, keeps the altitude it has reached.
 
 **Tests.** `TestTheLevelUntilEstablishedIsNeverAClimbToTheCruise`, `TestAVectorDoesNotSayTheCruiseOnTheBoard`. Not verified in the simulator.
+
+## A154: of two arrivals, one cleared and one on vectors, each left the turn to the other
+
+**What happened.** Simulated Denver, 29 December 2026 (kden/8). UAL1770 on vectors and SWA1755 flew at each other, both at 10,000 ft, and passed 1.1 miles apart. SWA1755
+had been cleared for its approach 90 seconds before. Neither was turned, only alerted. The same happened to FFT2818 with NASH47, UAL323 with UAL2493 and with UAL1849,
+SWA4580 with SWA3874, and UAL1765 with SWA3259: six of the flight's 18 closest pairs.
+
+**Why.** One of a pair is turned for traffic, and which one is read from the flight IDs. An arrival cleared for its approach is never turned (`mayNotTurnAway`), and the
+other did not know that it was cleared (`notTheOneToTurn`).
+
+**What changed.** An arrival on vectors is the one to turn where the other has an approach clearance standing in the field's landing order (A141), whatever the IDs. Every
+position reads that order, so both still answer alike.
+
+**What does not change.** When an arrival may be turned, and where to: never across a final, and only where the new heading is clear of everybody.
+
+**What pilots hear.** "Traffic, eleven o'clock, eight miles, one zero thousand, turn right heading ...", where there was only the alert before.
+
+**Measured** in the arrivals model on 480 new streams: severe pairs -4.5% [-8.1, -0.8], landings 0.0% [-0.2, +0.2], sent back out -1.2% [-2.7, +0.4].
+
+**Tried and left out.** Where no level is free, the one kept until established (A150) is not looked at itself: SWA3259 kept 10,000 with UAL1765 at 10,000. To take the level
+where the aircraft meets somebody last gave more severe pairs, +3.0% [+0.1, +6.0] on the same 480 streams.
+
+**Tests.** `TestAnArrivalIsTurnedForOneClearedForItsApproach`. Not verified in the simulator.
+
+## A151: a level owed from before the clearance was given against it
+
+**What happened.** Simulated Denver, 29 December 2026. A level that traffic keeps an aircraft from is owed to it, and given once it is free. In four flights 39 levels
+were given after an approach clearance, and 11 were higher than the one in the clearance: cleared to maintain 9,000 until established, and then given 10,900.
+
+**Why.** The level in a clearance was in its words alone. The aircraft was still taken to be going to the level given before it, and what was owed stood.
+
+**What changed.** The level in a clearance is the last one given (`assignedLevel`), until another is. A level owed that is not lower than it is dropped with the
+clearance. A lower one is still owed.
+
+**What pilots hear.** One instruction fewer, where it contradicted the clearance.
+
+**Measured** in the arrivals model on 480 streams: severe pairs -2.3% [-5.6, +0.9], landings +0.1% [-0.1, +0.3], traffic alerts -5.1%, calls -1.5%.
+
+**Tests.** `TestALevelOwedIsNotGivenAgainstTheClearance`. Not verified in the simulator.
+
+## A152: a downwind was given one heading, the next, and the first again
+
+**What happened.** The arrivals model, 28 December 2026, one arrival at a time with nobody else in the sky. On one downwind it was given 045, 040 and 045.
+
+**Why.** Headings are given in steps of five degrees. The way to the turn-in point hovered about the middle of two of them, so the nearest changed back and forth
+(`towardGate`).
+
+**What changed.** A downwind is not given the heading next to the one it has. One ten degrees off or more is given as before, and so are the base, the turn onto the
+final and every heading for traffic.
+
+**What pilots hear.** Fewer headings on the downwind.
+
+**Measured** in the arrivals model on 480 new streams: severe pairs -1.6% [-5.6, +2.4], landings +0.1% [-0.1, +0.3], calls -1.2%. To give the next heading once it was
+four degrees off was tried as well, and saved no calls.
+
+**Tests.** `TestADownwindIsNotGivenTheNextHeading`. Not verified in the simulator.
+
+## A156: an approach clearance with no turn in it was said however late
+
+**What happened.** Simulated Denver, 29 December 2026 (kden/8). AAL2357 reported the field in sight 8.1 miles out on the final to 35L, at 9,000 ft. Its "cleared visual
+approach" waited two minutes for the channel. By then it was 1.5 miles from the threshold and still at 9,000 ft. In six flights at Denver six such clearances were heard
+more than a minute late: SWA2079 heard its visual at 12,000 ft over the field.
+
+**Why.** A clearance with a turn in it is dropped after 30 seconds. One with no turn was taken to be true wherever the aircraft is, and an answer to a pilot was never
+given a life at all.
+
+**What changed** (`clearance_life.go`). A clearance with no turn is true while the aircraft, flying on as it is, can still fly it: until it is too high for the miles left,
+or past the field (`pastJoining`), or at the fix the clearance names. That is never under 30 seconds nor over two minutes. One dropped is decided again by the next report,
+from the first one's place in line: said again where it can be flown, and otherwise the aircraft is brought round.
+
+**What pilots hear.** Nothing for a clearance too old to fly, and then the same clearance or vectors.
+
+**Left open.** The channel is as long as it was. An answer still waits its turn.
+
+**Tests.** `clearance_life_internal_test.go`. Not verified in the simulator.
+
+## A157: cleared for the ILS over the runway, at the altitude the final is joined at
+
+**What happened.** The recorded AAL2357 (A156), with its visual dropped, was next cleared for the ILS to 35L: 1.5 miles from the threshold at 9,000 ft. Found in the test.
+
+**Why.** An aircraft at or below the altitude its final is joined at is never too high to be cleared (`tooHighOnFinal`, A149). That is 9,000 ft there, however near the
+runway it is.
+
+**What changed.** One on the final that cannot come down to the runway at the steepest a visual is cleared for (`pastJoining`, 477 ft a mile) is vectored round, as one
+above that altitude is. A149's own test had one cleared 5 miles out at 3,000 ft, 600 ft a mile. It is at 8 miles now.
+
+**Tests.** `TestAnAircraftOverTheRunwayAtItsJoiningAltitudeIsNotCleared`. Not verified in the simulator.
+
+## A158: a pilot had no way to say it could not fly the approach
+
+**What happened.** AAL2357 (A156) heard its visual 1.5 miles from the threshold at 9,000 ft and read it back. The simulated aircraft joins a final it is past eight miles out,
+so it turned and flew south down the final to 35L, at the arrivals on it: 0.8 miles from AAL1610, with Tower clearing it to land.
+
+**What changed.**
+
+- A simulated aircraft does not fly an approach it cannot land from: too high for the miles left, or with its way to the join back out along a final it is within 2.5
+  miles of. It keeps its heading and level, and its pilot says so.
+- Approach offers "Unable approach" by button from the clearance until its readback, to every pilot. It cancels the clearance and turns the aircraft round
+  (`unableApproach`). The heading is looked at for the ground. Where none can be given it says "roger", and the next report decides.
+
+**What pilots hear.** "Cancel approach clearance, turn left heading one niner five."
+
+**Left open.** Only the button is understood. "Unable" spoken is read by the model as before, and no prompt was changed.
+
+**Tests.** `unable_approach_internal_test.go`, `motion/unable_test.go`, `TestAPilotSaysItIsUnableInPlaceOfTheReadback`. Not verified in the simulator.
+
+## A160: with Auto readback on, "Unable approach" was gone before it could be pressed
+
+**What happened.** The plugin reads a clearance back as soon as it has finished playing, and the button of A158 was only there until the readback. Such a pilot never saw it.
+Found by reading the code, not on a flight.
+
+**What changed.**
+
+- The button stays for a minute after the readback (`unableAfter`), beside "Missed approach". A minute is long enough to look at what was cleared, and three miles at 180
+  knots, less than there is between the turn onto final and the glideslope.
+- It goes earlier once the approach is being flown (`stillUnable`): on the final and descending, below 1,500 feet over the field, or sent to Tower, which offers "Going
+  around". A curved approach does not have it after the readback, because it is left by its missed approach.
+- After the readback the aircraft may have left its level, and "cancel approach clearance, turn left heading" gave it none. The heading now comes with a level that is
+  separated along it (`levelledOff`). Where no level is, it is told "roger", and the next report decides. Before the readback nothing changed.
+- `Clearance.ReadBackAt` is new, and additive. A clearance kept without it does not offer the button after its readback.
+
+**What pilots hear.** "Cancel approach clearance, turn left heading one niner five, climb and maintain niner thousand."
+
+**Left open.** An aircraft already on the final when its clearance is read back is sent to Tower at the next report, two seconds later, and the button goes with that. A
+press that arrives after the button has gone is read as words.
+
+**Tests.** `TestUnableIsOfferedForAMinuteAfterTheReadback`, `TestUnableEndsWhenTheApproachIsFlown`, `TestUnableAfterTheReadbackIsGivenALevel`,
+`TestUnableAfterTheReadbackIsNotSentIntoTraffic`. Not verified in the simulator.
+
+## A164: the turn off an approach the pilot is unable to fly was not looked at for traffic
+
+**What happened.** "Cancel approach clearance, turn left heading" (A158, A160) was checked against the ground, and after the readback its level against traffic. The heading
+itself was given whoever was in the way. Found in review.
+
+**What changed.** The way back to the final is given only where it is clear of everybody for two and a half minutes (`wayOut`, `clearOf`). Otherwise the arrival is given
+the smallest turn that is clear and off every final, as one turned for traffic is (`headingClear`), and is brought back once the other has gone. Where there is none it is
+told "roger", and the next report decides.
+
+**Measured** on the recorded kden/8: the button pressed 8 seconds after each of 78 clearances for 35L and 35R was heard, and the others flown as they did fly. Answers that led
+within 1.5 miles of another at its level went from 8 to 2, and within 3 miles from 24 to 10. 15 of the 78 are answered with "roger". Half a minute after the readback, 6 within 3 miles
+became 4.
+
+**What pilots hear.** "Cancel approach clearance, turn right heading zero two five, maintain one zero thousand", or "roger".
+
+**Left open.** The others are taken to fly on as they are or to turn onto the final. One given a turn of its own just after can still come close, as SWA668 did.
+
+**Tests.** `TestUnableIsNotTurnedIntoTraffic`, `TestUnableIsTurnedClearOfTraffic`. Not verified in the simulator.
+
+## A163: a base was given, and a heading back out of it within the minute
+
+**What happened.** Three simulated flights, 29 December 2026 (kden/7, kden/8, kord/24). Of 365 bases 61 were followed by a heading back out less than a minute after they were
+heard: two calls that undo each other, and the arrival further out for it. SKW5402 was given its base 21 miles out, and 53 seconds later was sent back out for UAL529.
+
+**Why.** The two decisions measured the gap in different ways. The turn onto final waits for another within four miles, along the final or in flying miles, and for one cleared
+beside it (`turnOnWaits`). The base looked at flying miles only, and from 20 miles out at nothing (`baseWaits`). At 40 of the 58 that could be placed again, the turn onto final would
+have waited already when the base was given. 30 of them were given 20 miles out or more.
+
+**What changed.** The base asks the turn's own question, of where everybody will be 40 seconds later (`wouldBeTakenBack`). While the answer is no the downwind is carried on, which
+opens the same gap with no words. It is carried to 25 miles, where the final can last be joined, and was to 20. The other reasons a base waits still end at 20 miles.
+
+**What pilots hear.** A longer downwind now and then, and fewer turns in and out again.
+
+**Measured.** In the arrivals model at O'Hare, 480 new streams against the same streams without the change: bases taken back 27% fewer (24 to 30), severe pairs 15% fewer (12 to
+19), calls 5% fewer (4 to 6), landings the same (0.0 to +0.3%). The limit written before the run was half of the bases taken back, and that was not reached.
+
+**Left open.** Most bases taken back still are. In the model about half of those that are left were given at the last place a base can wait to, with the gap still not there, or the
+others flew on in another way than was foreseen.
+
+**Tests.** `TestABaseTheTurnOntoFinalWouldNotFollowIsHeld`, `TestABaseWaitsWhereItLeadsIntoAnotherArrival`. Not verified in the simulator.
+
+## A165: headings on vectors were given with no look at traffic
+
+**What happened.** Simulated O'Hare, 30 December 2026 (kord/25). In 28 of the 43 severe pairs a heading given in the last seven minutes already led to a loss within 150 seconds.
+AAL2476 was on 291 at 5,000 ft, clear of everybody, was given the way back on 045, and met SKW5559 coming south at the same level.
+
+**Why.** `assignHeading` looked at the ground and at nobody. Only the base was looked at for traffic (`baseLeadsInto`).
+
+**What changed.** An extension, a correction of the downwind and the way back are looked along for two minutes (`headingInstead`). Where one leads into somebody:
+
+- The heading it has is kept while that is clear, and nothing is said. The next report asks again.
+- Where that is not clear either, the heading comes with a free level above, in this position's own airspace, with the miles left to come down from it (`climbAlong`). The level
+  it left is owed to it, and it is not climbed again until it has that back.
+- Where no level is free it is given another heading, by the rules of a turn for traffic: one of a pair, never across a final, three times at most. One turned lately may be,
+  because it is being given a heading anyway.
+- Where there is none of these it is given the heading that was wanted, as before.
+
+**Never left without an instruction.** A heading is kept for three minutes from when it was given at most (`keptFor`). One that leads to the final, or out along the downwind, is
+kept as long as it does, which ends 25 miles out and 45 seconds short of any final (`keptShortOf`). The way back has the three minutes alone. An emergency waits for nobody.
+
+**What pilots hear.** "Turn right heading one zero zero, climb and maintain five thousand", or nothing for a little longer.
+
+**On the recording.** Of 319 such headings 47 change: 26 kept, 18 with a level, 3 another heading. With the others where they flew, 23 go from under three miles to clear and 3 from
+clear to under three. Of the 20 severe pairs with such a heading before them 8 get another instruction. 41 headings still lead into somebody, with no way out found.
+
+**Measured.** In the arrivals model at O'Hare, 480 new streams against the same without the change: severe pairs 15% fewer (12 to 19), landings the same (-0.2 to +0.2%), calls 1%
+fewer (0 to 2). The limits written before the run were landings no more than 1% fewer, severe pairs fewer at the upper end, and calls no more than 5% up.
+
+**Left open.** A base is not asked this, and 13 of the severe pairs had a base before them. From 20 miles out it is only looked at for the turn onto final after it (A163).
+
+**Tests.** `TestAHeadingIntoAnotherIsNotGivenWhileThePresentOneIsClear`, `TestAnArrivalIsNotKeptOnAHeadingForGood`, `TestAnArrivalIsNotKeptUpToAFinal`,
+`TestAHeadingComesWithALevelWhereBothLeadIntoAnother`. Not verified in the simulator.
+
+## A166: the first vector was given with no look at traffic
+
+**What happened.** The recorded clearances of kden/8 with "Unable approach" pressed (A164). After "roger" the next report decides, and gave AAL2357 "turn right heading one eight zero"
+with nothing asked about traffic. That heading was clear when it was looked at. The first vectors of kord/25 are given in the same place: UAL1811 was turned to 070 with SKW3902 coming
+down across it, two miles away.
+
+**Why.** `vectorToFinal` looked at the ground only.
+
+**What changed.** A first vector nobody asked for is looked at as in A165 (`firstInstead`), without the climb. While the present heading is clear it waits for the next report, and an
+arrival down its final, or a parallel's, is left on it no nearer the runway than the final can be joined. The bounds are those of A165. Otherwise another clear heading is given, and
+where there is none the one that was wanted. A pilot who asked is answered at once.
+
+**On the recording.** Of 172 first vectors 5 wait: 2 go from under three miles to clear, none gets worse. 10 still lead into somebody. The 36 answers of "roger" at Denver are followed
+by the same words as before.
+
+**Measured.** The same 480 streams, with A165 and this against neither: severe pairs 18% fewer (15 to 22), landings the same (-0.2 to +0.2%), calls 1% fewer (0 to 2). This alone, on
+top of A165: severe pairs 3% fewer (0 to 7). The model never presses "Unable approach", so that is its other first vectors.
+
+**Left open.** SWA1241, unable to fly its approach, was cleared for the same one two seconds later. That is the turn onto final and not a heading.
+
+**Tests.** `TestAFirstVectorIntoAnotherWaitsForTheNextReport`, `TestAnArrivalDownItsFinalIsLeftOnItWhileATurnLeadsIntoAnother`. Not verified in the simulator.

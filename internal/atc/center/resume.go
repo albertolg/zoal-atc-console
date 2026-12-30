@@ -2,6 +2,7 @@ package center
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -18,8 +19,9 @@ import (
 //
 // Clear of traffic means a straight track to that fix keeps five miles or a
 // thousand feet from every other aircraft for resumeHorizon, the prediction the
-// safety alert and every level assignment here use. It is not said while an
-// instruction is waiting to be read back.
+// safety alert and every level assignment here use. It is also not given to the side
+// of traffic there is an alert open about. It is not said while an instruction is
+// waiting to be read back.
 
 // OnVector is an aircraft on a heading this position must end.
 type OnVector struct {
@@ -76,11 +78,7 @@ func (m *Module) resumeRoute(ctx context.Context, rec *recorder, state State, in
 				"heading", spokenHeading(state.OnVector.HeadingDeg), "fix", spokenFix(point.ident))))
 		return outcome, true, err
 	}
-	turning := state
-	if level > 0 {
-		turning.Assigned = &Assignment{AltitudeFt: level}
-	}
-	if _, blocked := m.turnBackBlocked(ctx, turning, input, point); blocked {
+	if m.directBlocked(ctx, state, input, point, level) {
 		if !asked {
 			return contract.Outcome{}, false, nil
 		}
@@ -93,23 +91,51 @@ func (m *Module) resumeRoute(ctx context.Context, rec *recorder, state State, in
 	return outcome, true, err
 }
 
-// turnBackBlocked is the first aircraft a straight track to the fix would lose
-// separation with.
+// turnBackBlocked is the first aircraft in the way of a straight track to the fix:
+// one it would lose separation with, or one there is an alert open about on the side
+// it would turn to.
 func (m *Module) turnBackBlocked(ctx context.Context, state State, input contract.Input, point routePoint) (encounter, bool) {
 	ownship := input.World.Ownship
-	turned := ownship
-	ownshipPosition := ownship.Position()
-	turned.HeadingDeg = ownshipPosition.BearingTo(geo.At(point.latitude, point.longitude))
+	from := ownship.Position()
+	along := input.OnHeading(from.BearingTo(geo.At(point.latitude, point.longitude)))
 	level := ownship.AltitudeFtMSL
-	if state.Assigned != nil && state.Assigned.AltitudeFt > 0 {
+	switch {
+	case state.DescendVia && state.DescendViaFt > 0:
+		level = float64(state.DescendViaFt)
+	case state.Assigned != nil && state.Assigned.AltitudeFt > 0:
 		level = float64(state.Assigned.AltitudeFt)
 	}
 	for _, other := range m.others(ctx, input) {
-		if found, lost := lossWith(turned, level, other, resumeHorizon); lost {
+		if alerted(state, other.Track.ID) && turnsToward(ownship, along.World.Ownship.HeadingDeg, other.Track) {
+			return encounter{Other: other}, true
+		}
+		if found, lost := lossWith(along.World.Ownship, level, other, resumeHorizon); lost {
 			return found, true
 		}
 	}
+	if found, lost := m.climbedThrough(ctx, along, level); lost && found.After <= resumeHorizon {
+		return found, true
+	}
 	return encounter{}, false
+}
+
+const (
+	// noTurnDeg is a turn too small to bring an aircraft nearer to anything.
+	noTurnDeg = 5.0
+	// eitherWayDeg is a turn a pilot may make to either side.
+	eitherWayDeg = 150.0
+)
+
+// turnsToward reports a turn to the side another aircraft is on. The prediction has
+// the aircraft on its new heading at once, and does not see what it turns past.
+func turnsToward(ownship contract.AircraftState, headingDeg float64, other contract.Track) bool {
+	from := ownship.Position()
+	turn := math.Remainder(headingDeg-ownship.HeadingDeg, 360)
+	if math.Abs(turn) < noTurnDeg {
+		return false
+	}
+	side := math.Remainder(from.BearingTo(other.Position())-ownship.HeadingDeg, 360)
+	return math.Abs(turn) > eitherWayDeg || turn*side > 0
 }
 
 // spokenHeading is a heading said digit by digit: "two seven zero".

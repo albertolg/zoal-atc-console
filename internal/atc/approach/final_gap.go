@@ -3,6 +3,7 @@ package approach
 import (
 	"context"
 	"math"
+	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
@@ -222,4 +223,36 @@ func (m *Module) followsClose(ctx context.Context, input contract.Input, f final
 		}
 	}
 	return false
+}
+
+// turnedOnAfter is how long after a base is decided the turn onto final comes: it is
+// said, flown and brought in toward the course.
+const turnedOnAfter = 40 * time.Second
+
+// wouldBeTakenBack reports a base that the turn onto final would not follow. It asks the
+// question the turn is held by (turnOnWaits), of where everybody will be when it is due:
+// this arrival on the base, and the others down this final or as they are flying.
+//
+// Asked of the two in different ways, a base was given and the arrival sent back out of it
+// before a minute was over. Carrying the downwind on opens the same gap with no words.
+func (m *Module) wouldBeTakenBack(ctx context.Context, state State, input contract.Input, f final) bool {
+	ownship := &input.World.Ownship
+	base := f.baseHeading(*ownship)
+	there := ownship.Vectored(base)(turnedOnAfter)
+	ownship.LatitudeDeg, ownship.LongitudeDeg = there.LatitudeDeg, there.LongitudeDeg
+	ownship.HeadingDeg, ownship.GroundTrackDeg = base, base
+	tracks := make([]contract.Track, len(input.World.Tracks))
+	for i, track := range input.World.Tracks {
+		state := trackState(track)
+		state.GroundspeedKts = track.GroundspeedKts
+		way := f.onto(state)
+		there, next := way(turnedOnAfter), way(turnedOnAfter+time.Second)
+		track.LatitudeDeg, track.LongitudeDeg = there.LatitudeDeg, there.LongitudeDeg
+		if track.GroundspeedKts > 0 {
+			track.GroundTrackDeg = there.BearingTo(next)
+		}
+		tracks[i] = track
+	}
+	input.World.Tracks = tracks
+	return m.turnOnWaits(ctx, state, input, f)
 }

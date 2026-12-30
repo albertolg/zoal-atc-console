@@ -522,8 +522,39 @@ func TestAHandoffWaitsForTheAnswerToTheAlert(t *testing.T) {
 	assert.Contains(t, transmitted(t, h.Advance(time.Minute), leaving).Text, "contact Montreal Center")
 }
 
-// One that never played is said once more, and not for ever. The climb nobody
-// heard was never assigned.
+// Two that did not play are followed by one every 30 seconds, in turn. One that plays ends it.
+func TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead(t *testing.T) {
+	for name, climbs := range map[string]bool{"told to climb": true, "told to check it": false} {
+		t.Run(name, func(t *testing.T) {
+			ground := overland(400, 1500)
+			h, from := onItsOwn(t, departure.Dependencies{Terrain: ground}, "5000"), sinking(out(8, 45, 1300))
+			if climbs {
+				h, from = onAVector(t, departure.Dependencies{Terrain: ground}), out(8, 226, 3200)
+				ground.at = func(geo.Point) int { return 5300 }
+				ground.ground = func(geo.Point) float64 { return 3000 }
+			}
+			var at []int
+			for second := 0; second <= 90; second += 5 { // a report moves the clock two seconds
+				alert := transmitted(t, h.Advance(3*time.Second), from)
+				if alert == nil || !strings.Contains(alert.Text, "altitude alert") {
+					continue
+				}
+				at = append(at, second)
+				assert.Equal(t, climbs, strings.Contains(alert.Text, "climb and maintain"))
+				assert.Equal(t, len(at) <= 2, alert.Category == contract.CategorySafetyAlert, "at %d s", second)
+				assert.Equal(t, len(at) <= 2, alert.StaleAt.IsZero(), "at %d s", second)
+				if len(at) < 4 {
+					_, err := h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: alert.ID, Reason: "voice_failed"})
+					require.NoError(t, err)
+				}
+			}
+			assert.Equal(t, []int{0, 5, 35, 65}, at)
+		})
+	}
+}
+
+// One that never played is said once more on the next report, and not on every report. The
+// climb nobody heard was never assigned.
 func TestAnAlertThatNeverPlayedIsSaidAgainOnce(t *testing.T) {
 	ground := overland(400, 1500)
 	h := onAVector(t, departure.Dependencies{Terrain: ground})

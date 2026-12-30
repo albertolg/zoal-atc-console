@@ -189,7 +189,7 @@ func Parked(position Point, headingDeg, elevationFt float64, perf Performance) *
 func Airborne(s State, perf Performance) *Flight {
 	s.OnGround = false
 	f := &Flight{State: s, Perf: perf, Phase: PhaseAirborne, now: Progress{Cleared: s.AltitudeFt},
-		targets: Targets{AltitudeFt: s.AltitudeFt, HasAltitude: true, SpeedKts: s.GroundspeedKts, HasSpeed: true}}
+		targets: Targets{AltitudeFt: s.AltitudeFt, HasAltitude: true, SpeedKts: s.IndicatedKts(), HasSpeed: true}}
 	f.settle()
 	return f
 }
@@ -366,6 +366,7 @@ func (f *Flight) Heading(deg float64) { f.Turn(deg, contract.TurnEither) }
 func (f *Flight) Turn(deg float64, way contract.TurnDirection) {
 	f.now.HeadingDeg, f.now.HasHeading, f.now.HeadingTurn = Wrap360(deg), true, way
 	f.steerer, f.legs, f.now.Via, f.now.CircleDeg = nil, nil, nil, 0
+	f.now.UnableApproach = false
 }
 
 // passedHeadingDeg is how far past its heading an aircraft can be and still only
@@ -426,7 +427,8 @@ func (f *Flight) circled(fromDeg float64) {
 	f.now.CircleDeg = left
 }
 
-// Speed assigns a speed; zero resumes the aircraft's own.
+// Speed assigns an indicated airspeed, as a controller does (FAA JO 7110.65 5-7-1);
+// zero resumes the aircraft's own.
 func (f *Flight) Speed(kts float64) {
 	if kts <= 0 {
 		f.targets.HasSpeed = false
@@ -554,6 +556,7 @@ func (f *Flight) Approach(runway Runway) {
 	f.final = NewFinal(Final{Threshold: runway.Threshold, CourseDeg: runway.CourseDeg, ElevationFt: runway.ElevationFt})
 	f.steerer, f.legs, f.Phase, f.now.LandingCleared, f.now.Missed = f.final, nil, PhaseFinal, false, nil
 	f.exitPlan, f.planned, f.weighed = nil, false, false
+	f.now.UnableApproach = false
 	// The clearance cancels any speed assigned before it (FAA JO 7110.65
 	// 5-7-1): the aircraft flies its own down the final (finalSpeed) unless a
 	// speed is assigned with or after it.
@@ -645,6 +648,8 @@ func (f *Flight) advance(dt float64) {
 		targets := f.targets
 		if !targets.HasSpeed {
 			targets.SpeedKts, targets.HasSpeed = f.Perf.ClimbKts, true
+		} else {
+			targets.SpeedKts = f.assignedKts()
 		}
 		targets.TrackDeg = Centreline(f.now.Runway.Threshold, Destination(f.now.Runway.Threshold, f.now.Runway.CourseDeg, 1),
 			f.State.Position, RolloutPerNM, RolloutCutDeg)
@@ -695,7 +700,7 @@ func (f *Flight) advance(dt float64) {
 			}
 		}
 		if f.targets.HasSpeed {
-			targets.SpeedKts = f.targets.SpeedKts
+			targets.SpeedKts = f.assignedKts()
 		}
 		from := f.State.HeadingDeg
 		f.State = Step(f.State, targets, f.Perf, dt)
@@ -741,7 +746,7 @@ func (f *Flight) ownSpeedKts() float64 {
 // KeepAirspeed has an aircraft taken over fly the airspeed it has, with no speed
 // assigned: the same groundspeed at its level, and less of it further down.
 func (f *Flight) KeepAirspeed() {
-	f.now.AirspeedKts = f.State.GroundspeedKts / trueKts(1, f.State.AltitudeFt)
+	f.now.AirspeedKts = f.State.IndicatedKts()
 	f.targets.SpeedKts, f.targets.HasSpeed = 0, false
 }
 
@@ -751,16 +756,31 @@ func trueKts(indicatedKts, altitudeFt float64) float64 {
 	return indicatedKts / math.Pow(1-6.8756e-6*clamp(altitudeFt, 0, 36000), 2.128)
 }
 
+// assignedKts is the airspeed assigned as the speed over the ground here: under the
+// limit below ten thousand feet, and never faster than the aircraft cruises.
+func (f *Flight) assignedKts() float64 {
+	airspeed := f.targets.SpeedKts
+	if f.State.AltitudeFt < SpeedLimitFt {
+		airspeed = min(airspeed, SpeedLimitKts)
+	}
+	return min(trueKts(airspeed, f.State.AltitudeFt), max(f.Perf.CruiseKts, f.targets.SpeedKts))
+}
+
+// IndicatedKts is the airspeed the aircraft shows.
+func (s *State) IndicatedKts() float64 { return s.GroundspeedKts / trueKts(1, s.AltitudeFt) }
+
 // airborneTargets is what the aircraft steers by in the air: straight out
 // until it is high enough to turn, then the heading assigned, the steerer or
 // the next leg; and its speed, under the limit below ten thousand feet.
 func (f *Flight) airborneTargets() Targets {
 	t := f.targets
-	if !t.HasSpeed {
+	if t.HasSpeed {
+		t.SpeedKts = f.assignedKts()
+	} else {
 		t.SpeedKts, t.HasSpeed = f.ownSpeedKts(), true
-	}
-	if f.State.AltitudeFt < SpeedLimitFt && t.SpeedKts > SpeedLimitKts {
-		t.SpeedKts = SpeedLimitKts
+		if f.State.AltitudeFt < SpeedLimitFt {
+			t.SpeedKts = min(t.SpeedKts, SpeedLimitKts)
+		}
 	}
 	if f.now.Runway.Ident != "" && f.State.AltitudeFt < f.now.Runway.ElevationFt+TurnAfterTakeoffFt && f.steerer == nil && !f.now.HasHeading {
 		t.TrackDeg, t.HasTrack = f.now.Runway.CourseDeg, true

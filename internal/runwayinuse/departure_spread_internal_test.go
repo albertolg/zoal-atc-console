@@ -71,13 +71,16 @@ func TestADeparturesRunwayDoesNotChangeAsItTaxis(t *testing.T) {
 	for _, node := range airport.Surface.Nodes {
 		place[node.ID] = node.Position()
 	}
-	nearest := map[string]bool{}
+	nearest, unfiled, thresholds := map[bool]bool{}, map[string]bool{}, thresholdsOf(airport)
 	way := []string{"stand", "at 34R", "south of 34R", "at 34L"}
 	for i := 1; i < len(way); i++ {
 		from, to := place[way[i-1]], place[way[i]]
 		for step := range 21 {
 			at := from.Destination(from.BearingTo(to), from.DistanceNM(to)*float64(step)/20)
-			nearest[given(t, f, "", "", at)] = true
+			nearest[at.DistanceNM(thresholds["34L"]) < at.DistanceNM(thresholds["34R"])] = true
+			if onRunway(&airport.Surface, at) == "" {
+				unfiled[given(t, f, "", "", at)] = true
+			}
 			for sid, want := range map[string]string{"EPKEE7": "34R", "CONNR8": "34L", "SLEEK2": "34L"} {
 				if onRunway(&airport.Surface, at) == "" {
 					assert.Equal(t, want, given(t, f, sid, "", at), "%s, %d of 20 from %s", sid, step, way[i-1])
@@ -86,4 +89,5 @@ func TestADeparturesRunwayDoesNotChangeAsItTaxis(t *testing.T) {
 		}
 	}
 	assert.Len(t, nearest, 2, "the nearest changes on the way")
+	assert.Len(t, unfiled, 1, "one that filed no SID is not given the nearest")
 }

@@ -149,7 +149,9 @@ return 1
 // up the line with it, in the order it was in, a fraction of a millisecond
 // ahead each. Only when it joins the line: on a redelivery, what was decided
 // after it could be there too. An advisory to an aircraft the console flies
-// tells it to do nothing, and stays.
+// tells it to do nothing, and stays. "Contact Tower" for an empty runway
+// (transmission.Waiting.Leads) does the same: said before an older taxi, it would send the
+// pilot off the channel without it. What is ahead of it already stays where it is.
 var waitAirtime = redisgo.NewScript(`
 if redis.call('SISMEMBER', KEYS[3], ARGV[1]) == 1 then
   return 0
@@ -164,6 +166,7 @@ if joined == 1 and ARGV[5] ~= '' then
   for i = 1, #waiting, 2 do
     local ok, body = pcall(cjson.decode, redis.call('HGET', KEYS[2], waiting[i]) or '{}')
     if ok and body.decided and body.decided.flight_id == ARGV[5] and
+        tonumber(waiting[i + 1]) > tonumber(ARGV[2]) and
         tonumber(waiting[i + 1]) % tonumber(ARGV[7]) <= tonumber(ARGV[6]) then
       earlier[#earlier + 1] = waiting[i]
     end
@@ -272,7 +275,7 @@ func (s *AirtimeStore) Wait(ctx context.Context, waiting transmission.Waiting) e
 		return fmt.Errorf("redis airtime: encode %s: %w", waiting.ID, err)
 	}
 	carriesFor := ""
-	if waiting.Duty == transmission.DutySeparation {
+	if waiting.Duty == transmission.DutySeparation || waiting.Leads {
 		carriesFor = waiting.Decided.FlightID
 	}
 	err = waitAirtime.Run(ctx, s.redis.Raw(),

@@ -125,6 +125,7 @@ proceed_direct_rejoin = procedete diretto {fix}, reinseritevi nella STAR
 cleared_direct = autorizzati diretto {fix}.
 unable_direct = impossibilitati diretto {fix}.
 unable_direct_terrain = impossibilitati diretto {fix} causa orografia.
+unable_direct_traffic = impossibilitati diretto {fix} causa traffico.
 deviation_approved = deviazione a {direction} della rotta approvata
 deviations_approved = deviazioni a sinistra e a destra della rotta approvate
 when_able_direct = quando abili procedete diretto {fix}

@@ -15,7 +15,8 @@ import (
 // One still waiting then is never said, and the record is put back as it was
 // before it, so the next report decides again from where the aircraft is,
 // keeping the first one's place in line. An answer to a pilot, a handoff and a
-// change of runway stay true, and are said however late.
+// change of runway stay true, and are said however late. A clearance for an approach
+// does not (clearance_life.go).
 
 const (
 	// calledFor is how long traffic, an alert or the field stays roughly where
@@ -382,9 +383,9 @@ func lifeOf(state State, outcome contract.Outcome) (time.Duration, bool) {
 		case eventApproachCleared:
 			payload, err := contract.DecodeEvent[approachCleared](contract.RoleApproach, event)
 			if state.Vectoring == nil && (err != nil || payload.Clearance.HeadingDeg == 0) {
-				// A clearance with no turn in it is true wherever the aircraft
-				// is. One with a turn is not, whether or not the aircraft was on
-				// vectors.
+				// A clearance with no turn in it is true while the aircraft can
+				// still fly it (clearanceStands). One with a turn is not, whether
+				// or not the aircraft was on vectors.
 				return 0, false
 			}
 			life, instructs = turnedOnFor, true

@@ -1,6 +1,7 @@
 package tower
 
 import (
+	"context"
 	"math"
 	"slices"
 	"strings"
@@ -215,6 +216,24 @@ func acrossAndClear(surface contract.Surface, crossing Crossing, runway contract
 	}
 	return meters >= lineMeters+tailClearMeters ||
 		(meters >= lineMeters && ownship.GroundspeedKts <= stoppedKts)
+}
+
+// wholePastTheLine reports an aircraft beside the runway with its tail past the nearest
+// hold line. False where the field publishes none or its length is not known, and inside
+// occupiedMeters, where others still count it as on the runway.
+func (m *Module) wholePastTheLine(ctx context.Context, surface contract.Surface, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
+	line, found := holdLineNear(surface, runway, ownship.Position())
+	if !found || meters <= occupiedMeters || m.sizes == nil {
+		return false
+	}
+	size, known := m.sizes.AircraftSize(ctx, strings.TrimSpace(ownship.AircraftType))
+	if !known || size.LengthFt <= 0 {
+		return false
+	}
+	// Its position is taken as its middle.
+	tail := max(tailClearMeters, size.LengthFt*0.3048/2)
+	lineMeters, measurable := metersFromRunway(runway, stateAt(line.Position()))
+	return measurable && meters >= lineMeters+tail
 }
 
 // holdLineNear is the hold line for this runway nearest a place, on the side of
