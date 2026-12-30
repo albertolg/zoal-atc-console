@@ -78,8 +78,13 @@ func twoBound(t *testing.T, destination string, zones *authority, third passing,
 // came to each other. A pilot has done what it is told nine seconds after it is said.
 func taxiOn(t *testing.T, minutes int, third passing, both ...*bound) float64 {
 	t.Helper()
+	return taxiFrom(t, scenarioNow, minutes, third, both...)
+}
+
+func taxiFrom(t *testing.T, start time.Time, minutes int, third passing, both ...*bound) float64 {
+	t.Helper()
 	nearest := math.Inf(1)
-	for now := scenarioNow; now.Before(scenarioNow.Add(time.Duration(minutes) * time.Minute)); now = now.Add(2 * time.Second) {
+	for now := start; now.Before(start.Add(time.Duration(minutes) * time.Minute)); now = now.Add(2 * time.Second) {
 		for range 2 {
 			a, b := both[0].flight.Neighbour(), both[1].flight.Neighbour()
 			a.FlightID, b.FlightID = both[0].callsign, both[1].callsign
@@ -98,7 +103,7 @@ func taxiOn(t *testing.T, minutes int, third passing, both ...*bound) float64 {
 			}
 			if out := tick(t, b.h, b.view(both[1-i], third, now.Add(2*time.Second))); out.Transmission != nil {
 				b.said, b.acts = out.Transmission, now.Add(9*time.Second)
-				b.words = append(b.words, now.Sub(scenarioNow).String()+" "+out.Transmission.Text)
+				b.words = append(b.words, now.Sub(start).String()+" "+out.Transmission.Text)
 				if out.Transmission.Separates {
 					b.ahead++
 				}
@@ -427,4 +432,114 @@ func TestTwoTooNearToPassAreNotSentPastEachOther(t *testing.T) {
 	assert.Len(t, east.words, 1, "%v", east.words)
 	assert.Equal(t, "SKW5608", groundState(t, west.h).LockedWith)
 	assert.Equal(t, "SKW4759", groundState(t, east.h).LockedWith)
+}
+
+// OUT169 reported traffic at a simulated Denver and was first. Its "continue taxi" was too old
+// before the channel was free, and nobody said it again for 37 minutes.
+func TestAContinueTheChannelHadNoRoomForIsSaidAgain(t *testing.T) {
+	united := &bound{callsign: "UAL2354", at: geo.At(39.85205, -104.66381), heading: 270}
+	southwest := &bound{callsign: "SWA1755", at: geo.At(39.85502, -104.66585), heading: 180}
+	twoBound(t, "25", newAuthority(), nobody, southwest, united)
+	menu, _, err := united.h.Menu(t.Context())
+	require.NoError(t, err)
+	require.True(t, menu.Items[0].Readback)
+	_, err = united.h.Press(t.Context(), menu.Items[0].Key)
+	require.NoError(t, err)
+	united.stopsAt(39.852258, -104.665742, 288)
+	united.flight.State.GroundspeedKts = 0
+	southwest.stopsAt(39.852986, -104.665883, 180)
+	southwest.flight.State.GroundspeedKts = 0
+	standAt(t, 1, united, southwest)
+	require.Empty(t, united.words)
+
+	now := scenarioNow.Add(time.Minute)
+	answer, err := united.h.World(united.view(southwest, nobody, now)).Press(t.Context(), "holding_for_traffic")
+	require.NoError(t, err)
+	said := answer.Transmission
+	require.NotNil(t, said)
+	require.Equal(t, "SWA1755", said.Elements[0].Passing)
+	for range 2 {
+		united.h.Advance(21 * time.Second)
+		now = now.Add(21 * time.Second)
+		require.True(t, said.Stale(now))
+		_, err = united.h.Delivery(t.Context(), contract.DeliveryResult{TransmissionID: said.ID, Reason: contract.DeliveryStale})
+		require.NoError(t, err)
+		said = tick(t, united.h, united.view(southwest, nobody, now)).Transmission
+		require.NotNil(t, said, "said again")
+		assert.Contains(t, said.Text, "continue taxi")
+		assert.Equal(t, "SWA1755", said.Elements[0].Passing)
+		assert.False(t, said.OwedSince.IsZero(), "with the place in line it had")
+	}
+	heard(t, united.h, said.ID)
+	united.h.Advance(4 * time.Second)
+	assert.Nil(t, tick(t, united.h, united.view(southwest, nobody, now.Add(4*time.Second))).Transmission, "and once is enough")
+}
+
+// At a simulated Denver UAL405 stood 33 metres short of the junction of Hotel and Alpha Sierra,
+// and SWA1661 got its taxi through it 400 metres away, to follow one past it. "Hold position"
+// came at 228 metres and was heard 27 seconds later. SWA1661 stopped in the junction, neither
+// had room to pass, and 34 aircraft stood there two hours later.
+func TestATaxiSaysToGiveWayToOneStandingAtAJunctionBeforeTheLeader(t *testing.T) {
+	united := &bound{callsign: "UAL405", at: geo.At(39.855923, -104.682005), heading: 180}
+	southwest := &bound{callsign: "SWA1661", at: geo.At(39.8528, -104.677209), heading: 270}
+	leaders := func(now time.Time) []contract.Track {
+		leader := stopped("SKW5306", 39.852230, -104.682632, now)
+		leader.AircraftType, leader.Identification, leader.GroundTrackDeg = "CRJ7", contract.IdentificationReported, 254
+		return []contract.Track{leader}
+	}
+	zones, inUse := newAuthority(), "34L"
+	for _, zone := range contract.ZonesAlong("KDEN", "SKW5306", "taxi", scenarioNow.Add(time.Hour), []string{"n293", "n135", "n136", "n133"}) {
+		zones.give(zone)
+	}
+	for _, b := range []*bound{united, southwest} {
+		b.h = denverFor(t, b.callsign, "runway 34L", &inUse, zones)
+		b.flight = motion.Parked(b.at, b.heading, 14, motion.Performance{})
+	}
+	issuedTaxi(t, united.h, standing(united.at.LatitudeDeg, united.at.LongitudeDeg, united.heading))
+	united.stopsAt(39.85337, -104.682043, 180)
+	united.flight.State.GroundspeedKts = 0
+	taxi := issuedTaxi(t, southwest.h, southwest.view(united, leaders, scenarioNow))
+	junction := geo.At(39.853071, -104.682038)
+	require.NotNil(t, taxi.Taxi.GiveWayAt)
+	assert.Less(t, junction.SurfaceMeters(*taxi.Taxi.GiveWayAt), 5.0)
+	assert.Contains(t, taxi.Phrase.Text, "give way to the B738")
+	assert.NotContains(t, taxi.Phrase.Text, "follow")
+
+	// It hears nothing more.
+	southwest.flight.Taxi(taxi.Taxi.Route, nil)
+	southwest.flight.GiveWay(*taxi.Taxi.GiveWayAt)
+	fly := func(seconds int) {
+		for range seconds {
+			a, b := united.flight.Neighbour(), southwest.flight.Neighbour()
+			a.FlightID, b.FlightID = united.callsign, southwest.callsign
+			united.flight.Traffic([]motion.Neighbour{b})
+			southwest.flight.Traffic([]motion.Neighbour{a})
+			united.flight.Advance(1)
+			southwest.flight.Advance(1)
+		}
+	}
+	fly(120)
+	assert.Zero(t, southwest.flight.State.GroundspeedKts)
+	assert.Greater(t, junction.SurfaceMeters(southwest.flight.State.Position), 45.0, "UAL405 has room to pass")
+	united.flight.Taxi(groundState(t, united.h).Taxi.Taxi.Route, nil)
+	fly(180)
+	for _, b := range []*bound{united, southwest} {
+		assert.Greater(t, junction.SurfaceMeters(b.flight.State.Position), 300.0, "%s is through", b.callsign)
+	}
+}
+
+// One that stands clear of the way in is not one to give way to: it waits for its turn itself.
+func TestATaxiFollowsPastOneStandingClearOfItsWay(t *testing.T) {
+	zones, inUse := newAuthority(), "34L"
+	leader, clear := stopped("SKW5306", 39.852230, -104.682632, scenarioNow), stopped("UAL405", 39.85380, -104.682043, scenarioNow)
+	leader.Identification, leader.GroundTrackDeg = contract.IdentificationReported, 254
+	clear.Identification, clear.GroundTrackDeg = contract.IdentificationReported, 180
+	for _, zone := range contract.ZonesAlong("KDEN", "SKW5306", "taxi", scenarioNow.Add(time.Hour), []string{"n293", "n135", "n136", "n133"}) {
+		zones.give(zone)
+	}
+	issuedTaxi(t, denverFor(t, "UAL405", "runway 34L", &inUse, zones), standing(39.855923, -104.682005, 180))
+	taxi := issuedTaxi(t, denverFor(t, "SWA1661", "runway 34L", &inUse, zones),
+		standing(39.8528, -104.677209, 270, clear, leader))
+	assert.Nil(t, taxi.Taxi.GiveWayAt)
+	assert.Contains(t, taxi.Phrase.Text, "follow")
 }

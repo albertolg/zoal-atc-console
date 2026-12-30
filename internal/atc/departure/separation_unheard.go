@@ -84,7 +84,7 @@ func separationResult(rec *recorder, state State, input contract.Input) (contrac
 	}
 	after := state
 	after.separationUnsaid(result.TransmissionID)
-	level, _ := assignedLevel(after)
+	level, _ := climbingTo(after)
 	rec.Add(eventSeparationUnsaid, separationUnsaid{ID: result.TransmissionID, AltitudeFt: level})
 	timers := []contract.TimerChange{readbacks.Cancel(result.TransmissionID)}
 	// What stands again is still to be read back where it was before.

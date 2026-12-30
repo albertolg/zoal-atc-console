@@ -477,7 +477,7 @@ func (m *Module) terrainAnswered(ctx context.Context, rec *recorder, state State
 			return contract.Outcome{}, true, err
 		}
 		if verdict.Result == readback.Correct {
-			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: owed, ReadBack: true})
+			rec.Add(eventTransmissionConfirmed, transmissionConfirmed{ID: owed, ReadBack: true, At: input.Since()})
 			outcome, err = rec.Silent("approach_readback_correct", readbacks.Cancel(owed))
 			return outcome, true, err
 		}

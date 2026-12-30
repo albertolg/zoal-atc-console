@@ -124,6 +124,7 @@ proceed_direct_rejoin = proceda directo a {fix} y reincorpórese a la STAR
 cleared_direct = autorizado directo a {fix}.
 unable_direct = imposible directo a {fix}.
 unable_direct_terrain = imposible directo a {fix} debido al terreno.
+unable_direct_traffic = imposible directo a {fix} debido al tránsito.
 deviation_approved = desvío a la {direction} de la ruta aprobado
 deviations_approved = desvíos a izquierda y derecha de la ruta aprobados
 when_able_direct = cuando pueda proceda directo a {fix}

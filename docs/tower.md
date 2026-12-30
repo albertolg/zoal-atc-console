@@ -1513,7 +1513,7 @@ nothing compared with the hill at the end of it.
   anything else Tower does with it. An alert is said alone, and the landing
   clearance, the runway and the handoff are worked on the next report.
 - It is said once, and again only after the aircraft has been clear of the
-  ground. One the cockpit never played is said once more.
+  ground. One the cockpit never played is said again (T132).
 - The altimeter is said only from a report less than ninety minutes old, and no
   minimum altitude is said: an arrival on final is below it and meant to be.
 - What the pilot says within a minute of it is the answer, and gets silence
@@ -3370,8 +3370,7 @@ cleared when the way is free, without calling again.
 
 **Left as it is.**
 - One that stops for somebody after it was sent past the line still holds the runway for as long as it stands there. It is where the
-  line keeps aircraft out for others to land and depart, so giving the runway back is a decision about separation. So is whether a departure
-  from an entry it does not pass may go meanwhile (T105).
+  line keeps aircraft out for others to land and depart (T121).
 - The two still face each other, and neither can go. Ground had offered GJS4613 and sent UAL723 to that line within three seconds.
 
 **Tests.** `TestNobodyIsSentPastTheLineTowardAnAircraftInItsWay` and `TestWhoIsNotInTheWayPastTheLineDoesNotHoldIt`, on the
@@ -3402,3 +3401,84 @@ runway for three and a half.
 
 **Tests.** `TestADepartureThatLostItsClearanceBesideAnotherLetsTheOthersGoFirst` and
 `TestADepartureThatLostItsClearanceGoesWhenItsWayIsFree`, on the recorded positions. Not verified in the simulator.
+
+## T121: an aircraft stopped past the line held the runway and nothing said so
+
+**What happened.** GJS4613 (T119) stood past the line of 28R for 138 minutes, and it took a look at the positions to find out why nobody left.
+
+**Decided.** An aircraft that has stopped past the line keeps the runway, because it stands where the runway is protected. No departure goes
+meanwhile, from any entry.
+
+**What changed** (`crossing_stopped.go`). Two minutes after it stopped the log has one warning, "aircraft on its crossing has stopped, and
+keeps the runway", with the runway, its place and the aircraft nearest to it. It is written again only when the aircraft has moved and stopped again. One
+that stops on the runway itself is logged too. The state has `stopped` in the crossing: since when, and whether it was logged.
+
+**What a pilot hears.** Nothing new.
+
+**Tests.** `TestAnAircraftStoppedPastTheLineKeepsTheRunwayAndIsLoggedOnce`, on the recorded positions.
+
+## T130: a landed aircraft kept the runway after it was clear of it
+
+**What happened.** In simulated flights kden/8 and kord/24 Tower gave the runway of a landed aircraft back when it was 150 metres from the
+centreline (`vacatedMeters`). Counted from where the aircraft were, that was 10.5 seconds at Denver and 8.7 at O'Hare after they passed 75
+metres, in the middle (66 and 26 arrivals that could be measured), and 4.4 and 2.7 seconds after they passed 107 metres, which is about where
+the tail of an airliner is over a hold line at 87. An arrival told to continue was looked at 90 and 20 times in those last seconds, with the
+runway "still held".
+
+An earlier flight, kord/23, had 8 of 21 go-arounds with the aircraft ahead already off the runway. None of tonight's seven at O'Hare was
+one: there the aircraft ahead was still within 75 metres.
+
+**The rule.** An aircraft is clear of a runway when all of it is past the holding position (AIM 4-3-20). Tower already ends a crossing by that
+(`acrossAndClear`).
+
+**What changed** (`rollingOut`, with `wholePastTheLine` in `far_side.go`). The runway goes back, and the pilot is sent to Ground, once the
+middle of the aircraft is half its published length past the nearest hold line on its side, and at least 20 metres. Its reported position is
+taken as its middle. Where the field publishes no line, or the length of the type is not known, it stays 150 metres.
+
+**What a pilot hears.** "Contact Ground" a few seconds sooner. No new words.
+
+**Left as it is.**
+- An aircraft that stops off the pavement gives the runway back wherever it stops, as before (`stoppedOffThePavement`), even with its tail over
+  the line. From there only the check for traffic within 75 metres of the centreline keeps others off.
+- Inside 75 metres an aircraft still counts as on the runway, whatever line is there.
+- An arrival told to hold short of the runway beside its own (T114) is kept to 150 metres until it has read that back.
+
+**Tests.** `TestAnArrivalPastTheHoldLineGivesTheRunwayBack` and `TestAnArrivalThatOwesAHoldShortIsKeptPastTheHoldLine`. Not flown again and
+not verified in the simulator.
+
+## T132: a terrain alert that did not play twice was not given again
+
+**What was found.** Read in the code beside Approach's A136, 30 December 2026. No terrain alert has failed to play in a recorded flight that was looked at. One that did
+not play was sent once more, and then nothing until the aircraft was clear of the ground, however long it flew on towards it.
+
+**What changed** (`terrainAlert`), as Approach does it. After the two tries it is given again every 30 seconds while the ground is still ahead (`alertedAgainAfter`).
+Those are said in turn and not ahead of everybody, because a cockpit that cannot speak would otherwise go first each time. One still waiting for the channel when the next is due is not said (`StaleAt`). One that played is said once, as before.
+
+**What pilots hear.** The terrain alert again, once their radio works.
+
+**Tests.** `TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead`. Not verified in the simulator.
+
+## T131: a departure went in front of an arrival that would go around over its path (#1703)
+
+**What was missing.** T104 holds a departure for an arrival whose final passes over its path. One that comes there only after it has landed, or by going
+around, held nobody. Here that is 35L and 35R against 26 at Denver, 10L against 04R and 28C against 22R at O'Hare, and 22L against 10C.
+
+**The rule.** FAA JO 7110.65 3-9-9 c: where the extended centreline of one runway crosses the other, or its extended centreline, a mile or less from a departure
+end, "apply the provisions of paragraph 3-9-8": the departure does not begin its roll until the arrival has passed, or has landed and will not come there.
+
+**What changed** (`arrivalOverhead`). Such an arrival holds the departure from three miles before its threshold, or more where the departure needs longer, until it
+has slowed down or has passed.
+
+**What a pilot hears.** No new words: "hold short of runway two two left, landing traffic", then the takeoff clearance without calling again.
+
+**What it costs.** Worked out on recorded queues and arrivals (kden/3, kord/23, kmia/1), not flown. Denver: 3 of 99 departures wait, all off 35L for
+arrivals to 26, for 285, 360 and 415 seconds, with nobody, one and two at most behind them. With T104's rule, all 99 together wait 200 minutes where they waited 164,
+and the busiest hour stays at 43. O'Hare and Miami: nobody waits for this.
+
+**No end to the wait.** Nothing limits it. In a steady stream to 10C a departure off 22L never gets away with 3 or 4 miles between arrivals, nor from the hold line with 5. With 6 it goes in
+every gap. No recorded flight has such a stream: 67 to 92% of the landings on the busy runways of kden/7, kden/8, kord/23 and kord/24 came 150 seconds or more after
+the one before, which is enough room. The longest anybody would have waited for such a gap in those flights is 557 seconds, on 27C in kord/24.
+
+**Left as it is.** The rule names "either departure end". Only the end the departure leaves by is looked at, as in T104.
+
+**Tests.** `TestADepartureWaitsForAnArrivalThatWouldGoAroundOverItsPath`. Not flown and not verified in the simulator.

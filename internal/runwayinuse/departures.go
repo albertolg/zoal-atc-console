@@ -21,13 +21,15 @@ type departures struct {
 	turns  map[[2]string]int
 	ways   *taxiways
 	spread map[string]*spread
+	// shares is what part of a flow's shared departures each runway takes (sharesOf).
+	shares map[string]map[string]float64
 	// spreading is held while one is worked out, so that it is done once.
 	spreading sync.Mutex
 }
 
 func (f *Fields) departures(airport *navdata.Airport) *departures {
 	held, _ := f.departing.LoadOrStore(airport.ICAO, &departures{fields: f, airport: airport,
-		turns: map[[2]string]int{}, spread: map[string]*spread{}})
+		turns: map[[2]string]int{}, spread: map[string]*spread{}, shares: map[string]map[string]float64{}})
 	return held.(*departures)
 }
 
@@ -52,16 +54,19 @@ func (d *departures) turnOff(ctx context.Context, sid *contract.Procedure, runwa
 // taxisClear reports whether an aircraft that would go to one runway end can taxi to
 // another without crossing a runway. False where the field's taxi network does not say.
 func (d *departures) taxisClear(from geo.Point, picked, wanted string) bool {
+	runway, found := d.airport.Surface.FindRunway(picked)
+	return found && onRunway(&d.airport.Surface, from) != runway.Name() && d.reaches(from, wanted)
+}
+
+// reaches reports whether an aircraft can taxi from a place to a runway end without
+// crossing a runway.
+func (d *departures) reaches(from geo.Point, wanted string) bool {
 	d.mutex.Lock()
 	if d.ways == nil {
 		d.ways = taxiwaysOf(&d.airport.Surface)
 	}
 	ways := d.ways
 	d.mutex.Unlock()
-	runway, found := d.airport.Surface.FindRunway(picked)
-	if !found || onRunway(&d.airport.Surface, from) == runway.Name() {
-		return false
-	}
 	part, found := ways.partAt(from)
 	return found && ways.reaches[contract.NormalizeRunway(wanted)][part]
 }

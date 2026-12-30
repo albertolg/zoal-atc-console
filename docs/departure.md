@@ -2413,3 +2413,74 @@ contact" that was sent back with its climb is not said again either (Center's C1
 
 The check this position makes before it gives a level now counts an aircraft at the level it is still flying, as well as at the
 one it was given, until it is seen on its way (FAA JO 7110.65 5-5-5). The reasons and the numbers are in A148 (`docs/approach.md`).
+
+## P71: a climb through the level of traffic it met was given
+
+**What was found.** Center's C122, at a simulated Denver, is a hole in the check Departure makes too. A moment inside both minima was let
+pass where the two were moving apart vertically, which an aircraft climbing through another's level is as soon as it is above it. At
+Chicago, 30 December 2026, AAL1682 was climbed to ten thousand feet through SKW5241, level at 4,000 feet across its way. They passed at
+1.2 miles.
+
+**What changed.** `climbedThrough` also looks for an aircraft whose level the climb or descent goes through and that comes inside three
+miles and a thousand feet on the way (FAA JO 7110.65 5-5-4, 4-5-1). The aircraft is climbed as far as is clear beneath it, and the rest is
+owed.
+
+**What pilots hear.** "Climb and maintain three thousand, expect higher", and the rest a minute or two later.
+
+**What it costs.** The recorded pictures of six simulated runs were asked again: 511 climbs, 8 of them newly held or stopped lower. Of
+those 8, 7 came inside three miles and a thousand feet.
+
+**Tests.** `climbed_through_test.go`, from the recorded positions. Not verified in the simulator.
+
+## P72: an aircraft told only "radar contact" was watched as if it had stopped climbing
+
+**What was found.** Denver, simulated, 30 December 2026. ATN3358 called Departure at 6,500 feet, climbing to the 12,000 Delivery had
+cleared. SKW3876 was a mile away and going to the same level, so no level was clear. Departure said "radar contact", owed it the level, and
+the aircraft climbed on, as cleared. UAL2167 was level at 10,000 feet, coming across. Departure said nothing for 80 seconds, then
+"descend and maintain niner thousand" at 1.5 miles. They passed at 0.27 miles and 488 feet.
+
+The watch for traffic on every report aims at the level Departure gave. It had given none, so it took the aircraft to stay at the height it
+was passing. Every arrival above it was then out of its way until the last seconds. This happens exactly where the check at the first call
+found traffic: with no traffic a level is given. In two runs 54 departures were told only "radar contact" that way. 53 came inside three
+miles and a thousand feet of another aircraft before they were given a level or handed on, and the watch saw 3 of those coming.
+
+**What changed.** The watch, and the search for traffic to call, aim at the initial level on the strip until Departure gives another
+(`climbingTo`). A climb via a SID carries no such level and is watched as before. The level a pilot reports is not used.
+
+**What pilots hear.** Within seconds of "radar contact", an ordinary turn or level: "traffic, one o'clock, seven miles, one zero
+thousand, B739, turn left heading ...", or "climb and maintain one one thousand". ATN3358 hears it 60 seconds earlier.
+
+**What it costs.** About one departure in five at a busy Denver gets one more instruction. The climb waits until the traffic is by, as for any
+other.
+
+**Tests.** `initial_level_test.go`, from the recorded positions. Not verified in the simulator.
+
+## P73: the initial level was in nobody's record
+
+**What was found.** The same meeting. Approach worked UAL2167 and asks the shared record of levels where every other aircraft is going. Only
+a level a radar position gave is in it. ATN3358 had been given none, so Approach took it to stop at the height it was passing, and
+called it at three miles and alerted at half a mile.
+
+**What changed.** Departure records the initial level when it identifies the aircraft, where no level is on record for it
+(`recordInitialLevel`). A level for traffic that was never said puts the initial level back there, where it is what the aircraft is left with.
+
+**What pilots hear.** Nothing from Departure. An arrival may be kept higher, or turned, for a departure climbing under it, as it already is for
+a departure given its level.
+
+**Tests.** `TestTheInitialLevelIsRecordedForTheOtherPositions`. Putting it back after a level that was never said has no test of its own. Not
+verified in the simulator.
+
+## P80: a terrain alert that did not play twice was not given again
+
+**What was found.** Read in the code beside Approach's A136, 30 December 2026. No terrain alert has failed to play in a recorded flight that was looked at. One that did
+not play was sent once more, and then nothing until the aircraft was clear of the ground, however long it flew on towards it.
+
+**What changed** (`terrainAlert`), as Approach does it. After the two tries it is given again every 30 seconds while the ground is still ahead (`alertedAgainAfter`).
+Those are said in turn and not ahead of everybody, because a cockpit that cannot speak would otherwise go first each time. One still waiting for the channel when the next is due is not said (`StaleAt`). One that played is said once, as before.
+
+**What it costs.** Each one holds the handoff for up to a minute (`alertHandoffWait`), so while nothing plays and the ground is ahead the aircraft is not told to
+contact the next position. It would not hear that either.
+
+**What pilots hear.** The terrain alert again, once their radio works.
+
+**Tests.** `TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead`. Not verified in the simulator.

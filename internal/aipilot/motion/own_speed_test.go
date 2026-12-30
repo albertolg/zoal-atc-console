@@ -43,7 +43,7 @@ func TestASpeedAssignedToADepartureIsHeldUntilItIsResumed(t *testing.T) {
 	f := takenOff("E75L", 36000)
 	f.Speed(230)
 	flyFor(f, 2400)
-	assert.InDelta(t, 230, f.State.GroundspeedKts, 1)
+	assert.InDelta(t, 230, f.State.IndicatedKts(), 1)
 	f.Speed(0)
 	flyFor(f, 600)
 	assert.InDelta(t, f.Perf.CruiseKts, f.State.GroundspeedKts, 1)
@@ -85,4 +85,23 @@ func TestAnAircraftTakenOverSlowKeepsItsAirspeed(t *testing.T) {
 	restored.Altitude(11000)
 	flyFor(restored, 300)
 	assert.InDelta(t, 270*trueKts(1, 11000)/trueKts(1, 14000), restored.State.GroundspeedKts, 0.1, "and less lower down, on another console too")
+}
+
+// "Maintain 250 knots" at 17,000 feet was flown at 250 over the ground, which is 195 on
+// the airspeed indicator. A pilot flies the airspeed, and the groundspeed falls with height.
+func TestASpeedAssignedIsAnAirspeed(t *testing.T) {
+	f := Airborne(State{Position: At(39.0, -106.0), HeadingDeg: 64, GroundspeedKts: 400, AltitudeFt: 17000}, a320)
+	f.Speed(250)
+	flyFor(f, 300)
+	assert.InDelta(t, 325, f.State.GroundspeedKts, 3)
+	f.Altitude(8000)
+	flyFor(f, 600)
+	assert.InDelta(t, 250, f.State.IndicatedKts(), 1)
+	assert.InDelta(t, 281, f.State.GroundspeedKts, 3)
+}
+
+func TestAnAircraftTakenOverKeepsTheSpeedItHas(t *testing.T) {
+	f := Airborne(State{Position: At(39.0, -106.0), HeadingDeg: 64, GroundspeedKts: 280, AltitudeFt: 12000}, a320)
+	flyFor(f, 120)
+	assert.InDelta(t, 280, f.State.GroundspeedKts, 1)
 }

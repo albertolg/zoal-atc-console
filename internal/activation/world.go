@@ -21,6 +21,10 @@ const (
 	reportWithin = 5 * time.Second
 )
 
+// recordWaits is how long to wait for a flight's record to take in the report
+// that says it moved, before each time the record is read again.
+var recordWaits = [...]time.Duration{10 * time.Millisecond, 40 * time.Millisecond}
+
 // followTelemetry turns an aircraft moving into something the controllers
 // working it can see.
 func (w *Worker) followTelemetry(ctx context.Context) error {
@@ -90,7 +94,7 @@ func (w *Worker) moved(ctx context.Context, report gateway.TelemetryReport, pare
 	var record flight.Record
 	found := false
 	if len(roles) > 0 {
-		if record, found, err = w.facts.flights.Get(ctx, report.FlightID); err != nil {
+		if record, found, err = w.recordWith(ctx, report); err != nil {
 			return err
 		}
 	}
@@ -146,6 +150,29 @@ func (w *Worker) followSessions(ctx context.Context) error {
 		Stream: flight.SessionEndedStream, Group: flight.SessionEndedGroup,
 		Consumer: w.config.Consumer + "-sessions", Pace: w.config.Pace,
 	}).Follow(ctx, w.stream, event.Each(w.Ended))
+}
+
+// recordWith is the flight's record, with this report in it if that takes no
+// longer than recordWaits.
+//
+// The record is written from the same stream by another reader (flight.Projector),
+// so it can still be the one before. One that stays older is used as it is, and
+// dated by itself.
+func (w *Worker) recordWith(ctx context.Context, report gateway.TelemetryReport) (flight.Record, bool, error) {
+	record, found, err := w.facts.flights.Get(ctx, report.FlightID)
+	for _, wait := range recordWaits {
+		// The record keeps milliseconds, and a report may carry less than one.
+		if err != nil || !found || record.ObservedAt.UnixMilli() >= report.ObservedAt.UnixMilli() {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return flight.Record{}, false, ctx.Err()
+		case <-time.After(wait):
+		}
+		record, found, err = w.facts.flights.Get(ctx, report.FlightID)
+	}
+	return record, found, err
 }
 
 // Ended puts one ended session in front of every role, not only the roles the

@@ -237,15 +237,18 @@ func requestOf(event contract.CoordinationEvent) string {
 	return payload.RequestID
 }
 
-// pushedClear takes a push over pavement given back at a crossing, where its whole way
-// to its runway is free. Out there with no way but over the crossing, it would face the
-// aircraft waiting to come the other way.
+// pushedClear takes a push over pavement that aircraft go over after a crossing they wait
+// for, given back or not taken yet, where its whole way to its runway is free. Out there
+// with no way but over the crossing, it would face the aircraft waiting to come the other
+// way: the one that waits holds its route as far as the line, so that way is not free.
 func (m *Module) pushedClear(ctx context.Context, input contract.Input, plan pushPlan, zones []contract.SurfaceZone, conflicts []contract.SurfaceZone) bool {
 	if len(conflicts) == 0 || len(plan.onward) < 2 ||
-		slices.ContainsFunc(conflicts, func(zone contract.SurfaceZone) bool { return !strings.HasPrefix(zone.Place, givenBack) }) {
+		slices.ContainsFunc(conflicts, func(zone contract.SurfaceZone) bool {
+			return !strings.HasPrefix(zone.Place, givenBack) && !strings.HasPrefix(zone.Place, pastCrossing)
+		}) {
 		return false
 	}
-	asked := append(marked(zones, "pushback"), waitingMarks(wanted, zones)...)
+	asked := waitingMarks(wanted, zones)
 	onward := contract.ZonesAlong(input.Station.Facility, input.Flight.ID, "pushback", input.Since().Add(routeAuthority), plan.onward)
 	kept := namesOf(zones)
 	for _, zone := range onward {

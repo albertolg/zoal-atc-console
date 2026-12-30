@@ -184,9 +184,9 @@ func TestARouteIsRefusedForAnAircraftComingPastTheCrossing(t *testing.T) {
 	assert.Empty(t, zones.places("flight-1"))
 }
 
-// An aircraft pushed onto the far side of a crossing somebody is waiting to make
-// could have to come back over it, so nobody is pushed there.
-func TestNobodyIsPushedOntoThePavementPastACrossing(t *testing.T) {
+// Nobody is pushed onto the far side of a crossing somebody is waiting to make who would
+// have to come back over it. This one departs from 07.
+func TestNobodyIsPushedOntoThePavementPastACrossingToComeBackOverIt(t *testing.T) {
 	zones := newAuthority()
 	crossing := crossingAlpha(t, zones)
 
@@ -196,7 +196,7 @@ func TestNobodyIsPushedOntoThePavementPastACrossing(t *testing.T) {
 	field.Nodes = append(field.Nodes, stand)
 	field.Edges = append(field.Edges, contract.SurfaceEdge{From: "FAR", To: "FAA_COMPLEX_A3", Taxiway: ""})
 	pushing := groundGiven(t, ground.Dependencies{
-		Model: judging("pushback_request", 0.95, nil), Stations: stations(), Zones: zones, Field: working("25"),
+		Model: judging("pushback_request", 0.95, nil), Stations: stations(), Zones: zones, Field: working("07"),
 		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) { return field, true, nil }),
 	})
 	pushing.Flight(contract.FlightView{ID: "pushing", Callsign: "PUSHING"}).Tune(groundChannel)

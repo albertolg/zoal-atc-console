@@ -69,6 +69,6 @@ func TestABaseWaitsWhereItLeadsIntoAnotherArrival(t *testing.T) {
 	}
 	assert.True(t, waits(State{}, 14, 5000))
 	assert.False(t, waits(State{}, 14, 7000), "two thousand feet above")
-	assert.False(t, waits(State{}, lastBaseNM, 5000), "a downwind is not carried past the last base")
+	assert.False(t, waits(State{}, interceptMaxNM, 5000), "a downwind is not carried past where final can be joined")
 	assert.False(t, waits(State{Emergency: &Emergency{}}, 14, 5000))
 }

@@ -55,6 +55,10 @@ type PilotsConfig struct {
 	// Optional: nil is never.
 	Arrived           func(flightID string) bool
 	StoppedForTraffic func(flightID string) bool
+	// UnableApproach answers whether a flight was last cleared for an approach it
+	// cannot fly from where it is. Its pilot says so in place of reading it back.
+	// Optional: nil is never.
+	UnableApproach func(flightID string) bool
 	// Standing is what an aircraft on the ground is doing and what it waits for,
 	// false for one in the air or not known. It goes in the warning about an
 	// aircraft cleared for takeoff that stands still. Optional: without it there
@@ -271,8 +275,10 @@ func (p *Pilots) tick(ctx context.Context) {
 	// aircraft, under a lock of its own.
 	stopped, arrived := map[string]bool{}, map[string]bool{}
 	blocked, standing := map[string]bool{}, map[string]motion.Standing{}
+	unable := map[string]bool{}
 	for id := range aboard {
 		blocked[id] = p.cfg.StoppedForTraffic != nil && p.cfg.StoppedForTraffic(id)
+		unable[id] = p.cfg.UnableApproach != nil && p.cfg.UnableApproach(id)
 		stopped[id] = p.cockpit.Stopped(id, now)
 		arrived[id] = p.cfg.Arrived != nil && p.cfg.Arrived(id)
 		if p.cfg.Standing != nil {
@@ -298,6 +304,7 @@ func (p *Pilots) tick(ctx context.Context) {
 		}
 		// What it heard it does once it has taken it in, whether or not the
 		// words want a readback.
+		weighing := p.cfg.UnableApproach != nil && clearsApproach(m.owed)
 		if len(m.owed) > 0 && !now.Before(m.heard.Add(Reaction(m.heardID))) {
 			flown = append(flown, flying{flightID: id, elements: m.owed})
 			m.owed = nil
@@ -311,7 +318,7 @@ func (p *Pilots) tick(ctx context.Context) {
 		} else {
 			m.mind.Menu = nil
 		}
-		m.mind.StoppedForTraffic = blocked[id]
+		m.mind.StoppedForTraffic, m.mind.UnableApproach = blocked[id], unable[id]
 		if s, onGround := standing[id]; onGround {
 			p.watchTakeoff(id, m, now, s, stopped[id])
 		} else if p.cfg.Standing != nil {
@@ -352,6 +359,9 @@ func (p *Pilots) tick(ctx context.Context) {
 				"waited", now.Sub(again.PressedAt).Round(time.Second))
 		}
 		action, ok := Decide(m.mind)
+		if ok && action.Readback && weighing {
+			ok = false // whether it can be flown is known once it has been taken in
+		}
 		if ok && action.Kind == Press && !action.Readback && now.Before(m.readyAt) {
 			ok = false // not yet its time to call
 		}
@@ -404,6 +414,13 @@ func (p *Pilots) tick(ctx context.Context) {
 	for _, w := range todo {
 		p.act(ctx, w.flightID, w.action)
 	}
+}
+
+// clearsApproach is an instruction with an approach clearance in it.
+func clearsApproach(elements []contract.Element) bool {
+	return slices.ContainsFunc(elements, func(e contract.Element) bool {
+		return e.Kind == contract.ElementClearedApproach || e.Kind == contract.ElementClearedVisual
+	})
 }
 
 // work is one action due for one pilot.

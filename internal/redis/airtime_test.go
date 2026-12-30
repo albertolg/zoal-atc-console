@@ -550,3 +550,29 @@ func TestATransmissionInLineIsSettledOnce(t *testing.T) {
 		check(t, client)
 	})
 }
+
+// "Contact Tower" for an empty runway goes ahead of what others were owed, and never of
+// an older call to its own aircraft: a pilot sent to Tower before a taxi was said would
+// never hear the taxi. One already ahead of it keeps the place it had.
+func TestACallAnEmptyRunwayWaitsForTakesItsOwnAircraftsCallsWithIt(t *testing.T) {
+	onEachRedis(t, func(t *testing.T, store *redisstore.AirtimeStore) {
+		base := time.Now().Truncate(time.Millisecond)
+		at := func(seconds int) time.Time { return base.Add(time.Duration(seconds) * time.Second) }
+		contact := forFlight("contact", "ai:1", transmission.DutySimulated, at(100))
+		contact.QueuedAt, contact.Leads = at(20), true
+		for _, waiting := range []transmission.Waiting{
+			forFlight("first", "ai:1", transmission.DutySimulated, at(0)),
+			forFlight("older", "ai:2", transmission.DutySimulated, at(10)),
+			forFlight("other", "ai:3", transmission.DutySimulated, at(30)),
+			forFlight("taxi", "ai:1", transmission.DutySimulated, at(40)),
+			forFlight("pilot", "pilot", transmission.DutyRoutine, at(90)),
+			contact,
+		} {
+			require.NoError(t, store.Wait(t.Context(), waiting))
+		}
+		held, err := store.Claim(t.Context(), "CYOW_GND", "console-a", time.Minute)
+		require.NoError(t, err)
+		require.True(t, held)
+		assert.Equal(t, []string{"pilot", "first", "older", "taxi", "contact", "other"}, drainOrder(t, store, "console-a"))
+	})
+}

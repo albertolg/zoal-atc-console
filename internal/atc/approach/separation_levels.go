@@ -23,7 +23,13 @@ func assignedLevelIs(state State, feet int) bool {
 	return known && level == feet
 }
 
+// assignedLevel is the last level given here: the one in the approach clearance where
+// none was given after it.
 func assignedLevel(state State) (int, bool) {
+	if cleared := state.Approach; cleared != nil && cleared.levelFt() > 0 &&
+		(state.Assigned == nil || !state.Assigned.At.After(cleared.At)) {
+		return cleared.levelFt(), true
+	}
 	if state.Assigned != nil && state.Assigned.AltitudeFt > 0 {
 		return state.Assigned.AltitudeFt, true
 	}

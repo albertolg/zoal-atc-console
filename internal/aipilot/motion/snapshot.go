@@ -148,6 +148,8 @@ type Progress struct {
 	Departure string `json:"departure,omitempty"`
 	// Paused is a taxi held where it is ("hold position") until it continues.
 	Paused bool `json:"paused,omitempty"`
+	// UnableApproach is an approach clearance heard last that it cannot fly.
+	UnableApproach bool `json:"unable_approach,omitempty"`
 	// LandingCleared is the landing clearance for the final being flown.
 	LandingCleared bool `json:"landing_cleared,omitempty"`
 	// Missed is the published missed approach of the instrument approach

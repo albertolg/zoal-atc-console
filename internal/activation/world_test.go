@@ -285,3 +285,55 @@ func TestAConsoleThatIsBehindSaysSo(t *testing.T) {
 	assert.Equal(t, 4, windows, said.String())
 	assert.Contains(t, said.String(), "oldest_ms=9000")
 }
+
+// trailing is a flight whose record takes a report in only after it has been
+// read a number of times.
+type trailing struct {
+	flights
+	before, after flight.Record
+	until, reads  int
+}
+
+func (f *trailing) Get(context.Context, string) (flight.Record, bool, error) {
+	f.reads++
+	if f.reads > f.until {
+		return f.after, true, nil
+	}
+	return f.before, true, nil
+}
+
+func TestAReportAheadOfItsRecordWaitsBrieflyForIt(t *testing.T) {
+	reported := flying.Add(2*time.Second + 300*time.Microsecond)
+	old := flight.Record{ID: "flight-a", AirportID: "CYOW", ActiveFrequencyHz: groundChannel, ObservedAt: flying,
+		Ownship: contract.AircraftState{LatitudeDeg: 45.32, LongitudeDeg: -75.67, OnGround: true}}
+	moved := old
+	// The record keeps milliseconds.
+	moved.ObservedAt = reported.Truncate(time.Millisecond)
+	moved.Ownship.LatitudeDeg = 45.33
+
+	for name, test := range map[string]struct {
+		until, reads int
+		shows        flight.Record
+	}{
+		"already has it":          {until: 0, reads: 1, shows: moved},
+		"has it a moment later":   {until: 1, reads: 2, shows: moved},
+		"has it at the last look": {until: 2, reads: 3, shows: moved},
+		"does not get it":         {until: 99, reads: 3, shows: old},
+	} {
+		t.Run(name, func(t *testing.T) {
+			known, noted, out := &trailing{before: old, after: moved, until: test.until}, newInterest(), newStreams()
+			worker, err := activation.NewWorker(known, &grounds{}, pictures{}, newTimers(), noted, out,
+				activation.WorkerConfig{Consumer: "console-a"}, quiet())
+			require.NoError(t, err)
+			require.NoError(t, noted.Note(t.Context(), "flight-a", contract.RoleGround, "", ""))
+
+			require.NoError(t, worker.Reported(t.Context(), telemetry(reported)))
+
+			inputs := out.inputs(t, contract.RoleGround)
+			require.Len(t, inputs, 1)
+			assert.Equal(t, test.shows.Ownship.LatitudeDeg, inputs[0].World.Ownship.LatitudeDeg)
+			assert.True(t, test.shows.ObservedAt.Equal(inputs[0].OccurredAt), "it is dated by what it shows")
+			assert.Equal(t, test.reads, known.reads)
+		})
+	}
+}

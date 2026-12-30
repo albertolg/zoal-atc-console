@@ -18,8 +18,8 @@ import (
 // The alert is a first priority (FAA JO 7110.65 2-1-2, 2-1-6), so each position
 // report is checked for it before anything else, and the alert is said alone:
 // everything else is worked on the next report. contract.TerrainWatch decides
-// what is too close. An alert is said once, until the aircraft is clear of the
-// ground again.
+// what is too close. An alert that played is said once, until the aircraft is clear of
+// the ground again.
 
 // TerrainAlert is the alert this aircraft was given and has not yet flown clear
 // of.
@@ -44,13 +44,24 @@ type terrainAlerted struct {
 }
 
 // maxTerrainAlertAttempts is how often one alert is sent where the cockpit
-// reports it never played. Without a limit, a cockpit that cannot speak would
-// be sent one on every report.
+// reports it never played, one on each report. After that it is given again every
+// alertedAgainAfter.
 const maxTerrainAlertAttempts = 2
+
+// alertedAgainAfter is how long after the last try one that has still not played is
+// given again while the ground is ahead. It is said in turn: a cockpit that cannot
+// speak would otherwise put it ahead of everybody each time. One still waiting for the
+// channel when the next is due is not said.
+const alertedAgainAfter = 30 * time.Second
 
 // terrainAnswerWithin is how soon after the alert the pilot's next words are
 // taken as the answer to it.
 const terrainAnswerWithin = time.Minute
+
+// givenAgain is an alert that did not play in any of its tries, and is due once more.
+func (a *TerrainAlert) givenAgain(at time.Time) bool {
+	return a != nil && a.Unheard && a.Attempts >= maxTerrainAlertAttempts && at.Sub(a.At) >= alertedAgainAfter
+}
 
 // terrainAlert says the alert where one is due. Otherwise it returns the event
 // that ends the last one, where the aircraft has flown clear of it.
@@ -60,25 +71,33 @@ func (m *Module) terrainAlert(ctx context.Context, state State, input contract.I
 	}
 	found := m.groundAhead(ctx, state, input)
 	standing := state.TerrainAlert
+	again := standing.givenAgain(input.Since())
 	rec := &recorder{}
 	if found.Verdict == contract.TerrainClear && standing != nil {
 		rec.Add(eventTerrainCleared, struct{}{})
 		return contract.Outcome{}, false, rec.Events, rec.Err
 	}
 	if found.Verdict != contract.TerrainUnsafe ||
-		(standing != nil && !(standing.Unheard && standing.Attempts < maxTerrainAlertAttempts)) {
+		(standing != nil && !again && !(standing.Unheard && standing.Attempts < maxTerrainAlertAttempts)) {
 		return contract.Outcome{}, false, nil, nil
 	}
 	alert := TerrainAlert{ID: input.TransmissionID(), At: input.Since(), Attempts: 1}
 	if standing != nil {
-		alert.Attempts += standing.Attempts
+		alert.Attempts = min(standing.Attempts+1, maxTerrainAlertAttempts)
 	}
 	rec.Add(eventTerrainAlert, terrainAlerted{
 		Alert: alert, InSeconds: int(found.After.Seconds()),
 		AboveFt: int(math.Round(found.AboveFt)), GroundFt: int(math.Round(found.GroundFt)),
 	})
-	outcome, err = rec.speak(input, contract.CategorySafetyAlert,
+	category := contract.CategorySafetyAlert
+	if again {
+		category = contract.CategoryAdvisory
+	}
+	outcome, err = rec.speak(input, category,
 		terrainAlertWords(input.Flight.Callsign, m.standard(ctx, input), m.alertAltimeter(ctx, input)))
+	if again && outcome.Transmission != nil {
+		outcome.Transmission.StaleAt = input.Since().Add(alertedAgainAfter)
+	}
 	return outcome, true, nil, err
 }
 

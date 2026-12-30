@@ -41,6 +41,10 @@ func rollingOutBeside(t *testing.T, side, gap float64, verdict readbackVerdict) 
 		Model: model, Runways: newAuthority(), Stations: stations(),
 		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) { return surface, true, nil }),
 		Weather:  reporting(observedAt, contract.Wind{DirectionDeg: 250, SpeedKts: 8}),
+		Sizes: contract.AircraftSizesFunc(func(_ context.Context, designator string) (contract.AircraftSize, bool) {
+			feet, known := map[string]float64{"B738": 129.5, "B77W": 242.3}[designator]
+			return contract.AircraftSize{LengthFt: feet}, known
+		}),
 	})
 	h.World(at("fivemile25", false))
 	_, err := h.Pilot(t.Context(), "five mile final runway two five")

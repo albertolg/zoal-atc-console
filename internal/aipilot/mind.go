@@ -41,7 +41,9 @@ type Mind struct {
 	Repeats      int       `json:",omitempty"`
 	// TrafficReported is cleared once this traffic stop ends.
 	StoppedForTraffic bool `json:"-"`
-	TrafficReported   bool `json:",omitempty"`
+	// UnableApproach is an approach clearance it heard and cannot fly.
+	UnableApproach  bool `json:"-"`
+	TrafficReported bool `json:",omitempty"`
 	// EchoedBy is how often it has made its last call again to each position
 	// on Tuned, by seat, after the position answered it and still offered the
 	// same call (Echoing). A position it has made the call to at all is in it.

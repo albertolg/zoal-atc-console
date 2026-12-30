@@ -232,7 +232,7 @@ func TestAFlightCaughtClimbingSpeedsUpToItsCruise(t *testing.T) {
 		verticalFPM, at, to, speed, after int
 	}{
 		"climbing":    {1500, 5000, 9000, 166, 250},
-		"coming down": {-1500, 9000, 5000, 166, 166},
+		"coming down": {-1500, 9000, 5000, 166, 156},
 		// As SWA4578 was, which still had 442 knots at 13,500 feet.
 		"coming down from high up": {-1800, 31000, 23000, 442, 383},
 	} {

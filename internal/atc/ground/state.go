@@ -65,6 +65,7 @@ const (
 	eventQuestionPrepared      = "ground.question_prepared"
 	eventSpacingHeld           = "ground.taxi_spacing_held"
 	eventSpacingResumed        = "ground.taxi_spacing_resumed"
+	eventSentOnSettled         = "ground.sent_on_settled"
 	eventWayClear              = "ground.way_ahead_clear"
 	eventRunwayChangeWaits     = "ground.runway_change_waits"
 	eventHoldSettled           = "ground.hold_settled"
@@ -136,6 +137,9 @@ type TaxiInstruction struct {
 	// ChangeWaits is the runway the field has changed to while this taxi could
 	// not be planned again, and since when (watchRunwayChange).
 	ChangeWaits runwayChangeWaits `json:"changeWaits,omitzero"`
+	// KeptFrom is the runway the field changed to that this taxi was not sent to,
+	// because the aircraft was in line already (keepsRunway).
+	KeptFrom string `json:"keptFrom,omitempty"`
 	// The phrase is exactly what went out, so a correction or a repeat is the
 	// same instruction rather than one rebuilt from state that has moved.
 	contract.Phrase
@@ -305,6 +309,9 @@ type State struct {
 	// the aircraft it was behind, so a pilot who never heard it is still held.
 	ResumedID   string `json:"resumedId,omitempty"`
 	ResumedFrom string `json:"resumedFrom,omitempty"`
+	// SentOnOwed is since when a pilot who reported traffic is owed "continue taxi", because
+	// the words were too old before the channel was free (repeatSendFirst).
+	SentOnOwed time.Time `json:"sentOnOwed,omitzero"`
 	// RampHeld is the aircraft an arrival was stopped short of the stand for:
 	// a departure coming out of the lane it is going into, or standing on
 	// the stand it was sent to, or for either an aircraft standing on its way with no
@@ -829,7 +836,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		// And any hold on the way: a new route is the instruction to taxi.
 		s.endSpacingHold()
 		s.Passes = nil
-		s.ResumedFrom, s.ResumedID, s.ResumedMerge = "", "", nil
+		s.ResumedFrom, s.ResumedID, s.ResumedMerge, s.SentOnOwed = "", "", nil, time.Time{}
 		s.AlertedRunway, s.AlertID = "", ""
 		s.ProgressiveStep = 0
 		// Issuing a taxi is this position taking the aircraft, so everything
@@ -1045,6 +1052,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.LockedWith = payload.TrackID
 
+	case eventRunwayKeptInLine:
+		payload, err := contract.DecodeEvent[runwayKeptInLine](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		if s.Taxi != nil {
+			s.Taxi.KeptFrom = payload.InUse
+		}
+
 	case eventRunwayChangeWaits:
 		payload, err := contract.DecodeEvent[runwayChangeWaits](contract.RoleGround, event)
 		if err != nil {
@@ -1103,6 +1119,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.ResumedMerge = s.Merge
 		s.ResumedID, s.ResumedFrom = payload.ID, s.SpacingHeld
 		s.endSpacingHold()
+
+	case eventSentOnSettled:
+		payload, err := contract.DecodeEvent[sentOnSettled](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		if s.SentOnOwed = payload.Owed; !payload.Owed.IsZero() {
+			s.ResumedID = ""
+		}
 
 	case eventHoldReadBack:
 		if _, err := contract.DecodeEvent[holdReadBack](contract.RoleGround, event); err != nil {
@@ -1326,6 +1351,12 @@ type spacingResumed struct {
 	Meters float64 `json:"meters,omitempty"`
 	// ID is the transmission that said to go on.
 	ID string `json:"id,omitempty"`
+}
+
+// sentOnSettled is what became of the "continue taxi" a pilot who reported traffic was given:
+// since when it is owed where it was never said, and nothing where it was heard or not needed.
+type sentOnSettled struct {
+	Owed time.Time `json:"owed,omitzero"`
 }
 
 // facilityWorked is the airport this record is about, recorded when the

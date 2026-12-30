@@ -41,6 +41,18 @@ func (m *Module) besideCleared(ctx context.Context, input contract.Input, f fina
 	return err == nil && clearedBeside(places, input, f)
 }
 
+// clearedForApproach reports another arrival with an approach clearance standing at this
+// field, to any runway.
+func (m *Module) clearedForApproach(ctx context.Context, input contract.Input, flightID string) bool {
+	if m.landing == nil {
+		return false
+	}
+	places, _, err := m.landing.Landing(ctx, input.Station.Facility)
+	return err == nil && slices.ContainsFunc(places, func(place contract.LandingPlace) bool {
+		return place.FlightID == flightID && place.Cleared && place.Until.After(input.Since())
+	})
+}
+
 func clearedBeside(places []contract.LandingPlace, input contract.Input, f final) bool {
 	cleared := map[string]bool{}
 	for _, place := range places {

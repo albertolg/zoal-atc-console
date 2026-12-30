@@ -60,6 +60,8 @@ type ohareRunwayTally struct {
 	// MinutesToClearance is the median from the first call to the first clearance heard.
 	MinutesToClearance float64 `json:"minutes_to_clearance"`
 	BackOut            int     `json:"back_out"`
+	Bases              int     `json:"bases"`
+	BaseTakenBack      int     `json:"base_taken_back"`
 	ThroughFinal       int     `json:"through_final"`
 	AroundRunway       int     `json:"around_runway"`
 	AroundArrival      int     `json:"around_arrival"`
@@ -93,6 +95,9 @@ type ohareTally struct {
 	minutes float64
 }
 
+// baseTakenBackIn is how soon after a base a heading back out undoes it.
+const baseTakenBackIn = 75 * time.Second
+
 func newOhareTally() *ohareTally {
 	return &ohareTally{Runways: map[string]*ohareRunwayTally{"27R": {}, "27C": {}, "28C": {}},
 		pairs: map[[2]string]*oharePair{}, toTower: map[string]bool{}}
@@ -107,6 +112,16 @@ func (c *ohareTally) decided(s *ohareSky, a *ohareAircraft, events []contract.Do
 			require.NoError(s.t, err)
 			if amended.Extended {
 				c.Runways[a.runway].BackOut++
+				if !a.baseAt.IsZero() && s.now.Sub(a.baseAt) < baseTakenBackIn {
+					c.Runways[a.runway].BaseTakenBack++
+				}
+			}
+			switch {
+			case amended.Base:
+				c.Runways[a.runway].Bases++
+				a.baseAt = s.now
+			case amended.Extended, amended.Again, amended.Away != "":
+				a.baseAt = time.Time{}
 			}
 		case eventSafetyAlert:
 			c.Alerts++

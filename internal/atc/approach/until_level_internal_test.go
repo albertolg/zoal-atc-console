@@ -186,3 +186,25 @@ func TestAVectorDoesNotSayTheCruiseOnTheBoard(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, outcome.Transmission.Text, "maintain seven thousand", "the altitude it flies")
 }
+
+// The level traffic had kept an aircraft from was given after its clearance to a lower
+// one: cleared to maintain 9,000, and then "climb and maintain one zero thousand".
+func TestALevelOwedIsNotGivenAgainstTheClearance(t *testing.T) {
+	for name, c := range map[string]struct {
+		owedFt int
+		said   bool
+	}{"higher than the clearance's": {10000, false}, "the clearance's own": {9000, false}, "lower": {8000, true}} {
+		t.Run(name, func(t *testing.T) {
+			a := ual1666()
+			a.input.World.Ownship.AltitudeFtMSL = 9500
+			a.reduce(t, event(t, eventLevelOwed, levelOwed{AltitudeFt: c.owedFt}))
+			until := contract.FeetOf(9000)
+			a.reduce(t, event(t, eventApproachCleared, approachCleared{Clearance: Clearance{ID: "cleared", Kind: "ils", Runway: "26",
+				Until: &until, At: a.input.OccurredAt, Heard: true, ReadBack: true}}))
+			assert.Equal(t, 9000, a.m.goingTo(t.Context(), a.state, a.input), "it goes down to the clearance's")
+			_, said, err := a.m.owedLevel(t.Context(), &recorder{}, a.state, a.input)
+			require.NoError(t, err)
+			assert.Equal(t, c.said, said)
+		})
+	}
+}

@@ -351,6 +351,12 @@ Design points:
   carried one at a time and dropped once two seconds old: at O'Hare at three
   times real speed (75 reports a second at real speed) 18 to 28% were carried,
   and Tower heard nothing about some arrivals for the whole of their final.
+- **A report waits up to 50 ms for its own record.** The record is written from
+  the same stream by another reader, and in three simulated flights on 30
+  December 2026 7 to 15% of the inputs were built before it was, so they showed
+  the position before, two seconds old (#1818). When the record is older than the
+  report it is read again after 10 ms and once more after 40 ms (`recordWith`).
+  One still older is used as it is and dated by itself.
 - **The input is only as new as the record.** `flight` and `surveillance` read
   the same reports, also side by side; if they fall behind, inputs are frequent
   and old. All three say in the log when they are behind.
@@ -441,7 +447,11 @@ acknowledgement. It never chooses or rewrites words.
    handoffs are always said. Then come `DutyRoutine` (real pilots),
    `DutySimulated`, and `DutySimulatedAdvisory` (traffic called to an aircraft
    the console flies). The order is the queue's score, not the duty's number:
-   the numbers are in recorded flights and never change. One whose
+   the numbers are in recorded flights and never change. Within
+   `DutySimulated`, "contact Tower" for an empty runway
+   (`contract.Transmission.RunwayWaits`) counts as having waited two minutes
+   longer (`runwayLead`), and takes what its own aircraft is owed with it
+   (`docs/ground.md` G183). One whose
    `StaleAt` has passed is not said: it goes back to the role as a failed
    delivery, `contract.DeliveryStale`, and the role decides again. A
    `DutySeparation` one goes back at once, wherever it is in line. Any other is

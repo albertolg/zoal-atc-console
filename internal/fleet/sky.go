@@ -235,7 +235,7 @@ func (f *sky) position(flightID string) aipilot.Position {
 		out := flown.base
 		out.LatitudeDeg, out.LongitudeDeg = s.Position.LatitudeDeg, s.Position.LongitudeDeg
 		out.AltitudeFtMSL, out.HeadingTrueDeg, out.OnGround = s.AltitudeFt, s.HeadingDeg, s.OnGround
-		out.GroundspeedKts, out.IndicatedAirspeedKts, out.VerticalSpeedFPM = s.GroundspeedKts, s.GroundspeedKts, s.VerticalSpeedFPM
+		out.GroundspeedKts, out.IndicatedAirspeedKts, out.VerticalSpeedFPM = s.GroundspeedKts, s.IndicatedKts(), s.VerticalSpeedFPM
 		pressure := s.AltitudeFt
 		out.PressureAltitudeFt = &pressure
 		out.HeightAGLFt = 0
@@ -258,6 +258,14 @@ func (f *sky) stoppedForTraffic(flightID string) bool {
 	defer f.mu.Unlock()
 	flown, found := f.flights[flightID]
 	return found && flown.flight.StoppedForTraffic()
+}
+
+// unableApproach is the pilots' UnableApproach hook.
+func (f *sky) unableApproach(flightID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	return found && flown.flight.UnableApproach()
 }
 
 // standing is the pilots' Standing hook.

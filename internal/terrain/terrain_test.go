@@ -516,6 +516,27 @@ func TestATileIsReadOnceForEverybodyAsking(t *testing.T) {
 	assert.Equal(t, 2, log.count(wasReduced))
 }
 
+// hurried runs out of time as soon as its caller waits for a tile. A timer that short is
+// sometimes slower than the read.
+type hurried struct {
+	context.Context
+	waited bool
+}
+
+func (h *hurried) Done() <-chan struct{} {
+	h.waited = true
+	over := make(chan struct{})
+	close(over)
+	return over
+}
+
+func (h *hurried) Err() error {
+	if h.waited {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
 // A caller that gives up is told so, and takes nothing from the next.
 func TestACallerThatGivesUpSpoilsNothing(t *testing.T) {
 	tiles := newScenery(t)
@@ -527,9 +548,7 @@ func TestACallerThatGivesUpSpoilsNothing(t *testing.T) {
 	_, err := ground.Minimum(gone, contract.TerrainQuery{Path: over})
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.ErrorIs(t, ground.Load(gone, over[0], 10), context.Canceled)
-	hurried, cancel := context.WithTimeout(t.Context(), 50*time.Microsecond)
-	defer cancel()
-	_, _, err = ground.Ground(hurried, over) // gives up in the middle of the read, or just before it
+	_, _, err = ground.Ground(&hurried{Context: t.Context()}, over)
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	minimum := ask(t, ground, "", over...)
 	assert.True(t, minimum.Known())

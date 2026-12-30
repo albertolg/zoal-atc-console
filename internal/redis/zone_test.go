@@ -1,9 +1,14 @@
 package redis_test
 
 import (
+	"context"
+	"fmt"
+	"net"
+	"slices"
 	"testing"
 	"time"
 
+	redisgo "github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -351,4 +356,80 @@ func TestPavementGoneFromUnderItsIndexIsNotHeld(t *testing.T) {
 	held, err := store.Held(t.Context(), "CYOW", "flight-1")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, placesOf(taxi[1:]), placesOf(held))
+}
+
+// roundTrips counts how often a client goes to Redis to read, a pipeline as one.
+// Setting up a connection is not counted: when the pool does it is chance.
+type roundTrips struct{ made int }
+
+func (*roundTrips) DialHook(next redisgo.DialHook) redisgo.DialHook {
+	return func(ctx context.Context, network, addr string) (net.Conn, error) { return next(ctx, network, addr) }
+}
+
+func (r *roundTrips) ProcessHook(next redisgo.ProcessHook) redisgo.ProcessHook {
+	return func(ctx context.Context, cmd redisgo.Cmder) error {
+		if reads(cmd) {
+			r.made++
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func (r *roundTrips) ProcessPipelineHook(next redisgo.ProcessPipelineHook) redisgo.ProcessPipelineHook {
+	return func(ctx context.Context, cmds []redisgo.Cmder) error {
+		if slices.ContainsFunc(cmds, reads) {
+			r.made++
+		}
+		return next(ctx, cmds)
+	}
+}
+
+func reads(cmd redisgo.Cmder) bool { return cmd.Name() == "smembers" || cmd.Name() == "hget" }
+
+// Ground asks what every aircraft near a taxiing one holds, on every report. At
+// one round trip a place it fell a minute behind at a full Denver (#1801).
+func TestALongTaxiIsReadInAsManyRoundTripsAsAShortOne(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewZoneStore(client)
+	until := time.Now().Add(time.Minute)
+	trips := map[string]int{}
+	for flight, length := range map[string]int{"short": 3, "long": 60} {
+		var path []string
+		for i := range length {
+			path = append(path, fmt.Sprintf("%s%d", flight, i))
+		}
+		taxi := route(flight, until, path...)
+		granted, err := store.Reserve(t.Context(), taxi)
+		require.NoError(t, err)
+		require.True(t, granted.Granted)
+
+		counted := &roundTrips{}
+		client.Raw().AddHook(counted)
+		held, err := store.Held(t.Context(), "CYOW", flight)
+		require.NoError(t, err)
+		assert.ElementsMatch(t, placesOf(taxi), placesOf(held))
+		trips[flight] = counted.made
+	}
+	assert.Equal(t, trips["short"], trips["long"])
+}
+
+// A place that lapsed is not held, and a read that failed behind it is still an
+// error: Ground must never take part of a taxi for the whole of it.
+func TestAFailedReadBehindALapsedPlaceIsAnError(t *testing.T) {
+	client := isolatedClient(t)
+	store := redisstore.NewZoneStore(client)
+	taxi := route("flight-1", time.Now().Add(time.Minute), "A1", "A2", "A3")
+	granted, err := store.Reserve(t.Context(), taxi)
+	require.NoError(t, err)
+	require.True(t, granted.Granted)
+	for index, zone := range taxi {
+		key := client.Key("surface-zone", "CYOW:"+zone.Place)
+		require.NoError(t, client.Raw().Del(t.Context(), key).Err())
+		if index == len(taxi)-1 {
+			require.NoError(t, client.Raw().Set(t.Context(), key, "not a hash", time.Minute).Err())
+		}
+	}
+
+	_, err = store.Held(t.Context(), "CYOW", "flight-1")
+	require.Error(t, err)
 }

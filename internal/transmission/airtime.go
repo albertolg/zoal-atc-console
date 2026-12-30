@@ -55,6 +55,13 @@ const (
 // many of them there are, clearances and handoffs are still said.
 const MostSeparationsRunning = 4
 
+// runwayLead is how much longer an instruction an empty runway waits for
+// (contract.Transmission.RunwayWaits) counts as having waited. It goes ahead of the
+// ordinary calls to the console's own aircraft that came up to this long before it,
+// and never of an older one, so none waits for ever. Real pilots are answered in the
+// order they called, so it does nothing among them.
+const runwayLead = 2 * time.Minute
+
 // ahead reports a duty that has the channel held for it while it waits, and is
 // not itself held up by a channel held that way (frequency.NextUpHolder).
 func (d Duty) ahead() bool { return d == DutyRoutine || d == DutySeparation }
@@ -96,8 +103,11 @@ type Waiting struct {
 	// prompted this transmission happened (for a reply, when the pilot keyed
 	// up) rather than when it reached this worker, so a turn held up behind a
 	// slow model call does not lose its place to one that came after it.
-	QueuedAt time.Time      `json:"queued_at"`
-	Decided  event.Envelope `json:"decided"`
+	QueuedAt time.Time `json:"queued_at"`
+	// Leads is one put ahead of calls that came before it, for an empty runway. What
+	// its own aircraft was owed before goes up the line with it.
+	Leads   bool           `json:"leads,omitempty"`
+	Decided event.Envelope `json:"decided"`
 	// Settled is what has already been settled about it (Airtime.Settle), nil
 	// for nothing: read with it, and never part of what is put in line.
 	Settled *Settlement `json:"-"`
@@ -215,11 +225,16 @@ func waitingFor(decided event.Envelope, outcome atcruntime.OutcomeEvent, at time
 	if owed := transmission.OwedSince; !owed.IsZero() && owed.Before(at) {
 		at = owed
 	}
+	leads := transmission.RunwayWaits && duty == DutySimulated
+	if leads {
+		at = at.Add(-runwayLead)
+	}
 	return Waiting{
 		ID:       decided.ID,
 		Station:  transmission.StationID,
 		Duty:     duty,
 		QueuedAt: at,
+		Leads:    leads,
 		Decided:  decided,
 		Timing:   timing,
 	}

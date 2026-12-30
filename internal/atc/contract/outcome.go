@@ -84,6 +84,10 @@ type Transmission struct {
 	// predicted loss of separation. It goes ahead of routine calls in its
 	// station's line and still waits for the channel to be clear.
 	Separates bool `json:"separates,omitempty"`
+	// RunwayWaits is an instruction an empty runway is waiting for: "contact
+	// Tower" to the aircraft at its line. To an aircraft the console flies it goes
+	// ahead of the ordinary calls of the last minutes (transmission.runwayLead).
+	RunwayWaits bool `json:"runway_waits,omitempty"`
 }
 
 // Separating marks what was decided as an instruction given to keep the

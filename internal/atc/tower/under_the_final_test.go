@@ -40,12 +40,11 @@ func TestADepartureWaitsForAnArrivalToPassOverItsRunway(t *testing.T) {
 	assert.Contains(t, o.says("RPA3436", false), "cleared for takeoff")
 }
 
-// The gap in a stream of arrivals: one far enough out does not hold it. Nor does one that
-// comes the other way, or one to a runway nobody passes over 22L for.
+// The gap in a stream of arrivals: one far enough out does not hold it. Nor does one to a
+// runway nobody passes over 22L for.
 func TestADepartureGoesBeforeAnArrivalThatIsFarEnoughOut(t *testing.T) {
 	for name, arrival := range map[string][3]float64{
 		"4.7 miles from the runway": {41.96590, -87.7820, 269.9},
-		"to 10C":                    {41.96560, -87.9800, 89.9},
 		"to 27L":                    {41.98390, -87.8500, 270},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -54,4 +53,20 @@ func TestADepartureGoesBeforeAnArrivalThatIsFarEnoughOut(t *testing.T) {
 			assert.Contains(t, o.says("RPA3436", true), "cleared for takeoff")
 		})
 	}
+}
+
+// An arrival to 10C lands toward 22L and would go around over it. A departure off 22L waits
+// until it has slowed down.
+func TestADepartureWaitsForAnArrivalThatWouldGoAroundOverItsPath(t *testing.T) {
+	o := underTheFinal(t)
+	o.flies("UAL467", 41.96560, -87.9800, 1400, 89.9, 143)
+	require.Contains(t, o.says("RPA3436", true), "hold short of runway two two left, landing traffic")
+	require.NoError(t, o.flights["RPA3436"].h.Played(t.Context()))
+
+	o.flies("UAL467", 41.96570, -87.9200, 700, 89.9, 140)
+	assert.Empty(t, o.says("RPA3436", false), "over its runway, and could go around")
+
+	o.flies("UAL467", 41.96573, -87.9050, 668, 89.9, 30)
+	o.flights["UAL467"].track.OnGround = true
+	assert.Contains(t, o.says("RPA3436", false), "cleared for takeoff")
 }

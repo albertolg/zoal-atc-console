@@ -3667,7 +3667,7 @@ aircraft waits there, as it was told to, and is offered as soon as it is.
   cannot go round in a circle, so neither two aircraft nor any ring of them wait for each other.
 - The rest is taken before the offer and not when Tower clears the crossing. Ground is not told of the
   clearance, and an aircraft refused after it would stop on or just past the runway.
-- The pavement past the crossing is marked, and nobody is pushed back onto it. An aircraft there could have no
+- The pavement past the crossing is marked, and nobody is pushed back onto it (since G181, only one whose whole way out is free). An aircraft there could have no
   way out but over the same crossing. No push in this recording was near any.
 - The way on is renewed while Tower has the aircraft. Before, it lapsed after fifteen
   minutes; AAL2896 waited ten.
@@ -4901,3 +4901,221 @@ Somebody coming the other way by Victor waits until the aircraft is past.
 
 **Left open.** Where there is no other way the two can still meet. Tower then holds the one that would pass (T119), and nothing sends
 either of them another way.
+
+## G180: a runway change sent aircraft already in line round the field (#1702)
+
+**What happened.** Simulated Denver, 28 December 2026 (kden/3). The field turned at minute 60 with 13 aircraft in line for 35L. Ground
+sent every one across it and round the field to 25. That took 43 to over 100 minutes each, and eight never took off. No flight since has
+shown it: Denver has other runways now and turns less often.
+
+**Why.** Ground taxis every departure that is not Tower's yet to the runway now in use (G78), wherever it is.
+
+**What changed** (`keepsRunway`, in `kept_runway.go`). A departure in line for its runway keeps it. In line is within 300 metres of the hold line
+it taxis to, or behind others on its way that reach from there back to it with no more than 150 metres between any two. Once kept it stays
+kept while the line moves up. It is sent to the new runway all the same where
+
+- the field now lands on or departs from the other end of its runway, or
+- the wind behind its runway is over five knots (FAA JO 7110.65 3-5-1), or there is no report of it in the last 90 minutes.
+
+Both are looked at again on every report. Ground is given the field's weather for it (`contract.Weather`).
+
+**What a pilot hears.** "Attention all aircraft, runway change", as before, and no new taxi. Then "contact Tower" at the old runway.
+A pilot who asks for the new runway is taxied to it.
+
+**Left as it is.** Nothing closes a runway to departures: one with an aircraft stuck on it is only taken from new arrivals
+(`internal/runwayinuse/blocked.go`). So nobody in line is moved off a closed runway, before this or after it.
+
+**Safe because** no clearance is given that was not given before. Tower decides about the runway, and keeps traffic on runways that
+cross apart, as it does for an aircraft handed to it just before a change (G121).
+
+**What it costs.** The old runway stays in use beside the new traffic until the line is gone. At one departure every 90 seconds, as on 25 in
+that flight, 13 aircraft take about 20 minutes. This is an estimate: nothing was flown again.
+
+**Tests.** `kept_runway_test.go`, on Denver's taxiways with a made-up line on Golf. Not verified in the simulator.
+
+## G181: pushes stood at their gates for arrivals still waiting to cross 35L
+
+**What happened.** Simulated Denver, 29 December 2026 (kden/8). Before minute 111, when a lock at a junction began to hold everything, pushes were held for 572
+minutes. In 313 of them nothing refused the push but marks: pavement that arrivals waiting to cross 35L will go over afterwards, G106's and those of a way given back
+(G142). SWA1755, UAL1765 and UAL1607 were most of them. The pavement authority is not recorded. It was rebuilt from the routes, pushes and positions.
+
+**Why.** A push was let onto such pavement, with its whole way to its runway free, only once it had been given back (#1693). Most arrivals in the line have not come
+to that yet, and hold G106's marks.
+
+**What changed** (`pushedClear`). A push with its whole way to its runway free is let onto pavement with G106's marks too. A way that is wanted still refuses it (G156).
+
+**Why nobody is left facing another.** The arrival holds its route as far as the line, so a push that would have to go over the same crossing does not have its way
+free. Whoever takes the way of a push after it is out has all the rest of their own route free, and goes.
+
+**What it wins.** In 72 of those minutes the way out was free, for eight aircraft. For 107 it is not known, because the aircraft never taxied. In 103 the way was held by others.
+Nothing in this is for O'Hare: 1,360 of kord/24's 1,641 minutes were behind a lock.
+
+**What it costs.** An arrival at the line can wait for a push to taxi away. Not measured.
+
+**Tests.** `TestAPushIsApprovedOntoAWayPastACrossingThatNobodyHasTakenYet`, `TestAPushBetweenTwoWaitingToCrossGoesAndSoDoTheyBoth`, `TestNobodyIsPushedOntoThePavementPastACrossingToComeBackOverIt`. Not flown and not
+verified in the simulator.
+
+## G183: "contact Tower" waited behind calls that could wait, and the runway stood empty
+
+**What happened.** At a simulated Denver (kden/7, 29 Dec) runways 34L and 34R stood empty for 19 minutes together while an aircraft
+waited at the line and had not called Tower (33 aircraft). For 9.3 of those minutes "contact Tower" was waiting for Ground's
+frequency, up to 110 seconds at a time. Ten calls asked for later were said first (#1777).
+
+**What changed.** Ground marks "contact Tower" to a departure when the runway is empty (`Transmission.RunwayWaits`): nobody on it or over it,
+and nobody in the air within 3 miles flying toward either end on its centreline (`standsEmpty`). What cannot be measured counts as in
+use. In the line for the frequency a marked call counts as having waited two minutes longer (`runwayLead`). It goes ahead of the
+ordinary calls to the console's own aircraft of the last two minutes, and not of an older one, so none waits for ever.
+
+**What stays.** Alerts and instructions for separation go first. Real pilots go before all of it, and among themselves in the order they
+called: the mark does nothing for one of them. The frequency must still be clear. What the same aircraft was told earlier and has not
+heard goes up the line with it, because a pilot sent to Tower first would never hear it.
+
+**What it costs.** The calls it passes wait one call longer each time. How much of the 9.3 minutes it wins back is not known.
+
+**Tests.** `TestContactTowerSaysWhenAnEmptyRunwayWaitsForIt`, `TestACallAnEmptyRunwayWaitsForGoesAheadOfNewerRoutineOnes`,
+`TestACallAnEmptyRunwayWaitsForTakesItsOwnAircraftsCallsWithIt`. Not flown and not verified in the simulator.
+
+## G182: "readback correct" is not said in the United States
+
+**What was found.** In two measured hours of a simulated O'Hare Ground frequency (121.85) "readback correct" was said 49 and 55 times. With
+the silence after each it took 209 and 241 seconds, 6 to 7% of the hour.
+
+**The rule.** FAA JO 7110.65 2-4-3 has the controller make sure that what is read back is right, and 3-7-2 has them ask for a hold
+short that was not read back. Neither paragraph gives words for a readback that is right, and nor do 4-3-2 and 4-3-3.
+
+**What changed.** At a field under the FAA standard Ground says nothing to a right readback (`ground_readback_correct`). The
+instruction is recorded as read back and its reminder ends, as before, so the taxi lights still come on. A wrong readback is
+corrected, a missing hold short or callsign is asked for, and nobody reading back is still reminded. Every other country, and a field
+that names none, hears what it heard before. What their orders say has not been looked up.
+
+**What it costs.** A pilot no longer hears that the readback arrived. One that was not heard shows itself, because the reminder comes.
+One the model wrongly takes for right does not: silence follows, where "readback correct" was said before. That was no better a
+check, since it was the same wrong reading said aloud. The dropped taxiways and hold shorts of G74 are still checked in code.
+
+**Tests.** `TestARightReadbackIsNotAnsweredInTheUnitedStates`, `TestAWrongReadbackIsStillAnsweredInTheUnitedStates`. Not flown and not
+verified in the simulator.
+
+## G166: one that starts beside another's way is stopped with its taxi
+
+**What happened.** In the same model OUT116 stood 72 metres from the way of OUT113 with its taxi in line to be said for 65 seconds.
+OUT113 took the junction ahead of both meanwhile. Nothing was said to OUT116, because a hold is only for one that moves. It
+rolled, was told to hold four seconds later, and stopped 36 metres from OUT113.
+
+**What changed.** An aircraft that has yet to move on its taxi is told to hold at once, where another has taken the junction and is
+coming, and it could not stop clear of that one's way once it rolls. It goes on when the other is through, as after any hold.
+
+**Safe because.** The hold is one for separation, which takes what already waits for its aircraft along ahead of it. So it is never heard before
+the taxi, which would lift it.
+
+**What pilots hear.** "Taxi to runway three four right via ...", and then "hold position, B737 ahead".
+
+**Test.** `TestOneThatStartsBesideAnothersWayIsStoppedBeforeItRolls`. Not verified in the simulator.
+
+## G167: "continue taxi" names the one that stands there for it
+
+**What happened.** OUT165 was told to give way at Hotel. By the time it was sent on, Ground had put it first, and OUT160 stood 45 metres from
+the junction for it. Its pilot still gave way to whoever was near the junction, so both stood, and the field behind them.
+
+**Why.** Only the answer to a pilot who reports traffic named the one that holds (`Passing`). The ordinary "continue taxi" did not. The
+answer was given once, waited 80 seconds for the channel and was dropped as stale after 20.
+
+**What changed.** The ordinary one names it as well: of those that stand for this aircraft, the one nearest the junction it was told to give
+way at.
+
+**Safe because.** Which aircraft is named changes nothing that is said or cleared. The pilot passes it only while it stands at least 45 metres
+from the junction, and still stops for anybody else.
+
+**How sure.** Seen in the taxiing model only. Nothing in kden/7 and kden/8 shows a pilot kept there by it.
+
+**Test.** `TestOneSentOnIsToldWhoHoldsForIt`. Not verified in the simulator.
+
+**Left open.** One held short of its stand (`RampHeld`) is not put in order at junctions, so its "continue taxi" names nobody.
+
+## G168: one sent on after a hold, into the way of one that took the junction since
+
+**What happened.** On the taxiing model at Denver OUT211 stood 75 metres from Hotel behind a third aircraft. Its "continue taxi" was
+heard 100 seconds after it was decided, on a full channel. OUT214 had taken the junction by then. OUT211 rolled, was told to hold at once,
+and stopped 28 metres from OUT214. Seven aircraft stood behind them to the end of the run.
+
+**What changed.** G166 counts for an aircraft that has been sent on after a hold as well, as long as it stands: "hold position" follows the
+"continue taxi" it may still have to hear.
+
+**Safe because.** It only adds a stop. It ends when the other is through, as any hold does.
+
+**Test.** `TestOneSentOnIntoAnothersWayIsStoppedBeforeItRolls`. Not verified in the simulator.
+
+## G169: the second is told as soon as the first has the junction
+
+**What happened.** On the taxiing model at Denver OUT159 took the junction of Golf and Whiskey Alpha with OUT156 218 metres from it on the
+other side, as far away as itself. OUT156 was told only at 156 metres, since one still rolling may be through before the other has to stop. The channel was busy, the
+hold was dropped as too late after 14 seconds, and the two passed 11 metres apart.
+
+**What changed.** The hold waits only where the first is out of the junction by the time the second has to stop, both at the speed they
+have. Otherwise the second is told at once, which here leaves it 22 seconds to hear it.
+
+**Safe because.** The same stop is said sooner. The hold ends when the first is through, as before.
+
+**Test.** `TestTheSecondIsToldAsSoonAsTheFirstHasTheJunction`. Not verified in the simulator.
+
+**Left open.** Two still locked in the model. OUT202 heard its taxi, rolled, and heard the hold decided two seconds before that 22
+seconds later, 100 metres on. Only a stop in the taxi itself would come in time.
+
+## G170: a "continue taxi" the channel had no room for is said again
+
+**What happened.** On the taxiing model at Denver OUT169 reported traffic at Hotel. It was first there, and was answered with "continue taxi", naming
+OUT170. Those words are too old after 20 seconds, and the channel was busy, so they were dropped. A pilot reports once. OUT169
+stood for 37 minutes, with ten aircraft behind the two. OUT165 (G167) had lost its answer the same way.
+
+**What changed.** An answer dropped as too old is owed (`SentOnOwed`), and is given again on the next report, where the aircraft still stands and is still
+first. It keeps its place in line for the channel.
+
+**Safe because.** It is decided afresh each time, from who stands where then. It ends when the words are heard, when the aircraft moves, or with a new taxi.
+
+**How sure.** Seen in the taxiing model only. None of 2,398 such calls on the recorded flights was dropped.
+
+**Test.** `TestAContinueTheChannelHadNoRoomForIsSaidAgain`. Not verified in the simulator.
+
+## G171: an aircraft told to hold beside its gate was counted as parked there
+
+**What happened.** At a simulated Denver (kden/9, 30 Dec) SKW5082 was told to hold for SKW4710, and stopped 35 metres short of Gate A64E.
+In the same second Ground counted it as parked, and its taxi was over. Nobody could tell it to go on. It stood in the lane for the last 100
+minutes, and SKW5348, SKW5134 and SKW4782 behind it.
+
+**Why.** Two faults. SKW4710 was parked on its own stand, which the taxi had been planned past. And an aircraft that stands within 40
+metres of its stand (`atStandMeters`) has arrived, also where it stands because Ground told it to.
+
+**What changed.** An aircraft parked on a stand the route does not lead to is not traffic ahead (`onOtherStand`). One held has arrived only
+on its stand (`onStandMeters`, 15 metres).
+
+**What ends such a hold.** For a parked neighbour there is none. For one that has left its stand, or was stopped near it, the hold ends as any does: when
+it has gone, or is no longer ahead.
+
+**Why it is safe.** Of the 165 holds of that flight eight were for a parked aircraft, five of them for SKW4710, each at 0 metres from its
+stand. One that moves, or stands further than 15 metres from a stand, still counts. Of the 15 taxis that ended with a hold open, seven others were at a
+gate, all within a metre of the stand, and end as before. Seven had taken off.
+
+**Tests.** `TestAnAircraftIsNotHeldForOneParkedOnAnotherStand`, `TestAnAircraftHeldShortOfItsStandKeepsItsTaxi`,
+`TestAnAircraftOnItsStandHasArrivedThoughHeld`. Not flown and not verified in the simulator.
+
+## G172: a taxi named the aircraft it follows, and not the one standing at a junction before it
+
+**What happened.** At a simulated Denver (kden/9, 30 Dec) UAL405 had stood for 40 seconds 33 metres short of where Hotel joins Alpha Sierra. SWA1661 got
+its taxi through that junction from 419 metres away: "follow the CRJ2", which was past it. "Hold position, B739 ahead" was decided at 228 metres
+and heard 27 seconds later. SWA1661 stopped in the junction, 39 metres from UAL405, and they needed 44 to pass. Nobody passed there again. Two
+hours later 34 aircraft stood behind the two.
+
+**Why.** A taxi that joins another's route says "give way to" it, and the pilot stops short of the junction without another word. One that
+also follows somebody was told only that.
+
+**What changed** (`standAtJoin`). Where another aircraft stands within 65 metres of a junction before the leader, with no room to pass it, the taxi
+says to give way to that one. Its pilot stops 50 metres short and goes on once the junction is free.
+
+**Why not a hold from further out.** The code allows 23 seconds from deciding a hold to the aircraft standing. Of 528 holds for a rolling aircraft in
+kden/7 to kden/9 nine in ten took 21.8 seconds or less. The 35 of SWA1661 are the slowest one in twenty. Allowing for them would stop many more aircraft early.
+
+**What a pilot hears.** "Give way to the B739" in place of "follow the CRJ2". Nothing is said that was not said before.
+
+**Safe because** the taxi is the same and no hold is dropped: Ground still says "hold position" where it did.
+
+**Tests.** `TestATaxiSaysToGiveWayToOneStandingAtAJunctionBeforeTheLeader`, where the pilot hears nothing after its taxi, and
+`TestATaxiFollowsPastOneStandingClearOfItsWay`. Not flown and not verified in the simulator.

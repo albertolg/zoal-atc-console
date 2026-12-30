@@ -22,6 +22,9 @@ const (
 	menuMissed      = "missed_approach"
 	menuRadioCheck  = "radio_check"
 	menuTaxi        = "request_taxi"
+	// menuUnable is the pilot who cannot fly the approach just cleared: too high, or
+	// past where it begins.
+	menuUnable = "unable_approach"
 	// menuNotAuthorised is the pilot not approved for an RNP AR approach.
 	menuNotAuthorised = "not_authorised"
 	transitionLevel   = 18000
@@ -182,9 +185,15 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 				station+", "+callsign+", request descent to "+levelWords(level),
 				intentDescentRequest, contract.Slots{"altitude_ft": fmt.Sprint(level)})
 		}
-	case state.Approach.ReadBack && !ownship.OnGround:
-		offer(menuMissed, "Missed approach",
-			station+", "+callsign+", missed approach", intentMissedApproach, nil)
+	case !ownship.OnGround:
+		if !state.Approach.ReadBack || m.stillUnable(ctx, state, input) {
+			offer(menuUnable, "Unable approach",
+				station+", "+callsign+", unable the approach", intentUnableApproach, nil)
+		}
+		if state.Approach.ReadBack {
+			offer(menuMissed, "Missed approach",
+				station+", "+callsign+", missed approach", intentMissedApproach, nil)
+		}
 	}
 	if join, procedure, runway, ok := m.directChoice(ctx, state, input); ok && !handed && !down {
 		name := approachName(procedure)

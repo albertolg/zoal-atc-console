@@ -23,6 +23,8 @@ const (
 	// alertHorizon is how close in time a predicted loss has to be before this
 	// position acts on it rather than leave it to the next assignment.
 	alertHorizon = 2 * time.Minute
+	// sampleEvery is how finely a climb through another aircraft's level is stepped.
+	sampleEvery = 10 * time.Second
 	// alertHold is how long what an alert said stands before the encounter may
 	// be called over. Two aircraft stopped short of each other each look clear
 	// because of the other's stop; let go at once, both set off again.
@@ -101,8 +103,62 @@ func lossWith(ownship contract.AircraftState, targetFt float64, other otherAircr
 }
 
 // conflict is the first aircraft a level would lose separation with.
+//
+// AtLevel lets a moment pass at which the two are moving apart vertically, which
+// is how an aircraft leaves a level it shares. An aircraft climbing through the
+// traffic's level is moving apart as soon as it is above it, so that is looked for
+// as well (climbedThrough).
 func (m *Module) conflict(ctx context.Context, input contract.Input, targetFt int) (encounter, bool) {
-	return minima.AtLevel(ctx, input, targetFt, checkedAhead, m.others)
+	if found, lost := minima.AtLevel(ctx, input, targetFt, checkedAhead, m.others); lost {
+		return found, true
+	}
+	return m.climbedThrough(ctx, input, float64(targetFt))
+}
+
+// climbedThrough is the first aircraft whose level this one would go through, up or
+// down, and come inside both minima of on the way (FAA JO 7110.65 5-5-4, 4-5-1).
+func (m *Module) climbedThrough(ctx context.Context, input contract.Input, targetFt float64) (encounter, bool) {
+	ownship := input.World.Ownship
+	if !ownship.InFlight() {
+		return encounter{}, false
+	}
+	horizon := checkedAhead.To(ownship, int(targetFt))
+	for _, other := range m.others(ctx, input) {
+		var first encounter
+		within, through := false, false
+		for elapsed := time.Duration(0); elapsed <= horizon; elapsed += sampleEvery {
+			if !within {
+				first, within = insideMinima(ownship, targetFt, other, elapsed)
+			}
+			through = through || otherSide(ownship, targetFt, other, elapsed)
+			if within && through {
+				return first, true
+			}
+		}
+	}
+	return encounter{}, false
+}
+
+// otherSide reports an aircraft above another now and under it after a while, or
+// the other way round.
+func otherSide(ownship contract.AircraftState, targetFt float64, other otherAircraft, elapsed time.Duration) bool {
+	now := ownship.AltitudeFtMSL - other.Track.AltitudeFtMSL
+	then := contract.LevelAfter(ownship.AltitudeFtMSL, targetFt, elapsed) -
+		contract.LevelAfter(other.Track.AltitudeFtMSL, other.TargetFt, elapsed)
+	return now*then < 0
+}
+
+// insideMinima is the encounter with another aircraft after a while, where the two
+// are inside both minima by then, each flying straight.
+func insideMinima(ownship contract.AircraftState, targetFt float64, other otherAircraft, elapsed time.Duration) (encounter, bool) {
+	own := contract.LevelAfter(ownship.AltitudeFtMSL, targetFt, elapsed)
+	theirs := contract.LevelAfter(other.Track.AltitudeFtMSL, other.TargetFt, elapsed)
+	if math.Abs(own-theirs) >= contract.VerticalMinimumFt(own, theirs) {
+		return encounter{}, false
+	}
+	place := ownship.Ahead(elapsed)
+	miles := place.DistanceNM(other.Track.Straight()(elapsed))
+	return encounter{Other: other, After: elapsed, Miles: miles, FeetAt: theirs}, miles < enrouteMinimumNM
 }
 
 // clearLevel is the level this position can give: the one asked for if it is

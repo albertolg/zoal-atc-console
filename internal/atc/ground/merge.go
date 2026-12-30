@@ -40,23 +40,42 @@ func (m *Module) trafficReport(ctx context.Context, rec *recorder, state State, 
 			return holdForTrack(rec, input, peer, own.SurfaceMeters(peer.Position()), false, merge)
 		}
 		order := m.orderAtJoins(ctx, field, state, input)
-		ahead, meters, found := trafficAhead(field, state, order.withoutThem(input))
-		if order.goesNow() && (!found || meters >= spacingResumeMeters) {
-			// The others wait for this one, whatever its pilot is waiting for.
-			outcome, err := sayContinue(rec, state, input, 0)
-			if taxi := state.Taxi.Taxi; outcome.Transmission != nil && taxi != nil && taxi.GiveWayAt != nil {
-				element := &outcome.Transmission.Elements[0]
-				element.GiveWayAt, element.Passing = taxi.GiveWayAt, order.before[0].FlightID
-				outcome.Transmission.StaleAt = input.Since().Add(trafficFreshness)
-			}
+		if outcome, decided, err := sendFirst(rec, field, state, input, order); decided || err != nil {
 			return outcome, err
 		}
-		if found && meters < spacingHoldMeters &&
+		if ahead, meters, found := trafficAhead(field, state, order.withoutThem(input)); found && meters < spacingHoldMeters &&
 			!inRunwayQueue(field, *state.Taxi, input.World.Ownship) {
 			return sayHold(rec, input, ahead, meters, false)
 		}
 	}
 	return rec.speak(input, contract.CategoryAdvisory, standByWords(input.Flight.Callsign))
+}
+
+// sendFirst sends on an aircraft whose pilot reported traffic, where the others wait for it,
+// whatever its pilot is waiting for. The words name one that stands, so they do not wait long.
+func sendFirst(rec *recorder, field *diagram, state State, input contract.Input, order joinOrder) (contract.Outcome, bool, error) {
+	if _, meters, found := trafficAhead(field, state, order.withoutThem(input)); !order.goesNow() || found && meters < spacingResumeMeters {
+		return contract.Outcome{}, false, nil
+	}
+	outcome, err := sayContinue(rec, state, input, 0)
+	outcome = order.pastHolding(state, outcome)
+	if said := outcome.Transmission; said != nil && said.Elements[0].Passing != "" {
+		said.StaleAt, said.OwedSince = input.Since().Add(trafficFreshness), state.SentOnOwed
+	}
+	return outcome, true, err
+}
+
+// repeatSendFirst says it again where the channel was busy until the words were too old. The
+// pilot has reported once and does not again.
+func repeatSendFirst(rec *recorder, field *diagram, state State, input contract.Input, order joinOrder) (contract.Outcome, bool, error) {
+	if state.SentOnOwed.IsZero() || state.ResumedID != "" || !canReportTraffic(state, input) {
+		return contract.Outcome{}, false, nil
+	}
+	if input.World.Ownship.GroundspeedKts >= contract.StoppedBelowKts {
+		rec.Add(eventSentOnSettled, sentOnSettled{})
+		return contract.Outcome{}, false, nil
+	}
+	return sendFirst(rec, field, state, input, order)
 }
 
 // stoppedAtMerge matches the give-way point to two reserved entrances. Both

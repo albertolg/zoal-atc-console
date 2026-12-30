@@ -36,8 +36,11 @@ type Action struct {
 
 const trafficReport = "holding_for_traffic"
 
+// unableApproach is the call of a pilot who cannot fly the approach just cleared.
+const unableApproach = "unable_approach"
+
 // Decide is the next thing the pilot does, if anything, in the order a pilot
-// does it: read back what is owed, go where it was told, then make the call
+// does it: say it cannot fly the approach, read back what is owed, go where it was told, then make the call
 // the position expects. Nothing on a menu that is not the tuned position's,
 // and nothing twice on one menu. A readback already given is not given again
 // until the position has said something since.
@@ -46,6 +49,13 @@ func Decide(mind Mind) (Action, bool) {
 	current := menu != nil && menu.FrequencyHz == mind.Tuned
 	waiting := current && mind.Pressed && mind.AnsweredOn == menu.FrequencyHz &&
 		mind.AnsweredBy == menu.Role && menu.Revision <= mind.Answered
+	if current && !waiting && mind.UnableApproach {
+		for _, item := range menu.Items {
+			if item.Key == unableApproach {
+				return Action{Kind: Press, Item: item, Role: menu.Role}, true
+			}
+		}
+	}
 	if current && !waiting {
 		for _, item := range menu.Items {
 			if item.Readback && !mind.readIntoSilence(item) {

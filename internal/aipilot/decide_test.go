@@ -163,3 +163,20 @@ func TestAPilotReportsASustainedTrafficStopOnGround(t *testing.T) {
 	assert.True(t, ok)
 	assert.True(t, action.Readback)
 }
+
+// A pilot who cannot fly the approach says so in place of reading it back.
+func TestAPilotSaysItIsUnableInPlaceOfTheReadback(t *testing.T) {
+	unable := panel.PilotMenuItem{Key: "unable_approach"}
+	mind := aipilot.Mind{Tuned: ground, Menu: menuOn(ground, 1, readback, unable)}
+	action, ok := aipilot.Decide(mind)
+	assert.True(t, ok)
+	assert.True(t, action.Readback, "it can fly it")
+	mind.UnableApproach = true
+	action, ok = aipilot.Decide(mind)
+	assert.True(t, ok)
+	assert.Equal(t, unable.Key, action.Item.Key)
+	assert.False(t, action.Readback)
+	mind = mind.Pressing(action)
+	_, ok = aipilot.Decide(mind)
+	assert.False(t, ok, "once, and then it waits for the answer")
+}

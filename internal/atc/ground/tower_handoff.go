@@ -173,9 +173,13 @@ func (m *Module) sendToTower(ctx context.Context, rec *recorder, state State, in
 		// nothing worth saying.
 		return rec.Silent("ground_handed_to_tower_on_this_frequency", cancelHandoffTimer(runway))
 	}
-	return rec.instruct(input, contract.CategoryInstruction,
+	outcome, err := rec.instruct(input, contract.CategoryInstruction,
 		contactTowerWords(callsign, tower, input.Station.FrequencyHz, m.standard(ctx, input)),
 		contract.ContactElements("tower", tower, input.Station.FrequencyHz), cancelHandoffTimer(runway))
+	if said := outcome.Transmission; said != nil && state.OfferedPurpose != handoffForCrossing {
+		said.RunwayWaits = m.standsEmpty(ctx, input, runway)
+	}
+	return outcome, err
 }
 
 const (

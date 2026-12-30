@@ -119,9 +119,9 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 			// Send it out the other way, where there is room to lose the
 			// height in. Where there is not, an extension would only be a turn
 			// away and a turn back, and the three-sixty is used instead.
-			if outcome, said, err := m.assignHeading(ctx, rec, state, input, final, final.extendHeading(ownship),
-				vectorsAmended{Extended: true}); said || err != nil {
-				return outcome, true, err
+			if outcome, said, kept, err := m.assignLooked(ctx, rec, state, input, final, final.extendHeading(ownship),
+				vectorsAmended{Extended: true}); said || kept || err != nil {
+				return outcome, said, err
 			}
 		}
 		if outcome, orbited, err := m.threeSixty(ctx, rec, state, input, final); orbited || err != nil {
@@ -139,9 +139,9 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		// carries on, out the other way while extensions last, and the turn
 		// waits for the gap.
 		if vectoring.Extensions < maxExtensions {
-			if outcome, said, err := m.assignHeading(ctx, rec, state, input, final, final.extendHeading(ownship),
-				vectorsAmended{Extended: true}); said || err != nil {
-				return outcome, true, err
+			if outcome, said, kept, err := m.assignLooked(ctx, rec, state, input, final, final.extendHeading(ownship),
+				vectorsAmended{Extended: true}); said || kept || err != nil {
+				return outcome, said, err
 			}
 		}
 		if outcome, orbited, err := m.threeSixty(ctx, rec, state, input, final); orbited || err != nil {
@@ -154,9 +154,9 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		// glidepath where it meets the course. Go further out, where there is
 		// more room over it, and failing that take the approach as published.
 		if vectoring.Extensions < maxExtensions {
-			if outcome, said, err := m.assignHeading(ctx, rec, state, input, final, final.extendHeading(ownship),
-				vectorsAmended{Extended: true}); said || err != nil {
-				return outcome, true, err
+			if outcome, said, kept, err := m.assignLooked(ctx, rec, state, input, final, final.extendHeading(ownship),
+				vectorsAmended{Extended: true}); said || kept || err != nil {
+				return outcome, said, err
 			}
 		}
 		return m.publishedInstead(ctx, rec, input, final, m.expectInsteadPreface(state, *vectoring, procedure))

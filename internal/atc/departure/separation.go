@@ -65,8 +65,62 @@ func lossWith(ownship contract.AircraftState, targetFt float64, other otherAircr
 
 // conflict is the first aircraft a level would lose separation with, checked
 // until the level is reached and a few minutes beyond.
+//
+// AtLevel lets a moment pass at which the two are moving apart vertically, which
+// is how an aircraft leaves a level it shares. An aircraft climbing through the
+// traffic's level is moving apart as soon as it is above it, so that is looked for
+// as well (climbedThrough).
 func (m *Module) conflict(ctx context.Context, input contract.Input, targetFt int) (encounter, bool) {
-	return minima.AtLevel(ctx, input, targetFt, checkedAhead, m.others)
+	if found, lost := minima.AtLevel(ctx, input, targetFt, checkedAhead, m.others); lost {
+		return found, true
+	}
+	return m.climbedThrough(ctx, input, float64(targetFt))
+}
+
+// climbedThrough is the first aircraft whose level this one would go through, up or
+// down, and come inside both minima of on the way (FAA JO 7110.65 5-5-4, 4-5-1).
+func (m *Module) climbedThrough(ctx context.Context, input contract.Input, targetFt float64) (encounter, bool) {
+	ownship := input.World.Ownship
+	if !ownship.InFlight() {
+		return encounter{}, false
+	}
+	horizon := checkedAhead.To(ownship, int(targetFt))
+	for _, other := range m.others(ctx, input) {
+		var first encounter
+		within, through := false, false
+		for elapsed := time.Duration(0); elapsed <= horizon; elapsed += sampleEvery {
+			if !within {
+				first, within = insideMinima(ownship, targetFt, other, elapsed)
+			}
+			through = through || otherSide(ownship, targetFt, other, elapsed)
+			if within && through {
+				return first, true
+			}
+		}
+	}
+	return encounter{}, false
+}
+
+// otherSide reports an aircraft above another now and under it after a while, or
+// the other way round.
+func otherSide(ownship contract.AircraftState, targetFt float64, other otherAircraft, elapsed time.Duration) bool {
+	now := ownship.AltitudeFtMSL - other.Track.AltitudeFtMSL
+	then := contract.LevelAfter(ownship.AltitudeFtMSL, targetFt, elapsed) -
+		contract.LevelAfter(other.Track.AltitudeFtMSL, other.TargetFt, elapsed)
+	return now*then < 0
+}
+
+// insideMinima is the encounter with another aircraft after a while, where the two
+// are inside both minima by then, each flying straight.
+func insideMinima(ownship contract.AircraftState, targetFt float64, other otherAircraft, elapsed time.Duration) (encounter, bool) {
+	own := contract.LevelAfter(ownship.AltitudeFtMSL, targetFt, elapsed)
+	theirs := contract.LevelAfter(other.Track.AltitudeFtMSL, other.TargetFt, elapsed)
+	if math.Abs(own-theirs) >= contract.VerticalMinimumFt(own, theirs) {
+		return encounter{}, false
+	}
+	place := ownship.Ahead(elapsed)
+	miles := place.DistanceNM(other.Track.Straight()(elapsed))
+	return encounter{Other: other, After: elapsed, Miles: miles, FeetAt: theirs}, miles < terminalMinimumNM
 }
 
 // partWayMarginFt is how far beyond the aircraft a part-way level has to be. An
@@ -204,7 +258,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 	if !ownship.InFlight() {
 		return contract.Outcome{}, false, nil
 	}
-	target := ownship.HeadedFor(assignedLevel(state))
+	target := ownship.HeadedFor(climbingTo(state))
 	others := m.others(ctx, input)
 	alertsEnded(rec, state, ownship, contract.EncounterOverAt(target, state.WantedFt), others)
 	told := contract.EncountersTold{Urgent: state.UrgentTracks, All: state.AlertedTracks}
@@ -330,12 +384,32 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 // every other position separates from, and gives up the level of an aircraft it
 // handed on.
 func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome contract.Outcome) {
+	m.recordInitialLevel(ctx, input, outcome)
 	for _, feet := range levelsIssued(outcome) {
 		contract.RecordLevel(ctx, m.levels, input, contract.RoleDeparture, feet, levelLifetime)
 	}
 	if slices.ContainsFunc(outcome.Events, func(e contract.DomainEvent) bool { return e.Kind == eventHandedOff }) {
 		m.releaseLevel(ctx, input)
 	}
+}
+
+// recordInitialLevel puts the level Delivery cleared an aircraft to in the shared
+// record when it is identified, where no position has given it one. It is climbing to
+// that level, and without a record every other position would take it to stop where
+// it is.
+func (m *Module) recordInitialLevel(ctx context.Context, input contract.Input, outcome contract.Outcome) {
+	at := slices.IndexFunc(outcome.Events, func(e contract.DomainEvent) bool { return e.Kind == eventRadarContact })
+	if at < 0 || m.levels == nil {
+		return
+	}
+	contact, err := contract.DecodeEvent[radarContact](contract.RoleDeparture, outcome.Events[at])
+	if err != nil {
+		return
+	}
+	if _, found, err := m.levels.Assigned(ctx, input.Flight.ID); err != nil || found {
+		return
+	}
+	contract.RecordLevel(ctx, m.levels, input, contract.RoleDeparture, contact.ClearedAltitudeFt, levelLifetime)
 }
 
 // levelOwed is a level traffic kept the aircraft from, still owed to it.
@@ -465,10 +539,7 @@ func (m *Module) trafficWorthCalling(ctx context.Context, state State, input con
 	if ownship.OnGround || !ownshipPosition.Usable() {
 		return contract.Track{}, relative{}, false
 	}
-	target := ownship.AltitudeFtMSL
-	if assigned, known := assignedLevel(state); known {
-		target = float64(assigned)
-	}
+	target := ownship.HeadedFor(climbingTo(state))
 	var closest contract.Track
 	var where relative
 	found := false

@@ -146,7 +146,8 @@ var windows = []time.Duration{
 // windows, they do not divide every other time a state holds.
 var fineWindows = map[string]time.Duration{
 	"wayRefusedAt": time.Minute, "wayAskedAt": 15 * time.Second, // tower/way_beyond.go
-	"triedAt": time.Minute, "alertUnplayedAt": 30 * time.Second, // approach: triedAgainAfter, alertedAgainAfter
+	"approachReadBackAt": time.Minute,                                      // approach: unableAfter
+	"triedAt":            time.Minute, "alertUnplayedAt": 30 * time.Second, // approach: triedAgainAfter, alertedAgainAfter
 }
 
 // span is a duration as a state tells it apart: which of the policy windows it

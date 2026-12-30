@@ -234,6 +234,21 @@ func (m *Module) handleDelivery(ctx context.Context, state State, input contract
 		rec.Add(eventRouteWatched, routeWatched{Watch: watch})
 		return rec.Silent("ground_continue_not_delivered")
 
+	case result.Reason == contract.DeliveryStale && !result.Delivered && state.ResumedID != "" &&
+		state.ResumedID == result.TransmissionID && state.ResumedFrom == "" && state.Taxi != nil && state.SpacingHeld == "":
+		// The answer to a pilot who reported traffic (sendFirst). Said again on the next
+		// report, if it is still first.
+		owed := state.SentOnOwed
+		if owed.IsZero() {
+			owed = input.Since().Add(-trafficFreshness)
+		}
+		rec.Add(eventSentOnSettled, sentOnSettled{Owed: owed})
+		return rec.Silent("ground_continue_taxi_not_said")
+
+	case result.Delivered && state.ResumedID != "" && state.ResumedID == result.TransmissionID && !state.SentOnOwed.IsZero():
+		rec.Add(eventSentOnSettled, sentOnSettled{})
+		return rec.Silent("ground_continue_taxi_settled")
+
 	case !result.Delivered && state.ResumedID == result.TransmissionID && state.ResumedFrom != "" &&
 		state.Taxi != nil && state.SpacingHeld == "":
 		// The pilot is still holding, having read the hold back. Said again on

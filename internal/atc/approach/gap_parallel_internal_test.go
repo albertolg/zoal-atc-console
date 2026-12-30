@@ -152,3 +152,36 @@ func TestAnArrivalToThisRunwayBesideTheFinalHoldsTheTurn(t *testing.T) {
 		})
 	}
 }
+
+// placed is an aircraft where a recording has it.
+type placed struct {
+	latitude, longitude, altitudeFt, track, knots float64
+}
+
+// baseHeld is whether an arrival for 27C at O'Hare waits with its base for another.
+func baseHeld(t *testing.T, own, other placed) bool {
+	t.Helper()
+	input := ohareWith([2]float64{14, 5}, [2]float64{14, 0}, own.altitudeFt, other.altitudeFt, own.track, other.track)
+	ship, track := &input.World.Ownship, &input.World.Tracks[0]
+	ship.LatitudeDeg, ship.LongitudeDeg, ship.GroundspeedKts = own.latitude, own.longitude, own.knots
+	track.LatitudeDeg, track.LongitudeDeg, track.GroundspeedKts = other.latitude, other.longitude, other.knots
+	m := ohareApproach(givenRunway{"own": "27C", "other": "27C"})
+	m.levels = recordedLevels{"other": {FlightID: "other", AltitudeFt: int(other.altitudeFt), Role: contract.RoleApproach}}
+	return m.baseWaits(t.Context(), State{}, input, ohareFinal("27C"))
+}
+
+// SKW5402 on its downwind to 27C in kord/24, 21 miles out, with UAL529 turning in from the
+// other side. It was given its base, and 53 seconds later a heading back out for UAL529.
+func TestABaseTheTurnOntoFinalWouldNotFollowIsHeld(t *testing.T) {
+	SKW5402 := placed{42.038, -87.4123, 5000, 80.7, 210}
+	UAL529 := placed{42.0012, -87.2983, 6000, 318, 210}
+	assert.True(t, baseHeld(t, SKW5402, UAL529))
+
+	ahead := UAL529
+	ahead.longitude -= 0.35
+	assert.False(t, baseHeld(t, SKW5402, ahead), "sixteen miles further in")
+
+	beyond := SKW5402
+	beyond.longitude += 0.1
+	assert.False(t, baseHeld(t, beyond, UAL529), "past where the final can be joined")
+}

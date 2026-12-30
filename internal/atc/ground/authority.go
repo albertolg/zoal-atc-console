@@ -523,6 +523,18 @@ func parkedBeside(field *diagram, track contract.Track, path []string) bool {
 	return !slices.Contains(path, stand.ID)
 }
 
+// onOtherStand reports an aircraft parked on a stand the route does not lead to or from, and
+// not one that has left it and stands near.
+func onOtherStand(field *diagram, track contract.Track, path []string) bool {
+	if track.Motion != contract.MotionStopped || !parkedBeside(field, track, path) {
+		return false
+	}
+	at := track.Position()
+	return slices.ContainsFunc(field.surface.Nodes, func(node contract.SurfaceNode) bool {
+		return node.Kind == contract.SurfaceParking && at.SurfaceMeters(node.Position()) <= onStandMeters
+	})
+}
+
 // queuedAtEnd reports a stopped aircraft in the queue at the runway the route
 // ends at. The queue is Tower's to release, and its aircraft have long since
 // given back the taxi route they came by: waiting behind them is following

@@ -262,10 +262,21 @@ func (s *ZoneStore) Held(ctx context.Context, facility, flightID string) ([]cont
 		return nil, fmt.Errorf("redis surface zone: read what %s holds: %w", flightID, err)
 	}
 
+	// Read together: a taxi holds some fifty places, and Ground asks this of every
+	// aircraft near a taxiing one on every report.
+	pipe := s.redis.Raw().Pipeline()
+	reads := make([]*redisgo.StringCmd, len(places))
+	for index, place := range places {
+		reads[index] = pipe.HGet(ctx, s.placeKey(facility, place), flightID)
+	}
+	// Exec reports only the first error, which may be a place that lapsed with a
+	// failed read behind it, so each read is checked below.
+	_, _ = pipe.Exec(ctx)
+
 	now := time.Now()
 	var held []contract.SurfaceZone
-	for _, place := range places {
-		body, err := s.redis.Raw().HGet(ctx, s.placeKey(facility, place), flightID).Bytes()
+	for index, place := range places {
+		body, err := reads[index].Bytes()
 		if errors.Is(err, redisgo.Nil) {
 			// Released or lapsed since the set was written. The set is only an
 			// index; the hash is the authority.

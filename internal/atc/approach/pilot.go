@@ -87,6 +87,9 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 	case intentMissedApproach:
 		return m.missedApproach(ctx, rec, state, input, judged)
 
+	case intentUnableApproach:
+		return m.unableApproach(ctx, rec, state, input)
+
 	case intentRadioCheck:
 		return rec.speak(input, contract.CategoryAdvisory, radioCheckWords(callsign))
 
