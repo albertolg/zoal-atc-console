@@ -276,7 +276,7 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		altitude = lowest
 		if left {
 			// Below it, with traffic in the way up.
-			altitude = m.goingTo(ctx, state, input)
+			altitude = m.levelNow(ctx, state, input)
 		}
 	}
 	if restate && altitude > 0 && !raised && !climbed {

@@ -24,7 +24,7 @@ import (
 // levelUntilJoined is the level to keep until established, down from the one the
 // aircraft has.
 func (m *Module) levelUntilJoined(ctx context.Context, state State, input contract.Input, f final, joinFt int) int {
-	has := m.levelNow(ctx, state, input)
+	has := m.levelToKeep(ctx, state, input)
 	turned := input
 	turned.World.Ownship.HeadingDeg, turned.World.Ownship.GroundTrackKnown = f.interceptHeading(input.World.Ownship), false
 	for level := joinFt; level < has; level = (level/1000 + 1) * 1000 {
@@ -69,16 +69,33 @@ func (f *final) timeToJoin(aircraft contract.AircraftState) time.Duration {
 	return min(time.Duration(math.Abs(left)/across*float64(time.Minute)), longestHorizon)
 }
 
-// levelNow is the level the aircraft has: the one it was given, or the one it is at.
+// levelNow is the level the aircraft is flying to: the one this position gave it.
+// Where it gave none, it is the altitude flown, or a lower one it is still going down
+// to. A level on the shared board above it is its cruise, and is no level to go to now.
 func (m *Module) levelNow(ctx context.Context, state State, input contract.Input) int {
-	return int(math.Round(float64(m.goingTo(ctx, state, input))/100)) * 100
+	if assigned, known := assignedLevel(state); known {
+		return roundHundred(float64(assigned))
+	}
+	flown := roundHundred(input.World.Ownship.AltitudeFtMSL)
+	if standing := roundHundred(m.assignedLevel(ctx, input)); standing > 0 {
+		return min(standing, flown)
+	}
+	return flown
 }
+
+// levelToKeep is the level an aircraft cleared for its approach may keep: never above
+// the altitude it flies.
+func (m *Module) levelToKeep(ctx context.Context, state State, input contract.Input) int {
+	return min(m.levelNow(ctx, state, input), roundHundred(input.World.Ownship.AltitudeFtMSL))
+}
+
+func roundHundred(feet float64) int { return int(math.Round(feet/100)) * 100 }
 
 // levelUntilFix is the level to keep on an arrival until the fix its clearance names:
 // what is published there where it is free, the next thousand feet that is, or the one
 // the aircraft has.
 func (m *Module) levelUntilFix(ctx context.Context, state State, input contract.Input, publishedFt int) int {
-	has := m.levelNow(ctx, state, input)
+	has := m.levelToKeep(ctx, state, input)
 	for level := publishedFt; level < has; level = (level/1000 + 1) * 1000 {
 		if _, lost := m.conflict(ctx, input, level); !lost {
 			return level
