@@ -31,7 +31,7 @@ func (m *Module) followRunwayChange(ctx context.Context, rec *recorder, state St
 	}
 	// Said the way the check-in said what to expect (4-7-10).
 	var expect contract.Words
-	if state.Requested == nil && m.visualExpected(ctx, input, field) {
+	if state.Requested == nil && m.brief(ctx, rec, state, input, field, now) {
 		expect = expectVisualWords("", now)
 	} else if procedure, runway, expecting := m.expectedFor(ctx, state, input, now); expecting {
 		expect = expectApproachWords("", procedure, runway)

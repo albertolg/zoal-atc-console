@@ -167,7 +167,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 			pointedOut := state.Vectoring != nil && state.Vectoring.Visual && state.Vectoring.PointedOut
 			fieldPosition := field.Position()
 			near := issue == "" && (pointedOut || fieldPosition.DistanceNM(ownship.Position()) <= fieldSightNM)
-			if near && (len(published) == 0 || m.visualExpected(ctx, input, field)) {
+			if near && (len(published) == 0 || m.visualExpected(ctx, state, input, field, state.Runway)) {
 				key := menuFieldSight
 				if len(runways) > 1 && runways[0] != "" {
 					key += ":" + runways[0]

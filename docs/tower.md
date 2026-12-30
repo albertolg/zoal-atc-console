@@ -3482,3 +3482,58 @@ the one before, which is enough room. The longest anybody would have waited for 
 **Left as it is.** The rule names "either departure end". Only the end the departure leaves by is looked at, as in T104.
 
 **Tests.** `TestADepartureWaitsForAnArrivalThatWouldGoAroundOverItsPath`. Not flown and not verified in the simulator.
+
+## T122: two going past the same hold line each waited for the other, for two hours
+
+**What happened.** Simulated O'Hare, 30 December 2026 (kord/26). RPA4393 and AAL1792 were both going past the hold line for 22L on Victor seven,
+which leads beside the runway and not over it. AAL1792 was pushed back 71 metres in front of RPA4393, which was cleared, rolled 12 metres and stopped. After 90 seconds
+its clearance was cancelled. From then on neither was cleared, for 125 minutes, though 22L was often empty for minutes.
+
+**Why.** T119 refuses one whose way past the line somebody stands on. The way behind it was told only by its nose: a taxiway more than 120 degrees off it. The
+taxiway both came by was 119 degrees off RPA4393's nose and 89 off AAL1792's, so it counted as the way on, with the other standing on it.
+
+**What changed** (`cameFrom`, in `passing.go`). The taxiway an aircraft comes by is told from where it stands on the field's diagram, and is never the way on.
+One within 20 metres of the line, or on a taxiway leading to it with its back to the line, may be past it. For those the nose decides, as before.
+
+**What a pilot hears.** "Proceed past the runway two two left hold line" where nothing came before. No new words.
+
+**Checked on.** Every aircraft lent for such a line in kord/25 and kord/26, six in all, every two seconds. One answer changes: AAL1792 is no longer refused for
+RPA4393, which stood behind the line. At 320 hold lines of O'Hare, Denver, Miami and Los Angeles the taxiway come by is right from every place on it 22 to 90 metres short, and
+nobody ahead of one already past the line is lost from view.
+
+**Limits.** A simulated pilot stops 80 metres behind another, so RPA4393 may still not move until AAL1792 has gone. That Ground let the two out onto one place is Ground's.
+
+**Tests.** `TestTwoOnTheSameSideOfTheLineDoNotBothWaitForTheOther`, `TestOneStandingPastTheLineIsStillWaitedFor`. Not flown and not verified in the simulator.
+
+## T123: a crossing lost its turn in the second the runway came free
+
+**What happened.** Simulated O'Hare, 30 December 2026 (kord/26). GJS4183 had waited since minute 57 to cross 28R and had its turn between departures (T97) at
+76.25. At 76.76 ENY3798 was told to hold short, "traffic crossing". At 77.08 the runway was free, and Ground was asked for the way beyond, which GJS4183 had given
+back while it waited (T117). In the same second ENY3798 was told to line up and wait. GJS4183 crossed at 84.1.
+
+**Why.** A turn was given up on any refusal but the runway's use by a departure. The way beyond is asked for only when nothing else is in the way, so the
+question itself ended the turn. The pavement had only an aircraft rolling over it.
+
+**What changed** (`awaitsTheWay`, in `crossing_turn.go`). A turn that has begun is kept while the crossing lacks only the way beyond, for 90 seconds after it was
+first asked for in that turn. It is still over after three minutes in all, whatever it waits for.
+
+**What a pilot hears.** No new words. A departure told "hold short, traffic crossing" waits until that crossing has gone or its turn is over.
+
+**Worked out on the recordings, not flown.** Four turns in kord/26 ended this way, none of the 28 in kord/25. What Ground holds is not recorded, so when the way came free is
+judged from who still had to pass over it.
+
+| Turn | Way free | Turn over | Then |
+| --- | --- | --- | --- |
+| GJS4183, 76.25 | within seconds of 77.1 | 79.25 | crosses about 6 minutes sooner; ENY3798 lines up over a minute later |
+| GJS4449, 50.16 | about 53.0 | 53.16 | may just cross, 10 minutes sooner; UAL1972 lines up 1.4 minutes later |
+| UAL1005, 56.20 | about 60.7 | 59.20 | does not cross; SKW5411 is cleared 0.4 minutes later |
+| GJS4183, 68.21 | 71.5 or later | 71.21 | does not cross; another crosses meanwhile, and AAL463 loses seconds |
+
+So 16 or 17 of 24 turns are used in time, where 15 were. In kord/25 it stays 7 of 28: the rest waited for something else.
+
+**Left as it is.** A turn still ends when another aircraft is crossing. That happened twice in the two flights (GJS4183 at 69.3, SKW5241 at 96.9). Neither could have crossed
+before its turn was over, so keeping it would only have held departures.
+
+**What it costs.** Where the way beyond stays taken, departures wait up to 90 seconds for nothing, at most once in eight minutes for each aircraft waiting.
+
+**Tests.** `TestATurnIsKeptWhileGroundIsAskedForTheWayBeyond`, `TestATurnDoesNotWaitLongForAWayBeyondThatStaysTaken`. Not flown and not verified in the simulator.

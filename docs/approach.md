@@ -5295,3 +5295,81 @@ nothing put on record.
 **What pilots hear.** "Turn right heading zero niner zero, climb and maintain five thousand, vectors ILS runway two eight center approach."
 
 **Tests.** `after_missed_level_internal_test.go`. Not verified in the simulator.
+
+## A175: every arrival was told where it was
+
+**What happened.** On 30 December, in the simulated run at O'Hare, all 125 identifications gave
+the position ("radar contact, one eight miles east of Chicago O Hare Intl"). It takes about three
+seconds of a channel that was full: 548 calls of Approach were never said. Center had handed over
+116 of the 125, each on its own code.
+
+**Why.** Approach gave the position with every identification.
+
+FAA JO 7110.65 5-3-7 has "radar contact (position if required)". 5-3-6 requires it for an
+identification by transponder (5-3-3) or by turns. It does not for one by the aircraft's own
+position report (5-3-2). An identification is transferred in the handoff (5-4-3), and the receiving
+controller confirms it by the discrete code (5-4-6).
+
+**What changed.** In FAA states the position is left out where
+
+- Center, Departure or another Approach handed the aircraft to this field, and it squawks a
+  discrete code, the one on its strip where that names one; or
+- the pilot reported a distance and a direction, and both matched the radar.
+
+It stays for a first call with no handoff, for no code, 1200 or a code ending in 00, and for a code
+that is not the strip's. It stays in every other state: only the FAA's order was read.
+
+**What pilots hear.** "Air Canada five zero one, radar contact, altimeter three zero zero six."
+
+**Measured.** In the arrivals model at O'Hare, 480 new streams against the same without it: calls to
+act on that went unsaid 22% fewer (17 to 27), severe pairs 3% fewer (-7 to +2%), landings the same
+(0 to +0.3%). The limits written before the run were landings no more than 1% fewer, severe pairs no
+more than 2% up at the upper end, and no more calls to act on unsaid.
+
+**Left open.** NAV CANADA, CAP 493 and Doc 4444 were not read for arrivals.
+
+**Tests.** `position_in_contact_test.go`.
+
+Not verified in the simulator.
+
+## A177: behind a stream every arrival was told to look for the field, and flew the ILS
+
+**What happened.** On 30 December, in the simulated run at O'Hare, 109 of 125 arrivals were told
+to expect the visual and to report the field. They reported it 106 times, and 7 were cleared for
+the visual. The other clearances were 133 for the ILS. The field, the traffic to follow, "roger, expect
+visual approach" and the change back to the ILS took 1,792 seconds of the channels.
+
+**Why.** At a US field in visual conditions the visual is what an arrival is told to expect. It is
+not cleared within 4 NM of another arrival to the runway (`visualHeld`), and behind a stream there
+always is one.
+
+**What changed.** An arrival is told to expect the ILS where all of this holds:
+
+- the field lands on its runway and on a parallel to it, by the configuration in use;
+- the runway has an ILS;
+- at least three arrivals the field gives that runway have fewer miles to it (`streamAhead`). In
+  kord/25 and kord/26 together 2 of the 111 arrivals with that many ahead at their first call were
+  cleared for the visual, and 13 of the 142 with fewer. It is 62 of 124 arrivals in kord/25 and 49
+  of 129 in kord/26.
+
+No airport is named. What an arrival was told is recorded with the runway
+(`approach.approach_briefed`) and stands while the stream grows or shrinks, until its runway
+changes or it goes around. FAA JO 7110.65 4-7-10 only wants the pilot told which to expect.
+
+A pilot who reports the field, or asks for the visual, gets it under the same rules as before.
+
+**What pilots hear.** "Expect ILS runway two seven right approach", and no "report Chicago O Hare
+Intl in sight".
+
+**Measured.** The same 480 streams, on top of A175: calls to act on that went unsaid 16% fewer (11 to
+22), severe pairs 2% fewer (-6 to +1.5%), landings the same (-0.2 to +0.2%). With A175 against neither:
+35% fewer (29 to 41), severe pairs 5% fewer (1 to 9), and bases taken back 6% more (3 to 9). The
+limits were those of A175.
+
+**Left open.** Two arrivals a minute apart can be told different things, the one ahead with two in
+front of it and the next with three. The ATIS names the runways and no approach, so nothing there
+says otherwise.
+
+**Tests.** `landing_stream_test.go`.
+
+Not verified in the simulator.

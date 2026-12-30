@@ -35,6 +35,9 @@ func (*Module) handleCoordination(state State, input contract.Input) (contract.O
 			Distress: handed.Emergency == "distress", Problem: handed.Problem,
 		}})
 	}
+	if from := input.Coordination.From; radarPosition(from) && input.Coordination.Kind == string(from)+".handoff" && input.Station.Facility != "" {
+		rec.Add(eventRadarHandoff, radarHandoff{Facility: input.Station.Facility})
+	}
 	if handed.SameChannel && !state.Identified {
 		rec.Add(eventRadarContact, radarContact{AltitudeFt: int(input.World.Ownship.AltitudeFtMSL)})
 	}

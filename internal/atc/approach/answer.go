@@ -240,7 +240,7 @@ func (m *Module) expectRunway(ctx context.Context, state State, input contract.I
 	if issue != "" {
 		return said
 	}
-	if state.Requested == nil && m.visualExpected(ctx, input, field) {
+	if state.Requested == nil && m.visualExpected(ctx, state, input, field, runway) {
 		return line("expect_visual", "runway", spokenRunway(runway))
 	}
 	if chosen, _, expecting := m.expectedFor(ctx, state, input, runway); expecting {

@@ -172,6 +172,28 @@ fractions it read; `scripts/load_traffic.py` lists them.
 - At 54% busy, a pilot on Toronto Ground waits five seconds on average to hear a reply, and seventeen at p95.
   So whether 60% is the right point to split is now a question about those waits (#1103).
 
+**Opening by head count: measured, not built (30 December 2026).** The question was whether a Ground
+position should also open when enough aircraft are tuned to Ground, before the wait says so. Four recorded
+three-hour runs (kden/10, kord/26, katl/2, kmia/1, all before item 5) were read for the aircraft tuned to
+each Ground channel, from the telemetry every ten seconds, averaged over five minutes.
+
+- **The wait already opens a position at a handful of aircraft.** The second Ground position opened with
+  about 5 aircraft tuned to Ground at Denver (minute 14), 7 at O'Hare (minute 4), 4 to 7 at Miami and 14 at
+  Atlanta (minute 3). O'Hare's third opened at 12 (minute 9), Atlanta's at about 20 (minute 8).
+- **So a head count would open nothing sooner.** At 8 to 12 aircraft per open position it would have opened
+  Atlanta's second position three minutes earlier, which had 13 aircraft when the run began, and no other.
+- **The wait does not follow the head count.** Over 150 five-minute windows with ten transmissions or more, a
+  channel's p95 wait was over 10 s in about two thirds of them whether 3 aircraft were tuned to it or 40
+  (the wait taken from the log, as the time from queued to heard less the airtime).
+  With ten waits the 95th percentile is the longest one, so one reply held behind one long transmission
+  opens a position.
+- **Miami opened and closed its second position eight times** in three hours, each time on 10 to 12 waits
+  with a p95 of 22 to 30 s, and never had more than 9 aircraft on Ground.
+
+Nothing was changed. If Miami's flapping matters, the head count is better used the other way, as a floor:
+no second position below some ten aircraft per open one. That would have opened Denver's second position
+at about minute 17 and O'Hare's third at about minute 21.
+
 ## 5. Ground by area
 
 Built 30 December 2026. Until then a Ground position was chosen by a model reading the published names, or

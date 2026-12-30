@@ -204,3 +204,50 @@ func TestADepartureInAnEmergencyDoesNotWaitForACrossing(t *testing.T) {
 	require.NotNil(t, result.Transmission)
 	assert.Contains(t, result.Transmission.Text, "cleared for takeoff")
 }
+
+// waitsForTheWay is one whose turn has begun, with the way beyond the runway given back to
+// Ground, and a departure told to wait for it. The departure on the runway has just gone.
+func waitsForTheWay(t *testing.T) (crosser, departure *scenario.Harness, asked *contract.CoordinationEffect) {
+	t.Helper()
+	runways := newAuthority()
+	crosser = miamiTower(t, runways, "CROSS1", "crossing_request")
+	lent := lentToCross("8R", "gate")
+	lent.FromStation = "KMIA_GND"
+	_, err := crosser.Coordination(t.Context(), lent)
+	require.NoError(t, err)
+	require.Contains(t, checksIn(t, crosser.World(on08R(inTheLine, 100))).Transmission.Text, "hold short")
+	keepsReporting(t, crosser, 5*time.Minute)
+	departure, said := ready(t, runways, on08R(atTheEnd, 100), 5*time.Minute)
+	require.Equal(t, "DEP1, hold short of runway zero eight right, traffic crossing.", said)
+
+	free := reportAfter(t, crosser.World(seenFrom(inTheLine)), 2*time.Second)
+	require.Nil(t, free.Transmission)
+	require.Len(t, free.Coordination, 1)
+	require.Equal(t, "tower.way_beyond_wanted", free.Coordination[0].Kind)
+	return crosser, departure.World(seenFrom(atTheEnd)), &free.Coordination[0]
+}
+
+// ENY3798 was told to hold short for GJS4183 crossing 28R. 20 seconds later the runway was
+// free, Ground was asked for the way beyond, and in the same second ENY3798 was lined up.
+func TestATurnIsKeptWhileGroundIsAskedForTheWayBeyond(t *testing.T) {
+	crosser, departure, asked := waitsForTheWay(t)
+	assert.Nil(t, reportAfter(t, departure, 3*time.Second).Transmission, "it is still the crossing's turn")
+
+	keepsReporting(t, crosser, 40*time.Second)
+	given, err := crosser.Coordination(t.Context(), contract.CoordinationEvent{
+		Kind: "ground.way_beyond_held", From: contract.RoleGround, To: contract.RoleTower, Payload: asked.Payload,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, given.Transmission)
+	assert.Contains(t, given.Transmission.Text, "cross runway zero eight right")
+}
+
+func TestATurnDoesNotWaitLongForAWayBeyondThatStaysTaken(t *testing.T) {
+	crosser, departure, _ := waitsForTheWay(t)
+	keepsReporting(t, crosser, 80*time.Second)
+	assert.Nil(t, reportAfter(t, departure, 80*time.Second).Transmission)
+	keepsReporting(t, crosser, 20*time.Second)
+	next := reportAfter(t, departure, 20*time.Second)
+	require.NotNil(t, next.Transmission)
+	assert.Contains(t, next.Transmission.Text, "runway zero eight right")
+}

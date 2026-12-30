@@ -2,6 +2,7 @@ package tower
 
 import (
 	"encoding/json"
+	"math"
 	"slices"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -86,10 +87,16 @@ func wayPastTheLine(surface contract.Surface, on pavement, last geo.Point, ownsh
 	used := map[string]bool{near.ID: true}
 	if len(path) == 1 {
 		// Its own line is the last. Whoever is behind it is not in its way.
-		here := target.Position()
+		here, from := target.Position(), cameFrom(nodes, next, target, ownship)
+		used[from] = true
 		for _, id := range next[target.ID] {
 			node := nodes[id]
-			used[id] = angleBetween(ownship.HeadingDeg, here.BearingTo(node.Position())) > sharpestTurnDeg
+			used[id] = used[id] || angleBetween(ownship.HeadingDeg, here.BearingTo(node.Position())) > sharpestTurnDeg
+		}
+		if from != "" && !slices.ContainsFunc(next[target.ID], func(id string) bool { return !used[id] }) {
+			// Its nose is turned from every other way, so it may be past the line, and the
+			// way it seems to come from may be the one it goes.
+			used[from] = false
 		}
 	}
 	var way []taxiSegment
@@ -99,6 +106,41 @@ func wayPastTheLine(surface contract.Surface, on pavement, last geo.Point, ownsh
 		way = append(way, taxiSegment{from: from.Position(), to: to.Position()})
 	}
 	return append(way, onwards(on.runway, nodes, next, used, target.ID)...)
+}
+
+// cameFrom is the place next to a hold line that an aircraft short of it taxis over to reach
+// it. The way it faces does not tell: one pushed back near the line faces anywhere. Empty
+// where that is not known: for one at the line itself, or on a taxiway that leads to it and
+// facing away, which may be past it.
+func cameFrom(nodes map[string]contract.SurfaceNode, next map[string][]string, line contract.SurfaceNode, ownship contract.AircraftState) string {
+	at, here := ownship.Position(), line.Position()
+	if at.SurfaceMeters(here) <= onTaxiwayMeters {
+		return ""
+	}
+	from, meters := "", onTaxiwayMeters
+	for _, id := range next[line.ID] {
+		node := nodes[id]
+		if off := at.MetersFromSegment(here, node.Position()); off <= meters {
+			from, meters = id, off
+		}
+	}
+	if from != "" {
+		if angleBetween(ownship.HeadingDeg, here.BearingTo(at)) < 90 {
+			return ""
+		}
+		return from
+	}
+	nearest, meters := "", math.Inf(1)
+	for id, node := range nodes {
+		if so := at.SurfaceMeters(node.Position()); id != line.ID && (so < meters || so == meters && id < nearest) {
+			nearest, meters = id, so
+		}
+	}
+	path := shortestTaxi(nodes, next, nearest, line.ID)
+	if len(path) < 2 {
+		return ""
+	}
+	return path[len(path)-2]
 }
 
 // shortestTaxi is the places on the shortest taxi between two of them, both included, or

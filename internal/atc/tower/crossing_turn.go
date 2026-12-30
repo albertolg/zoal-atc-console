@@ -28,6 +28,10 @@ const (
 	// turnLease outlives a few missed position reports, and little more: nobody is held
 	// for an aircraft that has gone.
 	turnLease = 15 * time.Second
+	// wayAwaited is how long a turn holds departures with nothing left to wait for but the
+	// way beyond. An aircraft rolling over it is past sooner. One standing on it is not, and
+	// the departures would wait for nothing.
+	wayAwaited = 90 * time.Second
 
 	recordCrossingTurn = "crossing turn"
 	recordTurnBegun    = "crossing turn begun"
@@ -55,7 +59,7 @@ func (m *Module) waitForATurn(ctx context.Context, rec *recorder, input contract
 	if now.Sub(crossing.RefusedAt) < turnAfter {
 		return
 	}
-	if !m.onlyDeparturesInTheWay(ctx, surface, on, input, crossing, refused) {
+	if !m.onlyDeparturesInTheWay(ctx, surface, on, input, crossing, refused) && !(begun && awaitsTheWay(crossing, refused, now)) {
 		m.forget(ctx, input, recordCrossingTurn, on.name)
 		return
 	}
@@ -68,6 +72,14 @@ func (m *Module) waitForATurn(ctx context.Context, rec *recorder, input contract
 	}
 	m.record(ctx, input, recordCrossingTurn, on.name, purposeCrossing, turnLease)
 	rec.Add(eventCrossingTurn, crossingTurn{Until: now.Add(turnLasts)})
+}
+
+// awaitsTheWay reports a crossing with its turn that lacks only the way beyond, which Ground
+// was asked for a short while ago at most. Given up at once, the turn would end the moment
+// the runway comes free.
+func awaitsTheWay(crossing Crossing, refused refusal, now time.Time) bool {
+	return refused.reason == reasonWayGivenBack &&
+		(crossing.Way.WantedSince.IsZero() || now.Sub(crossing.Way.WantedSince) < wayAwaited)
 }
 
 // onlyDeparturesInTheWay reports a crossing refused for the use of the runway and

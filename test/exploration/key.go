@@ -146,6 +146,7 @@ var windows = []time.Duration{
 // windows, they do not divide every other time a state holds.
 var fineWindows = map[string]time.Duration{
 	"wayRefusedAt": time.Minute, "wayAskedAt": 15 * time.Second, // tower/way_beyond.go
+	"wayWantedSince":     90 * time.Second,                                 // tower: wayAwaited
 	"approachReadBackAt": time.Minute,                                      // approach: unableAfter
 	"triedAt":            time.Minute, "alertUnplayedAt": 30 * time.Second, // approach: triedAgainAfter, alertedAgainAfter
 }
