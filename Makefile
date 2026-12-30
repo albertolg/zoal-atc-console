@@ -91,7 +91,8 @@ standalone: ## Zip a console for Mac, Windows and Linux without Docker or Redis,
 
 # Redis is not optional in tests: consumer groups, acknowledgement, reclaim,
 # compare-and-set state and outbox recovery are core behavior. TESTFLAGS is for
-# more `go test` flags: CI measures coverage with it.
+# more `go test` flags, here and in `race`: CI measures the gate's coverage
+# with it.
 TESTFLAGS ?=
 .PHONY: test
 test: redis-test ## Run the tests (against their own Redis)
@@ -201,7 +202,7 @@ test-load: redis-test ## Put a bank of aircraft on one frequency and time the an
 
 .PHONY: race
 race: redis-test ## Run the tests under the race detector
-	REDIS_ADDR=$(TEST_REDIS) $(GO) test -race -timeout 900s ./...
+	REDIS_ADDR=$(TEST_REDIS) $(GO) test -race -timeout 900s $(TESTFLAGS) ./...
 
 # The tests' own Redis: a throwaway container on another port, never the one the
 # live console shares. On 17 November the gate ran against the console's Redis
