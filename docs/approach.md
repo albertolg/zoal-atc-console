@@ -5006,3 +5006,21 @@ said. It is the element's altitude field, which already existed, and is empty wh
 **What pilots hear.** Nothing new.
 
 **Tests.** `TestAnArrivalPositionedToJoinIsTurnedOnAndCleared` and the arrival's in `arrival_test.go`. Not verified in the simulator.
+
+## A153: cleared for the approach with "maintain flight level two niner zero until established"
+
+**What happened.** Simulated Denver, 29 December 2026 (kden/8). AAL1414, level at 9,800 ft 15 NM from the field, was told that with its clearance for the ILS to 35L.
+It climbed at 2,000 ft a minute, and went around.
+
+**Why.** Where no level below is free, the clearance keeps the level the aircraft has (A150). Approach had given it none, so that was read from the shared board, which
+still held its cruise. With nothing on the board it was taken to be zero, and the traffic was not looked at.
+
+**What changed.** The level kept is never above the altitude flown (`levelToKeep`). Where the final is joined higher, it is that altitude, as before. The altitude until
+a fix in a clearance from the arrival is found the same way. A level on the board below the altitude flown still counts: the aircraft is going down to it.
+
+**The same in a vector.** An aircraft vectored off its arrival is told its level again. One below the altitude its final is joined at, with traffic in the way up and no
+level given here, was told the one on the board. It is told the altitude it flies (`levelNow`). That was so before A150.
+
+**Left open.** An aircraft that this position is climbing for traffic, turned in before it is up, keeps the altitude it has reached.
+
+**Tests.** `TestTheLevelUntilEstablishedIsNeverAClimbToTheCruise`, `TestAVectorDoesNotSayTheCruiseOnTheBoard`. Not verified in the simulator.

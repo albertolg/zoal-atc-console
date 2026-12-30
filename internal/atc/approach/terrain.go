@@ -754,7 +754,7 @@ func (m *Module) descentFloor(ctx context.Context, state State, input contract.I
 		// On an orbit its present heading says nothing about where it goes
 		// next, and the end of the circle may be flown after the orbit window
 		// is over.
-		return m.goingTo(ctx, state, input)
+		return m.levelNow(ctx, state, input)
 	}
 	return max(m.lowestOver(ctx, input, late), m.lowestToJoin(ctx, state, input)) + betweenSamplesFt
 }

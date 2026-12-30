@@ -126,3 +126,63 @@ func TestALowerLevelAskedForAfterTheClearanceIsNotThroughSomebody(t *testing.T) 
 	a.flying("SKW4741", 39.914, -104.05, 9000, 210, 267, 9000)
 	assert.NotContains(t, asked(), "niner thousand until established")
 }
+
+// aal1414 is AAL1414 at Denver at 150 minutes of kden/8: level at 9,800 feet, with no level
+// given here and its cruise still on the shared board. It was told "maintain flight level
+// two niner zero until established, cleared ILS runway three five left", and climbed.
+func aal1414(boardFt int) *flownOn {
+	a := denverArrival("26", 39.914903, -104.016507, 9800, 266.9, 210)
+	a.state.Vectoring = &Vectoring{Runway: "26", Ident: "I26", AltitudeFt: 9000, Base: true, Extensions: 2}
+	a.onTheBoard(boardFt)
+	return a
+}
+
+// onTheBoard is a level somebody else gave it, on the shared board; zero for none.
+func (a *flownOn) onTheBoard(feet int) {
+	board := recordedLevels{}
+	if feet > 0 {
+		board["own"] = contract.LevelAssignment{FlightID: "own", AltitudeFt: feet, Role: contract.RoleCenter, Station: "KZDV_CTR"}
+	}
+	a.m.levels = board
+}
+
+func TestTheLevelUntilEstablishedIsNeverAClimbToTheCruise(t *testing.T) {
+	for name, boardFt := range map[string]int{"its cruise on the board": 29000, "nothing on the board": 0} {
+		t.Run(name, func(t *testing.T) {
+			a := aal1414(boardFt)
+			assert.Equal(t, 9000, a.m.levelUntilJoined(t.Context(), a.state, a.input, a.finalTo(t, "26"), 9000), "nobody there")
+			a.flying("N1", 39.90, -104.05, 9000, 210, 267, 9000)
+			text, _ := a.turnedOn(t)
+			assert.Contains(t, text, "maintain niner thousand eight hundred until established", "the altitude it flies")
+			assert.Equal(t, 9800, a.m.levelUntilFix(t.Context(), a.state, a.input, 9000))
+		})
+	}
+	a := aal1414(9300)
+	a.flying("N1", 39.90, -104.05, 9000, 210, 267, 9000)
+	text, _ := a.turnedOn(t)
+	assert.Contains(t, text, "maintain niner thousand three hundred until established", "still going down to a level")
+
+	a = aal1414(0)
+	a.input.World.Ownship.AltitudeFtMSL = 8000
+	a.told(Assignment{AltitudeFt: 11000})
+	assert.Equal(t, 9000, a.m.levelUntilJoined(t.Context(), a.state, a.input, a.finalTo(t, "26"), 9000), "up to where the final is joined, and no higher")
+}
+
+// A vector off an arrival says the level again. One below the altitude its final is joined
+// at, with traffic in the way up, was told the level on the board.
+func TestAVectorDoesNotSayTheCruiseOnTheBoard(t *testing.T) {
+	a := denver35R(39.4514, -104.6135, 7000, 312.7, 250)
+	a.onTheBoard(29000)
+	for i, feet := range []int{7600, 8000, 9000, 10000} {
+		a.flying(string(rune('A'+i)), 39.44, -104.60, float64(feet), 250, 312.7, feet)
+	}
+	a.flying("ahead", 39.52, -104.665, 7000, 170, 353, 7000)
+	field, issue := a.m.field(t.Context(), a.input)
+	require.Empty(t, issue)
+	procedure := field.Approaches("35R")[0]
+	f, drawn := a.m.finalFor(t.Context(), a.input, "35R", procedure)
+	require.True(t, drawn)
+	outcome, _, err := a.m.vectorToFinal(t.Context(), &recorder{}, a.state, a.input, f, procedure, "35R", nil, false)
+	require.NoError(t, err)
+	assert.Contains(t, outcome.Transmission.Text, "maintain seven thousand", "the altitude it flies")
+}
