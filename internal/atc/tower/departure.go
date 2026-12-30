@@ -88,7 +88,11 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		return rec.instruct(input, contract.CategoryInstruction,
 			holdShortWords(callsign, on.spoken, finalWords(meters)), holdShort(on.spoken))
 	}
-	if ahead, queued := aheadInLine(surface, on, input); queued {
+	ahead, queued := aheadInLine(surface, on, input)
+	if !queued {
+		ahead, queued = besideItsWayStill(surface, on, state.HeldShort, input)
+	}
+	if queued {
 		rec.Add(eventRunwayRefused, runwayRefused{Pavement: on.name, Reason: "departure_ahead", HeldBy: ahead.Callsign})
 		rec.Add(eventDepartureHeldShort, departureHeldShort{Runway: on.spoken, Pavement: on.name, Reason: "departure_ahead"})
 		return rec.instruct(input, contract.CategoryInstruction,
@@ -126,6 +130,9 @@ func (m *Module) departure(ctx context.Context, rec *recorder, state State, inpu
 		// The runway is free, but the departure ahead is not yet far enough
 		// away for this one's wake turbulence minimum. It waits on the runway.
 		return m.lineUp(ctx, rec, state, input, on, leader.Callsign)
+	}
+	if arrival, beside := m.arrivalBeside(ctx, input, surface, on, secondsToRoll(on, input.World.Ownship)); beside {
+		return m.lineUp(ctx, rec, state, input, on, arrival.Callsign)
 	}
 	if outcome, held, err := m.holdForCrossing(ctx, rec, state, input, on); held || err != nil {
 		return outcome, err

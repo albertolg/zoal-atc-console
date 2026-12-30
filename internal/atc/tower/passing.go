@@ -2,8 +2,10 @@ package tower
 
 import (
 	"encoding/json"
+	"slices"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/geo"
 )
 
 // An aircraft that only goes past a runway's hold line.
@@ -40,4 +42,92 @@ func passedTheLine(crossing Crossing, ownship contract.AircraftState) bool {
 	}
 	from := crossing.IssuedAt.point()
 	return at.SurfaceMeters(from) >= from.SurfaceMeters(crossing.Passing.point())+pastTheLineMeters
+}
+
+// inTheWayBeyond is an aircraft that this one would stop for after it was cleared: on the
+// far side of the runway, or on its way past the last line where it stays on this side.
+func inTheWayBeyond(surface contract.Surface, on pavement, input contract.Input, crossing Crossing) (contract.Track, bool) {
+	if crossing.Passing == nil {
+		return noRoomBeyond(surface, on, input)
+	}
+	way := wayPastTheLine(surface, on, crossing.Passing.point(), input.World.Ownship)
+	for _, track := range input.World.Tracks {
+		if track.OnGround && flightOf(track) != input.Flight.ID && blocksTheWay(way, track) {
+			return track, true
+		}
+	}
+	return contract.Track{}, false
+}
+
+// blocksTheWay reports an aircraft standing on this way or coming the other way along it.
+// One going the same way is followed.
+func blocksTheWay(way []taxiSegment, track contract.Track) bool {
+	at := track.Position()
+	return slices.ContainsFunc(way, func(part taxiSegment) bool {
+		return at.MetersFromSegment(part.from, part.to) <= onTaxiwayMeters &&
+			(track.Motion == contract.MotionStopped || angleBetween(track.GroundTrackDeg, part.from.BearingTo(part.to)) > 90)
+	})
+}
+
+// wayPastTheLine is the taxiway from the hold line an aircraft is at to the last one its
+// route goes past, and as far on as it needs to have its tail over that. Empty where the
+// field's diagram does not show it: it is then not known who is in the way.
+func wayPastTheLine(surface contract.Surface, on pavement, last geo.Point, ownship contract.AircraftState) []taxiSegment {
+	near, found := holdLineNear(surface, on.runway, ownship.Position())
+	target, known := holdLineNear(surface, on.runway, last)
+	if targetPosition := target.Position(); !found || !known || targetPosition.SurfaceMeters(last) > onTaxiwayMeters {
+		return nil
+	}
+	nodes, next := taxiways(surface)
+	path := shortestTaxi(nodes, next, near.ID, target.ID)
+	if path == nil {
+		return nil
+	}
+	used := map[string]bool{near.ID: true}
+	if len(path) == 1 {
+		// Its own line is the last. Whoever is behind it is not in its way.
+		here := target.Position()
+		for _, id := range next[target.ID] {
+			node := nodes[id]
+			used[id] = angleBetween(ownship.HeadingDeg, here.BearingTo(node.Position())) > sharpestTurnDeg
+		}
+	}
+	var way []taxiSegment
+	for i := 1; i < len(path); i++ {
+		used[path[i]] = true
+		from, to := nodes[path[i-1]], nodes[path[i]]
+		way = append(way, taxiSegment{from: from.Position(), to: to.Position()})
+	}
+	return append(way, onwards(on.runway, nodes, next, used, target.ID)...)
+}
+
+// shortestTaxi is the places on the shortest taxi between two of them, both included, or
+// nil where it is longer than farLineMeters.
+func shortestTaxi(nodes map[string]contract.SurfaceNode, next map[string][]string, from, to string) []string {
+	meters, before, done := map[string]float64{from: 0}, map[string]string{}, map[string]bool{}
+	for {
+		at, best := nearestLeft(meters, done)
+		if at == "" || best > farLineMeters {
+			return nil
+		}
+		if at == to {
+			path := []string{at}
+			for at != from {
+				at = before[at]
+				path = append(path, at)
+			}
+			slices.Reverse(path)
+			return path
+		}
+		done[at] = true
+		node := nodes[at]
+		here := node.Position()
+		for _, id := range next[at] {
+			neighbour := nodes[id]
+			so := best + here.SurfaceMeters(neighbour.Position())
+			if known, seen := meters[id]; !seen || so < known {
+				meters[id], before[id] = so, at
+			}
+		}
+	}
 }

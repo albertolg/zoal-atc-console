@@ -255,6 +255,7 @@ func (d *diagram) route(from string, facing facing, candidates []contract.Surfac
 		}
 		leg, open := d.openEntry(facing.at, nodeIDs(from, path), arrival)
 		if !open {
+			path, arrival = d.sparingLines(from, facing, candidates, fromThreshold, path, arrival)
 			return path, arrival, true
 		}
 		if leg == 0 {

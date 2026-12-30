@@ -90,13 +90,17 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		// The one ahead may be departing or crossing, so no reason is said.
 		return refusal{reason: "behind_another"}, true
 	}
-	// One that stays on this side has no use for the other.
-	if track, standing := noRoomBeyond(surface, on, input); standing && crossing.Passing == nil {
+	if track, standing := inTheWayBeyond(surface, on, input, crossing); standing {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "no_room_beyond", HeldBy: track.Callsign,
 		})
+		if crossing.Passing != nil {
+			// "On the far side" would be of a runway it does not cross.
+			return refusal{reason: "no_room_beyond"}, true
+		}
 		return refusal{reason: "no_room_beyond", words: reasonTrafficBeyond}, true
 	}
+	// One that stays on this side has no use for the other.
 	if track, coming := comingToTheFarLine(surface, on, input); coming && crossing.Passing == nil && !startedOff(crossing, input.World.Ownship) {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_coming_beyond", HeldBy: track.Callsign,

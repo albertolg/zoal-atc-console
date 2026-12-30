@@ -19,10 +19,12 @@ import (
 // two consoles that share only the pavement.
 type bound struct {
 	callsign string
-	at       geo.Point
-	heading  float64
-	h        *scenario.Harness
-	flight   *motion.Flight
+	// kind is its type designator, where the test needs its size.
+	kind    string
+	at      geo.Point
+	heading float64
+	h       *scenario.Harness
+	flight  *motion.Flight
 	// said is what Ground has told it that it has yet to act on, and from when.
 	said  *contract.Transmission
 	acts  time.Time
@@ -35,6 +37,9 @@ func (b *bound) track(now time.Time) contract.Track {
 	s := b.flight.State
 	track := stopped(b.callsign, s.Position.LatitudeDeg, s.Position.LongitudeDeg, now)
 	track.Identification = contract.IdentificationReported
+	if b.kind != "" {
+		track.AircraftType = b.kind
+	}
 	if s.GroundspeedKts > 1 {
 		track.Motion, track.GroundspeedKts, track.GroundTrackDeg = contract.MotionMoving, s.GroundspeedKts, s.HeadingDeg
 	}
@@ -47,7 +52,7 @@ type passing func(now time.Time) []contract.Track
 func (b *bound) view(other *bound, third passing, now time.Time) contract.WorldView {
 	s := b.flight.State
 	view := standing(s.Position.LatitudeDeg, s.Position.LongitudeDeg, s.HeadingDeg, append(third(now), other.track(now))...)
-	view.Ownship.GroundspeedKts = s.GroundspeedKts
+	view.Ownship.GroundspeedKts, view.Ownship.AircraftType = s.GroundspeedKts, b.kind
 	return view
 }
 
@@ -184,7 +189,12 @@ func TestTwoToldToGiveWayAtOneJunctionDoNotBothStand(t *testing.T) {
 // report has them still rolling, so each is told to hold.
 func standAt(t *testing.T, minutes int, both ...*bound) {
 	t.Helper()
-	for now := scenarioNow; now.Before(scenarioNow.Add(time.Duration(minutes) * time.Minute)); now = now.Add(3 * time.Second) {
+	standFrom(t, scenarioNow, minutes, both...)
+}
+
+func standFrom(t *testing.T, start time.Time, minutes int, both ...*bound) {
+	t.Helper()
+	for now := start; now.Before(start.Add(time.Duration(minutes) * time.Minute)); now = now.Add(3 * time.Second) {
 		for i, b := range both {
 			view := b.view(both[1-i], nobody, now)
 			b.h.Advance(3 * time.Second)
@@ -303,4 +313,118 @@ func TestAStandingAircraftIsNotSentPastOneStillRolling(t *testing.T) {
 	}
 	require.Len(t, said, 1)
 	assert.Contains(t, said[0], "continue taxi")
+}
+
+// OUT150 was round the corner from the ramp onto Hotel and OUT155 behind it. The way in runs
+// back beside Hotel, so OUT150 was taken to be still before the corner and waited for the
+// one behind, which waited for it.
+func TestTheFirstRoundACornerDoesNotWaitForTheOneBehind(t *testing.T) {
+	first := &bound{callsign: "OUT150", at: geo.At(39.860063, -104.667439), heading: 270}
+	behind := &bound{callsign: "OUT155", at: geo.At(39.861933, -104.677342), heading: 247}
+	twoBound(t, "25", newAuthority(), nobody, first, behind)
+	first.stopsAt(39.860000, -104.681950, 183)
+	behind.stopsAt(39.860584, -104.681950, 180)
+
+	standAt(t, 4, first, behind)
+	assert.Empty(t, first.words, "nobody is ahead of it")
+	require.Len(t, behind.words, 1, "%v", behind.words)
+	assert.Contains(t, behind.words[0], "hold position")
+}
+
+// At a simulated Denver SKW5267 stood on Hotel short of Charlie Sierra, behind a queue, and
+// FFT3219 came along Charlie Sierra. FFT3219 was told to hold 175 metres before the junction and
+// rolled 139 metres more: it stopped 36 metres short, where neither had room to pass the other.
+// They stood there for 70 minutes. These are FFT3219's positions until it was told.
+func TestOneThatComesToAnAircraftStandingAtAJunctionStopsClearOfIt(t *testing.T) {
+	zones, inUse := newAuthority(), "34R"
+	first, other := denverFor(t, "SKW5267", "runway 34R", &inUse, zones), denverFor(t, "FFT3219", "runway 34R", &inUse, zones)
+	issuedTaxi(t, first, standing(39.86016, -104.68165, 298))
+	issuedTaxi(t, other, standing(39.862012, -104.677078, 248))
+	require.True(t, holds(t, zones, "SKW5267", "n402", "n401") && holds(t, zones, "FFT3219", "n401", "n403"), "both go by the junction")
+
+	const junctionEast, rolled = 4.0, 139.0
+	now := scenarioNow
+	for _, east := range []float64{318, 302, 287, 271, 256, 240, 225, 210, 194, 179} {
+		now = now.Add(2 * time.Second)
+		other.Advance(2 * time.Second)
+		stands := stopped("SKW5267", 39.861006, -104.681895, now)
+		stands.Identification = contract.IdentificationReported
+		view := standing(39.861360, -104.682+east/85400, 270, stands)
+		view.Ownship.GroundspeedKts = 15
+		if out := tick(t, other, view); out.Transmission != nil {
+			assert.Contains(t, out.Transmission.Text, "hold position")
+			assert.Greater(t, east-junctionEast-rolled, 45.0, "told %v metres east of Hotel", east)
+			return
+		}
+	}
+	t.Fatal("FFT3219 was never told to hold")
+}
+
+// SKW5267 and FFT3219 where they stood at Denver. FFT3219's way goes by SKW5267 at 41 metres,
+// and half its wing, half SKW5267's length and the FAA's clearance are 40. SKW5267 would come
+// within 36 of FFT3219, which is too near.
+func lockedOnHotel(t *testing.T, frontierKind string) (skywest, frontier *bound) {
+	skywest = &bound{callsign: "SKW5267", kind: "E75L", at: geo.At(39.86016, -104.68165), heading: 298}
+	frontier = &bound{callsign: "FFT3219", kind: frontierKind, at: geo.At(39.862012, -104.677078), heading: 248}
+	twoBound(t, "34R", newAuthority(), nobody, skywest, frontier)
+	skywest.stopsAt(39.861005, -104.681895, 346.7)
+	frontier.stopsAt(39.861376, -104.681537, 270.2)
+	return skywest, frontier
+}
+
+func TestOfTwoLockedAtAJunctionTheOneWithRoomGoesPast(t *testing.T) {
+	skywest, frontier := lockedOnHotel(t, "A20N")
+	standAt(t, 4, skywest, frontier)
+	require.Len(t, frontier.words, 2, "%v", frontier.words)
+	assert.Contains(t, frontier.words[1], "continue taxi")
+	assert.Len(t, skywest.words, 1, "%v", skywest.words)
+	assert.Equal(t, []string{"SKW5267"}, groundState(t, frontier.h).Passes)
+
+	// It goes past without being stopped again for the one it passes, and that one follows.
+	frontier.flight.State.GroundspeedKts = 12
+	for east := 30.0; east > -700; east -= 12 {
+		frontier.flight.State.Position = geo.At(39.861377, -104.682+east/85400)
+		for i, b := range []*bound{frontier, skywest} {
+			b.h.Advance(2 * time.Second)
+			out := tick(t, b.h, b.view([]*bound{skywest, frontier}[i], nobody, scenarioNow.Add(4*time.Minute+time.Duration((30-east)/6)*time.Second)))
+			if out.Transmission != nil {
+				b.words = append(b.words, out.Transmission.Text)
+				heard(t, b.h, out.Transmission.ID)
+			}
+		}
+	}
+	for _, words := range frontier.words[2:] {
+		assert.NotContains(t, words, "hold position")
+	}
+	require.GreaterOrEqual(t, len(skywest.words), 2)
+	assert.Contains(t, skywest.words[1], "continue taxi")
+}
+
+// Where a size is not published nobody is sent past, and the record says that they are locked.
+func TestTwoLockedWithNoWayOutAreRecorded(t *testing.T) {
+	skywest, frontier := lockedOnHotel(t, "XXXX")
+	standAt(t, 4, skywest, frontier)
+	assert.Len(t, frontier.words, 1, "%v", frontier.words)
+	assert.Len(t, skywest.words, 1, "%v", skywest.words)
+	assert.Equal(t, "SKW5267", groundState(t, frontier.h).LockedWith)
+	assert.Equal(t, "FFT3219", groundState(t, skywest.h).LockedWith)
+}
+
+// SKW4759 and SKW5608 stood 25 metres apart at Bravo Sierra. Neither has room to pass, and none
+// is sent past the other.
+func TestTwoTooNearToPassAreNotSentPastEachOther(t *testing.T) {
+	eastward, westward, view := onEitherSideOfBravoSierra(t)
+	now := scenarioNow.Add(3 * time.Minute)
+	east, west := &bound{callsign: "SKW5608", kind: "CRJ7", h: eastward}, &bound{callsign: "SKW4759", kind: "CRJ7", h: westward}
+	for _, b := range []*bound{east, west} {
+		heard(t, b.h, tick(t, b.h, view(b.callsign, now)).Transmission.ID)
+	}
+	west.stopsAt(39.857367, -104.668751, 137.8)
+	east.stopsAt(39.857243, -104.668507, 282.4)
+
+	standFrom(t, now, 10, west, east)
+	assert.Len(t, west.words, 1, "%v", west.words)
+	assert.Len(t, east.words, 1, "%v", east.words)
+	assert.Equal(t, "SKW5608", groundState(t, west.h).LockedWith)
+	assert.Equal(t, "SKW4759", groundState(t, east.h).LockedWith)
 }

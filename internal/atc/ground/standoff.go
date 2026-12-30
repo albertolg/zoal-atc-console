@@ -260,9 +260,16 @@ func (m *Module) rerouteHeld(ctx context.Context, state State, input contract.In
 // refusing is the aircraft standing where this taxi's route goes, and where the
 // route round those goes, until one is found that nobody stands on. Where that one
 // is refused for what others hold, it is the pavement they hold as well.
+//
+// The try that finds the way free takes its pavement, and gives it back. The route itself is
+// planned after it, and a junction it already held would show nobody to give way to there.
 func (m *Module) refusing(ctx context.Context, state State, input contract.Input, destination string) ([]contract.Track, []contract.SurfaceZone, error) {
 	var around []contract.Track
 	var obstacles []geo.Point
+	before, err := m.heldNow(ctx, input)
+	if err != nil {
+		return nil, nil, err
+	}
 	for len(around) < mostRefusals {
 		trial := &recorder{trial: true}
 		outcome, err := m.taxiAround(ctx, trial, state, input, taxiTo(destination), amendment{Around: obstacles})
@@ -271,12 +278,31 @@ func (m *Module) refusing(ctx context.Context, state State, input contract.Input
 		}
 		track, found := refusedFor(outcome, input)
 		if !found || slices.ContainsFunc(around, func(seen contract.Track) bool { return seen.ID == track.ID }) {
-			return around, trial.refused, nil
+			return around, trial.refused, m.giveBackSince(ctx, input, before)
 		}
 		around = append(around, track)
 		obstacles = append(obstacles, track.Position())
 	}
 	return around, nil, nil
+}
+
+// heldNow is the places this flight holds.
+func (m *Module) heldNow(ctx context.Context, input contract.Input) ([]string, error) {
+	if m.zones == nil {
+		return nil, nil
+	}
+	held, err := m.zones.Held(ctx, input.Station.Facility, input.Flight.ID)
+	return namesOf(held), err
+}
+
+// giveBackSince releases what this flight has taken since it held only these places.
+func (m *Module) giveBackSince(ctx context.Context, input contract.Input, before []string) error {
+	now, err := m.heldNow(ctx, input)
+	taken := slices.DeleteFunc(now, func(place string) bool { return slices.Contains(before, place) })
+	if err != nil || len(taken) == 0 {
+		return err
+	}
+	return m.zones.Release(ctx, input.Station.Facility, input.Flight.ID, taken...)
 }
 
 // taxiTo is a request for this destination, as Ground makes one itself.
@@ -476,6 +502,34 @@ func (m *Module) wingClearance(ctx context.Context, input contract.Input, track 
 	mine, _ := m.sizes.AircraftSize(ctx, input.World.Ownship.AircraftType)
 	theirs, _ := m.sizes.AircraftSize(ctx, track.AircraftType)
 	return max(mergeClearMeters, (mine.WingspanFt+theirs.WingspanFt)*0.3048/2+5)
+}
+
+// taxilaneClearances is the wingtip clearance of a taxilane by the widest wing of each Airplane
+// Design Group, both in feet: FAA AC 150/5300-13B Change 1, Table 4-1. It is the figure for low
+// speed and precise maneuvering, which is what passing one that stands is. A taxiway has more,
+// for an aircraft at taxi speed that wanders off the line.
+var taxilaneClearances = []struct{ wingspanFt, clearanceFt float64 }{
+	{49, 15}, {79, 15.5}, {118, 20}, {171, 26.5}, {214, 28}, {262, 30},
+}
+
+// roomToPass is how far this aircraft's path has to be, at the least, from another that stands,
+// and false where that is not published for both. Which way the other points is not known, so its
+// length counts as well as its wings: it reaches as far as the longer of them on every side.
+func (m *Module) roomToPass(ctx context.Context, input contract.Input, track contract.Track) (float64, bool) {
+	if m.sizes == nil {
+		return 0, false
+	}
+	mine, known := m.sizes.AircraftSize(ctx, input.World.Ownship.AircraftType)
+	theirs, theirsKnown := m.sizes.AircraftSize(ctx, track.AircraftType)
+	if !known || !theirsKnown || mine.WingspanFt <= 0 || theirs.WingspanFt <= 0 || theirs.LengthFt <= 0 {
+		return 0, false
+	}
+	for _, group := range taxilaneClearances {
+		if max(mine.WingspanFt, theirs.WingspanFt) < group.wingspanFt {
+			return (mine.WingspanFt/2 + max(theirs.WingspanFt, theirs.LengthFt)/2 + group.clearanceFt) * 0.3048, true
+		}
+	}
+	return 0, false
 }
 
 // standingNear adds to some aircraft every other one standing still within reach

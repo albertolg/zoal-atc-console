@@ -27,6 +27,12 @@ const (
 	// standingWordsStand is how long either of the two may be said after it was
 	// decided: one that has begun to roll meanwhile does not hear it.
 	standingWordsStand = 10 * time.Second
+	// othersGoFor is how long after that the others go first, while somebody still stands
+	// beside its way out. It is not for ever: that one can be waiting for it to go.
+	othersGoFor = 10 * time.Minute
+	// besideTheWayMeters is how near its way out that is: half the wingspan of the one,
+	// half the length of the other.
+	besideTheWayMeters = 30.0
 )
 
 const (
@@ -90,6 +96,9 @@ func (m *Module) notRolling(ctx context.Context, rec *recorder, state State, inp
 		return contract.Outcome{}, false, nil
 	}
 	if arriving, _, inbound := departureFinal(on, m.departingHere(ctx, surface, on, input)); inbound {
+		return m.takeBackStanding(ctx, rec, input, on, clearance, meters, arriving.Callsign)
+	}
+	if arriving, beside := m.arrivalBeside(ctx, input, surface, on, 0); beside {
 		return m.takeBackStanding(ctx, rec, input, on, clearance, meters, arriving.Callsign)
 	}
 	if !now.Before(standing.takenBackAt()) {
@@ -238,6 +247,28 @@ func (m *Module) readyOnTheRunway(ctx context.Context, rec *recorder, state Stat
 func (h *HeldShort) callsWhenReady() bool {
 	cancelled := h.cancelled()
 	return cancelled != nil && cancelled.DidNotGo && cancelled.Heard
+}
+
+// besideItsWayStill is an aircraft standing at another entry beside the way out of a
+// departure that did not go when it was cleared. It may have been what stopped it, and
+// cleared again at once it would keep the runway from the others for as long again.
+func besideItsWayStill(surface contract.Surface, on pavement, held *HeldShort, input contract.Input) (contract.Track, bool) {
+	cancelled := held.cancelled()
+	if cancelled == nil || !cancelled.Heard || cancelled.Unresolved || cancelled.Kind != ClearanceTakeoff ||
+		!samePavement(held.Pavement, on.name) || !input.Since().Before(cancelled.OwedSince.Add(othersGoFor)) {
+		return contract.Track{}, false
+	}
+	ownship := input.World.Ownship
+	line, found := entryOf(surface, on, ownship.Position())
+	if !found {
+		return contract.Track{}, false
+	}
+	for _, track := range input.World.Tracks {
+		if standsAtAnotherEntry(surface, on, line, track) && nearTheWayOut(on, ownship, track.Position(), besideTheWayMeters) {
+			return track, true
+		}
+	}
+	return contract.Track{}, false
 }
 
 // applyStanding reduces this file's event. It reports false for any other.

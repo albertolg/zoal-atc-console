@@ -3,6 +3,7 @@ package ground
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,6 +71,8 @@ const (
 	eventHoldReadBack          = "ground.hold_read_back"
 	eventTaxiRouteRenewed      = "ground.taxi_route_renewed"
 	eventTaxiRerouted          = "ground.taxi_rerouted"
+	eventPassesStanding        = "ground.taxi_passes_standing"
+	eventLockedAtJunction      = "ground.taxi_locked_at_junction"
 )
 
 // TaxiInstruction is what Ground told one aircraft to do on the surface, and
@@ -283,6 +286,10 @@ type State struct {
 	// routes it round an aircraft that never moves (breakHeadOn). Zero is a
 	// hold of unknown age and counts as old enough.
 	SpacingHeldAt time.Time `json:"spacingHeldAt"`
+	// Passes is the aircraft standing at a junction that this one is sent past, by the
+	// published clearance (roomToPass), and LockedWith the one it has no way past.
+	Passes     []string `json:"passes,omitempty"`
+	LockedWith string   `json:"lockedWith,omitempty"`
 	// HoldID is the "hold position" that said so while nobody knows yet whether
 	// the pilot heard it, HoldAt when it was decided, and HoldUnheard whether
 	// they are known not to have (hold_heard.go).
@@ -627,6 +634,7 @@ func (s *State) endSpacingHold() {
 	s.HoldID, s.HoldAt, s.HoldUnheard, s.ClearSince = "", time.Time{}, false, time.Time{}
 	s.RampHeld, s.RampHeldAt = "", time.Time{}
 	s.HoldReadBack = false
+	s.LockedWith = ""
 }
 
 // flightSessionEnded carries nothing. It exists so the reset is recorded in the
@@ -820,6 +828,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.HeldForTraffic, s.Held = "", false
 		// And any hold on the way: a new route is the instruction to taxi.
 		s.endSpacingHold()
+		s.Passes = nil
 		s.ResumedFrom, s.ResumedID, s.ResumedMerge = "", "", nil
 		s.AlertedRunway, s.AlertID = "", ""
 		s.ProgressiveStep = 0
@@ -1019,7 +1028,22 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if payload.ID != "" {
 			s.HoldID, s.HoldAt, s.HoldUnheard = payload.ID, payload.At, false
 			s.HoldReadBack = false
+			s.Passes, s.LockedWith = nil, ""
 		}
+
+	case eventPassesStanding:
+		payload, err := contract.DecodeEvent[junctionPair](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.Passes, s.LockedWith = append(slices.Clone(s.Passes), payload.TrackID), ""
+
+	case eventLockedAtJunction:
+		payload, err := contract.DecodeEvent[junctionPair](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.LockedWith = payload.TrackID
 
 	case eventRunwayChangeWaits:
 		payload, err := contract.DecodeEvent[runwayChangeWaits](contract.RoleGround, event)
@@ -1267,6 +1291,13 @@ type spacingHeld struct {
 	// ID is the transmission that said so. Empty is a hold already given, now
 	// standing for this aircraft.
 	ID string `json:"id,omitempty"`
+}
+
+// junctionPair is another aircraft standing at the junction this one comes to.
+type junctionPair struct {
+	TrackID string `json:"trackId"`
+	Traffic string `json:"traffic,omitempty"`
+	Node    string `json:"node,omitempty"`
 }
 
 // runwayChangeWaits is a new runway the aircraft could not be taxied to yet.

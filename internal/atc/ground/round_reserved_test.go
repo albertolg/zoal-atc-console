@@ -94,8 +94,8 @@ func TestATaxiHeldForReservedPavementIsSentRoundIt(t *testing.T) {
 	require.NotNil(t, taxi)
 	assert.NotContains(t, taxi.Path, "j198")
 	assert.NotContains(t, taxi.Path, "n695")
-	assert.Equal(t, "n708", taxi.ReservedTo, "held short of 28R, like any other")
-	assert.Contains(t, zones.placesAt("KORD", "UAL1094"), "segment:n706|n708", "reserved as far as the line")
+	assert.NotContains(t, taxi.Path, "n708", "not past the end of 28R and through the line its departures leave from")
+	assert.Contains(t, zones.placesAt("KORD", "UAL1094"), "segment:n706|n707", "reserved by Yankee")
 
 	// The usual way comes free. The aircraft keeps the one it has.
 	require.NoError(t, zones.Release(t.Context(), "KORD", "UAL441"))
@@ -188,4 +188,46 @@ func TestATaxiIsNotSentRoundToWaitBehindAStandingAircraft(t *testing.T) {
 			assert.Equal(t, test.sent, groundState(t, h).Taxi != nil)
 		})
 	}
+}
+
+// onEitherSideOfBravoSierra is two pushed onto Golf Romeo Echo Echo November at a simulated Denver,
+// from either side of Bravo Sierra, each held for one in front, where they stood, and what each sees.
+// Three minutes later both are due to be sent another way.
+func onEitherSideOfBravoSierra(t *testing.T) (east, west *scenario.Harness, view func(string, time.Time) contract.WorldView) {
+	t.Helper()
+	zones, inUse := newAuthority(), "34L"
+	at := map[string][3]float64{
+		"SWA1562": {39.857299, -104.671001, 270.4}, "SKW4759": {39.857283, -104.669439, 270.7}, "SKW5608": {39.857122, -104.667797, 282.4},
+	}
+	view = func(callsign string, now time.Time) contract.WorldView {
+		var tracks []contract.Track
+		for _, other := range []string{"SWA1562", "SKW4759", "SKW5608"} {
+			if other != callsign {
+				track := stopped(other, at[other][0], at[other][1], now)
+				track.Identification = contract.IdentificationReported
+				tracks = append(tracks, track)
+			}
+		}
+		return standing(at[callsign][0], at[callsign][1], at[callsign][2], tracks...)
+	}
+	east, west = denverFor(t, "SKW5608", "runway 34L", &inUse, zones), denverFor(t, "SKW4759", "runway 34L", &inUse, zones)
+	heldAt(t, east, view("SKW5608", scenarioNow))
+	heldAt(t, west, view("SKW4759", scenarioNow))
+	east.Advance(3 * time.Minute)
+	west.Advance(3 * time.Minute)
+	return east, west, view
+}
+
+// The two were sent another way in the same second. Neither was told to give way, and they met at
+// the junction and stood there for the rest of the run. A way round is given its order at a
+// junction as a first route is.
+func TestATaxiSentRoundIsToldToGiveWayWhereItJoinsAnother(t *testing.T) {
+	east, west, view := onEitherSideOfBravoSierra(t)
+	first := tick(t, east, view("SKW5608", scenarioNow.Add(3*time.Minute)))
+	require.NotNil(t, first.Transmission)
+	assert.NotContains(t, first.Transmission.Text, "give way")
+	second := tick(t, west, view("SKW4759", scenarioNow.Add(3*time.Minute)))
+	require.NotNil(t, second.Transmission)
+	assert.Contains(t, second.Transmission.Text, "traffic ahead, new route, taxi to runway three four left via Golf Romeo Echo Echo November, Bravo Sierra")
+	assert.Contains(t, second.Transmission.Text, "give way to the B738")
 }

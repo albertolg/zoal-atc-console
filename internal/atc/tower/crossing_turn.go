@@ -86,7 +86,7 @@ func (m *Module) onlyDeparturesInTheWay(ctx context.Context, surface contract.Su
 	if _, queued := queuedToCross(surface, on, inThisLine(surface, on, input)); queued && !startedOff(crossing, input.World.Ownship) {
 		return false
 	}
-	if _, standing := noRoomBeyond(surface, on, input); standing {
+	if _, standing := inTheWayBeyond(surface, on, input, crossing); standing {
 		return false
 	}
 	_, coming := comingToTheFarLine(surface, on, input)

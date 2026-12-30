@@ -115,6 +115,11 @@ func facing(on pavement, ownship contract.AircraftState) bool {
 // nose, on the way straight to where the runway begins, or on the way straight onto
 // the runway from there. One stopped with its nose over its own hold line can be there.
 func onTheWayOut(on pavement, ownship contract.AircraftState, at geo.Point) bool {
+	return nearTheWayOut(on, ownship, at, onTaxiwayMeters)
+}
+
+// nearTheWayOut is the same within this many metres of it.
+func nearTheWayOut(on pavement, ownship contract.AircraftState, at geo.Point, within float64) bool {
 	here := ownship.Position()
 	from, heading, known := departureEnd(on)
 	along, _, measured := besideRunway(on, here)
@@ -127,7 +132,7 @@ func onTheWayOut(on pavement, ownship contract.AircraftState, at geo.Point) bool
 		begins,
 		begins.Destination(heading, max(0, along)/geo.MetersPerNauticalMile),
 	} {
-		if at.MetersFromSegment(here, to) <= onTaxiwayMeters {
+		if at.MetersFromSegment(here, to) <= within {
 			return true
 		}
 	}
