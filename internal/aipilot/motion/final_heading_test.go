@@ -189,3 +189,58 @@ func TestABrokenOffApproachEndsItsTurn(t *testing.T) {
 		})
 	}
 }
+
+// UAL2853 at Denver was at 11,000 feet when it was turned onto the final and told to
+// maintain 10,000 until established. It joined at 11,000 and stayed there, below the
+// path, though it had been told to descend as well.
+func TestTheLevelInAnApproachClearanceIsFlown(t *testing.T) {
+	five, four := contract.FeetOf(5000), contract.FeetOf(4000)
+	approach := contract.Element{Kind: contract.ElementClearedApproach, Procedure: "I09", Runway: "09"}
+	held := approach
+	held.Altitude = &four
+	on := func() *Flight {
+		at := Destination(runway09.Threshold, runway09.CourseDeg+180, 22)
+		return Airborne(State{Position: at, HeadingDeg: runway09.CourseDeg, GroundspeedKts: 210, AltitudeFt: 5000}, a320)
+	}
+	tests := map[string]struct {
+		said [][]contract.Element
+	}{
+		"with the turn onto final":          {said: [][]contract.Element{{contract.FlyHeading(94, contract.TurnEither), held}}},
+		"with no turn":                      {said: [][]contract.Element{{held}}},
+		"told to descend on the localizer":  {said: [][]contract.Element{{approach}, {contract.Descend(four)}}},
+		"cleared before it was down there":  {said: [][]contract.Element{{contract.Descend(four)}, {approach}}},
+		"the later level is the one it has": {said: [][]contract.Element{{contract.Descend(five)}, {held}}},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := on()
+			for _, elements := range tt.said {
+				f.Obey(elements, "KMIA", &miami{})
+			}
+			f.Advance(90)
+			assert.InDelta(t, 4000, f.State.AltitudeFt, 1, "down at the level it was told")
+			f.Obey([]contract.Element{contract.OnRunway(contract.ElementClearedLand, "09")}, "KMIA", &miami{})
+			for range 900 {
+				f.Advance(1)
+				if f.State.OnGround {
+					break
+				}
+				path := f.final.PathAltitudeFt(f.State.Position)
+				assert.LessOrEqual(t, f.State.AltitudeFt, max(4000, path+100))
+				assert.GreaterOrEqual(t, f.State.AltitudeFt, min(4000, path-150)-1, "it stays there until the path comes down to it")
+			}
+			assert.True(t, f.State.OnGround, "and follows the path to the runway")
+		})
+	}
+}
+
+func TestADescentOnThePathDoesNotTakeItBelowThePath(t *testing.T) {
+	at := Destination(runway09.Threshold, runway09.CourseDeg+180, 12)
+	f := Airborne(State{Position: at, HeadingDeg: runway09.CourseDeg, GroundspeedKts: 180, AltitudeFt: 3900}, a320)
+	f.Obey([]contract.Element{{Kind: contract.ElementClearedApproach, Procedure: "I09", Runway: "09"}}, "KMIA", &miami{})
+	f.Obey([]contract.Element{contract.Descend(contract.FeetOf(2000))}, "KMIA", &miami{})
+	for range 60 {
+		f.Advance(1)
+		assert.InDelta(t, f.final.PathAltitudeFt(f.State.Position), f.State.AltitudeFt, 100)
+	}
+}

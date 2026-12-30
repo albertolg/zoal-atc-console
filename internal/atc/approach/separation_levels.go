@@ -101,6 +101,15 @@ func levelsIssued(outcome contract.Outcome) []int {
 			}
 			continue
 		}
+		if event.Kind == eventApproachCleared {
+			// The level a clearance sends the aircraft down to is its own from
+			// then on, as much as one given alone.
+			payload, err := contract.DecodeEvent[approachCleared](contract.RoleApproach, event)
+			if feet := payload.Clearance.levelFt(); err == nil && feet > 0 {
+				out = append(out, feet)
+			}
+			continue
+		}
 		if event.Kind != eventAltitudeIssued {
 			continue
 		}

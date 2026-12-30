@@ -4950,3 +4950,59 @@ height. A pilot who never comes down gets there too, in five instructions at mos
 
 **Tests.** `high_on_final_test.go`, `TestAnAircraftTooHighOnFinalIsClearedWhereItCannotBeVectored`. Not measured in the arrivals model yet, and not verified in the
 simulator.
+
+## A150: the level to keep until established was through somebody else
+
+**What happened.** Simulated Denver, 29 December 2026 (kden/4). UAL1666 was held at 11,000 ft over SKW4741 at 9,000 and VOI760 at 10,000, both within 4 NM. It was
+turned onto the final to 26 with "maintain niner thousand until established". A pilot goes down at once, through both. In four such flights 89 of 239 clearances gave a
+level below the one the aircraft had, and in 40 of them somebody was within 5 NM in between. No flight showed the loss, because the simulated aircraft stayed where they
+were (A144). A real pilot flies it.
+
+**Why.** That level was looked at against the ground (`interceptOver`) and never against traffic. The same held for the altitude until a fix in a clearance
+from the arrival, and for a lower one a pilot asked for after the clearance.
+
+**What changed** (`until_level.go`).
+
+- Turned onto the final, whatever the way there: the altitude the final is joined at where it is free, else the next thousand feet that is.
+- **Where none is free, the aircraft is cleared and keeps the level it has.** It is never sent down through somebody.
+- Cleared from its arrival, the altitude until the fix is found the same way. If that leaves it too high to come down after the fix, it is vectored instead.
+- A pilot who asks for lower after the clearance gets the nearest level that is free, or is told it cannot be had because of traffic.
+- The level in a clearance is put on the shared record of levels, so nobody else is given it.
+
+First vectors, a clearance direct to a fix and one for a curved final were checked already.
+
+**Parallel finals.** Two aircraft each on its own final are lawfully side by side (FAA JO 7110.65 5-9-7). One already on a final is looked at only until this aircraft
+joins its own.
+
+**Tried and left out.** To hold back the clearance while traffic keeps the aircraft over the glidepath. In the arrivals model more were sent back out, and close pairs
+were more frequent, in each of the three forms tried.
+
+**Left open.** An aircraft that keeps its level can meet the final above the glidepath. It has to come down from there, or be given a lower level once one is free. A
+clearance that sends an aircraft up to the altitude the final is joined at is not looked at for traffic.
+
+**Measured** in the arrivals model, 480 new streams against the same without it, limits written first (severe pairs at most +5%, landings at least -1%). Severe
+pairs -2.1% [-6.0, +1.8], landings 0.0% [-0.2, +0.2]. With the level sent as data (A144) and the simulated pilot flying it: severe -3.0% [-6.7, +0.8], close pairs
+-3.6% [-6.3, -1.0], landings the same. A144 and the pilot without this check were +24.8%.
+
+**What pilots hear.** The same words, sometimes with a higher level: "maintain one one thousand until established".
+
+**Tests.** `until_level_internal_test.go`. Not verified in the simulator.
+
+## A144: the level to keep until established was said and not sent
+
+**What happened.** Simulated Denver, 29 December 2026 (kden/7). UAL2853 was at 11,000 ft, turned onto the final to 35R with "maintain one zero thousand until
+established on the localizer", and stayed at 11,000. UAL2273, at 11,000 as well, turned through it 0.60 NM away. UAL2814 did the same five minutes later, 0.86 NM
+from UAL2273. In that flight 11 of 50 clearances with such a level were joined above it, and never flown down to it.
+
+**Why.** An instruction goes to an aircraft the console flies as data beside the words. An approach clearance carried a level only with a fix to begin at, so the
+level until established was in the words alone.
+
+**What changed** (`Clearance.elements`). The cleared approach carries that level, and the one an arrival keeps until its fix, as feet or a flight level as it is
+said. It is the element's altitude field, which already existed, and is empty where there is no level. The simulated pilot's half is in
+`docs/architecture/traffic.md`.
+
+**What does not change.** The elements are not part of the frame a cockpit is sent (`gateway.Egress.Uplink`), so a plugin receives what it did before.
+
+**What pilots hear.** Nothing new.
+
+**Tests.** `TestAnArrivalPositionedToJoinIsTurnedOnAndCleared` and the arrival's in `arrival_test.go`. Not verified in the simulator.

@@ -112,9 +112,20 @@ type Clearance struct {
 	// and FromFt the altitude to cross it at, where it gives one.
 	From   string `json:"from,omitempty"`
 	FromFt int    `json:"fromFt,omitempty"`
+	// Until is the altitude its words keep the aircraft at until it is established, or
+	// until the fix they name; nil where they give none.
+	Until *contract.Altitude `json:"until,omitempty"`
 	// At is when it was decided. One the cockpit has said nothing about for
 	// long after that was never heard (unheard).
 	At time.Time `json:"at,omitzero"`
+}
+
+// levelFt is the level its words send the aircraft to; zero where they give none.
+func (c *Clearance) levelFt() int {
+	if c.Until != nil {
+		return c.Until.Feet
+	}
+	return c.FromFt
 }
 
 // awaited is its transmission while that still wants reading back.

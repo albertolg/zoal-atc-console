@@ -40,13 +40,18 @@ func (m *Module) assignmentElements(ctx context.Context, input contract.Input, a
 	return out
 }
 
-// levelElement is a level from where the aircraft is.
-func (m *Module) levelElement(ctx context.Context, input contract.Input, feet int) contract.Element {
-	altitude := contract.FeetOf(feet)
+// altitudeAt is a level as this field says it: a flight level or feet.
+func (m *Module) altitudeAt(ctx context.Context, input contract.Input, feet int) contract.Altitude {
 	airport := m.airportFor(ctx, input)
 	if airport.FlightLevel(float64(feet)) {
-		altitude = contract.FlightLevelOf(feet / 100)
+		return contract.FlightLevelOf(feet / 100)
 	}
+	return contract.FeetOf(feet)
+}
+
+// levelElement is a level from where the aircraft is.
+func (m *Module) levelElement(ctx context.Context, input contract.Input, feet int) contract.Element {
+	altitude := m.altitudeAt(ctx, input, feet)
 	observed := input.World.Ownship.AltitudeFtMSL
 	switch {
 	case observed <= 0:
@@ -73,6 +78,8 @@ func (c *Clearance) elements() []contract.Element {
 		if c.FromFt > 0 {
 			crossing := contract.FeetOf(c.FromFt)
 			element.Altitude = &crossing
+		} else {
+			element.Altitude = c.Until
 		}
 		out = append(out, element)
 	}
