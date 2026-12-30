@@ -26,3 +26,15 @@ func TestTypesFallInTheirPublishedCodeLetters(t *testing.T) {
 	_, found := sizes.AircraftSize(context.Background(), "ZZZZ")
 	assert.False(t, found, "a type the FAA does not publish has no size")
 }
+
+// The wheelbase is published for every type, and is what puts an aircraft back
+// from the place its nose gear stands on.
+func TestTypesCarryTheirPublishedWheelbase(t *testing.T) {
+	sizes := aircraft.FAACharacteristics()
+	for designator, feet := range map[string]float64{"C172": 5.4, "A320": 41.5, "B738": 51.2, "B77W": 102.4} {
+		size, found := sizes.AircraftSize(context.Background(), designator)
+		require.True(t, found, designator)
+		assert.InDelta(t, feet, size.WheelbaseFt, 0.01, designator)
+		assert.InDelta(t, feet*0.3048*0.9, size.NoseGearAheadMeters(), 0.01, designator)
+	}
+}

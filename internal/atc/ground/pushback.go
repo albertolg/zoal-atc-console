@@ -32,7 +32,9 @@ const (
 	atStandMeters = 40.0
 	// onStandMeters is how close to a stand one that Ground has told to hold is parked on it,
 	// and one beside the way is in nobody's. SKW5082 held at Denver 35 metres short of its own,
-	// and every aircraft that had stopped there itself stood within 12.
+	// and every aircraft that had stopped there itself stood within 12. It is measured from
+	// the nose gear, which is what stands on the stand's point: the aircraft reports itself
+	// behind that, a 777 by 28 metres (diagram.noseGearMeters).
 	onStandMeters = 15.0
 	// pushMaxMeters bounds the lead-in a push follows: a tug pushes an
 	// aircraft onto the taxiway behind it, not across the apron.

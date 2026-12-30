@@ -35,6 +35,19 @@ type diagram struct {
 	strips []strip
 	// stops is the steps from a runway's hold line toward that runway (stopsOf).
 	stops map[[2]string]bool
+	// noseGearAhead is how far ahead of where it reports itself a type's nose
+	// gear is, in metres (contract.AircraftSize): what stands on a stand's
+	// point. Nil where no sizes are published, which is 0 for every type.
+	noseGearAhead func(designator string) float64
+}
+
+// noseGearMeters is how far back from a stand's point an aircraft of a type
+// parked on it reports itself.
+func (d *diagram) noseGearMeters(designator string) float64 {
+	if d.noseGearAhead == nil {
+		return 0
+	}
+	return d.noseGearAhead(designator)
 }
 
 // avoiding is a copy of the diagram whose routes keep off the pavement some

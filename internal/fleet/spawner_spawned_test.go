@@ -225,7 +225,8 @@ func TestADepartureOfThePilotsFieldStandsAtAGateItHolds(t *testing.T) {
 	require.True(t, ok)
 	state, _ := r.fleet.state(flightID)
 	assert.Equal(t, motion.PhaseParked, state.Flight.Phase)
-	assert.Equal(t, motion.At(stand.LatitudeDeg, stand.LongitudeDeg), state.Flight.State.Position)
+	assert.Less(t, motion.DistanceNM(motion.At(stand.LatitudeDeg, stand.LongitudeDeg),
+		motion.NoseGear(state.Flight.State, state.Flight.Perf))*motion.MetresPerNM, 0.01, "its nose gear on the stand's point")
 	assert.Equal(t, "WEST", state.Base.AirportID)
 	assert.Equal(t, 1200, state.Base.TransponderCode, "no code until Delivery gives one")
 

@@ -1,394 +1,394 @@
-# FAA Aircraft Characteristics Database: wingspan (ft), engine class and length (ft) per ICAO designator.
+# FAA Aircraft Characteristics Database: wingspan (ft), engine class, length (ft) and wheelbase (ft) per ICAO designator.
 # source https://www.faa.gov/airports/engineering/aircraft_char_database/aircraft_data
-# fetched 2026-12-29
+# fetched 2026-12-30
 # sha256 3e68848b6bb99f9700e25d33c080b993a80dc962d581a391f89aee94b6c8fcb3
 # rows 388 designators 388
 # regenerate with scripts/fetch-faa-acd.sh
-A10	57.5	jet	53.3
-A124	240.5	jet	226.2
-A19N	117.5	jet	111.0
-A20N	117.5	jet	123.3
-A21N	117.5	jet	146.0
-A306	147.1	jet	177.4
-A30B	147.1	jet	175.5
-A310	144.0	jet	153.2
-A318	111.9	jet	103.2
-A319	117.5	jet	111.0
-A320	117.5	jet	123.3
-A321	117.5	jet	146.0
-A332	197.8	jet	193.6
-A333	197.8	jet	209.0
-A337	197.8	jet	207.0
-A338	210.0	jet	193.0
-A339	210.0	jet	208.9
-A342	197.8	jet	195.0
-A343	197.8	jet	209.0
-A345	208.2	jet	222.9
-A346	208.2	jet	247.2
-A359	212.4	jet	218.5
-A35K	212.4	jet	241.4
-A388	261.7	jet	238.6
-A400	139.1	turboprop	148.0
-A5	34.8	piston	23.0
-AA1	24.4	piston	19.3
-AA5	31.4	piston	22.0
-AC11	32.8	piston	24.9
-AC50	49.0	piston	36.8
-AC56	49.0	piston	36.8
-AC68	49.5	piston	35.1
-AC6L	44.1	piston	43.0
-AC80	46.7	turboprop	41.5
-AC90	52.1	turboprop	44.4
-AC95	52.1	turboprop	43.0
-AEST	36.7	piston	34.8
-AN12	124.8	turboprop	111.6
-AN72	104.6	jet	92.1
-AR11	36.0	piston	20.8
-ASTR	52.7	jet	55.6
-AT3T	51.1	turboprop	30.6
-AT43	80.7	turboprop	74.4
-AT44	80.7	turboprop	74.4
-AT45	80.7	turboprop	74.4
-AT46	80.7	turboprop	74.4
-AT5T	52.0	turboprop	27.0
-AT6T	56.0	turboprop	33.5
-AT72	88.8	turboprop	89.1
-AT73	88.7	turboprop	89.1
-AT75	80.6	turboprop	89.1
-AT76	88.7	turboprop	89.1
-AT8T	59.3	turboprop	37.5
-B18T	46.0	turboprop	44.3
-B190	58.0	turboprop	57.7
-B2	172.0	jet	69.0
-B350	57.9	turboprop	46.7
-B36T	33.5	piston	29.2
-B37M	117.8	jet	116.7
-B38M	117.8	jet	129.7
-B39M	117.8	jet	138.3
-B461	86.4	jet	85.9
-B462	86.4	jet	93.7
-B52	185.0	jet	160.9
-B703	145.8	jet	152.9
-B712	93.3	jet	124.0
-B721	108.0	jet	133.2
-B722	109.3	jet	153.2
-B732	93.0	jet	100.2
-B733	102.4	jet	109.6
-B734	94.8	jet	119.6
-B735	94.8	jet	101.8
-B736	117.4	jet	102.5
-B737	117.4	jet	110.3
-B738	117.4	jet	129.5
-B739	117.4	jet	138.2
-B741	195.7	jet	231.8
-B742	195.7	jet	231.8
-B743	195.7	jet	231.8
-B744	195.7	jet	231.9
-B748	224.4	jet	250.2
-B752	134.8	jet	155.3
-B753	134.8	jet	178.6
-B762	156.1	jet	159.2
-B763	167.0	jet	180.3
-B764	170.3	jet	201.3
-B772	199.9	jet	209.1
-B773	199.9	jet	209.1
-B778	235.4	jet	229.0
-B779	235.4	jet	251.8
-B77L	212.1	jet	209.1
-B77W	212.6	jet	242.3
-B788	197.3	jet	186.1
-B789	197.3	jet	206.1
-B78X	197.3	jet	224.1
-BA11	88.5	jet	93.5
-BCS1	115.1	jet	114.8
-BCS3	115.1	jet	127.0
-BE10	45.9	turboprop	39.9
-BE18	49.7	piston	35.3
-BE19	32.8	piston	25.7
-BE20	54.5	turboprop	43.8
-BE23	32.8	piston	25.7
-BE24	32.8	piston	25.7
-BE30	57.9	turboprop	46.7
-BE33	33.5	piston	26.7
-BE35	35.5	piston	25.2
-BE36	33.5	piston	27.5
-BE40	43.5	jet	48.4
-BE50	45.3	piston	31.5
-BE55	37.8	piston	28.0
-BE58	37.8	piston	29.8
-BE60	39.3	piston	33.8
-BE65	45.9	piston	35.5
-BE70	50.3	piston	35.5
-BE76	38.0	piston	29.0
-BE77	30.0	piston	24.0
-BE80	50.3	piston	35.5
-BE95	37.8	piston	25.9
-BE99	45.9	turboprop	44.6
-BE9L	50.3	turboprop	35.5
-BE9T	54.5	turboprop	35.5
-BL17	34.2	piston	26.3
-BL8	36.2	piston	23.0
-BLCF	213.0	jet	235.2
-BT36	37.8	piston	27.5
-C120	33.3	piston	21.5
-C130	132.6	turboprop	97.8
-C140	33.3	piston	21.5
-C150	33.2	piston	23.9
-C152	33.2	piston	24.1
-C160	131.2	turboprop	106.3
-C162	30.0	piston	22.8
-C17	169.8	jet	174.0
-C170	36.0	piston	25.0
-C172	36.1	piston	27.2
-C175	36.2	piston	25.0
-C177	35.5	piston	27.3
-C180	35.8	piston	25.6
-C182	36.0	piston	29.0
-C185	35.8	piston	25.6
-C188	41.7	piston	26.3
-C195	36.2	piston	27.3
-C206	36.0	piston	28.3
-C207	36.1	piston	31.5
-C208	52.1	turboprop	37.6
-C210	36.8	piston	28.2
-C212	62.3	turboprop	53.0
-C240	36.1	piston	25.2
-C25A	49.8	jet	47.7
-C25B	53.3	jet	51.2
-C25C	50.8	jet	53.3
-C25M	47.3	jet	42.6
-C303	39.0	piston	30.4
-C30J	132.6	turboprop	112.8
-C310	36.9	piston	32.0
-C320	36.9	piston	32.0
-C335	38.1	piston	34.3
-C340	38.1	piston	43.3
-C402	44.2	piston	36.4
-C404	46.3	piston	39.5
-C414	44.2	piston	36.4
-C421	44.2	piston	36.4
-C425	44.2	turboprop	35.8
-C441	49.3	turboprop	39.0
-C500	47.1	jet	43.5
-C501	47.1	jet	43.5
-C510	43.2	jet	40.6
-C525	46.9	jet	42.6
-C526	46.8	jet	42.6
-C550	51.7	jet	47.3
-C551	51.7	jet	47.7
-C55B	52.2	jet	47.7
-C560	54.1	jet	48.9
-C56X	56.3	jet	51.8
-C650	53.5	jet	55.5
-C680	63.1	jet	63.5
-C68A	72.3	jet	62.3
-C700	68.9	jet	73.2
-C72R	36.1	piston	27.2
-C750	63.6	jet	72.3
-C77R	35.5	piston	27.3
-C82R	36.0	piston	29.0
-CH7A	33.5	piston	22.1
-CH7B	33.5	piston	22.1
-CL30	63.8	jet	68.8
-CL35	68.9	jet	68.6
-CL41	36.5	jet	32.0
-CL60	64.3	jet	68.4
-CN35	84.7	turboprop	64.5
-COL3	36.1	piston	25.2
-COL4	36.1	piston	25.2
-COUR	39.0	piston	31.0
-CRJ1	69.6	jet	87.8
-CRJ2	68.7	jet	87.8
-CRJ7	76.3	jet	106.6
-CRJ9	81.5	jet	118.8
-CRUZ	28.8	piston	21.3
-CVLP	91.8	piston	79.2
-CVLT	105.3	turboprop	95.8
-D328	68.8	turboprop	69.8
-DA40	39.2	piston	26.3
-DA42	44.5	piston	28.1
-DC10	165.3	jet	181.6
-DC3	95.2	piston	64.7
-DC3S	90.0	piston	67.8
-DC3T	95.0	turboprop	67.8
-DC6	117.5	piston	100.6
-DC87	148.4	jet	187.7
-DC91	89.4	jet	104.4
-DC93	93.3	jet	119.3
-DC95	93.4	jet	133.6
-DH8A	85.0	turboprop	73.0
-DH8B	85.0	turboprop	73.0
-DH8C	90.0	turboprop	84.3
-DH8D	93.3	turboprop	107.8
-DHC2	48.0	piston	30.3
-DHC6	65.0	turboprop	51.8
-DHC7	93.0	turboprop	80.5
-DV20	35.7	piston	23.5
-E110	50.3	turboprop	50.3
-E120	64.9	turboprop	65.7
-E135	65.8	jet	93.4
-E145	65.8	jet	98.0
-E170	85.3	jet	98.1
-E190	94.2	jet	118.9
-E195	94.2	jet	126.8
-E290	110.6	jet	118.8
-E295	115.2	jet	136.2
-E35L	69.2	jet	86.4
-E45X	65.6	jet	98.0
-E50P	40.3	jet	42.1
-E545	66.4	jet	64.6
-E550	66.5	jet	68.0
-E55P	52.2	jet	51.3
-E75L	101.7	jet	106.0
-E75S	94.2	jet	103.9
-EA50	37.3	jet	33.1
-ERCO	30.0	piston	20.8
-EVOT	37.0	turboprop	30.0
-F15	42.8	jet	63.8
-F16	32.7	jet	49.4
-F18H	40.4	jet	56.0
-F18S	44.7	jet	60.1
-F22	44.5	jet	62.1
-F2TH	63.4	jet	66.3
-F406	49.5	turboprop	39.0
-F900	63.4	jet	66.3
-FA10	42.9	jet	45.5
-FA20	53.5	jet	56.3
-FA50	61.9	jet	60.8
-FA7X	86.0	jet	76.1
-FA8X	86.3	jet	80.2
-FDCT	28.1	piston	21.7
-G150	55.6	jet	56.8
-G164	42.3	piston	25.9
-G280	63.0	jet	66.8
-GA5C	86.3	jet	91.2
-GA6C	94.2	jet	96.1
-GA7	36.8	piston	28.7
-GALX	58.1	jet	62.3
-GC1	29.3	piston	20.8
-GL5T	94.0	jet	96.8
-GL7T	104.3	jet	110.6
-GLEX	94.0	jet	99.4
-GLF2	68.8	jet	79.9
-GLF3	77.8	jet	83.1
-GLF4	77.8	jet	88.3
-GLF5	93.5	jet	96.4
-GLF6	99.7	jet	99.8
-H25A	47.0	jet	50.5
-H25B	51.4	jet	51.2
-H25C	51.4	jet	53.9
-HA4T	61.8	jet	69.2
-HAWK	32.6	jet	37.4
-HDJT	39.9	jet	41.1
-HUSK	35.5	piston	22.6
-IL76	165.7	jet	152.9
-J328	68.8	jet	69.7
-JS31	52.0	turboprop	47.1
-JS32	52.0	turboprop	47.1
-JS41	60.4	turboprop	63.2
-K35R	130.8	jet	136.3
-KODI	45.0	turboprop	34.2
-L29B	54.3	jet	60.3
-L5	34.0	piston	24.1
-L8	35.0	piston	20.0
-LA4	38.0	piston	24.9
-LJ23	35.6	jet	43.3
-LJ24	35.6	jet	43.3
-LJ25	35.6	jet	47.6
-LJ31	43.8	jet	48.7
-LJ35	39.5	jet	48.7
-LJ40	47.8	jet	55.6
-LJ45	47.8	jet	58.0
-LJ55	43.8	jet	55.1
-LJ60	43.8	jet	58.7
-LJ70	50.9	jet	56.0
-LJ75	50.9	jet	58.0
-LNC4	32.6	piston	25.0
-LNP4	32.6	turboprop	25.0
-M20P	36.1	piston	26.8
-M20T	36.1	piston	26.8
-M5	30.8	piston	23.5
-MD11	170.5	jet	202.2
-MD81	107.9	jet	147.8
-MD82	107.9	jet	147.8
-MD83	107.9	jet	147.8
-MD87	107.9	jet	130.4
-MD88	107.9	jet	147.8
-MD90	107.9	jet	152.6
-MU2	39.2	turboprop	39.4
-MU30	43.5	jet	48.4
-NAVI	33.4	piston	27.5
-P180	46.0	turboprop	47.3
-P210	38.8	piston	28.2
-P28A	35.0	piston	23.8
-P28B	35.0	piston	24.7
-P28R	35.4	piston	24.7
-P28T	35.4	piston	24.7
-P3	99.7	turboprop	116.0
-P32R	36.2	piston	27.7
-P32T	36.2	piston	27.7
-P46T	43.0	turboprop	29.6
-P51	37.0	piston	32.3
-P68	39.4	piston	31.3
-P750	42.0	turboprop	38.8
-P8	123.6	jet	129.5
-PA11	35.5	piston	23.9
-PA12	35.5	piston	22.8
-PA16	29.3	piston	20.1
-PA18	35.3	piston	22.5
-PA20	29.3	piston	20.5
-PA22	29.3	piston	20.5
-PA23	37.2	piston	27.6
-PA24	36.0	piston	24.8
-PA25	36.2	piston	24.8
-PA27	37.2	piston	31.2
-PA30	36.8	piston	25.2
-PA31	40.7	piston	32.6
-PA32	36.2	piston	27.6
-PA34	38.9	piston	28.6
-PA36	38.8	piston	27.5
-PA38	34.0	piston	23.1
-PA44	38.6	piston	27.6
-PA46	43.0	piston	28.9
-PAT4	42.7	turboprop	34.7
-PAY1	42.7	piston	34.7
-PAY2	42.7	piston	34.7
-PAY3	47.7	turboprop	43.4
-PAY4	47.7	turboprop	43.4
-PC12	53.3	turboprop	47.3
-PC24	55.8	jet	55.3
-PRM1	44.5	jet	46.0
-R721	108.0	jet	133.2
-R722	108.0	jet	153.2
-RJ1H	86.4	jet	101.7
-RJ85	86.4	jet	93.7
-RV12	26.8	piston	19.9
-S108	33.9	piston	24.5
-S22T	38.3	piston	26.0
-SB20	81.3	turboprop	89.5
-SBR1	44.7	jet	46.9
-SBR2	44.7	jet	46.9
-SC7	64.9	turboprop	41.3
-SF34	74.6	turboprop	64.7
-SF50	38.7	jet	30.7
-SH33	74.7	turboprop	58.0
-SH36	74.8	turboprop	70.8
-SR20	38.3	piston	26.0
-SR22	38.3	piston	26.0
-SU95	91.2	jet	98.2
-SW3	46.3	turboprop	42.2
-SW4	57.0	turboprop	59.4
-T210	38.8	piston	28.2
-T28	40.1	piston	33.0
-T34P	33.3	turboprop	28.7
-T38	25.3	jet	46.3
-T6	42.0	piston	29.0
-TAYB	36.0	piston	22.0
-TB20	32.7	piston	25.4
-TBM7	41.6	turboprop	34.9
-TBM8	41.6	turboprop	34.9
-TBM9	42.1	turboprop	35.2
-TEX2	33.4	turboprop	33.2
-TOBA	32.8	piston	25.4
-V22	45.8	turboshaft	63.0
-WW24	44.8	jet	52.3
+A10	57.5	jet	53.3	17.9
+A124	240.5	jet	226.2	78.9
+A19N	117.5	jet	111.0	36.2
+A20N	117.5	jet	123.3	41.5
+A21N	117.5	jet	146.0	55.5
+A306	147.1	jet	177.4	61.0
+A30B	147.1	jet	175.5	60.8
+A310	144.0	jet	153.2	49.9
+A318	111.9	jet	103.2	33.6
+A319	117.5	jet	111.0	36.2
+A320	117.5	jet	123.3	41.5
+A321	117.5	jet	146.0	55.5
+A332	197.8	jet	193.6	72.8
+A333	197.8	jet	209.0	83.3
+A337	197.8	jet	207.0	83.3
+A338	210.0	jet	193.0	70.3
+A339	210.0	jet	208.9	79.8
+A342	197.8	jet	195.0	76.3
+A343	197.8	jet	209.0	83.3
+A345	208.2	jet	222.9	90.5
+A346	208.2	jet	247.2	107.9
+A359	212.4	jet	218.5	94.0
+A35K	212.4	jet	241.4	106.6
+A388	261.7	jet	238.6	104.6
+A400	139.1	turboprop	148.0	44.0
+A5	34.8	piston	23.0	6.6
+AA1	24.4	piston	19.3	4.1
+AA5	31.4	piston	22.0	5.6
+AC11	32.8	piston	24.9	6.8
+AC50	49.0	piston	36.8	14.0
+AC56	49.0	piston	36.8	16.7
+AC68	49.5	piston	35.1	14.0
+AC6L	44.1	piston	43.0	16.7
+AC80	46.7	turboprop	41.5	16.7
+AC90	52.1	turboprop	44.4	17.8
+AC95	52.1	turboprop	43.0	17.8
+AEST	36.7	piston	34.8	11.7
+AN12	124.8	turboprop	111.6	38.2
+AN72	104.6	jet	92.1	26.7
+AR11	36.0	piston	20.8	15.8
+ASTR	52.7	jet	55.6	24.1
+AT3T	51.1	turboprop	30.6	28.1
+AT43	80.7	turboprop	74.4	28.8
+AT44	80.7	turboprop	74.4	28.8
+AT45	80.7	turboprop	74.4	28.8
+AT46	80.7	turboprop	74.4	28.8
+AT5T	52.0	turboprop	27.0	30.5
+AT6T	56.0	turboprop	33.5	30.8
+AT72	88.8	turboprop	89.1	35.3
+AT73	88.7	turboprop	89.1	35.3
+AT75	80.6	turboprop	89.1	35.3
+AT76	88.7	turboprop	89.1	35.3
+AT8T	59.3	turboprop	37.5	23.8
+B18T	46.0	turboprop	44.3	30.0
+B190	58.0	turboprop	57.7	23.8
+B2	172.0	jet	69.0	43.2
+B350	57.9	turboprop	46.7	16.3
+B36T	33.5	piston	29.2	7.0
+B37M	117.8	jet	116.7	43.8
+B38M	117.8	jet	129.7	51.2
+B39M	117.8	jet	138.3	56.3
+B461	86.4	jet	85.9	36.8
+B462	86.4	jet	93.7	36.8
+B52	185.0	jet	160.9	49.2
+B703	145.8	jet	152.9	59.0
+B712	93.3	jet	124.0	57.8
+B721	108.0	jet	133.2	53.3
+B722	109.3	jet	153.2	63.3
+B732	93.0	jet	100.2	37.3
+B733	102.4	jet	109.6	40.8
+B734	94.8	jet	119.6	46.8
+B735	94.8	jet	101.8	36.3
+B736	117.4	jet	102.5	36.8
+B737	117.4	jet	110.3	41.3
+B738	117.4	jet	129.5	51.2
+B739	117.4	jet	138.2	56.3
+B741	195.7	jet	231.8	87.9
+B742	195.7	jet	231.8	87.9
+B743	195.7	jet	231.8	87.9
+B744	195.7	jet	231.9	87.9
+B748	224.4	jet	250.2	97.3
+B752	134.8	jet	155.3	60.0
+B753	134.8	jet	178.6	73.3
+B762	156.1	jet	159.2	64.6
+B763	167.0	jet	180.3	74.7
+B764	170.3	jet	201.3	85.8
+B772	199.9	jet	209.1	84.9
+B773	199.9	jet	209.1	102.4
+B778	235.4	jet	229.0	93.7
+B779	235.4	jet	251.8	106.1
+B77L	212.1	jet	209.1	90.5
+B77W	212.6	jet	242.3	102.4
+B788	197.3	jet	186.1	74.8
+B789	197.3	jet	206.1	84.8
+B78X	197.3	jet	224.1	94.8
+BA11	88.5	jet	93.5	34.5
+BCS1	115.1	jet	114.8	42.8
+BCS3	115.1	jet	127.0	48.0
+BE10	45.9	turboprop	39.9	13.9
+BE18	49.7	piston	35.3	30.0
+BE19	32.8	piston	25.7	6.2
+BE20	54.5	turboprop	43.8	15.0
+BE23	32.8	piston	25.7	5.9
+BE24	32.8	piston	25.7	5.9
+BE30	57.9	turboprop	46.7	16.3
+BE33	33.5	piston	26.7	7.3
+BE35	35.5	piston	25.2	7.3
+BE36	33.5	piston	27.5	6.7
+BE40	43.5	jet	48.4	19.3
+BE50	45.3	piston	31.5	7.1
+BE55	37.8	piston	28.0	7.0
+BE58	37.8	piston	29.8	8.0
+BE60	39.3	piston	33.8	7.0
+BE65	45.9	piston	35.5	12.3
+BE70	50.3	piston	35.5	12.3
+BE76	38.0	piston	29.0	7.4
+BE77	30.0	piston	24.0	4.9
+BE80	50.3	piston	35.5	12.3
+BE95	37.8	piston	25.9	7.2
+BE99	45.9	turboprop	44.6	17.8
+BE9L	50.3	turboprop	35.5	12.3
+BE9T	54.5	turboprop	35.5	12.3
+BL17	34.2	piston	26.3	6.7
+BL8	36.2	piston	23.0	15.5
+BLCF	213.0	jet	235.2	88.7
+BT36	37.8	piston	27.5	9.0
+C120	33.3	piston	21.5	17.3
+C130	132.6	turboprop	97.8	40.9
+C140	33.3	piston	21.5	17.6
+C150	33.2	piston	23.9	4.7
+C152	33.2	piston	24.1	5.0
+C160	131.2	turboprop	106.3	35.0
+C162	30.0	piston	22.8	6.0
+C17	169.8	jet	174.0	61.8
+C170	36.0	piston	25.0	5.6
+C172	36.1	piston	27.2	5.4
+C175	36.2	piston	25.0	5.5
+C177	35.5	piston	27.3	6.4
+C180	35.8	piston	25.6	20.2
+C182	36.0	piston	29.0	5.6
+C185	35.8	piston	25.6	20.6
+C188	41.7	piston	26.3	20.6
+C195	36.2	piston	27.3	20.3
+C206	36.0	piston	28.3	5.8
+C207	36.1	piston	31.5	6.8
+C208	52.1	turboprop	37.6	7.7
+C210	36.8	piston	28.2	6.0
+C212	62.3	turboprop	53.0	18.1
+C240	36.1	piston	25.2	7.7
+C25A	49.8	jet	47.7	17.8
+C25B	53.3	jet	51.2	20.0
+C25C	50.8	jet	53.3	21.2
+C25M	47.3	jet	42.6	15.3
+C303	39.0	piston	30.4	9.6
+C30J	132.6	turboprop	112.8	31.4
+C310	36.9	piston	32.0	9.2
+C320	36.9	piston	32.0	9.5
+C335	38.1	piston	34.3	10.0
+C340	38.1	piston	43.3	10.3
+C402	44.2	piston	36.4	8.8
+C404	46.3	piston	39.5	13.1
+C414	44.2	piston	36.4	3.5
+C421	44.2	piston	36.4	10.5
+C425	44.2	turboprop	35.8	10.5
+C441	49.3	turboprop	39.0	12.5
+C500	47.1	jet	43.5	17.8
+C501	47.1	jet	43.5	17.8
+C510	43.2	jet	40.6	14.3
+C525	46.9	jet	42.6	15.3
+C526	46.8	jet	42.6	15.3
+C550	51.7	jet	47.3	18.2
+C551	51.7	jet	47.7	18.5
+C55B	52.2	jet	47.7	18.5
+C560	54.1	jet	48.9	20.1
+C56X	56.3	jet	51.8	21.9
+C650	53.5	jet	55.5	21.3
+C680	63.1	jet	63.5	27.6
+C68A	72.3	jet	62.3	27.0
+C700	68.9	jet	73.2	31.6
+C72R	36.1	piston	27.2	5.4
+C750	63.6	jet	72.3	28.7
+C77R	35.5	piston	27.3	7.6
+C82R	36.0	piston	29.0	5.6
+CH7A	33.5	piston	22.1	15.9
+CH7B	33.5	piston	22.1	25.2
+CL30	63.8	jet	68.8	27.8
+CL35	68.9	jet	68.6	24.8
+CL41	36.5	jet	32.0	12.5
+CL60	64.3	jet	68.4	26.2
+CN35	84.7	turboprop	64.5	22.4
+COL3	36.1	piston	25.2	6.8
+COL4	36.1	piston	25.2	6.8
+COUR	39.0	piston	31.0	23.4
+CRJ1	69.6	jet	87.8	28.7
+CRJ2	68.7	jet	87.8	37.4
+CRJ7	76.3	jet	106.6	49.3
+CRJ9	81.5	jet	118.8	56.8
+CRUZ	28.8	piston	21.3	5.1
+CVLP	91.8	piston	79.2	25.5
+CVLT	105.3	turboprop	95.8	25.2
+D328	68.8	turboprop	69.8	25.0
+DA40	39.2	piston	26.3	5.8
+DA42	44.5	piston	28.1	4.9
+DC10	165.3	jet	181.6	72.4
+DC3	95.2	piston	64.7	36.3
+DC3S	90.0	piston	67.8	36.3
+DC3T	95.0	turboprop	67.8	38.2
+DC6	117.5	piston	100.6	30.8
+DC87	148.4	jet	187.7	60.8
+DC91	89.4	jet	104.4	47.4
+DC93	93.3	jet	119.3	53.2
+DC95	93.4	jet	133.6	43.7
+DH8A	85.0	turboprop	73.0	26.1
+DH8B	85.0	turboprop	73.0	26.1
+DH8C	90.0	turboprop	84.3	33.5
+DH8D	93.3	turboprop	107.8	45.8
+DHC2	48.0	piston	30.3	22.2
+DHC6	65.0	turboprop	51.8	12.2
+DHC7	93.0	turboprop	80.5	26.1
+DV20	35.7	piston	23.5	5.5
+E110	50.3	turboprop	50.3	17.0
+E120	64.9	turboprop	65.7	22.9
+E135	65.8	jet	93.4	40.8
+E145	65.8	jet	98.0	47.4
+E170	85.3	jet	98.1	33.8
+E190	94.2	jet	118.9	41.0
+E195	94.2	jet	126.8	48.0
+E290	110.6	jet	118.8	39.7
+E295	115.2	jet	136.2	48.0
+E35L	69.2	jet	86.4	40.8
+E45X	65.6	jet	98.0	47.4
+E50P	40.3	jet	42.1	16.8
+E545	66.4	jet	64.6	28.6
+E550	66.5	jet	68.0	25.4
+E55P	52.2	jet	51.3	20.5
+E75L	101.7	jet	106.0	37.4
+E75S	94.2	jet	103.9	37.4
+EA50	37.3	jet	33.1	14.0
+ERCO	30.0	piston	20.8	5.2
+EVOT	37.0	turboprop	30.0	10.3
+F15	42.8	jet	63.8	17.3
+F16	32.7	jet	49.4	12.9
+F18H	40.4	jet	56.0	17.6
+F18S	44.7	jet	60.1	17.6
+F22	44.5	jet	62.1	20.4
+F2TH	63.4	jet	66.3	24.3
+F406	49.5	turboprop	39.0	12.5
+F900	63.4	jet	66.3	25.9
+FA10	42.9	jet	45.5	18.9
+FA20	53.5	jet	56.3	18.7
+FA50	61.9	jet	60.8	23.7
+FA7X	86.0	jet	76.1	33.7
+FA8X	86.3	jet	80.2	33.7
+FDCT	28.1	piston	21.7	4.7
+G150	55.6	jet	56.8	24.1
+G164	42.3	piston	25.9	17.4
+G280	63.0	jet	66.8	30.1
+GA5C	86.3	jet	91.2	45.0
+GA6C	94.2	jet	96.1	45.0
+GA7	36.8	piston	28.7	6.2
+GALX	58.1	jet	62.3	24.3
+GC1	29.3	piston	20.8	12.6
+GL5T	94.0	jet	96.8	48.4
+GL7T	104.3	jet	110.6	44.2
+GLEX	94.0	jet	99.4	49.7
+GLF2	68.8	jet	79.9	36.0
+GLF3	77.8	jet	83.1	37.4
+GLF4	77.8	jet	88.3	38.1
+GLF5	93.5	jet	96.4	45.0
+GLF6	99.7	jet	99.8	45.0
+H25A	47.0	jet	50.5	18.4
+H25B	51.4	jet	51.2	21.0
+H25C	51.4	jet	53.9	22.7
+HA4T	61.8	jet	69.2	26.3
+HAWK	32.6	jet	37.4	11.3
+HDJT	39.9	jet	41.1	17.8
+HUSK	35.5	piston	22.6	16.7
+IL76	165.7	jet	152.9	48.5
+J328	68.8	jet	69.7	25.1
+JS31	52.0	turboprop	47.1	14.9
+JS32	52.0	turboprop	47.1	20.9
+JS41	60.4	turboprop	63.2	24.4
+K35R	130.8	jet	136.3	46.9
+KODI	45.0	turboprop	34.2	12.0
+L29B	54.3	jet	60.3	20.7
+L5	34.0	piston	24.1	14.4
+L8	35.0	piston	20.0	15.0
+LA4	38.0	piston	24.9	9.0
+LJ23	35.6	jet	43.3	15.7
+LJ24	35.6	jet	43.3	17.0
+LJ25	35.6	jet	47.6	17.0
+LJ31	43.8	jet	48.7	19.7
+LJ35	39.5	jet	48.7	25.0
+LJ40	47.8	jet	55.6	25.0
+LJ45	47.8	jet	58.0	25.0
+LJ55	43.8	jet	55.1	25.0
+LJ60	43.8	jet	58.7	25.0
+LJ70	50.9	jet	56.0	25.0
+LJ75	50.9	jet	58.0	25.0
+LNC4	32.6	piston	25.0	6.6
+LNP4	32.6	turboprop	25.0	6.3
+M20P	36.1	piston	26.8	6.6
+M20T	36.1	piston	26.8	6.6
+M5	30.8	piston	23.5	14.2
+MD11	170.5	jet	202.2	80.8
+MD81	107.9	jet	147.8	72.4
+MD82	107.9	jet	147.8	72.4
+MD83	107.9	jet	147.8	72.4
+MD87	107.9	jet	130.4	62.9
+MD88	107.9	jet	147.8	72.4
+MD90	107.9	jet	152.6	77.2
+MU2	39.2	turboprop	39.4	18.0
+MU30	43.5	jet	48.4	19.5
+NAVI	33.4	piston	27.5	5.9
+P180	46.0	turboprop	47.3	9.3
+P210	38.8	piston	28.2	6.1
+P28A	35.0	piston	23.8	6.2
+P28B	35.0	piston	24.7	6.5
+P28R	35.4	piston	24.7	7.9
+P28T	35.4	piston	24.7	7.9
+P3	99.7	turboprop	116.0	29.2
+P32R	36.2	piston	27.7	7.9
+P32T	36.2	piston	27.7	7.0
+P46T	43.0	turboprop	29.6	8.0
+P51	37.0	piston	32.3	16.3
+P68	39.4	piston	31.3	12.0
+P750	42.0	turboprop	38.8	10.2
+P8	123.6	jet	129.5	52.6
+PA11	35.5	piston	23.9	22.8
+PA12	35.5	piston	22.8	16.2
+PA16	29.3	piston	20.1	15.0
+PA18	35.3	piston	22.5	16.7
+PA20	29.3	piston	20.5	14.3
+PA22	29.3	piston	20.5	5.8
+PA23	37.2	piston	27.6	7.5
+PA24	36.0	piston	24.8	6.6
+PA25	36.2	piston	24.8	17.4
+PA27	37.2	piston	31.2	3.2
+PA30	36.8	piston	25.2	7.3
+PA31	40.7	piston	32.6	10.6
+PA32	36.2	piston	27.6	8.0
+PA34	38.9	piston	28.6	7.0
+PA36	38.8	piston	27.5	20.0
+PA38	34.0	piston	23.1	5.2
+PA44	38.6	piston	27.6	8.4
+PA46	43.0	piston	28.9	8.0
+PAT4	42.7	turboprop	34.7	10.7
+PAY1	42.7	piston	34.7	9.4
+PAY2	42.7	piston	34.7	9.4
+PAY3	47.7	turboprop	43.4	10.6
+PAY4	47.7	turboprop	43.4	10.6
+PC12	53.3	turboprop	47.3	10.2
+PC24	55.8	jet	55.3	25.4
+PRM1	44.5	jet	46.0	17.6
+R721	108.0	jet	133.2	50.5
+R722	108.0	jet	153.2	60.8
+RJ1H	86.4	jet	101.7	36.8
+RJ85	86.4	jet	93.7	36.8
+RV12	26.8	piston	19.9	5.4
+S108	33.9	piston	24.5	18.7
+S22T	38.3	piston	26.0	9.1
+SB20	81.3	turboprop	89.5	37.2
+SBR1	44.7	jet	46.9	13.9
+SBR2	44.7	jet	46.9	14.2
+SC7	64.9	turboprop	41.3	14.8
+SF34	74.6	turboprop	64.7	23.4
+SF50	38.7	jet	30.7	10.9
+SH33	74.7	turboprop	58.0	20.4
+SH36	74.8	turboprop	70.8	23.0
+SR20	38.3	piston	26.0	7.5
+SR22	38.3	piston	26.0	6.5
+SU95	91.2	jet	98.2	38.1
+SW3	46.3	turboprop	42.2	11.5
+SW4	57.0	turboprop	59.4	23.7
+T210	38.8	piston	28.2	6.0
+T28	40.1	piston	33.0	8.2
+T34P	33.3	turboprop	28.7	7.7
+T38	25.3	jet	46.3	18.7
+T6	42.0	piston	29.0	22.9
+TAYB	36.0	piston	22.0	16.3
+TB20	32.7	piston	25.4	6.1
+TBM7	41.6	turboprop	34.9	9.5
+TBM8	41.6	turboprop	34.9	9.6
+TBM9	42.1	turboprop	35.2	9.6
+TEX2	33.4	turboprop	33.2	7.7
+TOBA	32.8	piston	25.4	6.5
+V22	45.8	turboshaft	63.0	24.3
+WW24	44.8	jet	52.3	23.0

@@ -164,6 +164,22 @@ func (f *sky) Position(flightID string) (motion.State, bool) {
 	return flown.flight.State, true
 }
 
+// noseGear is where a flown flight's nose gear is now: what stands on a stand's
+// published place, which the aircraft's own position is back from.
+func (f *sky) noseGear(flightID string) (motion.Point, bool) {
+	state, found := f.Position(flightID)
+	if !found {
+		return motion.Point{}, false
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	if !found {
+		return motion.Point{}, false
+	}
+	return motion.NoseGear(state, flown.flight.Perf), true
+}
+
 // Ahead is a flown flight's newest sample: the future, for drawing.
 func (f *sky) Ahead(flightID string) (motion.Sample, bool) {
 	f.mu.Lock()

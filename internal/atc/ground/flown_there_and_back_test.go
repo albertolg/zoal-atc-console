@@ -50,7 +50,8 @@ func untilStopped(t *testing.T, f *motion.Flight) string {
 }
 
 func metresTo(f *motion.Flight, node contract.SurfaceNode) float64 {
-	return motion.DistanceNM(f.State.Position, motion.At(node.LatitudeDeg, node.LongitudeDeg)) * motion.MetresPerNM
+	// Its nose gear is what stops at a line.
+	return motion.DistanceNM(motion.NoseGear(f.State, f.Perf), motion.At(node.LatitudeDeg, node.LongitudeDeg)) * motion.MetresPerNM
 }
 
 // worldOf is the aircraft as Ground is shown it.

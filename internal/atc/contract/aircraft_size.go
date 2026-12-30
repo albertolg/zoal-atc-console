@@ -11,6 +11,23 @@ type AircraftSize struct {
 	Engine string `json:"engine,omitempty"`
 	// LengthFt is from nose to tail, 0 where it is not published.
 	LengthFt float64 `json:"length_ft,omitempty"`
+	// WheelbaseFt is from the nose gear back to the main gear, 0 where it is
+	// not published.
+	WheelbaseFt float64 `json:"wheelbase_ft,omitempty"`
+}
+
+// datumAlongWheelbase is how far back along its wheelbase an aircraft's centre
+// of gravity is from the nose gear: the nose gear carries about a tenth of the
+// weight.
+const datumAlongWheelbase = 0.9
+
+// NoseGearAheadMeters is how far ahead of the position an aircraft reports its
+// nose gear is, 0 where its wheelbase is not published. A simulator reports
+// the centre of gravity, which is also where a drawn model has its origin, and
+// a stand's point or a hold line is where the nose stops: an airliner at one
+// reports a place this far behind it.
+func (s *AircraftSize) NoseGearAheadMeters() float64 {
+	return s.WheelbaseFt * 0.3048 * datumAlongWheelbase
 }
 
 // CodeLetter is the ICAO aerodrome reference code letter for the wingspan

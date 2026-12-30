@@ -35,6 +35,9 @@ type Performance struct {
 type Size struct {
 	LengthM   float64 `json:",omitempty"`
 	WingspanM float64 `json:",omitempty"`
+	// NoseGearAheadM is how far ahead of the aircraft's position its nose gear
+	// is (nose.go).
+	NoseGearAheadM float64 `json:",omitempty"`
 }
 
 // Class is a kind of aircraft that flies alike: what its engines are, how
@@ -132,7 +135,8 @@ func ClassOf(icaoType string) Class {
 func PerformanceOf(icaoType string) Performance {
 	perf := performances[ClassOf(icaoType)]
 	if size, sized := sizes.AircraftSize(context.Background(), strings.ToUpper(strings.TrimSpace(icaoType))); sized {
-		perf.Size = Size{LengthM: size.LengthFt * metresPerFoot, WingspanM: size.WingspanFt * metresPerFoot}
+		perf.Size = Size{LengthM: size.LengthFt * metresPerFoot, WingspanM: size.WingspanFt * metresPerFoot,
+			NoseGearAheadM: size.NoseGearAheadMeters()}
 	}
 	return perf
 }

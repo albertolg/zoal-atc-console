@@ -174,7 +174,13 @@ func (f *Flight) ownNavigation() (Point, bool) {
 	return f.now.Toward, f.now.HasToward
 }
 
-// Parked is an aircraft standing at a stand.
+// OnStand is an aircraft parked on a stand, its nose gear on the stand's
+// published point: the aircraft itself is that far back from it (nose.go).
+func OnStand(stand Point, headingDeg, elevationFt float64, perf Performance) *Flight {
+	return Parked(behindNoseGear(stand, headingDeg, perf.Size.NoseGearAheadM), headingDeg, elevationFt, perf)
+}
+
+// Parked is an aircraft standing parked where it is.
 func Parked(position Point, headingDeg, elevationFt float64, perf Performance) *Flight {
 	f := &Flight{
 		State: State{Position: position, HeadingDeg: headingDeg, AltitudeFt: elevationFt, OnGround: true},
@@ -199,6 +205,7 @@ func Airborne(s State, perf Performance) *Flight {
 // before it.
 func (f *Flight) Taxi(route, holdShort []Point) {
 	f.taxi, f.push, f.State.Backward = NewTaxi(route, holdShort), nil, false
+	f.taxi.now.NoseM = f.Perf.Size.NoseGearAheadM
 	f.steerer, f.Phase, f.now.Paused, f.now.LiningUp = f.taxi, PhaseTaxiing, false, false
 	f.now.ToStand, f.now.AtStand = false, false
 }
@@ -221,7 +228,7 @@ func (f *Flight) Pushback(route []Point, facingDeg float64) {
 	if !f.State.OnGround || len(route) < 2 {
 		return
 	}
-	f.push, f.taxi, f.steerer = NewPush(route, f.State.HeadingDeg, facingDeg), nil, nil
+	f.push, f.taxi, f.steerer = NewPush(pushFrom(f.State, route), f.State.HeadingDeg, facingDeg), nil, nil
 	f.Phase, f.now.Paused = PhasePushback, false
 	f.now.ToStand, f.now.AtStand = false, false
 }
@@ -290,7 +297,7 @@ func (f *Flight) LineUp(runway Runway) {
 		stops = f.taxi.now.Stops
 	}
 	f.taxi = NewTaxi(route, holds)
-	f.taxi.now.Stops = stops
+	f.taxi.now.Stops, f.taxi.now.NoseM = stops, f.Perf.Size.NoseGearAheadM
 	f.steerer, f.Phase, f.now.Paused, f.now.LiningUp = f.taxi, PhaseTaxiing, false, true
 }
 

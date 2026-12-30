@@ -337,7 +337,15 @@ func (m *Module) field(ctx context.Context, input contract.Input) (*diagram, str
 	if issue != "" {
 		return nil, issue
 	}
-	return newDiagram(surface), ""
+	d := newDiagram(surface)
+	d.noseGearAhead = func(designator string) float64 {
+		if m.sizes == nil || designator == "" {
+			return 0
+		}
+		size, _ := m.sizes.AircraftSize(ctx, designator)
+		return size.NoseGearAheadMeters()
+	}
+	return d, ""
 }
 
 // channelFor is what a role transmits on at this field, or zero where nothing
