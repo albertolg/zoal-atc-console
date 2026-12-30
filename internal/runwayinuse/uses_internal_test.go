@@ -61,6 +61,60 @@ func TestAHubsJetsAreSharedOverTheRunwaysItReallyUses(t *testing.T) {
 	assert.Equal(t, atlanta(), airport, "the shared dataset is not changed")
 }
 
+// westerly is one flow of a field as apt.dat writes it.
+func westerly(icao string, rules ...navdata.FlowRule) *navdata.Airport {
+	airport := &navdata.Airport{ICAO: icao, Flows: []navdata.Flow{{Name: "Westerly flow", Runways: rules}}}
+	for _, rule := range rules {
+		airport.Surface.Runways = append(airport.Surface.Runways,
+			contract.Runway{Ends: []contract.RunwayEnd{{Ident: rule.Runway}}})
+	}
+	return airport
+}
+
+// jetsMay is the runway ends of the westerly flow left to a jet.
+func jetsMay(airport *navdata.Airport, operation contract.RunwayOperation) []string {
+	var ends []string
+	for _, rule := range usesFor(airport, "Westerly flow", contract.RunwayQuery{Operation: operation}, "jets", nil) {
+		ends = append(ends, rule.Runway)
+	}
+	return ends
+}
+
+// Los Angeles lands on the outer runway of each pair and departs from the inner
+// one. apt.dat gives a jet 24R and 24L alone.
+func TestLosAngelesUsesBothPairs(t *testing.T) {
+	others := []string{"jets", "turboprops", "props", "helos", "fighters"}
+	airport := westerly("KLAX",
+		navdata.FlowRule{Runway: "24R", Operations: []string{"arrivals"}, Classes: others},
+		navdata.FlowRule{Runway: "24L", Operations: []string{"departures"}, Classes: others},
+		navdata.FlowRule{Runway: "25R", Operations: []string{"departures"}, Classes: []string{"heavy"}},
+		navdata.FlowRule{Runway: "25L", Operations: []string{"arrivals"}, Classes: []string{"heavy"}},
+	)
+	assert.Equal(t, []string{"24R"}, jetsMay(airport, contract.RunwayArrival), "as apt.dat writes it")
+
+	corrected := withUses(airport, preferences["KLAX"].Uses)
+	assert.Equal(t, []string{"24R", "25L"}, jetsMay(corrected, contract.RunwayArrival))
+	assert.Equal(t, []string{"24L", "25R"}, jetsMay(corrected, contract.RunwayDeparture))
+}
+
+// Phoenix lands on 25L and 26 and departs from 25R. apt.dat lands a jet on 25R
+// and names nothing for it to depart from, so it was given the runways the
+// propeller aircraft use.
+func TestPhoenixJetsDepartFromTheRunwayBetween(t *testing.T) {
+	small := []string{"turboprops", "props"}
+	airport := westerly("KPHX",
+		navdata.FlowRule{Runway: "26", Operations: []string{"arrivals", "departures"}, Classes: small},
+		navdata.FlowRule{Runway: "25R", Operations: []string{"arrivals"}, Classes: []string{"heavy", "jets", "fighters"}},
+		navdata.FlowRule{Runway: "25L", Operations: []string{"arrivals", "departures"}, Classes: []string{"turboprops", "props", "helos"}},
+	)
+	assert.Equal(t, []string{"25R"}, jetsMay(airport, contract.RunwayArrival), "as apt.dat writes it")
+	assert.Equal(t, []string{"26", "25L"}, jetsMay(airport, contract.RunwayDeparture), "as apt.dat writes it")
+
+	corrected := withUses(airport, preferences["KPHX"].Uses)
+	assert.Equal(t, []string{"26", "25L"}, jetsMay(corrected, contract.RunwayArrival))
+	assert.Equal(t, []string{"25R"}, jetsMay(corrected, contract.RunwayDeparture))
+}
+
 // An end the table does not name keeps its flow's row, and one the flow writes
 // twice becomes one use.
 func TestUsesCorrectOnlyTheEndsTheyName(t *testing.T) {
