@@ -291,3 +291,59 @@ func TestADepartureWhoseLastClearanceWasNotPlayedIsSentToDeparture(t *testing.T)
 	reportAfter(t, h, 30*time.Second)
 	assert.Equal(t, string(contract.RoleDeparture), towerState(t, h).HandedTo)
 }
+
+// lost28R is UAL723 at the line on Victor six for 28R, with GJS4613 on November beside its
+// way out: cleared, stood there, lost the clearance, and calls ready again.
+func lost28R(t *testing.T, others ...contract.AircraftState) (*scenario.Harness, *authority, *contract.Transmission) {
+	t.Helper()
+	h, runways := towerAt28R(t, endOf28R(), "departure_request")
+	cleared, err := h.World(seenFrom(ual723, others...)).Pilot(t.Context(), "ready runway two eight right")
+	require.NoError(t, err)
+	require.NotNil(t, cleared.Transmission)
+	require.Contains(t, cleared.Transmission.Text, "cleared for takeoff")
+	delivered(t, h, cleared.Transmission.ID, true)
+	silentFor(t, h, 90*time.Second)
+	delivered(t, h, hears(t, h, 30*time.Second, "TEST123, you are cleared for takeoff runway two eight right, say intentions.").ID, true)
+	silentFor(t, h, time.Minute)
+	delivered(t, h, hears(t, h, 30*time.Second,
+		"TEST123, cancel takeoff clearance, hold position, hold short of runway two eight right, advise when ready.").ID, true)
+	reportAfter(t, h, 30*time.Second)
+	again, err := h.Pilot(t.Context(), "ready runway two eight right")
+	require.NoError(t, err)
+	require.NotNil(t, again.Transmission)
+	return h, runways, again.Transmission
+}
+
+// It had 28R for three and a half minutes with GJS4613 across its way. Cleared again as it
+// called, it would have it for as long again, and those on Yankee would not go.
+func TestADepartureThatLostItsClearanceBesideAnotherLetsTheOthersGoFirst(t *testing.T) {
+	h, runways, said := lost28R(t, gjs4613)
+	assert.Equal(t, "TEST123, hold short of runway two eight right, traffic departing.", said.Text)
+	delivered(t, h, said.ID, true)
+	silentFor(t, h, 5*time.Minute)
+	assert.False(t, holds28R(runways))
+	_, spot := runways.held("KORD", contract.LineUpSpot("28R"))
+	assert.False(t, spot, "nor the place on the runway")
+
+	var after time.Duration
+	for ; after < 10*time.Minute; after += 30 * time.Second {
+		if cleared := reportAfter(t, h, 30*time.Second).Transmission; cleared != nil {
+			assert.Contains(t, cleared.Text, "cleared for takeoff")
+			break
+		}
+	}
+	assert.InDelta(t, 4, after.Minutes(), 1, "and not for ever, since GJS4613 waits for it to go")
+}
+
+func TestADepartureThatLostItsClearanceGoesWhenItsWayIsFree(t *testing.T) {
+	h, _, said := lost28R(t, gjs4613)
+	delivered(t, h, said.ID, true)
+	h.World(seenFrom(ual723))
+	cleared := reportAfter(t, h, 30*time.Second)
+	require.NotNil(t, cleared.Transmission)
+	assert.Contains(t, cleared.Transmission.Text, "cleared for takeoff")
+
+	yankee := facingAt(41.970010, -87.884440, 180)
+	_, _, said = lost28R(t, yankee)
+	assert.Contains(t, said.Text, "cleared for takeoff", "one on Yankee is not beside its way")
+}

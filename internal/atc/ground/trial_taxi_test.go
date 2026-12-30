@@ -32,6 +32,14 @@ func denverFor(t *testing.T, callsign, destination string, inUse *string, zones 
 		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
 			return surface, true, nil
 		}),
+		// As the FAA publishes them (internal/aircraft/faa_acd.tsv).
+		Sizes: contract.AircraftSizesFunc(func(_ context.Context, designator string) (contract.AircraftSize, bool) {
+			size, known := map[string]contract.AircraftSize{
+				"A20N": {WingspanFt: 117.5, LengthFt: 123.3}, "B738": {WingspanFt: 117.4, LengthFt: 129.5},
+				"E75L": {WingspanFt: 101.7, LengthFt: 106}, "CRJ7": {WingspanFt: 76.3, LengthFt: 106.6},
+			}[designator]
+			return size, known
+		}),
 	}))
 	require.NoError(t, err)
 	h.Flight(contract.FlightView{ID: callsign, Callsign: callsign})

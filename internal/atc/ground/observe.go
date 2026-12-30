@@ -111,6 +111,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 			return outcome, err
 		}
 	}
+	noteLocked(rec, state, input, order)
 	if order.waitFor != nil {
 		if outcome, decided, err := stopForJoin(rec, state, input, order); decided || err != nil {
 			return outcome, err

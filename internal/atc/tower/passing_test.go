@@ -68,3 +68,72 @@ func TestAnAircraftThatDoesNotGoPastTheLineIsStopped(t *testing.T) {
 	reportAfter(t, h, 5*time.Second)
 	assert.False(t, holds28R(runways))
 }
+
+// The recorded places at O'Hare of GJS4613, going to 22L by November and Victor six past the
+// end of 28R, and of UAL723 at the line on Victor six for 28R, facing it.
+var (
+	gjs4613 = facingAt(41.970340, -87.883400, 79.5)
+	ual723  = facingAt(41.970920, -87.882750, 203.7)
+)
+
+// passingTheEnd is GJS4613 calling at the line on November, with these others about it.
+func passingTheEnd(t *testing.T, others ...contract.AircraftState) (*scenario.Harness, *authority, string) {
+	t.Helper()
+	h, runways := towerAt28R(t, endOf28R(), "crossing_request")
+	lent := lentToCross("28R", "22L")
+	payload, err := json.Marshal(map[string]any{
+		"runway": "28R", "callsign": "TEST123", "purpose": "crossing", "destination": "22L",
+		"passing": map[string]float64{"latitudeDeg": 41.970884, "longitudeDeg": -87.882803},
+	})
+	require.NoError(t, err)
+	lent.Payload = payload
+	_, err = h.Coordination(t.Context(), lent)
+	require.NoError(t, err)
+	said := checksIn(t, h.World(seenFrom(gjs4613, others...)))
+	require.NotNil(t, said.Transmission)
+	return h, runways, said.Transmission.Text
+}
+
+// GJS4613 was sent past the end of 28R and stopped for UAL723, which stood in its way. 28R
+// was held for it for the last 138 minutes of the flight, and nobody left.
+func TestNobodyIsSentPastTheLineTowardAnAircraftInItsWay(t *testing.T) {
+	const held = "TEST123, hold short of runway two eight right."
+	coming := seenFrom(gjs4613, facingAt(41.971400, -87.882802, 180))
+	coming.Tracks[0].Motion, coming.Tracks[0].GroundspeedKts, coming.Tracks[0].GroundTrackDeg = contract.MotionMoving, 12, 180
+
+	h, runways, said := passingTheEnd(t, ual723)
+	assert.Equal(t, held, said)
+	assert.False(t, holds28R(runways), "28R is free for whoever waits on Yankee")
+
+	h.World(coming)
+	assert.Nil(t, reportAfter(t, h, 30*time.Second).Transmission, "another comes down Victor six toward it")
+
+	h.World(seenFrom(gjs4613))
+	sent := reportAfter(t, h, 30*time.Second)
+	require.NotNil(t, sent.Transmission, "it need not call again")
+	assert.Equal(t, proceedPast28R, sent.Transmission.Text)
+	assert.True(t, holds28R(runways))
+}
+
+func TestWhoIsNotInTheWayPastTheLineDoesNotHoldIt(t *testing.T) {
+	for name, other := range map[string]contract.AircraftState{
+		"ENY4212 at the line on Yankee":    facingAt(41.970010, -87.884440, 180),
+		"ENY4131 behind it on November":    facingAt(41.970300, -87.883760, 82),
+		"one farther on than it has to go": facingAt(41.972200, -87.882802, 0),
+		"one on November past Victor six":  facingAt(41.970446, -87.881900, 90),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, _, said := passingTheEnd(t, other)
+			assert.Equal(t, proceedPast28R, said)
+		})
+	}
+	t.Run("one ahead of it going the same way", func(t *testing.T) {
+		h, _, _ := passingTheEnd(t, ual723)
+		view := seenFrom(gjs4613, facingAt(41.971000, -87.882802, 0))
+		view.Tracks[0].Motion, view.Tracks[0].GroundspeedKts, view.Tracks[0].GroundTrackDeg = contract.MotionMoving, 12, 0
+		h.World(view)
+		sent := reportAfter(t, h, 30*time.Second)
+		require.NotNil(t, sent.Transmission)
+		assert.Equal(t, proceedPast28R, sent.Transmission.Text)
+	})
+}

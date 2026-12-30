@@ -1670,8 +1670,8 @@ asked at all: an airliner passing over at 13,000 feet counted.
 - An aircraft nearer a parallel's centreline than this runway's is on the parallel's
   final. It no longer makes another arrival number two, or holds a crossing.
 - It no longer holds a departure either, where the centrelines are 700 feet apart or more
-  and the field reports basic VFR (FAA JO 7110.65 3-8-3). Closer together, in worse
-  weather or with no fresh report, it holds the departure as before.
+  and the field reports basic VFR (FAA JO 7110.65 3-8-3). Closer together,
+  it holds the departure as before. In worse weather or with no fresh report, T118.
 - An aircraft higher than 1,500 feet above the field plus 600 feet for each mile out is
   passing over, not landing.
 
@@ -3293,3 +3293,112 @@ offer (`way_beyond.go`). The check that Ground has it again is the last before t
 asked only when the crossing could otherwise be given. The question goes to the Ground position that lent the
 aircraft, every 15 seconds until it is answered. The answer clears nobody by itself: every check is made again.
 An aircraft that only passes the hold line gives nothing back. The reasons and the numbers are in G142 (`docs/ground.md`).
+
+## T118: a departure beside an arrival to a parallel, when the tower cannot see
+
+**What happened.** Found on paper, before Denver lands on 34R beside departures off 34L. In weather below basic VFR a departure was held
+only for an arrival within 450 metres of its own centreline and three miles of its own threshold. O'Hare's 27C beside 27L (1,612 feet) and
+Detroit's 21L beside 21R (2,001) held nobody. Atlanta's 26R beside 26L (1,005) did. An arrival within a mile to either side and six miles
+out also kept a departure from lining up, on however distant a parallel.
+
+**The rule.** FAA JO 7110.65 5-8-4: "Except as provided in paragraph 5-8-5 [...] separate a departing aircraft from an arriving aircraft on
+final approach by a minimum of 2 miles if separation will increase to a minimum of 3 miles [...] within 1 minute after takeoff." Its note:
+the departure may go "so long as an arriving aircraft is no closer than 2 miles from the runway at the time", which is "the time the
+departing aircraft commences takeoff roll". 5-8-5 authorizes the two together "if the departure course diverges immediately by at least 30
+degrees from the missed approach course" and the centerlines are 2,500 feet apart with even thresholds; with staggered ones, "at least 1,000
+feet apart and the landing thresholds are staggered at least 500 feet for each 100 feet less than 2,500" for an arrival to the nearer
+runway, and more than 2,500 "by at least 100 feet for each 500 feet the landing thresholds are staggered" for one to the farther.
+Runways that diverge by 15 degrees and do not touch are exempt too. 7-2-1 a 2 lets the tower use visual separation instead where it sees the
+aircraft, but not where wake turbulence separation is required.
+
+**What changed** (`arrival_beside.go`).
+- Below basic VFR, or with no fresh report, a departure is not cleared for takeoff beside an arrival to a parallel closer than 5-8-5 asks,
+  from two miles out, and what it flies before the roll begins, until it is on the ground. The roll is counted 15 seconds after the clearance
+  from the runway and 45 from the hold line, as in T89. In kden/6, kden/7 and kord/23 40 knots came after 28 and 48 in the middle.
+- The distance is measured to the arrival's own threshold.
+- The departure lines up and waits. From its runway it needs a gap of 2.6 miles, from the hold line 3.75.
+- An arrival to a parallel far enough away no longer keeps it from lining up either.
+- The departure takes no hold, and no arrival is sent around for it.
+- In basic VFR nothing changes. An arrival that has gone around was seen already, in any weather, as an aircraft ahead in the air.
+
+Denver's 34R is 2,589 feet from 34L and its threshold 4,435 feet farther on: 3,387 feet would be enough, so it holds 34L.
+
+**What a pilot hears.** No new words: "line up and wait" where it was "hold short, landing traffic", then the takeoff clearance without calling
+again.
+
+**What it costs.** An estimate: the recorded flights of 6 to 12 December 2026, the weather reported then, the runways this console would choose,
+one take-off every 75 seconds at most.
+
+| Departing beside | Off in such weather, of the week | Held before | Held now, median, longest | Busiest such hour, no rule, before, now |
+| --- | --- | --- | --- | --- |
+| Atlanta 26L, 26R | 121 of 1,708 | 57 | 69, 60, 195 s | 28, 28, 28 |
+| Atlanta 08R, 08L | 551 of 1,786 | 92 | 103, 55, 105 s | 48, 46, 46 |
+| O'Hare 10L, 10C | 227 of 602 | 41 | 38, 45, 160 s | 48, 48, 47 |
+| O'Hare 27L, 27C | 32 of 1,454 | 0 | 19, 50, 140 s | 32, 32, 32 |
+| Detroit 21R, 21L | 114 of 1,115 | 0 | 27, 55, 105 s | 27, 27, 27 |
+| Denver 34L, 34R, were it landed on | 226 of 1,101 | 0 | 50, 50, 115 s | 47, 47, 46 |
+
+With a queue that never ends, one departure goes in each gap: 33 an hour with arrivals every 4.4 miles, the closest recorded in kord/23 and
+kden/3, 41 every 3.5 and 27 every 3, against 48 with none. Arrivals less than about 2.6 miles apart would leave no gap.
+
+**Left as it is.**
+- The 30 degrees of 5-8-5. No missed approach is known here, so where the runways are far enough apart the departure goes, as before.
+- Whether the distance grows to three miles within a minute is not worked out. The note's two miles are what is kept.
+- A departure slower to roll than counted. After 90 seconds without moving it loses its clearance if an arrival is then inside two miles.
+- Wake turbulence in good weather (5-8-5 NOTE, 7-2-1), beside a heavy arrival that goes around.
+
+**Tests.** `arrival_beside_test.go`, on the thresholds of Atlanta 26L and 26R and Denver 34L and 34R. Not verified in the simulator.
+
+## T119: sent past the end of a runway toward an aircraft standing in its way
+
+**What happened.** Simulated O'Hare, 29 December 2026 (kord/24). GJS4613 went to 22L by November and Victor six, past the end of 28R.
+UAL723 stood at the line on Victor six for 28R, facing it. At minute 42.1 Tower told GJS4613 to proceed past the 28R line. It moved 35
+metres and stopped 60 metres short of UAL723. 28R was held for it to the end, 138 minutes, and nobody left.
+
+**Why.** Tower asks for room on the far side of a runway before a crossing (T62), and skipped that for an aircraft that stays on this
+side (T112). It asked for nothing in its place. Once an aircraft has gone more than 20 metres its crossing is renewed for as long as it takes,
+moving or not, because it is past the hold line. The record of that says `"moving": true`, which means only that
+the renewal is not the one it is allowed at the line.
+
+**What changed** (`inTheWayBeyond`, in `passing.go`). Before an aircraft is sent past a line, the taxiway from its own line to the last
+one, and 85 metres on, has to have nobody standing on it or coming the other way. One going the same way is followed. The aircraft is
+cleared when the way is free, without calling again.
+
+**Checked against the recordings.** Of the 23 such clearances at O'Hare in kord/23 and kord/24 it holds this one and no other.
+
+**What a pilot hears.** "Hold short of runway two eight right", with no reason.
+
+**Left as it is.**
+- One that stops for somebody after it was sent past the line still holds the runway for as long as it stands there. It is where the
+  line keeps aircraft out for others to land and depart, so giving the runway back is a decision about separation. So is whether a departure
+  from an entry it does not pass may go meanwhile (T105).
+- The two still face each other, and neither can go. Ground had offered GJS4613 and sent UAL723 to that line within three seconds.
+
+**Tests.** `TestNobodyIsSentPastTheLineTowardAnAircraftInItsWay` and `TestWhoIsNotInTheWayPastTheLineDoesNotHoldIt`, on the
+recorded positions. Not verified in the simulator.
+
+## T120: a departure that could not go was cleared again as soon as it called
+
+**What happened.** The same flight, before T119. UAL723 stood at the line on Victor six and was cleared for takeoff from 28R at minute 38.4.
+GJS4613 stood on November, 23 metres to the side of UAL723's way out. The simulated pilot stops for anything within 25 metres of its way, facing
+any way since #1770, so UAL723 did not move ("waiting for traffic ahead", GJS4613). The clearance was taken back at 41.9 (T93). In
+kord/23 it had stood at the same place with ENY3681 there, and taxied past.
+
+**Why it matters now.** Tower counts 20 metres (T78, T94), because the one on November can be waiting for the departure to go. So
+it would clear UAL723 again at its next call, for three and a half minutes in each five, and those on Yankee would go in between. In the flight that did
+not happen only because GJS4613 had moved.
+
+**What changed** (`besideItsWayStill`, in `departure_standing.go`). A departure that lost its takeoff clearance is held short for ten
+minutes after that while somebody stands at another entry within 30 metres of its way out. It keeps neither the runway nor the
+line-up spot. It is cleared without calling again when that one has gone, or after the ten minutes. The time is the one the cancellation
+already records (`owedSince`), so the state has nothing new.
+
+**Why not for ever.** The one beside it may be waiting for it, as in T78, and a pilot who was only slow could then never leave.
+
+**What a pilot hears.** "Hold short of runway two eight right, traffic departing", in place of a second takeoff clearance.
+
+**Left as it is.** UAL723 and GJS4613 still stand there until Ground sends one of them another way. Every ten minutes UAL723 has the
+runway for three and a half.
+
+**Tests.** `TestADepartureThatLostItsClearanceBesideAnotherLetsTheOthersGoFirst` and
+`TestADepartureThatLostItsClearanceGoesWhenItsWayIsFree`, on the recorded positions. Not verified in the simulator.

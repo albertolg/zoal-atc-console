@@ -76,10 +76,10 @@ func TestAnArrivalToTheParallelDoesNotHoldADeparture(t *testing.T) {
 	assert.Contains(t, ask(inbound(holdingShortOf24L(), 33.9562, -118.3622, 800)), "cleared for takeoff")
 }
 
-// The two are too close together to be used at once when nobody can see.
+// When nobody can see, it waits on its runway for the arrival to land.
 func TestAnArrivalToTheParallelHoldsADepartureInPoorVisibility(t *testing.T) {
 	_, ask := losAngeles(t, 1600, "24L", "departure_request")
-	assert.Contains(t, ask(inbound(holdingShortOf24L(), 33.9562, -118.3622, 800)), "hold short of runway two four left")
+	assert.Contains(t, ask(inbound(holdingShortOf24L(), 33.9562, -118.3622, 800)), "line up and wait")
 }
 
 // An arrival to 24L itself still holds it.

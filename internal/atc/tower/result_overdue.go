@@ -205,6 +205,9 @@ func (m *Module) takeoffStillPossible(ctx context.Context, surface contract.Surf
 	if _, overhead := m.arrivalOverhead(ctx, input, surface, on); overhead {
 		return false
 	}
+	if _, beside := m.arrivalBeside(ctx, input, surface, on, secondsToRoll(on, input.World.Ownship)); beside {
+		return false
+	}
 	for _, crossing := range stillToPass(surface, on, input.World.Ownship) {
 		if _, free := m.intersectionTraffic(ctx, input, surface, on, crossing, purposeDeparture); !free {
 			return false

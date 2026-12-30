@@ -4797,3 +4797,107 @@ mark was not known as pavement, so the same route was planned again and refused 
 round, by Foxtrot, crosses 34R and had aircraft standing on it at each of the seven minutes looked at.
 
 **Test.** `TestATaxiHeldForAWayWantedIsSentRoundIt`. Not verified in the simulator.
+
+## G160: the first in line waited for the one behind it
+
+**What happened.** Denver in the taxiing model with departures on 25 and 34L (29 Dec), not in a flight. A21N OUT150 came up from the
+ramp and turned back south onto Hotel, with B739 OUT155 65 metres behind. OUT150 was told to hold for traffic ahead, which left. It
+stood for the rest of the run, and so did everybody behind.
+
+**Why.** Two bound for one junction are put in order (G141). An aircraft counted as before the junction while it was within 30 metres
+of the taxiway it came in on. Where a route turns back on itself, that is still so well past the corner. OUT150 was 37 metres past it and
+waited for OUT155, and an aircraft that waits its turn at a junction is not told to continue.
+
+**What changed** (`wayTo`). An aircraft nearer to the taxiway out of the junction than to the one in has passed it. That holds for
+the aircraft itself and for the others bound for the junction. The one behind still holds for the one in front.
+
+**Test.** `TestTheFirstRoundACornerDoesNotWaitForTheOneBehind`, on the positions in the model. Not verified in the simulator.
+
+## G161: an aircraft that came to one standing at a junction was told to hold too late
+
+**What happened.** At the simulated Denver (29 Dec) SKW5267 stood on Hotel, 41 metres short of Charlie Sierra, behind a queue.
+FFT3219 came along Charlie Sierra and was told to hold 175 metres before the junction. It rolled 139 metres more in twenty seconds
+and stopped 36 metres short. When the queue had gone, neither had room to pass the other. They stood there from minute 111 to the
+end, 70 minutes, with eight aircraft standing behind them since before that and more held on every side.
+
+**Why.** Ground counts fifteen seconds from its decision until the aircraft stands (`joinStopSeconds`). On this flight and the one
+before, a quarter of the pilots rolled on for about as long or longer, and a tenth for 22 seconds or more: the words wait for the channel.
+
+**What changed.** One still rolling may be through before the other has to stop, so that one is told as late as before. One that stands
+is not going to be, and the other is told as soon as the junction counts, eight seconds sooner. It stops further back, never nearer.
+
+**Test.** `TestOneThatComesToAnAircraftStandingAtAJunctionStopsClearOfIt`, on the recorded positions. Not verified in the simulator.
+
+**Left open.** Two that do stand in each other's way are still locked where no other way has room. One pilot in ten still rolls further.
+
+## G162: a way round lost the order at the junction where it joins another
+
+**What happened.** At the simulated Denver (29 Dec) SKW5608 and SKW4759 stood on Golf Romeo Echo Echo November, on either side of
+Bravo Sierra, each held for one in front. Both got "traffic ahead, new route" by Bravo Sierra within the same second. Neither was told to
+give way. They stopped 25 metres apart at the junction and stood there from minute 130 to the end.
+
+**Why.** Ground first tries which aircraft refuse the route (`refusing`). The try that found the way free kept its pavement. The
+route was then planned again, and a junction the flight already holds shows nobody to give way to. On that flight 2 of 27 ways round
+a standing aircraft had "give way to", against 58 of 142 first routes.
+
+**What changed.** The try gives back what it took (`giveBackSince`), and the route takes it anew. The second of the two is told
+"give way to the CRJ7".
+
+**What it does not change.** Which route is given, and what the first of the two hears.
+
+**Test.** `TestATaxiSentRoundIsToldToGiveWayWhereItJoinsAnother`, on the recorded positions. Not verified in the simulator.
+
+## G163: two locked at a junction, where one has room to pass by the published clearance
+
+**What happened.** SKW5267 and FFT3219 (G161) each stood nearer than 45 metres to the other's way. That is the least Ground leaves
+between a path and another aircraft (`wingClearance`), whatever their size, and no other way led round. So nobody was sent on.
+The field was shut behind them for 70 minutes.
+
+**What changed.** Where both stand, each in the other's way, and the hold has lasted this aircraft's patience (one to two minutes, up to
+four for an arrival), the one that has room to pass by the published figures is told "continue taxi". The other keeps its hold until
+the first is through. The room is half the wing of the one that goes, half the wing or length of the one that stands, whichever is
+longer, since which way it points is not known, and the taxilane wingtip clearance of FAA AC 150/5300-13B, Table 4-1: 20 feet for these two.
+FFT3219 passes at 41.4 metres and needs 40.2. SKW5267 would pass at 36 and stays.
+
+**Why the taxilane figure.** It is the FAA's for low speed and precise maneuvering, which is what starting from a stand past one that
+stands is. The taxiway figure, 26.5 feet, allows for an aircraft that wanders at taxi speed. FFT3219 would miss it by 0.7 metres.
+
+**Safe because.** Both the pavement and who goes first are taken from the shared authority, so only one of the two goes. As soon as
+the one that stands is seen to move, the 45 metres count again. Where a size is not published, nobody is sent. Two that are not
+locked are kept as far apart as before.
+
+**Where neither has room** and no other way is found, `ground.taxi_locked_at_junction` is recorded once for each, naming the other.
+SKW4759 and SKW5608 (G162), 25 metres apart, are such a pair: only G162 keeps them from it.
+
+**Test.** `TestOfTwoLockedAtAJunctionTheOneWithRoomGoesPast`, `TestTwoLockedWithNoWayOutAreRecorded` and
+`TestTwoTooNearToPassAreNotSentPastEachOther`, on the recorded positions. Not verified in the simulator.
+
+**Left open.** Where a pilot looks out from is not modelled: a pilot who sees too little room should say so, and stays. An aircraft this
+console flies that was told to give way at that very junction still waits by itself for one within 60 metres of it.
+
+## G164: a taxi past the end of a runway, through the line its departures leave from
+
+**What happened.** At the simulated O'Hare (kord/24, 29 Dec) GJS4613 was sent to 22L by November and Victor six. That way goes over a
+28R hold line on November and through the one on Victor six that departures use. UAL723, a departure, was sent to the second. GJS4613 stopped
+at the first, 23 metres beside UAL723's way onto the runway, and UAL723 stood where GJS4613 had to go. 28R was lost from minute 37 on.
+
+**Why.** A stop at a hold line counts as 400 metres of taxiing (`stopMeters`), but only where the route goes nearer to the runway behind
+it. Past the end the route goes away from it, so a line that is only passed cost nothing. Yankee and Victor lead to 22L over neither
+line, and are 24 metres longer from there.
+
+**What changed.** A route that stops at a line it only passes is given up for one with fewer stops, no more runways, and no
+more than those 400 metres longer (`sparingLines`). GJS4613 goes by Yankee and Victor.
+
+**How much it changes.** Every sixth stand to every runway on eight fields, 2,494 routes: 22 change, all at O'Hare to 4L, by 10 metres
+on average. At Washington 20 keep such a line, since there is no other way.
+
+**Why nobody is sent on by November east.** It was looked at as a way out once the two stand there. It joins Victor 72 metres from the
+threshold of 22L, on the way 22L's departures line up: eight did so on that flight. GJS4613 would have met them head on.
+
+**What it costs.** The whole of the new way is reserved from the start, where before the part past the line was only marked (G106).
+Somebody coming the other way by Victor waits until the aircraft is past.
+
+**Test.** `TestATaxiKeepsOffTheLinesARunwayIsOnlyPassedBy`, on the recorded positions. Not verified in the simulator.
+
+**Left open.** Where there is no other way the two can still meet. Tower then holds the one that would pass (T119), and nothing sends
+either of them another way.

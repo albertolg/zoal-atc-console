@@ -484,6 +484,9 @@ func (m *Module) waitingOnTheRunway(ctx context.Context, state State, input cont
 		m.keepNextTurn(ctx, input, surface, on, leader)
 		return rec.Silent("tower_line_up_wake_turbulence")
 	}
+	if _, beside := m.arrivalBeside(ctx, input, surface, on, secondsToRoll(on, input.World.Ownship)); beside {
+		return rec.Silent("tower_line_up_arrival_beside")
+	}
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeDeparture); unsure {
 		return rec.Silent("tower_line_up_traffic_not_seen_lately")
 	}
@@ -542,6 +545,10 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 		m.losePlace(ctx, input, held, on)
 		return rec.Silent("tower_held_departure_behind_another")
 	}
+	if _, beside := besideItsWayStill(surface, on, &held, input); beside {
+		m.losePlace(ctx, input, held, on)
+		return rec.Silent("tower_held_departure_others_go_first")
+	}
 	if _, _, inbound := departureFinal(on, m.departingHere(ctx, surface, on, input)); inbound {
 		m.losePlace(ctx, input, held, on)
 		return rec.Silent("tower_held_departure_traffic_on_final")
@@ -558,6 +565,9 @@ func (m *Module) workTheHeldDeparture(ctx context.Context, state State, input co
 	initial, _ := m.divergingHeading(ctx, input, on)
 	if leader, behind := m.wakeAhead(ctx, input, on, initial); behind {
 		return m.lineUp(ctx, rec, state, input, on, leader.Callsign)
+	}
+	if arrival, beside := m.arrivalBeside(ctx, input, surface, on, secondsToRoll(on, input.World.Ownship)); beside {
+		return m.lineUp(ctx, rec, state, input, on, arrival.Callsign)
 	}
 	if outcome, held, err := m.holdForCrossing(ctx, rec, state, input, on); held || err != nil {
 		return outcome, err

@@ -56,3 +56,45 @@ func (d *diagram) onlyPasses(taxi TaxiInstruction, crossed string) *linePlace {
 	}
 	return &linePlace{LatitudeDeg: line.LatitudeDeg, LongitudeDeg: line.LongitudeDeg}
 }
+
+// sparingLines is a route without the hold lines it would only pass, where a way no more than
+// stopMeters longer has fewer stops and goes over no more runways. The cost of a route counts
+// a stop where it goes nearer to the runway, and past the end of one it goes away.
+//
+// The stop is not all it costs. A line past the end of a runway can lead through the line that
+// runway's departures leave from, and an aircraft waiting at the first can stand in the way of one
+// at the second.
+func (d *diagram) sparingLines(from string, facing facing, candidates []contract.SurfaceNode, fromThreshold []float64, path []contract.SurfaceEdge, arrival contract.SurfaceNode) ([]contract.SurfaceEdge, contract.SurfaceNode) {
+	for range mostOpenWays {
+		places := nodeIDs(from, path)
+		at := d.passedLine(places, arrival)
+		if at <= 0 {
+			return path, arrival
+		}
+		d = d.without(places[at-1], places[at])
+		other, to, found := d.routeAnyWay(from, facing, candidates, fromThreshold)
+		if !found {
+			return path, arrival
+		}
+		around := nodeIDs(from, other)
+		_, open := d.openEntry(facing.at, around, to)
+		if open || len(d.crossingLines(around, to)) >= len(d.crossingLines(places, arrival)) ||
+			d.crossings(other) > d.crossings(path) || d.metersOf(from, other) > d.metersOf(from, path)+stopMeters {
+			return path, arrival
+		}
+		path, arrival = other, to
+	}
+	return path, arrival
+}
+
+// passedLine is where on a route the first hold line is that it stops at and only passes, 0 for none.
+func (d *diagram) passedLine(places []string, arrival contract.SurfaceNode) int {
+	for _, line := range d.crossingLines(places, arrival) {
+		taxi := TaxiInstruction{Path: places, HoldLine: line.ID, HoldShort: line.Runway,
+			DestinationRunway: arrival.Kind == contract.SurfaceRunwayHold, Destination: arrival.Runway}
+		if d.onlyPasses(taxi, line.Runway) != nil {
+			return slices.Index(places, line.ID)
+		}
+	}
+	return 0
+}
