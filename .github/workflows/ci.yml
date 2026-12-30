@@ -13,10 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: make test
+  gate:
+    name: make gate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       coverage: ${{ steps.coverage.outputs.percent }}
     steps:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - run: make test TESTFLAGS="-coverprofile=$RUNNER_TEMP/coverage.out"
+      - run: make gate TESTFLAGS="-coverprofile=$RUNNER_TEMP/coverage.out"
       - name: Total coverage
         id: coverage
         run: |
@@ -33,29 +33,18 @@ jobs:
           echo "percent=$percent" >> "$GITHUB_OUTPUT"
           echo "Coverage: $percent%" >> "$GITHUB_STEP_SUMMARY"
 
-  gate:
-    name: make gate
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-      - run: make gate
-
   # The README's coverage badge reads coverage.json from the badges branch,
   # which holds that one file and is replaced on every push to main.
   badge:
     name: Publish coverage badge
     if: github.repository == 'x-z7a/zoal-atc-console' && github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: test
+    needs: gate
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     env:
-      PERCENT: ${{ needs.test.outputs.coverage }}
+      PERCENT: ${{ needs.gate.outputs.coverage }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Push coverage.json to the badges branch
