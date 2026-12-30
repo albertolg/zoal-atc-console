@@ -1,6 +1,7 @@
 package turn_test
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -47,6 +48,7 @@ func TestATurnIsRefusedUnlessItsEvidenceIsWhole(t *testing.T) {
 		"no model named":                        {func(c *turn.Completed) { c.Transcript.Model = "" }, "provider and model"},
 		"surer than certain":                    {func(c *turn.Completed) { c.Transcript.Confidence = 1.01 }, "outside [0,1]"},
 		"less than no confidence":               {func(c *turn.Completed) { c.Transcript.Confidence = -0.1 }, "outside [0,1]"},
+		"a confidence that is no number":        {func(c *turn.Completed) { c.Transcript.Confidence = math.NaN() }, "outside [0,1]"},
 		"silence with words in it":              {func(c *turn.Completed) { c.Transcript.NoSpeech = true }, "exactly one of"},
 		"speech with no words":                  {func(c *turn.Completed) { c.Transcript.Text = "  " }, "exactly one of"},
 		"a word that ends before it starts": {func(c *turn.Completed) {
@@ -55,6 +57,9 @@ func TestATurnIsRefusedUnlessItsEvidenceIsWhole(t *testing.T) {
 		"a blank word":                {func(c *turn.Completed) { c.Transcript.Words[0].Text = "" }, "word timing"},
 		"a word surer than certain":   {func(c *turn.Completed) { c.Transcript.Words[0].Confidence = 2 }, "word timing"},
 		"a word of negative standing": {func(c *turn.Completed) { c.Transcript.Words[0].Confidence = -1 }, "word timing"},
+		"a word whose confidence is no number": {func(c *turn.Completed) {
+			c.Transcript.Words[0].Confidence = math.NaN()
+		}, "word timing"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			completed := spokenTurn()

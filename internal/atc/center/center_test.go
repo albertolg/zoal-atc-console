@@ -478,3 +478,51 @@ func TestACheckInWhoseLevelTheModelWroteAsANumberIsHeard(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "say again")
 	assert.True(t, centerState(t, h).Identified)
 }
+
+// "Montreal center, flight level two three zero, request flight level three
+// five zero" was climbed and never told it was identified (#1317).
+func TestAFirstCallAskingForALevelIsIdentifiedAndAnsweredTogether(t *testing.T) {
+	h := working(t, judging("altitude_request", 0.94, map[string]string{"altitude_ft": "35000"}))
+
+	result, err := h.Pilot(context.Background(), "montreal center, flight level two three zero, request flight level three five zero")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+	assert.Equal(t, "TEST123, radar contact, climb and maintain flight level three five zero.", result.Transmission.Text)
+	assert.True(t, result.Transmission.RequiresReadback)
+	require.NotEmpty(t, result.Transmission.Elements)
+	assert.Equal(t, contract.ElementIdentified, result.Transmission.Elements[0].Kind)
+
+	state := centerState(t, h)
+	assert.True(t, state.Identified)
+	require.NotNil(t, state.Assigned)
+	assert.Equal(t, 35000, state.Assigned.AltitudeFt)
+	assert.NotContains(t, state.Assigned.Text, "radar contact", "said again, the level is the level alone")
+}
+
+// Asked again once identified, it is the request alone.
+func TestALevelAskedForAfterTheFirstCallIsNotIdentifiedAgain(t *testing.T) {
+	h := identified(t, judgementStub{
+		Intent: "altitude_request", Confidence: 0.94, Slots: map[string]string{"altitude_ft": "35000"},
+	})
+	result, err := h.Pilot(context.Background(), "request flight level three five zero")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+	assert.NotContains(t, result.Transmission.Text, "radar contact")
+}
+
+// Said to nobody, the identification does not stand as heard: it is kept as
+// unheard, and "radar contact" is said again (answerAgain).
+func TestAnIdentificationSaidWithAnAnswerNobodyHeardIsKeptAsUnheard(t *testing.T) {
+	h := working(t, judging("altitude_request", 0.94, map[string]string{"altitude_ft": "35000"}))
+	result, err := h.Pilot(context.Background(), "montreal center, flight level two three zero, request flight level three five zero")
+	require.NoError(t, err)
+	require.NotNil(t, result.Transmission)
+
+	_, err = h.Delivery(context.Background(), contract.DeliveryResult{
+		TransmissionID: result.Transmission.ID, Reason: "aircraft_not_listening_on_frequency",
+	})
+	require.NoError(t, err)
+	contact := centerState(t, h).Contact
+	require.NotNil(t, contact, "still owed to the pilot")
+	assert.True(t, contact.Unheard)
+}

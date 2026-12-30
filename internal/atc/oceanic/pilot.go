@@ -59,6 +59,17 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 		return rec.speak(input, contract.CategoryAdvisory, radioCheckWords(callsign))
 
 	case intentPositionReport:
+		if asked, asking := reportAsking(state, input, heard, judged); asking {
+			// The report and the level asked with it are answered in one
+			// transmission: "roger, position report received, climb and
+			// maintain flight level three seven zero". Answered as the report
+			// alone, the pilot had to ask again.
+			rec.Add(eventPositionReported, positionReported{
+				AltitudeFt: reportedLevel(judged), NextFix: judged.Slot("next_fix"),
+			})
+			rec.acknowledging = reportAcknowledgedWords(callsign, judged.Slot("next_fix"))
+			return m.assign(ctx, rec, state, input, asked)
+		}
 		return m.report(rec, state, input, judged)
 
 	case intentLevelRequest:
@@ -93,15 +104,14 @@ func (m *Module) hear(ctx context.Context, rec *recorder, state State, stateVers
 // the altitude the simulator reports is asked about once.
 func (*Module) report(rec *recorder, state State, input contract.Input, judged judgement) (contract.Outcome, error) {
 	callsign := input.Flight.Callsign
-	reported, given := requestedLevel(judged.Slot("altitude_ft"))
+	reported := reportedLevel(judged)
 	nextFix := judged.Slot("next_fix")
 	rec.Add(eventPositionReported, positionReported{AltitudeFt: reported, NextFix: nextFix})
 
 	// Every oceanic level is a flight level, so the readout is the pressure
 	// altitude where the aircraft sends one.
 	observed := input.World.Ownship.ReadoutFt(true)
-	if given && observed > 0 && !state.AltitudeQueried &&
-		math.Abs(float64(reported)-observed) > verifyToleranceFt {
+	if levelToVerify(state, input, judged) {
 		rec.Add(eventAltitudeQueried, altitudeQueried{
 			ReportedFt: reported, ObservedFt: int(observed),
 		})
@@ -110,6 +120,40 @@ func (*Module) report(rec *recorder, state State, input contract.Input, judged j
 	}
 	return rec.speak(input, contract.CategoryAdvisory,
 		reportAcknowledgedWords(callsign, nextFix))
+}
+
+// levelToVerify is a reported level that does not match the altitude the
+// simulator reports, not yet asked about.
+func levelToVerify(state State, input contract.Input, judged judgement) bool {
+	reported, given := requestedLevel(judged.Slot("altitude_ft"))
+	observed := input.World.Ownship.ReadoutFt(true)
+	return given && observed > 0 && !state.AltitudeQueried &&
+		math.Abs(float64(reported)-observed) > verifyToleranceFt
+}
+
+// reportedLevel is the level a position report gave, or zero.
+func reportedLevel(judged judgement) int {
+	reported, _ := requestedLevel(judged.Slot("altitude_ft"))
+	return reported
+}
+
+// reportAsking is the level request said with a position report, where both
+// are answered together: the request names its level, and the reported level
+// is not one to ask about first. A level is given against the level the
+// aircraft reports, so a report in doubt is settled before anything is given.
+func reportAsking(state State, input contract.Input, heard hearing, report judgement) (judgement, bool) {
+	if levelToVerify(state, input, report) {
+		return judgement{}, false
+	}
+	for _, other := range heard.Others {
+		if other.Intent != intentLevelRequest {
+			continue
+		}
+		if _, named := requestedLevel(other.Slot("altitude_ft")); named {
+			return other, true
+		}
+	}
+	return judgement{}, false
 }
 
 // assign answers a pilot asking for a level. The published area decides it: a

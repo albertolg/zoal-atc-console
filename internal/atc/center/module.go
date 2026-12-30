@@ -293,7 +293,13 @@ func say(input contract.Input, category contract.TransmissionCategory, words con
 	return contract.SayIn(contract.RoleCenter, spokenFor(input), category, words, requiresReadback(category))
 }
 
-type recorder struct{ contract.Recorder }
+type recorder struct {
+	contract.Recorder
+	// identifying is "radar contact" still to be said: it goes in front of the
+	// next transmission, with the element that says so, where the answer to a
+	// first call is also what identifies the aircraft (firstCallAsking).
+	identifying bool
+}
 
 // coordinate addresses a handoff to the next role, naming the position the
 // pilot was told to contact so a call on its frequency reaches that one.
@@ -311,6 +317,11 @@ func (r *recorder) speak(input contract.Input, category contract.TransmissionCat
 // instruct is speak for words that instruct, with the elements they said
 // (contract/uplink.go), built from the same values as the words.
 func (r *recorder) instruct(input contract.Input, category contract.TransmissionCategory, words contract.Words, elements []contract.Element, timers ...contract.TimerChange) (contract.Outcome, error) {
+	if r.identifying {
+		callsign := input.Flight.Callsign
+		words = together(callsign, radarContactWords(callsign, input.Station.Standard()), words)
+		elements, r.identifying = contract.Identified(elements...), false
+	}
 	// What this position said last, so a pilot asking for it again gets it.
 	r.Add(eventTransmitted, transmitted{Phrase: contract.PhraseOf(words), Category: category})
 	transmission := contract.Instructing(say(input, category, words), elements...)

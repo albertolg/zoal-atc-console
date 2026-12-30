@@ -126,6 +126,14 @@ func (m *Module) called(ctx context.Context, state State, stateVersion uint64, i
 			// WYNDE three").
 			return m.identify(ctx, rec, state, input, judged)
 		}
+		if m.firstCallAsking(ctx, state, input, judged) {
+			// The check-in and the request in one call are answered in one
+			// transmission: "radar contact, climb and maintain flight level
+			// three five zero". Answered as the request alone, the pilot was
+			// never told they were identified.
+			rec.Add(eventRadarContact, radarContact{Station: input.Station.ID, ID: input.TransmissionID()})
+			rec.identifying = true
+		}
 		return m.assign(ctx, rec, state, input, judged)
 
 	case intentDirectRequest:
@@ -206,17 +214,7 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 		contact.AltitudeFt = altitude
 	}
 
-	var redirect contract.StationView
-	if owner, known := m.owner(ctx, input, input.World.Ownship.AltitudeFtMSL); known && !mine(owner, input) &&
-		!handedUpToHere(state, owner) && !m.climbingOut(ctx, input, owner) &&
-		!m.handedHereEarly(ctx, state, input, owner) && !m.notThisArrivals(ctx, input, owner) {
-		redirect = m.departingFrom(ctx, input, owner)
-		if redirect.FrequencyHz == input.Station.FrequencyHz {
-			// Its departure seat is this channel: this controller.
-			redirect = contract.StationView{}
-		}
-	}
-	if owner := redirect; owner.ID != "" {
+	if owner := m.someoneElses(ctx, state, input); owner.ID != "" {
 		words := contactWords(callsign, spokenPosition(m.calledAs(ctx, owner)), owner.FrequencyHz, input.Station.Standard())
 		// A radar position is asked first, and the pilot told to stand by
 		// meanwhile. One that refuses would have sent them straight back here.
@@ -308,6 +306,35 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 	// back.
 	return rec.instruct(input, contract.CategoryInstruction, together(callsign, identified, assignment.Words()), contract.Identified(assignment.elements(input)...),
 		readbacks.Arm(assignment.ID, input.Since()))
+}
+
+// someoneElses is the position an aircraft calling here is sent to, where the
+// sky it is in is not this position's; empty where it is identified here.
+func (m *Module) someoneElses(ctx context.Context, state State, input contract.Input) contract.StationView {
+	owner, known := m.owner(ctx, input, input.World.Ownship.AltitudeFtMSL)
+	if !known || mine(owner, input) || handedUpToHere(state, owner) || m.climbingOut(ctx, input, owner) ||
+		m.handedHereEarly(ctx, state, input, owner) || m.notThisArrivals(ctx, input, owner) {
+		return contract.StationView{}
+	}
+	redirect := m.departingFrom(ctx, input, owner)
+	if redirect.FrequencyHz == input.Station.FrequencyHz {
+		// Its departure seat is this channel: this controller.
+		return contract.StationView{}
+	}
+	return redirect
+}
+
+// firstCallAsking is a first call to this position that names the level it
+// asks for, from an aircraft this position identifies: in the air, and in its
+// own sky. One in somebody else's is answered as before.
+func (m *Module) firstCallAsking(ctx context.Context, state State, input contract.Input, judged judgement) bool {
+	if state.IdentifiedBy == input.Station.ID || input.World.Ownship.OnGround {
+		return false
+	}
+	if _, named := requestedAltitude(judged.Slot("altitude_ft")); !named {
+		return false
+	}
+	return m.someoneElses(ctx, state, input).ID == ""
 }
 
 // owedAssignment is the level climbing owes an aircraft, in the words that fit

@@ -68,14 +68,15 @@ func (t *Transcript) Validate() error {
 	if strings.TrimSpace(t.Provider) == "" || strings.TrimSpace(t.Model) == "" {
 		return fmt.Errorf("turn: provider and model are required")
 	}
-	if t.Confidence < 0 || t.Confidence > 1 {
+	// Written as what it has to be, so that a NaN is refused too.
+	if !(t.Confidence >= 0 && t.Confidence <= 1) {
 		return fmt.Errorf("turn: confidence %v is outside [0,1]", t.Confidence)
 	}
 	if t.NoSpeech == (strings.TrimSpace(t.Text) != "") {
 		return fmt.Errorf("turn: exactly one of transcript text or no_speech is required")
 	}
 	for _, word := range t.Words {
-		if strings.TrimSpace(word.Text) == "" || word.EndMS < word.StartMS || word.Confidence < 0 || word.Confidence > 1 {
+		if strings.TrimSpace(word.Text) == "" || word.EndMS < word.StartMS || !(word.Confidence >= 0 && word.Confidence <= 1) {
 			return fmt.Errorf("turn: invalid word timing or confidence")
 		}
 	}

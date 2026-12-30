@@ -261,7 +261,6 @@ descent it cannot justify, because nothing in the console holds a minimum
 vectoring altitude and the terrain file is not decoded; an alert is no reason to
 guess one. With traffic above, the alert is given without an altitude.
 
-
 ## A9 — an arrival was asked for the field instead of being given an approach
 
 Flown live into CYYZ on 22 October, descending via IMEBA9 with Toronto in its
@@ -335,7 +334,6 @@ cleared at and the approach carries on, which is not stuck but is not the
 phraseology either. And the handoff to Tower is decided before separation, so a
 handoff and a predicted loss on the same tick hand off first.
 
-
 ## A13 — "turn right heading two five three"
 
 Into Miami for the ILS 09 the downwind vector was "turn right heading two five
@@ -347,8 +345,6 @@ vector to the nearest five, and the intercept heading toward the final course,
 because the intercept is already the thirty degrees FAA JO 7110.65 5-9-2 allows
 and rounding away from the course would exceed it — 053 onto an 083 final is
 055, a twenty-eight degree intercept, never 050.
-
-
 
 ## A21–A27 — Chicago, 27 October: the request ignored, five instructions in eighteen seconds
 
@@ -421,7 +417,6 @@ used in lieu of giving it the room.
 Center's share is C52 in docs/center.md: the descent planned to the handoff and
 said as a crossing restriction.
 
-
 ## A28–A29 — Chicago, 27 October: the missed approach and the mayday
 
 **A28 — a missed approach answered with the approach just missed.** "Declare
@@ -452,7 +447,6 @@ what is not an act is answered "roger, say intentions". A transponder showing
 
 Recorded, not done: Departure, Center and Oceanic have no emergency act either,
 and a mayday to any of them is still stood by.
-
 
 ## A30 — flown through the final on its own base
 
@@ -1483,7 +1477,6 @@ Tests: `TestATurbopropBehindAnArrivalIsSlowedAtItsOwnFloor`,
   250 knots during its initial descent from cruise. This position slows an
   aircraft below 250 only below FL 150, which is past that initial descent.
 
-
 ## A56 — a repeated readback answered "say again"
 
 Out of Ottawa on 20 November 2026 Departure went round a loop with AC42: a
@@ -1993,7 +1986,6 @@ A61's tests pass unchanged.
 - **Spacing behind the aircraft being followed.** After the visual clearance
   the pilot keeps their own spacing, and this position stops assigning
   speeds, as it does for any visual.
-
 
 ## A64 — vectors for the visual after the weather went down
 
@@ -5221,7 +5213,7 @@ clear to under three. Of the 20 severe pairs with such a heading before them 8 g
 **Measured.** In the arrivals model at O'Hare, 480 new streams against the same without the change: severe pairs 15% fewer (12 to 19), landings the same (-0.2 to +0.2%), calls 1%
 fewer (0 to 2). The limits written before the run were landings no more than 1% fewer, severe pairs fewer at the upper end, and calls no more than 5% up.
 
-**Left open.** A base is not asked this, and 13 of the severe pairs had a base before them. From 20 miles out it is only looked at for the turn onto final after it (A163).
+**Left open.** A base is not asked this (see A167), and 13 of the severe pairs had a base before them. From 20 miles out it is only looked at for the turn onto final after it (A163).
 
 **Tests.** `TestAHeadingIntoAnotherIsNotGivenWhileThePresentOneIsClear`, `TestAnArrivalIsNotKeptOnAHeadingForGood`, `TestAnArrivalIsNotKeptUpToAFinal`,
 `TestAHeadingComesWithALevelWhereBothLeadIntoAnother`. Not verified in the simulator.
@@ -5247,3 +5239,59 @@ top of A165: severe pairs 3% fewer (0 to 7). The model never presses "Unable app
 **Left open.** SWA1241, unable to fly its approach, was cleared for the same one two seconds later. That is the turn onto final and not a heading.
 
 **Tests.** `TestAFirstVectorIntoAnotherWaitsForTheNextReport`, `TestAnArrivalDownItsFinalIsLeftOnItWhileATurnLeadsIntoAnother`. Not verified in the simulator.
+
+## A167: a base far out was given with no look at traffic
+
+**What happened.** The same simulated O'Hare flight (kord/25). GJS4183 and UAL467 were both going out beyond the last base for 28C at 4,000 ft. GJS4183 was turned back in across
+UAL467, and they came within two miles.
+
+**Why.** The look before a base (`baseLeadsInto`) ends 20 miles out, and from 25 miles nothing is asked at all, because a downwind is not carried on past there.
+
+**What changed.** Every base is given through the look of A165, two minutes along it (`headingInstead`). Where it leads into somebody:
+
+- The downwind is carried on while that is clear, and nothing is said.
+- Otherwise the base comes with a free level above, or another heading is given, by the rules of A165.
+- Where there is none of these the base is given as before.
+
+**Never left without a base.** The bounds are those of A165: a downwind that goes on out is kept to 25 miles, and past that for three minutes from its last heading. An emergency waits
+for nobody.
+
+**What pilots hear.** The base a little later, or "turn left heading three zero five, climb and maintain five thousand".
+
+**On the recording.** Of 234 bases 105 wait already. Of the other 129, 21 change: 14 wait, 6 come with a level, 1 is another heading. With the others where they flew, 9 go from under
+three miles to clear and none from clear to under three; one goes from 1.7 miles to 1.5. Of the 13 severe pairs with a base before them 9 had one that waits since A163, and this holds a
+base in none of the other 4: they were not foreseen within two minutes, or had no way out.
+
+**Measured.** In the arrivals model at O'Hare, 480 new streams against the same with A165 and A166 only: severe pairs 6% fewer (3 to 10), landings the same (-0.3 to +0.1%), calls the
+same (-0.9 to +0.9%). Each arrival is in the air 1% longer. The limits written before the run were those of A165.
+
+**Tests.** `TestABaseIntoAnotherWaitsOnAClearDownwind`, `TestABaseIntoAnotherComesWithALevel`. Not verified in the simulator.
+
+## A171: the first vector after a go-around said no altitude
+
+**What happened.** Simulated O'Hare, 29 December 2026 (kord/25). GJS4528 went around from 28C. Its first vector was a heading alone, because somebody was at 4,000 ft.
+It climbed to the 4,000 its missed approach publishes, and flew there for 26 minutes. In 11 of the 43 closest pairs of that flight one of the two had gone around so.
+
+**Why.** Tower's go-around ends the approach and with it the level Approach has for the aircraft (`eventMissedApproach`). A vector says a level only where one is separated
+from everybody. Given none, the aircraft is nobody's to climb (`climbFromLevel`), it is at its level already and so gets none later (`climbToJoin`), and the shared record
+keeps the level from before its approach. The others read that one, and took it to be leaving 4,000.
+
+**What changed** (`levelAfterMissed`, `recordMissedLevel`).
+
+- An aircraft vectored off a published procedure is told the altitude to keep (FAA JO 7110.65 5-6-2). The first vector says the altitude its approach is joined at or the
+  missed approach climbs to, whichever is higher, or the next thousand feet up to 3,000 above that is separated and nobody's. Where all of those are somebody's it is
+  the nearest separated one, and where none is separated it is the published one, where the aircraft is going anyway. It is never below what the position may assign over the
+  ground.
+- From Tower's go-around until that vector, and again where the vector was never heard, the shared record has the published altitude. That is what Tower told it to fly.
+
+**Measured.** This is a rule put right, and no gain in separation is shown. Replayed on the recorded states of that flight, 9 of its 11 first vectors after a go-around now say
+an altitude (the other two had one), and 10 of the 43 closest pairs get a different level. Most pass clear. The worse case is GJS4528: at 5,000 ft it misses UAL1448, and 83
+seconds after the old closest point passes RPA3565, descending there in the recording, at 0.45 miles. The arrivals model does not reach this rule: its pilot calls first, and
+that answer always had an altitude. With the model changed so that a report comes first, on 480 new streams: severe pairs +0.9% [-1.8, +3.6], landings 0.0% [-0.2, +0.2].
+
+**What does not change.** A level is written down when it is decided, as every level is, a few seconds before it is heard. A field that publishes no missed approach has
+nothing put on record.
+
+**What pilots hear.** "Turn right heading zero niner zero, climb and maintain five thousand, vectors ILS runway two eight center approach."
+
+**Tests.** `after_missed_level_internal_test.go`. Not verified in the simulator.

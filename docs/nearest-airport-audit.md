@@ -103,7 +103,10 @@ All three, in one PR at the user's request.
   turn will reach. Activation resolves a role by its custody first.
 - **Nearest airport, airborne.** An airborne cold call no longer asks the
   nearest airport first. Every field within reach that publishes the channel
-  is a candidate, nearest first, then the airspace. In activation the nearest
+  is a candidate, nearest first, then the airspace. Height decides two cases
+  (#1204, #1181): from 18,000 feet the centre whose sky the aircraft is in
+  answers first, and more than 5,000 feet above a field its tower gives way to
+  the field's approach or departure on the same channel. In activation the nearest
   airport is consulted only on the ground.
 - **Session end.** "New flight" forgets custody, because one flight ID covers
   every flight an installation makes, and roles are told the session ended

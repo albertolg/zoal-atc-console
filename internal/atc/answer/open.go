@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -20,9 +21,9 @@ import (
 // them, reads what comes back, and writes one sentence.
 //
 // That sentence is the only place where the model's own words reach a radio,
-// and only through a deterministic check (Grounded): every number in it came
-// back from a tool in this conversation, it carries no instruction or clearance
-// word, it names no aircraft, and it is short. A sentence that fails is not
+// and only through a deterministic check (Grounded): a tool found something in
+// this conversation, every number in the sentence came back from one, it carries
+// no instruction or clearance word, it names no aircraft, and it is short. A sentence that fails is not
 // repaired. The role says its "unable" instead, and the question is recorded as
 // one the catalogue may need.
 //
@@ -366,7 +367,8 @@ var (
 )
 
 // Grounded is the check a sentence passes before it may be said, and why it
-// failed when it does not. Every number has to appear among the digits of a
+// failed when it does not. Some tool has to have found something, or the
+// sentence is the model's own memory, number or no number. Every number has to appear among the digits of a
 // result a tool returned in this conversation; numbers written as words cannot
 // be checked and are refused; no word of authority; no callsign; and short.
 func Grounded(sentence string, grounds []Ground, callsign []string) string {
@@ -376,6 +378,9 @@ func Grounded(sentence string, grounds []Ground, callsign []string) string {
 	}
 	if len(words) > openWords {
 		return "too_long"
+	}
+	if !slices.ContainsFunc(grounds, func(ground Ground) bool { return ground.Found }) {
+		return "no_lookup_found"
 	}
 	lower := " " + strings.ToLower(sentence) + " "
 	for _, word := range authority {

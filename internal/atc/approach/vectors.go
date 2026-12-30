@@ -264,7 +264,10 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 		descending = altitude > 0
 	}
 	left, climbed := f.leftBelowJoin(state, input), false
-	if left && !m.otherIsClimbed(ctx, state, input) {
+	if level := m.levelAfterMissed(ctx, state, input.OnHeading(heading), procedure, lowest, needFt); level > 0 && !descending {
+		altitude, verb, climbed = level, m.verbTo(ctx, input, level), true
+		descending = verb == verbDescend
+	} else if left && !m.otherIsClimbed(ctx, state, input) {
 		// Left where it is, it would fly its vectors among the arrivals to a
 		// parallel (climb_to_join.go).
 		if level := m.separatedJoin(ctx, state, input.OnHeading(heading), lowest, needFt); level > 0 {
@@ -468,10 +471,12 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 		heading = f.windowHeading(ownship)
 	}
 	if vectoring.Visual && !state.FieldInSight && !vectoring.InstrumentExpected && procedure.Ident != "" {
-		return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Base: true, Expected: true},
+		outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, heading, vectorsAmended{Base: true, Expected: true},
 			expectInsteadWords(procedure, vectoring.Runway))
+		return outcome, said, err
 	}
-	return m.assignHeading(ctx, rec, state, input, f, heading, vectorsAmended{Base: true})
+	outcome, said, _, err := m.assignLooked(ctx, rec, state, input, f, heading, vectorsAmended{Base: true})
+	return outcome, said, err
 }
 
 // windowCorrectionDeg is how far off the way back into the window an aircraft

@@ -11,7 +11,9 @@ import "context"
 // a given aircraft. This port can. What a role does with the answer stays the
 // role's.
 //
-// The split is read from the published names by a language model, because no
+// A Ground position is placed by the area it works, which is published for
+// some fields and derived from the runways for the rest. For any other role
+// the split is read from the published names by a language model, because no
 // geometry for it is published, so it can fail. Where nothing published tells
 // the open positions apart, the answer is the one whose channel is quietest. It
 // is false where no load is kept to say so, and the role falls back to the

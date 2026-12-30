@@ -190,6 +190,8 @@ repeated call answered from its first result, a last round with no tools, and
 90 seconds for the whole loop. The model writes one sentence. It is spoken only
 if `answer.Grounded` passes it:
 
+- a tool found something in that conversation, so a sentence from the model's
+  own memory is not said even when it holds no number (#1411);
 - every number in it came back from a tool in that conversation, which is why
   tools return decoded text, not coded reports;
 - it has no number written in words;

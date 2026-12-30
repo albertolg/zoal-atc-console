@@ -3,6 +3,7 @@ package routing
 import (
 	"context"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 
@@ -22,6 +23,15 @@ const nearbyNM = 20
 // It has to reach at least as far out as a centre hands an arrival over, or the
 // check-in to the position the pilot was handed to reaches nobody.
 const terminalReachNM = 60
+
+const (
+	// centreSkyFt is where the sky is a centre's whatever field is underneath:
+	// a terminal area ends below it.
+	centreSkyFt = 18000
+	// towerZoneFt is how far above its field a tower's zone reaches, the bound
+	// navdata trims the published zones to.
+	towerZoneFt = 5000
+)
 
 // Addressee is the role that answers an uncoordinated call.
 //
@@ -162,10 +172,25 @@ func (d *Directory) primary(ctx context.Context, satellite string, channel contr
 
 // coldCall is an airborne call nobody handed: the nearest field within reach
 // that publishes the channel, and then the airspace the aircraft is in.
+//
+// Height decides two cases. From centreSkyFt up, the centre whose sky the
+// aircraft is in comes before any field that lists the same channel. And an
+// aircraft above a field's tower zone is not calling its tower where another
+// position works the channel.
 func (d *Directory) coldCall(ctx context.Context, channel contract.FrequencyHz, ownship contract.AircraftState) (contract.StationView, bool, error) {
+	if ownship.AltitudeFtMSL >= centreSkyFt && d.enroute != nil && channel != 0 {
+		if centre, aloft, err := d.enrouteAt(ctx, channel, ownship.LatitudeDeg, ownship.LongitudeDeg, ownship.AltitudeFtMSL, true); err != nil || aloft {
+			return centre, aloft, err
+		}
+	}
 	station, found, err := d.nearbyField(ctx, "", channel, ownship.LatitudeDeg, ownship.LongitudeDeg)
 	if err != nil {
 		return contract.StationView{}, false, err
+	}
+	if found && station.Role == contract.RoleTower {
+		if other, above, err := d.aboveTower(ctx, station, ownship); err != nil || above {
+			return other, above, err
+		}
 	}
 	// A clearance delivery seat on a centre's channel, published by the field
 	// or bound there because the field has none of its own, is how an aircraft
@@ -184,6 +209,43 @@ func (d *Directory) coldCall(ctx context.Context, channel contract.FrequencyHz, 
 		}
 	}
 	return station, found, nil
+}
+
+// aboveTower is who works a tower's channel for an aircraft above its zone: the
+// field's own approach or departure on that channel, and otherwise the airspace
+// the aircraft is in. It is false inside the zone, and where nobody else works
+// the channel, so the tower still answers.
+func (d *Directory) aboveTower(ctx context.Context, tower contract.StationView, ownship contract.AircraftState) (contract.StationView, bool, error) {
+	field, known, err := d.field(ctx, tower.Facility)
+	if err != nil || !known || ownship.AltitudeFtMSL <= field.ElevationFt+towerZoneFt {
+		return contract.StationView{}, false, err
+	}
+	stations, err := d.At(ctx, tower.Facility)
+	if err != nil {
+		return contract.StationView{}, false, err
+	}
+	stations = slices.DeleteFunc(slices.Clone(stations), func(station contract.StationView) bool {
+		return !terminal(station.Role)
+	})
+	if station, found, err := pick(stations, tower.FrequencyHz); err != nil || found || d.enroute == nil {
+		return station, found, err
+	}
+	station, found, err := d.enrouteAt(ctx, tower.FrequencyHz, ownship.LatitudeDeg, ownship.LongitudeDeg, ownship.AltitudeFtMSL, false)
+	return station, found && station.Role != contract.RoleTower, err
+}
+
+// field is an airport's entry in the list of them all.
+func (d *Directory) field(ctx context.Context, icao string) (navdata.AirportSummary, bool, error) {
+	airports, err := d.nearby.Airports(ctx)
+	if err != nil {
+		return navdata.AirportSummary{}, false, err
+	}
+	for _, airport := range airports {
+		if strings.EqualFold(airport.ICAO, icao) {
+			return airport, true, nil
+		}
+	}
+	return navdata.AirportSummary{}, false, nil
 }
 
 // nearbyField is the closest airport within nearbyNM, other than the one

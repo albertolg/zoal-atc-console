@@ -11,7 +11,7 @@ import (
 
 // A heading on vectors is looked at for traffic before it is given.
 //
-// An extension, a correction of the downwind and the way back are each given for this
+// An extension, a correction of the downwind, a base and the way back are each given for this
 // arrival's own sake: to lose height, to make room, to come to the final. One that leads
 // into somebody is not given while the heading the arrival has does not (FAA JO 7110.65
 // 5-5-4): it is asked for again at the next report. That ends of itself (mayKeep).
@@ -148,11 +148,15 @@ func (p *foreseen) into(others []otherAircraft, path contract.Path, horizon time
 // assignLooked is assignHeading for a heading that is looked at for traffic. Kept is an
 // arrival left on the heading it has, with nothing said.
 func (m *Module) assignLooked(ctx context.Context, rec *recorder, state State, input contract.Input, f final, wanted float64,
-	amended vectorsAmended) (outcome contract.Outcome, said, kept bool, err error) {
+	amended vectorsAmended, preface ...contract.Words) (outcome contract.Outcome, said, kept bool, err error) {
 	heading, climbTo, amended, keep := m.headingInstead(ctx, state, input, f, wanted, amended, true)
 	if keep {
 		return contract.Outcome{}, false, true, nil
 	}
-	outcome, said, err = m.assignHeadingClimbing(ctx, rec, state, input, f, heading, climbTo, amended)
+	if amended.Away != "" {
+		// It is said with the heading it goes with.
+		preface = nil
+	}
+	outcome, said, err = m.assignHeadingClimbing(ctx, rec, state, input, f, heading, climbTo, amended, preface...)
 	return outcome, said, false, err
 }

@@ -29,8 +29,7 @@ model happened to choose made the others disappear. Measured against
 
 Every miss under the old prompt was a compound call:
 - "how do you read, and request flight level three seven zero" came back unknown, and was stood by.
-- "position … request flight level three seven zero" was answered as the position report, and the level request was lost. It is still answered as the report, with the request now recorded
-- answering both is #1317.
+- "position … request flight level three seven zero" was answered as the position report, and the level request was lost. It was then answered as the report, with the request recorded; since O5 both are answered.
 - "flight level three five zero, next DOGAL, and pan pan, we have a sick passenger" was answered as the pan-pan, and the report was lost.
 - "climb and maintain flight level three seven zero … mayday, engine failure" was answered as the mayday, and the readback was lost.
 
@@ -107,3 +106,20 @@ marker's place in line. With no word of the marker for ten minutes it is said ag
 - A pilot who had heard it hears the same level again.
 
 Tests: `result_missing_test.go`. Not verified in the simulator.
+
+## O5 — a position report that asked for a level was answered as the report alone
+
+Issue #1317, from `oceanic-corpus-v1` on 2 December 2026; read in the code again on 30 December. "Position … flight level three five
+zero, next five two north four zero west, request flight level three seven zero" is heard as the report with the request beside it.
+The report was acknowledged and the request only recorded, so the pilot had to ask again. No recorded flight has reached an ocean.
+
+What changed (`reportAsking`). Where the request names its level, the report is recorded and acknowledged and the level answered in
+one transmission: "roger, position report received, climb and maintain flight level three seven zero". Whatever the request is
+answered with comes after the acknowledgement, a refusal included.
+
+- A reported level that does not match the altitude the simulator reports is asked about first, as before, and nothing is given.
+- A request that names no level leaves the report acknowledged alone, as before.
+- The level said again later is the level alone.
+
+Tests: `TestAReportAskingForALevelIsAnsweredWithBoth`, `TestAReportWithARequestNamingNoLevelIsAcknowledgedAlone`. Not verified in the
+simulator.

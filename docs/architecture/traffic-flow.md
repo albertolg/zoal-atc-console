@@ -172,6 +172,47 @@ fractions it read; `scripts/load_traffic.py` lists them.
 - At 54% busy, a pilot on Toronto Ground waits five seconds on average to hear a reply, and seventeen at p95.
   So whether 60% is the right point to split is now a question about those waits (#1103).
 
+## 5. Ground by area
+
+Built 30 December 2026. Until then a Ground position was chosen by a model reading the published names, or
+by load where the names were alike, as they are at 45 of the 136 fields that publish several Ground
+frequencies (Denver, O'Hare, Schiphol, Haneda). Load balanced them (Denver 50/50, O'Hare 34/33/33 in kden/10
+and kord/26), with neighbours at one junction on different frequencies. Atlanta, whose names carry a split,
+ran 79/21/0 in katl/2.
+
+`routing.Directory.byArea` now answers first for Ground, with no model. A field's areas are the first of:
+
+1. **The preferences table** (`runwayinuse.Ground`). Each position has a side of the field or the runways it
+   serves. `preferences.faa.yaml` is generated from the FAA's NASR `FRQ.csv`, whose sectorization column
+   gives 11 US fields by side (Denver EAST and WEST) and 8 by runway (Atlanta). `preferences.yaml` is typed
+   from a chart and wins.
+2. **The published names**, where each carries a compass word or a pair of runway ends: about 49 fields.
+3. **Strips along the main runways**, one per position, each holding as many stands as the next.
+
+One position may be left unsaid and takes what the others leave. The table and the dataset are not always of
+one cycle: apt.dat gives Denver 121.85 and 127.5, the FAA 121.85 EAST and 121.35 WEST, so 127.5 is west.
+
+**Not divided:** a field the table marks `divider: none`, because the FAA lists one primary and a secondary
+or metering frequency (Kennedy, San Francisco, 13 fields) or divides by something else (O'Hare: inbound and
+outbound); and a field with a position named as an apron, ramp, planner or metering. Those keep the names
+and the load.
+
+**Why along the runways.** On the ground tracks of four recorded flights, strips along the runways were
+crossed by 36% of aircraft at Denver, 42% at O'Hare, 27% at Atlanta and 22% at Miami; across them by 42, 47,
+37 and 47%. Equal wedges round the terminal made 26% of O'Hare's aircraft cross twice or more. All seven
+two-way compass splits the FAA publishes run along the main runways.
+
+**Assigned once.** An aircraft keeps the position it is first named, as before (#1328). On the same tracks
+that leaves 4 to 20% of Ground's calls going to an aircraft that has taxied into the next area, and costs no
+handoff.
+
+**Fewer open than published:** the areas are of every published position, and an aircraft whose own is
+closed goes to the open one whose area is nearest. Two positions published for one side (Dallas, east) share
+it by load.
+
+**What it does not change.** Denver's two channels were each about 60% busy when balanced. An area moves
+the same words between the same channels.
+
 ## Order
 
 1 and 2 take most of the talking off the air and are built first. 3 needs the split decided. 4 waits for 3

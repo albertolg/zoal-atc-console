@@ -53,8 +53,8 @@ func TestAWaitingToolStopsTheConversationAndResumesWithTheAnswer(t *testing.T) {
 	assert.Equal(t, "turn-1:open:2", model.sent[len(model.sent)-1].ID, "the same conversation, the next round")
 }
 
-// No reply is said to the model as no answer, and a number it never got is not
-// one it can say.
+// No reply is said to the model as no answer, and it has nothing to say a
+// sentence from.
 func TestAWaitingToolWithNoReplyIsNoAnswer(t *testing.T) {
 	model := &scripted{turns: []contract.ModelResponse{asking("any holding expected?")}}
 	request := answer.OpenRequest{Model: model, Role: contract.RoleCenter, Tools: []answer.Tool{phone},
@@ -65,7 +65,7 @@ func TestAWaitingToolWithNoReplyIsNoAnswer(t *testing.T) {
 	resumed, err := answer.Resume(context.Background(), request, *first.Waiting, "", false)
 	require.NoError(t, err)
 	assert.False(t, resumed.Said())
-	assert.Equal(t, "ungrounded_number:10", resumed.Refused)
+	assert.Equal(t, "no_lookup_found", resumed.Refused)
 	conversation := model.sent[len(model.sent)-1].Conversation
 	assert.Equal(t, "no answer", conversation.Messages[len(conversation.Messages)-1].Content)
 }

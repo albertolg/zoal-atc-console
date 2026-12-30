@@ -132,3 +132,71 @@ func levelsIssued(outcome contract.Outcome) []int {
 func (m *Module) mayResolveTo(_ context.Context, _ contract.Input, _ int, climbing bool) bool {
 	return climbing
 }
+
+// The level of an aircraft Tower sent round.
+//
+// It is told to fly the published missed approach, and climbs to the altitude that
+// publishes. Its first vector takes it off that, and an aircraft vectored off a
+// published procedure is told the altitude to keep (FAA JO 7110.65 5-6-2). Said
+// nothing, it would have no level of this position's: nobody would climb it for
+// traffic, and the others would go on reading the one from before its approach.
+
+// levelAfterMissed is the level said with that vector: the altitude its approach is joined
+// at or the missed approach climbs to, whichever is higher, or the next thousand feet that
+// is separated and nobody's. Where every one is somebody's it is the nearest separated
+// one, and where none is separated the altitude of the missed approach, where it is going
+// anyway. It is never under needFt, and zero for an aircraft that is not on that missed
+// approach or has a level from this position.
+func (m *Module) levelAfterMissed(ctx context.Context, state State, input contract.Input, procedure contract.Procedure, joinFt, needFt int) int {
+	if _, given := assignedLevel(state); !state.MissedPending || given {
+		return 0
+	}
+	published := missedAltitude(procedure)
+	going := m.raisedOver(ctx, input, max(joinFt, published), needFt)
+	if going <= 0 || state.Emergency != nil {
+		return going
+	}
+	stays := going
+	if published > 0 {
+		stays = m.raisedOver(ctx, input, published, needFt)
+	}
+	if m.otherIsClimbed(ctx, state, input) {
+		return stays
+	}
+	nearest := 0
+	for level := going; level <= going+highestWaitFt; level += oppositeBaseFt {
+		if level > going && !m.skyAhead(ctx, input, level) {
+			break
+		}
+		if _, lost := m.conflict(ctx, input, level); lost {
+			continue
+		}
+		if !m.levelTaken(ctx, input, level, climbApartNM) {
+			return level
+		}
+		if nearest == 0 {
+			nearest = level
+		}
+	}
+	if nearest == 0 {
+		return stays
+	}
+	return nearest
+}
+
+// recordMissedLevel puts that altitude in the shared record until this position has
+// given the aircraft a level, in place of the one from before its approach or of one
+// it never heard.
+func (m *Module) recordMissedLevel(ctx context.Context, state State, input contract.Input) {
+	if _, given := assignedLevel(state); !state.MissedPending || given || m.levels == nil {
+		return
+	}
+	procedure, _, expecting := m.expectedFor(ctx, state, input, state.Runway)
+	if !expecting {
+		return
+	}
+	published := missedAltitude(procedure)
+	if standing, known := m.levelOnRecord(ctx, input); !known || standing != published {
+		contract.RecordLevel(ctx, m.levels, input, contract.RoleApproach, published, levelLifetime)
+	}
+}

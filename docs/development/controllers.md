@@ -468,7 +468,8 @@ console's tools and not answer from memory.
 | `copilot/mai-code-2-flash` | 19 of 20 | 3.3 / 5.6 s | 9 of 16 | 4.4 s |
 
 `mai-code-2-flash` answers without looking things up, and once named a centre
-it had not asked about (#1411), so turn `-open-lookups` off with a model like it. The
+it had not asked about (#1411). Such an answer is refused now, so with a model
+like it most open questions are answered "unable". The
 roles' own corpora (`make test-model`) have not been put to either CLI.
 
 ### What the model is for, and what it is not
