@@ -231,6 +231,10 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 		return rec.speak(input, contract.CategoryAdvisory, sayPositionWords(callsign, m.standard(ctx, input)))
 	}
 
+	place := fieldName(field)
+	if m.positionLeftOut(ctx, state, input, judged, field.Standard()) {
+		place = ""
+	}
 	if !passing(state, field.ICAO) && !passing(state, input.Station.Facility) {
 		if destination, source, elsewhere := m.landsElsewhere(ctx, input, field); elsewhere {
 			rec.Add(eventPassingThrough, passingThrough{
@@ -246,7 +250,7 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 		contact.DistanceNM, contact.Bearing = observed.DistanceNM, observed.Bearing
 		rec.Add(eventRadarContact, contact)
 		return rec.instruct(input, contract.CategoryAdvisory,
-			radarContactWords(callsign, observed, fieldName(field), field.Standard()), contract.Identified())
+			radarContactWords(callsign, observed, place, field.Standard()), contract.Identified())
 	}
 
 	if runway := judged.Slot("runway"); runway != "" {
@@ -300,7 +304,7 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 			rec.Add(eventAltimeterGiven, altimeterGiven{Setting: setting})
 		}
 	}
-	contactWords := radarContactWithAltimeter(callsign, observed, fieldName(field), field.Standard(), onContact)
+	contactWords := radarContactWithAltimeter(callsign, observed, place, field.Standard(), onContact)
 
 	if expecting {
 		// The first descent goes with the identification, so the aircraft does
@@ -313,7 +317,7 @@ func (m *Module) identify(ctx context.Context, rec *recorder, state State, input
 			spoken = withDescent(spoken, callsign, descent)
 		}
 		category := contract.CategoryAdvisory
-		if state.Requested == nil && m.visualExpected(ctx, input, field) {
+		if state.Requested == nil && m.brief(ctx, rec, state, input, field, expectedRunway) {
 			// The field is in visual conditions, and a US approach control
 			// runs arrivals onto the visual: the pilot briefs it and reports
 			// the field. Vectors still go to the instrument final, the

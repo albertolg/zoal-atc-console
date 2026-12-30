@@ -77,7 +77,8 @@ func sayRunwayWords(callsign string) contract.Words {
 	return address(callsign, line("say_landing_runway"))
 }
 
-// radarContactWords is identification, said with the position it rests on.
+// radarContactWords is identification, with the position from the field where one is
+// named (positionLeftOut).
 func radarContactWords(callsign string, where relative, field string, standard contract.Standard) contract.Words {
 	return radarContactWithAltimeter(callsign, where, field, standard, nil)
 }

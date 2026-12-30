@@ -20,6 +20,8 @@ const (
 	eventPilotTurnObserved     = "approach.pilot_turn_observed"
 	eventFlightSessionEnded    = "approach.flight_session_ended"
 	eventFacilityWorked        = "approach.facility_worked"
+	eventApproachBriefed       = "approach.approach_briefed"
+	eventRadarHandoff          = "approach.radar_handoff"
 	eventArrivalHanded         = "approach.arrival_handed"
 	eventTurnUnplaced          = "approach.turn_unplaced"
 	eventQuestionAnswered      = "approach.question_answered"
@@ -272,6 +274,11 @@ type State struct {
 	// the whole journey, so the record would otherwise carry over from the
 	// field it left to the field it lands at.
 	Facility string `json:"facility,omitempty"`
+	// Briefed is the approach it was told to expect in visual conditions.
+	Briefed *ApproachBriefed `json:"briefed,omitempty"`
+	// RadarHandedAt is the field whose Approach a radar position handed the aircraft
+	// to, with its identification (position_in_contact.go).
+	RadarHandedAt string `json:"radarHandedAt,omitempty"`
 	// LevelHeld is an arrival on vectors holding a level above the one it was
 	// assigned, and since when.
 	LevelHeld *LevelHeld `json:"levelHeld,omitempty"`
@@ -563,6 +570,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 			// to this one before the pilot called it.
 			transit := s.Transit
 			arrival, arrivalAt := s.HandedArrival, s.HandedArrivalAt
+			radarHanded := s.RadarHandedAt
 			*s = State{SchemaVersion: s.SchemaVersion}
 			if transit == payload.Facility {
 				s.Transit = transit
@@ -570,8 +578,25 @@ func (s *State) apply(event contract.DomainEvent) error {
 			if arrivalAt == payload.Facility {
 				s.HandedArrival, s.HandedArrivalAt = arrival, arrivalAt
 			}
+			if radarHanded == payload.Facility {
+				s.RadarHandedAt = radarHanded
+			}
 		}
 		s.Facility = payload.Facility
+
+	case eventApproachBriefed:
+		payload, err := contract.DecodeEvent[ApproachBriefed](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.Briefed = &payload
+
+	case eventRadarHandoff:
+		payload, err := contract.DecodeEvent[radarHandoff](contract.RoleApproach, event)
+		if err != nil {
+			return err
+		}
+		s.RadarHandedAt = payload.Facility
 
 	case eventArrivalHanded:
 		payload, err := contract.DecodeEvent[arrivalHanded](contract.RoleApproach, event)
@@ -1144,7 +1169,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.forgetOwedOverGround()
 		// The field was in sight for the approach that is over. Kept, it would
 		// clear the visual again during the climb-out.
-		s.FieldInSight = false
+		s.FieldInSight, s.Briefed = false, nil
 		s.MissedPending, s.BrokenOff = payload.FromTower, payload.Cancelled
 		if payload.Runway != "" {
 			s.Runway = payload.Runway

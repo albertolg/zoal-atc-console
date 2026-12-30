@@ -324,7 +324,7 @@ func (m *Module) visualInstead(ctx context.Context, state State, input contract.
 	if state.Vectoring != nil && state.Vectoring.Ident == "" {
 		return m.reportedVisual(ctx, input)
 	}
-	return state.Vectoring == nil && state.Requested == nil && m.visualExpected(ctx, input, field)
+	return state.Vectoring == nil && state.Requested == nil && m.visualExpected(ctx, state, input, field, state.Runway)
 }
 
 // ontoPublished is the next thing that puts this aircraft on the approach, or

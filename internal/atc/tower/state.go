@@ -734,6 +734,11 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		if s.Crossing != nil {
 			s.Crossing.TurnUntil = payload.Until
+			if standing := s.Crossing.Way; standing != nil {
+				way := *standing
+				way.WantedSince = time.Time{}
+				s.Crossing.Way = &way
+			}
 		}
 
 	case eventCrossingStarted:

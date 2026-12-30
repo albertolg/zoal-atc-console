@@ -51,7 +51,7 @@ func (m *Module) runwayRequest(ctx context.Context, input contract.Input, field 
 	if m.workingTheField(input, field) {
 		parts := []contract.Words{line("unable_runway", "runway", spokenRunway(requested)), line("traffic_word"), inUseWords}
 		if procedure, runway, expecting := m.expectedApproach(ctx, input, inUse); expecting {
-			if m.visualExpected(ctx, input, field) {
+			if m.visualExpected(ctx, State{}, input, field, runway) {
 				parts = append(parts, line("expect_visual", "runway", spokenRunway(runway)))
 			} else {
 				parts = append(parts, line("expect_approach", "approach", approachRunway(approachName(procedure), runway)))

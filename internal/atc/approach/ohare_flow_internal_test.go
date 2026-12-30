@@ -77,10 +77,13 @@ type ohareAircraft struct {
 	// baseAt is when its last base was given, until it is sent somewhere else.
 	baseAt time.Time
 	// toLand is cleared to land.
-	toLand  bool
-	cleared bool
-	landed  bool
-	tally   ohareAircraftTally
+	toLand bool
+	// handedOver is Center's handoff, and seesFieldAt when it will report the field.
+	handedOver  bool
+	seesFieldAt time.Time
+	cleared     bool
+	landed      bool
+	tally       ohareAircraftTally
 }
 
 // ohareOther is where an aircraft not landing here was at a moment.
@@ -126,9 +129,13 @@ type ohareSky struct {
 	tally      *ohareTally
 }
 
-// oharePilot checks in when it comes on the channel and reads everything back
-// correctly.
-type oharePilot struct{ checksIn bool }
+// oharePilot checks in when it comes on the channel, reads everything back correctly, and
+// reports the field when it has been asked to look for it.
+type oharePilot struct{ checksIn, seesField bool }
+
+// ohareSeesFieldIn is how long a pilot takes to find the field once it is pointed out: the
+// middle of what they took at O'Hare on 30 December.
+const ohareSeesFieldIn = 40 * time.Second
 
 func (p *oharePilot) Invoke(_ context.Context, request contract.ModelRequest) (contract.ModelResponse, error) {
 	body := `{"intent":"readback","confidence":0.95,"slots":{}}`
@@ -138,6 +145,9 @@ func (p *oharePilot) Invoke(_ context.Context, request contract.ModelRequest) (c
 	case p.checksIn:
 		p.checksIn = false
 		body = `{"intent":"check_in","confidence":0.95,"slots":{}}`
+	case p.seesField:
+		p.seesField = false
+		body = `{"intent":"field_in_sight","confidence":0.95,"slots":{}}`
 	}
 	return contract.ModelResponse{RequestID: request.ID, Task: request.Task, Text: body, Provider: "test", Model: "fixed", CompletedAt: time.Now()}, nil
 }
@@ -181,7 +191,7 @@ func newOhare(t *testing.T) *ohareSky {
 			}}},
 		})
 	}
-	s.field = contract.Airport{ICAO: "KORD", Name: "Chicago O'Hare", City: "Chicago", Country: "United States",
+	s.field = contract.Airport{ICAO: "KORD", Name: "Chicago O'Hare", City: "Chicago", Country: "USA United States",
 		LatitudeDeg: 41.9786, LongitudeDeg: -87.9048, ElevationFt: 680, TransitionAltitudeFt: 18000,
 		MagneticVariationDeg: -3, MagneticVariationKnown: true, Procedures: approaches}
 	return s
@@ -238,6 +248,15 @@ func (s *ohareSky) add(arrival ohareInbound) {
 	s.aircraft = append(s.aircraft, a)
 }
 
+// squawk is a discrete code of this aircraft's own.
+func (a *ohareAircraft) squawk() int {
+	sum := 0
+	for _, c := range a.callsign {
+		sum = (sum*31 + int(c)) % 448
+	}
+	return 4101 + sum/64*100 + sum%64/8*10 + sum%7
+}
+
 func (s *ohareSky) flying(a *ohareAircraft) bool { return !s.now.Before(a.from) && !a.landed }
 
 // sees is the sky as this aircraft's controller has it: itself now, and everybody
@@ -248,6 +267,7 @@ func (s *ohareSky) sees(a *ohareAircraft) contract.WorldView {
 		LatitudeDeg: now.Position.LatitudeDeg, LongitudeDeg: now.Position.LongitudeDeg, AltitudeFtMSL: now.AltitudeFt,
 		GroundspeedKts: now.GroundspeedKts, HeadingDeg: now.HeadingDeg, GroundTrackDeg: now.HeadingDeg, GroundTrackKnown: true,
 		IndicatedAirspeedKts: now.IndicatedKts(), AircraftType: a.aircraftType, VerticalSpeedFpm: now.VerticalSpeedFPM,
+		SquawkCode: a.squawk(),
 	}}
 	for _, b := range s.aircraft {
 		seen := s.seen[b.callsign]
@@ -341,6 +361,7 @@ func (s *ohareSky) queue(a *ohareAircraft, said *contract.Transmission) {
 }
 
 func (s *ohareSky) unsaid(c *ohareCall, reason string) {
+	s.tally.unsaid(c.said)
 	result, err := c.to.h.Delivery(context.Background(), contract.DeliveryResult{TransmissionID: c.said.ID, Reason: reason})
 	s.decided(c.to, result, err)
 }
@@ -397,6 +418,9 @@ func (s *ohareSky) speak(channel *ohareChannel) {
 		s.tally.heard(s, a, c.said)
 		result, err := a.h.Delivery(ctx, contract.DeliveryResult{TransmissionID: c.said.ID, Delivered: true})
 		s.decided(a, result, err)
+		if strings.Contains(c.said.Text, "report it in sight") && !strings.Contains(c.said.Text, "traffic") {
+			a.seesFieldAt = s.now.Add(ohareSeesFieldIn)
+		}
 		a.flight.Obey(c.said.Elements, "KORD", s.places)
 		if slices.ContainsFunc(c.said.Elements, func(e contract.Element) bool { return e.Kind == contract.ElementContact }) {
 			a.withTower = true
@@ -489,8 +513,17 @@ func (s *ohareSky) works(a *ohareAircraft, second int) {
 	switch {
 	case !a.checkedIn:
 		a.checkedIn = true
+		if !a.handedOver {
+			a.handedOver = true
+			result, err := a.h.Coordination(ctx, contract.CoordinationEvent{Kind: "center.handoff", From: contract.RoleCenter, To: contract.RoleApproach})
+			s.decided(a, result, err)
+		}
 		a.tally.called(s.now)
 		result, err := a.h.Pilot(ctx, "Chicago Approach, "+a.callsign+" with you")
+		s.decided(a, result, err)
+	case !a.seesFieldAt.IsZero() && !s.now.Before(a.seesFieldAt):
+		a.seesFieldAt, a.pilot.seesField = time.Time{}, true
+		result, err := a.h.Pilot(ctx, a.callsign+" field in sight")
 		s.decided(a, result, err)
 	case second%4 == 0:
 		result, err := a.h.WorldChanged(ctx, contract.WorldPositionReport, "")

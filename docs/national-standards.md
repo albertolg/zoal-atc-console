@@ -101,6 +101,7 @@ Severity: **A** a pilot hears a different country's standard on every flight;
 | ID | Finding | Sev |
 |---|---|---|
 | NAT-A1 | Identification (P1). | A |
+| NAT-A1b | "Radar contact" always carried the position. FAA JO 7110.65 5-3-7 has it "if required", and 5-3-6 requires it for an identification by transponder or by turns. Left out in FAA states for an aircraft a radar position handed over on its discrete code (5-4-3, 5-4-6), and for one whose own position report matched (5-3-2). No other state's rule was read for arrivals, so elsewhere it stays (`docs/approach.md` A175). | C, done |
 | NAT-A2 | Climb and descend wording (D1). | A |
 | NAT-A3 | Approach never says a flight level. `spokenAltitude` takes feet only, so above the field's transition altitude (5,000 feet at Frankfurt, 6,000 at Heathrow) it says "descend and maintain one two thousand" for FL120. Every other radar role already asks `field.FlightLevel`. Not a national rule but where it shows: North American transition altitudes are 18,000 feet and an approach rarely works that high. | A |
 | NAT-A4 | Visibility is in statute miles ("less than one mile"). Outside the US and Canada it is metres below 5 km and kilometres above (as the METAR reports it). | B |

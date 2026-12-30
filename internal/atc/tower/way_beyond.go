@@ -46,7 +46,10 @@ type WayBeyond struct {
 	// answer to an earlier one is no answer.
 	ID      string    `json:"id,omitempty"`
 	AskedAt time.Time `json:"wayAskedAt,omitzero"`
-	Held    bool      `json:"held,omitempty"`
+	// WantedSince is when it was first asked for in this turn, or in this wait where no
+	// turn has begun (crossing_turn.go).
+	WantedSince time.Time `json:"wayWantedSince,omitzero"`
+	Held        bool      `json:"held,omitempty"`
 }
 
 type (
@@ -143,7 +146,11 @@ func (s *State) applyWay(event contract.DomainEvent) (bool, error) {
 			return true, err
 		}
 		if s.Crossing != nil {
-			s.Crossing.Way = &WayBeyond{ID: payload.ID, AskedAt: payload.At}
+			since := payload.At
+			if standing := s.Crossing.Way; standing != nil && !standing.WantedSince.IsZero() {
+				since = standing.WantedSince
+			}
+			s.Crossing.Way = &WayBeyond{ID: payload.ID, AskedAt: payload.At, WantedSince: since}
 		}
 	case eventWayHeld:
 		payload, err := contract.DecodeEvent[wayHeld](contract.RoleTower, event)

@@ -44,7 +44,7 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 		// (4-7-10) and the field gives the runway in use, so the pilot is told
 		// rather than asked "say landing runway".
 		if expected, runway, expecting := m.expectedFor(ctx, state, input, state.Runway); expecting {
-			if state.Requested == nil && m.visualExpected(ctx, input, field) {
+			if state.Requested == nil && m.brief(ctx, rec, state, input, field, runway) {
 				return rec.speak(input, contract.CategoryAdvisory, expectVisualWords(callsign, runway))
 			}
 			return rec.speak(input, contract.CategoryAdvisory, expectApproachWords(callsign, expected, runway))
@@ -101,6 +101,9 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 		return rec.speak(input, contract.CategoryAdvisory,
 			otherApproachWords(callsign, wanted, letter, published, runway))
 	}
+	if visualAsked {
+		rec.Add(eventApproachBriefed, ApproachBriefed{Runway: runway})
+	}
 	if !visualAsked && (named && letterOf(chosen) != "" || wanted != "" && curvedFinal(chosen)) {
 		asked := Requested{Runway: runway, Ident: chosen.Ident}
 		rec.Add(eventApproachRequested, asked)
@@ -123,7 +126,7 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 		return rec.speak(input, contract.CategoryAdvisory, contract.Prefaced(expectApproachWords(callsign, chosen, runway), preface))
 	}
 	if curvedFinal(chosen) {
-		if visualAsked || (wanted == "" && !named && state.Requested == nil && m.visualExpected(ctx, input, field)) {
+		if visualAsked || (wanted == "" && !named && state.Requested == nil && m.visualExpected(ctx, state, input, field, runway)) {
 			// To the runway's own centreline: the approach has none.
 			state.Runway = runway
 			if outcome, said, err := m.vectorsForVisual(ctx, rec, state, input, field); said || err != nil {
@@ -165,7 +168,7 @@ func (m *Module) instrument(ctx context.Context, rec *recorder, state State, inp
 				visual = state.Approach == nil && state.Vectoring != nil &&
 					state.Vectoring.Ident == agreed.Ident && state.Vectoring.Visual
 			} else {
-				visual = m.visualExpected(ctx, input, field)
+				visual = m.brief(ctx, rec, state, input, field, runway)
 			}
 		}
 		outcome, said, err := m.vectorToFinal(ctx, rec, state, input, final, chosen, runway, preface, visual)

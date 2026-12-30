@@ -6,6 +6,7 @@ import (
 	"os"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +89,13 @@ type ohareTally struct {
 	MinutesEach float64 `json:"minutes_each"`
 	Alerts      int     `json:"alerts"`
 	Said        int     `json:"said"`
+	// Unsaid is the calls out of date before the channel was free, and ToAct those of them
+	// that told the pilot to do something.
+	Unsaid int `json:"unsaid"`
+	ToAct  int `json:"to_act"`
+	// Words is all that was said, and Visuals the visual approaches among it.
+	Words   int `json:"words"`
+	Visuals int `json:"visuals"`
 
 	pairs   map[[2]string]*oharePair
 	toTower map[string]bool
@@ -179,13 +187,24 @@ func (a *ohareAircraft) asFlown() contract.AircraftState {
 		GroundspeedKts: now.GroundspeedKts}
 }
 
+func (c *ohareTally) unsaid(said *contract.Transmission) {
+	c.Unsaid++
+	if said.Category != contract.CategoryAdvisory {
+		c.ToAct++
+	}
+}
+
 // heard counts what an aircraft heard.
 func (c *ohareTally) heard(s *ohareSky, a *ohareAircraft, said *contract.Transmission) {
 	c.Said++
+	c.Words += len(strings.Fields(said.Text))
 	for _, element := range said.Elements {
 		switch element.Kind {
 		case contract.ElementClearedApproach, contract.ElementClearedVisual:
 			c.Runways[a.runway].Cleared++
+			if element.Kind == contract.ElementClearedVisual {
+				c.Visuals++
+			}
 			if a.tally.cleared.IsZero() {
 				a.tally.cleared = s.now
 			}

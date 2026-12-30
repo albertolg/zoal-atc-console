@@ -62,7 +62,7 @@ func (m *Module) startVectors(ctx context.Context, rec *recorder, state State, i
 		// Nobody asked for one, so it follows the field's runway in use.
 		rec.Add(eventFieldRunway, runwayChosen{Runway: runway})
 	}
-	visual := state.Requested == nil && m.visualExpected(ctx, input, field)
+	visual := state.Requested == nil && m.visualExpected(ctx, state, input, field, runway)
 	if !state.BrokenOff && onFinal(m.gapFor(ctx, input, final), final) {
 		if state.Emergency == nil && !visual && procedure.Ident != "" && final.tooHighOnFinal(ownship) {
 			if outcome, said, err := m.vectorToFinal(ctx, rec, state, input, final, procedure, runway, nil, false); said || err != nil {
