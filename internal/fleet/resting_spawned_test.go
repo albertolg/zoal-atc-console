@@ -89,7 +89,8 @@ func TestAnArrivalsAircraftStaysAtItsStand(t *testing.T) {
 	state, found := r.fleet.Position(id)
 	require.True(t, found)
 	stand := r.gate(t, "Gate 2")
-	assert.Equal(t, motion.At(stand.LatitudeDeg, stand.LongitudeDeg), state.Position)
+	assert.Less(t, motion.DistanceNM(motion.At(stand.LatitudeDeg, stand.LongitudeDeg),
+		motion.NoseGear(state, motion.PerformanceOf(came.ICAOType)))*motion.MetresPerNM, 0.01, "its nose gear on the stand's point")
 	assert.Zero(t, r.cockpit.Tuned(id))
 	_, filed, err := r.plans.Get(t.Context(), id)
 	require.NoError(t, err)

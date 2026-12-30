@@ -524,14 +524,17 @@ func parkedBeside(field *diagram, track contract.Track, path []string) bool {
 }
 
 // onOtherStand reports an aircraft parked on a stand the route does not lead to or from, and
-// not one that has left it and stands near.
+// not one that has left it and stands near. A track that stands still has no heading to
+// find its nose gear by, so it may be as far from the stand's point as its nose gear is
+// from it.
 func onOtherStand(field *diagram, track contract.Track, path []string) bool {
 	if track.Motion != contract.MotionStopped || !parkedBeside(field, track, path) {
 		return false
 	}
 	at := track.Position()
 	return slices.ContainsFunc(field.surface.Nodes, func(node contract.SurfaceNode) bool {
-		return node.Kind == contract.SurfaceParking && at.SurfaceMeters(node.Position()) <= onStandMeters
+		return node.Kind == contract.SurfaceParking &&
+			at.SurfaceMeters(node.Position()) <= onStandMeters+field.noseGearMeters(track.AircraftType)
 	})
 }
 

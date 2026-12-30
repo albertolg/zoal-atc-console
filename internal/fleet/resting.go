@@ -41,7 +41,8 @@ const (
 	// saveRestingEvery is how often a resting aircraft is saved. Nothing about it
 	// changes, and the save only has to be younger than keptFor.
 	saveRestingEvery = 30 * time.Second
-	// standReachM is how near a stand's published place an aircraft is to be on it.
+	// standReachM is how near a stand's published place an aircraft's nose gear is
+	// to be on it.
 	standReachM = 20.0
 )
 
@@ -198,8 +199,8 @@ func (s *spawner) boardNext(ctx context.Context, id string, resting rest, now ti
 	if err != nil || !found {
 		return false
 	}
-	state, _ := s.fleet.Position(id)
-	stand, found := standAt(airport.Stands, state.Position)
+	nose, _ := s.fleet.noseGear(id)
+	stand, found := standAt(airport.Stands, nose)
 	if !found {
 		return false
 	}
@@ -280,7 +281,8 @@ func (s *spawner) sendAway(ctx context.Context, id, reason string) {
 	}
 }
 
-// standAt is the published stand an aircraft is on, the nearest within standReachM.
+// standAt is the published stand an aircraft is on, the nearest within standReachM
+// of its nose gear.
 func standAt(stands []navdata.Stand, at motion.Point) (navdata.Stand, bool) {
 	best, nearest := navdata.Stand{}, standReachM
 	found := false
@@ -294,6 +296,6 @@ func standAt(stands []navdata.Stand, at motion.Point) (navdata.Stand, bool) {
 
 // standingOn is an aircraft parked at a stand, as the field publishes it.
 func standingOn(stand navdata.Stand, airport *navdata.Airport, icaoType string) *motion.Flight {
-	return motion.Parked(motion.At(stand.LatitudeDeg, stand.LongitudeDeg), stand.HeadingDeg, airport.ElevationFt,
+	return motion.OnStand(motion.At(stand.LatitudeDeg, stand.LongitudeDeg), stand.HeadingDeg, airport.ElevationFt,
 		motion.PerformanceOf(icaoType))
 }

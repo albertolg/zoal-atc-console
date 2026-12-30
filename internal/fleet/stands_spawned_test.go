@@ -151,16 +151,21 @@ func TestEveryAircraftOnTheGroundAtAFieldTakesRoomThere(t *testing.T) {
 
 // An operator's aircraft is put at the stand named, or the first one free,
 // facing as the stand does, with its radio on the first position a departure
-// calls there.
+// calls there. Its nose gear is on the stand's point, so it stands and reports
+// itself nine tenths of its wheelbase back from there: an A220-300's is 48.0
+// feet, and the stand faces east.
 func TestAnAircraftAtAStandReportsTheStand(t *testing.T) {
 	data := worldData(t, worldRedis(t))
 	parked, snapshot, err := atStand(t.Context(), data, "WEST", "gate 2", "BCS3", nil)
 	require.NoError(t, err)
 	assert.Equal(t, motion.PhaseParked, parked.Phase)
-	assert.Equal(t, motion.At(45.0035, -75.0125), parked.State.Position)
+	gate := motion.At(45.0035, -75.0125)
+	assert.InDelta(t, 48.0*0.3048*0.9, motion.DistanceNM(gate, parked.State.Position)*motion.MetresPerNM, 0.01)
+	assert.InDelta(t, 270, motion.BearingDeg(gate, parked.State.Position), 0.01, "behind the stand's point")
+	assert.Less(t, motion.DistanceNM(gate, motion.NoseGear(parked.State, parked.Perf))*motion.MetresPerNM, 0.01)
 	assert.InDelta(t, 90, parked.State.HeadingDeg, 1e-6)
 	assert.InDelta(t, 100, parked.State.AltitudeFt, 1e-6, "the field's elevation")
-	assert.Equal(t, []any{45.0035, -75.0125, 90.0, true, 121.3, "WEST", 1200},
+	assert.Equal(t, []any{parked.State.Position.LatitudeDeg, parked.State.Position.LongitudeDeg, 90.0, true, 121.3, "WEST", 1200},
 		[]any{snapshot.LatitudeDeg, snapshot.LongitudeDeg, snapshot.HeadingTrueDeg, snapshot.OnGround,
 			snapshot.COM1FreqMHz, snapshot.AirportID, snapshot.TransponderCode})
 

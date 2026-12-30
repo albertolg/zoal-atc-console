@@ -160,13 +160,14 @@ func atStand(ctx context.Context, data published, icao, standName, icaoType stri
 	if tuned == 0 {
 		return nil, wire.TelemetrySnapshot{}, fmt.Errorf("%s publishes no delivery, ground or tower frequency", icao)
 	}
+	// Where it reports itself is back from the stand's point by its nose gear.
+	parked := motion.OnStand(motion.At(stand.LatitudeDeg, stand.LongitudeDeg), stand.HeadingDeg, airport.ElevationFt,
+		motion.PerformanceOf(icaoType))
 	snapshot := wire.TelemetrySnapshot{
-		LatitudeDeg: stand.LatitudeDeg, LongitudeDeg: stand.LongitudeDeg,
+		LatitudeDeg: parked.State.Position.LatitudeDeg, LongitudeDeg: parked.State.Position.LongitudeDeg,
 		AltitudeFtMSL: airport.ElevationFt, HeadingTrueDeg: stand.HeadingDeg, OnGround: true,
 		COM1FreqMHz: float64(tuned) / 1e6, ActiveCOM: 1, AirportID: airport.ICAO, AirportName: airport.Name,
 		TransponderCode: 1200,
 	}
-	parked := motion.Parked(motion.At(stand.LatitudeDeg, stand.LongitudeDeg), stand.HeadingDeg, airport.ElevationFt,
-		motion.PerformanceOf(icaoType))
 	return parked, snapshot, nil
 }

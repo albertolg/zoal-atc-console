@@ -325,7 +325,10 @@ func (m *Module) watchParked(ctx context.Context, rec *recorder, field *diagram,
 		reach = atStandMeters
 		if state.SpacingHeld != "" {
 			// Held short of it, it has not arrived. Without its taxi nobody would send it on.
+			// Its nose gear is what arrives: it faces the stand it is held short of.
 			reach = onStandMeters
+			ahead := field.noseGearMeters(input.World.Ownship.AircraftType)
+			ownshipPosition = ownshipPosition.Destination(input.World.Ownship.HeadingDeg, ahead/1852)
 		}
 	}
 	if ownshipPosition.SurfaceMeters(node.Position()) > reach ||

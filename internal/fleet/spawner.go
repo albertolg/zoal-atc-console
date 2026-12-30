@@ -618,7 +618,9 @@ func (s *spawner) letGo(ctx context.Context, pilots []realPilot, now time.Time) 
 			// Moving again: its next stop is counted from the start.
 			delete(s.stopped, flightID)
 		}
-		if reason == "" || reason == "parked" && !s.stay(ctx, flightID, state.Position, now) {
+		// Its nose gear is what parked on the stand's place.
+		nose, _ := s.fleet.noseGear(flightID)
+		if reason == "" || reason == "parked" && !s.stay(ctx, flightID, nose, now) {
 			continue
 		}
 		if err := s.end(ctx, flightID, reason); err != nil {

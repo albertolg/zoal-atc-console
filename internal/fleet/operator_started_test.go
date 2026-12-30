@@ -40,8 +40,12 @@ func startedDrawn(t *testing.T, client *redisstore.Client, flightID string) traf
 }
 
 // startedMetresFrom is how far an aircraft is drawn from a place.
+// startedMetresFrom is how far an A220-300 drawn facing east is from standing with its
+// nose gear on a gate: it is drawn where it reports itself, back from there.
 func startedMetresFrom(p traffic.Participant, latitude, longitude float64) float64 {
-	return motion.DistanceNM(motion.At(p.State.LatDeg, p.State.LonDeg), motion.At(latitude, longitude)) * motion.MetresPerNM
+	back := motion.PerformanceOf("BCS3").Size.NoseGearAheadM
+	stands := motion.Destination(motion.At(latitude, longitude), 270, back/motion.MetresPerNM)
+	return motion.DistanceNM(motion.At(p.State.LatDeg, p.State.LonDeg), stands) * motion.MetresPerNM
 }
 
 // An operator's aircraft on the console flying the fleet is boarded at once:

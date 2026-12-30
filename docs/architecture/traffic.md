@@ -932,6 +932,35 @@ A cockpit that predates `render_delay_ms` ignores it and draws everything
 needed and the wire change is additive. The frame budget is 60 targets of
 about 450 bytes, 27 KB, against the client's 1 MiB read.
 
+### Where an aircraft is, and where it stops
+
+The position a cockpit is sent is the one a simulator reports for its own
+aircraft: the centre of gravity, just ahead of the main gear. A model is drawn
+with its origin there. A stand's point is where the nose wheel stands, and a
+hold line is one the nose stops at, so the two are a wheelbase apart on a long
+aircraft: 28 metres on a 777-300ER.
+
+The AI pilot first brought its position to both. Every aircraft then stood that
+far forward of where it belonged, into the terminal at a gate and over the line
+at a runway, which a pilot in the next stand saw at once (reported from the
+plugin, 30 December 2026).
+
+What it measures against a place to stop at is now its nose gear
+(`motion/nose.go`). That is nine tenths of the wheelbase ahead of the position,
+the nose gear carrying about a tenth of the weight, and the wheelbase is the
+FAA's published one (`internal/aircraft`), so a type the FAA does not list
+stops as before. An aircraft put on a stand is put back from its point by the
+same distance, and its push starts from there. Nothing about a turn changed:
+the position already moves as the main gear does, with the nose swinging round
+it.
+
+Ground measures the other way. It already allows a parked aircraft 40 metres
+from its stand (`atStandMeters`), because a pilot's own aircraft reports itself
+as far back. `onStandMeters`, 15, was measured on AI aircraft that stood on the
+point, so it is now taken from the nose gear too: at the aircraft's heading
+where Ground has one, and as that much more reach for a stopped track, which
+has none.
+
 ### One ledger for every console (#1334)
 
 Every console reads the telemetry stream in one consumer group, so a

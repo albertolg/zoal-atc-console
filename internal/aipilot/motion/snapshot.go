@@ -88,6 +88,9 @@ type TaxiSnapshot struct {
 	// Passing is the aircraft Ground confirmed is holding at the other entrance.
 	Passing            string  `json:"passing,omitempty"`
 	TrafficStopSeconds float64 `json:"traffic_stop_seconds,omitempty"`
+	// NoseM is how far ahead of its position the aircraft's nose gear is: what
+	// stops at a hold short and at the end of the route (nose.go).
+	NoseM float64 `json:"nose_m,omitempty"`
 }
 
 // PushSnapshot is a Push's every field: the push keeps itself as one.

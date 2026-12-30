@@ -29,10 +29,11 @@ const (
 	// TaxiLookaheadM is how far ahead along the taxiway the aircraft aims
 	// when it is off the centreline: off by that much, it cuts back at 45°.
 	TaxiLookaheadM = 20.0
-	// PointReachedM is how close to the route's last point the aircraft has
-	// reached it. A corner is passed where its turn begins instead.
+	// PointReachedM is how close to the route's last point the aircraft's nose
+	// gear has reached it (nose.go). A corner is passed where its turn begins
+	// instead.
 	PointReachedM = 15.0
-	// HoldShortStopM is how close to a hold-short point the aircraft stops.
+	// HoldShortStopM is how close to a hold-short point the nose gear stops.
 	HoldShortStopM = 20.0
 )
 
@@ -103,7 +104,7 @@ func (t *Taxi) Steer(s State) Steer {
 	}
 
 	track := t.track(s.Position)
-	if t.now.Hold < len(t.now.Holds) && (DistanceNM(s.Position, t.now.Holds[t.now.Hold])*MetresPerNM <= HoldShortStopM ||
+	if t.now.Hold < len(t.now.Holds) && (DistanceNM(noseGear(s, t.now.NoseM), t.now.Holds[t.now.Hold])*MetresPerNM <= HoldShortStopM ||
 		t.stillShortOf(s, t.now.Hold, t.now.Next)) {
 		t.now.Holding = true
 		return Steer{TrackDeg: track, Stop: true}
@@ -142,7 +143,7 @@ func (t *Taxi) passed(s State) bool {
 	if t.now.Next+1 < len(t.now.Route) && DistanceNM(t.now.From, target)*MetresPerNM >= 1 {
 		return togo <= t.leadM(t.corner())
 	}
-	return DistanceNM(s.Position, target)*MetresPerNM <= PointReachedM
+	return DistanceNM(noseGear(s, t.now.NoseM), target)*MetresPerNM <= PointReachedM
 }
 
 // corner is the turn at the point being taxied to, onto the leg after it.
@@ -294,7 +295,7 @@ func (t *Taxi) Release() {
 // stopped at it can already be on the leg after it, turning there.
 func (t *Taxi) shortOf(s State, hold Point) bool {
 	return slices.Contains(t.now.Route[t.now.Next:], hold) ||
-		(DistanceNM(s.Position, hold)*MetresPerNM <= HoldShortStopM &&
+		(DistanceNM(noseGear(s, t.now.NoseM), hold)*MetresPerNM <= HoldShortStopM &&
 			math.Abs(AngleDiff(s.HeadingDeg, BearingDeg(s.Position, hold))) < 90)
 }
 
