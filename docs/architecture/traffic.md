@@ -291,6 +291,12 @@ path, so it is cheap and runs in the gate) for every explored flight.
 - An approach clearance that turns it is flown on that heading, at the level it
   has, until it is time to turn onto the final. A heading that will not meet the
   final 5 to 40 miles out is let go, and it joins as with none.
+- "Maintain 10,000 until established" is a level assigned like any other. On the
+  final, below the glide path, it goes on down to the last level it was given,
+  from the clearance or after it, and meets the path from there. On the path or
+  above it, it flies the path, whatever level it is told. Until 29 December 2026 it
+  stayed at the level it joined at, and UAL2853 at Denver was 1,000 feet above the
+  one it had been told twice.
 - One cleared for takeoff that has not moved for a minute is logged once, with
   what it waits for and the flight in its way (`takeoff_watch.go`). AAL1445
   stood at Miami that way on 27 December, with every departure behind it.

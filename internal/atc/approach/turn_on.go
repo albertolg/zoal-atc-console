@@ -168,15 +168,20 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 }
 
 // turnOn is the turn onto final and the approach clearance with it.
-func (m *Module) turnOn(ctx context.Context, rec *recorder, input contract.Input, f final, procedure contract.Procedure, runway string, preface contract.Words) (contract.Outcome, error) {
+func (m *Module) turnOn(ctx context.Context, rec *recorder, state State, input contract.Input, f final, procedure contract.Procedure, runway string, preface contract.Words) (contract.Outcome, error) {
 	ownship := input.World.Ownship
 	heading := f.interceptHeading(ownship)
 	assigned := f.interceptHeadingAssigned(heading)
 	maintain, _ := m.interceptOver(ctx, input, f)
+	maintain = m.levelUntilJoined(ctx, state, input, f, maintain)
 	clearance := Clearance{
 		ID: input.TransmissionID(), Kind: string(procedure.Approach),
 		Ident: procedure.Ident, Runway: runway, SpeedKts: m.finalSpeed(ctx, input, f),
 		HeadingDeg: assigned, Turn: turnWord(ownship.HeadingDeg, heading), At: input.Since(), OffRoute: true,
+	}
+	if maintain > 0 {
+		until := m.altitudeAt(ctx, input, maintain)
+		clearance.Until = &until
 	}
 	clearance.Phrase = contract.PhraseOf(interceptWords(input.Flight.Callsign, clearance.Turn,
 		assigned, maintain, clearance.SpeedKts, procedure, runway, m.airportFor(ctx, input)))

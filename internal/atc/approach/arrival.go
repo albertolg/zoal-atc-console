@@ -84,7 +84,7 @@ func (m *Module) joinsFromArrival(ctx context.Context, input contract.Input, fie
 // tooHighToJoin reports an aircraft that would have to come down faster than a normal
 // descent to be where the final is joined by the final approach fix, along the arrival
 // and the approach. One whose way cannot be measured is not known to be.
-func (m *Module) tooHighToJoin(ctx context.Context, input contract.Input, f final, join arrivalJoin, runway string) bool {
+func (m *Module) tooHighToJoin(ctx context.Context, state State, input contract.Input, f final, join arrivalJoin, runway string) bool {
 	points, nearest, flying := m.alongArrival(ctx, input.World.Ownship, f.field, join.arrival.Path(runway, ""))
 	legs := join.approach.Path(runway, join.transition)
 	places, placed := m.place(ctx, f, legs)
@@ -95,13 +95,23 @@ func (m *Module) tooHighToJoin(ctx context.Context, input contract.Input, f fina
 	if !reaches {
 		return false
 	}
-	here := input.World.Ownship.Position()
+	here, toFinalFix := input.World.Ownship.Position(), miles
+	kept := 0.0
 	for _, ahead := range points[nearest+1:] {
 		fix := geo.At(ahead.latitude, ahead.longitude)
 		miles += here.DistanceNM(fix)
 		here = fix
+		if strings.EqualFold(ahead.leg.Fix, join.until) {
+			kept = miles - toFinalFix
+		}
 	}
-	return input.World.Ownship.AltitudeFtMSL-float64(f.interceptFt) > miles*normalDescentFtPerNM
+	if input.World.Ownship.AltitudeFtMSL-float64(f.interceptFt) > miles*normalDescentFtPerNM {
+		return true
+	}
+	// Kept up by traffic as far as the fix named, it has the rest of the way.
+	published := m.publishedUntil(input, f, join)
+	held := m.levelUntilFix(ctx, state, input, published)
+	return held > published && float64(held-f.interceptFt) > (miles-kept)*normalDescentFtPerNM
 }
 
 // filedArrival is the arrival the filed route ends on, published by this
@@ -228,21 +238,28 @@ func segmentNM(latitude, longitude, aLat, aLon, bLat, bLon float64) float64 {
 	return math.Hypot(px-t*bx, py-t*by) / metersPerNauticalMile
 }
 
-// clearFromArrival clears the approach from the arrival the aircraft is on,
-// at an altitude it holds until a segment that publishes one.
-func (m *Module) clearFromArrival(ctx context.Context, rec *recorder, input contract.Input, f final,
-	join arrivalJoin, runway string, preface contract.Words) (contract.Outcome, error) {
+// publishedUntil is the altitude published to be kept until a segment that publishes
+// one, never below the sector's.
+func (m *Module) publishedUntil(input contract.Input, f final, join arrivalJoin) int {
 	ownship := input.World.Ownship
 	maintain := max(f.sectorAt(ownship.LatitudeDeg, ownship.LongitudeDeg), roundUpHundred(join.untilFt))
-	if current := int(math.Round(ownship.AltitudeFtMSL/100) * 100); maintain > current {
-		// Never a climb. An aircraft already below the floor here was put there
-		// by somebody with the minimum vectoring altitude, which this console
-		// does not have.
-		maintain = current
-	}
+	// Never a climb. An aircraft already below the floor here was put there by somebody
+	// with the minimum vectoring altitude, which this console does not have.
+	return min(maintain, int(math.Round(ownship.AltitudeFtMSL/100)*100))
+}
+
+// clearFromArrival clears the approach from the arrival the aircraft is on,
+// at an altitude it holds until a segment that publishes one.
+func (m *Module) clearFromArrival(ctx context.Context, rec *recorder, state State, input contract.Input, f final,
+	join arrivalJoin, runway string, preface contract.Words) (contract.Outcome, error) {
+	maintain := m.levelUntilFix(ctx, state, input, m.publishedUntil(input, f, join))
 	clearance := Clearance{
 		ID: input.TransmissionID(), Kind: string(join.approach.Approach),
 		Ident: join.approach.Ident, Runway: runway, SpeedKts: m.finalSpeed(ctx, input, f),
+	}
+	if maintain > 0 && join.until != "" {
+		until := m.altitudeAt(ctx, input, maintain)
+		clearance.Until = &until
 	}
 	clearance.Phrase = contract.PhraseOf(arrivalApproachWords(input.Flight.Callsign, maintain, join.until,
 		clearance.SpeedKts, join.approach, runway, m.airportFor(ctx, input)))

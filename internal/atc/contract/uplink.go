@@ -59,7 +59,7 @@ const (
 	ElementResumeNavigation   ElementKind = "resume_navigation"   // Fix, optional
 	ElementClearedArrival     ElementKind = "cleared_arrival"     // Procedure (a STAR), Fix (the limit), optional; Runway (the landing runway), optional
 	ElementDescendVia         ElementKind = "descend_via"         // Procedure; Runway (the landing runway), optional
-	ElementClearedApproach    ElementKind = "cleared_approach"    // Procedure, Runway; Fix, where it is joined at one, and Altitude, not below before it
+	ElementClearedApproach    ElementKind = "cleared_approach"    // Procedure, Runway; Fix, where it is joined at one; Altitude, not below before that fix, or kept until established where there is none
 	ElementClearedVisual      ElementKind = "cleared_visual"      // Runway
 	ElementCancelApproach     ElementKind = "cancel_approach"     // the approach cleared is over; a level or heading goes with it
 	ElementClearedLand        ElementKind = "cleared_land"        // Runway

@@ -244,6 +244,10 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 					}
 					f.ApproachFrom(runway, e.Procedure, from, until)
 				} else {
+					if e.Altitude != nil {
+						// "Maintain ... until established".
+						f.Altitude(float64(e.Altitude.Feet))
+					}
 					f.Approach(runway)
 				}
 				f.exitVia(airport, runway.Ident, places)

@@ -51,7 +51,7 @@ func (m *Module) turnOntoVectoredFinal(ctx context.Context, rec *recorder, state
 	if m.visualOnTurn(ctx, state, input, runway) {
 		return m.turnOnVisual(ctx, rec, input, f, runway)
 	}
-	return m.turnOn(ctx, rec, input, f, procedure, runway, m.expectInsteadPreface(state, *state.Vectoring, procedure))
+	return m.turnOn(ctx, rec, state, input, f, procedure, runway, m.expectInsteadPreface(state, *state.Vectoring, procedure))
 }
 
 // visualOnTurn reports a turn onto final that clears the visual: the pilot has

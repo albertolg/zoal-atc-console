@@ -675,7 +675,7 @@ func (f *Flight) advance(dt float64) {
 		targets, meeting := f.meetingFinal()
 		if !meeting {
 			steer := f.final.Steer(f.State)
-			targets = Steering(f.final.Glide(f.State), steer)
+			targets = Steering(f.final.downTo(f.now.Cleared, f.final.Glide(f.State), f.State), steer)
 		}
 		toGo := DistanceNM(f.State.Position, f.now.Runway.Threshold)
 		if len(f.final.now.Floors) > 0 {

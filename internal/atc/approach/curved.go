@@ -393,6 +393,8 @@ func (m *Module) clearFromConnection(ctx context.Context, rec *recorder, input c
 			append(at, line("cleared_approach", "approach", approachRunway(approachName(procedure), f.runway)))...), ".")))}
 	elements := clearance.elements()
 	if owed {
+		until := m.altitudeAt(ctx, input, level)
+		clearance.Until = &until
 		elements = append([]contract.Element{m.levelElement(ctx, input, level)}, elements...)
 	}
 	rec.Add(eventApproachCleared, approachCleared{Clearance: clearance})

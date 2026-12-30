@@ -152,9 +152,9 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 	// ahead on it (final_gap.go).
 	_, _, crowded := f.gapAhead(m.gapFor(ctx, input, f))
 	if join, joins := m.joinsFromArrival(ctx, input, f.field, runway, procedure, handedArrival(state, f.field.ICAO)); joins && !crowded &&
-		!m.tooHighToJoin(ctx, input, f, join, runway) &&
+		!m.tooHighToJoin(ctx, state, input, f, join, runway) &&
 		(state.Emergency != nil || !f.tooHighOnFinal(input.World.Ownship)) {
-		outcome, err := m.clearFromArrival(ctx, rec, input, f, join, runway, preface)
+		outcome, err := m.clearFromArrival(ctx, rec, state, input, f, join, runway, preface)
 		return outcome, true, err
 	}
 	// published is the way on without a vector. An arrival told to expect the
@@ -180,7 +180,7 @@ func (m *Module) vectorToFinal(ctx context.Context, rec *recorder, state State, 
 			onto = true
 		}
 		if _, interceptOverClear := m.interceptOver(ctx, input, f); onto && interceptOverClear {
-			outcome, err := m.turnOn(ctx, rec, input, f, procedure, runway, preface)
+			outcome, err := m.turnOn(ctx, rec, state, input, f, procedure, runway, preface)
 			return outcome, true, err
 		}
 	}

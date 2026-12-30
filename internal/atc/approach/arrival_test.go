@@ -91,6 +91,8 @@ func TestAnArrivalThatJoinsTheApproachIsClearedFromIt(t *testing.T) {
 	require.NotNil(t, result.Transmission)
 	assert.Equal(t, "TEST123, maintain three thousand until JOINX, cleared ILS runway zero eight right approach.",
 		result.Transmission.Text)
+	three := contract.FeetOf(3000)
+	assert.Equal(t, &three, result.Transmission.Elements[0].Altitude, "the level goes with it as data")
 	state := approachState(t, h)
 	require.NotNil(t, state.Approach)
 	assert.Nil(t, state.Vectoring, "nobody is vectored")

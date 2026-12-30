@@ -208,6 +208,14 @@ func (m *Module) descent(ctx context.Context, rec *recorder, state State, input 
 		if !given || float64(requested) >= input.World.Ownship.AltitudeFtMSL-300 {
 			return rec.speak(input, contract.CategoryAdvisory, rogerWords(callsign))
 		}
+		if level, exact := m.clearLevel(ctx, input, requested); !exact {
+			// As anywhere else, only as far down as is separated.
+			text := m.unableTrafficWords(ctx, input, requested, level)
+			if level == 0 {
+				return rec.speak(input, contract.CategoryAdvisory, text)
+			}
+			return m.issueLevel(ctx, rec, input, level, text)
+		}
 		assignment := Assignment{ID: input.TransmissionID(), AltitudeFt: requested, At: input.Since(),
 			Phrase: contract.PhraseOf(holdUntilEstablishedWords(callsign, requested, state.Approach.Kind, m.airportFor(ctx, input)))}
 		rec.Add(eventAltitudeIssued, altitudeIssued{Assignment: assignment})

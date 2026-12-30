@@ -110,6 +110,17 @@ func (a *FinalApproach) Glide(s State) Targets {
 	return a.heldUp(a.descent(s), s.AltitudeFt)
 }
 
+// downTo is Glide for an aircraft with a level assigned below it: while the path
+// is still above the aircraft it goes on down to that level, and meets the path
+// from there. Once on the path, or above it, it flies the path.
+func (a *FinalApproach) downTo(assignedFt float64, glide Targets, s State) Targets {
+	belowPath := glide.AltitudeFt == s.AltitudeFt && glide.VerticalSpeedFPM == 0
+	if !belowPath || assignedFt <= a.now.Final.ElevationFt || assignedFt >= s.AltitudeFt {
+		return glide
+	}
+	return a.heldUp(Targets{AltitudeFt: assignedFt, HasAltitude: true}, s.AltitudeFt)
+}
+
 // descent is Glide without the altitudes published on the way.
 func (a *FinalApproach) descent(s State) Targets {
 	if a.joiningAt(s.Position) {

@@ -240,6 +240,11 @@ func TestAnArrivalPositionedToJoinIsTurnedOnAndCleared(t *testing.T) {
 	assert.Equal(t,
 		"TEST123, turn left heading zero five five, maintain three thousand until established on the localizer, cleared ILS runway zero eight right approach.",
 		result.Transmission.Text)
+	// The level goes with it as data too. UAL2853 at Denver had only the words of
+	// it, and joined a thousand feet above.
+	require.Len(t, result.Transmission.Elements, 2)
+	three := contract.FeetOf(3000)
+	assert.Equal(t, &three, result.Transmission.Elements[1].Altitude)
 }
 
 // Tower gets the aircraft once it is on the localizer, not when it is cleared.
