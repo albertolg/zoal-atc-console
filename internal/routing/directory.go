@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/flightplan"
 	"github.com/x-z7a/zoal-atc-console/internal/frequency"
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
@@ -46,6 +47,11 @@ type Terminals interface {
 	TerminalCovers(ctx context.Context, airport string, latitude, longitude, altitudeFt float64) (bool, error)
 }
 
+// FiledPlans is the plan a flight filed.
+type FiledPlans interface {
+	Get(ctx context.Context, flightID string) (flightplan.Plan, bool, error)
+}
+
 // DirectoryConfig is what a directory may or may not be given. The published
 // dataset is required; a zero config answers from it alone.
 type DirectoryConfig struct {
@@ -64,6 +70,10 @@ type DirectoryConfig struct {
 	// its first handoff is shared by load (approach_share.go). Without it the
 	// arrival gate alone chooses.
 	Handoffs Handoffs
+	// Filed is the plan each flight filed, so a call nobody handed, on an
+	// approach channel two fields publish, is placed at the one the flight is
+	// going to (destination.go). Without it the nearer field answers.
+	Filed FiledPlans
 }
 
 // Directory answers one question: at the airport this aircraft is at, on the
@@ -91,13 +101,17 @@ type Directory struct {
 	// failedSectors is when each sector question last failed, by its ID, so it
 	// is not asked again for sectorRetry.
 	failedSectors sync.Map
+	// groundFields caches, per field, the part of it each Ground position
+	// works (ground_area.go).
+	groundFields sync.Map
 	// staffing and load open and close a field's positions by how busy their
 	// channels are (staffing.go). Optional: without them every published
 	// position is open.
 	staffing Staffing
 	load     frequency.Load
-	// handoffs is DirectoryConfig.Handoffs.
+	// handoffs is DirectoryConfig.Handoffs, and filed DirectoryConfig.Filed.
 	handoffs Handoffs
+	filed    FiledPlans
 	now      func() time.Time
 }
 
@@ -124,7 +138,7 @@ func NewDirectory(published Published, cfg DirectoryConfig) (*Directory, error) 
 	if published == nil {
 		return nil, fmt.Errorf("routing: a navdata dataset is required to resolve what a position transmits on")
 	}
-	directory := &Directory{published: published, model: cfg.SectorModel, staffing: cfg.Staffing, load: cfg.Load, handoffs: cfg.Handoffs}
+	directory := &Directory{published: published, model: cfg.SectorModel, staffing: cfg.Staffing, load: cfg.Load, handoffs: cfg.Handoffs, filed: cfg.Filed}
 	// The same dataset answers all of these questions when it can.
 	if enroute, ok := published.(Enroute); ok {
 		directory.enroute = enroute

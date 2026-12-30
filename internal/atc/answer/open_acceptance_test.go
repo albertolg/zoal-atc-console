@@ -22,7 +22,7 @@ import (
 // Center's do, and assert whether a sentence passing the check came back, never
 // its wording.
 
-const OpenCorpusVersion = "open-corpus-4"
+const OpenCorpusVersion = "open-corpus-5"
 
 var gateCases = []struct {
 	Name, Said, Wanted string
@@ -206,7 +206,7 @@ var openCases = []struct {
 	{"a field's arrivals", "center, 255, what arrivals does Ottawa publish?", "the arrival procedures at Ottawa", true, "MEECH4"},
 	{"a transition altitude", "Air Canada 255, what's the transition altitude in Ottawa?", "the transition altitude at Ottawa", true, "18000"},
 	{"the winds at our level", "center, 255, what are the winds doing up here at three niner zero?", "the wind at the aircraft's level", true, "88"},
-	{"who is next", "center, Air Canada 255, who will we be talking to next?", "which facility the aircraft goes to next", true, ""},
+	{"who is next", "center, Air Canada 255, who will we be talking to next?", "which facility the aircraft goes to next", true, "New York"},
 	{"traffic nearby", "center, 255, anybody near us out here?", "traffic near the aircraft", true, ""},
 	{"time to a diversion field", "center, Air Canada 255, how long would it take us to get to Boston from here?", "the time to Boston", true, "11"},
 	{"a runway in use elsewhere", "center, 255, which runway is Boston using right now?", "the runway in use at Boston", true, ""},

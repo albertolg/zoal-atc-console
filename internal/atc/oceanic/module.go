@@ -193,7 +193,13 @@ func (*Module) Reduce(raw json.RawMessage, events []contract.DomainEvent) (json.
 	return encodeState(state), nil
 }
 
-type recorder struct{ contract.Recorder }
+type recorder struct {
+	contract.Recorder
+	// acknowledging is the acknowledgement of a position report still to be
+	// said: it goes in front of the next transmission, where the report came
+	// with a level request and both are answered at once (reportAsking).
+	acknowledging contract.Words
+}
 
 // coordinate addresses a handoff to the next role, naming the position the
 // pilot was told to contact so a call on its frequency reaches that one.
@@ -211,6 +217,9 @@ func (r *recorder) speak(input contract.Input, category contract.TransmissionCat
 // instruct is speak for words that instruct, with the elements they said
 // (contract/uplink.go), built from the same values as the words.
 func (r *recorder) instruct(input contract.Input, category contract.TransmissionCategory, words contract.Words, elements []contract.Element, timers ...contract.TimerChange) (contract.Outcome, error) {
+	if r.acknowledging != nil {
+		words, r.acknowledging = contract.Together(input.Flight.Callsign, r.acknowledging, words), nil
+	}
 	transmission := contract.Instructing(contract.SayIn(contract.RoleOceanic, spokenFor(input), category, words, requiresReadback(category)), elements...)
 	return r.Transmit(transmission, contract.AllowForSaying(transmission.Said(), timers, timerReadbackOverdue)...)
 }

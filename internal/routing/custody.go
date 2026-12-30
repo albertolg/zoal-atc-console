@@ -24,8 +24,10 @@ import (
 //     airborne enroute call, or within reach for a call to a field;
 //  2. a position on this channel that has worked the flight and is still
 //     within reach;
-//  3. a call nobody handed: AddresseeAloft, which places it by the field the
-//     aircraft is on and then by the airspace it is in.
+//  3. a call nobody handed, on a terminal channel of the field the flight
+//     filed to, within that field's reach (destination.go);
+//  4. any other call nobody handed: AddresseeAloft, which places it by the
+//     field the aircraft is on and then by the airspace it is in.
 //
 // Then, where two roles share the channel, the one waiting for this pilot's
 // readback, and failing that the one the pilot was sent to.
@@ -43,7 +45,13 @@ func (d *Directory) Calling(ctx context.Context, handoffs Handoffs, flightID, ai
 			return d.sharedBy(ctx, handoffs, flightID, station), true, nil
 		}
 	}
-	station, found, err := d.AddresseeAloft(ctx, airportID, channel, ownship)
+	station, found, err := d.atDestination(ctx, flightID, channel, ownship)
+	if err != nil {
+		return station, found, err
+	}
+	if !found {
+		station, found, err = d.AddresseeAloft(ctx, airportID, channel, ownship)
+	}
 	if err != nil || !found {
 		return station, found, err
 	}

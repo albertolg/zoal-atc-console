@@ -64,7 +64,8 @@ on nothing in the catalogue and the explanation chose `answer.LookItUp`,
 `answer.Open` runs a tool-calling conversation over the role's own read-only
 tools and the model writes one sentence — the one place a shared package's
 words can reach a radio. It is spoken only if `answer.Grounded` passes it:
-every number in it came back from a tool in that conversation, no number is
+a tool found something in that conversation, every number in it came back from
+one, no number is
 written in words, there is no instruction or clearance word in it, it names no
 aircraft, and it is at most 25 words. A sentence that fails is not repaired;
 the pilot hears the "unable" they would have heard without the tier. The tier

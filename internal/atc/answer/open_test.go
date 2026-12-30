@@ -32,7 +32,7 @@ func TestASentenceIsSaidOnlyWhenEveryNumberCameFromATool(t *testing.T) {
 	} {
 		assert.Equal(t, why, answer.Grounded(sentence, montreal, []string{"ACA255"}), sentence)
 	}
-	assert.Equal(t, "ungrounded_number:29.88", answer.Grounded("altimeter 29.88",
+	assert.Equal(t, "no_lookup_found", answer.Grounded("altimeter 29.88",
 		[]answer.Ground{{Tool: "field_weather", Result: "altimeter 29.88", Found: false}}, nil),
 		"a lookup that found nothing grounds nothing")
 	assert.Equal(t, "", answer.Grounded("Ottawa Tower is on 118.7",
@@ -150,6 +150,24 @@ func TestASentenceThatFailsTheCheckIsRefusedNotRepaired(t *testing.T) {
 	assert.False(t, found.Said())
 	assert.Equal(t, "authority:descend", found.Refused)
 	assert.Equal(t, "Montreal altimeter 29.92, descend when ready", found.Draft)
+}
+
+// A model that answers from memory was spoken when its sentence held no number:
+// asked who was next, one said "Chicago Center is next." without a lookup, and
+// it was New York (#1411).
+func TestASentenceNothingWasLookedUpForIsNotSaid(t *testing.T) {
+	const fromMemory = `{"say":"Chicago Center is next.","confidence":0.9}`
+	runs := 0
+	unasked := open(t, &scripted{turns: []contract.ModelResponse{say(fromMemory)}}, weatherTool(&runs))
+	assert.False(t, unasked.Said())
+	assert.Equal(t, "no_lookup_found", unasked.Refused)
+	assert.Equal(t, "Chicago Center is next.", unasked.Draft)
+
+	foundNothing := open(t, &scripted{turns: []contract.ModelResponse{
+		call("field_weather", map[string]any{"icao": "KBOS"}), say(fromMemory),
+	}}, weatherTool(&runs))
+	assert.False(t, foundNothing.Said())
+	assert.Equal(t, "no_lookup_found", foundNothing.Refused)
 }
 
 func TestAProviderThatFailsSaysNothing(t *testing.T) {

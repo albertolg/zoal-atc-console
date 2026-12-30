@@ -27,6 +27,7 @@ being called?
 | [`custody.go`](../../internal/routing/custody.go) | `Directory.Calling`, the single entry point for "who is this call for". |
 | [`addressee.go`](../../internal/routing/addressee.go) | Which position a channel is, where the aircraft is: what `Calling` falls back on when no position has the flight. |
 | [`sector.go`](../../internal/routing/sector.go), [`sector_prompt.go`](../../internal/routing/sector_prompt.go) | `Directory.Working`: at a field that publishes several positions for one role, which one works an aircraft where it is. This reads the published position names with the language model. |
+| [`ground_area.go`](../../internal/routing/ground_area.go) | The same question for Ground, answered first and with no model: the part of the field each Ground position works, from the preferences table, the published names, or strips along the main runways (`docs/architecture/traffic-flow.md`, "Ground by area"). |
 | [`gate.go`](../../internal/routing/gate.go) | The same question for arrivals where the names do not say: split by the gate the aircraft comes in over. |
 | [`approach_share.go`](../../internal/routing/approach_share.go) | An arrival's first handoff to Approach shared by load, and the position a flight was already told. |
 | [`sequencer.go`](../../internal/routing/sequencer.go) | The `Sequencer` port: `Offer`, `Sweep`, `Abandon`. |
@@ -271,8 +272,11 @@ position each role worked a flight from, and `routing.Directory.Calling` is
 the one answer to "who is this call for", used by routing and by the STT
 prompt alike. The order is the position the last handoff named, then a position
 that has been working the flight, both while it works the channel and the
-aircraft is within reach, and only then a call nobody can account for, placed by
-where the aircraft is. The handed position takes a call only on the frequency
+aircraft is within reach, and only then a call nobody can account for. That one
+goes to the approach or departure of the field the flight filed to, where that
+field publishes the channel and the aircraft is within its terminal reach
+(#1452: filed to Queenstown, ANZ115 was worked for Wanaka, which lists the same
+channel and was nearer). Any other is placed by where the aircraft is. The handed position takes a call only on the frequency
 the handoff told the pilot to use, which activation records from the words of
 the handoff: until the pilot calls on it they are still with the controller who
 sent them, however many centres list the channel they are on. Activation

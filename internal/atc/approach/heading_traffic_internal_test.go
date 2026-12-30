@@ -172,3 +172,60 @@ func TestAnArrivalDownItsFinalIsLeftOnItWhileATurnLeadsIntoAnother(t *testing.T)
 	assert.True(t, keeps(20))
 	assert.False(t, keeps(interceptMinNM-0.5))
 }
+
+// based is what an arrival on its downwind is told where its base is due: the heading, the
+// level, zero for what it has, and whether anything was said at all.
+func (a *flownOn) based(t *testing.T, runway string) (heading, level int, said bool) {
+	t.Helper()
+	outcome, said, err := a.m.base(t.Context(), &recorder{}, a.state, a.input, a.finalTo(t, runway), *a.state.Vectoring, contract.Procedure{})
+	require.NoError(t, err)
+	if !said {
+		return 0, 0, false
+	}
+	for _, element := range outcome.Transmission.Elements {
+		if element.Heading != nil {
+			heading = *element.Heading
+		}
+		if element.Altitude != nil {
+			level = element.Altitude.Feet
+		}
+	}
+	return heading, level, true
+}
+
+// ual1061 was going out beyond the last base for 28C, with nobody ahead of it, and was
+// turned back in across the way of UAL1857, going out beside it at its level.
+func ual1061(t *testing.T, since time.Duration) *flownOn {
+	return recordedAt(t, "28C", placed{41.902788, -87.211174, 4000, 94.1, 222.8}, since).
+		with("ual1857", placed{42.0106, -87.2959, 4000, 99.9, 222.8})
+}
+
+func TestABaseIntoAnotherWaitsOnAClearDownwind(t *testing.T) {
+	_, _, said := ual1061(t, 92*time.Second).based(t, "28C")
+	assert.False(t, said)
+
+	alone := ual1061(t, 92*time.Second)
+	alone.input.World.Tracks = nil
+	heading, _, said := alone.based(t, "28C")
+	assert.True(t, said)
+	assert.Equal(t, 295, heading)
+
+	// It waits three minutes from its last heading at most.
+	_, _, said = ual1061(t, keptFor).based(t, "28C")
+	assert.True(t, said)
+
+	emergency := ual1061(t, 92*time.Second)
+	emergency.state.Emergency = &Emergency{}
+	heading, _, _ = emergency.based(t, "28C")
+	assert.Equal(t, 295, heading)
+}
+
+// GJS4183 and UAL467 were both going out beyond the last base at four thousand, and each
+// was turned back in. GJS4183 came within two miles of the other.
+func TestABaseIntoAnotherComesWithALevel(t *testing.T) {
+	heading, level, said := recordedAt(t, "28C", placed{41.9133, -87.2942, 4000, 116, 222.8}, time.Minute).
+		with("ual467", placed{41.9608, -87.2756, 4000, 111, 222.8}).based(t, "28C")
+	assert.True(t, said)
+	assert.Equal(t, 305, heading)
+	assert.Equal(t, 5000, level)
+}

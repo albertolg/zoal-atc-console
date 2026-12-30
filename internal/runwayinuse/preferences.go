@@ -17,6 +17,13 @@ import (
 //go:embed preferences.yaml
 var preferencesYAML []byte
 
+// publishedYAML is what the FAA publishes in the same form, written by
+// scripts/fetch-faa-preferences.sh and never by hand (preferences.faa.yaml).
+// An entry in preferences.yaml wins over it, key by key.
+//
+//go:embed preferences.faa.yaml
+var publishedYAML []byte
+
 // Preference is one field's entry.
 type Preference struct {
 	// CalmWind is the runway end used when the wind is below five knots and
@@ -28,6 +35,12 @@ type Preference struct {
 	// Winds is the crosswind the field really uses its flows up to, where they are
 	// written as wind directions alone (wind_limits.go).
 	Winds WindLimits `yaml:"winds"`
+	// Ground is the part of the field each Ground position works, where the
+	// field publishes several (ground.go).
+	Ground []GroundPosition `yaml:"ground"`
+	// GroundSplit is how the field is divided between its Ground positions
+	// where nothing published says.
+	GroundSplit GroundSplit `yaml:"ground_split"`
 	// Source is where the preference is published.
 	Source string `yaml:"source"`
 }
@@ -59,7 +72,7 @@ func (u *RunwayUses) operations(runway string) []string {
 
 // preferences is the table, read once. A table that does not read is a
 // build that does not start: it is embedded, so the gate catches it first.
-var preferences = mustPreferences(preferencesYAML)
+var preferences = mustPreferences(preferencesYAML, publishedYAML)
 
 // ParsePreferences reads the table, keyed by ICAO identifier.
 func ParsePreferences(data []byte) (map[string]Preference, error) {
@@ -75,8 +88,12 @@ func ParsePreferences(data []byte) (map[string]Preference, error) {
 	for icao, preference := range file.Airports {
 		key := strings.ToUpper(strings.TrimSpace(icao))
 		uses := append(append([]string{}, preference.Uses.Arrivals...), preference.Uses.Departures...)
-		if contract.NormalizeRunway(preference.CalmWind) == "" && len(uses) == 0 {
-			return nil, fmt.Errorf("runway preferences: %s names no calm wind runway and no uses", key)
+		if contract.NormalizeRunway(preference.CalmWind) == "" && len(uses) == 0 &&
+			len(preference.Ground) == 0 && preference.GroundSplit.Divider == "" {
+			return nil, fmt.Errorf("runway preferences: %s names no calm wind runway, no uses and no ground positions", key)
+		}
+		if err := preference.checkGround(key); err != nil {
+			return nil, err
 		}
 		for _, runway := range uses {
 			if contract.NormalizeRunway(runway) == "" {
@@ -95,12 +112,41 @@ func ParsePreferences(data []byte) (map[string]Preference, error) {
 	return out, nil
 }
 
-func mustPreferences(data []byte) map[string]Preference {
-	preferences, err := ParsePreferences(data)
+// mustPreferences is the hand-kept table laid over the published one.
+func mustPreferences(kept, published []byte) map[string]Preference {
+	preferences, err := ParsePreferences(kept)
 	if err != nil {
 		panic(err)
 	}
-	return preferences
+	generated, err := ParsePreferences(published)
+	if err != nil {
+		panic(err)
+	}
+	return overlay(preferences, generated)
+}
+
+// overlay is the hand-kept table with what the published one adds: a field the
+// hand-kept table does not have, and each key it leaves empty for one it does.
+func overlay(kept, published map[string]Preference) map[string]Preference {
+	out := make(map[string]Preference, len(kept)+len(published))
+	for icao, preference := range published {
+		out[icao] = preference
+	}
+	for icao, preference := range kept {
+		under, found := published[icao]
+		if !found {
+			out[icao] = preference
+			continue
+		}
+		if preference.CalmWind == "" {
+			preference.CalmWind = under.CalmWind
+		}
+		if len(preference.Ground) == 0 && preference.GroundSplit.Divider == "" {
+			preference.Ground, preference.GroundSplit = under.Ground, under.GroundSplit
+		}
+		out[icao] = preference
+	}
+	return out
 }
 
 // calmWindPreferred is the table's calm wind runway for a field, ranked above

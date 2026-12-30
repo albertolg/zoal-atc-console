@@ -12,27 +12,27 @@ import (
 )
 
 // A position can be working an aircraft it never identified: one it has
-// assigned a level but never told "radar contact". That aircraft is still owed
+// answered but never told "radar contact". That aircraft is still owed
 // its arrival and its handoffs. The handoff at the boundary matters most,
 // because once across, the next position cannot address a pilot still tuned to
 // this one.
 
-// unidentified is an aircraft this position is working and never called radar
-// contact: it has a level assigned and read back, and no identification.
+// unidentified is an aircraft this position has answered and never called radar
+// contact. A first call that names the level it asks for is identified with the
+// answer (C131), so this one asks for "higher" and names none.
 func unidentified(t *testing.T) *scenario.Harness {
 	t.Helper()
 	model := &speaking{turns: []judgementStub{
-		{Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"altitude_ft": "33000"}},
+		{Intent: "altitude_request", Confidence: 0.95, Slots: map[string]string{"direction": "climb"}},
 	}}
 	h := working(t, model)
 
-	result, err := h.Pilot(context.Background(), "montreal center, AC21 requests flight level three three zero")
+	result, err := h.Pilot(context.Background(), "montreal center, AC21 requests higher")
 	require.NoError(t, err)
 	require.NotNil(t, result.Transmission, "this position is plainly working the aircraft")
 
 	state := centerState(t, h)
 	require.False(t, state.Identified, "and has never said radar contact")
-	require.NotNil(t, state.Assigned, "but has given it a level")
 	return h
 }
 

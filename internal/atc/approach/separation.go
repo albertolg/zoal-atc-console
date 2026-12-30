@@ -186,6 +186,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 	if !ownship.InFlight() {
 		return contract.Outcome{}, false, nil
 	}
+	m.recordMissedLevel(ctx, state, input)
 	target := ownship.HeadedFor(assignedLevel(state))
 	others := m.others(ctx, input)
 	if input.Since().Sub(state.AlertedAt) >= alertHold {
@@ -533,6 +534,14 @@ func (m *Module) stepTowardOwed(ctx context.Context, rec *recorder, state State,
 // recordLevels writes every level this outcome assigned into the shared record
 // every other position separates from.
 func (m *Module) recordLevels(ctx context.Context, input contract.Input, outcome contract.Outcome) {
+	for _, event := range outcome.Events {
+		if event.Kind != eventMissedApproach {
+			continue
+		}
+		if missed, err := contract.DecodeEvent[missedApproach](contract.RoleApproach, event); err == nil && missed.FromTower {
+			m.recordMissedLevel(ctx, State{MissedPending: true, Runway: missed.Runway}, input)
+		}
+	}
 	for _, feet := range levelsIssued(outcome) {
 		contract.RecordLevel(ctx, m.levels, input, contract.RoleApproach, feet, levelLifetime)
 	}

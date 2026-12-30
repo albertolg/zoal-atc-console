@@ -24,9 +24,10 @@ import (
 //	1053 121650 Ground North
 //	1053 119100 Ground Center
 //
-// The names are read by a model rather than matched against a table of compass
-// points, because fields also name positions "Apron Control", "Ramp", "Inner
-// Ground" or "Terminal 3".
+// Ground's positions are placed by area first (ground_area.go). The names of
+// the rest, and of a Ground no area was found for, are read by a model rather
+// than matched against a table of compass points, because fields also name
+// positions "Apron Control", "Ramp", "Inner Ground" or "Terminal 3".
 //
 // Three rules keep it safe. It is asked only where the field publishes several
 // different frequencies for the role. It answers about a published fact and
@@ -92,6 +93,7 @@ func (d *Directory) Working(ctx context.Context, query contract.SectorQuery) (co
 	}
 	// Only the positions open now are named. Combined, one controller works
 	// every sector on the first published frequency, wherever the aircraft is.
+	published := candidates
 	candidates = d.staffed(ctx, facility, role, candidates)
 	if len(candidates) == 1 {
 		return candidates[0], true, nil
@@ -110,6 +112,12 @@ func (d *Directory) Working(ctx context.Context, query contract.SectorQuery) (co
 			chosen = d.handedByLoad(ctx, query.Flight, *airport, candidates, chosen)
 		}
 		return chosen, true, nil
+	}
+	if role == contract.RoleGround {
+		// The part of the field each position works, with no model to ask.
+		if chosen, ok := d.byArea(ctx, facility, *airport, published, candidates, at); ok {
+			return chosen, true, nil
+		}
 	}
 	if chosen, ok := d.byName(ctx, facility, *airport, role, candidates, at); ok {
 		return chosen, true, nil

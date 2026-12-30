@@ -2664,7 +2664,7 @@ Every miss under the old prompt was a compound call:
 - "request direct ANTEG, and pan pan, we have a sick passenger" was answered as the pan-pan, and the direct was lost.
 - "descend flight level two four zero … mayday, smoke in the cabin" was answered as the mayday, and the readback was lost.
 - "flight level two three zero, request flight level three five zero" was climbed and the check-in lost. It is still climbed, with the check-in now recorded
-- answering both at once ("radar contact, climb and maintain …") is #1317.
+- answering both at once ("radar contact, climb and maintain …") is C131.
 
 No single-act call regressed.
 
@@ -3314,3 +3314,20 @@ Those are said in turn and not ahead of everybody, because a cockpit that cannot
 **What pilots hear.** The terrain alert again, once their radio works.
 
 **Tests.** `TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead`. Not verified in the simulator.
+
+## C131: a first call that asked for a level was climbed and never identified
+
+**What was found.** 2 December 2026, with `center-corpus-v1` (#1317); read in the code again on 30 December. "Montreal center, test one two three, flight level
+two three zero, request flight level three five zero" is heard as a level request with the check-in beside it. It was answered "climb and maintain flight level
+three five zero". The pilot was never told "radar contact", and the position kept no record that it had identified the aircraft.
+
+**What changed** (`firstCallAsking`). A first call to this position that names the level it asks for is identified and answered in one transmission: "radar
+contact, climb and maintain flight level three five zero". Whatever the request is answered with comes after "radar contact", a refusal included. It applies
+to an aircraft in the air in this position's own sky. One in somebody else's is answered as before.
+
+**What it costs.** Nothing found. The level said again later is the level alone.
+
+**What pilots hear.** "Radar contact" in front of the answer to a level asked for on the first call.
+
+**Tests.** `TestAFirstCallAskingForALevelIsIdentifiedAndAnsweredTogether`, `TestALevelAskedForAfterTheFirstCallIsNotIdentifiedAgain`. Not verified in the
+simulator. Approach and Oceanic have the same shape and are not changed (#1317).

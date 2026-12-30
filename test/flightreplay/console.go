@@ -161,7 +161,9 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Console, error) 
 		return nil, err
 	}
 
-	directory, err := routing.NewDirectory(dataset, routing.DirectoryConfig{})
+	directory, err := routing.NewDirectory(dataset, routing.DirectoryConfig{
+		Filed: redisstore.NewFlightPlanStore(shared, 0),
+	})
 	if err != nil {
 		return nil, err
 	}

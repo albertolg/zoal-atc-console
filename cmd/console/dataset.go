@@ -54,7 +54,9 @@ func (c *console) openDataset(ctx context.Context) (published, error) {
 	c.log.Info("navdata dataset opened",
 		"dataset_id", dataset.Manifest().DatasetID, "cycle", cycle.Describe())
 
-	directory, err := routing.NewDirectory(dataset, routing.DirectoryConfig{})
+	directory, err := routing.NewDirectory(dataset, routing.DirectoryConfig{
+		Filed: redisstore.NewFlightPlanStore(c.redis, 0),
+	})
 	if err != nil {
 		return published{}, err
 	}
