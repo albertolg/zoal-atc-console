@@ -17,6 +17,10 @@
 # This is the one place aviation data is typed by hand (CLAUDE.md). Say where
 # each entry comes from, and prefer a published source to a decision.
 #
+# The file has two sections. This one, airports, is typed by hand. The other,
+# published, is at the end of the file under a marker line: a script writes it
+# from the FAA's files, and an entry here wins over it key by key.
+#
 # airports:
 #   ICAO:
 #     calm_wind: runway end used when the wind is below five knots
@@ -27,6 +31,11 @@
 #       flows: [names, as apt.dat writes them]
 #       crosswind_kts: on dry runways
 #       wet_crosswind_kts: on wet ones
+#     ground: the part of the field each Ground frequency works
+#       - frequency: 121.85
+#         side: a compass word, or center   (or)   runways: ["08L/26R"]
+#     ground_split: where nothing is published about them
+#       divider: parallel, perpendicular or none
 #     source: where that is published
 
 airports:
@@ -72,3 +81,1059 @@ airports:
     # The only ILS is to 09, which the derivation would choose; the field
     # operates west flow on 27 except in easterly wind.
     source: "operator decision 28 November 2026 (#1172); published source to be confirmed"
+
+# ---- Generated below this line. Do not edit: scripts/fetch-faa-preferences.sh rewrites it. ----
+#
+# What the FAA publishes, in the same form as the entries above. An entry above
+# wins over the one here for the same field, key by key, so a correction is
+# typed above and survives the next cycle.
+#
+# FAA NASR 28-day subscription, FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24.
+# https://nfdc.faa.gov/webContent/28DaySub/extra/
+
+published:
+  04G:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  0B5:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  0E0:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  0Q9:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  10G:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  12G:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1B1:
+    calm_wind: "21"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1G0:
+    calm_wind: "28"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1G3:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1G4:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1L8:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1T7:
+    calm_wind: "13"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  1Y5:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  25D:
+    calm_wind: "13"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  2WA1:
+    calm_wind: "29"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  33N:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3AU:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3CK:
+    calm_wind: "08"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3G3:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3J1:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3S4:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3S8:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  3Y3:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  40I:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4C8:
+    calm_wind: "13"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4D8:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4G4:
+    calm_wind: "10"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4MB:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4OR7:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4S2:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  4S9:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  56D:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  58S:
+    calm_wind: "10"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  6R3:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  74S:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  77S:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  7S5:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  7S9:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  88AZ:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  88NV:
+    calm_wind: "23L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  88R:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  8C4:
+    calm_wind: "29"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  8W5:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  AZ40:
+    calm_wind: "08"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  AZ66:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  AZ82:
+    calm_wind: "21"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  B19:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  C77:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  C83:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  CYVR:
+    ground:
+      - frequency: 121.7
+        side: south
+      - frequency: 127.15
+        side: north
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  D82:
+    calm_wind: "19L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  E67:
+    calm_wind: "08"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  E79:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  E98:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  F70:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  F72:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  I17:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  I68:
+    calm_wind: "01"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  I74:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  I75:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  K98:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAAO:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAFN:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAIT:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KALM:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KALO:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAMW:
+    calm_wind: "01"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KART:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KATL:
+    ground:
+      - frequency: 121.65
+        runways: ["10/28"]
+      - frequency: 121.75
+        runways: ["09L/27R", "09R/27L"]
+      - frequency: 121.9
+        runways: ["08L/26R", "08R/26L"]
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAUG:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAUS:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAVQ:
+    calm_wind: "12"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAWG:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAWO:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAXA:
+    calm_wind: "13"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KAXH:
+    calm_wind: "09"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBBG:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBDN:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBDU:
+    calm_wind: "08"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBEC:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBFF:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBIE:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBMQ:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBRD:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBRL:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBVY:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBXK:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KBXM:
+    calm_wind: "19L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCBF:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCDC:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCHD:
+    calm_wind: "04L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCID:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCIN:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCKC:
+    calm_wind: "28"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCKN:
+    calm_wind: "13"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCLT:
+    ground:
+      - frequency: 121.8
+        side: west
+      - frequency: 121.9
+        side: east
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCMI:
+    calm_wind: "32R"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCON:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCRQ:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCWI:
+    calm_wind: "03"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KCXP:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDAN:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDAW:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDED:
+    calm_wind: "05"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDEN:
+    ground:
+      - frequency: 121.35
+        side: west
+      - frequency: 121.85
+        side: east
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDEW:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDFW:
+    ground:
+      - frequency: 121.65
+        side: east
+      - frequency: 121.8
+        side: east
+      - frequency: 121.85
+        side: west
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDKB:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDKX:
+    calm_wind: "08"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDLZ:
+    calm_wind: "28"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDNS:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDTN:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDTO:
+    calm_wind: "18L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDTW:
+    ground:
+      - frequency: 119.25
+        side: southeast
+      - frequency: 119.45
+        side: northeast
+      - frequency: 121.8
+        side: northwest
+      - frequency: 132.725
+        side: southwest
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDVN:
+    calm_wind: "15"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDVO:
+    calm_wind: "13"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KDWA:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KEFW:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KEKO:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KEOK:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KERV:
+    calm_wind: "12"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KEST:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KEUL:
+    calm_wind: "12"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KEWR:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFCH:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFCM:
+    calm_wind: "10R"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFFL:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFFZ:
+    calm_wind: "04L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFHB:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFHR:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFLG:
+    calm_wind: "21"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFLL:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFLV:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFOD:
+    calm_wind: "06"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFUL:
+    calm_wind: "06"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KFZY:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGAI:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGBD:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGCK:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGCY:
+    calm_wind: "23"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGFL:
+    calm_wind: "01"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGFZ:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGGI:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGLD:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGOK:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGPZ:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGUP:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGWB:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KGYI:
+    calm_wind: "18L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KHCR:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KHII:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KHNR:
+    calm_wind: "15"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KHWY:
+    calm_wind: "15"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIAD:
+    ground:
+      - frequency: 121.625
+        side: west
+      - frequency: 121.9
+        side: east
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIAH:
+    ground:
+      - frequency: 118.575
+        runways: ["08L/26R", "08R/26L", "09/27"]
+      - frequency: 121.7
+        runways: ["15L/33R", "15R/33L"]
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIDP:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIFA:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIGM:
+    calm_wind: "21"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIIB:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIND:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KIOW:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KISB:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KISM:
+    calm_wind: "15"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KJFK:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KJYO:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KJYR:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLAS:
+    ground:
+      - frequency: 121.1
+        side: east
+      - frequency: 121.9
+        side: west
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLAX:
+    ground:
+      - frequency: 121.4
+        side: west
+      - frequency: 121.65
+        side: north
+      - frequency: 121.75
+        side: south
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLCI:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLEW:
+    calm_wind: "04"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLGA:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLHQ:
+    calm_wind: "28"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLNK:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLRJ:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLRU:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KLVJ:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMAN:
+    calm_wind: "11"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMBT:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMCC:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMCI:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMCO:
+    ground:
+      - frequency: 121.8
+        side: west
+      - frequency: 126.4
+        side: east
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMCW:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMEM:
+    ground:
+      - frequency: 121.0
+        runways: ["09/27"]
+      - frequency: 121.65
+        runways: ["18R/36L"]
+      - frequency: 121.9
+        runways: ["18L/36R", "18C/36C"]
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMER:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMEY:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMGJ:
+    calm_wind: "04"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMHR:
+    calm_wind: "22L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMIA:
+    ground:
+      - frequency: 121.8
+        runways: ["08L/26R", "08R/26L"]
+      - frequency: 127.5
+        runways: ["09/27"]
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMIT:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMIV:
+    calm_wind: "10"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMKT:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMMK:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMMV:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMRT:
+    calm_wind: "09"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMSL:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMSP:
+    ground:
+      - frequency: 121.8
+        side: north
+      - frequency: 121.9
+        side: south
+      - frequency: 127.925
+        side: west
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMXO:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KMZJ:
+    calm_wind: "12"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOAK:
+    ground:
+      - frequency: 121.75
+        runways: ["12/30"]
+      - frequency: 121.9
+        runways: ["10L/28R", "10R/28L", "15/33"]
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOAR:
+    calm_wind: "29"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOBE:
+    calm_wind: "05"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOCF:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOEB:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOFK:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOGA:
+    calm_wind: "08"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOLS:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOLU:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KONA:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOQN:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOQW:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KORD:
+    ground_split:
+      divider: none
+    # not divided by area: 118.05 TWR SOUTH; 121.75 TWR CENTER OUTBOUND; 121.9 TWR CENTER INBOUND; 124.125 TWR NORTH
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KORS:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOTM:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KOXC:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPAN:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPCW:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPDX:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPHL:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPHX:
+    ground:
+      - frequency: 119.75
+        side: north
+      - frequency: 132.55
+        side: south
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPIT:
+    ground:
+      - frequency: 121.9
+        side: south
+      - frequency: 127.8
+        side: north
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPOH:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPRB:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPRC:
+    calm_wind: "21L"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPSP:
+    calm_wind: "13R"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPTK:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPTT:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPWC:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPWG:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KPYM:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRBL:
+    calm_wind: "15"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRCM:
+    calm_wind: "01"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRDK:
+    calm_wind: "23"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRHV:
+    calm_wind: "31R"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRIR:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRLD:
+    calm_wind: "01"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRND:
+    ground_split:
+      divider: none
+    # not divided by area: 119.65 -; 124.75 HANGOVER TWR
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRNM:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KROG:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRPJ:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRRQ:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRRT:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KRYY:
+    calm_wind: "09"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSAC:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSBD:
+    calm_wind: "06"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSBP:
+    calm_wind: "29"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSDA:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSDL:
+    calm_wind: "03"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSEP:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSFO:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSGH:
+    calm_wind: "24"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSGS:
+    calm_wind: "16"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSGU:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSHL:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSJN:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSKI:
+    calm_wind: "36"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSLB:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSLC:
+    ground:
+      - frequency: 121.9
+        runways: ["14/32", "17/35"]
+      - frequency: 123.775
+        runways: ["16L/34R", "16R/34L"]
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSMD:
+    calm_wind: "23"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSMX:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSNA:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSPB:
+    calm_wind: "15"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSPK:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSPW:
+    calm_wind: "12"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSQI:
+    calm_wind: "07"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSQL:
+    calm_wind: "12"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSTC:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSTL:
+    ground_split:
+      divider: none
+    # not divided by area: 118.925 RWY 11/29; 121.65 OUTBOUND; 121.9 INBOUND
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSTP:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KSUX:
+    calm_wind: "31"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KTNU:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KTPA:
+    ground_split:
+      divider: none
+    # one primary; the rest are secondary or metering
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KTRK:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KTTA:
+    calm_wind: "03"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KTZR:
+    calm_wind: "04"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KUAO:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KUIN:
+    calm_wind: "04"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KUTA:
+    calm_wind: "35"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KUUU:
+    calm_wind: "04"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVCB:
+    calm_wind: "02"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVER:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVGT:
+    calm_wind: "12R"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVIS:
+    calm_wind: "30"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVNC:
+    calm_wind: "23"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVSF:
+    calm_wind: "23"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KVTA:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KWVI:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  KWWD:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  L00:
+    calm_wind: "26"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  L18:
+    calm_wind: "18"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  L22:
+    calm_wind: "06"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  L26:
+    calm_wind: "21"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  M54:
+    calm_wind: "19"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  M91:
+    calm_wind: "22"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  ME2:
+    calm_wind: "27"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  MU98:
+    calm_wind: "20"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  N24:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  O69:
+    calm_wind: "29"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  O85:
+    calm_wind: "34"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  O86:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  O88:
+    calm_wind: "25"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  P19:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  P33:
+    calm_wind: "21"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  P52:
+    calm_wind: "32"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  PAWG:
+    calm_wind: "10"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  S39:
+    calm_wind: "29"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  T31:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  T67:
+    calm_wind: "14"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  UT9:
+    calm_wind: "17"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"
+  X04:
+    calm_wind: "33"
+    source: "FAA NASR FRQ.csv and APT_RMK.csv, cycle effective 2026-12-24"

@@ -20,6 +20,7 @@
 //     frequency.go what a published frequency is.
 //   - hold_lines.go adds the hold lines the taxi graph leaves out.
 //   - renames.go gives a field the cycle renamed its new identifier.
+//   - faa_ground.go corrects a US field's Ground frequencies with the FAA's.
 //   - spoken.go is the name a position is called by on the radio.
 //   - procedures.go reads the published procedures, through internal/cifp.
 //

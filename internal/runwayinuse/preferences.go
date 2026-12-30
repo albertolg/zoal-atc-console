@@ -11,18 +11,13 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
-// preferencesYAML is the hand-kept correction to what a field's files say
-// about which runway it prefers (preferences.yaml).
+// preferencesYAML is the correction to what a field's files say
+// (preferences.yaml): its airports section typed by hand, and under it a
+// published section that scripts/fetch-faa-preferences.sh writes from the FAA's
+// files and nobody edits.
 //
 //go:embed preferences.yaml
 var preferencesYAML []byte
-
-// publishedYAML is what the FAA publishes in the same form, written by
-// scripts/fetch-faa-preferences.sh and never by hand (preferences.faa.yaml).
-// An entry in preferences.yaml wins over it, key by key.
-//
-//go:embed preferences.faa.yaml
-var publishedYAML []byte
 
 // Preference is one field's entry.
 type Preference struct {
@@ -72,20 +67,36 @@ func (u *RunwayUses) operations(runway string) []string {
 
 // preferences is the table, read once. A table that does not read is a
 // build that does not start: it is embedded, so the gate catches it first.
-var preferences = mustPreferences(preferencesYAML, publishedYAML)
+var preferences = mustPreferences(preferencesYAML)
 
-// ParsePreferences reads the table, keyed by ICAO identifier.
+// ParsePreferences reads the table, keyed by ICAO identifier: what is typed by
+// hand, and under each key it leaves empty, what is published.
 func ParsePreferences(data []byte) (map[string]Preference, error) {
 	var file struct {
-		Airports map[string]Preference `yaml:"airports"`
+		Airports  map[string]Preference `yaml:"airports"`
+		Published map[string]Preference `yaml:"published"`
 	}
 	decoder := yaml.NewDecoder(strings.NewReader(string(data)))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&file); err != nil {
 		return nil, fmt.Errorf("runway preferences: %w", err)
 	}
-	out := make(map[string]Preference, len(file.Airports))
-	for icao, preference := range file.Airports {
+	kept, err := checked(file.Airports)
+	if err != nil {
+		return nil, err
+	}
+	published, err := checked(file.Published)
+	if err != nil {
+		return nil, err
+	}
+	return overlay(kept, published), nil
+}
+
+// checked is one section of the table with its identifiers made uniform, or
+// the first entry in it that cannot be used.
+func checked(section map[string]Preference) (map[string]Preference, error) {
+	out := make(map[string]Preference, len(section))
+	for icao, preference := range section {
 		key := strings.ToUpper(strings.TrimSpace(icao))
 		uses := append(append([]string{}, preference.Uses.Arrivals...), preference.Uses.Departures...)
 		if contract.NormalizeRunway(preference.CalmWind) == "" && len(uses) == 0 &&
@@ -112,17 +123,12 @@ func ParsePreferences(data []byte) (map[string]Preference, error) {
 	return out, nil
 }
 
-// mustPreferences is the hand-kept table laid over the published one.
-func mustPreferences(kept, published []byte) map[string]Preference {
-	preferences, err := ParsePreferences(kept)
+func mustPreferences(data []byte) map[string]Preference {
+	preferences, err := ParsePreferences(data)
 	if err != nil {
 		panic(err)
 	}
-	generated, err := ParsePreferences(published)
-	if err != nil {
-		panic(err)
-	}
-	return overlay(preferences, generated)
+	return preferences
 }
 
 // overlay is the hand-kept table with what the published one adds: a field the

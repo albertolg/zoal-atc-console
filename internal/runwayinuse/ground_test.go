@@ -9,11 +9,11 @@ import (
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
 )
 
-// The generated table reads, and says what the FAA publishes: Denver's Ground
+// The published section reads, and says what the FAA publishes: Denver's Ground
 // positions by side, Atlanta's by runway, and Kennedy's second frequency as a
 // spare.
 func TestThePublishedTableReads(t *testing.T) {
-	published, err := ParsePreferences(publishedYAML)
+	published, err := ParsePreferences(preferencesYAML)
 	require.NoError(t, err)
 
 	denver := published["KDEN"].Ground
@@ -40,7 +40,7 @@ func TestThePublishedTableReads(t *testing.T) {
 // The FAA's calm wind runways come with it: Flagstaff's remark reads "RWY 21
 // CALM WIND RWY." A field the hand-kept table names keeps its own.
 func TestThePublishedTableGivesCalmWindRunways(t *testing.T) {
-	published, err := ParsePreferences(publishedYAML)
+	published, err := ParsePreferences(preferencesYAML)
 	require.NoError(t, err)
 	assert.Equal(t, "21", published["KFLG"].CalmWind)
 	assert.Greater(t, len(published), 250)

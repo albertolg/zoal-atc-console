@@ -183,9 +183,9 @@ ran 79/21/0 in katl/2.
 `routing.Directory.byArea` now answers first for Ground, with no model. A field's areas are the first of:
 
 1. **The preferences table** (`runwayinuse.Ground`). Each position has a side of the field or the runways it
-   serves. `preferences.faa.yaml` is generated from the FAA's NASR `FRQ.csv`, whose sectorization column
-   gives 11 US fields by side (Denver EAST and WEST) and 8 by runway (Atlanta). `preferences.yaml` is typed
-   from a chart and wins.
+   serves. The `published` section of `preferences.yaml` is generated from the FAA's NASR `FRQ.csv`, whose
+   sectorization column gives 11 US fields by side (Denver EAST and WEST) and 8 by runway (Atlanta). Its
+   `airports` section is typed from a chart and wins.
 2. **The published names**, where each carries a compass word or a pair of runway ends: about 49 fields.
 3. **Strips along the main runways**, one per position, each holding as many stands as the next.
 

@@ -16,7 +16,7 @@ import (
 //
 // It is part of the dataset identity, so a fixed parser produces a new dataset
 // from the same bytes instead of the console reusing one the old parser built.
-const ParserVersion = "navdata-parser-v45"
+const ParserVersion = "navdata-parser-v46"
 
 // SchemaVersion changes whenever a stored chunk's shape changes. A reader that
 // does not know the schema refuses the dataset rather than decoding it wrongly.
@@ -145,6 +145,7 @@ func DatasetID(cycle Cycle, sources []Fingerprint) string {
 	}
 	write("schema", fmt.Sprint(SchemaVersion))
 	write("parser", ParserVersion)
+	write("faa_ground", groundTableHash)
 	write("cycle", cycle.AIRAC, cycle.Revision)
 	for _, source := range ordered {
 		write(string(source.Kind), string(source.Origin), source.Label, source.SHA256)

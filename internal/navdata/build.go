@@ -209,6 +209,8 @@ func (b *Builder) build(ctx context.Context, layout *Layout, cycle Cycle, source
 	b.renameAirports(ctx, layout, airports, &manifest)
 	renumbered := b.renumberRunways(ctx, layout, airports, &manifest)
 	b.supplementFrequencies(ctx, layout, airports, &manifest)
+	manifest.Counts["faa_ground_corrected"] = CorrectGround(airports)
+	b.log.Info("ground frequencies corrected from the FAA's", "fields", manifest.Counts["faa_ground_corrected"])
 	b.nameFrequencies(ctx, layout, airports)
 	exported := b.attachExportedProcedures(ctx, layout, airports, &manifest)
 	b.attachLocalizers(ctx, layout, airports, &manifest)
