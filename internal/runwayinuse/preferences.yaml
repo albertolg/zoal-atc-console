@@ -76,6 +76,27 @@ airports:
     # alone (#1507). The profile lands on 13R and 31R too, but not in instrument
     # conditions, so they keep what the flows say.
     source: "FAA Airport Capacity Profile, DFW, 2018, current operations, every weather condition, north and south flow: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/DFW-Airport-Capacity-Profile-2018.pdf"
+  KLAX:
+    uses:
+      arrivals: ["24R", "25L"]
+      departures: ["24L", "25R"]
+    # apt.dat lands jets on 24R alone and departs them from 24L alone, and keeps
+    # 25L and 25R for heavies. The profile lands on the outer runway of each pair
+    # and departs from the inner one in every weather. In visual conditions it
+    # uses all four for both, "in times of heavy demand": that is left out. It
+    # does not describe landing east, which keeps what the flow says.
+    source: "FAA Airport Capacity Profile, LAX, 2014, current operations, the configuration of marginal and instrument conditions, used in visual conditions too: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/LAX-Airport-Capacity-Profile-2014.pdf"
+  KPHX:
+    uses:
+      arrivals: ["25L", "26"]
+      departures: ["25R"]
+    # apt.dat lands jets on 25R alone and names no runway for one to depart from, so
+    # they departed from 26 and 25L with the propeller aircraft.
+    # The profile lands on 25L and 26 and departs from 25R in every weather. It
+    # departs from 26 too, but says 26 "is primarily used for arrivals" and
+    # departs small aircraft and long-haul ones in the heat: that is left out. It
+    # does not describe landing east, which keeps what the flow says.
+    source: "FAA Airport Capacity Profile, PHX, 2014, current operations, every weather condition, west flow: https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/profiles/PHX-Airport-Capacity-Profile-2014.pdf"
   KSAN:
     calm_wind: "27"
     # The only ILS is to 09, which the derivation would choose; the field

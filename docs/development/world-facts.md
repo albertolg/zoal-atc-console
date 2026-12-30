@@ -292,6 +292,24 @@ FAA's Airport Capacity Profile. They replace what each flow says of those ends,
 for every class, and the choice between them is made as at any other field. An
 end not listed keeps its flow's row, and frequencies stay the flow's.
 
+The FAA publishes a profile for 34 airports. `scripts/review-capacity-profiles.sh`
+reads them all and prints, for each, what a person needs before typing an entry
+(#1859): the ends each configuration lands on and departs from, what apt.dat's flows
+say of the same ends, a departure runway that a landing runway's final or missed
+approach crosses, and what the entry would change for a jet in each flow, with any
+flow it would leave with nothing. It proposes the ends a flow uses in every weather
+and writes nothing: a profile of 2014 describes one configuration, some predate a
+runway or a renumbering, and an end the table names is used that way in every flow
+that has it, so Kennedy's entry as the profile reads would leave a flow with no
+runway to land on.
+
+Read that way on 30 December 2026, two fields gained an entry. Los Angeles lands on
+24R and 25L and departs from 24L and 25R, where apt.dat gave a jet 24R and 24L alone.
+Phoenix lands on 25L and 26 and departs from 25R, where apt.dat landed a jet on 25R
+and named nothing for it to depart from. Neither has been flown. At the others the
+flows already say what the profile does, or author no flow, or the entry would not
+be safe.
+
 At Denver every arrival of a simulated three hours (kden/3, 28 December 2026) was
 given 34L, or 26 in a west wind, and 57 of 97 were never flown for want of a gap on it.
 Its entry lands on two runways and departs from two: 35L and 35R, 34L and 34R in the
