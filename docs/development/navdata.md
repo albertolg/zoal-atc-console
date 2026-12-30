@@ -54,6 +54,29 @@ The export stores a 25 kHz channel without its last digit (126570 for 126.575),
 which the reader puts back. It is hashed into the dataset like any other source,
 so a new cycle rebuilds.
 
+Ground at a field in the contiguous United States is then corrected from the FAA's
+28-day NASR subscription (`navdata/faa_ground.go`, #1848). apt.dat is not part of a
+cycle: it gave Denver Ground 121.85 and 127.5 when the FAA and Navigraph both listed
+121.85 and 121.35. `faa_ground.tsv` holds every VHF frequency `FRQ.csv` lists as
+`GND/P` or `GND/S`, 694 at 648 fields in the cycle of 24 December 2026, written by
+`scripts/fetch-faa-ground.sh`. A field it lists gets exactly those as its Ground
+frequencies:
+
+- One the field already had keeps its entry and its place, so the first published,
+  which is the position always open, stays the first. A new one takes the label the
+  field's Ground goes by.
+- Primaries come before secondaries. Kennedy ships its spare first.
+- A frequency the field publishes for another service is not made Ground. Metering
+  is not Ground: Houston's 119.95 goes.
+- Scenery an operator installed is left as its author wrote it.
+
+Against the installed apt.dat that changed 60 fields: 23 with another frequency
+(Denver, San Francisco, Salt Lake City, Midway), 14 given a Ground they did not have,
+10 given more (O'Hare three to five, Boston one to two), 3 fewer, and the rest
+reordered. The table's hash is part of the dataset ID, so a new cycle's table builds
+a new dataset. Run `scripts/fetch-faa-preferences.sh` for the same cycle, so the
+areas in `preferences.yaml` are given to frequencies the field has.
+
 ## Fields the cycle renamed
 
 A field the cycle renamed takes the cycle's identifier (`navdata/renames.go`,
