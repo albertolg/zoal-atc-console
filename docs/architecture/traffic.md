@@ -613,8 +613,9 @@ took eleven.
 
 - **The hearing ring** (#1277): beyond 30 NM, an airborne flight is flown
   while it would be tuned to the channel a real pilot is listening on and is
-  within 80 NM of them (`hearNM` in `internal/fleet`, despawned past 85). It is not drawn,
-  because the publisher still sends 30 NM; it is heard. Its channel is the
+  within 80 NM of them (`hearNM` in `internal/fleet`, despawned past 85). It is not drawn:
+  it is heard, and a cockpit that declared `traffic_far_v1` is sent it for its
+  TCAS ([Drawing](#drawing)). Its channel is the
   one it would be caught on (`captureStation`), worked out at most once a
   minute before boarding; one that boarding's refit puts on another channel
   is not flown. At most 12 flights are flown on one channel
@@ -925,8 +926,16 @@ as the motion state carries it:
 ## Drawing
 
 The traffic publisher sends each `traffic_v1` cockpit the aircraft within
-30 NM of it (down from 80), at most 120, nearest first, never itself. Two
-kinds, two rules:
+30 NM of it (down from 80), at most 120, nearest first, never itself.
+
+A cockpit that also declares `traffic_far_v1` is sent them out to 85 NM
+(`FarRangeNM`), which is where a flight in the hearing ring is let go, so it
+holds every aircraft flown around it. That cockpit draws only the ones near it
+(20 NM in zoal-atc) and keeps the rest on its TCAS and in its traffic list, so
+an aircraft heard on the channel is one the pilot can find. The range is by
+capability because a cockpit without it draws whatever it is sent, and three
+times the radius drawn would be its frame rate. Whatever the range, two kinds,
+two rules:
 
 - **AI aircraft** (D7): their newest trajectory sample, at `t_ms = now + 2 s`,
   as often as what the aircraft is doing needs (#1128, #1141): once a second
