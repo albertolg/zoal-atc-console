@@ -19,6 +19,33 @@ type Listeners interface {
 	List(ctx context.Context) ([]flight.Record, error)
 }
 
+// PilotListeners is a list that can be read without the aircraft the console
+// flies, which is all that whether a person hears a channel turns on
+// (flight.Flights). One that cannot is read whole.
+type PilotListeners interface {
+	Pilots(ctx context.Context) ([]flight.Record, error)
+	Hearers(ctx context.Context, flightID string) ([]flight.Record, error)
+}
+
+// hearers is the flights that settle whether a real pilot hears what is said
+// to or by flightID.
+func hearers(ctx context.Context, listeners Listeners, flightID string) ([]flight.Record, error) {
+	if narrow, ok := listeners.(PilotListeners); ok {
+		return narrow.Hearers(ctx, flightID)
+	}
+	return listeners.List(ctx)
+}
+
+// pilotsOnly reads a list's real pilots as the whole of it, where it can.
+type pilotsOnly struct{ Listeners }
+
+func (p *pilotsOnly) List(ctx context.Context) ([]flight.Record, error) {
+	if narrow, ok := p.Listeners.(PilotListeners); ok {
+		return narrow.Pilots(ctx)
+	}
+	return p.Listeners.List(ctx)
+}
+
 // clear is whether a routine transmission may go out on its channel now: nobody
 // is on the air, by the estimate every voice claims (frequency.Occupancy, which
 // a real pilot's push-to-talk holds too), and everything said there before has
@@ -84,7 +111,7 @@ func (w *Worker) audible(ctx context.Context, addressee string, channel contract
 	if !ok {
 		return true
 	}
-	records, err := listeners.List(ctx)
+	records, err := hearers(ctx, listeners, addressee)
 	if err != nil {
 		return true
 	}

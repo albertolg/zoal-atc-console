@@ -163,6 +163,12 @@ type Store interface {
 	List(ctx context.Context) ([]Record, error)
 }
 
+// PilotStore is a Store that can read the real pilots' flights without reading
+// the ones the console flies.
+type PilotStore interface {
+	ListPilots(ctx context.Context) ([]Record, error)
+}
+
 // Ownership reports which console instance holds a flight's socket. The
 // gateway's lease store is the production implementation.
 type Ownership interface {
@@ -261,6 +267,50 @@ func (f *Flights) List(ctx context.Context) ([]Record, error) {
 	if err != nil {
 		return nil, err
 	}
+	return f.complete(ctx, records)
+}
+
+// Pilots is List without the aircraft the console flies itself, newest
+// observation first.
+//
+// Most of what asks for the list asks about the people on it: whether one can
+// hear a channel, where they are. With 450 AI aircraft and a dozen pilots, the
+// whole list was read about 25 times a second, and those reads were some 40% of
+// every command Redis was sent (docs/development/routing-and-delivery.md,
+// "Acknowledging").
+func (f *Flights) Pilots(ctx context.Context) ([]Record, error) {
+	var records []Record
+	var err error
+	if store, ok := f.store.(PilotStore); ok {
+		records, err = store.ListPilots(ctx)
+	} else if records, err = f.store.List(ctx); err == nil {
+		records = slices.DeleteFunc(records, func(r Record) bool { return Simulated(r.ID) })
+	}
+	if err != nil {
+		return nil, err
+	}
+	return f.complete(ctx, records)
+}
+
+// Hearers is what Audible needs to answer for flightID: every real pilot, and
+// flightID's own record where the console flies it.
+func (f *Flights) Hearers(ctx context.Context, flightID string) ([]Record, error) {
+	records, err := f.Pilots(ctx)
+	if err != nil || !Simulated(flightID) {
+		return records, err
+	}
+	speaker, found, err := f.Get(ctx, flightID)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		records = append(records, speaker)
+	}
+	return records, nil
+}
+
+// complete adds to records who holds each flight and what its plan calls it.
+func (f *Flights) complete(ctx context.Context, records []Record) ([]Record, error) {
 	if len(records) == 0 {
 		return records, nil
 	}

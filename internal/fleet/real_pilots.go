@@ -45,7 +45,7 @@ func silent(record flight.Record, now time.Time) bool {
 // the channel they are listening on, and, from the top of a pilot's descent, the field
 // they filed to, which listens to nothing.
 func (s *spawner) pilotsNow(ctx context.Context, now time.Time) ([]realPilot, error) {
-	records, err := s.flights.List(ctx)
+	records, err := s.flights.Pilots(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -164,7 +164,7 @@ func watchPilots(flights *flight.Flights, fleet *sky) func(context.Context) erro
 // lookForPilots reads where the real pilots on the ground are now.
 func lookForPilots(flights *flight.Flights) func(context.Context) ([]motion.Neighbour, error) {
 	return func(ctx context.Context) ([]motion.Neighbour, error) {
-		records, err := flights.List(ctx)
+		records, err := flights.Pilots(ctx)
 		if err != nil {
 			return nil, err
 		}

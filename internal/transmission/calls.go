@@ -159,7 +159,8 @@ func (c *Calls) Announce(ctx context.Context, flightID, id string, channel contr
 // channel is busy while it is owed.
 func (c *Calls) relay(ctx context.Context, flightID, id string, channel contract.FrequencyHz, said string,
 	trace *event.Envelope, awaited bool) (Announced, error) {
-	records, err := c.flights.List(ctx)
+	// Only real pilots are spoken to here, so only they and the caller are read.
+	records, err := hearers(ctx, c.flights, flightID)
 	if err != nil {
 		c.log.Warn("call not shared on the frequency", "flight_id", flightID, "error", err)
 		return Announced{}, err

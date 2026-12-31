@@ -101,6 +101,7 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 		return time.Time{}
 	}
 	slices.SortStableFunc(boarding, func(a, b redisstore.KeptAircraft) int { return calls(a).Compare(calls(b)) })
+	s.elsewhere = 0
 	for _, record := range boarding {
 		k := who[record.FlightID]
 		// What is flown on is read again once the lease is held (Resume): the
@@ -141,6 +142,10 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 				s.fleet.remove(record.FlightID)
 			case !errors.Is(err, gateway.ErrFlightOwned):
 				s.log.Warn("kept ai aircraft not boarded", "flight_id", record.FlightID, "error", err)
+			case now.Sub(record.SavedAt) < leaseLifetimes*s.renewEvery:
+				// Saved within a lease's lifetime and its own lease held: the
+				// console that had the fleet is flying it still.
+				s.elsewhere++
 			}
 			continue
 		}

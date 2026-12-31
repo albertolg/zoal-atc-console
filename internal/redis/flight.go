@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -275,6 +276,17 @@ func (s *FlightStore) Load(ctx context.Context, flightID string) (flight.Record,
 // is asked for every transmission and every call, and a wait on the network per
 // flight is seconds of it on a busy day.
 func (s *FlightStore) List(ctx context.Context) ([]flight.Record, error) {
+	return s.list(ctx, func(string) bool { return true })
+}
+
+// ListPilots is List without the aircraft the console flies itself. Their
+// records are not read at all: they are most of the flights and none of what
+// is asked for.
+func (s *FlightStore) ListPilots(ctx context.Context) ([]flight.Record, error) {
+	return s.list(ctx, func(flightID string) bool { return !flight.Simulated(flightID) })
+}
+
+func (s *FlightStore) list(ctx context.Context, wanted func(flightID string) bool) ([]flight.Record, error) {
 	// Drop what has aged out before reading, so a flight whose record expired
 	// does not linger on the index as an empty row forever.
 	cutoff := fmt.Sprintf("(%d", time.Now().Add(-s.linger).UnixMilli())
@@ -286,6 +298,7 @@ func (s *FlightStore) List(ctx context.Context) ([]flight.Record, error) {
 	if err != nil {
 		return nil, fmt.Errorf("redis flight: list: %w", err)
 	}
+	ids = slices.DeleteFunc(ids, func(id string) bool { return !wanted(id) })
 	if len(ids) == 0 {
 		return []flight.Record{}, nil
 	}

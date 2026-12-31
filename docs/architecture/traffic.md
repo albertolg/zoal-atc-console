@@ -155,6 +155,15 @@ steps compute the seconds nobody flew it and nothing drawn is taken back.
 - A console that stops hands over: it stops every pilot and radio, saves each
   aircraft as it then is, lets each go with a disconnect and no session end,
   and releases every lease, so the next console adopts the fleet at once.
+- The fleet lease is renewed on a loop of its own (`holder.keep`), apart from
+  the tick that spawns, adopts and saves, so a tick that outlasts the lease does
+  not lose the fleet. In the load run of 30 December 2026 (500 aircraft asked
+  for at ten fields, four consoles) one tick did: a second console claimed the
+  lapsed lease 22 s after the first, the fleet changed hands 14 times in seven
+  minutes, and one field had 113 aircraft against an allowance of 50.
+- A console that takes the fleet flies nothing new while the last holder still
+  flies aircraft of its own: saved within a lease's lifetime, with their own
+  leases held. It cannot count those, and would fly a second fleet beside them.
 - A console that finds a lease lost, the fleet's or one aircraft's, does the
   same. Usually nobody took it: the console was too slow to renew, and so too
   slow to save. It saves an aircraft only if no other console has flown it
