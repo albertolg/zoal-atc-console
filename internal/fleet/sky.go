@@ -116,6 +116,19 @@ func (f *sky) onGround() []parkedAircraft {
 	return out
 }
 
+// airborne is where every flight in the air is.
+func (f *sky) airborne() []airborneAt {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []airborneAt
+	for _, flown := range f.flights {
+		if s := flown.flight.State; !s.OnGround {
+			out = append(out, airborneAt{at: s.Position, altitudeFt: s.AltitudeFt})
+		}
+	}
+	return out
+}
+
 // comingIn is the type of every aircraft that will want a stand at a field soon: in
 // the air within standsWithinNM of it, or landed and not at a stand yet.
 func (f *sky) comingIn(airport string, field motion.Point) []string {
