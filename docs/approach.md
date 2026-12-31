@@ -5401,3 +5401,152 @@ in whatever its heading, or the same in `oppositeAhead`, gave more severe pairs 
 **Left open.** Tower had both pairs of kord/26 side by side for a minute and a half, told both to continue, and sent one around under six miles out. One caught up from behind on the final is another fault (UAL609 and UAL1008).
 
 **Tests.** `TestATurnWaitsForOneClearedFurtherOutThanTheInterceptWindow`, `TestOneAsFarToGoByEitherCountIsWaitedFor`. Not verified in the simulator.
+
+
+## A184: an arrival in its turn was turned away from traffic its heading would have cleared
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/10 and kden/12). 31 arrivals were turned away from another, 9 of them in the middle of a turn. In 5 of the 9 the heading
+they were turning onto kept about four miles or more. SWA264 was coming round onto 270 when it was turned off it, and came within 0.4 miles of UAL2772, not 3.9.
+
+**Why.** An arrival was foreseen along where its nose pointed. In a turn that is nowhere it is going.
+
+**What changed.** An arrival still turning onto a heading it has heard is foreseen round the turn and on along that heading (`turningOnto`, `throughTurn`). It is for a minute and a half after the
+heading was given and while the track is more than 20 degrees off it. Then it is foreseen along its nose again, so one that does not turn is seen.
+
+**Why it is safe.** The question of a safety alert (`unsafe`) still takes the aircraft as it points, and is asked first. The minima are the same.
+
+**What pilots hear.** Fewer turns away in the middle of a turn.
+
+**Measured** in the arrivals model on 480 new streams: all severe pairs 6.1% fewer (1.9 to 10.4), instructions to act on that went unsaid 8% fewer (2 to 14), landings the same (-0.2 to
++0.2%). It is inside the limits written before the run: landings no more than 1% fewer, severe pairs no more than 2% up.
+
+**Left open.** Another's track does not say that it is turning, so the other of a pair is still foreseen along its nose. UAL2412 (0.88 miles from UAL302) and DAL1317
+(1.24 from FFT2350) were given a base toward one cleared that was still turning in, and this does not stop that.
+
+**Tests.** `heading_read_back_internal_test.go`, from the recorded positions. Not verified in the simulator.
+
+
+## A181: a turn was given beside one cleared that was still coming round
+
+**What happened.** Simulated Denver, 30 December 2026, 35R. SKW4710 was cleared in the turn from its downwind, and UAL2853 was cleared 18 seconds later by another position with as far
+to go (kden/10). They were on one final for six minutes, 1.2 miles and 370 feet apart at the nearest. ATN3391 was cleared 16 seconds after SWA4569 in the same way (kden/12).
+
+**Why.** The rest of A178. A cleared aircraft pointed more than 120 degrees off the final was counted by a downwind, about five miles more than it had to fly. In a turn from a
+downwind it points that way for the first half minute after its clearance.
+
+**What changed.** One cleared, 6 to 25 miles out and within eight of the final, is also counted as turned in from where it is, whichever way it points (`clearedMiles`). Only the
+one cleared is: the one asking may still be on its downwind. `flyingMiles` is the same, so the order, the speeds and the spacing are too.
+
+**What pilots hear.** Nothing new. The second is told its turn later, or keeps its downwind.
+
+**Measured** in the arrivals model on 480 new streams: pairs cleared to one runway inside 2.5 miles and 1,000 feet 32% fewer (20 to 44), those inside 1.5 miles and 500 feet 83 to 27,
+all severe pairs -2.3% [-4.7, +0.1], landings the same (-0.2 to +0.1%). It is inside the limits written before the run.
+
+**Left open.** Further out than 25 miles one cleared still counts so only while it points toward the final. Counting it at any distance gave more severe pairs on an earlier model.
+
+**Tests.** `TestATurnWaitsForOneClearedThatIsStillTurning`, from the recorded positions. Not verified in the simulator.
+
+
+## A179: the turn onto final came after the final was crossed, on the way back from a turn
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/12), 35R. SKW5348 was turned for traffic and given 305 as its way back. It was cleared 110 seconds later, 0.4 miles from the
+final at 269 knots. It crossed the final and 35L's beside it, and passed 900 feet over SKW5634 there.
+
+**Why.** An arrival in a turn is left to finish it, except where waiting for the roll-out would carry it through the final (`interceptInTheTurn`). That exception was for a base only. A
+way back that is flown as a downwind can cross the final too, and is no base on record. Its turn ended 26 miles out, where only one on its base is turned in.
+
+**What changed.** The exception holds for any heading read back that leads onto the final, except a turn for traffic and a downwind still short of its end. Where the heading is no base,
+the final also has to be joined in time from there. Everything else that keeps a turn onto final waiting still does.
+
+**What pilots hear.** "Turn right heading three two two, ... cleared ILS runway three five right approach" in the turn, half a minute earlier.
+
+**Measured** in the arrivals model on 480 new streams, nothing moves: all severe pairs +0.1% [-1.1, +1.3], landings the same (-0.1 to +0.1%). It is inside the limits, and rare.
+
+**Left open.** At least 9 arrivals in the two flights crossed their final by more than half a mile, not all of them from this. UAL2412 heard its clearance only on the final.
+
+**Tests.** `way_back_turn_internal_test.go`, from the recorded positions. Not verified in the simulator.
+
+
+## A182: arrivals waited at 10,900, 11,900 and 12,900 beside others at 10,000 and 11,000
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/12). Approach gave 164 levels that were no whole thousand and 173 that were, 10,900 the most often (37 times). 12 of the
+36 pairs too close to each other were 880 to 999 feet apart, and 8 of 34 in the flight before (kden/10).
+
+**Why.** An arrival comes down to where its approach is joined, 9,000 feet there, or to the lowest level the ground on its way allows where that is higher. The ground is known in
+hundreds of feet: 10,900 on most ways in. A level somebody else has is stepped over a thousand feet at a time from there (`freeOfWaiting`), so the next were 11,900 and 12,900.
+
+**What changed.** Where the ground raises the level, and another arrival of Approach's is within 20 miles, the level is the next whole thousand up (`overGroundInThousands`). It is not
+for one on its base, one cleared or an emergency, and nobody is climbed for it. With nobody near an arrival comes down as far as the ground allows, as before.
+
+**What pilots hear.** "Descend and maintain one one thousand", not "one zero thousand niner hundred".
+
+**Measured.** The arrivals model has no ground. On 120 streams its counts are the same with and without this.
+
+**Left open.** On its base an arrival still goes down to the ground's hundred.
+
+**Tests.** `TestALevelRaisedOverTheGroundIsAWholeThousandWhereOthersWait`. Not verified in the simulator.
+
+
+## A185: an arrival was turned in ahead of one cleared, and the miles its turn takes were not counted
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/12), 35R. UAL2412 was cleared by one position, and UAL1758 62 seconds later by another, ahead of it. They flew the final 2.3
+miles apart at one speed for five minutes. Tower sent UAL2412 around, with UAL1758 still on the runway.
+
+**Why.** A turn waits where one cleared has as far to go within four miles (A141, A178). UAL1758 had 4.2 miles less. But it was in its turn from the downwind, which took about a minute
+and brought it hardly nearer the runway, while UAL2412 flew three miles. After a clearance Approach gives no more speeds, so what was left stood.
+
+**What changed.** The two are also compared as they will be once this arrival has rolled out on its intercept (`asFarOnceTurned`), and under four miles then is waited for. It is another
+reason to wait, and none of the others is dropped.
+
+**What pilots hear.** Nothing new. The second is told its turn later, or is sent out again.
+
+**Measured** in the arrivals model on 480 new streams: pairs cleared to one runway inside 2.5 miles and 1,000 feet 71% fewer (57 to 84), those inside 1.5 miles and 500 feet 83 to 13,
+landings the same (-0.1 to +0.3%). All severe pairs +0.8% [-2.2, +3.8], which misses the limit of +2% written before the run. With A179, A181, A182 and A184 as well they are 6.5%
+fewer (2.3 to 10.7).
+
+**Left open.** A pair already under three miles on one final is still left to Tower.
+
+**Tests.** `TestATurnWaitsWhereOneClearedWillBeTooCloseOnceItIsFlown`, from the recorded positions. Not verified in the simulator.
+
+
+## A186: past the last base a base was given with no room for the turn
+
+**What happened.** Simulated O'Hare, 31 December 2026 (kord/30). UAL1005, ENY4088, GJS4528 and SKW5406 were 0.7 to 1.4 miles beside their final, flying away from the field, when they
+were given their base. The turn took them 1.1 to 2.2 miles through the final, and each came within 1.4 miles of another arrival.
+
+**Why.** An arrival too near the final to turn in is first sent out on its own side. That was only done up to 22 miles out. Beyond, the base was given whatever the room.
+
+**What changed.** It is sent out for the room up to 30 miles (`widenedNM`). Beyond that the base is given as before, so nobody is sent out without end.
+
+**What pilots hear.** One more heading, 20 degrees off the downwind, before the base. In all no more instructions than before.
+
+**Measured** in the arrivals model on 480 new streams: arrivals through their final 29.7% fewer (25.6 to 33.9), severe pairs 6.8% fewer (2.5 to 11.1), bases taken back 14.4% fewer, landings
+the same (-0.3 to 0.0%), instructions the same (-1.1 to +0.7%). An arrival is 1.3% longer in the air. Pairs cleared beside each other 77 to 95, which could be chance.
+
+**Left open.** An arrival that hears its base late still goes through: GJS4528 heard it 16 seconds after it was given and SKW5406 25.
+
+**Tests.** `TestABasePastTheLastBaseWaitsForTheRoomToTurn`, from the recorded positions. Not verified in the simulator.
+
+
+## A187: an arrival was held on its base for one not cleared, and flew through its final
+
+**What happened.** Simulated O'Hare, 31 December 2026 (kord/30). UAL1349 was on its base for 27R at 4,000 feet. Its turn onto the final was held for 38 seconds and it crossed 27R. It
+was cleared 14 seconds later, heard it 30 seconds after that, and was by then on the final of 28C, 0.29 miles beside UAL1928 at the same height.
+
+**Why.** The turn waited for UAL2347, also for 27R and within four miles in distance to go. UAL2347 was not cleared, and was itself being sent out again. It counted until its track had
+turned away from the final.
+
+**What changed.** An arrival on its base that would go through its final if it turned any later is no longer held for others that are neither cleared to that runway nor on its final
+(`lastTurnBeforeFinal`).
+
+**Why it is safe.** It still waits for one cleared to its runway, one on the final, one the console has no flight for, and for one cleared to the runway beside. Going through the final
+leads to the next runway's arrivals. The one not cleared can still be sent out, but the two may be close until it is: UAL2347 was 2.7 miles away at the same height.
+
+**What pilots hear.** Nothing new. The clearance comes before the final is crossed.
+
+**Measured** in the arrivals model on 480 new streams: arrivals through their final 15.4% fewer (12.1 to 18.8), severe pairs -3.0% [-6.3, +0.3], bases taken back 6.6% fewer, landings the
+same (0.0 to +0.3%), instructions 1.6% fewer. With A186 as well: through the final 36.6% fewer (32.4 to 40.8), severe pairs 8.3% fewer (4.2 to 12.5), landings the same.
+
+**Left open.** A pilot who hears the clearance late still goes through.
+
+**Tests.** `TestAnArrivalIsNotHeldThroughItsFinalForOneNotCleared`, from the recorded positions. Not verified in the simulator.

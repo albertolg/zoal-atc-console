@@ -96,7 +96,14 @@ How it works:
   flight. Nothing a simulator's TCAS saw is read.
 - **Partition by area.** A report is filed into the two-degree cell the
   reporter is in and every cell within 40 NM, so the picture of any cell holds
-  every reporter within reach of it.
+  every reporter within reach of it. That is 3.7 cells for a report at a busy
+  field, and they are written in one trip to Redis (`Reports.RecordIn`), a
+  script call for each cell because each cell's keys are on their own slot. A
+  trip for each was 524 calls a second with 283 aircraft flying, and the
+  largest script Redis ran. With one trip, and the report's time read off the
+  stored report without decoding it, a call took 26 microseconds where it took
+  43 and Redis used 45% of its thread where it used 48% (31 December, one run
+  each, six fields on two consoles).
 - **Derived, not accumulated.** `surveillance.Reports` stores what each
   aircraft last said. The picture is rebuilt from it, at most once a second per
   area and one at a time, each covering everything filed since the last. A

@@ -16,10 +16,12 @@ import (
 // behind traffic all wait as usual.
 
 // interceptInTheTurn turns an aircraft still turning onto the base it read
-// back onto final, where waiting for it to roll out would be too late.
+// back onto final, where waiting for it to roll out would be too late. The way back given
+// after a turn for traffic, or after vectors that missed the final, is no base on record and
+// can cross the final as a base does. One turned for traffic is left on that heading.
 func (m *Module) interceptInTheTurn(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	vectoring, assigned := state.Vectoring, state.Assigned
-	if vectoring == nil || !vectoring.Base || state.Approach != nil || assigned == nil ||
+	if vectoring == nil || !vectoring.AwayAt.IsZero() || state.Approach != nil || assigned == nil ||
 		!assigned.ReadBack || assigned.Orbit || assigned.HeadingDeg == 0 || assigned.At.IsZero() {
 		return contract.Outcome{}, false, nil
 	}
@@ -30,11 +32,15 @@ func (m *Module) interceptInTheTurn(ctx context.Context, rec *recorder, state St
 		return contract.Outcome{}, false, nil
 	}
 	ownship := input.World.Ownship
-	// Where it is going: the heading it was given, which is the base only
-	// while it points at final.
+	// Where it is going: the heading it was given, which leads onto the final only
+	// while it points at it.
 	going := ownship
 	going.HeadingDeg = assigned.HeadingTrueDeg
 	if !final.converging(going) || !(final.positioned(going) || final.onItsBase(going, true)) {
+		return contract.Outcome{}, false, nil
+	}
+	if final.headingForDownwind(going, *vectoring) || !vectoring.Base && !final.joinsInTimeOnceTurned(ownship) {
+		// On its way to a downwind, or no base and too close in to be turned on.
 		return contract.Outcome{}, false, nil
 	}
 	if final.tooHigh(going) || !final.waitingOvershoots(ownship, assigned.HeadingTrueDeg) {

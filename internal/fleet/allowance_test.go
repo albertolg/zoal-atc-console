@@ -91,13 +91,14 @@ func TestPilotsNearEachOtherShareAnAllowance(t *testing.T) {
 // nothing because the others were there first.
 func TestTheCeilingIsDividedBetweenTheGroups(t *testing.T) {
 	pilots := []realPilot{{Position: losAngeles}, {Position: miami}, {Position: denver}, {Position: toronto}}
-	room := share(pilots, 0)
+	const ceiling = 150
+	room := share(pilots, ceiling)
 	for _, p := range pilots {
 		flown := 0
 		for room.take(p.Position) {
 			flown++
 		}
-		assert.Equal(t, DefaultCeiling/len(pilots), flown)
+		assert.Equal(t, ceiling/len(pilots), flown)
 	}
 	assert.True(t, room.full())
 

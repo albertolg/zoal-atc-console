@@ -23,7 +23,7 @@ type taxiBegun struct{}
 func notMovedMark(input contract.Input) contract.SurfaceZone {
 	return contract.SurfaceZone{
 		Facility: input.Station.Facility, FlightID: input.Flight.ID, Place: notMoved + input.Flight.ID,
-		Purpose: "standing", Until: input.Since().Add(routeAuthority),
+		Movement: input.Flight.ID, Purpose: "standing", Until: input.Since().Add(routeAuthority),
 	}
 }
 

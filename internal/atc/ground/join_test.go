@@ -285,7 +285,7 @@ func TestAStandingAircraftIsNotSentPastOneStillRolling(t *testing.T) {
 	issuedTaxi(t, other, standing(39.862012, -104.677078, 248))
 	require.True(t, holds(t, zones, "SKW5315", "n401", "n403"), "both go by the junction")
 
-	itsOwn, err := zones.Reserve(t.Context(), []contract.SurfaceZone{contract.Segment("KDEN", "UAL2329", "n4", "s121")})
+	itsOwn, err := zones.Reserve(t.Context(), contract.ZonesAlong("KDEN", "UAL2329", "", scenarioNow.Add(time.Hour), []string{"n4", "s121"}))
 	require.True(t, err == nil && itsOwn.Granted, "the leader is on a route of its own")
 	leader := stopped("UAL2329", 39.860726, -104.682, scenarioNow)
 	rolling := standing(39.86016, -104.68165, 298, leader)

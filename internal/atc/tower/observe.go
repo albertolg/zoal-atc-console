@@ -639,6 +639,9 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		// Not near enough the runway to be cleared onto it yet.
 		return rec.Silent("tower_continuing_arrival_still_far_out")
 	}
+	if m.crossingGoesFirst(ctx, state, input, on) {
+		return rec.Silent("tower_continuing_arrival_crossing_goes_first")
+	}
 	if track, unsure := m.notSeenLately(ctx, surface, on, input, purposeArrival); unsure {
 		// It may be on the runway and may not, so the pilot is told of no traffic.
 		return m.uncleared(rec, state, input, on, blocked{
@@ -763,7 +766,8 @@ func (m *Module) giveTheHeldCrossing(ctx context.Context, rec *recorder, state S
 	if refusal, refused := m.crossingRefusal(ctx, &recorder{}, input, surface, on, crossing); refused {
 		m.waitForATurn(ctx, rec, input, surface, on, crossing, refusal)
 		m.workTheWay(rec, input, on, crossing, refusal)
-		return rec.Silent("tower_held_crossing_runway_busy")
+		m.noteReadyToCross(ctx, input, on, crossing, refusal)
+		return rec.Silent("tower_held_crossing_" + refusal.reason)
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, "")
 }

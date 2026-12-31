@@ -81,7 +81,7 @@ timetable: timetable.sqlite
 
 # The most AI aircraft flown at once, for every pilot together. Each pilot, or
 # the pilots at one field, get up to 50 of them.
-#fleet_ceiling: 150
+#fleet_ceiling: 300
 
 # Send your simulator the aircraft near you, so that you can see them.
 #traffic: true

@@ -71,21 +71,90 @@ type foreseen struct {
 	targetFt float64
 	final    final
 	bound    bool
+	// turning is the way this aircraft goes on where it is still turning onto a heading it
+	// has heard, and nil where it is not.
+	turning contract.Path
 }
 
 func (m *Module) foresee(ctx context.Context, state State, input contract.Input, targetFt float64) foreseen {
 	f, bound := m.boundFor(ctx, state, input)
-	return foreseen{ownship: input.World.Ownship, targetFt: targetFt, final: f, bound: bound}
+	planned := foreseen{ownship: input.World.Ownship, targetFt: targetFt, final: f, bound: bound}
+	if heading, turning := turningOnto(state, input); turning {
+		planned.turning = throughTurn(planned.ownship, heading, planned.onward)
+	}
+	return planned
 }
 
-// paths is the way this aircraft and another are each expected to fly.
-func (p *foreseen) paths(track contract.Track) (own, theirs contract.Path) {
+// onward is the way an aircraft goes from its heading: down the final this one is bound
+// for on reaching it, and otherwise straight on.
+func (p *foreseen) onward(aircraft contract.AircraftState) contract.Path {
 	if !p.bound {
-		return p.ownship.Straight(), track.Straight()
+		return aircraft.Straight()
 	}
-	state := trackState(track)
-	state.GroundspeedKts = track.GroundspeedKts
-	return p.final.onto(p.ownship), p.final.onto(state)
+	return p.final.onto(aircraft)
+}
+
+// turningOnto is the true heading an aircraft has heard and is still turning onto. In the
+// turn its nose points somewhere it is not going. One cleared for its approach turns onto
+// the final instead.
+func turningOnto(state State, input contract.Input) (float64, bool) {
+	assigned := state.Assigned
+	if state.Approach != nil || input.World.Ownship.GroundspeedKts <= 0 || assigned == nil || !assigned.Heard && !assigned.ReadBack || assigned.HeadingDeg == 0 || assigned.HeadingKept || assigned.Orbit ||
+		assigned.At.IsZero() || input.Since().Sub(assigned.At) >= turningWindow ||
+		math.Abs(angleBetween(flownTrack(input.World.Ownship), assigned.HeadingTrueDeg)) <= onHeadingDeg {
+		return 0, false
+	}
+	return assigned.HeadingTrueDeg, true
+}
+
+const (
+	// turnBegins is the straight leg AircraftState.Vectored starts with, while the words
+	// are said and answered. An aircraft in its turn already has that behind it.
+	turnBegins = 12 * time.Second
+	// turnSampled is how finely a turn is followed to its end.
+	turnSampled = 2 * time.Second
+)
+
+// throughTurn is the way an aircraft turning goes: round onto the heading, and from there
+// as further has it.
+func throughTurn(aircraft contract.AircraftState, trueHeadingDeg float64, further func(contract.AircraftState) contract.Path) contract.Path {
+	start, speed := aircraft, aircraft.GroundspeedKts
+	at := aircraft.Position()
+	at = at.Ahead(flownTrack(aircraft)+180, speed, turnBegins)
+	start.LatitudeDeg, start.LongitudeDeg = at.LatitudeDeg, at.LongitudeDeg
+	turn := start.Vectored(trueHeadingDeg)
+	ends := time.Duration(0)
+	for ; ends < turningWindow; ends += turnSampled {
+		here, next := turn(turnBegins+ends), turn(turnBegins+ends+time.Second)
+		if math.Abs(angleBetween(here.BearingTo(next), trueHeadingDeg)) < 1 {
+			break
+		}
+	}
+	out, rolled := turn(turnBegins+ends), aircraft
+	rolled.LatitudeDeg, rolled.LongitudeDeg = out.LatitudeDeg, out.LongitudeDeg
+	rolled.HeadingDeg, rolled.GroundTrackDeg = trueHeadingDeg, trueHeadingDeg
+	onward := further(rolled)
+	return func(elapsed time.Duration) geo.Point {
+		if elapsed < ends {
+			return turn(turnBegins + elapsed)
+		}
+		return onward(elapsed - ends)
+	}
+}
+
+// paths is the way this aircraft and another are each expected to fly. Another's track does
+// not say that it is turning, or onto what.
+func (p *foreseen) paths(track contract.Track) (own, theirs contract.Path) {
+	own, theirs = p.turning, track.Straight()
+	if own == nil {
+		own = p.onward(p.ownship)
+	}
+	if p.bound {
+		state := trackState(track)
+		state.GroundspeedKts = track.GroundspeedKts
+		theirs = p.final.onto(state)
+	}
+	return own, theirs
 }
 
 // loses predicts a loss of the terminal minima between this aircraft and

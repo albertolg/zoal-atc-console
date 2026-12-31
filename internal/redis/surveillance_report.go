@@ -22,11 +22,17 @@ import (
 var recordReporter = redisgo.NewScript(`
 local current = redis.call('HGET', KEYS[1], ARGV[1])
 if current then
-  local ok, decoded = pcall(cjson.decode, current)
-  if not ok then
-    return redis.error_reply('current world report is corrupt')
+  -- The time is the last thing in a report as this console writes it, and is
+  -- read off its end, without decoding the whole report to find it.
+  local seen = string.match(current, '"observed_millis":(%-?%d+)}$')
+  if not seen then
+    local ok, decoded = pcall(cjson.decode, current)
+    if not ok then
+      return redis.error_reply('current world report is corrupt')
+    end
+    seen = decoded['observed_millis'] or 0
   end
-  if tonumber(decoded['observed_millis'] or 0) > tonumber(ARGV[2]) then
+  if tonumber(seen) > tonumber(ARGV[2]) then
     return {0, tonumber(redis.call('GET', KEYS[2]) or '0')}
   end
 end
@@ -113,10 +119,29 @@ type reporterState struct {
 }
 
 func (s *SurveillanceReportStore) Record(ctx context.Context, report surveillance.Report, coast time.Duration) (uint64, bool, error) {
-	if strings.TrimSpace(report.FacilityID) == "" || report.Participant.FlightID == "" {
-		return 0, false, errors.New("redis world: a report needs a facility and a flight")
+	filed, err := s.RecordIn(ctx, []string{report.FacilityID}, report, coast)
+	if err != nil || len(filed) != 1 {
+		return 0, false, err
 	}
-	key := s.reportersKey(report.FacilityID)
+	return filed[0].Revision, filed[0].Recorded, nil
+}
+
+// RecordIn files one report in each of the areas, in one trip to Redis. A
+// report is filed in about four areas, and a trip for each cost Redis more than
+// the filing did (docs/development/world-facts.md, `internal/surveillance`).
+//
+// Each area is its own script call, because each area's keys are on their own
+// slot. An area that failed is left out of the answer, and the first failure is
+// the error.
+func (s *SurveillanceReportStore) RecordIn(ctx context.Context, areas []string, report surveillance.Report, coast time.Duration) ([]surveillance.Filing, error) {
+	if report.Participant.FlightID == "" {
+		return nil, errors.New("redis world: a report needs a facility and a flight")
+	}
+	for _, area := range areas {
+		if strings.TrimSpace(area) == "" {
+			return nil, errors.New("redis world: a report needs a facility and a flight")
+		}
+	}
 	current := reporterState{
 		Participant:    report.Participant,
 		ObservedAt:     report.Participant.ObservedAt,
@@ -124,23 +149,47 @@ func (s *SurveillanceReportStore) Record(ctx context.Context, report surveillanc
 	}
 	body, err := json.Marshal(current)
 	if err != nil {
-		return 0, false, fmt.Errorf("redis world: encode report: %w", err)
+		return nil, fmt.Errorf("redis world: encode report: %w", err)
 	}
-	result, err := recordReporter.Run(ctx, s.redis.Raw(), []string{key, s.revisionKey(report.FacilityID)},
+	args := []any{
 		report.Participant.FlightID,
 		strconv.FormatInt(current.ObservedMillis, 10), body,
 		(coast * 2).Milliseconds(),
 		(24 * time.Hour).Milliseconds(),
 		report.Participant.LatitudeDeg, report.Participant.LongitudeDeg, boolField(report.Participant.OnGround),
 		reporterSweep.Milliseconds(), reporterGap.Milliseconds(), reporterLeastNM,
-	).Int64Slice()
-	if err != nil && !errors.Is(err, redisgo.Nil) {
-		return 0, false, fmt.Errorf("redis world: record %s: %w", report.Participant.FlightID, err)
 	}
-	if len(result) != 2 {
-		return 0, false, fmt.Errorf("redis world: record %s returned an invalid result", report.Participant.FlightID)
+	keys := func(area string) []string { return []string{s.reportersKey(area), s.revisionKey(area)} }
+
+	results := make([]*redisgo.Cmd, len(areas))
+	pipe := s.redis.Raw().Pipeline()
+	for i, area := range areas {
+		results[i] = pipe.EvalSha(ctx, recordReporter.Hash(), keys(area), args...)
 	}
-	return uint64(result[1]), result[0] == 1, nil
+	_, _ = pipe.Exec(ctx)
+
+	var (
+		filed []surveillance.Filing
+		first error
+	)
+	for i, area := range areas {
+		result, err := results[i].Int64Slice()
+		if redisgo.HasErrorPrefix(err, "NOSCRIPT") {
+			// A Redis that has not seen the script: Run sends it.
+			result, err = recordReporter.Run(ctx, s.redis.Raw(), keys(area), args...).Int64Slice()
+		}
+		if err == nil && len(result) != 2 {
+			err = errors.New("an invalid result")
+		}
+		if err != nil {
+			if first == nil {
+				first = fmt.Errorf("redis world: record %s in %s: %w", report.Participant.FlightID, area, err)
+			}
+			continue
+		}
+		filed = append(filed, surveillance.Filing{Area: area, Revision: uint64(result[1]), Recorded: result[0] == 1})
+	}
+	return filed, first
 }
 
 // Due claims an area's next rebuild: SET NX with the interval as its expiry,

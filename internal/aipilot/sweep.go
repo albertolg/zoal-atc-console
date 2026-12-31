@@ -23,6 +23,9 @@ func (c *Cockpit) sweep(ctx context.Context) {
 	}
 	now := c.cfg.Now()
 	for _, record := range records {
+		if ctx.Err() != nil {
+			return // out of time: the rest are found by the next sweep
+		}
 		if !Simulated(record.ID) || record.Connected || record.ConnectedAt.IsZero() {
 			continue
 		}

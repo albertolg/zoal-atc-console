@@ -45,6 +45,7 @@ func (m *Module) cross(ctx context.Context, rec *recorder, state State, input co
 		})
 		m.waitForATurn(ctx, rec, input, surface, on, crossing, refusal)
 		m.workTheWay(rec, input, on, crossing, refusal)
+		m.noteReadyToCross(ctx, input, on, crossing, refusal)
 		return rec.speak(input, contract.CategoryInstruction, crossingUnavailableWords(callsign, on.spoken, refusal.words))
 	}
 	return m.issueCrossing(rec, input, surface, on, crossing, said)
@@ -119,6 +120,7 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		return refusal{reason: reason, words: spokenReason(standing.Purpose)}, true
 	}
 	m.forget(ctx, input, recordCrossingTurn, on.name)
+	m.forget(ctx, input, recordCrossingReady, on.name)
 	return refusal{}, false
 }
 

@@ -87,23 +87,7 @@ func (m *Module) freeOfWaiting(ctx context.Context, state State, input contract.
 	if m.levels == nil || state.Emergency != nil || state.Approach != nil || state.Vectoring != nil && state.Vectoring.Base {
 		return levelFt
 	}
-	ownship := input.World.Ownship
-	position := ownship.Position()
-	type holder struct {
-		feet  int
-		miles float64
-	}
-	var waiting []holder
-	for _, track := range input.World.Tracks {
-		miles := position.DistanceNM(track.Position())
-		if track.FlightID == "" || track.OnGround || miles >= waitsApartNM {
-			continue
-		}
-		given, found, err := m.levels.Assigned(ctx, track.FlightID)
-		if err == nil && found && given.Role == contract.RoleApproach {
-			waiting = append(waiting, holder{given.AltitudeFt, miles})
-		}
-	}
+	ownship, waiting := input.World.Ownship, m.waitingNear(ctx, input)
 	best, farthest := levelFt, -1.0
 	for at := levelFt; at <= levelFt+highestWaitFt && float64(at) <= ownship.AltitudeFtMSL+levelWithFt; at += oppositeBaseFt {
 		nearest := math.Inf(1)
@@ -120,6 +104,45 @@ func (m *Module) freeOfWaiting(ctx context.Context, state State, input contract.
 		}
 	}
 	return best
+}
+
+// waitingHolder is the level Approach gave another arrival near this one, and how far away it is.
+type waitingHolder struct {
+	feet  int
+	miles float64
+}
+
+func (m *Module) waitingNear(ctx context.Context, input contract.Input) []waitingHolder {
+	if m.levels == nil {
+		return nil
+	}
+	position := input.World.Ownship.Position()
+	var waiting []waitingHolder
+	for _, track := range input.World.Tracks {
+		miles := position.DistanceNM(track.Position())
+		if track.FlightID == "" || track.OnGround || miles >= waitsApartNM {
+			continue
+		}
+		given, found, err := m.levels.Assigned(ctx, track.FlightID)
+		if err == nil && found && given.Role == contract.RoleApproach {
+			waiting = append(waiting, waitingHolder{given.AltitudeFt, miles})
+		}
+	}
+	return waiting
+}
+
+// overGroundInThousands is the level the ground raises a waiting arrival to, groundFt, as
+// the next whole thousand where others wait near it. The ground is known in hundreds, and
+// one waiting at 10,900 is a thousand feet from nobody at 10,000 or 11,000. On its base an
+// arrival comes down as far as the ground allows, and none is climbed for this.
+func (m *Module) overGroundInThousands(ctx context.Context, state State, input contract.Input, wantedFt, groundFt int) int {
+	whole := (groundFt + oppositeBaseFt - 1) / oppositeBaseFt * oppositeBaseFt
+	if groundFt <= wantedFt || whole == groundFt || float64(whole) > input.World.Ownship.AltitudeFtMSL ||
+		state.Emergency != nil || state.Approach != nil || state.Vectoring != nil && state.Vectoring.Base ||
+		len(m.waitingNear(ctx, input)) == 0 {
+		return groundFt
+	}
+	return whole
 }
 
 // baseLeadsInto reports a base that would bring this arrival inside the minima of

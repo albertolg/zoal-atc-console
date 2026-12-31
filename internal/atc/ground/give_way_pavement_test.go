@@ -53,6 +53,7 @@ func TestPavementKeptWhileGivingWayIsGivenBackToOneThatDoesNotMove(t *testing.T)
 	// The other has the lane eastward from where it stands.
 	zones.give(rampZone("jza780", "l1", "e"))
 	needs := rampZone("jza780", "l1", "w")
+	needs.Until = scenarioNow.Add(time.Hour)
 	refused := func() bool {
 		reservation, err := zones.Reserve(t.Context(), []contract.SurfaceZone{needs})
 		require.NoError(t, err)

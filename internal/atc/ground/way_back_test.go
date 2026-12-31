@@ -81,7 +81,7 @@ func TestAPushBetweenTwoWaitingToCrossGoesAndSoDoTheyBoth(t *testing.T) {
 	waiting := awayAtTheLine(t, zones)
 	_, err := waiting.Coordination(t.Context(), towerAsks("tower.way_beyond_returned", ""))
 	require.NoError(t, err)
-	other := contract.ZonesAlong("FAA-COMPLEX", "other", "taxi", time.Time{}, []string{"FAA_COMPLEX_A4", "FAA_COMPLEX_A3"})
+	other := contract.ZonesAlong("FAA-COMPLEX", "other", "taxi", scenarioNow.Add(time.Hour), []string{"FAA_COMPLEX_A4", "FAA_COMPLEX_A3"})
 	for _, zone := range other {
 		zone.Place = "past a crossing " + zone.Place
 		zones.give(zone)

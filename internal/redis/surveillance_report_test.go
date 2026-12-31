@@ -70,3 +70,39 @@ func TestOneRebuildOfAnAreaPerInterval(t *testing.T) {
 		return err == nil && won
 	}, 2*time.Second, 50*time.Millisecond, "the next interval")
 }
+
+// A report goes into every area it is near in one call, each with its own
+// revision, and an older one is refused in each.
+func TestAReportIsFiledInEveryAreaAtOnce(t *testing.T) {
+	store := worldStore(t)
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	report := surveillance.Report{Participant: surveillance.Participant{
+		FlightID: "flight-1", LatitudeDeg: 41.98, LongitudeDeg: -87.9, OnGround: true, ObservedAt: now,
+	}}
+	areas := []string{"N40W088", "N40W090", "N42W088"}
+
+	filed, err := store.RecordIn(t.Context(), areas, report, time.Minute)
+	require.NoError(t, err)
+	require.Len(t, filed, len(areas))
+	for i, filing := range filed {
+		assert.Equal(t, areas[i], filing.Area)
+		assert.True(t, filing.Recorded)
+		assert.Equal(t, uint64(1), filing.Revision)
+		participants, err := store.Participants(t.Context(), filing.Area, now, time.Minute)
+		require.NoError(t, err)
+		require.Len(t, participants, 1, filing.Area)
+	}
+
+	older := report
+	older.Participant.ObservedAt = now.Add(-time.Second)
+	filed, err = store.RecordIn(t.Context(), areas, older, time.Minute)
+	require.NoError(t, err)
+	require.Len(t, filed, len(areas))
+	for _, filing := range filed {
+		assert.False(t, filing.Recorded, filing.Area)
+		assert.Equal(t, uint64(1), filing.Revision)
+	}
+
+	_, err = store.RecordIn(t.Context(), []string{"N40W088", " "}, report, time.Minute)
+	require.Error(t, err, "an area with no name")
+}

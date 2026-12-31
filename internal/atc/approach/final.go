@@ -936,6 +936,9 @@ const (
 	// lastBaseNM is how far out a base is given whatever the altitude, so an
 	// extension does not fly off the scope.
 	lastBaseNM = interceptMaxNM - 3
+	// widenedNM is how far out an arrival too near the final for its base is widened.
+	// Beyond it a base is given whatever the room.
+	widenedNM = interceptMaxNM + baseOvershootNM - 3
 )
 
 // glidepathFt is the altitude of the glidepath a number of miles from the

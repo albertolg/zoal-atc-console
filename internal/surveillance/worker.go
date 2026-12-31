@@ -45,13 +45,23 @@ type Report struct {
 	Participant Participant
 }
 
+// Filing is what became of a report in one area.
+type Filing struct {
+	Area string
+	// Revision is the one assigned atomically to the accepted update, and the
+	// area's last where the report was not.
+	Revision uint64
+	// Recorded is false for an out-of-order delivery.
+	Recorded bool
+}
+
 // Reports holds what each area's aircraft last said. The picture is derived
 // from it, never edited directly.
 type Reports interface {
-	// Record stores one aircraft's report and returns the revision assigned
-	// atomically to that accepted update. recorded is false for an
-	// out-of-order delivery.
-	Record(ctx context.Context, report Report, coast time.Duration) (revision uint64, recorded bool, err error)
+	// RecordIn stores one aircraft's report in each of the areas, and is what
+	// became of it in each. An area that could not be written is left out, and
+	// the error says why.
+	RecordIn(ctx context.Context, areas []string, report Report, coast time.Duration) ([]Filing, error)
 	// Due claims the next rebuild of an area's picture: true for at most one
 	// caller, on any console, in each `every`.
 	Due(ctx context.Context, facilityID string, every time.Duration) (bool, error)
@@ -220,20 +230,17 @@ func (w *Worker) read(envelope event.Envelope) (Report, bool, error) {
 // whose pictures now lack it.
 func (w *Worker) file(ctx context.Context, envelope event.Envelope, report Report) (map[string]filed, error) {
 	areas := map[string]filed{}
-	for _, cell := range cellsNear(report.Participant.LatitudeDeg, report.Participant.LongitudeDeg, cellReachNM) {
-		report.FacilityID = cell
-		revision, recorded, err := w.reports.Record(ctx, report, w.config.Coast)
-		if err != nil {
-			return areas, err
-		}
-		if !recorded {
+	cells := cellsNear(report.Participant.LatitudeDeg, report.Participant.LongitudeDeg, cellReachNM)
+	filings, err := w.reports.RecordIn(ctx, cells, report, w.config.Coast)
+	for _, filing := range filings {
+		if !filing.Recorded {
 			w.log.Debug("ignored an older reporter update",
-				"facility", cell, "flight_id", report.Participant.FlightID)
+				"facility", filing.Area, "flight_id", report.Participant.FlightID)
 			continue
 		}
-		areas[cell] = filed{revision: revision, cause: envelope}
+		areas[filing.Area] = filed{revision: filing.Revision, cause: envelope}
 	}
-	return areas, nil
+	return areas, err
 }
 
 // Changed says a facility's picture moved, and nothing about how. Consumers
