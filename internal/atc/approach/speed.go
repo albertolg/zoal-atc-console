@@ -148,10 +148,27 @@ func (f *final) flyingMiles(aircraft contract.AircraftState, gateOut float64) fl
 		return out
 	}
 	if out >= interceptMinNM && out <= interceptMaxNM && math.Abs(left) <= interceptLateralNM && off <= convergingDeg {
-		join := math.Max(joinFrom(out, left), 0)
-		return math.Hypot(out-join, left) + join
+		return milesIn(out, left)
 	}
 	return f.trackMilesVia(aircraft, gateOut) + gateOut
+}
+
+// milesIn is how far an aircraft this far out and beside the final has to fly, down the
+// intercept to the course and along it.
+func milesIn(out, left float64) float64 {
+	join := math.Max(joinFrom(out, left), 0)
+	return math.Hypot(out-join, left) + join
+}
+
+// turnedInMiles is ownMiles without its step at interceptMaxNM. That counts one beyond it
+// by a downwind, about five miles more than straight in, though one already cleared is
+// turning in from there.
+func (f *final) turnedInMiles(aircraft contract.AircraftState) float64 {
+	out, left := f.position(aircraft.LatitudeDeg, aircraft.LongitudeDeg)
+	if out > interceptMaxNM && math.Abs(left) <= interceptLateralNM && f.converging(aircraft) {
+		return milesIn(out, left)
+	}
+	return f.ownMiles(aircraft)
 }
 
 // ownMiles is this arrival's flying miles, by the downwind its vectors fly.

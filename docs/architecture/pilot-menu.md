@@ -124,7 +124,7 @@ accept in the state it is in.
 | Tower | readback (clearance, crossing, hold short); ready for departure; inbound for landing; clear of the runway; going around |
 | Departure | readback; check-in (passing, and climbing to the level set in the cockpit); climb to the filed or selected level |
 | Approach | readback; check-in (altitude); ILS, RNAV, field in sight; descent to the selected level; missed approach; unable the approach, until a minute after it is read back |
-| Center | readback; check-in (level); climb or descent to the selected or filed level |
+| Center | readback; check-in (level); climb or descent to the selected or filed level; a deviation around weather, then back on course or rejoining the arrival it left |
 | Oceanic | readback; position report (level and the next filed fix ahead); the filed level |
 
 Every role also offers a radio check. Ground gives an arrival that asks for
@@ -173,6 +173,7 @@ would consider. Picking one is still a request, and the role can still answer
 | Altitude | Center | the cockpit's selected level and the filed cruise, then each level either side right for the direction of flight, nearest first |
 | Altitude | Departure | the selected and filed levels, then each thousand feet above the cleared altitude |
 | Altitude | Oceanic | the filed level, then each thousand feet either side of the one flown |
+| Weather deviation | Center | left of course, right of course, or either side |
 | Other runway | Ground | the field's runway ends other than the one in use (which keeps its own button) |
 | Inbound for landing | Tower | the field's runway ends, where nothing says which is in use |
 | Approach | Approach | the published approaches, the runway in use's first |

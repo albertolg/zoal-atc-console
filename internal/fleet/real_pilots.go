@@ -25,8 +25,24 @@ func here(record flight.Record, now time.Time) bool {
 		!record.DisconnectedAt.IsZero() && now.Sub(record.DisconnectedAt) < reconnectGrace
 }
 
-// pilotsNow is where the bubble is: every real pilot here with the channel
-// they are listening on, and, from the top of a pilot's descent, the field
+// silentGrace is how long a connected cockpit may send no report and still have
+// traffic flown around it. A simulator paused or a client stalled keeps its
+// socket and reports nothing, and the fleet is one budget between every pilot:
+// on 30 December 2026 a cockpit ten miles from Los Angeles that had been silent
+// for ten minutes held all of it, and a pilot at Miami had no traffic at all. It
+// is long enough for a pause to look something up. The traffic comes back when
+// the reports do.
+const silentGrace = 3 * time.Minute
+
+// silent is a cockpit still connected whose reports stopped longer ago than
+// silentGrace. It is still where it was, and a taxiing aircraft still stops
+// behind it; it holds no part of the sky.
+func silent(record flight.Record, now time.Time) bool {
+	return record.Connected && !record.ObservedAt.IsZero() && now.Sub(record.ObservedAt) >= silentGrace
+}
+
+// pilotsNow is where the bubble is: every real pilot here and reporting, with
+// the channel they are listening on, and, from the top of a pilot's descent, the field
 // they filed to, which listens to nothing.
 func (s *spawner) pilotsNow(ctx context.Context, now time.Time) ([]realPilot, error) {
 	records, err := s.flights.List(ctx)
@@ -36,7 +52,7 @@ func (s *spawner) pilotsNow(ctx context.Context, now time.Time) ([]realPilot, er
 	var out []realPilot
 	seen := map[string]bool{}
 	for _, record := range records {
-		if flight.Simulated(record.ID) || !here(record, now) {
+		if flight.Simulated(record.ID) || !here(record, now) || silent(record, now) {
 			continue
 		}
 		o := record.Ownship
@@ -44,9 +60,9 @@ func (s *spawner) pilotsNow(ctx context.Context, now time.Time) ([]realPilot, er
 			continue
 		}
 		seen[record.ID] = true
-		out = append(out, realPilot{Position: motion.At(o.LatitudeDeg, o.LongitudeDeg), Channel: record.ActiveFrequencyHz})
+		out = append(out, realPilot{Position: motion.At(o.LatitudeDeg, o.LongitudeDeg), Channel: record.ActiveFrequencyHz, Flight: record.ID})
 		if field, ok := s.destinationAhead(ctx, record); ok {
-			out = append(out, realPilot{Position: field, Arriving: &arrival{
+			out = append(out, realPilot{Position: field, Flight: record.ID, Arriving: &arrival{
 				Field: s.descending[record.ID], ToGoNM: motion.DistanceNM(o.Position(), field)}})
 		}
 	}

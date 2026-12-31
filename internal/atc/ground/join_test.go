@@ -163,7 +163,8 @@ func TestTwoBoundForOneJunctionDoNotBothHold(t *testing.T) {
 
 // UAL2354 and SWA1755 stood 32 minutes where Kilo joins Alpha Alpha. Both had been told to give
 // way there, UAL2354 to one long gone, and each stopped where the other had no room to pass.
-func TestTwoToldToGiveWayAtOneJunctionDoNotBothStand(t *testing.T) {
+// Now only UAL2354 is told.
+func TestTwoBoundForAJunctionWhereOneGivesWayDoNotBothStand(t *testing.T) {
 	united := &bound{callsign: "UAL2354", at: geo.At(39.85205, -104.66381), heading: 270}
 	southwest := &bound{callsign: "SWA1755", at: geo.At(39.85502, -104.66585), heading: 180}
 	zones, gone := newAuthority(), false
@@ -178,7 +179,7 @@ func TestTwoToldToGiveWayAtOneJunctionDoNotBothStand(t *testing.T) {
 		return []contract.Track{stopped("UAL1490", 39.852712, -104.665875, now)}
 	}, united, southwest)
 	require.NotNil(t, groundState(t, united.h).Taxi.Taxi.GiveWayAt)
-	require.NotNil(t, groundState(t, southwest.h).Taxi.Taxi.GiveWayAt)
+	require.Nil(t, groundState(t, southwest.h).Taxi.Taxi.GiveWayAt)
 
 	nearest := taxiOn(t, 4, nobody, united, southwest)
 	t.Log(nearest, united.words, southwest.words)

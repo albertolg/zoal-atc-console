@@ -19,7 +19,7 @@ func (c *console) startFleet(ctx context.Context, data published, own gateway.Ow
 	flying, err := fleet.Start(ctx, fleet.Config{
 		Shared: c.redis, Streams: c.streams, Dataset: data.dataset, Directory: data.directory,
 		Ownership: own, Flights: flights, Calls: calls, Hearings: hearings, Field: field,
-		Timetable: day, TimetableAt: c.cfg.TimetableAt, Traffic: c.cfg.Traffic,
+		Timetable: day, TimetableAt: c.cfg.TimetableAt, Traffic: c.cfg.Traffic, Ceiling: c.cfg.FleetCeiling,
 		Consumer: c.cfg.Instance,
 		Run: func(name string, component func(context.Context) error) {
 			go c.workers.run(ctx, name, component)

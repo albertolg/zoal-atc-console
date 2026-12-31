@@ -64,6 +64,9 @@ type Config struct {
 	TimetableAt string
 	// Traffic draws each aircraft for traffic_v1 clients.
 	Traffic bool
+	// Ceiling is the most flights flown at once for every pilot together. Zero
+	// is DefaultCeiling.
+	Ceiling int
 
 	// Consumer names this console in every consumer group and lease.
 	Consumer string
@@ -197,7 +200,8 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 		spawning = &spawner{day: day, data: data, flights: flights, cockpit: cockpit, pilots: pilots,
 			fleet: flying, plans: plans, sizes: aircraft.FAACharacteristics(), codes: codes, strips: strips,
 			standHolds: redisstore.NewStandStore(cfg.Shared),
-			field:      field, claims: flown, away: away, console: cfg.Consumer, roster: aboard, log: log, shift: shift}
+			field:      field, claims: flown, away: away, console: cfg.Consumer, roster: aboard, log: log, shift: shift,
+			ceiling: cfg.Ceiling}
 		spawning.reset()
 	}
 	// One console flies the fleet at a time, and spawns for it; any other

@@ -172,3 +172,42 @@ func TestTheSecondOfTwoTurnsDecidedAtOnceIsNotGiven(t *testing.T) {
 	given, _ = decide(turned(0), "27C")
 	assert.Len(t, given.Events, 1, "already on the final")
 }
+
+// Simulated O'Hare, 27C. SKW5213 was cleared from 27 miles out by one position, and
+// RPA4443 beside it half a minute later by another. They flew the final one on top of the
+// other, fourteen feet apart, from eleven miles out until SKW5213 went around.
+func TestATurnWaitsForOneClearedFurtherOutThanTheInterceptWindow(t *testing.T) {
+	f := ohareFinal("27C")
+	flying := func(latitude, longitude, track, knots float64) contract.AircraftState {
+		return contract.AircraftState{LatitudeDeg: latitude, LongitudeDeg: longitude, AltitudeFtMSL: 5000, HeadingDeg: track,
+			GroundTrackDeg: track, GroundTrackKnown: true, GroundspeedKts: knots, IndicatedAirspeedKts: knots}
+	}
+	for before, at := range map[string][2]contract.AircraftState{
+		"16 seconds before": {flying(41.869867, -87.27313, 295.6, 214.3), flying(41.948745, -87.396303, 104.6, 226.2)},
+		"10 seconds before": {flying(41.872377, -87.280176, 295.6, 205.3), flying(41.946702, -87.388323, 110.7, 226.2)},
+		"4 seconds before":  {flying(41.87478, -87.286922, 295.6, 196.3), flying(41.944485, -87.380423, 110.7, 226.2)},
+		"2 seconds after":   {flying(41.877075, -87.293365, 295.6, 187.3), flying(41.942448, -87.37244, 105, 226.2)},
+		"8 seconds after":   {flying(41.879279, -87.299554, 295.6, 183.1), flying(41.941573, -87.3641, 91.5, 226.2)},
+		"14 seconds after":  {flying(41.881474, -87.305714, 295.6, 183.1), flying(41.942173, -87.355712, 78, 226.2)},
+	} {
+		t.Run(before, func(t *testing.T) {
+			skw5213 := contract.Track{ID: "participant:a", FlightID: "a", LatitudeDeg: at[0].LatitudeDeg, LongitudeDeg: at[0].LongitudeDeg,
+				AltitudeFtMSL: 5000, GroundTrackDeg: at[0].GroundTrackDeg, GroundspeedKts: at[0].GroundspeedKts}
+			m := &Module{landing: &landingOrder{places: []contract.LandingPlace{clearedLine("a", "27C")}}}
+			assert.True(t, m.besideCleared(t.Context(), arriving(at[1], skw5213), f))
+		})
+	}
+}
+
+// The same place, 27R, both beyond the intercept window. By a downwind GJS4389 had as far to
+// go as UAL1660, which was cleared, and turned in where it was it had six miles less.
+func TestOneAsFarToGoByEitherCountIsWaitedFor(t *testing.T) {
+	f := ohareFinal("27R")
+	own := contract.AircraftState{LatitudeDeg: 42.035291, LongitudeDeg: -87.260629, AltitudeFtMSL: 6000, HeadingDeg: 156.9,
+		GroundTrackDeg: 156.9, GroundTrackKnown: true, GroundspeedKts: 185.9}
+	ual1660 := contract.Track{ID: "participant:a", FlightID: "a", LatitudeDeg: 42.048229, LongitudeDeg: -87.255016,
+		AltitudeFtMSL: 4000, GroundTrackDeg: 32.9, GroundspeedKts: 222.8}
+	m := &Module{landing: &landingOrder{places: []contract.LandingPlace{clearedLine("a", "27R")}}}
+	assert.True(t, m.besideCleared(t.Context(), arriving(own, ual1660), f))
+	assert.False(t, (&Module{landing: &landingOrder{}}).besideCleared(t.Context(), arriving(own, ual1660), f), "nobody cleared")
+}

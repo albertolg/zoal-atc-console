@@ -168,3 +168,18 @@ func TestAnUncontrolledServiceClaimsNothing(t *testing.T) {
 func TestAFacilityWithNoChannelsAnswersNothing(t *testing.T) {
 	require.Zero(t, (&navdata.Facility{}).Channel())
 }
+
+// A call on a claimed channel is routed to the field that claimed it, so which
+// of several fields that is cannot depend on the build (#1438).
+func TestTheSameFieldClaimsASharedChannelInEveryBuild(t *testing.T) {
+	approach := navdata.Frequency{Hz: 119700000, Name: "Toronto Terminal APP", Service: navdata.ServiceApproach, Code: "1055"}
+	for range 20 {
+		airports := map[string]*navdata.Airport{}
+		for _, icao := range []string{"CYTZ", "CYKF", "CYHM", "CYOO", "CYSN"} {
+			airports[icao] = field(icao, 43.5, -79.9, approach)
+		}
+		facilities := []navdata.Facility{czyz(119700000, 124020000)}
+		navdata.ClaimChannels(facilities, airports)
+		require.Equal(t, "CYHM", facilities[0].ClaimedBy[119700000])
+	}
+}

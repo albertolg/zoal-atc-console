@@ -64,17 +64,24 @@ func clearedBeside(places []contract.LandingPlace, input contract.Input, f final
 	if len(cleared) == 0 {
 		return false
 	}
-	own := f.ownMiles(input.World.Ownship)
 	for _, track := range input.World.Tracks {
 		if track.OnGround || !cleared[track.FlightID] {
 			continue
 		}
 		if out, _ := f.position(track.LatitudeDeg, track.LongitudeDeg); out > 0 &&
-			math.Abs(own-f.ownMiles(trackState(track))) < finalGapNM {
+			f.asFarToGo(input.World.Ownship, trackState(track)) {
 			return true
 		}
 	}
 	return false
+}
+
+// asFarToGo reports two aircraft with less than finalGapNM between what each has to fly.
+// One further out than the final may be joined is turning in from there or goes round by a
+// downwind, and its track does not say which: as near by either is near.
+func (f *final) asFarToGo(own, other contract.AircraftState) bool {
+	return math.Abs(f.ownMiles(own)-f.ownMiles(other)) < finalGapNM ||
+		math.Abs(f.turnedInMiles(own)-f.turnedInMiles(other)) < finalGapNM
 }
 
 // recordLanding keeps this arrival's line in the landing order as the outcome leaves

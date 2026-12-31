@@ -39,15 +39,15 @@ func continuing(t *testing.T, world contract.WorldView) *scenario.Harness {
 }
 
 // An arrival 0.4 miles behind another at the same speed will not have the runway
-// in time, and is sent around once it is near enough to be cleared to land.
+// in time, and is sent around as soon as that is seen.
 func TestAnArrivalTooCloseBehindAnotherGoesAroundEarly(t *testing.T) {
-	h := continuing(t, finalTo25(8, 0.4))
+	h := continuing(t, finalTo25(9, 1.5))
 
-	far, err := h.World(finalTo25(6.5, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	far, err := h.World(finalTo25(8.5, 1.1)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
-	assert.Nil(t, far.Transmission, "the spacing is still Approach's")
+	assert.Nil(t, far.Transmission, "a mile may be enough")
 
-	sent, err := h.World(finalTo25(5.8, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	sent, err := h.World(finalTo25(8, 0.4)).WorldChanged(context.Background(), contract.WorldPositionReport, "")
 	require.NoError(t, err)
 	require.NotNil(t, sent.Transmission)
 	assert.Equal(t, "TEST123, go around, landing traffic. Go around.", sent.Transmission.Text)

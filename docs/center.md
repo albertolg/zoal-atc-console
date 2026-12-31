@@ -3331,3 +3331,21 @@ to an aircraft in the air in this position's own sky. One in somebody else's is 
 
 **Tests.** `TestAFirstCallAskingForALevelIsIdentifiedAndAnsweredTogether`, `TestALevelAskedForAfterTheFirstCallIsNotIdentifiedAgain`. Not verified in the
 simulator. Approach and Oceanic have the same shape and are not changed (#1317).
+
+## C132: the weather deviation had no button
+
+**What was found.** 30 December 2026, reported by the user: Center has answered a deviation around weather since C41 and C44, and pilots did not know,
+because nothing on the HUD offered it. Spoken or typed was the only way to ask, so a pilot flying by button, or on a console with no model, could not ask at
+all, and one a deviation had taken off a descend-via arrival had no button to get its altitudes back.
+
+**What changed** (`offerWeather` in `menu.go`). An identified aircraft is offered **Weather deviation**, a choice of *Left*, *Right* or *Either side*: the
+pilot picks the side because the pilot is the one who sees the cells. Each is the `weather_deviation` act C41 answers, so the approvals, refusals and
+alternatives are the same ones. What ends it is offered too. An aircraft told "advise when able to proceed on course" is offered **Back on course**
+(`on_course`). One off its arrival is offered **Rejoin arrival** instead, a `direct_request` naming no fix, which C44 answers with a direct to the next fix
+of the arrival ahead and "descend via"; it is offered only while such a fix is ahead.
+
+**What it costs.** Three more calls for `make explore` to press from every identified Center state. Not run for this change.
+
+**What pilots hear.** Nothing new. They see the buttons.
+
+**Tests.** `TestAWeatherDeviationIsAskedForAndEndedByButton`, `TestAnArrivalLeftForWeatherIsRejoinedByButton`. Not verified in the simulator.

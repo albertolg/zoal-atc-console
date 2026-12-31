@@ -58,6 +58,9 @@ func TestAPilotReconnectingKeepsTheirTraffic(t *testing.T) {
 		here   bool
 	}{
 		{"connected", pilot("real", time.Time{}, now), true, true},
+		// A simulator paused keeps its socket and reports nothing.
+		{"connected and silent two minutes", pilot("real", time.Time{}, now.Add(-2*time.Minute)), true, true},
+		{"connected and silent ten minutes", pilot("real", time.Time{}, now.Add(-10*time.Minute)), true, false},
 		{"away five seconds", pilot("real", now.Add(-5*time.Second), now.Add(-5*time.Second)), false, true},
 		// The console holding the socket was killed and recorded no
 		// disconnection, so the flight was last known at its last report.
@@ -123,13 +126,15 @@ func TestTheRealPilotsOnTheGroundAreTheOnesHere(t *testing.T) {
 	aloft.OnGround = false
 	got := pilotsOnGround([]flight.Record{
 		{ID: "real", Connected: true, Ownship: msp},
+		// Paused on a taxiway, it is still in the way.
+		{ID: "silent ten minutes", Connected: true, ObservedAt: now.Add(-10 * time.Minute), Ownship: msp},
 		{ID: "away five seconds", DisconnectedAt: now.Add(-5 * time.Second), Ownship: msp},
 		{ID: "gone a minute", DisconnectedAt: now.Add(-time.Minute), Ownship: msp},
 		{ID: "airborne", Connected: true, Ownship: aloft},
 		{ID: "nowhere", Connected: true, Ownship: contract.AircraftState{OnGround: true}},
 		{ID: flight.SimulatedPrefix + "tt:1", Connected: true, Ownship: msp},
 	}, now)
-	require.Len(t, got, 2, "the pilot connected, and the one away five seconds")
+	require.Len(t, got, 3, "the pilot connected, the one away five seconds and the one who is silent")
 	for _, pilot := range got {
 		assert.True(t, pilot.Piloted)
 		assert.Equal(t, motion.State{Position: motion.At(msp.LatitudeDeg, msp.LongitudeDeg), HeadingDeg: 176, GroundspeedKts: 3, OnGround: true},

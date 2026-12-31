@@ -1892,7 +1892,7 @@ been sent around, or neither.
 
 **What changed** (`in_trail.go`).
 - The question is asked from six miles, where a landing clearance is first given, and on the call as well
-  as on every report. Between six miles and three, only aircraft both flying this final's course count, and
+  as on every report (T124: from however far out). Between six miles and three, only aircraft both flying this final's course count, and
   not when the speeds they are flying will have opened a mile by the time the first lands.
 - The one behind goes. Of two within a quarter of a mile, the one with the later flight ID goes, and inside
   three miles whichever is decided first.
@@ -3537,3 +3537,30 @@ before its turn was over, so keeping it would only have held departures.
 **What it costs.** Where the way beyond stays taken, departures wait up to 90 seconds for nothing, at most once in eight minutes for each aircraft waiting.
 
 **Tests.** `TestATurnIsKeptWhileGroundIsAskedForTheWayBeyond`, `TestATurnDoesNotWaitLongForAWayBeyondThatStaysTaken`. Not flown and not verified in the simulator.
+
+## T124: two arrivals on top of each other were told to continue for a minute
+
+**What happened.** Simulated O'Hare, 30 December 2026 (kord/26). SKW5213 came to Tower level with RPA4443 on the 27C final, 0.04 miles and 14 feet apart. Both
+were told to continue, SKW5213 at 8.2 miles from the runway. It was sent around 48 seconds later, at 5.7. SKW5105, half a mile behind RPA4768, was told to continue at 9.0
+miles and sent around 62 seconds later, also at 5.7.
+
+**Why.** T74 asked the question from six miles only, where a landing clearance is first given. The spacing beyond was left to Approach, which has
+no more to say once the aircraft is with Tower.
+
+**The rule.** FAA JO 7110.65 3-10-3: an arrival does not cross the threshold until the one ahead has landed and is clear of the runway.
+
+**What changed** (`noRoomToLand`). The question is asked on the first call and on every report after it, however far out. All else is T74's: both fly this final's
+course, they are within a mile and 1,000 feet, and at the speeds they are flying there will not be a mile by the time the first lands. The one behind goes. Of two within a quarter
+of a mile it is the one with the later flight ID, and one at a time on a final.
+
+**What a pilot hears.** "Go around, landing traffic. Go around", as before, but up to a minute or two sooner, and as the answer to the first call where "continue" was. Then
+the missed approach and Approach's frequency, as after any go-around. Tower has no words to take back an approach otherwise, or to give a speed.
+
+**Checked on.** The recorded positions of 948 arrivals in 13 flights at O'Hare, Denver, Los Angeles and Miami. The rule now applies beyond six miles to nine: SKW5213 and
+SKW5105 (kord/26), UAL1660 (kord/25), UAL1695 (kord/23), SKW5402 (kord/22), SWA4578 (kden/10), and UAL1260, FFT3303 and SKW3725 (klax/9). Tower sent each of the
+nine around later in its flight, for the same reason. No arrival that landed would have been sent around, so there is no go-around more.
+
+**Limits.** Nobody in those flights was so close beyond nine miles. The speeds are taken to stay as they are, so of two slowing down at different times one could be sent around that would
+have had room. How they came to be so close is Approach's (A178).
+
+**Tests.** `TestOneTooCloseToAnotherIsSentAroundOnItsFirstCall`, `TestOneWhoseSpacingWillOpenIsNotSentAroundFarOut`. Not flown and not verified in the simulator.

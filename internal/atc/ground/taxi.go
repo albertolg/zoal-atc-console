@@ -265,7 +265,7 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 	if (follow == nil || len(merging) > 0) && reservation.Granted {
 		for _, joining := range merging {
 			track, seen := trackOf(input, joining.FlightID)
-			if !seen {
+			if !seen || m.givesWayThere(ctx, input, joining) {
 				continue
 			}
 			if words, sayable := giveWayWords(track); sayable {
@@ -291,6 +291,7 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 	if state.Taxi != nil {
 		m.releaseSuperseded(ctx, input, state.Taxi.Path, places)
 	}
+	m.markGivesWay(ctx, input, field, state.Taxi, places, giveWayAt)
 	// So does the push it followed, now that the aircraft is off it.
 	m.releasePushback(ctx, input, state, places)
 

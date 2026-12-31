@@ -443,8 +443,10 @@ func TestArrivalsOverTheRealGround(t *testing.T) {
 		start: motion.State{Position: geo.At(-44.2090, 168.889), HeadingDeg: 216.6, AltitudeFt: 30360, GroundspeedKts: 400},
 		asks:  &zulu, asksAfter: 80 * time.Second,
 	}, {
-		// A field in mountains with no instrument approach to the runway.
-		name: "N508SB", field: "MMTG", runway: "32", aircraft: "FA8X", clear: true,
+		// A field in mountains, flown in the clear. The scenery paints its
+		// runway 14/32 and the cycle calls it 15/33, which is what the dataset
+		// calls it too.
+		name: "N508SB", field: "MMTG", runway: "33", aircraft: "FA8X", clear: true,
 		start: motion.State{Position: geo.At(16.4133, -92.2140), HeadingDeg: 257, AltitudeFt: 19013, GroundspeedKts: 389},
 	}}
 	for _, field := range []struct {
@@ -452,7 +454,7 @@ func TestArrivalsOverTheRealGround(t *testing.T) {
 		altitudeFt   float64
 		flat         bool
 	}{
-		{"CYLW", "16", 14000, false}, {"LOWS", "15", 14000, false}, {"KASE", "15", 17000, false}, {"MMTG", "32", 14000, false},
+		{"CYLW", "16", 14000, false}, {"LOWS", "15", 14000, false}, {"KASE", "15", 17000, false}, {"MMTG", "33", 14000, false},
 		{"KEGE", "25", 17000, false}, {"LOWI", "26", 17000, false}, {"LSZH", "14", 12000, false}, {"LSGG", "22", 17000, false},
 		{"YPPH", "21", 10000, true}, {"CYOW", "25", 10000, true}, {"KMSP", "30L", 10000, true}, {"CYYZ", "05", 10000, true},
 	} {

@@ -26,6 +26,6 @@ func TestTheNearestPilotIsFoundWhereverTheyAreListed(t *testing.T) {
 func TestEquallyNearFlightsAreChosenByTheirID(t *testing.T) {
 	at := milesEast(10)
 	chosen := chooseInBubble([]motion.Point{ottawa},
-		[]candidate{{ID: "c", Position: at}, {ID: "a", Position: at}, {ID: "b", Position: at}}, nil)
+		[]candidate{{ID: "c", Position: at}, {ID: "a", Position: at}, {ID: "b", Position: at}}, nil, roomAfter([]motion.Point{ottawa}, 0))
 	assert.Equal(t, []candidate{{ID: "a", Position: at}, {ID: "b", Position: at}, {ID: "c", Position: at}}, chosen)
 }

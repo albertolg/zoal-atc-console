@@ -110,8 +110,35 @@ func says(t *testing.T, h *scenario.Harness, view contract.WorldView, call bool)
 	return result.Transmission.Text
 }
 
+// SKW5213 came to Tower level with RPA4443 on the 27C final, and SKW5105 half a mile behind
+// RPA4768. Both were told to continue, and sent around a minute later, 5.7 miles out.
+func TestOneTooCloseToAnotherIsSentAroundOnItsFirstCall(t *testing.T) {
+	for name, pair := range map[string][2]*arrival{
+		"level": {{id: "RPA4443", runway: "27C", out: 8.15, altitudeFt: 3340, kts: 179}, {id: "SKW5213", runway: "27C", out: 8.19, altitudeFt: 3354, kts: 179}},
+		"half a mile behind": {{id: "RPA4768", runway: "27C", out: 8.43, altitudeFt: 3430, kts: 179},
+			{id: "SKW5105", runway: "27C", out: 8.95, altitudeFt: 3596, kts: 179}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			runways := newAuthority()
+			first, second := pair[0], pair[1]
+			assert.Contains(t, says(t, chicago(t, runways, first), first.seeing(second), true), "continue")
+			assert.Equal(t, second.id+", go around, landing traffic. Go around.", says(t, chicago(t, runways, second), second.seeing(first), true))
+		})
+	}
+}
+
+// At nine miles, one the traffic ahead is leaving behind may still have the room.
+func TestOneWhoseSpacingWillOpenIsNotSentAroundFarOut(t *testing.T) {
+	runways := newAuthority()
+	ahead := &arrival{id: "RPA4768", runway: "27C", out: 8.4, altitudeFt: 3430, kts: 180}
+	own := &arrival{id: "SKW5105", runway: "27C", out: 9.0, altitudeFt: 3596, kts: 160}
+	assert.Contains(t, says(t, chicago(t, runways, own), own.seeing(ahead), true), "continue")
+	own.kts = 175
+	assert.Contains(t, says(t, chicago(t, runways, own), own.seeing(ahead), true), "go around", "not by enough")
+}
+
 // SKW5414 and SKW6204 at O'Hare, level on the 27R final from nineteen miles.
-// Each was told to continue for the other, and one was sent around at 2.9 miles.
+// Each had been told to continue for the other, and one was sent around at 2.9 miles.
 // One of them goes, whichever is decided first, and the other is cleared.
 func TestOfTwoArrivalsAbreastExactlyOneGoesAround(t *testing.T) {
 	for name, apart := range map[string]float64{"level": 0, "one a little ahead": 0.08, "one plainly ahead": 0.4} {
@@ -123,10 +150,12 @@ func TestOfTwoArrivalsAbreastExactlyOneGoesAround(t *testing.T) {
 					{id: "SKW6204", runway: "27R", out: 8.4, altitudeFt: 3000, kts: 170},
 				}
 				works := []*scenario.Harness{chicago(t, runways, pair[0]), chicago(t, runways, pair[1])}
-				for i, h := range works {
-					assert.Contains(t, says(t, h, pair[i].seeing(pair[1-i]), true), "continue")
-				}
 				around := map[string]float64{}
+				for _, i := range []int{firstDecided, 1 - firstDecided} {
+					if strings.Contains(says(t, works[i], pair[i].seeing(pair[1-i]), true), "go around") {
+						around[pair[i].id] = pair[i].out
+					}
+				}
 				for pair[1].out > 3 {
 					for _, i := range []int{firstDecided, 1 - firstDecided} {
 						if strings.Contains(says(t, works[i], pair[i].seeing(pair[1-i]), false), "go around") {
@@ -140,7 +169,7 @@ func TestOfTwoArrivalsAbreastExactlyOneGoesAround(t *testing.T) {
 				}
 				require.Len(t, around, 1, "exactly one")
 				for id, out := range around {
-					assert.Greater(t, out, 5.0, "in good time")
+					assert.Greater(t, out, 8.0, "on its first call")
 					if apart > 0.3 {
 						assert.Equal(t, "SKW6204", id, "the one behind")
 					}
@@ -199,7 +228,7 @@ func TestAnArrivalAbreastOnTheParallelFinalIsNoReasonToGoAround(t *testing.T) {
 	}
 	for own, other := range map[string]string{"24L": "24R", "24R": "24L"} {
 		t.Run(own, func(t *testing.T) {
-			for _, miles := range []float64{5.5, 2.5, 1} {
+			for _, miles := range []float64{9, 5.5, 2.5, 1} {
 				_, call := losAngeles(t, 10000, own, "inbound_report")
 				at, beside := place(own, miles), place(other, miles)
 				view := contract.WorldView{Ownship: contract.AircraftState{
@@ -208,7 +237,11 @@ func TestAnArrivalAbreastOnTheParallelFinalIsNoReasonToGoAround(t *testing.T) {
 				}}
 				view = inbound(view, beside.LatitudeDeg, beside.LongitudeDeg, 128+318*miles)
 				view.Tracks[0].FlightID = "SKW3743"
-				assert.Contains(t, call(view), "cleared to land", "%v miles", miles)
+				said := "cleared to land"
+				if miles > 6 {
+					said = "continue"
+				}
+				assert.Contains(t, call(view), said, "%v miles", miles)
 			}
 		})
 	}

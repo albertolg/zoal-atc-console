@@ -19,6 +19,9 @@ const (
 	menuCheckIn     = "check_in"
 	menuLevel       = "level"
 	menuRadioCheck  = "radio_check"
+	menuDeviation   = "deviation"
+	menuOnCourse    = "on_course"
+	menuRejoin      = "rejoin_arrival"
 	transitionLevel = 18000
 )
 
@@ -80,6 +83,9 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 			menu.Items = append(menu.Items, item)
 		}
 	}
+	if identified && state.HandedTo == "" {
+		m.offerWeather(ctx, state, input, station+", "+callsign+", ", &menu, acts)
+	}
 	// Questions go where every unplaced call goes, and are answered there
 	// from the sheet without a model.
 	for _, item := range m.questionItems(ctx, state, input, station, callsign) {
@@ -88,6 +94,40 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 	offer(menuRadioCheck, "Radio check", station+", "+callsign+", radio check", intentRadioCheck, nil)
 	menu.NextFrequencyHz = state.HandedFrequencyHz
 	return menu, acts
+}
+
+// offerWeather puts on the menu the calls of a pilot going around weather
+// (deviation.go): the deviation, with the side as the pilot's choice because
+// the pilot is the one who sees the cells, and then the call that ends it. An
+// aircraft told to advise when on course says so. One a deviation took off its
+// arrival asks to go back onto it instead, which is answered with the
+// arrival's altitudes (direct.go, rejoinArrival), and is offered only while a
+// fix of the arrival is still ahead to rejoin at.
+func (m *Module) offerWeather(ctx context.Context, state State, input contract.Input, calling string, menu *contract.Menu, acts map[string]judgement) {
+	side := func(direction, label string) choiceOption {
+		return choiceOption{
+			Key: menuDeviation + ":" + direction, Label: label,
+			Sentence: calling + "request deviation " + direction + " of course for weather",
+			Act:      intentWeatherDeviation, Slots: contract.Slots{"direction": direction},
+		}
+	}
+	options := []choiceOption{side("left", "Left"), side("right", "Right"), {
+		Key: menuDeviation + ":either", Label: "Either side",
+		Sentence: calling + "request deviations left and right of course for weather",
+		Act:      intentWeatherDeviation,
+	}}
+	if item, ok := contract.Choose(menuDeviation, "Weather deviation", options, acts); ok {
+		menu.Items = append(menu.Items, item)
+	}
+	offer := contract.Offering(menu, acts)
+	switch {
+	case state.ViaCancelled && state.Arrival != "":
+		if _, ahead := m.arrivalFixAhead(ctx, input); ahead {
+			offer(menuRejoin, "Rejoin arrival", calling+"clear of weather, request to rejoin the arrival", intentDirectRequest, nil)
+		}
+	case state.Deviating:
+		offer(menuOnCourse, "Back on course", calling+"back on course", intentOnCourse, nil)
+	}
 }
 
 // owedHeard reports whether the instruction owed back has played in the

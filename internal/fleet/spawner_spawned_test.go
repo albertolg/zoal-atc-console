@@ -387,6 +387,21 @@ func TestAFlightAnotherConsoleFliesIsNotAskedForEveryTick(t *testing.T) {
 	assert.Empty(t, r.fleet.IDs())
 }
 
+// A pilot elsewhere with a full sky takes no departure from this one's field.
+func TestAnotherPilotsFullSkyLeavesThisFieldItsDepartures(t *testing.T) {
+	r := spawnedOver(t, spawnedNoon, spawnedDeparture(1, spawnedNoon+30*time.Minute))
+	r.pilotAt(worldWest, true, 0)
+	far := motion.Destination(worldWest, 0, 900)
+	r.people.records = append(r.people.records, flight.Record{ID: "elsewhere", ObservedAt: time.Now(),
+		Ownship: contract.AircraftState{LatitudeDeg: far.LatitudeDeg, LongitudeDeg: far.LongitudeDeg, OnGround: true}})
+	for i := range fleetCap + 9 {
+		state := motion.State{Position: far, AltitudeFt: 20000, GroundspeedKts: 400}
+		r.fleet.add(fmt.Sprintf("ai:op:FAR%d", i), motion.Airborne(state, motion.PerformanceOf("BCS3")), "", "", nil, wire.TelemetrySnapshot{})
+	}
+	require.NoError(t, r.tick(t.Context()))
+	assert.NotEmpty(t, r.flying(1))
+}
+
 // A full fleet boards no more departures.
 func TestAFullFleetBoardsNoDeparture(t *testing.T) {
 	r := spawnedOver(t, spawnedNoon, spawnedDeparture(1, spawnedNoon+30*time.Minute))
