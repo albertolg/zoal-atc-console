@@ -67,11 +67,27 @@ func (m *Module) waitForATurn(ctx context.Context, rec *recorder, input contract
 		m.record(ctx, input, recordCrossingTurn, on.name, purposeCrossing, turnLease)
 		return
 	}
+	if refused.reason == "occupied" && m.givenToAnArrival(ctx, input, on) {
+		// A turn holds departures, and an arrival rolling out is not one. Where departures
+		// use the runway too, the turn begins with the next of them.
+		return
+	}
 	if _, first := m.record(ctx, input, recordTurnBegun, on.name, purposeCrossing, turnEvery); !first {
 		return
 	}
 	m.record(ctx, input, recordCrossingTurn, on.name, purposeCrossing, turnLease)
 	rec.Add(eventCrossingTurn, crossingTurn{Until: now.Add(turnLasts)})
+}
+
+// givenToAnArrival reports a runway held for an arrival. The authority says who has a
+// runway only to a flight that asks for it, so one that is free is given straight back.
+func (m *Module) givenToAnArrival(ctx context.Context, input contract.Input, on pavement) bool {
+	standing, taken, _ := m.take(ctx, input, on, purposeCrossing, askingHold)
+	if taken {
+		_ = m.runways.Release(ctx, input.Station.Facility, on.name, input.Flight.ID)
+		return false
+	}
+	return standing.Purpose == purposeArrival
 }
 
 // awaitsTheWay reports a crossing with its turn that lacks only the way beyond, which Ground

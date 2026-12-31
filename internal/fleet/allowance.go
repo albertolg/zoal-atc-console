@@ -15,8 +15,10 @@ const (
 	sharedNM = 2 * spawnNM
 	// DefaultCeiling is the most flights flown at once for every pilot together,
 	// where the console is given none (-fleet-ceiling). One console flies the
-	// whole fleet whatever number run, so it is what one process can fly.
-	DefaultCeiling = 150
+	// whole fleet whatever number run, and Redis is what fills first: 287 flown
+	// took half of its one thread and 469 four fifths (docs/architecture/traffic.md,
+	// "The bubble").
+	DefaultCeiling = 300
 )
 
 // allowance is the room left around each group of pilots this tick.

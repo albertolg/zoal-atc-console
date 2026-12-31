@@ -99,6 +99,7 @@ func TestAnAircraftStandingBetweenTwoPlacesDoesNotTakeBackWhatIsBehindIt(t *test
 	}
 	for _, push := range [][]string{{"s167", "n183", "j156"}, {"s160", "j159", "j168"}, {"s176", "j156", "j159"}} {
 		at := contract.Intersection("KORD", "waiting", push[1], push[2], "")
+		at.Until = scenarioNow.Add(time.Hour)
 		wanted := append(contract.ZonesAlong("KORD", "waiting", "pushback", scenarioNow.Add(time.Hour), push), at)
 		reservation, err := zones.Reserve(t.Context(), wanted)
 		require.NoError(t, err)

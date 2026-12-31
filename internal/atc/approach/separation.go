@@ -451,7 +451,7 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 		return contract.Outcome{}, false, nil
 	}
 	if ground := m.raisedOver(ctx, input, wanted, m.descentFloor(ctx, state, input)); ground > wanted {
-		ground = m.freeOfWaiting(ctx, state, input, ground)
+		ground = m.freeOfWaiting(ctx, state, input, m.overGroundInThousands(ctx, state, input, wanted, ground))
 		standing := min(float64(going), input.World.Ownship.AltitudeFtMSL)
 		if float64(ground) > standing-partWayMarginFt || mountains && input.World.Ownship.AltitudeFtMSL > float64(going+stepWithinFt) {
 			return contract.Outcome{}, false, nil
@@ -515,7 +515,7 @@ func (m *Module) stepTowardOwed(ctx context.Context, rec *recorder, state State,
 	lowest := m.waitingLevel(ctx, state, input, wanted)
 	raised := m.raisedOver(ctx, input, lowest, floor)
 	if raised > lowest {
-		raised = m.freeOfWaiting(ctx, state, input, raised)
+		raised = m.freeOfWaiting(ctx, state, input, m.overGroundInThousands(ctx, state, input, lowest, raised))
 	}
 	level, exact := m.clearLevelOver(ctx, input, raised, floor)
 	exact = exact && lowest == wanted

@@ -251,3 +251,31 @@ func TestATurnDoesNotWaitLongForAWayBeyondThatStaysTaken(t *testing.T) {
 	require.NotNil(t, next.Transmission)
 	assert.Contains(t, next.Transmission.Text, "runway zero eight right")
 }
+
+// Nothing departs from Denver's 35L, and eight turns began there while an arrival rolled out.
+func TestAnArrivalRollingOutBeginsNoTurn(t *testing.T) {
+	runways := newAuthority()
+	_, _, err := runways.Hold(t.Context(), contract.RunwayHold{
+		Facility: "KMIA", Runway: "8R/26L", FlightID: "ARR1", Purpose: "arrival", Until: noon.Add(time.Hour)})
+	require.NoError(t, err)
+	crosser := refusedFor(t, runways, "CROSS1", on08R(inTheLine, 100), 6*time.Minute)
+	_, turn := runways.held("KMIA crossing turn", "8R/26L")
+	assert.False(t, turn)
+
+	require.NoError(t, runways.Release(t.Context(), "KMIA", "8R/26L", "ARR1"))
+	keepsReporting(t, crosser, 10*time.Second)
+	_, turn = runways.held("KMIA crossing turn", "8R/26L")
+	assert.True(t, turn, "a departure has it now")
+	_, held := runways.held("KMIA", "8R/26L")
+	assert.False(t, held, "asking who has the runway does not take it")
+}
+
+func TestWhyACrossingWaitsIsWrittenDown(t *testing.T) {
+	for why, view := range map[string]contract.WorldView{
+		"tower_held_crossing_occupied":       on08R(inTheLine, 100),
+		"tower_held_crossing_behind_another": seenFrom(eny3640, n74vz),
+	} {
+		h := refusedFor(t, newAuthority(), "CROSS1", view, 10*time.Second)
+		assert.Equal(t, why, reportAfter(t, h, 10*time.Second).NoActionReason)
+	}
+}

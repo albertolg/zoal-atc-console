@@ -23,6 +23,8 @@ func (m *Module) occupant(ctx context.Context, runway contract.Runway, input con
 // from, is not in the way of its takeoff roll. Counting it would let two
 // lined-up aircraft hold each other. Of two lined up at the same spot the
 // flight ID decides, so exactly one of them goes.
+//
+// Nor is a departure that is far enough down the runway by then (departure_ahead.go).
 func (m *Module) occupantAhead(ctx context.Context, on pavement, input contract.Input) (contract.Track, bool) {
 	elevation, known := m.fieldElevation(ctx, input)
 	from, heading, ok := departureEnd(on)
@@ -36,6 +38,7 @@ func (m *Module) occupantAhead(ctx context.Context, on pavement, input contract.
 		return east*math.Sin(radians) + north*math.Cos(radians)
 	}
 	own := along(input.World.Ownship.Position())
+	anticipates := known && m.anticipatesSeparation(ctx, on, input)
 	for _, track := range input.World.Tracks {
 		meters, measurable := metersFromRunway(on.runway, contract.AircraftState{
 			LatitudeDeg: track.LatitudeDeg, LongitudeDeg: track.LongitudeDeg,
@@ -48,6 +51,9 @@ func (m *Module) occupantAhead(ctx context.Context, on pavement, input contract.
 			if behind < -sameSpotMeters || (behind <= sameSpotMeters && flightOf(track) > input.Flight.ID) {
 				continue
 			}
+		}
+		if anticipates && climbingAwayAhead(track, elevation, heading, along(track.Position())-own) {
+			continue
 		}
 		return track, true
 	}

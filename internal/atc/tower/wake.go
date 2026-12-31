@@ -31,6 +31,9 @@ import (
 // telemetry. A leader whose type is not published has no wake minimum; a
 // follower whose type is not published is taken as medium, the category most of
 // an airline fleet is in.
+//
+// The wake minimum is asked for now. The three miles are asked for when the roll begins,
+// where the field's order lets the clearance be given for that (departure_ahead.go).
 
 const (
 	// wakeLateralNM is how far either side of the extended centreline the
@@ -169,6 +172,7 @@ func (m *Module) wakeAhead(ctx context.Context, input contract.Input, on pavemen
 		courseDeg = initial.TrueDeg
 	}
 	followerSpeed := m.climbSpeed(ctx, input.World.Ownship.AircraftType)
+	anticipates := m.anticipatesSeparation(ctx, on, input)
 
 	follower := contract.WakeMedium
 	if m.wake != nil {
@@ -180,7 +184,7 @@ func (m *Module) wakeAhead(ctx context.Context, input contract.Input, on pavemen
 		if track.OnGround {
 			continue
 		}
-		minimum := 0.0
+		minimum, radar, flown := 0.0, 0.0, 0.0
 		if m.wake != nil {
 			if leader, known := m.wake.WakeCategory(ctx, strings.TrimSpace(track.AircraftType)); known {
 				minimum = wakeMinimumNM(leader, follower)
@@ -189,13 +193,15 @@ func (m *Module) wakeAhead(ctx context.Context, input contract.Input, on pavemen
 		if track.AltitudeFtMSL-input.World.Ownship.AltitudeFtMSL < departureCeilingFt &&
 			angleBetween(track.GroundTrackDeg, runwayHeading) <= departureAlignedDeg {
 			divergence := angleBetween(track.GroundTrackDeg, courseDeg)
-			radar := departureRadarMinimumNM(divergence)
+			radar = departureRadarMinimumNM(divergence)
 			if divergence < departureDivergingDeg {
 				radar += overtakeNM(followerSpeed, math.Max(track.GroundspeedKts, m.climbSpeed(ctx, track.AircraftType)))
+				if anticipates && track.VerticalSpeedFpm >= climbingFpm {
+					flown = flownByTheRoll(track) / metersPerNauticalMile
+				}
 			}
-			minimum = math.Max(minimum, radar)
 		}
-		if minimum == 0 {
+		if minimum == 0 && radar == 0 {
 			continue
 		}
 		thresholdPosition := threshold.Position()
@@ -205,7 +211,7 @@ func (m *Module) wakeAhead(ctx context.Context, input contract.Input, on pavemen
 		if along <= 0 || along > wakeLookNM || across > wakeLateralNM {
 			continue
 		}
-		if math.Hypot(along, across) < minimum {
+		if math.Hypot(along, across) < minimum || math.Hypot(along+flown, across) < radar {
 			return track, true
 		}
 	}

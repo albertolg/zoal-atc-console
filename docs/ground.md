@@ -5151,3 +5151,19 @@ Six of 39 streams with this change still locked for good.
 
 **Tests.** `TestNobodyIsToldToGiveWayToOneThatGivesWayThere`, from the recorded places and with nothing heard after the taxi, and
 `TestTheMarkOfAGiveWayGoesWithItsTaxi`. Not flown and not verified in the simulator.
+
+## G184: the mark of an arrival that has not moved yet was never stored
+
+**What happened.** G154 marks an arrival given its route where it stands, so that nobody is taxied through it. None of the taxis recorded in
+kden/10 and kden/12 has the mark.
+
+**Why.** The mark had no movement, and the shared authority refuses a zone without one. The refusal only meant "not marked". The tests' own
+authority did not check, so they passed.
+
+**What changed.** The mark carries its flight as its movement. The tests' authority now refuses what the real one refuses.
+
+**Decision.** The check is in the tests' authority and not in one test, so that no other mark can fail this way unseen.
+
+**What a pilot hears.** A taxi past such an arrival is held or goes another way, as G154 meant.
+
+**Tests.** Those of G154, now against an authority that checks. Not verified in the simulator.

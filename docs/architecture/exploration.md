@@ -68,6 +68,7 @@ abstractions, each written down where it is made:
 | Turn ordinals are kept as how far behind the current turn they are, at most three | the runtime and roles compare turns, never count them |
 | Input and transmission IDs are numbered by order of appearance | identity, not content |
 | `pilotTurns` is forgotten; declared counters (`Counts`) are kept as none, one or several | only zero or not decides anything |
+| the departure's `lastIntent` and `lastDeliveryFailure` are forgotten (`Forget`) | no policy reads the second, and the first goes only into Ground's prompt, which a pressed button never reaches; a rule that comes to read either must take it off the list |
 | Of the conversation, each position's last transmission is kept | that is what "say again" repeats |
 | One position report in a row (`idle`) | a second one only ages the clock; a deadline it would reach fires as a timer |
 | A choice's likeliest option and its last (`Options: 2`) | which of eight levels a pilot picks does not decide whether the flight can finish |
@@ -240,7 +241,7 @@ twelve cores (14 December 2026). Delivery's runs in the gate.
 
 | Exploration | States | Seconds |
 |---|---|---|
-| departure, six legs | 946,596 | 340 |
+| departure, six legs | 1,271,070 | 707 |
 | arrival, four legs landed and five gone around | 4,365,440 | 1,955 |
 | a normal pilot's departure | 223,837 | 54 |
 | a normal pilot's arrival | 76,845 | 17 |

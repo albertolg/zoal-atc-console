@@ -51,9 +51,9 @@ func (m *Module) arrival(ctx context.Context, rec *recorder, state State, input 
 		return rec.speak(input, contract.CategoryInstruction,
 			continueWords(callsign, on.spoken, finalWords(meters)))
 	}
-	if tooFarToLand(on, input.World.Ownship) {
-		// Continue. The clearance follows inside landingClearanceMeters without
-		// the pilot asking again.
+	if tooFarToLand(on, input.World.Ownship) || m.crossingGoesFirst(ctx, state, input, on) {
+		// Continue. The clearance follows nearer the runway without the pilot asking
+		// again.
 		rec.Add(eventArrivalContinuing, arrivalContinuing{Continuing: Continuing{
 			Runway: on.spoken, Pavement: on.name, Kind: kind,
 		}})

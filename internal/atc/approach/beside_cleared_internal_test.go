@@ -211,3 +211,38 @@ func TestOneAsFarToGoByEitherCountIsWaitedFor(t *testing.T) {
 	assert.True(t, m.besideCleared(t.Context(), arriving(own, ual1660), f))
 	assert.False(t, (&Module{landing: &landingOrder{}}).besideCleared(t.Context(), arriving(own, ual1660), f), "nobody cleared")
 }
+
+// Simulated Denver (kden/10 and kden/12), 35R. One was cleared in the turn from its downwind,
+// and the other beside it 16 seconds later while the first still flew away from the field.
+// UAL2853 and SKW4710 were on one final for six minutes, 1.2 miles and 370 feet apart.
+func TestATurnWaitsForOneClearedThatIsStillTurning(t *testing.T) {
+	for name, at := range map[string][2]placed{
+		"SKW4710, 18 seconds before": {{39.427476, -104.621489, 11345, 354.8, 251.9}, {39.493366, -104.556159, 10000, 194.2, 244.4}},
+		"SKW4710, 10 seconds before": {{39.436781, -104.622590, 11611, 354.8, 253}, {39.485004, -104.560525, 10000, 210, 244.4}},
+		"SKW4710, 6 seconds before":  {{39.441448, -104.623142, 11745, 354.8, 253.5}, {39.481274, -104.563832, 10000, 218.3, 244.4}},
+		"SWA4569, 16 seconds before": {{39.480363, -104.506211, 10000, 272, 229.8}, {39.482060, -104.555824, 11000, 220.2, 248.3}},
+		"SWA4569, 10 seconds before": {{39.480587, -104.514469, 10000, 272, 229.8}, {39.477338, -104.562305, 11000, 232.5, 248.3}},
+	} {
+		a := denver35R(at[0].latitude, at[0].longitude, at[0].altitudeFt, at[0].track, at[0].knots)
+		f, other := a.finalTo(t, "35R"), at[1]
+		track := contract.Track{ID: "participant:a", FlightID: "a", LatitudeDeg: other.latitude, LongitudeDeg: other.longitude,
+			AltitudeFtMSL: other.altitudeFt, GroundTrackDeg: other.track, GroundspeedKts: other.knots}
+		m := &Module{landing: &landingOrder{places: []contract.LandingPlace{clearedLine("a", "35R")}}}
+		assert.True(t, m.besideCleared(t.Context(), arriving(a.input.World.Ownship, track), f), name)
+	}
+}
+
+// Simulated Denver (kden/12), 35R. UAL1758 was turned in from 20 miles out in front of UAL2412,
+// cleared a minute before and 4.2 miles further from the runway. Its turn took a minute, and
+// they flew the final 2.3 miles apart until UAL2412 went around.
+func TestATurnWaitsWhereOneClearedWillBeTooCloseOnceItIsFlown(t *testing.T) {
+	ual1758 := denver35R(39.501122, -104.576606, 10000, 241.4, 244.4)
+	f := ual1758.finalTo(t, "35R")
+	ual2412 := contract.Track{ID: "participant:a", FlightID: "a", LatitudeDeg: 39.429177, LongitudeDeg: -104.694180,
+		AltitudeFtMSL: 10000, GroundTrackDeg: 327.9, GroundspeedKts: 197.8}
+	m := &Module{landing: &landingOrder{places: []contract.LandingPlace{clearedLine("a", "35R")}}}
+	assert.True(t, m.besideCleared(t.Context(), arriving(ual1758.input.World.Ownship, ual2412), f))
+
+	ual2412.LatitudeDeg -= 3.0 / 60
+	assert.False(t, m.besideCleared(t.Context(), arriving(ual1758.input.World.Ownship, ual2412), f), "three miles further back there is room")
+}

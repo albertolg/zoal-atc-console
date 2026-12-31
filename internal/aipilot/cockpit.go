@@ -157,22 +157,49 @@ func NewCockpit(own gateway.Ownership, stream event.Stream, cfg CockpitConfig, l
 // Run renews every lease the cockpit holds until the context ends, and lets a
 // flight go whose lease another console has taken, so two consoles never fly
 // one aircraft.
+//
+// The sweep for abandoned flights runs beside the renewals, never between
+// them. It reads every flight and asks Redis about each one that has ended,
+// and on 30 December 2026, with 467 aircraft aboard and the machine slowed
+// for twenty seconds, every lease lapsed at once without one renewal failing:
+// none had been tried (docs/architecture/traffic.md, "The fleet moves between
+// consoles").
 func (c *Cockpit) Run(ctx context.Context) error {
+	swept := make(chan struct{})
+	go func() {
+		defer close(swept)
+		c.sweepUntil(ctx)
+	}()
 	ticker := time.NewTicker(c.cfg.LeaseRenew)
 	defer ticker.Stop()
-	sweeping := time.NewTicker(c.cfg.SweepEvery)
-	defer sweeping.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			<-swept
 			if !c.cfg.KeepOnStop {
 				c.landAll(context.WithoutCancel(ctx))
 			}
 			return nil
 		case <-ticker.C:
 			c.renew(ctx)
-		case <-sweeping.C:
-			c.sweep(ctx)
+		}
+	}
+}
+
+// sweepUntil sweeps every SweepEvery until the context ends. A sweep that has
+// not finished by the next one is given up: what it did not reach is found
+// again.
+func (c *Cockpit) sweepUntil(ctx context.Context) {
+	ticker := time.NewTicker(c.cfg.SweepEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			sweeping, cancel := context.WithTimeout(ctx, c.cfg.SweepEvery)
+			c.sweep(sweeping)
+			cancel()
 		}
 	}
 }

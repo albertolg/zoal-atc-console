@@ -155,12 +155,19 @@ steps compute the seconds nobody flew it and nothing drawn is taken back.
 - A console that stops hands over: it stops every pilot and radio, saves each
   aircraft as it then is, lets each go with a disconnect and no session end,
   and releases every lease, so the next console adopts the fleet at once.
-- The fleet lease is renewed on a loop of its own (`holder.keep`), apart from
+- The fleet lease is renewed on a loop of its own (`holder.keepLease`), apart from
   the tick that spawns, adopts and saves, so a tick that outlasts the lease does
   not lose the fleet. In the load run of 30 December 2026 (500 aircraft asked
   for at ten fields, four consoles) one tick did: a second console claimed the
   lapsed lease 22 s after the first, the fleet changed hands 14 times in seven
   minutes, and one field had 113 aircraft against an allowance of 50.
+- Each aircraft's lease is renewed on the cockpit's loop and nothing else runs
+  on it (`aipilot.Cockpit.Run`). The sweep for abandoned flights used to: it
+  reads every flight and asks Redis about each ended one, with no limit on its
+  time. In a load run of 30 December 2026 the machine slowed for about twenty
+  seconds with 467 aircraft aboard, and every one of their leases lapsed in the
+  same renewal, though no renewal had failed. The sweep now runs beside the
+  renewals and is given up at the next one.
 - A console that takes the fleet flies nothing new while the last holder still
   flies aircraft of its own: saved within a lease's lifetime, with their own
   leases held. It cannot count those, and would fly a second fleet beside them.
@@ -608,17 +615,20 @@ within 60 NM of each other (`sharedNM`, two bubbles that touch) share one
 allowance, because the same runways and channels work the traffic of both, and
 so do a pilot and the field they are descending to. Every aircraft flying counts
 against the pilot it is nearest, however far. All of them together stay under a
-ceiling, 150 unless `-fleet-ceiling` says otherwise; past it each group gets an
+ceiling, 300 unless `-fleet-ceiling` says otherwise; past it each group gets an
 equal part, so none is left with nothing for coming last. The 60 that rest are
 still one number for everybody.
 
 The ceiling is what one process flies, not what the deployment does: one console
 holds the fleet lease and flies every aircraft, whatever number run. More
-consoles share the controllers' work and not the flying. The console flying 59
-aircraft on 30 December used about half of one core. Nothing above 60 flying has
-been measured: at 150, telemetry alone is 75 entries a second on
-`plugin-telemetry`, which fills its 20,000 cap in under five minutes where 60
-took eleven.
+consoles share the controllers' work and not the flying. It was 150 until the
+fleet was measured past 60 flying, on 30 and 31 December: one run each, on one
+machine of 12 cores with a stub model. Redis fills first, not the console flying
+the fleet. With 287 flying at six fields on two consoles, Redis used half of its
+one thread; with 469 at ten fields on four, four fifths, and the console flying
+them one core where each other console used four fifths of one. No lease was
+lost in either. 300 leaves Redis about half. A deployment whose Redis is slower
+than that machine's sets `-fleet-ceiling` lower.
 
 - **The hearing ring** (#1277): beyond 30 NM, an airborne flight is flown
   while it would be tuned to the channel a real pilot is listening on and is

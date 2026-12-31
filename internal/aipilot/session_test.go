@@ -138,3 +138,46 @@ func TestAFlightWhoseConsoleDiedIsEndedOnce(t *testing.T) {
 	assert.Equal(t, "ai_"+aipilot.ReasonAbandoned, ends[0].Reason)
 	assert.Equal(t, []string{aipilot.ReasonAbandoned}, told.of(dead.ID))
 }
+
+// stuck is a list of flights that does not answer until it is let go, whatever
+// time its caller allows.
+type stuck struct{ letGo chan struct{} }
+
+func (s *stuck) List(context.Context) ([]flight.Record, error) {
+	<-s.letGo
+	return nil, context.DeadlineExceeded
+}
+
+// The sweep reads every flight and can take as long as Redis does. The leases
+// of the aircraft aboard are renewed beside it, so a sweep that hangs costs no
+// aircraft.
+func TestASweepThatHangsCostsNoAircraftItsLease(t *testing.T) {
+	shared, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: redistest.Prefix(t)})
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = shared.Close() })
+	const leaseFor = 400 * time.Millisecond
+	own, err := redisstore.NewOwnershipStore(shared, "console-a", leaseFor)
+	require.NoError(t, err)
+	ends, err := redisstore.NewClaimStore(shared, "ai-session-ended", time.Hour)
+	require.NoError(t, err)
+	hung := &stuck{letGo: make(chan struct{})}
+	cockpit, err := aipilot.NewCockpit(own, redisstore.NewStreams(shared), aipilot.CockpitConfig{
+		Consumer: "console-a", TelemetryEvery: 50 * time.Millisecond, LeaseRenew: leaseFor / 4,
+		SweepEvery: 20 * time.Millisecond, Ends: ends, Flights: hung,
+		Sleep: func(context.Context, time.Duration) error { return nil },
+	}, nil)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var running sync.WaitGroup
+	running.Go(func() { _ = cockpit.Run(ctx) })
+	require.NoError(t, cockpit.Board(ctx, aircraft, parked))
+	time.Sleep(3 * leaseFor)
+	console, _, held := own.Holder(ctx, aircraft.FlightID)
+	assert.True(t, held, "renewed while the sweep hangs")
+	assert.Equal(t, "console-a", console)
+	assert.Contains(t, cockpit.Aboard(), aircraft.FlightID)
+	close(hung.letGo)
+	cancel()
+	running.Wait()
+}

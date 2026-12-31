@@ -31,6 +31,10 @@ func (a *authority) Reserve(_ context.Context, zones []contract.SurfaceZone) (co
 	}
 	var conflicts []contract.SurfaceZone
 	for _, wanted := range zones {
+		// As the real one does: a zone it would not store is not granted here either.
+		if err := wanted.Validate(); err != nil {
+			return contract.SurfaceReservation{}, err
+		}
 		for _, standing := range a.held[wanted.Key()] {
 			if standing.FlightID != wanted.FlightID && !standing.Compatible(wanted) {
 				conflicts = append(conflicts, standing)

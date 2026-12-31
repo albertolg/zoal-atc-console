@@ -320,7 +320,12 @@ func departureConsole() exploration.Console {
 			heard("centre", "CZUL_CTR", kind(contract.ElementIdentified)),
 			heard("centre climb", "CZUL_CTR", kind(contract.ElementClimb)),
 		},
-		Skip:      []string{"radio_check"},
+		Skip: []string{"radio_check"},
+		// The last call heard and the last transmission lost, kept for the
+		// record. No policy reads the second, and the first goes only into
+		// Ground's prompt, which a pressed button never reaches. Center's
+		// deviation calls (C132) multiplied the climb by both.
+		Forget:    []string{"lastIntent", "lastDeliveryFailure"},
 		Options:   2,
 		Squawks:   true,
 		Failures:  true,

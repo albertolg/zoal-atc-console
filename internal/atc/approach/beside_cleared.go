@@ -69,19 +69,55 @@ func clearedBeside(places []contract.LandingPlace, input contract.Input, f final
 			continue
 		}
 		if out, _ := f.position(track.LatitudeDeg, track.LongitudeDeg); out > 0 &&
-			f.asFarToGo(input.World.Ownship, trackState(track)) {
+			(f.asFarToGo(input.World.Ownship, trackState(track)) || f.asFarOnceTurned(input.World.Ownship, track)) {
 			return true
 		}
 	}
 	return false
 }
 
-// asFarToGo reports two aircraft with less than finalGapNM between what each has to fly.
-// One further out than the final may be joined is turning in from there or goes round by a
-// downwind, and its track does not say which: as near by either is near.
-func (f *final) asFarToGo(own, other contract.AircraftState) bool {
-	return math.Abs(f.ownMiles(own)-f.ownMiles(other)) < finalGapNM ||
-		math.Abs(f.turnedInMiles(own)-f.turnedInMiles(other)) < finalGapNM
+// asFarToGo reports this arrival and one cleared with less than finalGapNM between what
+// each has to fly. One further out than the final may be joined is turning in from there or
+// goes round by a downwind, and its track does not say which: as near by any count is near.
+func (f *final) asFarToGo(own, cleared contract.AircraftState) bool {
+	return math.Abs(f.ownMiles(own)-f.ownMiles(cleared)) < finalGapNM ||
+		math.Abs(f.turnedInMiles(own)-f.turnedInMiles(cleared)) < finalGapNM ||
+		math.Abs(f.turnedInMiles(own)-f.clearedMiles(cleared)) < finalGapNM
+}
+
+// clearedMiles is how far one cleared has to fly. Where the final may be joined it is
+// turning in, whichever way it still points: a turn from a downwind takes a minute, and
+// for the first half of it the aircraft flies away from the field.
+func (f *final) clearedMiles(cleared contract.AircraftState) float64 {
+	out, left := f.position(cleared.LatitudeDeg, cleared.LongitudeDeg)
+	if out >= interceptMinNM && out <= interceptMaxNM && math.Abs(left) <= interceptLateralNM {
+		return milesIn(out, left)
+	}
+	return f.turnedInMiles(cleared)
+}
+
+// asFarOnceTurned reports a turn onto final now that would roll out with less than
+// finalGapNM between this arrival and one cleared. A turn from a downwind takes up to a
+// minute and brings an arrival hardly nearer the runway, while the one cleared flies three
+// miles. Each is taken onto its intercept from where it is and on down the final.
+func (f *final) asFarOnceTurned(own contract.AircraftState, cleared contract.Track) bool {
+	other := trackState(cleared)
+	other.GroundspeedKts, other.GroundTrackDeg, other.GroundTrackKnown = cleared.GroundspeedKts, cleared.GroundTrackDeg, true
+	if _, left := f.position(other.LatitudeDeg, other.LongitudeDeg); math.Abs(left) > interceptLateralNM ||
+		own.GroundspeedKts <= 0 || other.GroundspeedKts <= 0 {
+		return false
+	}
+	ownMiles, ownSeconds := f.onceTurned(own)
+	miles, seconds := f.onceTurned(other)
+	miles -= other.GroundspeedKts * (ownSeconds - seconds) / 3600
+	return math.Abs(miles-ownMiles) < finalGapNM
+}
+
+// onceTurned is how far an aircraft given the intercept now has to fly once it is on it, and
+// in how many seconds that is.
+func (f *final) onceTurned(aircraft contract.AircraftState) (miles, seconds float64) {
+	turn := math.Abs(angleBetween(f.interceptHeading(aircraft), aircraft.HeadingDeg)) * math.Pi / 180
+	return milesIn(f.rolledOut(aircraft)), turnLeadSeconds + turn/f.turnFrom(aircraft).rate
 }
 
 // recordLanding keeps this arrival's line in the landing order as the outcome leaves

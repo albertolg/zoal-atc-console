@@ -2,7 +2,6 @@
 
 [![CI](https://github.com/x-z7a/zoal-atc-console/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/x-z7a/zoal-atc-console/actions/workflows/ci.yml?query=branch%3Amain)
 [![Coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2Fx-z7a%2Fzoal-atc-console%2Fbadges%2Fcoverage.json)](https://github.com/x-z7a/zoal-atc-console/actions/workflows/ci.yml?query=branch%3Amain)
-[![Dependabot Updates](https://github.com/x-z7a/zoal-atc-console/actions/workflows/dependabot/dependabot-updates/badge.svg)](https://github.com/x-z7a/zoal-atc-console/actions/workflows/dependabot/dependabot-updates)
 
 The Go console for an experimental multi-pilot X-Plane ATC system. Native
 plugins send ownship telemetry, observations of surrounding traffic and the

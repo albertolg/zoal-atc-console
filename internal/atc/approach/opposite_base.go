@@ -3,6 +3,7 @@ package approach
 import (
 	"context"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -149,7 +150,7 @@ func (m *Module) baseWaits(ctx context.Context, state State, input contract.Inpu
 // the final the other still is, and however far out the two are, because a base may
 // be given past the last base whoever is opposite (baseWaits).
 func (m *Module) turnOnWaits(ctx context.Context, state State, input contract.Input, f final) bool {
-	if _, _, crowded := f.gapAhead(m.gapFor(ctx, input, f)); crowded {
+	if _, _, crowded := f.gapAhead(m.gapFor(ctx, input, f)); crowded && !m.lastTurnBeforeFinal(ctx, state, input, f) {
 		return true
 	}
 	if state.Emergency != nil {
@@ -164,6 +165,32 @@ func (m *Module) turnOnWaits(ctx context.Context, state State, input contract.In
 	}
 	apart, _ := f.milesApart(input.World.Ownship, other)
 	return apart < finalGapNM
+}
+
+// lastTurnBeforeFinal reports an arrival on its base that has to be turned on now or crosses
+// its final, held only by arrivals that are neither cleared nor on that final themselves.
+// Those can still be sent out again. One carried through its final comes to a parallel's,
+// where nobody expects it. The one cleared is waited for all the same (besideCleared).
+func (m *Module) lastTurnBeforeFinal(ctx context.Context, state State, input contract.Input, f final) bool {
+	ownship := input.World.Ownship
+	if m.landing == nil || state.Vectoring == nil || !state.Vectoring.Base || !f.throughFinal(ownship) {
+		return false
+	}
+	gap := m.gapFor(ctx, input, f)
+	ownOut, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	return !slices.ContainsFunc(gap.World.Tracks, func(track contract.Track) bool {
+		if !f.joinsWith(ownship, track, gap.landingHere[track.ID]) {
+			return false
+		}
+		out, left := f.position(track.LatitudeDeg, track.LongitudeDeg)
+		apart, counts := f.milesApart(ownship, track)
+		if math.Abs(ownOut-out) >= finalGapNM && (!counts || apart >= finalGapNM) {
+			return false
+		}
+		onFinal := math.Abs(left) <= onFinalLateralNM && math.Abs(angleBetween(track.GroundTrackDeg, f.trueCourse)) <= onFinalDeg
+		return onFinal || track.FlightID == "" ||
+			m.clearedForApproach(ctx, input, track.FlightID) && m.landingOn(ctx, input, track) == f.runway
+	})
 }
 
 // An arrival that has missed its turn is turned again. The base is given once

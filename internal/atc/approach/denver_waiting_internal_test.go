@@ -65,7 +65,7 @@ func TestALevelRaisedOverTheGroundIsKeptOffTheOthersToo(t *testing.T) {
 	down := func(groundFt int) int {
 		return a.m.separatedDescent(t.Context(), &recorder{}, a.state, a.input, a.finalTo(t, "26"), 60, 9000, groundFt)
 	}
-	assert.Equal(t, 12200, down(10200))
+	assert.Equal(t, 12000, down(10200), "the next whole thousand is SKW4741's")
 	assert.Equal(t, 10000, down(10000), "a thousand feet under it")
 	assert.Equal(t, 9000, down(0))
 }
@@ -97,4 +97,31 @@ func TestTheFirstVectorsAfterARunwayChangeAreGivenAgain(t *testing.T) {
 			assert.True(t, a.broughtBackToDenver(t))
 		})
 	}
+}
+
+// At a simulated Denver (kden/12) the ground kept arrivals from the south at 10,900, and the
+// next ones at 11,900 and 12,900, with others at 10,000 and 11,000.
+func TestALevelRaisedOverTheGroundIsAWholeThousandWhereOthersWait(t *testing.T) {
+	swa668 := func(altitudeFt float64, near ...int) (*flownOn, func(groundFt int) int) {
+		a := denver35R(39.310333, -105.042088, altitudeFt, 308, 330)
+		a.m.levels = recordedLevels{}
+		for i, feet := range near {
+			a.near([]string{"SKW4710", "SWA2722"}[i], 39.40, -104.95, feet)
+		}
+		return a, func(groundFt int) int {
+			return a.m.separatedDescent(t.Context(), &recorder{}, a.state, a.input, a.finalTo(t, "35R"), 308, 9000, groundFt)
+		}
+	}
+	_, down := swa668(15859, 10000)
+	assert.Equal(t, 11000, down(10900))
+	_, down = swa668(15859, 10000, 11000)
+	assert.Equal(t, 12000, down(10900), "and in whole thousands from there")
+	_, down = swa668(15859)
+	assert.Equal(t, 10900, down(10900), "alone it comes down as far as the ground allows")
+	a, _ := swa668(15859, 10000)
+	a.state.Vectoring = &Vectoring{Runway: "35R", Ident: "I35R", AltitudeFt: 9000, Base: true}
+	assert.Equal(t, 10900, a.m.overGroundInThousands(t.Context(), a.state, a.input, 9000, 10900), "and on its base")
+	low, _ := swa668(10950, 10000)
+	assert.Equal(t, 10900, low.m.overGroundInThousands(t.Context(), low.state, low.input, 9000, 10900), "nobody is climbed for this")
+	assert.Equal(t, 9200, low.m.overGroundInThousands(t.Context(), low.state, low.input, 9200, 9200), "where the ground raised nothing")
 }

@@ -445,9 +445,10 @@ func (m *Module) base(ctx context.Context, rec *recorder, state State, input con
 		return contract.Outcome{}, false, nil
 	}
 	ownship := input.World.Ownship
-	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); !f.roomForBase(ownship) && outbound < lastBaseNM {
+	if outbound, _ := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg); !f.roomForBase(ownship) && outbound < widenedNM {
 		// Too close beside final to turn in from: widened first, out on its
-		// own side, and the base comes once the turn has the room.
+		// own side, and the base comes once the turn has the room. Past the last base
+		// too: given there without the room, the base goes through the final.
 		widen := f.extendHeading(ownship)
 		if state.Assigned != nil && state.Assigned.HeadingDeg == f.assignedHeading(widen) ||
 			m.waitsForGround(ctx, state, input, f, widen) {

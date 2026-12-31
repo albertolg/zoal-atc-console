@@ -3564,3 +3564,109 @@ nine around later in its flight, for the same reason. No arrival that landed wou
 have had room. How they came to be so close is Approach's (A178).
 
 **Tests.** `TestOneTooCloseToAnotherIsSentAroundOnItsFirstCall`, `TestOneWhoseSpacingWillOpenIsNotSentAroundFarOut`. Not flown and not verified in the simulator.
+
+## T127: why a crossing waits was not written down, and turns began where nothing departs
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/12). Aircraft waited about 800 minutes in all to cross 35L, and every silent answer to those Tower had refused gave one reason,
+`tower_held_crossing_runway_busy`. Which refusal kept them there had to be worked out again from positions. Eight turns between departures (T97) began on 35L, where
+nothing departed in the whole flight.
+
+**Why.** The reason was dropped after the first refusal. A turn begins when the runway is occupied, and an arrival rolling out occupies it too.
+
+**What changed.** The silent reason names the refusal: `tower_held_crossing_occupied`, `_traffic_on_final`, `_behind_another`, `_no_room_beyond`, `_way_beyond_given_back`, `_runway_held_for_arrival`
+and so on. No turn begins while the runway is held for an arrival (`givenToAnArrival`, in `crossing_turn.go`).
+
+**Decided** by the coordinator of this work, so that the next recording says by itself what a crossing waited for.
+
+**What a pilot hears.** Nothing new.
+
+**Limits.** Where a runway has arrivals and departures, a turn that would have begun behind an arrival begins with the next departure instead. `docs/controller-fsm/data.js` still has the old
+reason.
+
+**Tests.** `TestAnArrivalRollingOutBeginsNoTurn`, `TestWhyACrossingWaitsIsWrittenDown`. Not flown and not verified in the simulator.
+
+## T125: an arrival five miles out took the runway from an aircraft ready to cross
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/12). AAL1313 waited 17 minutes to cross 35L. From 157.3 it was first in the line and Ground held the way beyond for it. At 157.9 the
+aircraft before it was across, and in the same second AAL2767 was cleared to land, 5.3 miles out. At 161.15 AAL1313 had the way again. At 161.29 SWA2124 was cleared to land, 5.2
+miles out. It crossed at 164.6. SKW5629 lost 2.7 minutes the same way.
+
+**Why.** A landing clearance holds the runway from six miles. A crossing is refused for an arrival inside three. Between the two there was room to cross, and whichever was decided first after the runway came free
+had it.
+
+**What changed** (`crossing_ready.go`). A crossing that lacks only the runway says so in the runway authority, for 15 seconds at a time. It has the way beyond, or asked for it less than 20 seconds
+ago. An arrival more than four miles out is then told to continue, and cleared to land once the crossing has gone, stops reporting, or the arrival is four miles out. An arrival in an emergency does not
+wait. A crossing refused for a departure does not say so, because the departures would take the runway.
+
+**Decided** by the coordinator of this work. The three miles are as they were. Four leaves the one crossing a mile more than that: three crossings of 35L took 46, 58 and 68 seconds, and four miles
+are 100 at 142 knots.
+
+**What a pilot hears.** An arrival may hear "continue" on its call, and its landing clearance up to about 50 seconds later than it would have. An aircraft at the hold line hears "cross runway" sooner.
+
+**Worked out on the recording, not flown.** Of the 16 times an arrival between six and three miles was all that kept the first in line from 35L, the way beyond was held at the start of three: about 9 minutes for AAL1313 and
+SKW5629 together, and some for those behind them, not worked out. In the others Ground did not have it, or it had not been asked for.
+
+**Limits.** AAL1313's first ten minutes are not Tower's: it was sent to Tower while UAL1129, ahead of it, was still with Ground.
+
+**Tests.** `TestACrossingThatIsReadyGoesBeforeAnArrivalFiveMilesOut`, `TestAnArrivalDoesNotWaitLongForACrossing`, `TestACrossingWithMoreToWaitForIsNotReady`,
+`TestACrossingAskingForTheWayBeyondIsReadyForTwentySeconds`, `TestAnArrivalInAnEmergencyDoesNotWaitForACrossing`. Not flown and not verified in the simulator.
+
+## T126: a departure waited for the one ahead to pass the end of the runway
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/12). Aircraft waited 360 minutes in all for 34R. Of 65 departures cleared from a line-up behind another, half were cleared
+more than 103 seconds after it, 38 of them after the one ahead had left the ground. UAL2269 left the ground 2,055 metres ahead of UAL8100, which was standing on the runway
+eight seconds later. UAL8100 was cleared 38 seconds after UAL2269 left the ground.
+
+**Why.** Two rules, one after the other. A departure in the air counted as on the runway until it was past the end, about 20 seconds. Then it had to be three miles from the
+threshold before the next was cleared, about 16 more. This entry is both; each is a commit of its own.
+
+**The rule.** FAA JO 7110.65CC, effective 24 December 2026, read on the pointsixtyfive.com copy.
+
+- 3-9-6: "Separate a departing aircraft from a preceding departing or arriving aircraft using the same runway by ensuring that it does not begin takeoff roll until: The other
+  aircraft has departed and crossed the runway end or turned to avert any conflict. ... If you can determine distances by reference to suitable landmarks, the other aircraft needs only be
+  airborne if the following minimum distance exists between aircraft: ... When either is a Category III aircraft- 6,000 feet." Two small propeller aircraft need 3,000 or 4,500.
+- 3-9-5: "Takeoff clearance need not be withheld until prescribed separation exists if there is a reasonable assurance it will exist when the aircraft starts takeoff roll."
+
+**What changed, first part** (`climbingAwayAhead`, in `departure_ahead.go`). For an aircraft lined up, a departure ahead is no longer on the runway once it is 100 feet up, climbing, going
+the same way, and will be 6,000 feet away in 15 seconds, when the roll begins. It is the arrival rule of 3-10-3 b (`departedAhead`), asked from where the departure stands. 6,000 feet is asked
+of every type, which is never less than the order asks. One not climbing may be about to land, and still counts.
+
+**Decided** by the coordinator of this work: Tower should not hold a departure for longer than its order does. Only where the FAA's order applies. The Canadian text was not read, so
+Canada and every other country are as they were.
+
+**What a pilot hears.** The same words, sooner.
+
+**Limits.** By itself the first part changes almost nothing at Denver: the three miles are then what the departure waits for. An aircraft still to line up is as before.
+
+**Tests.** `TestADepartureClimbingAwayFarDownTheRunwayIsNotOnIt`, from the recorded pair. Not flown and not verified in the simulator.
+
+### T126, second part: the three miles behind a departure
+
+**The rule.** FAA JO 7110.65CC 5-5-4 a asks for three miles between two aircraft on a terminal's radar, and 5-5-1 b 2 lets it be applied to "an aircraft taking off and another radar identified
+aircraft". 5-8-3 lowers it to one mile where the courses part by 15 degrees, and says nothing of when it is measured. 3-9-5, quoted above, does: "when the aircraft starts takeoff roll".
+
+**Not built: three miles when the second aircraft leaves the ground.** That was what was first asked for. The order has the words, "at or prior to the time an aircraft becomes airborne", in 3-9-6 i,
+but only for the wake minima of its TBL 5-5-1. Nothing says it of the three miles, so the start of the roll is as late as it goes.
+
+**What changed** (`wakeAhead`). Behind a departure that is climbing on the same course, one on the runway is cleared once the one ahead will be three miles from the threshold in 15 seconds, at the speed it is
+flying. The wake minima behind a heavy or a super are asked for at the clearance, as before. So are the one mile of a diverging course, and everything under another country's order. A jet behind a slower
+aircraft still gets the distance it would close (`overtakeNM`).
+
+**What a pilot hears.** The same words, about 16 seconds sooner in a busy line.
+
+**Worked out on the recordings, not flown.** Every departure cleared behind another off the same runway within four minutes, with both parts in force and nobody else moved. The rule was copied into a script, without
+the extra distance behind a slower aircraft, so the real one is never sooner than this.
+
+| | kden/12 | kord/26 |
+| --- | --- | --- |
+| pairs, and how many go sooner | 140, 110 | 99, 57 |
+| seconds sooner, half of them and nine in ten | 16, 34 | 9, 30 |
+| miles apart when sent to Departure, half of them, before and after | 5.7, 4.7 | 7.9, 6.6 |
+| least, before and after | 3.5, 3.3 | 3.3, 3.3 |
+| under 3.5 miles, before and after | 1, 2 | 1, 1 |
+
+The one more is UAL405 behind LYM3102, a slow turboprop: 4.8 miles, and 3.3 after.
+
+**Limits.** Two off the ground closer than before are Departure's to keep apart. The leader's speed is taken to stay as it is.
+
+**Tests.** `TestTheThreeMilesBehindADepartureAreAskedForWhenTheRollBegins`. Not flown and not verified in the simulator.
