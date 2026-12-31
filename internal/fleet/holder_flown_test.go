@@ -235,6 +235,80 @@ func TestAConsoleThatLostTheFleetLeavesItToTheNewHolder(t *testing.T) {
 	noSessionEnded(t, b.streams)
 }
 
+// A holder whose tick is held up keeps the fleet: the lease is renewed apart
+// from it. In the 500-aircraft run of 30 December 2026 one tick outlasted the
+// lease, and a second console flew a second fleet beside the first.
+func TestTheFleetLeaseOutlastsATickThatIsHeldUp(t *testing.T) {
+	t.Parallel()
+	a := newConsole(t, redistest.Prefix(t), "console-a")
+	a.holder.tick(t.Context())
+	require.True(t, a.holder.Holding())
+	ctx, stop := context.WithCancel(t.Context())
+	kept := make(chan error, 1)
+	go func() { kept <- a.holder.keepLease(ctx) }()
+
+	// No tick for two lifetimes of the lease.
+	time.Sleep(2 * leaseFor)
+	stop()
+	require.NoError(t, <-kept)
+	console, _, held := a.holder.leases.(*redisstore.OwnershipStore).Holder(t.Context(), fleetLeaseID)
+	require.True(t, held, "the lease did not lapse")
+	assert.Equal(t, "console-a", console)
+	a.holder.tick(t.Context())
+	assert.True(t, a.holder.Holding())
+}
+
+// A lease the keeper finds lost is handed over by the next tick.
+func TestALeaseTheKeeperFindsLostIsHandedOverByTheTick(t *testing.T) {
+	prefix := redistest.Prefix(t)
+	a, _ := newFlownConsole(t, prefix, "console-a")
+	_, taking := newFlownConsole(t, prefix, "console-b")
+	a.holder.tick(t.Context())
+	a.board(t)
+	lease, held := a.holder.held()
+	require.True(t, held)
+	_, err := taking.Supersede(t.Context(), lease)
+	require.NoError(t, err)
+
+	a.holder.renewed = time.Time{}
+	require.True(t, a.holder.renew(t.Context(), time.Now()), "Redis answered")
+	assert.True(t, a.holder.Holding(), "the keeper hands nothing over itself")
+	a.holder.tick(t.Context())
+	assert.False(t, a.holder.Holding())
+	assert.Empty(t, a.cockpit.Aboard())
+	assert.Equal(t, lease.Epoch, a.holder.lostEpoch.Load(), "noted against that lease, not the next one claimed")
+}
+
+// A console that takes the fleet while the last holder still flies its
+// aircraft counts them, and flies nothing new until they are its own: it
+// cannot see them, and would fly a second fleet beside them.
+func TestANewHolderFliesNothingNewWhileTheLastStillFliesItsOwn(t *testing.T) {
+	prefix := redistest.Prefix(t)
+	a, _ := newFlownConsole(t, prefix, "console-a")
+	b, taking := newFlownConsole(t, prefix, "console-b")
+	a.holder.tick(t.Context())
+	a.board(t)
+	a.holder.saved = time.Time{}
+	a.holder.tick(t.Context())
+	lease, held := a.holder.held()
+	require.True(t, held)
+	mine, err := taking.Supersede(t.Context(), lease)
+	require.NoError(t, err)
+	b.holder.take(mine)
+	b.holder.claimed(time.Now())
+
+	b.holder.tick(t.Context())
+	assert.Empty(t, b.cockpit.Aboard(), "console-a has it still")
+	assert.Equal(t, 1, b.holder.elsewhere)
+
+	a.holder.renewed = time.Time{}
+	a.holder.tick(t.Context())
+	require.False(t, a.holder.Holding())
+	b.holder.tick(t.Context())
+	assert.Equal(t, []string{taxiing.FlightID}, b.cockpit.Aboard())
+	assert.Zero(t, b.holder.elsewhere)
+}
+
 // A console that finds its aircraft saved by a newer holder is not the holder
 // any more, whatever its lease says, and stops flying them.
 func TestAConsoleSupersededInTheSavesHandsTheFleetOver(t *testing.T) {

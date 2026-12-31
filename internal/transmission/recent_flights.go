@@ -3,6 +3,7 @@ package transmission
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"time"
 
@@ -81,7 +82,14 @@ func (w *Worker) stillAudible(ctx context.Context, addressee string, channel con
 	if !ok {
 		return true
 	}
-	records, fresh, err := w.recent.list(ctx, listeners, w.config.Now)
+	records, fresh, err := w.recent.list(ctx, &pilotsOnly{listeners}, w.config.Now)
+	if _, narrow := listeners.(PilotListeners); narrow && err == nil && flight.Simulated(addressee) {
+		// The shared list is the pilots; how far each is from this aircraft
+		// needs its own record too.
+		if speaker, found, _ := w.flights.Get(ctx, addressee); found {
+			records = append(slices.Clip(records), speaker)
+		}
+	}
 	if err != nil || flight.Audible(records, addressee, channel, w.config.Freshness, now) {
 		return true
 	}

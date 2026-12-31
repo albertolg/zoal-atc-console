@@ -248,3 +248,24 @@ func TestAFlightFactRedisDidNotTakeIsAnError(t *testing.T) {
 	_, _, err = store.Load(ctx, "ACA252")
 	require.Error(t, err, "an outage is not a flight nobody knows")
 }
+
+// The aircraft the console flies are most of the flights, and none of what is
+// asked about the people: their records are left unread.
+func TestThePilotsAreListedWithoutTheConsolesOwnAircraft(t *testing.T) {
+	store, _ := flightRecordStore(t, time.Hour)
+	ctx, now := t.Context(), time.Now()
+	for i, id := range []string{flight.SimulatedPrefix + "JZA450", "ACA252", flight.SimulatedPrefix + "DAL1149", "N172SP"} {
+		require.NoError(t, store.Observe(ctx, flight.Observation{
+			FlightID: id, Callsign: id, ObservedAt: now.Add(time.Duration(i) * time.Second),
+		}))
+	}
+	pilots, err := store.ListPilots(ctx)
+	require.NoError(t, err)
+	require.Len(t, pilots, 2)
+	assert.Equal(t, "N172SP", pilots[0].ID, "newest first, as the whole list is")
+	assert.Equal(t, "ACA252", pilots[1].ID)
+
+	everybody, err := store.List(ctx)
+	require.NoError(t, err)
+	assert.Len(t, everybody, 4)
+}

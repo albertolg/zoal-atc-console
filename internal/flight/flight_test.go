@@ -399,3 +399,42 @@ func TestEveryFlightListedIsJoinedWithItsLeaseAndItsPlan(t *testing.T) {
 	assert.Equal(t, "lost", lost.Callsign)
 	assert.True(t, lost.DisconnectedAt.Equal(at.Add(-5*time.Second)), "gone at %v", lost.DisconnectedAt)
 }
+
+// Whether a person hears a channel turns on the people and the speaker alone,
+// so those are all that is read: the answer is the one the whole list gives,
+// for a speaker the console flies as for a pilot.
+func TestThePilotsAndTheSpeakerAnswerAsTheWholeListDoes(t *testing.T) {
+	projected := store(t)
+	ctx, now := t.Context(), time.Now()
+	const ground = contract.FrequencyHz(121_900_000)
+	see := func(id string, latitude, longitude float64) {
+		require.NoError(t, projected.Opened(ctx, id, "install-"+id, 0, now))
+		require.NoError(t, projected.Observe(ctx, flight.Observation{FlightID: id, ObservedAt: now,
+			ActiveFrequencyHz: ground,
+			Ownship:           contract.AircraftState{LatitudeDeg: latitude, LongitudeDeg: longitude, AltitudeFtMSL: 373, OnGround: true}}))
+	}
+	near, far := flight.SimulatedPrefix+"JZA450", flight.SimulatedPrefix+"DAL1149"
+	see("ottawa", 45.320, -75.665)
+	see(near, 45.326, -75.646)
+	see(far, 35.042, -89.977)
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
+
+	pilots, err := flights.Pilots(ctx)
+	require.NoError(t, err)
+	require.Len(t, pilots, 1)
+	assert.Equal(t, "ottawa", pilots[0].ID)
+	assert.True(t, pilots[0].Connected, "who holds it is read for these as for the whole list")
+
+	everybody, err := flights.List(ctx)
+	require.NoError(t, err)
+	for _, speaker := range []string{near, far, "ottawa", flight.SimulatedPrefix + "never-seen"} {
+		hearers, err := flights.Hearers(ctx, speaker)
+		require.NoError(t, err)
+		assert.Equal(t, flight.Audible(everybody, speaker, ground, flight.DefaultFreshness, now),
+			flight.Audible(hearers, speaker, ground, flight.DefaultFreshness, now), speaker)
+	}
+	hearers, err := flights.Hearers(ctx, far)
+	require.NoError(t, err)
+	assert.False(t, flight.Audible(hearers, far, ground, flight.DefaultFreshness, now), "out of the pilot's range")
+	assert.Len(t, hearers, 2, "the pilot and the speaker, not the other aircraft the console flies")
+}

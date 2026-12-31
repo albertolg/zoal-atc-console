@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
@@ -33,6 +35,8 @@ const (
 	// saves loses at most this much of its fleet's flying, which the next
 	// holder computes again as it catches up.
 	saveEvery = 2 * time.Second
+	// leaseLifetimes is how many renewals make a lease's lifetime (newHolder).
+	leaseLifetimes = 3
 	// keptFor is how long a saved aircraft is worth flying on. An older one
 	// has stood still in every controller's picture too long to resume; the
 	// sweep ends its session.
@@ -62,8 +66,18 @@ type holder struct {
 	renewEvery time.Duration
 
 	// saved is when the fleet was last saved; spawned when the spawner last
-	// ran; renewed when the lease was. Only run's goroutine reads them.
-	saved, spawned, renewed time.Time
+	// ran. Only run's goroutine reads them.
+	saved, spawned time.Time
+	// keeping guards renewed, which is when the lease was last renewed: the
+	// tick and the keeper both renew.
+	keeping sync.Mutex
+	renewed time.Time
+	// lostEpoch is the epoch of a fleet lease found lost, zero for none. The
+	// keeper finds it and the tick hands the fleet over.
+	lostEpoch atomic.Uint64
+	// elsewhere is how many saved aircraft another console was still flying
+	// when this one last looked (adopt). Only run's goroutine reads it.
+	elsewhere int
 	// savedResting is when the resting aircraft last were (saveRestingEvery).
 	savedResting time.Time
 }
@@ -72,7 +86,7 @@ func newHolder(leases gateway.Ownership, aboard *roster, cockpit *aipilot.Cockpi
 	flying *sky, spawning *spawner, serve func(context.Context, fleetRequest),
 	look func(context.Context) ([]motion.Neighbour, error)) *holder {
 	return &holder{roster: aboard, leases: leases, cockpit: cockpit, pilots: pilots, fleet: flying,
-		spawner: spawning, serve: serve, look: look, now: time.Now, renewEvery: redisstore.DefaultLeaseTTL / 3}
+		spawner: spawning, serve: serve, look: look, now: time.Now, renewEvery: redisstore.DefaultLeaseTTL / leaseLifetimes}
 }
 
 func (s *holder) run(ctx context.Context) error {
@@ -89,6 +103,55 @@ func (s *holder) run(ctx context.Context) error {
 	}
 }
 
+// keepLease renews the fleet lease apart from the tick, so a tick that takes longer
+// than the lease lasts does not lose the fleet. Spawning for ten fields at once
+// took one tick past 15 s (the 500-aircraft run of 30 December 2026): another
+// console claimed the lapsed lease 22 s after the first, and from then on two
+// flew a fleet each. It only renews and notes a loss. Handing over is the
+// tick's, which owns everything else the holder has.
+func (s *holder) keepLease(ctx context.Context) error {
+	ticker := time.NewTicker(s.renewEvery)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-ticker.C:
+			s.renew(ctx, s.now())
+		}
+	}
+}
+
+// renew renews the fleet lease when that is due, and reports whether Redis
+// answered. A lease found lost is noted by its epoch (lostEpoch), never
+// against a later one this console has claimed since.
+func (s *holder) renew(ctx context.Context, now time.Time) bool {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	lease, held := s.held()
+	if !held || now.Sub(s.renewed) < s.renewEvery {
+		return true
+	}
+	lost, err := s.leases.Renew(ctx, lease)
+	if err != nil {
+		s.log.Warn("fleet lease not renewed", "error", err)
+		return false
+	}
+	if len(lost) > 0 {
+		s.lostEpoch.Store(lease.Epoch)
+		return true
+	}
+	s.renewed = now
+	return true
+}
+
+// claimed is the moment this console took the fleet: nothing is due yet.
+func (s *holder) claimed(now time.Time) {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	s.renewed = now
+}
+
 func (s *holder) tick(ctx context.Context) {
 	now := s.now()
 	if !s.Holding() {
@@ -100,25 +163,19 @@ func (s *holder) tick(ctx context.Context) {
 			return
 		}
 		s.take(lease)
-		s.renewed = now
+		s.claimed(now)
 		s.log.Info("this console flies the ai fleet", "epoch", lease.Epoch)
 	}
-	if now.Sub(s.renewed) >= s.renewEvery {
-		lease, _ := s.held()
-		lost, err := s.leases.Renew(ctx, lease)
-		if err != nil {
-			s.log.Warn("fleet lease not renewed", "error", err)
-			return
-		}
-		if len(lost) > 0 {
-			// It lapsed, or another console has the fleet. Either way each
-			// aircraft goes as it is now, not as it was last saved: a console
-			// slow enough to lose the lease was slow to save too.
-			s.log.Warn("fleet lease lost")
-			s.handOver(context.WithoutCancel(ctx), "fleet_lost")
-			return
-		}
-		s.renewed = now
+	if !s.renew(ctx, now) {
+		return
+	}
+	if lease, _ := s.held(); lease.Epoch != 0 && s.lostEpoch.Load() == lease.Epoch {
+		// It lapsed, or another console has the fleet. Either way each
+		// aircraft goes as it is now, not as it was last saved: a console
+		// slow enough to lose the lease was slow to save too.
+		s.log.Warn("fleet lease lost")
+		s.handOver(context.WithoutCancel(ctx), "fleet_lost")
+		return
 	}
 	s.letGoLost(context.WithoutCancel(ctx), now)
 	s.adopt(ctx, now)
@@ -131,7 +188,10 @@ func (s *holder) tick(ctx context.Context) {
 		}
 		s.saved = now
 	}
-	if s.spawner != nil && now.Sub(s.spawned) >= spawnEvery {
+	// Nothing new is flown while the console that had the fleet still flies
+	// its own: this one cannot count those, and would fly a second fleet
+	// beside them (113 aircraft at one field against an allowance of 50).
+	if s.spawner != nil && s.elsewhere == 0 && now.Sub(s.spawned) >= spawnEvery {
 		if err := s.spawner.tick(ctx); err != nil {
 			s.log.Warn("traffic spawner tick failed", "error", err)
 		}

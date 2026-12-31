@@ -12,6 +12,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
@@ -116,9 +117,23 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 		Hearings: hearings, Listeners: flights,
 		// Where only the console's own aircraft are, nobody waits for a voice.
 		Audible: func(ctx context.Context, now time.Time) func(string, contract.FrequencyHz) bool {
-			records, err := flights.List(ctx)
+			pilots, err := flights.Pilots(ctx)
 			return func(flightID string, channel contract.FrequencyHz) bool {
-				return err != nil || flight.Audible(records, flightID, channel, flight.DefaultFreshness, now)
+				if err != nil {
+					return true
+				}
+				// Its own record is read only where a pilot is on its channel
+				// at all: how far apart they are then decides it.
+				if !slices.ContainsFunc(pilots, func(r flight.Record) bool {
+					return r.Addressable(channel, flight.DefaultFreshness, now)
+				}) {
+					return false
+				}
+				records := pilots
+				if speaker, found, _ := flights.Get(ctx, flightID); found {
+					records = append(slices.Clip(pilots), speaker)
+				}
+				return flight.Audible(records, flightID, channel, flight.DefaultFreshness, now)
 			}
 		}}
 	// Which console flies each day's timetable flight, and which ends the
@@ -209,6 +224,7 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	operator := serveAircraft(ctx, cockpit, pilots, flying, data, plans, aboard, log)
 	holding := newHolder(fleetLeases, aboard, cockpit, pilots, flying, spawning, operator.serve, lookForPilots(flights))
 	cfg.Run("ai simulator", holding.run)
+	cfg.Run("ai fleet lease", holding.keepLease)
 	return &Fleet{Operator: operator}, nil
 }
 

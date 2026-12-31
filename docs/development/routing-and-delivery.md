@@ -558,6 +558,16 @@ hour. At a simulated O'Hare calls then waited 40 to 60 seconds with their
 channel held. It now reads all the leases together and all the plans together.
 Never put a call to Redis for each flight on this path.
 
+Reading them together was still a read of every flight, and most flights are
+aircraft the console flies. In a load run on 30 December 2026 with 458 AI
+aircraft at ten fields, each with scripted pilots listening, Redis's one thread was at
+80% and handled fewer commands a second than at 287 aircraft; a sample at 290
+had put about 40% of its commands in these lists, read some 25 times a second.
+Whether a person hears a channel turns on the real pilots and the speaker alone,
+so that is asked of `flight.Flights.Pilots` or `Hearers`, which never read an AI
+aircraft's record, lease or plan. Only what goes to every aircraft on a channel,
+the party line and each listener's radio log, still reads `List`.
+
 `make test-load` exercises this package with a bank of aircraft on one
 frequency.
 
