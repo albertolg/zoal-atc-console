@@ -209,6 +209,38 @@ func TestPilotsAreRelayedAsTheyReportAndAIAircraftAhead(t *testing.T) {
 // A pilot reporting five times a second on the ground is relayed about
 // twice a second (docs/architecture/traffic.md, "How often: measured"); one
 // reporting twice a second, every time.
+// A cockpit that draws only the aircraft near it (traffic_far_v1) is sent the
+// ones it hears as well, out to 85 NM, for its TCAS; one that draws whatever
+// it is sent still gets 30 NM. Both kinds of target, and nothing past 85.
+func TestACockpitThatDrawsOnlyTheNearOnesIsSentTheOnesItHears(t *testing.T) {
+	ctx := t.Context()
+	who := flights{
+		"culls": {Capabilities: []string{wire.CapabilityTraffic, wire.CapabilityTrafficFar}},
+		"draws": {Capabilities: []string{wire.CapabilityTraffic}},
+		"heard": {},
+	}
+	r := newRelay(t, who, traffic.PublisherConfig{})
+
+	// 65 NM north of the two cockpits, and 100 NM.
+	_, err := r.store.PutParticipant(ctx, aiAhead("ai:tt:1:1", r.now, 46.4, -75.67))
+	require.NoError(t, err)
+	_, err = r.store.PutParticipant(ctx, aiAhead("ai:tt:1:2", r.now, 47.0, -75.67))
+	require.NoError(t, err)
+	r.reports("draws", 45.321, -75.669)
+	r.reports("culls", 45.322, -75.670)
+	r.reports("heard", 46.4, -75.66)
+
+	culls := targetsByID(r.frames("culls"))
+	assert.Contains(t, culls, "ai:tt:1:1", "an AI aircraft in hearing range")
+	assert.Contains(t, culls, "participant:heard", "a pilot in hearing range")
+	assert.NotContains(t, culls, "ai:tt:1:2", "past 85 NM")
+
+	draws := targetsByID(r.frames("draws"))
+	assert.NotContains(t, draws, "ai:tt:1:1", "past 30 NM, to a cockpit that would draw it")
+	assert.NotContains(t, draws, "participant:heard", "past 30 NM, to a cockpit that would draw it")
+	assert.Contains(t, draws, "participant:culls")
+}
+
 func TestARelayIsCappedAtTheRelayInterval(t *testing.T) {
 	r := newRelayToBravo(t)
 

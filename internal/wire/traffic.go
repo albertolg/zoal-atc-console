@@ -15,6 +15,12 @@ const (
 	// CapabilityTraffic is a client that draws the traffic frame.
 	CapabilityTraffic = "traffic_v1"
 
+	// CapabilityTrafficFar is a traffic client that draws only the aircraft
+	// near it and keeps the rest for its TCAS and its traffic list. It is
+	// sent every aircraft flown around it, out to where one it hears is let
+	// go; a client without it is sent only what is near enough to draw.
+	CapabilityTrafficFar = "traffic_far_v1"
+
 	// CapabilityDatalink is a client that takes a clearance by datalink, as the
 	// console's own AI cockpits do (docs/architecture/traffic-flow.md, 1).
 	CapabilityDatalink = "datalink_v1"

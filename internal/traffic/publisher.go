@@ -69,6 +69,10 @@ type PublisherConfig struct {
 	// most this many.
 	RangeNM    float64
 	MaxTargets int
+	// FarRangeNM is RangeNM for a client that declared
+	// wire.CapabilityTrafficFar: it draws only what is near and keeps the
+	// rest on TCAS, so it is sent the aircraft it hears as well.
+	FarRangeNM float64
 	// ParticipantMaxAge drops a pilot whose aircraft has gone quiet.
 	ParticipantMaxAge time.Duration
 	// RelayInterval is the fastest one pilot's reports are relayed to the
@@ -120,6 +124,14 @@ func NewPublisher(store Store, sent Ledger, flights Flights, stream event.Stream
 	}
 	if cfg.RangeNM <= 0 {
 		cfg.RangeNM = 30
+	}
+	if cfg.FarRangeNM <= 0 {
+		// Where a flight on a pilot's channel is let go (hearDespawnNM in
+		// internal/fleet): everything flown around a pilot is inside it.
+		cfg.FarRangeNM = 85
+	}
+	if cfg.FarRangeNM < cfg.RangeNM {
+		cfg.FarRangeNM = cfg.RangeNM
 	}
 	if cfg.MaxTargets <= 0 {
 		cfg.MaxTargets = 120
@@ -181,16 +193,24 @@ func (p *Publisher) Process(ctx context.Context, delivery event.Delivery) error 
 	if p.relayDue(ctx, report.FlightID, observed) {
 		p.relay(ctx, me, pilots)
 	}
-	if p.draws(ctx, report.FlightID) {
-		p.send(ctx, me, pilots)
+	if rangeNM, draws := p.reach(ctx, report.FlightID); draws {
+		p.send(ctx, me, pilots, rangeNM)
 	}
 	return ack()
 }
 
-// draws is whether a flight's client asked for traffic.
-func (p *Publisher) draws(ctx context.Context, flightID string) bool {
+// reach is whether a flight's client asked for traffic, and how far from it
+// the aircraft it is sent may be: farther for a client that draws only the
+// near ones itself.
+func (p *Publisher) reach(ctx context.Context, flightID string) (rangeNM float64, draws bool) {
 	record, found, err := p.flights.Get(ctx, flightID)
-	return err == nil && found && record.Can(wire.CapabilityTraffic)
+	if err != nil || !found || !record.Can(wire.CapabilityTraffic) {
+		return 0, false
+	}
+	if record.Can(wire.CapabilityTrafficFar) {
+		return p.config.FarRangeNM, true
+	}
+	return p.config.RangeNM, true
 }
 
 // relay sends one real pilot's report, the moment it arrives, to every other
@@ -202,10 +222,11 @@ func (p *Publisher) relay(ctx context.Context, me Participant, pilots []Particip
 		if other.FlightID == me.FlightID || flight.Simulated(other.FlightID) {
 			continue
 		}
-		if motion.DistanceNM(me.State.position(), other.State.position()) > p.config.RangeNM {
+		d := motion.DistanceNM(me.State.position(), other.State.position())
+		if d > p.config.FarRangeNM {
 			continue
 		}
-		if !p.draws(ctx, other.FlightID) {
+		if rangeNM, draws := p.reach(ctx, other.FlightID); !draws || d > rangeNM {
 			continue
 		}
 		seq, err := p.sent.Relayed(ctx, other.FlightID, target.ID)
@@ -234,8 +255,8 @@ func (p *Publisher) relayDue(ctx context.Context, flightID string, observed time
 // which targets, of either kind, have gone: out of range, or silent. The
 // real pilots in range are not in it, because each was relayed as it
 // reported, and a repeat would only be an older sample.
-func (p *Publisher) send(ctx context.Context, me Participant, pilots []Participant) {
-	near := p.near(me, pilots)
+func (p *Publisher) send(ctx context.Context, me Participant, pilots []Participant, rangeNM float64) {
+	near := p.near(me, pilots, rangeNM)
 	versions := make([]Version, 0, len(near))
 	byID := make(map[string]wire.TrafficAircraft, len(near))
 	for _, t := range near {
@@ -279,9 +300,9 @@ func (p *Publisher) publish(ctx context.Context, flightID string, seq uint64, ta
 	}
 }
 
-// near is every aircraft within range of me, nearest first, at most
+// near is every aircraft within rangeNM of me, nearest first, at most
 // MaxTargets: the other pilots and the AI aircraft. Never me.
-func (p *Publisher) near(me Participant, everyone []Participant) []wire.TrafficAircraft {
+func (p *Publisher) near(me Participant, everyone []Participant, rangeNM float64) []wire.TrafficAircraft {
 	type candidate struct {
 		target wire.TrafficAircraft
 		range_ float64
@@ -292,7 +313,7 @@ func (p *Publisher) near(me Participant, everyone []Participant) []wire.TrafficA
 			continue
 		}
 		d := motion.DistanceNM(me.State.position(), other.State.position())
-		if d > p.config.RangeNM {
+		if d > rangeNM {
 			continue
 		}
 		t := participantTarget(other)
