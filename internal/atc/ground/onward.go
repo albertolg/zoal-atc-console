@@ -106,16 +106,22 @@ func lineAfter(field *diagram, instruction TaxiInstruction, line string) string 
 //
 // Refused, the aircraft waits at the line, where it was told to hold short.
 func (m *Module) takeOnward(ctx context.Context, input contract.Input, field *diagram, instruction TaxiInstruction, runway string) (*string, bool) {
+	next, clear, _ := m.askOnward(ctx, input, field, instruction, runway)
+	return next, clear
+}
+
+// askOnward is takeOnward, and what refused it.
+func (m *Module) askOnward(ctx context.Context, input contract.Input, field *diagram, instruction TaxiInstruction, runway string) (*string, bool, []contract.SurfaceZone) {
 	if field == nil || instruction.ReservedTo == "" ||
 		!samePavement(field, field.nodes[instruction.ReservedTo].Runway, runway) {
-		return nil, true
+		return nil, true, nil
 	}
 	next := lineAfter(field, instruction, instruction.ReservedTo)
 	reservation, _ := m.reserveRoute(ctx, input, m.wayOn(ctx, field, input, instruction.Path), next)
 	if !reservation.Granted {
-		return nil, false
+		return nil, false, reservation.Conflicts
 	}
-	return &next, true
+	return &next, true, nil
 }
 
 // wentOver is an aircraft past the line its route is reserved as far as, that

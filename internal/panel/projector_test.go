@@ -63,7 +63,7 @@ func (f *tiles) report(t *testing.T, state *wire.TelemetrySnapshot) map[string]j
 			ObservedAt: time.Now().UTC(), State: state,
 		})
 	require.NoError(t, err)
-	require.NoError(t, f.projector.Process(t.Context(), event.Delivery{EntryID: "1-0", Event: envelope}))
+	require.NoError(t, f.projector.Process(t.Context(), []event.Delivery{{EntryID: "1-0", Event: envelope}}))
 
 	entries, err := f.streams.Tail(t.Context(), gateway.EgressStream("flight-1"), 20)
 	require.NoError(t, err)
@@ -201,9 +201,40 @@ func TestAReportThatCannotBeDrawnIsLetGo(t *testing.T) {
 	for id, payload := range map[string]string{
 		"1-0": `{"flight_id":"flight-1","state":{}}`, "2-0": `{"flight_id":"flight-2"}`, "3-0": `[]`,
 	} {
-		require.NoError(t, projector.Process(t.Context(), event.Delivery{EntryID: id, Event: event.Envelope{
-			ID: id, Type: event.TypePluginTelemetry, SchemaVersion: event.SchemaVersionV1, Payload: json.RawMessage(payload)}}))
+		require.NoError(t, projector.Process(t.Context(), []event.Delivery{{EntryID: id, Event: event.Envelope{
+			ID: id, Type: event.TypePluginTelemetry, SchemaVersion: event.SchemaVersionV1, Payload: json.RawMessage(payload)}}}))
 	}
 	assert.ElementsMatch(t, []string{"1-0", "2-0", "3-0"}, stream.acked)
 	assert.Empty(t, f.onStream(t, gateway.EgressStream("flight-2")), "a report with no state draws nothing")
+}
+
+// An aircraft the console flies has nobody looking at a panel, and a pilot whose
+// reports have waited is shown the last of them.
+func TestTilesAreDrawnForPilotsAndFromTheirNewestReport(t *testing.T) {
+	f := newFacility(t, panel.WorkerConfig{})
+	stream := &failing{Streams: f.streams}
+	projector, err := panel.NewProjector(flight.New(redisstore.NewFlightStore(f.redis, 0), &heldBy{}, flight.FlightsConfig{}),
+		stream, panel.ProjectorConfig{Consumer: "test"}, quiet())
+	require.NoError(t, err)
+	now := time.Now().UTC()
+	waiting := func(flightID string) []event.Delivery {
+		var out []event.Delivery
+		for i, id := range []string{"1-0", "2-0"} {
+			envelope, err := event.New(flightID+id, event.TypePluginTelemetry, now, gateway.TelemetryReport{
+				FlightID: flightID, ObservedAt: now.Add(time.Duration(i) * time.Second),
+				State: &wire.TelemetrySnapshot{AltitudeFtMSL: float64(1000 * (i + 1))}})
+			require.NoError(t, err)
+			out = append(out, event.Delivery{EntryID: id, Event: envelope})
+		}
+		return out
+	}
+	ai := flight.SimulatedPrefix + "tt:1:1"
+	require.NoError(t, projector.Process(t.Context(), waiting(ai)))
+	assert.Empty(t, f.onStream(t, gateway.EgressStream(ai)))
+	assert.Equal(t, []string{"1-0", "2-0"}, stream.acked)
+
+	require.NoError(t, projector.Process(t.Context(), waiting("flight-1")))
+	shown := f.onStream(t, gateway.EgressStream("flight-1"))
+	require.Len(t, shown, 2, "its numbers and the bay, once each")
+	assert.Contains(t, string(shown[0].Event.Payload), `"altitudeFtMsl":2000`)
 }

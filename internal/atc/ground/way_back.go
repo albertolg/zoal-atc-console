@@ -168,7 +168,9 @@ func (m *Module) wayWanted(ctx context.Context, rec *recorder, state State, inpu
 		}
 		beyond, _ := m.beyondLine(field, input, *state.Taxi, runway)
 		var clear bool
-		if reservedTo, clear = m.takeOnward(ctx, input, field, *state.Taxi, runway); !clear {
+		var refused []contract.SurfaceZone
+		if reservedTo, clear, refused = m.askOnward(ctx, input, field, *state.Taxi, runway); !clear {
+			noteRefused(rec, state, refusedBy(input, refused))
 			marks := append(marksOf(wanted, "", beyond), junctionsOf(wanted, "taxi", beyond)...)
 			for i := range marks {
 				marks[i].Purpose, marks[i].Until = "wanted", input.Since().Add(wantedLease)
@@ -281,6 +283,7 @@ func (s *State) applyWay(event contract.DomainEvent) (bool, error) {
 		if err != nil {
 			return true, err
 		}
+		s.WaitsFor = nil
 		if s.Taxi != nil {
 			s.Taxi.WayID = payload.ID
 			if payload.ReservedTo != nil {

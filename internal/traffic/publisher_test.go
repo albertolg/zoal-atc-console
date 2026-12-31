@@ -101,6 +101,9 @@ func newRelay(t *testing.T, who flights, cfg traffic.PublisherConfig) *relay {
 	t.Helper()
 	r := &relay{t: t, streams: streams(t), now: time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)}
 	cfg.Consumer, cfg.Now = "test", func() time.Time { return r.now }
+	if cfg.PictureFor == 0 { // the clock stands still between a test's reports
+		cfg.PictureFor = -1
+	}
 	r.store = traffic.NewMemoryStore(cfg.Now)
 	publisher, err := traffic.NewPublisher(r.store, traffic.NewMemoryLedger(), who, r.streams, cfg, nil)
 	require.NoError(t, err)
@@ -126,7 +129,7 @@ func newRelayToBravo(t *testing.T) *relay {
 // reports is a flight's telemetry reaching the publisher now.
 func (r *relay) reports(flightID string, lat, lon float64) {
 	r.t.Helper()
-	require.NoError(r.t, r.publisher.Process(r.t.Context(), telemetry(r.t, flightID, r.now, lat, lon)))
+	require.NoError(r.t, r.publisher.Process(r.t.Context(), []event.Delivery{telemetry(r.t, flightID, r.now, lat, lon)}))
 }
 
 // frames is what has reached one flight's socket since it was last read.
@@ -319,7 +322,7 @@ func TestAPilotIsDrawnAtWhenTheReportWasTrue(t *testing.T) {
 	report.SampledAt = sampled
 	envelope, err := event.New("tel-alpha-sampled", event.TypePluginTelemetry, r.now, report)
 	require.NoError(t, err)
-	require.NoError(t, r.publisher.Process(ctx, event.Delivery{EntryID: "0-2", Event: envelope}))
+	require.NoError(t, r.publisher.Process(ctx, []event.Delivery{{EntryID: "0-2", Event: envelope}}))
 
 	relayed := targetsByID(r.frames("bravo"))
 	require.Contains(t, relayed, "participant:alpha")
@@ -357,7 +360,7 @@ func TestConsolesSharingALedgerSendEachSampleOnce(t *testing.T) {
 			_, err := store.PutParticipant(ctx, aiAhead("ai:tt:1:1", now, 45.33+float64(tick)*1e-4, -75.66))
 			require.NoError(t, err)
 		}
-		require.NoError(t, consoles[tick%2].Process(ctx, telemetry(t, "alpha", now, 45.322, -75.670)))
+		require.NoError(t, consoles[tick%2].Process(ctx, []event.Delivery{telemetry(t, "alpha", now, 45.322, -75.670)}))
 		for _, f := range readFrames(t, s, "alpha") {
 			frames++
 			for _, target := range f.Targets {
@@ -371,4 +374,102 @@ func TestConsolesSharingALedgerSendEachSampleOnce(t *testing.T) {
 		assert.Equal(t, 1, n, "the sample for %d was sent %d times", at, n)
 	}
 	assert.LessOrEqual(t, frames, 20, "a frame each half second, not one per console")
+}
+
+// A pilot whose reports have waited is carried once, where they are now: the
+// places they have left are relayed to nobody, and every report is done with.
+func TestOnlyTheNewestOfAPilotsWaitingReportsIsRelayed(t *testing.T) {
+	r := newRelayToBravo(t)
+	var waiting []event.Delivery
+	for i := range 4 {
+		waiting = append(waiting, telemetry(t, "alpha", r.now.Add(time.Duration(i)*time.Second), 45.322+float64(i)*1e-3, -75.670))
+	}
+	waiting[2], waiting[3] = waiting[3], waiting[2] // one console's claim of another's entry comes late
+	require.NoError(t, r.publisher.Process(t.Context(), waiting))
+
+	bravo := r.frames("bravo")
+	require.Len(t, bravo, 1)
+	require.Len(t, bravo[0].Targets, 1)
+	assert.InDelta(t, 45.325, bravo[0].Targets[0].LatDeg, 1e-9)
+}
+
+// counted is a store that counts how often the whole picture is read.
+type counted struct {
+	*traffic.MemoryStore
+	reads int
+}
+
+func (c *counted) Participants(ctx context.Context, now time.Time, maxAge time.Duration) ([]traffic.Participant, error) {
+	c.reads++
+	return c.MemoryStore.Participants(ctx, now, maxAge)
+}
+
+// The picture is every aircraft there is, so one read of it serves the reports
+// that arrive within a quarter of a second, and no longer.
+func TestReportsArrivingTogetherShareOneReadOfThePicture(t *testing.T) {
+	now := time.Date(2026, 11, 26, 12, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	store := &counted{MemoryStore: traffic.NewMemoryStore(clock)}
+	publisher, err := traffic.NewPublisher(store, traffic.NewMemoryLedger(), flights{}, streams(t),
+		traffic.PublisherConfig{Consumer: "test", Now: clock}, nil)
+	require.NoError(t, err)
+	report := func(flightID string) {
+		require.NoError(t, publisher.Process(t.Context(), []event.Delivery{telemetry(t, flightID, now, 45.32, -75.67)}))
+	}
+	report("alpha")
+	report("bravo")
+	now = now.Add(200 * time.Millisecond)
+	report("alpha")
+	assert.Equal(t, 1, store.reads)
+	now = now.Add(50 * time.Millisecond)
+	report("alpha")
+	assert.Equal(t, 2, store.reads)
+}
+
+// What a client asked for is remembered for a few seconds and then read again,
+// and one that has not asked yet is asked about every time, so a cockpit that
+// has just connected waits for nothing.
+func TestAClientThatStartsOrStopsDrawingTrafficIsNoticed(t *testing.T) {
+	who := flights{"alpha": {Capabilities: []string{wire.CapabilityTraffic}}, "bravo": {}}
+	r := newRelay(t, who, traffic.PublisherConfig{})
+	r.reports("bravo", 45.321, -75.669)
+	r.reports("alpha", 45.322, -75.670)
+	assert.Empty(t, r.frames("bravo"), "bravo has not asked")
+
+	who["bravo"] = flight.Record{Capabilities: []string{wire.CapabilityTraffic}}
+	r.now = r.now.Add(time.Second)
+	r.reports("alpha", 45.322, -75.670)
+	assert.Len(t, r.frames("bravo"), 1, "bravo asked")
+
+	who["bravo"] = flight.Record{}
+	r.now = r.now.Add(6 * time.Second)
+	r.reports("alpha", 45.322, -75.670)
+	assert.Empty(t, r.frames("bravo"), "bravo's client no longer draws it")
+}
+
+// The publisher takes what is waiting on the stream and leaves none of it
+// behind, the aircraft the console flies included.
+func TestThePublisherWorksThroughWhatIsWaiting(t *testing.T) {
+	r := newRelay(t, flights{}, traffic.PublisherConfig{Pace: event.Pace{ReadBlock: 10 * time.Millisecond}})
+	for i := range 300 {
+		id := []string{"alpha", "bravo", "ai:tt:1:1"}[i%3]
+		_, err := r.streams.Publish(t.Context(), gateway.TelemetryStream,
+			telemetry(t, id, r.now.Add(time.Duration(i)*time.Millisecond), 45.32, -75.67).Event)
+		require.NoError(t, err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- r.publisher.Run(ctx) }()
+	assert.Eventually(t, func() bool {
+		stats, err := r.streams.Stats(t.Context(), gateway.TelemetryStream)
+		if err != nil || len(stats) != 1 || len(stats[0].Groups) != 1 {
+			return false
+		}
+		return stats[0].Groups[0].Lag == 0 && stats[0].Groups[0].Pending == 0
+	}, 10*time.Second, 20*time.Millisecond)
+	stop()
+	require.NoError(t, <-done)
+	drawn, err := r.store.Participants(t.Context(), r.now, time.Minute)
+	require.NoError(t, err)
+	assert.Len(t, drawn, 2, "the pilots, and not the aircraft the console flies")
 }

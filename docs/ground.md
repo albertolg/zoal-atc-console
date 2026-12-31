@@ -5167,3 +5167,139 @@ authority did not check, so they passed.
 **What a pilot hears.** A taxi past such an arrival is held or goes another way, as G154 meant.
 
 **Tests.** Those of G154, now against an authority that checks. Not verified in the simulator.
+
+## G186: two that lock at a junction because one was told to stop too late
+
+**Seen.** kord/30, a simulated O'Hare, minute 32, where Golf Golf meets November (n700). AAL873 (A319) had been told to give way to DAL2251,
+which was long through. 117 metres before the junction it was told "hold position, CRJ7 ahead", for GJS4613, 268 metres away. It stopped 35
+metres short. That left GJS4613 no room, so it was held too, and it stopped 33 metres short. Neither moved again for two and a half hours, and
+42 departures stood behind them.
+
+**Why.** An aircraft told to give way waited for anyone who comes to the junction within 300 metres. Nobody asked whether it could still stop.
+At 15 knots Ground counts 181 metres for that. The way out for two that are locked (G163) asked for 35.6 metres to pass AAL873, and there were
+35.0. It counted the longer half of the standing aircraft on every side. For AAL873 that is half its wing, and it pointed at the junction with
+its nose.
+
+**What changed.** In `join.go`, one that gives way and rolls and is nearer than it needs to stop no longer waits for that reason. The usual
+order at a junction decides, and the other can still be held with room. In `standoff.go`, room to pass a standing aircraft is also measured
+from its nose, its tail and its wingtips, along the taxiway it stands on. The clearance is the FAA's, as before.
+
+**What a pilot hears.** No late "hold position" at a junction where they are nearly through. One of two that are locked hears "continue taxi".
+
+**Safe because** no clearance is smaller. An aircraft that stands, or that can still stop, gives way as before. The ends are only counted where
+the next place on its route is further off than its nose and it points there within 10 degrees, so one that stopped in a turn is not counted.
+
+**Effect.** Taxiing model at Denver against main, 12 streams of three hours: groups locked for good 10 to 2, in 4 streams and in 1, and the
+aircraft in them 55 to 7. Take-offs 40.9 to 42.4 an hour (-2.7 to +5.7), pairs under 25 metres 6 and 6, under 15 metres 4 to 3, median taxi out
+9.2 minutes in both.
+
+At O'Hare the model shows no gain. 13 streams (1021 to 1033): groups locked for good 12 to 15, in 6 streams and in 5. Take-offs 54.1 to 53.9 an
+hour (-5.3 to +4.8), pairs under 25 metres 41 and 41, under 15 metres 5 to 3, median taxi out 9.3 to 9.5 minutes. The first nine streams alone had
+shown 8 groups to 3 and the last four 4 to 12, so one lock starts others and the count swings. The lasting locks of those four begin with an
+arrival held for a push, a wait for the way past a crossing, and two locked at a junction, and this change had let none of those aircraft go. In one
+of the 41 pairs it had let one go for the other, at another junction three minutes before.
+
+**Evidence from a second flight.** At a simulated Denver (kden/13) LYM3102 and UAL1836 locked at 52.9 where Golf Romeo Echo Echo November meets
+Hotel, and 36 aircraft stood behind them at the end. UAL1836 gave way and was told to hold 127 metres before the junction. Both taxis were
+replayed from their places at 51.7, with the pilot's reaction set to the 15 seconds recorded and its sight to the 160 metres it has live:
+
+| | UAL1836 | LYM3102 | Both |
+| --- | --- | --- | --- |
+| recorded | stops 9 m from the junction | stops 37 m from it | locked for good |
+| replay before G186 | stops 8.6 m from it | stops 34.9 m from it | locked for good |
+| replay with G186 | is not stopped | holds, then follows | through, never nearer than 63 m |
+
+At 9, 13 and 17 seconds the replay did not lock before G186 either. This is evidence and not a test here: the tests' pilots react in 9 seconds
+and see everybody.
+
+**The model.** It counted a reminder that was dropped unsaid as spoken. One with two hold-shorts takes longer to say than a reminder is good
+for, so it was never said, and the aircraft stood at its line. That is corrected in these numbers. Those written here before it are too high in
+groups locked.
+
+**Limits.** Two that stand where neither has the room are still locked. Ground has nothing to say to them.
+
+**Tests.** `TestOneTooNearToStopGoesFirstThoughItGivesWay` and `TestOneLockedAtAJunctionGoesPastTheNoseOfTheOther`, with the recorded taxis
+and places. Not flown and not verified in the simulator.
+
+## G187: a push was approved onto the last aircraft pushed off that stand
+
+**What happened.** At a simulated Denver (kden/13, 31 Dec) SWA2251 was pushed off gate A60 at 91.49 and waited there for its taxi. UAL1029 took the
+gate and was approved the same push at 122.62. It was pushed onto SWA2251, and neither moved again.
+
+**Why.** The point a push stops on was held against every push from another stand. Two off the same stand were one movement to the shared
+authority, which lets the same movement queue. The look for traffic on the way (`pushBlocked`) took SWA2251 for parked: it stood 23 metres from
+the point of gate A64D, and within 40 metres counts.
+
+**What changed** (`pushStops`). The points a push goes over, ends on and faces are held against every other flight. They are given back when the
+one that was pushed gets its taxi or leaves, as before.
+
+**Decision.** The pavement decides, and the 40 metres stay as they are. "Parked only when really on a stand" was considered and left out: that check
+(`onOtherStand`) allows 15 metres and the distance to the nose gear, and by that SWA2251, 23 metres off, may still have been on A64D.
+
+**What a pilot hears.** "Hold position, expect pushback" while the last one off the stand still waits there.
+
+**Test.** `TestTheNextPushOffAStandWaitsForTheLastOne`, from the recorded places. Not verified in the simulator.
+
+## G189: an aircraft told to hold was reminded to taxi
+
+**What happened.** At a simulated Denver (kden/13, 31 Dec) UAL1079 was told "continue taxi to Gate B65" at 154.96 and "hold position" two seconds
+later. It read back the hold, and was then told "verify taxi instructions, continue taxi to Gate B65" five times. Ground decided 39 such reminders
+in that flight for an aircraft that was held, 38 of them after it had read the hold back. Some were dropped before they were said.
+
+**Why.** The clock for a taxi's readback ran on, and did not ask whether the aircraft had been stopped since.
+
+**What changed.** While an aircraft is held for traffic the clock is only started again. It is asked once it has been told to continue.
+
+**Decision.** A taxi with a hold short is not chased either. The aircraft stands, and is asked for its hold shorts at the line as before
+(`askForHoldShorts`).
+
+**What a pilot hears.** Nothing that contradicts "hold position" while it stands.
+
+**Test.** `TestAnAircraftToldToHoldIsNotRemindedToTaxi`. Not verified in the simulator.
+
+## G190: the recording did not say whose pavement an aircraft waited for
+
+**What happened.** At a simulated Denver (kden/13, 31 Dec) SWA489 waited on Hotel for 72 minutes for "reserved", UAL1079 for 26 at the line for 35L,
+and SWA264 for 6 while Tower asked 25 times for its way on. Nobody could say afterwards who had that pavement.
+
+**What changed** (`way_refused.go`). `ground.taxi_held_for_traffic` and `ground.pushback_held` name the holders in `by`. While an aircraft waits,
+before its taxi or for the way past a crossing, `ground.way_refused` says who it waits for each time that is somebody else.
+
+**Decision.** An event for each change and not for each refusal: one aircraft was refused 2,371 times. The names are kept in Ground's state only to
+see the change, and nothing is decided from them. A push says it once, when it is held.
+
+**What a pilot hears.** Nothing different.
+
+**Tests.** `TestWhoHasTheWayPastACrossingIsRecordedOnceForEach`, `TestAHoldForPavementNamesWhoHasIt`.
+
+## G188: a gate was given to a second arrival while the first was still taxiing to it
+
+**What happened.** At a simulated Denver (kden/13, 31 Dec) UAL1047 was given gate A52 at minute 50.7. At 81.9 Ground gave A52 to SWA2079, which parked
+there. UAL1047 was told "continue taxi to Gate A52" at 93.2 with SWA2079 on it, stood 75 metres off until SWA2079 left again under its next callsign, and
+parked at 135.2. SWA2251 waited behind it.
+
+**How often.** 19 gates in two flights: 10 of the 97 Ground gave in kden/12, and 9 of the 87 in kden/13. The first arrival had been given the gate 30.1 to
+57.5 minutes before. The fleet put 4 more departures on a gate an arrival was taxiing to, 30.2 to 34.0 minutes after it was given.
+
+**Why.** Ground holds the gate for 30 minutes in the shared stand authority and never held it again. Of 139 taxis to a gate that ended, 18 took longer.
+
+**What changed** (`gate_kept.go`). Ground holds the gate again every 10 minutes while the taxi to it is in force, on the aircraft's position reports. They
+come while it is on Tower's channel too. An aircraft nothing is heard of still loses its gate after 30 minutes. Where somebody else has the gate all the
+same, held or parked on it, the arrival is given another. Where there is none it can be sent to now, it keeps its taxi and Ground looks again after 15
+seconds.
+
+**What a pilot hears.** "UAL1047, Gate A52 is occupied, taxi to Gate A48 via ...", the words a pilot who asks for an occupied gate already hears. It now
+also comes without being asked for, and only on Ground's channel.
+
+**Decision.** The hold is renewed and not made longer. The longest taxi took 84 minutes, and a hold that long would keep a gate from everybody after a
+console died.
+
+**Safe because** the new taxi is planned, held for traffic and reserved like any other, and the old one stays in force until the new one is given.
+
+**Decision.** An aircraft on the gate counts even when it is about to push. The arrival is sent to another gate at once and does not wait for the push,
+which can be held for a long time.
+
+**Limits.** Where no other gate can be given, it does wait.
+
+**Tests.** `TestAnArrivalKeepsItsGateHoweverLongItsTaxiTakes`, with the recorded order of things, and
+`TestAnArrivalWithAnotherAircraftOnItsGateIsSentToAnotherGate`. The field is the test one, not Denver. Not flown and not verified in the simulator.

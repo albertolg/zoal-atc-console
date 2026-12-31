@@ -55,6 +55,7 @@ const (
 	eventIdentityUnsettled     = "ground.identity_unsettled"
 	eventFlightSessionEnded    = "ground.flight_session_ended"
 	eventStandHeld             = "ground.stand_held"
+	eventStandLost             = "ground.stand_lost"
 	eventFacilityWorked        = "ground.facility_worked"
 	eventTurnUnplaced          = "ground.turn_unplaced"
 	eventQuestionAnswered      = "ground.question_answered"
@@ -260,6 +261,10 @@ type State struct {
 	// Stand is the gate held for this aircraft in the shared stand authority,
 	// so a change of gate gives the old one back.
 	Stand string `json:"stand,omitempty"`
+	// StandHeldAt is when that gate was last held, and StandLostAt when Ground
+	// last looked for another because somebody else had it (gate_kept.go).
+	StandHeldAt time.Time `json:"standHeldAt,omitzero"`
+	StandLostAt time.Time `json:"standLostAt,omitzero"`
 	// Parked is an aircraft that taxied in to the stand it was sent to. Ground
 	// expects no call from it, so none is offered as the expected one, until
 	// the next push or taxi.
@@ -346,6 +351,9 @@ type State struct {
 	// Held is that hold standing, whether or not the pavement has a name. A
 	// conflict on an unnamed connector leaves HeldForTraffic empty.
 	Held bool `json:"held,omitempty"`
+	// WaitsFor is who holds, or stands on, the pavement this aircraft waits for: the last
+	// recorded (way_refused.go). Nothing is decided from it.
+	WaitsFor []string `json:"waitsFor,omitempty"`
 	// HoldReadBack is the "hold position" standing now, for traffic before a
 	// taxi or behind traffic on the way, read back. It takes the readback off
 	// the menu. A hold said again clears it.
@@ -448,6 +456,8 @@ type pushbackApproved struct {
 type pushbackHeld struct {
 	Approval PushbackApproval `json:"approval"`
 	Why      string           `json:"why,omitempty"`
+	// By is who holds that pavement, where it is reserved.
+	By []string `json:"by,omitempty"`
 }
 
 // pushbackWithdrawn is a push that stopped standing: never heard, or asked
@@ -487,6 +497,8 @@ type taxiHeldForTraffic struct {
 	Where   string `json:"where,omitempty"`
 	Why     string `json:"why"`
 	Traffic string `json:"traffic,omitempty"`
+	// By is who holds that pavement, where it is reserved.
+	By []string `json:"by,omitempty"`
 	// TrackID is that traffic in the picture, for going round it (refusedFor).
 	TrackID      string           `json:"trackId,omitempty"`
 	Conversation TaxiConversation `json:"conversation"`
@@ -676,8 +688,15 @@ func (s *State) apply(event contract.DomainEvent) error {
 			return err
 		}
 		if payload.Issue == "" {
-			s.Stand = payload.Stand
+			s.Stand, s.StandHeldAt = payload.Stand, payload.At
 		}
+
+	case eventStandLost:
+		payload, err := contract.DecodeEvent[standLost](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.StandLostAt = payload.At
 
 	case eventFlightSessionEnded:
 		if _, err := contract.DecodeEvent[flightSessionEnded](contract.RoleGround, event); err != nil {
@@ -779,6 +798,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		conversation := payload.Conversation
 		s.TaxiConversation = &conversation
 		s.HeldForTraffic, s.Held = payload.Where, true
+		s.WaitsFor = payload.waitsFor()
 		s.HoldReadBack = false
 		if payload.Supersedes != "" && s.Taxi != nil && s.Taxi.ID == payload.Supersedes {
 			s.Taxi = nil
@@ -786,6 +806,13 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Progressive = false
 			s.ProgressiveStep = 0
 		}
+
+	case eventWayRefused:
+		payload, err := contract.DecodeEvent[wayRefused](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.WaitsFor = payload.By
 
 	case eventQuestionAsked:
 		if _, err := contract.DecodeEvent[questionAsked](contract.RoleGround, event); err != nil {
@@ -832,7 +859,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.Pushback = nil
 		s.TaxiConversation = nil
 		// The hold is over: this is what it was holding the aircraft for.
-		s.HeldForTraffic, s.Held = "", false
+		s.HeldForTraffic, s.Held, s.WaitsFor = "", false, nil
 		// And any hold on the way: a new route is the instruction to taxi.
 		s.endSpacingHold()
 		s.Passes = nil
@@ -1150,6 +1177,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.OfferedToTower = payload.Runway
 		s.OfferedPurpose = payload.Purpose
 		s.TowerChannel = payload.Channel
+		s.WaitsFor = nil
 		if s.Taxi != nil {
 			s.Taxi.WayID = ""
 			if payload.ReservedTo != nil {
@@ -1367,8 +1395,17 @@ type facilityWorked = contract.FacilityWorked
 // standHeld is a gate taken for this aircraft, or one that could not be
 // recorded as taken because the authority did not answer.
 type standHeld struct {
-	Stand string `json:"stand"`
-	Issue string `json:"issue,omitempty"`
+	Stand string    `json:"stand"`
+	Issue string    `json:"issue,omitempty"`
+	At    time.Time `json:"at,omitzero"`
+}
+
+// standLost is a gate this aircraft is taxiing to that somebody else has: held
+// for another flight, or with another aircraft parked on it.
+type standLost struct {
+	Stand string    `json:"stand"`
+	Why   string    `json:"why"`
+	At    time.Time `json:"at"`
 }
 
 // heldForTraffic is whether a taxi request is being held for traffic.

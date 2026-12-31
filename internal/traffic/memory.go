@@ -137,15 +137,19 @@ func (l *MemoryLedger) Frame(_ context.Context, pilot string, now time.Time, int
 	return plan, true, nil
 }
 
-func (l *MemoryLedger) Relayed(_ context.Context, pilot, target string) (uint64, error) {
+func (l *MemoryLedger) Relayed(_ context.Context, pilots []string, target string) ([]uint64, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	h := l.held(pilot)
-	h.seq++
-	if _, ok := h.targets[target]; !ok {
-		h.targets[target] = 0
+	seqs := make([]uint64, 0, len(pilots))
+	for _, pilot := range pilots {
+		h := l.held(pilot)
+		h.seq++
+		if _, ok := h.targets[target]; !ok {
+			h.targets[target] = 0
+		}
+		seqs = append(seqs, h.seq)
 	}
-	return h.seq, nil
+	return seqs, nil
 }
 
 func (l *MemoryLedger) RelayDue(_ context.Context, pilot string, observed time.Time, interval time.Duration) (bool, error) {

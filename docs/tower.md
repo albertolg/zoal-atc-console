@@ -3670,3 +3670,86 @@ The one more is UAL405 behind LYM3102, a slow turboprop: 4.8 miles, and 3.3 afte
 **Limits.** Two off the ground closer than before are Departure's to keep apart. The leader's speed is taken to stay as it is.
 
 **Tests.** `TestTheThreeMilesBehindADepartureAreAskedForWhenTheRollBegins`. Not flown and not verified in the simulator.
+
+## T128: three arrivals went around for aircraft crossing round the end of the runway
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/13). UAL2648 was 2.96 miles out on 35L when SKW5634 was cleared across it on taxiway ED, UAL1129 was 3.42 when AMX658 was, and SWA4569
+3.02 when SWA2494 was. Each was sent around a mile out, at 99.99, 160.18 and 176.16 minutes, with the other still on its way. Tower had done as its rules said.
+
+**Why.** A crossing was refused for an arrival inside three miles, whatever crossing it was. Three miles at 142 knots is 76 seconds, and the arrival goes around a mile out, 25 before the threshold. That leaves 51. In 51
+crossings on kden/12 and kden/13 the aircraft moved about 14 seconds after the clearance, 20 for nine in ten, and taxied at 15 knots. One over the pavement was over it in 25 to 36 seconds. ED is 415 metres past the end of
+35L and starts 330 to 460 metres from the centreline, and there it took 53 to 75.
+
+**The rule.** FAA JO 7110.65CC 3-7-2, effective 24 December 2026, read on the pointsixtyfive.com copy: "During arrival operations, ensure the following: An aircraft/vehicle has completed crossing prior to an arriving
+aircraft crossing the landing threshold".
+
+**What changed** (`arrivalBeforeAcross`, in `crossing_time.go`). A crossing is refused for an arrival that would be a mile out before it is over: one mile, and what the arrival flies in 20 seconds and the taxi at 15 knots.
+The taxi is to the far hold line and 20 metres more. Past the end, more than 150 metres from the runway, it is to the centreline, where the crossing already counted as over. Never less than three miles. A crossing's turn against the departures (T97) is asked the same.
+One that only goes past a hold line on its own side is as it was.
+
+**Decided** by the coordinator of this work: the longer wait, and not a later go-around.
+
+**What a pilot hears.** The same words. An aircraft waiting to cross past the end of a runway can hear "hold short, traffic four mile final" where it would have been cleared.
+
+**Worked out on the recordings, not flown.** The distances were compared with every crossing given at 35L, with nobody else moved.
+
+| | kden/12 | kden/13 |
+| --- | --- | --- |
+| crossings given, and how many of them now wait | 25, 2 | 24, 3 |
+| arrivals that went around for one of those | 0 | 3, the three above |
+| minutes more for those that wait | 2.7, 5.6 | 1.1, 1.3, 1.1 |
+
+The minutes are to the next gap. Those in line behind them were not counted. Of the two in kden/12, both missed by 0.05 miles.
+
+**Limits.** An aircraft that starts later than 20 seconds, or taxis slower than 15 knots, can still be in the way. The arrival then goes around as before.
+
+**Tests.** `TestACrossingRoundTheEndIsNotGivenToOneAnArrivalWouldGoAroundFor`, `TestACrossingWaitingForAnArrivalHasNoTurnAgainstDepartures`. Not flown and not verified in the simulator.
+## T129: an arrival went around for an aircraft already turning off
+
+**What happened.** Simulated Denver, 30 December 2026 (kden/13). SWA3428 (128.79 minutes) and AAL2762 (141.19) were sent around a mile out, 24 seconds from the threshold. VOI1760 and SWA189, which had landed
+ahead of them, were 60 metres off the centreline 4 seconds after the one call and 2 seconds before the other. UAL1607 (43.89) had its clearance only 0.8 miles out, and went around before it was said.
+
+**Why.** Two things. A landed aircraft kept the runway until its tail was past the hold line (T130), about 14 seconds after its tail was past the edge. And an arrival a mile out went around for anybody within
+75 metres of the centreline, whatever they were doing.
+
+**The rule.** FAA JO 7110.65CC, effective 24 December 2026, read on the pointsixtyfive.com copy.
+
+- 3-10-3: "Separate an arriving aircraft from another aircraft using the same runway by ensuring that the arriving aircraft does not cross the landing threshold until one of the following conditions exists ... The
+  other aircraft has landed and is clear of the runway."
+- Glossary, Clear of the Runway: "A pilot or controller may consider an aircraft, which is exiting or crossing a runway, to be clear of the runway when all parts of the aircraft are beyond the runway edge and there
+  are no restrictions to its continued movement beyond the applicable runway holding position marking."
+- 3-10-6: "Landing clearance to succeeding aircraft in a landing sequence need not be withheld if you observe the positions of the aircraft and determine that prescribed runway separation will exist when the
+  aircraft crosses the landing threshold."
+
+**What changed** (`turning_off.go`).
+
+- A landed aircraft gives the runway back once its middle is half its published length, and at least 20 metres, past the edge. It has to be taxiing away at 10 degrees or more from the runway's course, with a hold line
+  published on that side and nobody on the ground in front of it before its tail is past that line.
+- It stays with Tower until it is past the line, as in T130, and "contact Ground" is said there. `TurningOff` in the state is the runway it is leaving.
+- Such an aircraft no longer keeps an arrival from landing (`landingTraffic`).
+- For one still turning off, an arrival is not sent around at a mile but at three quarters (`goesAroundAt`), if at its speed it will be clear 5 seconds before the arrival is at the threshold.
+
+**Left as it is.**
+- One that may not get past the line, was told to hold short of the runway beside its own, or is of a type whose length is not known, keeps the runway as before.
+- A departure or a crossing still finds the runway occupied by anything moving within 75 metres of the centreline. Beyond that it can now have it some seconds sooner.
+
+**Decided** by the coordinator of this work.
+
+**What a pilot hears.** The same words. An arrival behind an aircraft turning off can be cleared to land as late as three quarters of a mile, where it was sent around.
+
+**Worked out on the recordings, not flown.** The rule was copied into a script, with every aircraft 40 metres long, one ahead in the way not looked for, and nobody else moved.
+
+| | kden/12 | kden/13 |
+| --- | --- | --- |
+| landings that gave the runway back when clear of it | 68 | 65 |
+| seconds sooner, one in ten, half and nine in ten | 12, 14, 14 | 12, 14, 15 |
+| of these, another was given the runway within 6 seconds | 38 | 43 |
+
+All of them went on to 100 metres from the centreline within 25 seconds. SWA3428 waits at a mile and can be cleared 0.88 miles out. AAL2762 can be cleared 1.1 out, and UAL1607 1.3. UAL2360 and UAL1302 are still sent
+around: the aircraft ahead of them was going straight down the runway, at 37 and 103 knots.
+
+**Limits.** An aircraft that stops after it was clear has given its runway back. Within 43 metres or so of the centreline an arrival is still sent around for it, as before.
+
+**Tests.** `TestAnArrivalPastTheRunwayEdgeGivesTheRunwayBack`, `TestAnArrivalThatMayNotGetPastTheLineKeepsTheRunway`, `TestAnArrivalIsClearedBehindOneThatIsClearOfTheRunway`,
+`TestAnArrivalWaitsToThreeQuartersOfAMileForOneThatWillBeClearInTime`, `TestAClearedArrivalWaitsAsLongForOneTurningOff`. Not flown and not verified in the simulator.
+

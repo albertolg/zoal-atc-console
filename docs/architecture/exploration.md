@@ -65,6 +65,7 @@ abstractions, each written down where it is made:
 | Abstraction | Why it is safe |
 |---|---|
 | Clock times are kept as the policy window they fall in (20 s, 30 s, 45 s, 90 s, 2, 3, 5, 8, 10, 15 min) | policies compare times against these windows; add a window if one is missed |
+| A time only one policy compares is kept as whether its one window has passed (`fineWindows` in `key.go`), such as Ground's `standHeldAt` (10 min) and `standLostAt` (15 s) | that policy asks nothing else of it; a second policy that reads the time, or a changed window, has to change the entry |
 | Turn ordinals are kept as how far behind the current turn they are, at most three | the runtime and roles compare turns, never count them |
 | Input and transmission IDs are numbered by order of appearance | identity, not content |
 | `pilotTurns` is forgotten; declared counters (`Counts`) are kept as none, one or several | only zero or not decides anything |

@@ -60,3 +60,30 @@ func TestTwoStandsAreNotPushedOntoOneSpot(t *testing.T) {
 	require.NotNil(t, approved.Transmission)
 	assert.Contains(t, approved.Transmission.Text, "push back approved, tail east", "the same way out, so only the spot was in question")
 }
+
+// At a simulated Denver SWA2251 was pushed off gate A60 and stood there for its taxi. UAL1029 took
+// the gate and was approved the same push half an hour later, onto SWA2251: neither moved again.
+func TestTheNextPushOffAStandWaitsForTheLastOne(t *testing.T) {
+	ctx, zones, intent := t.Context(), newAuthority(), "pushback_request"
+	southwest := denverDeparture(t, zones, "SWA2251", &intent)
+	southwest.World(standing(39.853327, -104.668942, 359.4))
+	pushed, err := southwest.Pilot(ctx, "Ground, request pushback")
+	require.NoError(t, err)
+	require.NotNil(t, pushed.Transmission)
+	require.Contains(t, pushed.Transmission.Text, "push back approved, tail west")
+
+	united := denverDeparture(t, zones, "UAL1029", &intent)
+	united.World(standing(39.853327, -104.668942, 359.4, stopped("SWA2251", 39.853408, -104.667746, scenarioNow)))
+	held, err := united.Pilot(ctx, "Ground, request pushback")
+	require.NoError(t, err)
+	require.NotNil(t, held.Transmission)
+	assert.Contains(t, held.Transmission.Text, "expect pushback")
+	assert.Empty(t, zones.placesAt("KDEN", "UAL1029"), "a held push takes no pavement")
+
+	// SWA2251 has taxied away.
+	require.NoError(t, zones.Release(ctx, "KDEN", "SWA2251"))
+	approved, err := united.WorldChanged(ctx, contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.NotNil(t, approved.Transmission)
+	assert.Contains(t, approved.Transmission.Text, "push back approved, tail west")
+}

@@ -257,7 +257,7 @@ func (m *Module) landingUnresolved(ctx context.Context, rec *recorder, state Sta
 	if standing == nil || !standing.Kind.Arrival() || !standing.resultOverdue(input.Since()) || !input.OnFrequency() {
 		return contract.Outcome{}, false, nil
 	}
-	if _, busy := m.landingTraffic(ctx, on, input); busy {
+	if _, busy := m.landingTraffic(ctx, surface, on, input); busy {
 		return contract.Outcome{}, false, nil
 	}
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeArrival); unsure {

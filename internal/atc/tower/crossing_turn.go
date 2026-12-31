@@ -105,7 +105,7 @@ func (m *Module) onlyDeparturesInTheWay(ctx context.Context, surface contract.Su
 	if refused.reason != "occupied" && refused.reason != "runway_held_for_"+purposeDeparture {
 		return false
 	}
-	if _, _, inbound := onFinal(on.runway, byNow(on, m.landingHere(ctx, surface, on, input))); inbound {
+	if _, _, inbound := arrivalBeforeAcross(surface, on, byNow(on, m.landingHere(ctx, surface, on, input)), crossing); inbound {
 		return false
 	}
 	if _, unsure := m.notSeenLately(ctx, surface, on, input, purposeCrossing); unsure {

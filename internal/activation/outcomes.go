@@ -84,8 +84,15 @@ func (w *Worker) Outcome(ctx context.Context, stream string, delivery event.Deli
 // aircraft from the position the pilot is talking to. A report placed with the
 // position they have just left is still answered, with silence, after the new
 // one has spoken.
+//
+// The end of a session records no position either. The runtime commits it once
+// at every position still holding a record of the flight, after Ended has
+// forgotten them, and any of them would hold the next flight.
 func (w *Worker) note(ctx context.Context, outcome atcruntime.OutcomeEvent) error {
 	facility, stationID := outcome.Facility, outcome.StationID
+	if endedSession(&outcome) {
+		facility, stationID = "", ""
+	}
 	if stationID != "" && didNothing(&outcome.Outcome) {
 		elsewhere, err := w.facts.talkingToAnother(ctx, outcome.FlightID, outcome.Role, stationID)
 		if err != nil {
@@ -97,6 +104,13 @@ func (w *Worker) note(ctx context.Context, outcome atcruntime.OutcomeEvent) erro
 		}
 	}
 	return w.interest.Note(ctx, outcome.FlightID, outcome.Role, facility, stationID)
+}
+
+// endedSession reports an outcome of the input Ended wrote. It goes by the ID
+// that input was given, because each role records an ended session in its own
+// way and Delivery may record nothing.
+func endedSession(outcome *atcruntime.OutcomeEvent) bool {
+	return strings.HasSuffix(outcome.InputEventID, endedSuffix(outcome.Role))
 }
 
 // didNothing is an outcome that said nothing, recorded nothing and asked

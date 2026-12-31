@@ -142,3 +142,31 @@ func TestTheHoldShortsAreStillAskedForWhenTheirReminderIsDropped(t *testing.T) {
 	require.NotNil(t, again)
 	assert.Equal(t, asked.Transmission.Text, again.Text)
 }
+
+// At a simulated Denver UAL1079 had read back "hold position", and was told "verify taxi
+// instructions, continue taxi to Gate B65" five times while it stood there.
+func TestAnAircraftToldToHoldIsNotRemindedToTaxi(t *testing.T) {
+	h := taxiing(t)
+	taxi := groundState(t, h).Taxi
+	require.False(t, taxi.ReadBack)
+	heard(t, h, taxi.ID)
+	hold := toldToHold(t, h)
+	heard(t, h, hold)
+	for range 3 {
+		waiting := overdue(t, h, time.Minute, taxi.ID)
+		assert.Nil(t, waiting.Transmission)
+		require.Len(t, waiting.Timers, 1, "the clock runs on")
+	}
+
+	h.Advance(20 * time.Second)
+	for range 10 {
+		if going := reports(t, h, alone(t)).Transmission; going != nil {
+			heard(t, h, going.ID)
+			break
+		}
+	}
+	require.Empty(t, groundState(t, h).SpacingHeld, "sent on")
+	reminder := overdue(t, h, time.Minute, taxi.ID).Transmission
+	require.NotNil(t, reminder, "and then asked")
+	assert.Contains(t, reminder.Text, "verify taxi instructions")
+}

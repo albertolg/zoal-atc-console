@@ -5482,6 +5482,8 @@ for one on its base, one cleared or an emergency, and nobody is climbed for it. 
 
 **Measured.** The arrivals model has no ground. On 120 streams its counts are the same with and without this.
 
+**Had no effect at Denver.** The rule compared the level the ground raises an arrival to with the level it is due, and that has the 10,900 in it already. See A188.
+
 **Left open.** On its base an arrival still goes down to the ground's hundred.
 
 **Tests.** `TestALevelRaisedOverTheGroundIsAWholeThousandWhereOthersWait`. Not verified in the simulator.
@@ -5550,3 +5552,112 @@ same (0.0 to +0.3%), instructions 1.6% fewer. With A186 as well: through the fin
 **Left open.** A pilot who hears the clearance late still goes through.
 
 **Tests.** `TestAnArrivalIsNotHeldThroughItsFinalForOneNotCleared`, from the recorded positions. Not verified in the simulator.
+
+
+## A188: the whole thousands of A182 were never given at Denver
+
+**What happened.** Simulated Denver, 31 December 2026 (kden/13), the first flight with A182 (#1891). 10,900 was given 35 times, 37 times in the flight before. About 60 levels that were no
+whole thousand went to an arrival with another of Approach's within 20 miles. FFT3156 at 10,900 and DAL1113 at 10,000 came within 0.65 miles as they joined, 900 feet apart.
+
+**Why.** A182 rounded a level up only where the ground raised it above the level the arrival was due. The level due (`interceptAltitude`) has the sector altitude in it already, so
+10,900 was compared with 10,900 and nothing looked raised. The test of A182 gave the published 9,000 by hand and did not see it, and the arrivals model has no sectors.
+
+**What changed.** `overGroundInThousands` measures from the altitude the approach is published to be joined at, and an owed level goes through it too (`waitingLevel`). One waiting at the
+whole thousand is not told the last hundred feet down when the others have gone.
+
+**What pilots hear.** "Descend and maintain one one thousand", not "one zero thousand niner hundred". Alone, on its base or cleared, an arrival still comes down to the hundred.
+
+**Measured.** Counted roughly on the recordings, 52 of the 119 levels given in kden/13 that were no whole thousand would have been one, and 67 of 139 in kden/12. The arrivals model has no
+sector altitude: on 120 streams every count is the same with the change and without.
+
+**Left open.** Arrivals near others wait up to 900 feet higher, so they have more height to lose from the base on.
+
+**Tests.** `sector_level_internal_test.go`, through the first descent and the owed one, from the recorded positions of SWA668 and FFT3156. Not verified in the simulator.
+
+
+## A189: an arrival given its base thirty miles from the final went down to a level already taken
+
+**What happened.** Simulated Denver, 31 December 2026 (kden/13). ATN3391 called in 16 to 20 miles beside the finals at 14,600 feet and was brought down to 10,000 with its first vector.
+AAL2762 and SWA4569 were at 10,000 there. It came within 0.25 miles of SWA4569. SWA1755, first vectored 33 miles beside the final at 20,000 feet, met UAL1475 at 10,000 in the same way: 1.26 miles.
+
+**Why.** An arrival that calls in already past where the downwind turns is given its base with the first vector. From then on it was on its base, and an arrival on its base goes down to
+the altitude it joins at, whoever waits there: it is meant to turn in within a minute or two. These had ten minutes to fly. Nine arrivals of that flight began so.
+
+**What changed.** A base counts for the level (`comesDownOnBase`) only within `interceptLateralNM`, eight miles, of the final. Farther out the arrival is kept off the levels of the
+others that wait, a thousand feet above one low and near, and on a whole thousand over the ground. The rest of the descent is owed to it and comes on the way in.
+
+**What pilots hear.** "Descend and maintain one one thousand" with the first vector, and the last thousand feet later, in a call of its own.
+
+**Measured** in the arrivals model, 480 new streams: arrivals crossed their own final 4.2% less before their clearance [-7.1, -1.4]. Severe pairs 6,074 to 6,030, -0.7% [-4.1, +2.7]: no proof
+of an effect, and the upper end is over the limit of +2% set before the run. Landings +0.1% [-0.1, +0.3].
+
+**Left open.** Only these two of the 13 pairs of waiting arrivals that shared a level were traced.
+
+**Tests.** `TestABaseGivenFarFromTheFinalWaitsAtALevelOfItsOwn`, from the recorded positions. Not verified in the simulator.
+
+
+## A190: an arrival was cleared down through the one it had to cross to reach a parallel final
+
+**What happened.** The same flight, 18:13:19. UAL1450 was on its base for 35L at 11,000 feet, east of the final of 35R. AAL2762 was cleared for 35R and joining at 10,000, 3.5 miles away.
+UAL1450 was cleared to "maintain niner thousand until established": across that final and through that level. They passed at 0.27 miles.
+
+**Why.** The level kept until established (`levelUntilJoined`) looks for somebody in the way. AAL2762 was not on its final yet, so it was flown straight on, and UAL1450 as if it already
+had its new heading. Both then pointed the same way, 3.4 miles apart for good. In fact one had its turn to fly toward the other, and the other was about to turn up its final.
+
+**What changed.** `meetsAcross` looks at every arrival cleared for a parallel whose final lies between this one and its own. This one is flown round its turn and the other onto the final it
+was cleared for, until this one has joined. Where they would lose three miles and a thousand feet, the next thousand feet up is tried, as for anybody else in the way.
+
+**Why it is safe.** It only ever keeps an arrival higher, never above the level it has. Two established on parallel finals are still beside each other as published (5-9-7).
+
+**What pilots hear.** "Maintain one one thousand until established on the localizer" for one of the arrivals that cross.
+
+**Measured** in the arrivals model, 480 new streams, against A189: severe pairs 6,030 to 6,005, -0.4% [-2.7, +1.9], landings -0.2% [-0.3, 0.0], both within the limits set before. Cleared
+pairs beside each other 79 to 91 [-2.7, +33.0], which can be chance. The model shows no gain; the case for it is the recorded one.
+
+**Left open.** Where the level it has is no thousand feet away either, it is still cleared.
+
+**Tests.** `crosses_parallel_internal_test.go`, from the recorded positions. Not verified in the simulator.
+
+
+## A191: an arrival sent back out from its base crossed its own final, and had no room for the next one
+
+**What happened.** Simulated Denver, 31 December 2026 (kden/13). 12 arrivals were sent back out while they were on their base, for traffic or for their height, and 8 crossed their final in
+that turn. Then they were a mile or three beside it, 30 to 35 miles out, and were given a base again. UAL1607, SWA1732, UAL1302, SKW5866, UAL631 and ATN3391 went through the final a second time.
+
+**Why.** Two faults. The turn from a base back out leads through the outbound course, three miles toward the final at 245 knots, and nothing looked whether they were there. And A186 widened an
+arrival with no room for its base only as far as 30 miles out: farther out it was given its base whatever the room.
+
+**What changed.** An arrival on its base is sent back out only where the turn stays half a mile on its own side (`turnsOutBeside`). Otherwise it goes round a three-sixty, away from the final,
+and only where that is not possible either is it sent out as before (`outOrRound`). A base with no room for its turn now waits as far as 38 miles out: until then the arrival keeps its
+heading away from the final and its level. At 245 knots that gains 1.4 miles a minute, and four are enough. The bound is there for a pilot who hears nothing.
+
+**What pilots hear.** "Make a right three-sixty" in place of a heading back out, from close to the final.
+
+**Measured** in the arrivals model, 480 new streams, against A190: severe pairs 6,005 to 5,523, -8.0% [-11.7, -4.4], arrivals across their own final before their clearance -9.4%
+[-12.8, -6.0], landings +0.1% [-0.1, +0.3], minutes to land the same. The count of crossings is new: the old one missed an arrival that crosses in its turn back out. With A189 and A190,
+against main: severe pairs -9.1% [-12.9, -5.3], crossings -12.2% [-15.9, -8.5], landings +0.1% [-0.1, +0.3].
+
+**Left open.** The model flies O'Hare. One with the finals, the ground and the arrivals of Denver is later work. A base heard half a minute late still goes through.
+
+**Tests.** `TestAnArrivalOnItsBaseIsSentOutOnlyWhereTheTurnStaysBeside`, from the recorded positions, and `TestABasePastTheLastBaseWaitsForTheRoomToTurn`. Not verified in the simulator.
+
+
+## A192: an arrival was cleared for its approach from where it could not come down
+
+**What happened.** Simulated Denver, 31 December 2026 (kden/13, 18:45:12). UAL631 was on the final of 35R when a traffic alert took it back up to 10,000 feet and cancelled its clearance.
+50 seconds later it was cleared again: nine miles out at 9,755 feet, 1,500 feet above the glidepath. Tower cleared it to land and it went around 860 feet above the threshold.
+
+**Why.** An arrival is never too high for its turn in where it is at or below the altitude it joins at (`excessFt`). That altitude has the sector altitude in it, 10,900 feet at Denver, so
+9,755 was low enough nine miles out. It is the mistake of A188 in another place.
+
+**What changed.** One already on its final, within a mile of it and pointing along it, is measured against the glidepath where it is, unless it is at or below the altitude the approach is
+published to be joined at. Too high, it is sent out or round as any other. Where neither can be given it is not cleared, and the next report asks again.
+
+**What pilots hear.** A heading back out in place of an approach clearance that cannot be flown.
+
+**Measured.** Of the 171 approach clearances of two simulated Denver flights (kden/12 and kden/13) it would have stopped one, UAL631's. The arrivals model has no
+sector altitude, and on 120 streams every count is the same with the change and without.
+
+**Left open.** The turn back out crosses the final it is on.
+
+**Tests.** `TestOneOnItsFinalAboveTheGlidepathIsNotCleared`, from the recorded position. Not verified in the simulator.

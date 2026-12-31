@@ -66,9 +66,12 @@ type ohareRunwayTally struct {
 	Bases              int     `json:"bases"`
 	BaseTakenBack      int     `json:"base_taken_back"`
 	ThroughFinal       int     `json:"through_final"`
-	AroundRunway       int     `json:"around_runway"`
-	AroundArrival      int     `json:"around_arrival"`
-	AroundUncleared    int     `json:"around_uncleared"`
+	// CrossedFinal is every crossing before a clearance, whatever the heading: one sent back
+	// out can cross its final pointing nearly away from the field.
+	CrossedFinal    int `json:"crossed_final"`
+	AroundRunway    int `json:"around_runway"`
+	AroundArrival   int `json:"around_arrival"`
+	AroundUncleared int `json:"around_uncleared"`
 }
 
 // ohareTally is what is counted for a whole stream.
@@ -247,6 +250,9 @@ func (c *ohareTally) second(s *ohareSky) {
 		if off := math.Abs(angleBetween(at.HeadingDeg, f.trueCourse)); !a.cleared && !a.withTower && at.AltitudeFt < ohareLowFt &&
 			out > interceptMinNM && out < 35 && off > 30 && off < 150 && a.tally.left*left < 0 {
 			c.Runways[a.runway].ThroughFinal++
+		}
+		if !a.cleared && !a.withTower && at.AltitudeFt < ohareLowFt && out > interceptMinNM && out < 45 && a.tally.left*left < 0 {
+			c.Runways[a.runway].CrossedFinal++
 		}
 		a.tally.left = left
 		if a.checkedIn && !a.cleared && !a.withTower && at.AltitudeFt < ohareLowFt && motion.DistanceNM(at.Position, field) < 60 {

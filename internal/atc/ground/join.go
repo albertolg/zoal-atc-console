@@ -171,12 +171,15 @@ func (m *Module) goesBefore(ctx context.Context, field *diagram, state State, in
 	node := field.nodes[join.node]
 	way := wayThrough(field, state, input, join)
 	givesWay := state.Taxi.Taxi != nil && state.Taxi.Taxi.GiveWayAt != nil && *state.Taxi.Taxi.GiveWayAt == node.Position() && join.meters > 0
+	// One that rolls and would stop in the way of the other goes first instead, where it is
+	// through before the other gets there (getsThereFirst). The other can still stop with room.
+	tooLate := input.World.Ownship.GroundspeedKts > spacingMovingKts && join.meters <= stopsWithin(input.World.Ownship)
 	for _, peer := range join.peers {
 		rolls := 0.0
 		if peer.track.Motion == contract.MotionMoving {
 			rolls = joinRollSeconds * peer.track.GroundspeedKts * metersPerSecondPerKnot
 		}
-		if peer.first || givesWay && rolls > 0 && peer.track.GroundspeedKts > spacingMovingKts && peer.meters <= joinGivesWayMeters ||
+		if peer.first || givesWay && !tooLate && rolls > 0 && peer.track.GroundspeedKts > spacingMovingKts && peer.meters <= joinGivesWayMeters ||
 			getsThereFirst(input.World.Ownship, join, peer) ||
 			metersFromWay(peer.track.Position(), way) < m.wingClearance(ctx, input, peer.track)+rolls &&
 				m.passes(ctx, field, state, input, join, peer) == nil {
@@ -212,7 +215,7 @@ func (m *Module) passes(ctx context.Context, field *diagram, state State, input 
 	if peer.track.Motion != contract.MotionStopped || !slices.Contains(state.Passes, peer.track.ID) && !(stands && inEachOthersWay) {
 		return nil
 	}
-	if room, known := m.roomToPass(ctx, input, peer.track); !known || at < room {
+	if room, known := m.roomToPass(ctx, input, peer.track); !known || at < room && !m.passesItsEnds(ctx, input, peer, way) {
 		return nil
 	}
 	return &junctionPair{TrackID: peer.track.ID, Traffic: peer.track.Callsign, Node: join.node}

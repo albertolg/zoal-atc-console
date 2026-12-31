@@ -288,6 +288,19 @@ ground, which is the one place it is where the aircraft is talking. "New
 flight" forgets custody, because one flight ID spans every flight an
 installation makes. `docs/nearest-airport-audit.md` is why.
 
+**A position told that a session ended does not hold the next flight.** The end
+goes to each role with no position, and the runtime commits it at every position
+still holding a record of the flight, after custody was forgotten. Those
+outcomes name their position, and each wrote itself back as the one working the
+aircraft. In a simulated Denver (kden/13, 31 December 2026) Los Angeles Center
+was put back that way for UAL1424, which had left its sky near Las Vegas. 75
+minutes later the aircraft tuned Denver Tower's 135.3 on short final. Los Angeles
+publishes 135.3 too, so it was taken to be still on its radio, sent the aircraft
+to Denver Approach, and Tower never gave the landing clearance. SWA2346 went the
+same way in kden/12, and Minneapolis spoke to UAL1281 there. Those outcomes now
+record no position. Activation knows them by the end of the event ID it gave the
+input (`endedSuffix`).
+
 **An outcome that did nothing does not take an aircraft from the position the
 pilot is talking to.** Every committed outcome used to write its position into
 the record. A position report is placed before the pilot calls the next position

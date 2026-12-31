@@ -58,6 +58,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		// sent around for it meanwhile.
 		m.holdTheGoAround(ctx, input, state.WentAroundFrom)
 	}
+	if state.TurningOff != "" && state.HoldsPavement == "" && state.HandedTo == "" && input.World.Ownship.OnGround {
+		return m.turnedOff(ctx, state, input)
+	}
 	if state.HoldsPavement == "" && groundCallOwed(state, input) {
 		return repeatGroundCall(state, input)
 	}
@@ -153,7 +156,7 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 					return out, err
 				}
 			}
-			out, err := m.watchApproach(ctx, rec, state, input, on, meters)
+			out, err := m.watchApproach(ctx, rec, state, input, surface, on, meters)
 			if err != nil || out.Transmission != nil {
 				return out, err
 			}
@@ -169,6 +172,11 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		if reason, rolling := m.rollingOut(ctx, rec, state, surface, on.runway, input.World.Ownship, meters); rolling {
 			if out, said, err := m.holdBeside(rec, state, input, surface, on, meters); said || err != nil {
 				return out, err
+			}
+			if state.OnThePavement && state.Beside == nil && m.clearOfIt(ctx, surface, on, input, ownMover(input)) &&
+				m.give(ctx, input, state.HoldsPavement) {
+				rec.Add(eventRunwayReleased, runwayReleased{Pavement: state.HoldsPavement, Reason: reasonClearOfRunway})
+				return rec.Silent(reasonNotPastTheLine)
 			}
 			return rec.Silent(reason)
 		}
@@ -294,12 +302,12 @@ func (m *Module) handOn(ctx context.Context, rec *recorder, state State, input c
 // that is not clear. It is deliberately narrow, because a spurious go-around is
 // expensive: the aircraft must be within goAroundMeters and something else must
 // be on the pavement.
-func (m *Module) watchApproach(ctx context.Context, rec *recorder, state State, input contract.Input, on pavement, meters float64) (contract.Outcome, error) {
+func (m *Module) watchApproach(ctx context.Context, rec *recorder, state State, input contract.Input, surface contract.Surface, on pavement, meters float64) (contract.Outcome, error) {
 	if state.GoAroundIssued || meters > goAroundMeters {
 		return rec.Silent("tower_arrival_still_inbound")
 	}
-	track, busy := m.landingTraffic(ctx, on, input)
-	if !busy {
+	track, busy := m.landingTraffic(ctx, surface, on, input)
+	if !busy || meters > m.goesAroundAt(ctx, surface, on, input, track) {
 		return rec.Silent("tower_arrival_still_inbound")
 	}
 	if !input.OnFrequency() {
@@ -617,9 +625,9 @@ func (m *Module) workTheContinuingArrival(ctx context.Context, state State, inpu
 		// the two arrivals are no farther apart for it.
 		return m.sendAround(rec, input, continuing.Runway, track)
 	}
-	if track, busy := m.landingTraffic(ctx, on, input); busy {
+	if track, busy := m.landingTraffic(ctx, surface, on, input); busy {
 		meters, measurable := metersFromRunway(on.runway, input.World.Ownship)
-		if measurable && meters <= goAroundMeters {
+		if measurable && meters <= m.goesAroundAt(ctx, surface, on, input, track) {
 			rec.Add(eventGoAroundIssued, goAroundIssued{
 				Runway: continuing.Runway, Reason: "runway_occupied", Traffic: track.Callsign,
 			})

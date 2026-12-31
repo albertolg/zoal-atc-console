@@ -41,7 +41,7 @@ key prefix (`atc` by default).
 | Stream | Event type | Written by | Read by (consumer group) |
 | --- | --- | --- | --- |
 | `plugin-presence` | `plugin.connected`, `plugin.disconnected` | `gateway` | `flight` projector (`flight-projection`), `recording` (`flight-recorders`) |
-| `plugin-telemetry` | `plugin.telemetry` | `gateway` | `flight` projector, `surveillance` (`surveillance-workers`), `activation` (`activation-observers`), `panel` tiles (`panel-projectors`), `recording` |
+| `plugin-telemetry` | `plugin.telemetry` | `gateway` | `flight` projector, `surveillance` (`surveillance-workers`), `activation` (`activation-observers`), `panel` tiles (`panel-projectors`), `traffic` (`traffic-publishers`), `recording` |
 | `plugin-weather` | `weather.reported` | `gateway` | `weather` (`weather-workers`), `recording` |
 | `plugin-panel` | `plugin.panel_request` | `gateway` | `panel` (`panel-workers`) |
 | `stt-completed` | `stt.completed` | `gateway` (spoken turn), `panel` (typed turn) | `routing` (`routing-workers`), `flight` projector, `conversation` (`conversation-writers`), `recording` |
@@ -209,16 +209,18 @@ controller inputs ([`activation/worker.go`](../../internal/activation/worker.go)
 ## Path 3: the aircraft moves
 
 The gateway publishes at most one telemetry report per connection every
-500 ms on `plugin-telemetry`. Four consumers read it independently:
+500 ms on `plugin-telemetry`. Five consumers read it independently, each with
+different flights handled side by side:
 
 - `flight` updates the flight record (position, tuned frequency, airport).
 - `surveillance` files the reporter's own position into the picture of each
   nearby cell. What its TCAS saw is not read.
 - `activation` emits a `world_changed` input (kind `position_report`) to each
   role with interest in the flight, at most once per two-second window. The
-  window is part of the event ID, so two consoles produce one input. Different
-  flights are handled side by side here, in `flight` and in `surveillance`.
-- `panel` pushes the tile values the in-sim panel shows.
+  window is part of the event ID, so two consoles produce one input.
+- `panel` pushes the tile values the in-sim panel shows, to pilots only.
+- `traffic` relays a pilot's report to the cockpits near it that draw traffic,
+  and sends that pilot the AI aircraft near them.
 
 Most `world_changed` inputs are declined by the role in microseconds. The
 runtime records such a turn without bumping the state version, so a slow model

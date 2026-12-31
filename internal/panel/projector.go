@@ -41,9 +41,14 @@ type Projector struct {
 	config  ProjectorConfig
 	log     *slog.Logger
 
+	late event.Late
+
 	mu    sync.Mutex
-	bay   bay
 	shown map[string]time.Time
+	// counting guards bay, and is held while it is counted, so that flights due
+	// at the same moment share one count.
+	counting sync.Mutex
+	bay      bay
 }
 
 func NewProjector(flights *flight.Flights, stream event.Stream,
@@ -60,7 +65,7 @@ func NewProjector(flights *flight.Flights, stream event.Stream,
 	if cfg.BayFor <= 0 {
 		cfg.BayFor = 5 * time.Second
 	}
-	cfg.Pace = cfg.Pace.Or(16)
+	cfg.Pace = cfg.Pace.Or(64)
 	if cfg.Now == nil {
 		cfg.Now = func() time.Time { return time.Now().UTC() }
 	}
@@ -73,11 +78,15 @@ func NewProjector(flights *flight.Flights, stream event.Stream,
 	}, nil
 }
 
+// tileLanes is how many flights' tiles are drawn at once. Nearly all of the work
+// is waiting on Redis.
+const tileLanes = 16
+
 func (p *Projector) Run(ctx context.Context) error {
 	return (&event.Subscription{
 		Stream: gateway.TelemetryStream, Group: ProjectorGroup,
 		Consumer: p.config.Consumer, Pace: p.config.Pace,
-	}).Follow(ctx, p.stream, p.processAll)
+	}).FollowByFlight(ctx, p.stream, tileLanes, gateway.ReportedFlight, p.Process)
 }
 
 const ProjectorGroup = "panel-projectors"
@@ -98,25 +107,34 @@ type bay struct {
 	at    time.Time
 }
 
-func (p *Projector) processAll(ctx context.Context, deliveries []event.Delivery) error {
-	for _, delivery := range deliveries {
-		if err := p.Process(ctx, delivery); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// Process turns one position report into what the panel shows.
+// Process turns the last of one flight's waiting position reports into what the
+// panel shows. An aircraft the console flies has nobody looking at a panel.
 //
 // Always acknowledged: a report that could not be rendered is replaced by the
 // next one, and holding the queue for it would delay other aircraft's tiles.
-func (p *Projector) Process(ctx context.Context, delivery event.Delivery) error {
-	report, ok := event.Read[gateway.TelemetryReport](delivery.Event, event.TypePluginTelemetry)
-	if ok && report.FlightID != "" && report.State != nil && p.due(report.FlightID) {
-		p.show(ctx, report)
+func (p *Projector) Process(ctx context.Context, deliveries []event.Delivery) error {
+	entries := make([]string, 0, len(deliveries))
+	var newest gateway.TelemetryReport
+	for _, delivery := range deliveries {
+		entries = append(entries, delivery.EntryID)
+		report, ok := event.Read[gateway.TelemetryReport](delivery.Event, event.TypePluginTelemetry)
+		if !ok || report.FlightID == "" || report.State == nil {
+			continue
+		}
+		if newest.FlightID == "" || report.ObservedAt.After(newest.ObservedAt) {
+			newest = report
+		}
 	}
-	return p.stream.Ack(ctx, gateway.TelemetryStream, ProjectorGroup, delivery.EntryID)
+	if newest.FlightID != "" && !flight.Simulated(newest.FlightID) && p.due(newest.FlightID) {
+		p.show(ctx, newest)
+	}
+	if err := p.stream.Ack(ctx, gateway.TelemetryStream, ProjectorGroup, entries...); err != nil {
+		return err
+	}
+	now := time.Now()
+	p.late.Finished(deliveries, now)
+	p.late.Say(now, p.log, "panel tiles are behind: position reports waited to be drawn")
+	return nil
 }
 
 // show sends one flight everything the panel's tiles are drawn from.
@@ -147,15 +165,12 @@ func (p *Projector) due(flightID string) bool {
 
 // aircraft is how many the facility is working, counted rarely and remembered.
 func (p *Projector) aircraft(ctx context.Context) int {
+	p.counting.Lock()
+	defer p.counting.Unlock()
 	now := p.config.Now()
-	p.mu.Lock()
 	if now.Sub(p.bay.at) < p.config.BayFor {
-		count := p.bay.count
-		p.mu.Unlock()
-		return count
+		return p.bay.count
 	}
-	p.mu.Unlock()
-
 	records, err := p.flights.List(ctx)
 	if err != nil {
 		return 0
@@ -166,9 +181,7 @@ func (p *Projector) aircraft(ctx context.Context) int {
 			count++
 		}
 	}
-	p.mu.Lock()
 	p.bay = bay{count: count, at: now}
-	p.mu.Unlock()
 	return count
 }
 

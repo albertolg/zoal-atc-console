@@ -43,6 +43,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		if m.reachedTower(ctx, state, input) {
 			rec.Add(eventHandoffDone, handoffDone{})
 		}
+		// Its gate stays its own while Tower has it. One lost meanwhile is put right
+		// when it is back on this frequency.
+		m.renewStand(ctx, rec, state, input)
 		if outcome, decided, err := m.watchPavementAway(ctx, rec, state, input); decided || err != nil {
 			return outcome, err
 		}
@@ -84,6 +87,9 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 		// It keeps what it still holds and takes nothing more until the way is clear.
 		m.renewHeld(ctx, rec, input)
 	}
+	// Ahead of everything below that ends the turn, so that no wait on the way costs it
+	// its gate.
+	gateLost := m.renewStand(ctx, rec, state, input)
 
 	if outcome, decided, err := m.watchHoldShort(ctx, rec, field, state, instruction, input); decided || err != nil {
 		return outcome, err
@@ -96,6 +102,10 @@ func (m *Module) observe(ctx context.Context, state State, input contract.Input)
 	}
 	if state.Merge != nil && !state.HandedToTower && state.AwayAtTower == "" && state.OfferedToTower == "" {
 		return m.watchMerge(ctx, rec, field, state, input)
+	}
+	// Before it is held for the aircraft ahead, which may be the one on its gate.
+	if outcome, decided, err := m.watchGate(ctx, rec, field, state, input, gateLost); decided || err != nil {
+		return outcome, err
 	}
 	// Two bound for one junction from different sides are put in order before either is
 	// stopped for what is ahead of it.
@@ -278,8 +288,9 @@ func (m *Module) offerCrossing(ctx context.Context, rec *recorder, state State, 
 	if instruction.owesHoldShorts() {
 		return m.askForHoldShorts(rec, state, input)
 	}
-	reservedTo, clear := m.takeOnward(ctx, input, field, instruction, runway)
+	reservedTo, clear, refused := m.askOnward(ctx, input, field, instruction, runway)
 	if !clear {
+		noteRefused(rec, state, refusedBy(input, refused))
 		// It waits at the line, and is offered once there is a way on.
 		return rec.Silent("ground_crossing_waits_for_the_way_on")
 	}
@@ -508,6 +519,12 @@ func (m *Module) handleTimer(ctx context.Context, state State, stateVersion uint
 			// Tower's aircraft now, so its taxi readback is not chased.
 			return rec.Silent("ground_handed_to_tower")
 		}
+		if state.SpacingHeld != "" || state.RampHeld != "" {
+			// Told to hold since: "verify, continue taxi" would send it on. It is
+			// asked once it has been told to continue (G189).
+			return rec.Silent("ground_held_before_its_readback",
+				readbackTimer(state.Taxi.ID, input.Since(), state.Taxi.Words()))
+		}
 		if state.reminderInLine(input.Since()) {
 			return rec.Silent("ground_reminder_waiting_for_the_channel",
 				readbackTimer(state.Taxi.ID, input.Since(), state.Taxi.Words()))
@@ -680,15 +697,25 @@ func (m *Module) resumeHeldTaxi(ctx context.Context, state State, input contract
 	if err != nil {
 		return contract.Outcome{}, err
 	}
+	var waitsFor []string
 	for _, event := range outcome.Events {
-		if event.Kind == eventTaxiIssued {
+		switch event.Kind {
+		case eventTaxiIssued:
 			return outcome, nil
+		case eventTaxiHeldForTraffic:
+			held, err := contract.DecodeEvent[taxiHeldForTraffic](contract.RoleGround, event)
+			if err != nil {
+				return contract.Outcome{}, err
+			}
+			waitsFor = held.waitsFor()
 		}
 	}
 	if rerouted, decided, err := m.rerouteHeld(ctx, state, input); decided || err != nil {
 		return rerouted, err
 	}
-	return contract.Outcome{NoActionReason: "ground_still_held_for_traffic"}, nil
+	rec := &recorder{}
+	noteRefused(rec, state, waitsFor)
+	return rec.Silent("ground_still_held_for_traffic")
 }
 
 // followsTheChange is the runway now in use, for an aircraft held since it asked for

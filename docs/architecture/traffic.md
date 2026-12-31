@@ -1036,6 +1036,33 @@ cockpit at Toronto 42,470 repeats among 89,580 AI targets in 48 minutes,
 and a frame twice each interval: adding a console added load to every
 cockpit. Shared, any number of consoles send what one would.
 
+### Keeping up
+
+The publisher and the panel's projector each read every aircraft's telemetry.
+Both once handled one report at a time, and neither caught up again once it was
+behind: in the load tests of 31 December 2026 the publisher stood 20,000 reports
+behind, which is all the stream keeps, with 113 pilots at Denver, and both did
+with 469 AI aircraft and 80 pilots at ten fields. A cockpit that far behind is
+sent where everybody was.
+
+- **Flights side by side, newest report only.** Both read the stream as
+  surveillance does (`event.Subscription.FollowByFlight`). What waited for a
+  flight becomes one relay, one frame, one set of tiles.
+- **One read of the picture serves a quarter of a second**
+  (`PublisherConfig.PictureFor`). The picture is every aircraft, and a pilot on
+  the ground reports five times a second, so a read for each report grew with
+  the pilots times the aircraft. AI samples are two seconds ahead of the clock,
+  so a cockpit is not shown one late for it.
+- **A relay is two trips to Redis,** however many cockpits it goes to: one to
+  record it for all of them and one to send it (`Streams.PublishEach`). What each
+  client asked for is remembered for five seconds. It was several trips for each
+  cockpit, and a trip costs Redis more than the command it carries
+  (`docs/development/foundations.md`).
+- **No tiles for AI aircraft.** Nobody looks at their panel. In that
+  second run they were 469 of the 549 aircraft it drew for.
+
+Both say in the log when what they handle has waited more than five seconds.
+
 ### How often: measured (#1128)
 
 `make measure-traffic` feeds two kinds of truth to the plugin's own

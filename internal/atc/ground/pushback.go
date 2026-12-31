@@ -365,13 +365,13 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 	if from := input.World.Ownship.Position(); from.Usable() {
 		approval.From = &from
 	}
-	hold := func(where, why string) (contract.Outcome, bool, error) {
+	hold := func(where, why string, by ...string) (contract.Outcome, bool, error) {
 		approval.Held = where
 		already := state.Pushback != nil && !state.Pushback.Approved
 		if !asked && already {
 			return contract.Outcome{NoActionReason: "ground_pushback_still_held"}, false, nil
 		}
-		rec.Add(eventPushbackHeld, pushbackHeld{Approval: approval, Why: why})
+		rec.Add(eventPushbackHeld, pushbackHeld{Approval: approval, Why: why, By: by})
 		outcome, err := rec.instruct(input, contract.CategoryInstruction, pushbackHeldWords(callsign, where),
 			[]contract.Element{contract.Actionless(contract.ElementHoldPosition)})
 		return outcome, false, err
@@ -404,7 +404,7 @@ func (m *Module) approvePushback(ctx context.Context, rec *recorder, state State
 		} else if !m.pushedClear(ctx, input, plan, zones, reservation.Conflicts) {
 			ahead := false
 			if approval.AheadOf, ahead = m.pushAheadOf(ctx, field, input, plan, reservation.Conflicts); !ahead {
-				return hold(conflictsPlace(field, reservation.Conflicts), "reserved")
+				return hold(conflictsPlace(field, reservation.Conflicts), "reserved", refusedBy(input, reservation.Conflicts)...)
 			}
 		}
 	}
@@ -543,15 +543,17 @@ func pushZones(facility, flightID string, until time.Time, path []string) []cont
 const pushedOnto = "pushed onto "
 
 // pushStops is each point a push goes over, ends on or faces, held against every
-// other push from another stand. Two ways onto one point that leave it alike are a
+// other push, from the same stand too. Two ways onto one point that leave it alike are a
 // merge, which two taxis may make one behind the other. A pushed aircraft stops
 // there, so two pushes may not. It is a place of its own so that a taxi past
 // the point is refused by nothing it was not refused by before.
 func pushStops(facility, flightID string, until time.Time, path []string) []contract.SurfaceZone {
 	var zones []contract.SurfaceZone
 	for i := 1; i < len(path); i++ {
-		// No exit, so it merges with nobody (facedJunction).
-		zone := contract.Intersection(facility, flightID, path[0], pushedOnto+path[i], "")
+		// Entered as no other flight does and with no exit, so it merges with nobody
+		// (facedJunction). Entered from the stand, the next push off it was the same
+		// movement, and went out onto the aircraft still standing there (G187).
+		zone := contract.Intersection(facility, flightID, flightID, pushedOnto+path[i], "")
 		zone.Purpose, zone.Until = "pushback", until
 		zones = append(zones, zone)
 	}

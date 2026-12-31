@@ -175,6 +175,11 @@ func (w *Worker) recordWith(ctx context.Context, report gateway.TelemetryReport)
 	return record, found, err
 }
 
+// endedSuffix ends the event ID of every input Ended writes, and of no other
+// input, so the outcomes it leads to can be told from any other
+// (endedSession).
+func endedSuffix(role contract.Role) string { return ":ended:" + string(role) }
+
 // Ended puts one ended session in front of every role, not only the roles the
 // interest record names. That record expires and a controller's private state
 // does not, so a role missing from it could hold the old flight's clearance
@@ -195,11 +200,9 @@ func (w *Worker) Ended(ctx context.Context, delivery event.Delivery) error {
 	}
 	for _, role := range contract.Roles {
 		// Delivered with no station: every role handles the end of a session
-		// before it looks at one. Resolving a station would record the old
-		// flight's outcome at a position, which would then hold the next
-		// flight.
+		// before it looks at one.
 		input := contract.Input{
-			EventID:    delivery.Event.ID + ":" + string(role),
+			EventID:    delivery.Event.ID + endedSuffix(role),
 			Kind:       contract.InputWorldChanged,
 			OccurredAt: ended.At,
 			Flight:     contract.FlightView{ID: ended.FlightID},

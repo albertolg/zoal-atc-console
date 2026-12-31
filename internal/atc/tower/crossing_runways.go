@@ -348,11 +348,7 @@ func roomToGo(on pavement, at geo.Point, arrival contract.Track, ownship contrac
 		}
 	}
 	seconds += math.Sqrt(2 * max(0, roll) / rollMetersPerSecond2)
-	kts := arrival.GroundspeedKts
-	if kts <= 0 {
-		kts = approachKts
-	}
-	return max(finalMeters, goAroundMeters+kts*metersPerNauticalMile/3600*seconds)
+	return roomIn(arrival, seconds)
 }
 
 // turningOff is an aircraft that has landed and is leaving its runway: over the edge

@@ -131,9 +131,13 @@ func TestTrafficLedgerAgreesWithTheMemoryLedger(t *testing.T) {
 			require.NoError(t, err)
 			assert.False(t, due, "a second frame inside the interval")
 
-			seq, err := l.Relayed(ctx, "alpha", "participant:c")
+			seqs, err := l.Relayed(ctx, []string{"alpha", "charlie"}, "participant:c")
 			require.NoError(t, err)
-			assert.Equal(t, plan.Seq+1, seq)
+			assert.Equal(t, []uint64{plan.Seq + 1, 1}, seqs, "each cockpit's own sequence, in order")
+			seq := seqs[0]
+			seqs, err = l.Relayed(ctx, nil, "participant:c")
+			require.NoError(t, err)
+			assert.Empty(t, seqs, "nobody near")
 
 			plan, due, err = l.Frame(ctx, "alpha", t0.Add(time.Second), 500*time.Millisecond,
 				[]traffic.Version{{ID: "ai:1", At: 100}, {ID: "participant:c"}, {ID: "ai:2", At: 7}})

@@ -532,7 +532,7 @@ func (m *Module) adoptPath(ctx context.Context, rec *recorder, field *diagram, s
 		// Somebody else has it. Held as any aircraft is, and not told it is off
 		// its route, because it is not.
 		outcome, err := m.holdRequest(ctx, rec, state, input, input.Flight.Callsign, taxiHeldForTraffic{
-			Where: conflictsPlace(field, reservation.Conflicts), Why: "reserved",
+			Where: conflictsPlace(field, reservation.Conflicts), Why: "reserved", By: refusedBy(input, reservation.Conflicts),
 			Conversation: TaxiConversation{
 				Requested: true, Destination: destinationSlot(instruction), UpdatedAt: input.Since(),
 			},

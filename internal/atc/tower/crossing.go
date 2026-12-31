@@ -70,7 +70,7 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 		})
 		return refusal{reason: "occupied", words: reasonTrafficOnRunway}, true
 	}
-	if arriving, meters, inbound := onFinal(on.runway, byNow(on, m.landingHere(ctx, surface, on, input))); inbound {
+	if arriving, meters, inbound := arrivalBeforeAcross(surface, on, byNow(on, m.landingHere(ctx, surface, on, input)), crossing); inbound {
 		rec.Add(eventRunwayRefused, runwayRefused{
 			Pavement: on.name, Reason: "traffic_on_final", HeldBy: arriving.Callsign,
 		})

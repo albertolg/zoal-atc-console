@@ -511,6 +511,26 @@ func (f *final) roomForBase(ownship contract.AircraftState) bool {
 	return math.Signbit(after) == math.Signbit(left) && math.Abs(after) >= baseMarginNM
 }
 
+// turnsOutBeside reports an aircraft that can be turned back out from its base and stay on
+// its own side of final. The way round is through the outbound course, and at 245 knots it
+// takes three miles toward final first.
+func (f *final) turnsOutBeside(ownship contract.AircraftState) bool {
+	path := f.turnFrom(ownship)
+	side, nearest := math.Copysign(1, path.leftNM), math.Abs(path.leftNM)
+	target := angleBetween(f.extendHeading(ownship), f.trueCourse) * math.Pi / 180
+	path.step(turnLeadSeconds)
+	for elapsed := 0.0; elapsed < 600; elapsed++ {
+		nearest = min(nearest, side*path.leftNM)
+		remaining := math.Mod(target-path.relative+3*math.Pi, 2*math.Pi) - math.Pi
+		if math.Abs(remaining) <= path.rate {
+			break
+		}
+		path.relative += math.Copysign(path.rate, remaining)
+		path.step(1)
+	}
+	return nearest >= baseMarginNM
+}
+
 // tooFastToTurn reports a groundspeed at which the turn from a downwind onto
 // the intercept, at twenty-five degrees of bank, moves an aircraft further
 // across than the downwind is flown beside final leaves room for.
@@ -937,8 +957,10 @@ const (
 	// extension does not fly off the scope.
 	lastBaseNM = interceptMaxNM - 3
 	// widenedNM is how far out an arrival too near the final for its base is widened.
-	// Beyond it a base is given whatever the room.
-	widenedNM = interceptMaxNM + baseOvershootNM - 3
+	// It has the room long before: at 245 knots it gains 1.4 miles beside the final a minute,
+	// and needs four at most. Beyond it a base is given whatever the room, so that nobody
+	// goes out without end.
+	widenedNM = interceptMaxNM + 13
 )
 
 // glidepathFt is the altitude of the glidepath a number of miles from the
@@ -1020,8 +1042,15 @@ func (f *final) extendFirst(ownship contract.AircraftState) bool {
 // what tooHigh allows: what an extension or a three-sixty has to take off.
 // Nothing for one at or below the altitude it joins at.
 func (f *final) excessFt(ownship contract.AircraftState) float64 {
-	if ownship.AltitudeFtMSL <= float64(f.joinAltitude(ownship))+aboveGlidepathFt {
+	outbound, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	onIt := outbound > 0 && math.Abs(left) <= establishedNM && math.Abs(angleBetween(ownship.HeadingDeg, f.trueCourse)) <= establishedDeg
+	if ownship.AltitudeFtMSL <= float64(max(f.interceptFt+f.parallelFt, f.joinGroundFt))+aboveGlidepathFt ||
+		!onIt && ownship.AltitudeFtMSL <= float64(f.joinAltitude(ownship))+aboveGlidepathFt {
 		return 0
+	}
+	if onIt {
+		// The sector altitude is where it joins, and it has: what is left is the glidepath.
+		return ownship.AltitudeFtMSL - f.glidepathFt(outbound) - aboveGlidepathFt
 	}
 	join, _ := f.joinAhead(ownship)
 	return f.heightAtJoinFt(ownship) - f.glidepathFt(join) - aboveGlidepathFt
