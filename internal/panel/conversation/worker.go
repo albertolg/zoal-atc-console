@@ -24,6 +24,12 @@ type Listeners interface {
 	List(ctx context.Context) ([]flight.Record, error)
 }
 
+// ChannelListeners is a list that can be read one channel at a time
+// (flight.Flights). One that cannot is read whole.
+type ChannelListeners interface {
+	On(ctx context.Context, flightID string, channel contract.FrequencyHz) ([]flight.Record, error)
+}
+
 type WorkerConfig struct {
 	Consumer string
 	event.Pace
@@ -138,7 +144,13 @@ func (w *Worker) overheard(ctx context.Context, flightID, entryID string, entry 
 	if w.listeners == nil || channel == 0 {
 		return nil
 	}
-	records, err := w.listeners.List(ctx)
+	var records []flight.Record
+	var err error
+	if narrow, ok := w.listeners.(ChannelListeners); ok {
+		records, err = narrow.On(ctx, flightID, channel)
+	} else {
+		records, err = w.listeners.List(ctx)
+	}
 	if err != nil {
 		return err
 	}

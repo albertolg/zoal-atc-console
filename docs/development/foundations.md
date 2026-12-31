@@ -60,6 +60,14 @@ outside this package and `cmd/console` sees a raw client.
 - [`client.go`](../../internal/redis/client.go) — `Open(ctx, Config{Addr, Prefix})`
   connects and pings. `Client.Key(parts...)` builds `prefix:part:part`, so
   several deployments or tests can share one server.
+  An address that is a path, or starts `unix://`, is a Unix socket; anything
+  else is `host:port`. The consoles `make dev` runs reach Redis over a socket on
+  a volume the two share (`docker-compose.yml`), because Redis has one thread and
+  spent much of it delivering packets across Docker's bridge. Measured on one
+  machine: a round trip cost that thread about 12 µs over the bridge and 5.5 µs
+  over the socket, and with 296 AI aircraft at six fields and two consoles it was
+  43% busy over the bridge and 36% over the socket, for the same commands.
+  Redis's I/O threads did not help: the main thread stayed at 44% with four.
 - [`memory.go`](../../internal/redis/memory.go) — with an empty address, `Open`
   starts a miniredis server inside the process and connects to it. The same
   store code runs against it. Nothing survives a restart and no second console

@@ -2,6 +2,7 @@ package flight_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -437,4 +438,48 @@ func TestThePilotsAndTheSpeakerAnswerAsTheWholeListDoes(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, flight.Audible(hearers, far, ground, flight.DefaultFreshness, now), "out of the pilot's range")
 	assert.Len(t, hearers, 2, "the pilot and the speaker, not the other aircraft the console flies")
+}
+
+// Who else hears a transmission turns on the flights on its channel and the
+// speaker, so those are all that is read: the answer is the one the whole list
+// gives, when the speaker is on another channel and when nobody has seen it too.
+func TestTheChannelsFlightsAndTheSpeakerAnswerAsTheWholeListDoes(t *testing.T) {
+	projected := store(t)
+	ctx, now := t.Context(), time.Now()
+	const ground, tower = contract.FrequencyHz(121_900_000), contract.FrequencyHz(118_700_000)
+	see := func(id string, channel contract.FrequencyHz, latitude, longitude float64) {
+		require.NoError(t, projected.Opened(ctx, id, "install-"+id, 0, now))
+		require.NoError(t, projected.Observe(ctx, flight.Observation{FlightID: id, ObservedAt: now,
+			ActiveFrequencyHz: channel,
+			Ownship:           contract.AircraftState{LatitudeDeg: latitude, LongitudeDeg: longitude, AltitudeFtMSL: 373, OnGround: true}}))
+	}
+	near, far := flight.SimulatedPrefix+"JZA450", flight.SimulatedPrefix+"DAL1149"
+	see("ottawa", ground, 45.320, -75.665)
+	see(near, ground, 45.326, -75.646)
+	see(far, ground, 35.042, -89.977)
+	see("airborne", tower, 45.330, -75.660)
+	flights := flight.New(projected, &lease{held: true}, flight.FlightsConfig{})
+
+	everybody, err := flights.List(ctx)
+	require.NoError(t, err)
+	ids := func(records []flight.Record) []string {
+		out := make([]string, len(records))
+		for i, record := range records {
+			out[i] = record.ID
+		}
+		slices.Sort(out)
+		return out
+	}
+	for _, channel := range []contract.FrequencyHz{ground, tower} {
+		for _, speaker := range []string{"ottawa", near, far, "airborne", "never-seen"} {
+			on, err := flights.On(ctx, speaker, channel)
+			require.NoError(t, err)
+			assert.Equal(t, ids(flight.Listening(everybody, speaker, channel, flight.DefaultFreshness, now)),
+				ids(flight.Listening(on, speaker, channel, flight.DefaultFreshness, now)), "%s on %d", speaker, channel)
+		}
+	}
+	on, err := flights.On(ctx, "airborne", ground)
+	require.NoError(t, err)
+	assert.Len(t, on, 4, "the three on Ground and the speaker, who is on Tower")
+	assert.True(t, on[0].Connected, "who holds it is read for these as for the whole list")
 }

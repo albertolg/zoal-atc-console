@@ -104,7 +104,16 @@ func (o *startedOutage) ProcessHook(next redisgo.ProcessHook) redisgo.ProcessHoo
 }
 
 func (o *startedOutage) ProcessPipelineHook(next redisgo.ProcessPipelineHook) redisgo.ProcessPipelineHook {
-	return next
+	return func(ctx context.Context, cmds []redisgo.Cmder) error {
+		key := o.key.Load()
+		if key == nil || !slices.ContainsFunc(cmds, func(cmd redisgo.Cmder) bool { return slices.Contains(cmd.Args(), any(*key)) }) {
+			return next(ctx, cmds)
+		}
+		for _, cmd := range cmds {
+			cmd.SetErr(errStartedOutage)
+		}
+		return errStartedOutage
+	}
 }
 
 // startedRig is one console's fleet, started as the console starts it.

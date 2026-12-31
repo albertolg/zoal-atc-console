@@ -12,6 +12,10 @@ import (
 // Config identifies one Redis deployment and its key namespace. An empty
 // Addr is a Redis server inside this process: see InMemory.
 type Config struct {
+	// Addr is host:port, or the path of a Unix socket Redis listens on (unix://
+	// before it, or a leading slash). A console on Redis's own machine reaches it
+	// over the socket for less of Redis's one thread than over TCP
+	// (docs/development/foundations.md, "Redis").
 	Addr     string
 	Password string
 	DB       int
@@ -53,8 +57,9 @@ func Open(ctx context.Context, cfg Config) (*Client, error) {
 		}
 		cfg.Addr = inProcess.addr()
 	}
+	network, addr := dial(cfg.Addr)
 	raw := redisgo.NewClient(&redisgo.Options{
-		Addr: cfg.Addr, Password: cfg.Password, DB: cfg.DB,
+		Network: network, Addr: addr, Password: cfg.Password, DB: cfg.DB,
 	})
 	if err := raw.Ping(ctx).Err(); err != nil {
 		_ = raw.Close()
@@ -64,10 +69,21 @@ func Open(ctx context.Context, cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("redis: connect to %s: %w", cfg.Addr, err)
 	}
 	blocking := redisgo.NewClient(&redisgo.Options{
-		Addr: cfg.Addr, Password: cfg.Password, DB: cfg.DB,
+		Network: network, Addr: addr, Password: cfg.Password, DB: cfg.DB,
 		PoolSize: blockingPoolSize,
 	})
 	return &Client{raw: raw, blocking: blocking, prefix: strings.TrimSuffix(cfg.Prefix, ":"), memory: inProcess}, nil
+}
+
+// dial is how an address is reached: a Unix socket for a path, TCP otherwise.
+func dial(addr string) (network, address string) {
+	if path, ok := strings.CutPrefix(addr, "unix://"); ok {
+		return "unix", path
+	}
+	if strings.HasPrefix(addr, "/") {
+		return "unix", addr
+	}
+	return "tcp", addr
 }
 
 // InMemory reports whether this client's Redis lives inside this process.

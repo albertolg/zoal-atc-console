@@ -169,6 +169,13 @@ type PilotStore interface {
 	ListPilots(ctx context.Context) ([]Record, error)
 }
 
+// ChannelStore is a Store that can read the flights on one channel without
+// reading the rest: every flight tuned to it or keying it, and perhaps some
+// that have left it.
+type ChannelStore interface {
+	ListOn(ctx context.Context, channel contract.FrequencyHz) ([]Record, error)
+}
+
 // Ownership reports which console instance holds a flight's socket. The
 // gateway's lease store is the production implementation.
 type Ownership interface {
@@ -298,6 +305,39 @@ func (f *Flights) Hearers(ctx context.Context, flightID string) ([]Record, error
 	records, err := f.Pilots(ctx)
 	if err != nil || !Simulated(flightID) {
 		return records, err
+	}
+	speaker, found, err := f.Get(ctx, flightID)
+	if err != nil {
+		return nil, err
+	}
+	if found {
+		records = append(records, speaker)
+	}
+	return records, nil
+}
+
+// On is what Listening needs to answer for flightID on channel: the flights on
+// that channel, and flightID's own record. Some may have left the channel;
+// Addressable says which have not.
+//
+// Every transmission goes to the others on its channel, and every line said is
+// written to their records. Asking the whole list for that read every flight
+// 13 times a second with 283 AI aircraft
+// (docs/development/routing-and-delivery.md, "Acknowledging").
+func (f *Flights) On(ctx context.Context, flightID string, channel contract.FrequencyHz) ([]Record, error) {
+	store, ok := f.store.(ChannelStore)
+	if !ok {
+		return f.List(ctx)
+	}
+	records, err := store.ListOn(ctx, channel)
+	if err != nil {
+		return nil, err
+	}
+	if records, err = f.complete(ctx, records); err != nil {
+		return nil, err
+	}
+	if slices.ContainsFunc(records, func(r Record) bool { return r.ID == flightID }) {
+		return records, nil
 	}
 	speaker, found, err := f.Get(ctx, flightID)
 	if err != nil {

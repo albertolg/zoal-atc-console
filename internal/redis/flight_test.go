@@ -269,3 +269,54 @@ func TestThePilotsAreListedWithoutTheConsolesOwnAircraft(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, everybody, 4)
 }
+
+// Who hears a channel is asked for every transmission, and most flights are on
+// another: only the channel's own list is read. A flight that retunes leaves
+// the list it was on, and one keying a channel is on that one too.
+func TestTheFlightsOnAChannelAreListedWithoutTheOthers(t *testing.T) {
+	t.Run("redis", func(t *testing.T) {
+		store, _ := flightRecordStore(t, time.Hour)
+		theFlightsOnAChannel(t, store)
+	})
+	t.Run("standalone", func(t *testing.T) {
+		client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: "", Prefix: redistest.Prefix(t)})
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = client.Close() })
+		theFlightsOnAChannel(t, redisstore.NewFlightStore(client, time.Hour))
+	})
+}
+
+func theFlightsOnAChannel(t *testing.T, store *redisstore.FlightStore) {
+	ctx, now := t.Context(), time.Now()
+	const ground, tower = contract.FrequencyHz(121_900_000), contract.FrequencyHz(118_700_000)
+	tuned := func(id string, channel contract.FrequencyHz, after time.Duration) {
+		require.NoError(t, store.Observe(ctx, flight.Observation{
+			FlightID: id, ObservedAt: now.Add(after), ActiveFrequencyHz: channel,
+		}))
+	}
+	on := func(channel contract.FrequencyHz) []string {
+		records, err := store.ListOn(ctx, channel)
+		require.NoError(t, err)
+		ids := make([]string, len(records))
+		for i, record := range records {
+			ids[i] = record.ID
+		}
+		return ids
+	}
+	tuned("ACA252", ground, 0)
+	tuned("N172SP", ground, time.Second)
+	tuned("JZA450", tower, 2*time.Second)
+	assert.Equal(t, []string{"N172SP", "ACA252"}, on(ground), "newest first, as the whole list is")
+	assert.Equal(t, []string{"JZA450"}, on(tower))
+
+	tuned("ACA252", tower, 3*time.Second)
+	assert.Equal(t, []string{"N172SP"}, on(ground), "it has left")
+	assert.Equal(t, []string{"ACA252", "JZA450"}, on(tower))
+
+	tuned("ACA252", ground, time.Second)
+	assert.Equal(t, []string{"N172SP"}, on(ground), "an older report arriving late moves nobody")
+
+	require.NoError(t, store.Captured(ctx, "JZA450", 1, flight.Keyed{FrequencyHz: ground, At: now.Add(4 * time.Second)}))
+	assert.Equal(t, []string{"JZA450", "N172SP"}, on(ground), "keying a channel is being on it")
+	assert.Empty(t, on(contract.FrequencyHz(120_100_000)))
+}

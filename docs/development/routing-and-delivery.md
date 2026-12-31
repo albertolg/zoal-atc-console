@@ -565,8 +565,16 @@ aircraft at ten fields, each with scripted pilots listening, Redis's one thread 
 had put about 40% of its commands in these lists, read some 25 times a second.
 Whether a person hears a channel turns on the real pilots and the speaker alone,
 so that is asked of `flight.Flights.Pilots` or `Hearers`, which never read an AI
-aircraft's record, lease or plan. Only what goes to every aircraft on a channel,
-the party line and each listener's radio log, still reads `List`.
+aircraft's record, lease or plan.
+
+What goes to every aircraft on a channel, the party line and each listener's
+radio log, read `List` until 31 December 2026: with 283 AI aircraft that was
+every flight read 13 times a second, a fifth of the time Redis spent running
+commands. Redis now keeps the flights on each channel (`flights:on:<Hz>`),
+written in the trip that already indexed each report, and both ask
+`flight.Flights.On`. A flight is taken off the list it was on when it retunes. It
+may be on a list it has left, never off one it is on, and `Addressable` reads the
+record to say which.
 
 `make test-load` exercises this package with a bank of aircraft on one
 frequency.
