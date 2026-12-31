@@ -205,7 +205,7 @@ for Mac, Windows and Linux computers with neither Docker nor Redis
 | Flag | Environment | Default |
 | --- | --- | --- |
 | `-addr` | `ZOAL_ATC_ADDR` | `:8765` |
-| `-redis` | `ZOAL_ATC_REDIS` | none: Redis runs inside the process and nothing persists |
+| `-redis` | `ZOAL_ATC_REDIS` | none: Redis runs inside the process and nothing persists. `host:port`, or the path of a Unix socket Redis listens on |
 | `-prefix` | `ZOAL_ATC_PREFIX` | `atc` |
 | `-instance` | `ZOAL_ATC_INSTANCE` | generated hostname/PID |
 | `-xplane` | `ZOAL_ATC_XPLANE` | `/Users/dzou/X-Plane 12`; required |

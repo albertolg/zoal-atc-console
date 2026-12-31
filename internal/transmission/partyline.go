@@ -27,6 +27,21 @@ type PilotListeners interface {
 	Hearers(ctx context.Context, flightID string) ([]flight.Record, error)
 }
 
+// ChannelListeners is a list that can be read one channel at a time
+// (flight.Flights). One that cannot is read whole.
+type ChannelListeners interface {
+	On(ctx context.Context, flightID string, channel contract.FrequencyHz) ([]flight.Record, error)
+}
+
+// on is the flights that settle who else hears what is said to or by flightID
+// on channel.
+func on(ctx context.Context, listeners Listeners, flightID string, channel contract.FrequencyHz) ([]flight.Record, error) {
+	if narrow, ok := listeners.(ChannelListeners); ok {
+		return narrow.On(ctx, flightID, channel)
+	}
+	return listeners.List(ctx)
+}
+
 // hearers is the flights that settle whether a real pilot hears what is said
 // to or by flightID.
 func hearers(ctx context.Context, listeners Listeners, flightID string) ([]flight.Record, error) {
@@ -126,7 +141,7 @@ func (w *Worker) othersOn(ctx context.Context, addressee string, channel contrac
 	if !ok {
 		return nil
 	}
-	records, err := listeners.List(ctx)
+	records, err := on(ctx, listeners, addressee, channel)
 	if err != nil {
 		w.log.Warn("transmission not shared on the frequency", "flight_id", addressee, "error", err)
 		return nil

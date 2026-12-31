@@ -288,7 +288,8 @@ container-provider:
 # consoles against Redis. Neither console publishes its own port: HAProxy alone
 # owns host loopback :8765 and discovers the replicas by service name, which is
 # the same origin the local plugin and Cloudflare Tunnel use. Redis and HAProxy
-# are started only if they are not running and never recreated; the consoles are
+# are started only if they are not running and never recreated, except a Redis
+# from before the consoles reached it over a socket (redis-socket); the consoles are
 # then watched, and a pull or an edit under cmd/, internal/ or go.mod rebuilds
 # the image and replaces them one at a time (scripts/rollout.sh), so there is
 # always a healthy console holding sockets. Ctrl-C stops watching and leaves
@@ -296,14 +297,29 @@ container-provider:
 .PHONY: dev
 dev: container-provider ## Run Redis, two full consoles and the localhost:8765 load balancer, rolling the consoles on every change
 	$(COMPOSE_ENV) docker compose up -d --no-recreate redis haproxy
+	@$(MAKE) -s --no-print-directory redis-socket
 	$(COMPOSE_ENV) ROLLOUT_PINNED="$(COMPOSE_PINNED)" scripts/rollout.sh --watch
 
+# The consoles reach Redis over a Unix socket (docker-compose.yml). A Redis
+# container made before that has none, and a console pointed at it never becomes
+# healthy, so that Redis is recreated, once. Its append-only file is on a volume
+# Compose keeps, so every flight in progress is read back; the consoles running
+# lose Redis for as long as it takes to load, and reconnect.
+.PHONY: redis-socket
+redis-socket:
+	@docker compose exec -T redis test -S /sock/redis.sock 2>/dev/null || { \
+		echo "redis has no socket for the consoles yet: recreating it (its data is kept)"; \
+		$(COMPOSE_ENV) docker compose up -d redis; \
+		until docker compose exec -T redis test -S /sock/redis.sock 2>/dev/null && \
+			docker compose exec -T redis redis-cli ping 2>/dev/null | grep -q PONG; do sleep 0.5; done; \
+		echo "redis ready, with its socket"; }
+
 .PHONY: rollout
-rollout: container-provider ## Rebuild the console and replace its replicas one at a time, each after its replacement is healthy
+rollout: container-provider redis-socket ## Rebuild the console and replace its replicas one at a time, each after its replacement is healthy
 	$(COMPOSE_ENV) ROLLOUT_PINNED="$(COMPOSE_PINNED)" scripts/rollout.sh
 
 .PHONY: scale
-scale: container-provider ## Run REPLICAS consoles (REPLICAS=2), configured exactly as make dev configures them; the rollout keeps the count
+scale: container-provider redis-socket ## Run REPLICAS consoles (REPLICAS=2), configured exactly as make dev configures them; the rollout keeps the count
 	@test -n "$(REPLICAS)" || { echo "usage: make scale REPLICAS=<n>" >&2; exit 2; }
 	$(COMPOSE_ENV) docker compose up -d --no-deps --no-build --no-recreate --scale console=$(REPLICAS) console
 
