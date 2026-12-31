@@ -290,7 +290,7 @@ func TestAnOutageIsNeverReadAsAnAnswer(t *testing.T) {
 			assert.False(t, due)
 			return plan, err
 		},
-		"relay traffic":  func(ctx context.Context) (any, error) { return sent.Relayed(ctx, "flight-1", "flight-2") },
+		"relay traffic":  func(ctx context.Context) (any, error) { return sent.Relayed(ctx, []string{"flight-1"}, "flight-2") },
 		"is a relay due": func(ctx context.Context) (any, error) { return sent.RelayDue(ctx, "flight-1", now, time.Second) },
 		"extend a trail": func(ctx context.Context) (any, error) {
 			return nil, trails.Extend(ctx, "flight-1", flight.TrailPoint{At: now, LatitudeDeg: 45, LongitudeDeg: -75})

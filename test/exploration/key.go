@@ -149,6 +149,7 @@ var fineWindows = map[string]time.Duration{
 	"wayWantedSince":     90 * time.Second,                                 // tower: wayAwaited
 	"approachReadBackAt": time.Minute,                                      // approach: unableAfter
 	"triedAt":            time.Minute, "alertUnplayedAt": 30 * time.Second, // approach: triedAgainAfter, alertedAgainAfter
+	"standHeldAt": 10 * time.Minute, "standLostAt": 15 * time.Second, // ground/gate_kept.go: standRenewal, gateLookAgain
 }
 
 // span is a duration as a state tells it apart: which of the policy windows it

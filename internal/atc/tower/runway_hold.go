@@ -15,7 +15,7 @@ func (m *Module) refuse(ctx context.Context, rec *recorder, input contract.Input
 	track, busy := m.occupant(ctx, on.runway, input)
 	if purpose == purposeArrival {
 		// An arrival is separated at the threshold, not now (3-10-6).
-		track, busy = m.landingTraffic(ctx, on, input)
+		track, busy = m.landingTraffic(ctx, surface, on, input)
 	}
 	if busy {
 		rec.Add(eventRunwayRefused, runwayRefused{

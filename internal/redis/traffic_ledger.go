@@ -108,13 +108,40 @@ func (l *TrafficLedgerStore) Frame(ctx context.Context, pilot string, now time.T
 	return traffic.Plan{Seq: uint64(seq), Send: luaStrings(parts[1]), Removed: luaStrings(parts[2])}, true, nil
 }
 
-func (l *TrafficLedgerStore) Relayed(ctx context.Context, pilot, target string) (uint64, error) {
-	seq, err := recordTrafficRelay.Run(ctx, l.redis.Raw(), []string{l.redis.Key("traffic-sent", pilot)},
-		target, trafficLedgerTTL.Milliseconds()).Int64()
-	if err != nil {
-		return 0, fmt.Errorf("redis traffic ledger: relay to %s: %w", pilot, err)
+func (l *TrafficLedgerStore) Relayed(ctx context.Context, pilots []string, target string) ([]uint64, error) {
+	if len(pilots) == 0 {
+		return nil, nil
 	}
-	return uint64(seq), nil
+	keys := func(pilot string) []string { return []string{l.redis.Key("traffic-sent", pilot)} }
+	ttl := trafficLedgerTTL.Milliseconds()
+	results := make([]*redisgo.Cmd, len(pilots))
+	pipe := l.redis.Raw().Pipeline()
+	for i, pilot := range pilots {
+		results[i] = pipe.EvalSha(ctx, recordTrafficRelay.Hash(), keys(pilot), target, ttl)
+	}
+	_, _ = pipe.Exec(ctx)
+
+	seqs := make([]uint64, len(pilots))
+	recorded := false
+	var first error
+	for i, pilot := range pilots {
+		seq, err := results[i].Int64()
+		if redisgo.HasErrorPrefix(err, "NOSCRIPT") {
+			// A Redis that has not seen the script: Run sends it.
+			seq, err = recordTrafficRelay.Run(ctx, l.redis.Raw(), keys(pilot), target, ttl).Int64()
+		}
+		if err != nil {
+			if first == nil {
+				first = fmt.Errorf("redis traffic ledger: relay to %s: %w", pilot, err)
+			}
+			continue
+		}
+		seqs[i], recorded = uint64(seq), true
+	}
+	if !recorded {
+		return nil, first
+	}
+	return seqs, first
 }
 
 func (l *TrafficLedgerStore) RelayDue(ctx context.Context, pilot string, observed time.Time, interval time.Duration) (bool, error) {

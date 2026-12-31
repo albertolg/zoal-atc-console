@@ -246,7 +246,7 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 	if authoritative && !reservation.Granted {
 		rec.refused = reservation.Conflicts
 		return m.holdRequest(ctx, rec, state, input, callsign, taxiHeldForTraffic{
-			Where: conflictsPlace(field, reservation.Conflicts), Why: "reserved", Conversation: request,
+			Where: conflictsPlace(field, reservation.Conflicts), Why: "reserved", By: refusedBy(input, reservation.Conflicts), Conversation: request,
 		}, change.Reason)
 	}
 

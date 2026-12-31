@@ -149,6 +149,42 @@ func TestAnEnvelopeThatIsNotCompleteIsNotPublished(t *testing.T) {
 	assert.Empty(t, stats)
 }
 
+// Envelopes that go out together each land on their own stream and in the
+// journal, and one that cannot be sent is said without stopping the others.
+func TestEnvelopesPublishedTogetherEachReachTheirStream(t *testing.T) {
+	for name, addr := range map[string]string{"redis": redistest.Addr(), "standalone": ""} {
+		t.Run(name, func(t *testing.T) {
+			client, err := redisstore.Open(t.Context(), redisstore.Config{Addr: addr, Prefix: redistest.Prefix(t)})
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = client.Close() })
+			streams := redisstore.NewStreams(client)
+			require.NoError(t, client.Raw().Set(t.Context(), client.Key("stream", "blocked"), "not a stream", 0).Err())
+
+			err = streams.PublishEach(t.Context(), []event.Addressed{
+				{Stream: "alpha", Event: inputEnvelope(t, "one")},
+				{Stream: "alpha", Event: event.Envelope{ID: "incomplete"}},
+				{Stream: "blocked", Event: inputEnvelope(t, "refused")},
+				{Stream: "bravo", Event: inputEnvelope(t, "two")},
+			})
+			require.ErrorContains(t, err, "incomplete")
+
+			for stream, want := range map[string]string{"alpha": "one", "bravo": "two"} {
+				entries, err := streams.Tail(t.Context(), stream, 10)
+				require.NoError(t, err)
+				assert.Equal(t, []string{want}, deliveredIDs(entries))
+			}
+			flow, err := streams.RecentFlow(t.Context(), 10)
+			require.NoError(t, err)
+			require.Len(t, flow, 3)
+			assert.Equal(t, "alpha", flow[0].Stream)
+
+			require.Error(t, streams.PublishEach(t.Context(), []event.Addressed{
+				{Stream: "blocked", Event: inputEnvelope(t, "refused")}}), "a stream that refused it")
+			require.NoError(t, streams.PublishEach(t.Context(), nil))
+		})
+	}
+}
+
 // The journal is a diagnostic. An event is published whether or not the journal
 // took its copy: an error would have the caller publish it again.
 func TestAJournalThatRefusesACopyDoesNotFailThePublish(t *testing.T) {

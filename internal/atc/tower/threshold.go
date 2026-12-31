@@ -41,8 +41,8 @@ const (
 // landingTraffic is what keeps an arrival from landing: an aircraft on the
 // runway that will not be separated from it at the threshold. An airborne
 // departure that will be 6,000 feet down the runway, or past its end, by then
-// does not count.
-func (m *Module) landingTraffic(ctx context.Context, on pavement, input contract.Input) (contract.Track, bool) {
+// does not count, nor does an aircraft turning off that is clear of the runway already.
+func (m *Module) landingTraffic(ctx context.Context, surface contract.Surface, on pavement, input contract.Input) (contract.Track, bool) {
 	elevation, known := m.fieldElevation(ctx, input)
 	threshold, far, ends := thresholdAndEnd(on)
 	for _, track := range input.World.Tracks {
@@ -52,6 +52,9 @@ func (m *Module) landingTraffic(ctx context.Context, on pavement, input contract
 			continue
 		}
 		if known && ends && departedAhead(track, elevation, threshold, far, input.World.Ownship) {
+			continue
+		}
+		if track.OnGround && m.clearOfIt(ctx, surface, on, input, trackMover(track)) {
 			continue
 		}
 		return track, true

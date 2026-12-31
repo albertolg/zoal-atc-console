@@ -121,17 +121,15 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		return contract.Outcome{}, false, nil
 	}
 	if final.tooHigh(ownship) {
-		if vectoring.Extensions < maxExtensions && extensionCovers(outbound, final.excessFt(ownship)) {
-			// Send it out the other way, where there is room to lose the
-			// height in. Where there is not, an extension would only be a turn
-			// away and a turn back, and the three-sixty is used instead.
-			if outcome, said, kept, err := m.assignLooked(ctx, rec, state, input, final, final.extendHeading(ownship),
-				vectorsAmended{Extended: true}); said || kept || err != nil {
-				return outcome, said, err
-			}
+		// Send it out the other way, where there is room to lose the height in. Where there is
+		// not, an extension would only be a turn away and a turn back, and the three-sixty is
+		// used instead.
+		if outcome, said, done, err := m.outOrRound(ctx, rec, state, input, final, extensionCovers(outbound, final.excessFt(ownship))); done || err != nil {
+			return outcome, said, err
 		}
-		if outcome, orbited, err := m.threeSixty(ctx, rec, state, input, final); orbited || err != nil {
-			return outcome, true, err
+		if final.established(ownship) {
+			// It cannot come down from here, and the next report asks again.
+			return contract.Outcome{}, false, nil
 		}
 	}
 	if !final.joinsInTimeOnceTurned(ownship) && final.betterLater(ownship) && !final.throughFinal(ownship) {
@@ -144,16 +142,8 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 		// Somebody on or turning onto the final too close ahead: the base
 		// carries on, out the other way while extensions last, and the turn
 		// waits for the gap.
-		if vectoring.Extensions < maxExtensions {
-			if outcome, said, kept, err := m.assignLooked(ctx, rec, state, input, final, final.extendHeading(ownship),
-				vectorsAmended{Extended: true}); said || kept || err != nil {
-				return outcome, said, err
-			}
-		}
-		if outcome, orbited, err := m.threeSixty(ctx, rec, state, input, final); orbited || err != nil {
-			return outcome, true, err
-		}
-		return contract.Outcome{}, false, nil
+		outcome, said, _, err := m.outOrRound(ctx, rec, state, input, final, true)
+		return outcome, said, err
 	}
 	if !m.groundAllowsTurnOn(ctx, state, input, final, vectoring.Runway) {
 		// The ground on the intercept is above the aircraft, or above the
@@ -171,6 +161,32 @@ func (m *Module) turnOntoFinal(ctx context.Context, rec *recorder, state State, 
 	// (4-7-10).
 	outcome, err := m.turnOntoVectoredFinal(ctx, rec, state, input, final, procedure, vectoring.Runway)
 	return outcome, true, err
+}
+
+// outOrRound sends an arrival back out the other way while extensions last, or round a
+// three-sixty. One on its base goes round first where the turn out would carry it across the
+// final: there it would meet the arrivals to a parallel, and has no room for its next base.
+// Done is false where neither is given.
+func (m *Module) outOrRound(ctx context.Context, rec *recorder, state State, input contract.Input, f final, outward bool) (outcome contract.Outcome, said, done bool, err error) {
+	vectoring, ownship := state.Vectoring, input.World.Ownship
+	outward = outward && vectoring.Extensions < maxExtensions
+	beside := !vectoring.Base || f.turnsOutBeside(ownship)
+	sentOut := func() (contract.Outcome, bool, bool, error) {
+		outcome, said, kept, err := m.assignLooked(ctx, rec, state, input, f, f.extendHeading(ownship), vectorsAmended{Extended: true})
+		return outcome, said, said || kept, err
+	}
+	if outward && beside {
+		if outcome, said, done, err := sentOut(); done || err != nil {
+			return outcome, said, done, err
+		}
+	}
+	if outcome, orbited, err := m.threeSixty(ctx, rec, state, input, f); orbited || err != nil {
+		return outcome, true, true, err
+	}
+	if outward && !beside {
+		return sentOut()
+	}
+	return contract.Outcome{}, false, false, nil
 }
 
 // turnOn is the turn onto final and the approach clearance with it.

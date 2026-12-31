@@ -120,11 +120,52 @@ func (s *Streams) Publish(ctx context.Context, stream string, envelope event.Env
 	return id, nil
 }
 
+// PublishEach is Publish for several envelopes that go out together, in one trip
+// to Redis. One that failed does not stop the others, and the first failure is
+// the error.
+func (s *Streams) PublishEach(ctx context.Context, outgoing []event.Addressed) error {
+	var first error
+	failed := func(out event.Addressed, err error) {
+		if first == nil {
+			first = fmt.Errorf("redis streams: publish %s to %s: %w", out.Event.ID, out.Stream, err)
+		}
+	}
+	added := make(map[int]*redisgo.StringCmd, len(outgoing))
+	pipe := s.redis.Raw().Pipeline()
+	for i, out := range outgoing {
+		body, journalled, err := streamBodies(out.Event)
+		if err != nil {
+			failed(out, err)
+			continue
+		}
+		added[i] = pipe.XAdd(ctx, &redisgo.XAddArgs{
+			Stream: s.key(out.Stream), MaxLen: StreamCap(out.Stream), Approx: true,
+			Values: map[string]any{"envelope": string(body)},
+		})
+		// Best-effort, as in Publish.
+		pipe.XAdd(ctx, s.journalEntry(out.Stream, journalled))
+	}
+	if len(added) == 0 {
+		return first
+	}
+	_, _ = pipe.Exec(ctx)
+	for i, out := range outgoing {
+		if result, sent := added[i]; sent && result.Err() != nil {
+			failed(out, result.Err())
+		}
+	}
+	return first
+}
+
 func (s *Streams) journal(ctx context.Context, stream string, body []byte) {
-	_, _ = s.redis.Raw().XAdd(ctx, &redisgo.XAddArgs{
+	_, _ = s.redis.Raw().XAdd(ctx, s.journalEntry(stream, body)).Result()
+}
+
+func (s *Streams) journalEntry(stream string, body []byte) *redisgo.XAddArgs {
+	return &redisgo.XAddArgs{
 		Stream: s.key(flowStream), MaxLen: flowMaxLength, Approx: true,
 		Values: map[string]any{"stream": stream, "envelope": string(body)},
-	}).Result()
+	}
 }
 
 // publishOnce puts an envelope on its stream unless one of the same ID was put

@@ -29,8 +29,8 @@ import (
 
 const (
 	// standHoldLife is how long a gate stays held for an aircraft taxiing to
-	// it. Long enough to taxi across any field and park; a hold that outlives
-	// its use expires on its own.
+	// it, from when it was last renewed (renewStand). A hold that outlives its
+	// use expires on its own.
 	standHoldLife = 30 * time.Minute
 	// standOccupiedMeters is how close another aircraft on the ground has to
 	// be to a stand for the stand to be taken.
@@ -163,7 +163,7 @@ func (m *Module) holdStand(ctx context.Context, rec *recorder, input contract.In
 		return true
 	}
 	if taken {
-		rec.Add(eventStandHeld, standHeld{Stand: stand.Name})
+		rec.Add(eventStandHeld, standHeld{Stand: stand.Name, At: input.Since()})
 	}
 	return taken
 }

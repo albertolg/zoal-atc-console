@@ -62,6 +62,7 @@ const (
 	eventGoAroundSeen          = "tower.go_around_seen"
 	eventArrivalOnFinal        = "tower.arrival_on_final"
 	eventRolledOut             = "tower.arrival_on_the_runway"
+	eventTurnedOff             = "tower.arrival_past_the_hold_line"
 	eventHandedOff             = "tower.handed_off"
 	eventHandoffTaken          = "tower.handoff_taken"
 	eventFieldUnavailable      = "tower.field_unavailable"
@@ -272,8 +273,11 @@ type State struct {
 	// OnThePavement is an arrival seen on the ground on its runway. Until then,
 	// being on the ground away from the runway means it has landed short of it,
 	// not turned off it.
-	OnThePavement bool   `json:"onThePavement,omitempty"`
-	HandedTo      string `json:"handedTo,omitempty"`
+	OnThePavement bool `json:"onThePavement,omitempty"`
+	// TurningOff is the runway of an arrival that is clear of it and has given it back, until
+	// it is past the hold line and sent to Ground (turning_off.go).
+	TurningOff string `json:"turningOff,omitempty"`
+	HandedTo   string `json:"handedTo,omitempty"`
 	// HeldShort is a departure this position told to hold short and owes a
 	// takeoff: it is worked from here as the runway clears, without the pilot
 	// having to ask again.
@@ -635,7 +639,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		s.HoldsPavement = payload.Pavement
 		s.HoldPurpose = payload.Purpose
-		s.OnThePavement = false
+		s.OnThePavement, s.TurningOff = false, ""
 
 	case eventRunwayReleased:
 		payload, err := contract.DecodeEvent[runwayReleased](contract.RoleTower, event)
@@ -645,6 +649,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.HoldsPavement == payload.Pavement {
 			s.HoldsPavement = ""
 			s.HoldPurpose = ""
+		}
+		if payload.Reason == reasonClearOfRunway {
+			s.TurningOff = payload.Pavement
 		}
 		if cancelled := s.HeldShort.cancelled(); cancelled != nil && (payload.Reason == reasonDepartureCancelled || cancelled.DidNotGo) {
 			cancelled.Returned = true
@@ -907,6 +914,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 	case eventRolledOut:
 		s.OnThePavement = true
 
+	case eventTurnedOff:
+		s.TurningOff = ""
+
 	case eventGoAroundAcknowledged:
 		// The pilot has made the call Tower's go-around asked for.
 		s.GoAroundAcknowledged = true
@@ -933,6 +943,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		s.HeldShort = nil
 		s.Continuing = nil
 		s.OnFinal = ""
+		s.TurningOff = ""
 		s.Unheard = nil
 		s.HandedTo = string(payload.To)
 		s.Handoff, s.HandoffSaid = payload.Words, payload.Said

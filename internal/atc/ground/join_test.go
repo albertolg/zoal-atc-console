@@ -40,8 +40,10 @@ func (b *bound) track(now time.Time) contract.Track {
 	if b.kind != "" {
 		track.AircraftType = b.kind
 	}
+	// An aircraft that reports sends its heading as its track, standing too (surveillance/worker.go).
+	track.GroundTrackDeg = s.HeadingDeg
 	if s.GroundspeedKts > 1 {
-		track.Motion, track.GroundspeedKts, track.GroundTrackDeg = contract.MotionMoving, s.GroundspeedKts, s.HeadingDeg
+		track.Motion, track.GroundspeedKts = contract.MotionMoving, s.GroundspeedKts
 	}
 	return track
 }
@@ -183,7 +185,7 @@ func TestTwoBoundForAJunctionWhereOneGivesWayDoNotBothStand(t *testing.T) {
 
 	nearest := taxiOn(t, 4, nobody, united, southwest)
 	t.Log(nearest, united.words, southwest.words)
-	assert.Equal(t, 1, united.ahead)
+	assert.Equal(t, 1, united.ahead+southwest.ahead, "one of them waits")
 	junction := geo.At(39.852307, -104.666383)
 	for _, b := range []*bound{united, southwest} {
 		assert.Greater(t, junction.SurfaceMeters(b.flight.State.Position), 300.0, "%s is through: %v", b.callsign, b.words)

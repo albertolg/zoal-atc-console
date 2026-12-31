@@ -28,7 +28,7 @@ func (m *Module) levelUntilJoined(ctx context.Context, state State, input contra
 	turned := input
 	turned.World.Ownship.HeadingDeg, turned.World.Ownship.GroundTrackKnown = f.interceptHeading(input.World.Ownship), false
 	for level := joinFt; level < has; level = (level/1000 + 1) * 1000 {
-		if !m.meetsBeforeJoining(ctx, turned, f, level) {
+		if !m.meetsBeforeJoining(ctx, turned, f, level) && !m.meetsAcross(ctx, turned, f, input.World.Ownship, level) {
 			return level
 		}
 	}

@@ -120,8 +120,9 @@ func TestALevelRaisedOverTheGroundIsAWholeThousandWhereOthersWait(t *testing.T) 
 	assert.Equal(t, 10900, down(10900), "alone it comes down as far as the ground allows")
 	a, _ := swa668(15859, 10000)
 	a.state.Vectoring = &Vectoring{Runway: "35R", Ident: "I35R", AltitudeFt: 9000, Base: true}
-	assert.Equal(t, 10900, a.m.overGroundInThousands(t.Context(), a.state, a.input, 9000, 10900), "and on its base")
+	a.input.World.Ownship.LongitudeDeg = -104.75
+	assert.Equal(t, 10900, a.m.overGroundInThousands(t.Context(), a.state, a.input, 10900), "and on its base, near the final")
 	low, _ := swa668(10950, 10000)
-	assert.Equal(t, 10900, low.m.overGroundInThousands(t.Context(), low.state, low.input, 9000, 10900), "nobody is climbed for this")
-	assert.Equal(t, 9200, low.m.overGroundInThousands(t.Context(), low.state, low.input, 9200, 9200), "where the ground raised nothing")
+	assert.Equal(t, 10900, low.m.overGroundInThousands(t.Context(), low.state, low.input, 10900), "nobody is climbed for this")
+	assert.Equal(t, 9000, low.m.overGroundInThousands(t.Context(), low.state, low.input, 9000), "where the ground raised nothing")
 }

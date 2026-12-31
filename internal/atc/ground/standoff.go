@@ -524,12 +524,53 @@ func (m *Module) roomToPass(ctx context.Context, input contract.Input, track con
 	if !known || !theirsKnown || mine.WingspanFt <= 0 || theirs.WingspanFt <= 0 || theirs.LengthFt <= 0 {
 		return 0, false
 	}
+	clearance, published := taxilaneClearance(max(mine.WingspanFt, theirs.WingspanFt))
+	return (mine.WingspanFt/2+max(theirs.WingspanFt, theirs.LengthFt)/2)*0.3048 + clearance, published
+}
+
+// taxilaneClearance is the clearance for the wider of two wings, in metres.
+func taxilaneClearance(wingspanFt float64) (float64, bool) {
 	for _, group := range taxilaneClearances {
-		if max(mine.WingspanFt, theirs.WingspanFt) < group.wingspanFt {
-			return (mine.WingspanFt/2 + max(theirs.WingspanFt, theirs.LengthFt)/2 + group.clearanceFt) * 0.3048, true
+		if wingspanFt < group.wingspanFt {
+			return group.clearanceFt * 0.3048, true
 		}
 	}
 	return 0, false
+}
+
+// alongItsWayDeg is how far off its taxiway one that stands may point and still count as along it.
+const alongItsWayDeg = 10.0
+
+// passesItsEnds reports room to pass one that stands along its own way, measured from its nose,
+// tail and wingtips with the same published clearance. roomToPass counts its longer half on
+// every side. AAL873 pointed at the junction at O'Hare, and half its wing was counted where its
+// nose was: that made 0.6 metres too few, and 42 departures stood behind the two.
+//
+// The next place on its way has to be further off than its nose, and it has to point there, or
+// it may stand in a turn with its tail out.
+func (m *Module) passesItsEnds(ctx context.Context, input contract.Input, peer joiningPeer, way []geo.Point) bool {
+	mine, known := m.sizes.AircraftSize(ctx, input.World.Ownship.AircraftType)
+	theirs, theirsKnown := m.sizes.AircraftSize(ctx, peer.track.AircraftType)
+	if !known || !theirsKnown || len(peer.way) < 2 {
+		return false
+	}
+	at, half, wing := peer.way[0], theirs.LengthFt*0.3048/2, theirs.WingspanFt*0.3048/2
+	clearance, published := taxilaneClearance(max(mine.WingspanFt, theirs.WingspanFt))
+	if !published || at.SurfaceMeters(peer.way[1]) <= half {
+		return false
+	}
+	ahead := at.BearingTo(peer.way[1])
+	if headingDifference(peer.track.GroundTrackDeg, ahead) > alongItsWayDeg {
+		return false
+	}
+	for _, end := range []geo.Point{
+		at.Destination(ahead, half/1852), at.Destination(ahead+180, half/1852), at.Destination(ahead+90, wing/1852), at.Destination(ahead-90, wing/1852),
+	} {
+		if metersFromWay(end, way) < mine.WingspanFt*0.3048/2+clearance {
+			return false
+		}
+	}
+	return true
 }
 
 // standingNear adds to some aircraft every other one standing still within reach

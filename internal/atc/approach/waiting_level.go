@@ -29,7 +29,7 @@ const waitingClearNM = 2 * terminalMinimumNM
 // Not where a parallel's arrivals join at the level it would wait at (riseFor):
 // it would be level with them instead.
 func (m *Module) waitsAbove(ctx context.Context, state State, input contract.Input, f final) bool {
-	if state.Emergency != nil || state.Approach != nil || state.Vectoring != nil && state.Vectoring.Base ||
+	if state.Emergency != nil || state.Approach != nil || state.Vectoring != nil && state.Vectoring.Base && f.nearBy(input.World.Ownship) ||
 		curvedFinal(f.procedure) || f.parallelAbove {
 		return false
 	}
@@ -50,7 +50,7 @@ func (m *Module) waitsAbove(ctx context.Context, state State, input contract.Inp
 // a thousand feet above it near one already down, if it is not below that, and then the
 // lowest above that nobody else waits at.
 func (m *Module) waitingLevel(ctx context.Context, state State, input contract.Input, wantedFt int) int {
-	return m.freeOfWaiting(ctx, state, input, m.waitingAbove(ctx, state, input, wantedFt))
+	return m.freeOfWaiting(ctx, state, input, m.overGroundInThousands(ctx, state, input, m.waitingAbove(ctx, state, input, wantedFt)))
 }
 
 // waitingAbove is that for the arrivals to its own final alone.
@@ -59,10 +59,7 @@ func (m *Module) waitingAbove(ctx context.Context, state State, input contract.I
 	if input.World.Ownship.AltitudeFtMSL < float64(above-maintainWithinFt) {
 		return wantedFt
 	}
-	f, drawn := m.boundFor(ctx, state, input)
-	if !drawn {
-		f, drawn = m.expectedFinal(ctx, state, input)
-	}
+	f, drawn := m.finalAhead(ctx, state, input)
 	if !drawn || !m.waitsAbove(ctx, state, input, f) {
 		return wantedFt
 	}
@@ -81,10 +78,10 @@ const (
 // freeOfWaiting is the lowest level from levelFt up that Approach has given to no other
 // arrival near this one, and levelFt itself where there is none this aircraft is still
 // above. Where every level is somebody's, it is the one whose holder is farthest away.
-// An arrival with its base or its clearance is kept off nobody's level, and neither is
+// An arrival on its base near the final or with its clearance is kept off nobody's level, and neither is
 // one in distress. The one already given a level keeps it.
 func (m *Module) freeOfWaiting(ctx context.Context, state State, input contract.Input, levelFt int) int {
-	if m.levels == nil || state.Emergency != nil || state.Approach != nil || state.Vectoring != nil && state.Vectoring.Base {
+	if m.levels == nil || state.Emergency != nil || state.Approach != nil || m.comesDownOnBase(ctx, state, input) {
 		return levelFt
 	}
 	ownship, waiting := input.World.Ownship, m.waitingNear(ctx, input)
@@ -131,18 +128,51 @@ func (m *Module) waitingNear(ctx context.Context, input contract.Input) []waitin
 	return waiting
 }
 
-// overGroundInThousands is the level the ground raises a waiting arrival to, groundFt, as
+// overGroundInThousands is the level an arrival waits at where the ground, or the sector
+// altitude over it, keeps it above the altitude its approach is published to be joined at:
 // the next whole thousand where others wait near it. The ground is known in hundreds, and
 // one waiting at 10,900 is a thousand feet from nobody at 10,000 or 11,000. On its base an
 // arrival comes down as far as the ground allows, and none is climbed for this.
-func (m *Module) overGroundInThousands(ctx context.Context, state State, input contract.Input, wantedFt, groundFt int) int {
+//
+// It is measured from the published altitude, because the level an arrival is due
+// (interceptAltitude) has the sector altitude in it already.
+func (m *Module) overGroundInThousands(ctx context.Context, state State, input contract.Input, groundFt int) int {
 	whole := (groundFt + oppositeBaseFt - 1) / oppositeBaseFt * oppositeBaseFt
-	if groundFt <= wantedFt || whole == groundFt || float64(whole) > input.World.Ownship.AltitudeFtMSL ||
-		state.Emergency != nil || state.Approach != nil || state.Vectoring != nil && state.Vectoring.Base ||
+	if whole == groundFt || float64(whole) > input.World.Ownship.AltitudeFtMSL && !assignedLevelIs(state, whole) ||
+		state.Emergency != nil || state.Approach != nil || m.comesDownOnBase(ctx, state, input) ||
 		len(m.waitingNear(ctx, input)) == 0 {
 		return groundFt
 	}
+	f, drawn := m.finalAhead(ctx, state, input)
+	if !drawn || groundFt <= f.interceptFt+f.parallelFt {
+		return groundFt
+	}
 	return whole
+}
+
+// comesDownOnBase reports an arrival on its base and near its final, so on its way down to
+// the altitude it joins at. One that was given its base thirty miles beside the final, because
+// it was already past where the downwind turns, waits among the others for minutes yet.
+func (m *Module) comesDownOnBase(ctx context.Context, state State, input contract.Input) bool {
+	if state.Vectoring == nil || !state.Vectoring.Base {
+		return false
+	}
+	f, drawn := m.finalAhead(ctx, state, input)
+	return !drawn || f.nearBy(input.World.Ownship)
+}
+
+// nearBy reports an aircraft no farther beside the final than it is joined from.
+func (f *final) nearBy(ownship contract.AircraftState) bool {
+	_, left := f.position(ownship.LatitudeDeg, ownship.LongitudeDeg)
+	return math.Abs(left) <= interceptLateralNM
+}
+
+// finalAhead is the final this aircraft is being taken to, or the one it is to expect.
+func (m *Module) finalAhead(ctx context.Context, state State, input contract.Input) (final, bool) {
+	if f, drawn := m.boundFor(ctx, state, input); drawn {
+		return f, true
+	}
+	return m.expectedFinal(ctx, state, input)
 }
 
 // baseLeadsInto reports a base that would bring this arrival inside the minima of

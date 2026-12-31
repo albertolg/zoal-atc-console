@@ -17,6 +17,13 @@ type Stream interface {
 	Ack(context.Context, string, string, ...string) error
 }
 
+// Addressed is an envelope and the stream it is for, where several are
+// published together.
+type Addressed struct {
+	Stream string
+	Event  Envelope
+}
+
 // Delivery identifies one transport entry carrying an envelope. An entry whose
 // envelope could not be read is delivered with an empty one, of no type a
 // worker takes, so it is set aside like any message its reader cannot use.

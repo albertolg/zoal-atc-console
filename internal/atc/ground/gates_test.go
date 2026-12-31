@@ -72,6 +72,12 @@ func gatedGround(t *testing.T, model contract.LanguageModel, book *standBook) *s
 // gatedGroundHolding is gatedGround with a shared surface authority.
 func gatedGroundHolding(t *testing.T, model contract.LanguageModel, book *standBook, zones contract.SurfaceZones) *scenario.Harness {
 	t.Helper()
+	return gatedGroundIn(t, model, book, zones)
+}
+
+// gatedGroundIn is gatedGroundHolding with any stand authority.
+func gatedGroundIn(t *testing.T, model contract.LanguageModel, book contract.Stands, zones contract.SurfaceZones) *scenario.Harness {
+	t.Helper()
 	surface := gatedField()
 	h, err := scenario.New(ground.New(ground.Dependencies{
 		Model: model, Stations: stations(), Stands: book, Zones: zones,

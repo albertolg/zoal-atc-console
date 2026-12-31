@@ -35,7 +35,7 @@ func (m *Module) identifyingDescent(ctx context.Context, rec *recorder, state St
 		oweOverGround(rec, state, target, ground)
 		return Assignment{}, false
 	}
-	ground = m.overGroundInThousands(ctx, state, input, target, ground)
+	ground = m.overGroundInThousands(ctx, state, input, ground)
 	to := ground
 	if f, drawn := m.expectedFinal(ctx, state, input); drawn {
 		to = m.stepped(ctx, state, input, f, target, ground)
@@ -173,7 +173,7 @@ func (m *Module) separatedDescent(ctx context.Context, rec *recorder, state Stat
 	if state.sinceTerrainAlert(input.Since()) {
 		return 0
 	}
-	lowest := m.overGroundInThousands(ctx, state, input, targetFt, m.raisedOver(ctx, input, targetFt, groundFt))
+	lowest := m.overGroundInThousands(ctx, state, input, m.raisedOver(ctx, input, targetFt, groundFt))
 	to := m.stepped(ctx, state, input, f, targetFt, lowest)
 	level, exact := m.clearLevelOver(ctx, input.OnHeading(trueHeading), to, groundFt)
 	if (!exact || to != lowest) && state.WantedFt != targetFt {

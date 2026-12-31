@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
@@ -35,12 +36,21 @@ type Ledger interface {
 	// cockpit does not already hold at that version, and those it holds that
 	// are no longer near, and records near as what it holds.
 	Frame(ctx context.Context, pilot string, now time.Time, interval time.Duration, near []Version) (Plan, bool, error)
-	// Relayed records that target went to pilot on its own, as a relay, and
-	// returns the sequence of the frame carrying it.
-	Relayed(ctx context.Context, pilot, target string) (uint64, error)
+	// Relayed records that target went to each of pilots on its own, as a
+	// relay, and returns the sequence of the frame carrying it to each, in
+	// their order. One that could not be recorded has none (zero), the answer
+	// is empty where none could, and the first failure is the error.
+	Relayed(ctx context.Context, pilots []string, target string) ([]uint64, error)
 	// RelayDue claims the relay of pilot's report observed at observed: at
 	// most one each interval, whichever console reads it.
 	RelayDue(ctx context.Context, pilot string, observed time.Time, interval time.Duration) (bool, error)
+}
+
+// Stream is what the publisher reads telemetry from and writes frames to. One
+// report is relayed to every cockpit near it, so those frames go out together.
+type Stream interface {
+	event.Stream
+	PublishEach(ctx context.Context, outgoing []event.Addressed) error
 }
 
 // Version is a target as a cockpit holds it: an AI aircraft by the time of
@@ -81,6 +91,11 @@ type PublisherConfig struct {
 	// often: measured"), and relays grow with the square of the pilots. Just
 	// under half a second, so a 2 Hz feed passes untouched.
 	RelayInterval time.Duration
+	// PictureFor is how long one read of every aircraft's state serves this
+	// console's reports. An AI aircraft's samples are two seconds ahead of the
+	// clock, so a picture this old still shows it on time. Below zero reads it
+	// for every report.
+	PictureFor time.Duration
 	// Destination is where a real pilot filed to, for the tag others see;
 	// nil, or "", draws them without one.
 	Destination func(ctx context.Context, flightID string) string
@@ -97,6 +112,15 @@ const (
 	ParticipantRenderDelay = 1500 * time.Millisecond
 )
 
+const (
+	// reportLanes is how many flights' reports are carried at once. Nearly all
+	// of the work is waiting on Redis.
+	reportLanes = 16
+	// reachFor is how long what a flight's client asked for is remembered. A
+	// client asks once, when it connects.
+	reachFor = 5 * time.Second
+)
+
 // Publisher turns telemetry into traffic. A real pilot's report is stored and
 // relayed at once to every pilot near them who draws traffic; it is also that
 // pilot's cue to be sent a frame of the AI aircraft near them. AI aircraft
@@ -107,12 +131,34 @@ type Publisher struct {
 	store   Store
 	sent    Ledger
 	flights Flights
-	stream  event.Stream
+	stream  Stream
 	config  PublisherConfig
 	log     *slog.Logger
+	late    event.Late
+	picture picture
+	asked   asked
 }
 
-func NewPublisher(store Store, sent Ledger, flights Flights, stream event.Stream, cfg PublisherConfig, log *slog.Logger) (*Publisher, error) {
+// picture is every aircraft's state as this console last read it.
+type picture struct {
+	mu       sync.Mutex
+	at       time.Time
+	aircraft []Participant
+}
+
+// asked is how far each flight that draws traffic is sent it, as this console
+// last read it.
+type asked struct {
+	mu       sync.Mutex
+	byFlight map[string]sentWithin
+}
+
+type sentWithin struct {
+	rangeNM float64
+	at      time.Time
+}
+
+func NewPublisher(store Store, sent Ledger, flights Flights, stream Stream, cfg PublisherConfig, log *slog.Logger) (*Publisher, error) {
 	if store == nil || sent == nil || flights == nil || stream == nil {
 		return nil, fmt.Errorf("traffic: store, ledger, flights and stream are required")
 	}
@@ -142,38 +188,61 @@ func NewPublisher(store Store, sent Ledger, flights Flights, stream event.Stream
 	if cfg.RelayInterval <= 0 {
 		cfg.RelayInterval = 450 * time.Millisecond
 	}
-	cfg.Pace = cfg.Pace.Or(32)
+	if cfg.PictureFor == 0 {
+		cfg.PictureFor = 250 * time.Millisecond
+	}
+	cfg.Pace = cfg.Pace.Or(64)
 	if cfg.Now == nil {
 		cfg.Now = func() time.Time { return time.Now().UTC() }
 	}
 	if log == nil {
 		log = slog.Default()
 	}
-	return &Publisher{store: store, sent: sent, flights: flights, stream: stream, config: cfg, log: log}, nil
+	return &Publisher{store: store, sent: sent, flights: flights, stream: stream, config: cfg, log: log,
+		asked: asked{byFlight: map[string]sentWithin{}}}, nil
 }
 
 func (p *Publisher) Run(ctx context.Context) error {
 	return (&event.Subscription{
 		Stream: gateway.TelemetryStream, Group: PublisherGroup,
 		Consumer: p.config.Consumer, Pace: p.config.Pace,
-	}).Follow(ctx, p.stream, event.Each(p.Process))
+	}).FollowByFlight(ctx, p.stream, reportLanes, gateway.ReportedFlight, p.Process)
 }
 
-// Process handles one telemetry delivery. A failure to publish is logged, not
-// returned: the next frame supersedes this one, and holding the stream for it
-// would only make every pilot's traffic late.
-func (p *Publisher) Process(ctx context.Context, delivery event.Delivery) error {
-	ack := func() error {
-		return p.stream.Ack(ctx, gateway.TelemetryStream, PublisherGroup, delivery.EntryID)
+// Process carries the last of one flight's waiting reports. Where the aircraft
+// was before that is in no frame. A failure to publish is logged, not returned:
+// the next frame supersedes this one, and holding the stream for it would only
+// make every pilot's traffic late.
+func (p *Publisher) Process(ctx context.Context, deliveries []event.Delivery) error {
+	entries := make([]string, 0, len(deliveries))
+	var newest gateway.TelemetryReport
+	for _, delivery := range deliveries {
+		entries = append(entries, delivery.EntryID)
+		report, ok := event.Read[gateway.TelemetryReport](delivery.Event, event.TypePluginTelemetry)
+		if !ok || report.FlightID == "" || report.State == nil {
+			continue
+		}
+		if newest.FlightID == "" || report.ObservedAt.After(newest.ObservedAt) {
+			newest = report
+		}
 	}
-	report, ok := event.Read[gateway.TelemetryReport](delivery.Event, event.TypePluginTelemetry)
-	if !ok || report.FlightID == "" || report.State == nil {
-		return ack()
+	// An aircraft the console flies is drawn from its trajectory, ahead of the
+	// clock, not from its telemetry.
+	if newest.FlightID != "" && !flight.Simulated(newest.FlightID) {
+		p.carry(ctx, newest)
 	}
-	if flight.Simulated(report.FlightID) {
-		// Drawn from its trajectory, ahead of the clock, not from this.
-		return ack()
+	if err := p.stream.Ack(ctx, gateway.TelemetryStream, PublisherGroup, entries...); err != nil {
+		return err
 	}
+	now := time.Now()
+	p.late.Finished(deliveries, now)
+	p.late.Say(now, p.log, "drawn traffic is behind: position reports waited to be sent on")
+	return nil
+}
+
+// carry stores one pilot's report, relays it to the pilots near them, and sends
+// them the frame it is the cue for.
+func (p *Publisher) carry(ctx context.Context, report gateway.TelemetryReport) {
 	observed := report.ObservedAt
 	if observed.IsZero() {
 		observed = p.config.Now()
@@ -186,7 +255,7 @@ func (p *Publisher) Process(ctx context.Context, delivery event.Delivery) error 
 	if _, err := p.store.PutParticipant(ctx, me); err != nil {
 		p.log.Warn("traffic participant not stored", "flight_id", report.FlightID, "error", err)
 	}
-	pilots, err := p.store.Participants(ctx, p.config.Now(), p.config.ParticipantMaxAge)
+	pilots, err := p.everyone(ctx)
 	if err != nil {
 		p.log.Warn("traffic participants not read", "error", err)
 	}
@@ -196,21 +265,73 @@ func (p *Publisher) Process(ctx context.Context, delivery event.Delivery) error 
 	if rangeNM, draws := p.reach(ctx, report.FlightID); draws {
 		p.send(ctx, me, pilots, rangeNM)
 	}
-	return ack()
+}
+
+// everyone is every aircraft's state, at most PictureFor old. The picture holds
+// the whole fleet, and a pilot on the ground reports five times a second, so a
+// read for each report grew with the pilots times the aircraft
+// (docs/architecture/traffic.md, "Keeping up").
+//
+// The lock is held across the read, so that reports arriving together wait for
+// one read rather than each making its own.
+func (p *Publisher) everyone(ctx context.Context) ([]Participant, error) {
+	p.picture.mu.Lock()
+	defer p.picture.mu.Unlock()
+	now := p.config.Now()
+	if age := now.Sub(p.picture.at); age >= 0 && age < p.config.PictureFor {
+		return p.picture.aircraft, nil
+	}
+	aircraft, err := p.store.Participants(ctx, now, p.config.ParticipantMaxAge)
+	if err != nil {
+		return nil, err
+	}
+	p.picture.at, p.picture.aircraft = now, aircraft
+	return aircraft, nil
 }
 
 // reach is whether a flight's client asked for traffic, and how far from it
 // the aircraft it is sent may be: farther for a client that draws only the
-// near ones itself.
+// near ones itself. Only a client that asked is remembered, so one that has just
+// connected is not kept waiting.
 func (p *Publisher) reach(ctx context.Context, flightID string) (rangeNM float64, draws bool) {
+	now := p.config.Now()
+	if known, ok := p.asked.of(flightID, now); ok {
+		return known, true
+	}
 	record, found, err := p.flights.Get(ctx, flightID)
 	if err != nil || !found || !record.Can(wire.CapabilityTraffic) {
 		return 0, false
 	}
+	rangeNM = p.config.RangeNM
 	if record.Can(wire.CapabilityTrafficFar) {
-		return p.config.FarRangeNM, true
+		rangeNM = p.config.FarRangeNM
 	}
-	return p.config.RangeNM, true
+	p.asked.keep(flightID, sentWithin{rangeNM: rangeNM, at: now})
+	return rangeNM, true
+}
+
+func (a *asked) of(flightID string, now time.Time) (float64, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	known, ok := a.byFlight[flightID]
+	return known.rangeNM, ok && known.current(now)
+}
+
+// keep remembers one flight's answer, and lets go of those too old to use.
+func (a *asked) keep(flightID string, answer sentWithin) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for id, known := range a.byFlight {
+		if !known.current(answer.at) {
+			delete(a.byFlight, id)
+		}
+	}
+	a.byFlight[flightID] = answer
+}
+
+func (r *sentWithin) current(now time.Time) bool {
+	age := now.Sub(r.at)
+	return age >= 0 && age < reachFor
 }
 
 // relay sends one real pilot's report, the moment it arrives, to every other
@@ -218,6 +339,7 @@ func (p *Publisher) reach(ctx context.Context, flightID string) (rangeNM float64
 // one target.
 func (p *Publisher) relay(ctx context.Context, me Participant, pilots []Participant) {
 	target := participantTarget(me)
+	var cockpits []string
 	for _, other := range pilots {
 		if other.FlightID == me.FlightID || flight.Simulated(other.FlightID) {
 			continue
@@ -229,14 +351,28 @@ func (p *Publisher) relay(ctx context.Context, me Participant, pilots []Particip
 		if rangeNM, draws := p.reach(ctx, other.FlightID); !draws || d > rangeNM {
 			continue
 		}
-		seq, err := p.sent.Relayed(ctx, other.FlightID, target.ID)
-		if err != nil {
-			// Sent all the same: a frame the next one repeats is better
-			// than a pilot left out of the picture.
-			p.log.Warn("traffic relay not recorded", "flight_id", other.FlightID, "error", err)
-		}
-		p.publish(ctx, other.FlightID, seq, []wire.TrafficAircraft{target}, nil)
+		cockpits = append(cockpits, other.FlightID)
 	}
+	if len(cockpits) == 0 {
+		return
+	}
+	seqs, err := p.sent.Relayed(ctx, cockpits, target.ID)
+	if err != nil {
+		// Sent all the same: a frame the next one repeats is better than a
+		// pilot left out of the picture.
+		p.log.Warn("traffic relay not recorded", "flight_id", me.FlightID, "error", err)
+	}
+	frames := make([]event.Addressed, 0, len(cockpits))
+	for i, cockpit := range cockpits {
+		var seq uint64
+		if i < len(seqs) {
+			seq = seqs[i]
+		}
+		if frame, ok := p.frame(cockpit, seq, []wire.TrafficAircraft{target}, nil); ok {
+			frames = append(frames, frame)
+		}
+	}
+	p.publish(ctx, frames...)
 }
 
 // relayDue is whether a pilot's report at observed is relayed: at most one
@@ -282,10 +418,13 @@ func (p *Publisher) send(ctx context.Context, me Participant, pilots []Participa
 	}
 	removed := append([]string(nil), plan.Removed...)
 	sort.Strings(removed)
-	p.publish(ctx, me.FlightID, plan.Seq, targets, removed)
+	if frame, ok := p.frame(me.FlightID, plan.Seq, targets, removed); ok {
+		p.publish(ctx, frame)
+	}
 }
 
-func (p *Publisher) publish(ctx context.Context, flightID string, seq uint64, targets []wire.TrafficAircraft, removed []string) {
+// frame is one frame of traffic on its way to one cockpit.
+func (p *Publisher) frame(flightID string, seq uint64, targets []wire.TrafficAircraft, removed []string) (event.Addressed, bool) {
 	now := p.config.Now()
 	frame := wire.NewTraffic(seq, now.UnixMilli(), targets, removed)
 	envelope, err := gateway.NewEgressEnvelope(
@@ -293,10 +432,14 @@ func (p *Publisher) publish(ctx context.Context, flightID string, seq uint64, ta
 		now, flightID, 0, frame)
 	if err != nil {
 		p.log.Warn("traffic frame not built", "flight_id", flightID, "error", err)
-		return
+		return event.Addressed{}, false
 	}
-	if _, err := p.stream.Publish(ctx, gateway.EgressStream(flightID), envelope); err != nil {
-		p.log.Warn("traffic frame not sent", "flight_id", flightID, "error", err)
+	return event.Addressed{Stream: gateway.EgressStream(flightID), Event: envelope}, true
+}
+
+func (p *Publisher) publish(ctx context.Context, frames ...event.Addressed) {
+	if err := p.stream.PublishEach(ctx, frames); err != nil {
+		p.log.Warn("traffic frame not sent", "frames", len(frames), "error", err)
 	}
 }
 
