@@ -47,7 +47,7 @@ const (
 // noRoomToLand is the arrival this one has no room to land with, when this is
 // the one to go around.
 //
-// It is decided from landingClearanceMeters, where the go-around is still high,
+// It is decided as soon as both are on the final, landingSequenceMeters out at the most,
 // unless their speeds are opening the gap. From finalMeters it is decided
 // however they are flying.
 func (m *Module) noRoomToLand(ctx context.Context, state State, input contract.Input, surface contract.Surface, on pavement) (contract.Track, bool) {
@@ -55,7 +55,7 @@ func (m *Module) noRoomToLand(ctx context.Context, state State, input contract.I
 		return contract.Track{}, false
 	}
 	ownOut, arrivals := arrivalsOn(on, m.landingHere(ctx, surface, on, input))
-	if ownOut <= 0 || ownOut > landingClearanceMeters {
+	if ownOut <= 0 {
 		return contract.Track{}, false
 	}
 	established := onTheFinal(on, input.World.Ownship)

@@ -29,6 +29,8 @@ const (
 	ohareAroundUncleared = "uncleared"
 	// ohareLowFt is the height below which an arrival is counted as waiting.
 	ohareLowFt = 9000.0
+	// ohareOneFinalNM is the least that two on one final are ever brought to (7110.65 5-5-4).
+	ohareOneFinalNM = 2.5
 )
 
 // ohareAircraftTally is what is counted of one aircraft.
@@ -74,9 +76,13 @@ type ohareTally struct {
 	Runways map[string]*ohareRunwayTally `json:"runways"`
 	// Pairs is pairs inside three miles and a thousand feet for twelve seconds or more,
 	// and Severe those of them ever inside a mile and a half and five hundred feet.
-	Pairs  int     `json:"pairs"`
-	Severe int     `json:"severe"`
-	Hours  float64 `json:"hours"`
+	Pairs  int `json:"pairs"`
+	Severe int `json:"severe"`
+	// OneFinal is pairs cleared to one runway inside two and a half miles and a thousand
+	// feet for twelve seconds or more, with Tower too, and OneFinalSevere as Severe is.
+	OneFinal       int     `json:"one_final"`
+	OneFinalSevere int     `json:"one_final_severe"`
+	Hours          float64 `json:"hours"`
 	// Decided is turns onto final and clearances decided. Beside is those with another
 	// arrival already cleared for the same runway and less than finalGapNM apart to go, and
 	// BesideElsewhere those where another position had cleared it.
@@ -98,6 +104,7 @@ type ohareTally struct {
 	Visuals int `json:"visuals"`
 
 	pairs   map[[2]string]*oharePair
+	finals  map[[2]string]*oharePair
 	toTower map[string]bool
 	samples int
 	minutes float64
@@ -108,7 +115,7 @@ const baseTakenBackIn = 75 * time.Second
 
 func newOhareTally() *ohareTally {
 	return &ohareTally{Runways: map[string]*ohareRunwayTally{"27R": {}, "27C": {}, "28C": {}},
-		pairs: map[[2]string]*oharePair{}, toTower: map[string]bool{}}
+		pairs: map[[2]string]*oharePair{}, finals: map[[2]string]*oharePair{}, toTower: map[string]bool{}}
 }
 
 // decided counts what a position decided for an aircraft.
@@ -247,6 +254,7 @@ func (c *ohareTally) second(s *ohareSky) {
 		}
 		for _, b := range s.aircraft[i+1:] {
 			c.near(s, a, b)
+			c.nearOnFinal(s, a, b)
 		}
 	}
 	c.samples++
@@ -290,6 +298,29 @@ func (c *ohareTally) near(s *ohareSky, a, b *ohareAircraft) {
 	}
 }
 
+// nearOnFinal counts two cleared to one runway close together, with Tower or not.
+func (c *ohareTally) nearOnFinal(s *ohareSky, a, b *ohareAircraft) {
+	if !s.flying(b) || a.runway != b.runway || !a.cleared && !a.withTower || !b.cleared && !b.withTower ||
+		!a.callsBack.IsZero() || !b.callsBack.IsZero() {
+		return
+	}
+	p, q := a.flight.State, b.flight.State
+	high, apart := math.Abs(p.AltitudeFt-q.AltitudeFt), motion.DistanceNM(p.Position, q.Position)
+	if high >= 1000 || apart >= ohareOneFinalNM {
+		return
+	}
+	key := [2]string{a.callsign, b.callsign}
+	pair := c.finals[key]
+	if pair == nil {
+		pair = &oharePair{}
+		c.finals[key] = pair
+	}
+	pair.seconds++
+	if apart < 1.5 && high < 500 {
+		pair.severe++
+	}
+}
+
 func (c *ohareTally) finish(s *ohareSky) {
 	took := map[string][]float64{}
 	for _, a := range s.aircraft {
@@ -316,6 +347,15 @@ func (c *ohareTally) finish(s *ohareSky) {
 		c.Pairs++
 		if pair.severe > 0 {
 			c.Severe++
+		}
+	}
+	for _, pair := range c.finals {
+		if pair.seconds < 12 {
+			continue
+		}
+		c.OneFinal++
+		if pair.severe > 0 {
+			c.OneFinalSevere++
 		}
 	}
 	c.ToTower = len(c.toTower)

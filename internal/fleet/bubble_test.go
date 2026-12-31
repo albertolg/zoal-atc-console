@@ -1,7 +1,6 @@
 package fleet
 
 import (
-	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -32,20 +31,15 @@ func TestChooseTakesTheNearestUpToTheCap(t *testing.T) {
 	pilots := []motion.Point{ottawa}
 	candidates := []candidate{{ID: "far", Position: milesEast(25)}, {ID: "out", Position: milesEast(40)},
 		{ID: "near", Position: milesEast(5)}, {ID: "mid", Position: milesEast(15)}, {ID: "flown", Position: milesEast(1)}}
-	chosen := chooseInBubble(pilots, candidates, map[string]bool{"flown": true})
+	chosen := chooseInBubble(pilots, candidates, map[string]bool{"flown": true}, roomAfter(pilots, 1))
 	var ids []string
 	for _, c := range chosen {
 		ids = append(ids, c.ID)
 	}
 	assert.Equal(t, []string{"near", "mid", "far"}, ids)
 
-	full := map[string]bool{}
-	for i := range fleetCap - 1 {
-		full[fmt.Sprint("f", i)] = true
-	}
-	assert.Len(t, chooseInBubble(pilots, candidates, full), 1, "one more fits under the cap")
-	full["f-last"] = true
-	assert.NotNil(t, chooseInBubble(pilots, candidates, full))
-	assert.Empty(t, chooseInBubble(pilots, candidates, full))
-	assert.Empty(t, chooseInBubble(nil, candidates, nil))
+	assert.Len(t, chooseInBubble(pilots, candidates, nil, roomAfter(pilots, fleetCap-1)), 1, "one more fits under the cap")
+	assert.NotNil(t, chooseInBubble(pilots, candidates, nil, roomAfter(pilots, fleetCap)))
+	assert.Empty(t, chooseInBubble(pilots, candidates, nil, roomAfter(pilots, fleetCap)))
+	assert.Empty(t, chooseInBubble(nil, candidates, nil, roomAfter(nil, 0)))
 }

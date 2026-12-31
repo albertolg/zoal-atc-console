@@ -105,7 +105,7 @@ func namesOf(zones []contract.SurfaceZone) []string {
 
 // unmarked is the pavement a zone's place names, whatever mark is on it.
 func unmarked(place string) string {
-	for _, mark := range []string{pastCrossing, givenBack, wanted} {
+	for _, mark := range []string{pastCrossing, givenBack, wanted, givesWay} {
 		place = strings.TrimPrefix(place, mark)
 	}
 	return place

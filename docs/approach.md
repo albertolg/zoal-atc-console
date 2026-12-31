@@ -5373,3 +5373,31 @@ says otherwise.
 **Tests.** `landing_stream_test.go`.
 
 Not verified in the simulator.
+
+## A178: two were cleared onto one final side by side, the first from beyond 25 miles
+
+**What happened.** Simulated O'Hare, 30 December 2026 (kord/26), 27C. SKW5213 was cleared 28 miles out by one position, and RPA4443 45 seconds later by another, from the other side of
+the final with as far to go. They flew down the final 0.04 miles and 14 feet apart from eleven miles out, until Tower sent SKW5213 around. RPA4768 and SKW5105 did the same half a
+mile apart ten minutes before, and UAL1660 and SKW5783 on 27R in the flight before (kord/25).
+
+**Why.** A turn waits where one already cleared has as far to go within four miles (`clearedBeside`, A141). `flyingMiles` counts an aircraft straight in only from 25 miles, where a turn
+onto the final is still given. Further out it is counted by a downwind, about five miles more, though one cleared there is turning in. SKW5213 came to 33.1 miles and RPA4443 to
+28.8: 4.3 apart, where turned in it was 0.1.
+
+**What changed.** The one cleared and the one asking are also compared as turned in from where they are (`turnedInMiles`), and as near by either count is waited for (`asFarToGo`).
+`flyingMiles` is the same, so the order of the arrivals, their speeds and their spacing are too.
+
+**What pilots hear.** Nothing new. The second is told its turn later, or keeps its downwind.
+
+**On the recordings.** Of 281 turns onto final in kord/25 and kord/26, 7 wait. Three are the pairs above. The other four (SKW4991, AAL1460, UAL2677, RPA4541) wait 8 to 60 seconds, and
+came no nearer than 2.9 miles without it.
+
+**Measured** in the arrivals model on 480 new streams: pairs cleared to one runway inside 2.5 miles and 1,000 feet 42% fewer (34 to 50), those inside 1.5 miles and 500 feet 54% fewer
+(40 to 68), landings the same (-0.2 to +0.1%). All severe pairs -0.3% [-3.2, +2.6], which misses the limit of +2% written before the run. Sent back out +3.1% [+1.6, +4.7].
+
+**Tried and left out.** The turned-in count alone, in place of the other: pairs on one final 22% fewer (13 to 31), and severe pairs +0.4% [-2.7, +3.5]. Taking everybody cleared as turned
+in whatever its heading, or the same in `oppositeAhead`, gave more severe pairs on an earlier model.
+
+**Left open.** Tower had both pairs of kord/26 side by side for a minute and a half, told both to continue, and sent one around under six miles out. One caught up from behind on the final is another fault (UAL609 and UAL1008).
+
+**Tests.** `TestATurnWaitsForOneClearedFurtherOutThanTheInterceptWindow`, `TestOneAsFarToGoByEitherCountIsWaitedFor`. Not verified in the simulator.

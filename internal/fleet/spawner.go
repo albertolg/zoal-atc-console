@@ -89,6 +89,9 @@ type spawner struct {
 	// flight that left, after it has: what was kept of it goes.
 	roster *roster
 	log    *slog.Logger
+	// ceiling is the most flights flown for every pilot together
+	// (allowance.go). Zero is DefaultCeiling.
+	ceiling int
 	// shift moves the time of day the timetable is read at, so a load run
 	// can fly the same hour whenever it is made (-timetable-at). Zero is the
 	// wall clock. Only the timetable's clock moves: leases, claims and the
@@ -309,13 +312,17 @@ func (s *spawner) tick(ctx context.Context) error {
 		}
 	}
 	flownNow := map[string]bool{}
+	room := share(pilots, s.ceiling)
 	for _, id := range s.fleet.IDs() {
 		if _, resting := s.rests[id]; !resting {
 			flownNow[id] = true
+			if state, found := s.fleet.Position(id); found {
+				room.count(state.Position)
+			}
 		}
 	}
 	with := s.aloftNow(ctx, pilots)
-	for _, c := range chooseInBubble(points, candidates, flownNow) {
+	for _, c := range chooseInBubble(points, candidates, flownNow, room) {
 		s.flyAirborne(ctx, byID[c.ID], where[c.ID], now, 0, with)
 	}
 
@@ -341,22 +348,31 @@ func (s *spawner) tick(ctx context.Context) error {
 		}
 	}
 	if len(heard) > 0 {
-		for _, c := range chooseHeard(pilots, heard, s.working(), with.onChannel) {
+		for _, c := range chooseHeard(pilots, heard, room, with.onChannel) {
 			s.flyAirborne(ctx, byID[c.ID], where[c.ID], now, c.Channel, with)
 		}
 	}
 
 	// Departures: from a field near a pilot, at a stand, before their time. First
 	// the ones whose aircraft is on its stand already.
-	s.flyOn(ctx, now)
+	s.flyOn(ctx, now, room)
 	for _, f := range s.departures(ctx, points, at) {
-		if s.working() >= fleetCap {
+		if room.full() {
 			break
 		}
-		if s.elsewhere(f.ID, now) || s.fleet.flying(f.Callsign) || s.airframeAboard(f) {
+		origin, found, err := s.data.dataset.Airport(ctx, f.Origin)
+		if err != nil || !found {
 			continue
 		}
+		field := motion.At(origin.LatitudeDeg, origin.LongitudeDeg)
+		if !room.has(field) || s.elsewhere(f.ID, now) || s.fleet.flying(f.Callsign) || s.airframeAboard(f) {
+			continue
+		}
+		before := s.working()
 		s.flyDeparture(ctx, f, now)
+		if s.working() > before {
+			room.count(field)
+		}
 	}
 	return nil
 }

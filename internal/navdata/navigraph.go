@@ -35,6 +35,10 @@ var navigraphServices = map[string]Service{
 	"D":   ServiceDeparture,
 }
 
+// navigraphOrder is the order a field's added services are listed in, so two
+// builds of the same files store the same bytes.
+var navigraphOrder = []Service{ServiceDelivery, ServiceGround, ServiceTower, ServiceDeparture, ServiceApproach}
+
 // navigraphSuffix is the position word added to the published facility name,
 // so the name says the role the way apt.dat names do: "NOI BAI GND".
 var navigraphSuffix = map[Service]string{
@@ -106,12 +110,12 @@ func SupplementFrequencies(ctx context.Context, path string, airports map[string
 		for _, frequency := range airport.Frequencies {
 			has[frequency.Service] = true
 		}
-		for service, frequencies := range services {
+		for _, service := range navigraphOrder {
 			if has[service] {
 				continue
 			}
 			seen := map[contract.FrequencyHz]bool{}
-			for _, frequency := range frequencies {
+			for _, frequency := range services[service] {
 				if seen[frequency.Hz] {
 					continue
 				}

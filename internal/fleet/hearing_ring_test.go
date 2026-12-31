@@ -52,19 +52,19 @@ func TestChooseHeardTakesTheNearestOnTheChannelUpToItsCap(t *testing.T) {
 		}
 		return out
 	}
-	assert.Equal(t, []string{"near", "far"}, ids(chooseHeard(pilots, candidates, 0, nil)),
+	assert.Equal(t, []string{"near", "far"}, ids(chooseHeard(pilots, candidates, heardRoom(pilots, 0), nil)),
 		"a destination ahead hears nothing, and another channel is not chosen")
 
-	assert.Equal(t, []string{"near"}, ids(chooseHeard(pilots, candidates, 0, map[contract.FrequencyHz]int{centre: channelCap - 1})),
+	assert.Equal(t, []string{"near"}, ids(chooseHeard(pilots, candidates, heardRoom(pilots, 0), map[contract.FrequencyHz]int{centre: channelCap - 1})),
 		"one more fits on the channel")
-	assert.Empty(t, chooseHeard(pilots, candidates, 0, map[contract.FrequencyHz]int{centre: channelCap}))
-	assert.Equal(t, []string{"near"}, ids(chooseHeard(pilots, candidates, fleetCap-1, nil)), "one more fits in the fleet")
-	assert.NotNil(t, chooseHeard(pilots, candidates, fleetCap, nil))
-	assert.Empty(t, chooseHeard(pilots, candidates, fleetCap, nil))
+	assert.Empty(t, chooseHeard(pilots, candidates, heardRoom(pilots, 0), map[contract.FrequencyHz]int{centre: channelCap}))
+	assert.Equal(t, []string{"near"}, ids(chooseHeard(pilots, candidates, heardRoom(pilots, fleetCap-1), nil)), "one more fits in the fleet")
+	assert.NotNil(t, chooseHeard(pilots, candidates, heardRoom(pilots, fleetCap), nil))
+	assert.Empty(t, chooseHeard(pilots, candidates, heardRoom(pilots, fleetCap), nil))
 
 	var many []heardCandidate
 	for i := range 2 * channelCap {
 		many = append(many, heardCandidate{candidate{ID: fmt.Sprintf("c%02d", i), Position: milesEast(40 + float64(i))}, centre})
 	}
-	assert.Len(t, chooseHeard(pilots, many, 0, nil), channelCap, "a busy corridor fills the channel and no more")
+	assert.Len(t, chooseHeard(pilots, many, heardRoom(pilots, 0), nil), channelCap, "a busy corridor fills the channel and no more")
 }

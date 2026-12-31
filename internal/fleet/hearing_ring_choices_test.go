@@ -26,7 +26,7 @@ func TestEquallyNearHeardFlightsAreChosenByTheirID(t *testing.T) {
 	pilots := []realPilot{{Position: ottawa, Channel: centre}}
 	held := map[contract.FrequencyHz]int{centre: channelCap - 1}
 
-	assert.Equal(t, []heardCandidate{first}, chooseHeard(pilots, []heardCandidate{second, first}, 0, held))
-	assert.Equal(t, []heardCandidate{first}, chooseHeard(pilots, []heardCandidate{first, second}, 0, held))
+	assert.Equal(t, []heardCandidate{first}, chooseHeard(pilots, []heardCandidate{second, first}, heardRoom(pilots, 0), held))
+	assert.Equal(t, []heardCandidate{first}, chooseHeard(pilots, []heardCandidate{first, second}, heardRoom(pilots, 0), held))
 	assert.Equal(t, channelCap-1, held[centre], "the caller's count is its own")
 }

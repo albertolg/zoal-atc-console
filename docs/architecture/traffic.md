@@ -585,6 +585,32 @@ closes every socket, and at KLAX one pilot's six seconds away let all 27
 aircraft around them go. The traffic around a pilot who really left flies on
 for that minute.
 
+A cockpit that is connected and has sent no report for three minutes is not
+counted (`silentGrace`). A simulator paused, or a client stalled, keeps its socket
+and reports nothing. On 30 December 2026 a cockpit ten miles from Los Angeles had
+been silent for ten minutes and held 59 aircraft; a pilot connected at Miami,
+reporting every second, had none. The traffic comes back when the reports do, and
+a taxiing aircraft still stops behind a silent cockpit on the ground.
+
+**Each pilot has an allowance** (`allowance.go`). The fleet was one budget of 50,
+given to whichever flights were nearest any pilot, so the pilot at the busier
+field held it. Now up to 50 (`fleetCap`) are flown around each pilot. Pilots
+within 60 NM of each other (`sharedNM`, two bubbles that touch) share one
+allowance, because the same runways and channels work the traffic of both, and
+so do a pilot and the field they are descending to. Every aircraft flying counts
+against the pilot it is nearest, however far. All of them together stay under a
+ceiling, 150 unless `-fleet-ceiling` says otherwise; past it each group gets an
+equal part, so none is left with nothing for coming last. The 60 that rest are
+still one number for everybody.
+
+The ceiling is what one process flies, not what the deployment does: one console
+holds the fleet lease and flies every aircraft, whatever number run. More
+consoles share the controllers' work and not the flying. The console flying 59
+aircraft on 30 December used about half of one core. Nothing above 60 flying has
+been measured: at 150, telemetry alone is 75 entries a second on
+`plugin-telemetry`, which fills its 20,000 cap in under five minutes where 60
+took eleven.
+
 - **The hearing ring** (#1277): beyond 30 NM, an airborne flight is flown
   while it would be tuned to the channel a real pilot is listening on and is
   within 80 NM of them (`hearNM` in `internal/fleet`, despawned past 85). It is not drawn,

@@ -35,6 +35,9 @@ const (
 type realPilot struct {
 	Position motion.Point
 	Channel  contract.FrequencyHz
+	// Flight is whose centre this is, so a pilot and the field ahead of them
+	// share one allowance (allowance.go).
+	Flight string
 	// Arriving is the pilot on the way down to the field they filed to, which
 	// arrivals are spaced from (metering.go).
 	Arriving *arrival
@@ -99,8 +102,9 @@ type heardCandidate struct {
 // chooseHeard is which heard candidates to start flying: those within hearNM
 // of a pilot on their channel, nearest that pilot first (equal distances by
 // ID), while the channel holds fewer than channelCap flown flights
-// (onChannel, counted before) and the fleet fewer than fleetCap (flown). Never nil.
-func chooseHeard(pilots []realPilot, candidates []heardCandidate, flown int, onChannel map[contract.FrequencyHz]int) []heardCandidate {
+// (onChannel, counted before) and the pilots it is near have room for it, which
+// each one chosen takes. Never nil.
+func chooseHeard(pilots []realPilot, candidates []heardCandidate, room *allowance, onChannel map[contract.FrequencyHz]int) []heardCandidate {
 	type ranked struct {
 		heardCandidate
 		distance float64
@@ -121,10 +125,7 @@ func chooseHeard(pilots []realPilot, candidates []heardCandidate, flown int, onC
 	maps.Copy(counts, onChannel)
 	out := make([]heardCandidate, 0, len(near))
 	for _, c := range near {
-		if flown+len(out) >= fleetCap {
-			break
-		}
-		if counts[c.Channel] >= channelCap {
+		if counts[c.Channel] >= channelCap || !room.take(c.Position) {
 			continue
 		}
 		counts[c.Channel]++

@@ -61,7 +61,7 @@ func restingID(flightID string) string {
 	return aipilot.IDPrefix + "stand:" + strings.TrimPrefix(flightID, aipilot.IDPrefix+"tt:")
 }
 
-// working is how many aircraft fly or are about to: the ones fleetCap counts.
+// working is how many aircraft fly or are about to: the ones an allowance counts.
 func (s *spawner) working() int { return len(s.fleet.IDs()) - len(s.rests) }
 
 // airframeAboard is whether the aircraft that flew f is in the fleet already, flying
@@ -154,8 +154,9 @@ func (s *spawner) nextFlight(ctx context.Context, f timetable.Flight, now time.T
 }
 
 // flyOn boards the next flight of every resting aircraft it is time for, at the
-// stand the aircraft is on, the earliest take-off first.
-func (s *spawner) flyOn(ctx context.Context, now time.Time) {
+// stand the aircraft is on, the earliest take-off first, while the pilots it is
+// near have room for it.
+func (s *spawner) flyOn(ctx context.Context, now time.Time, room *allowance) {
 	due := slices.SortedFunc(maps.Keys(s.rests), func(a, b string) int {
 		if c := s.rests[a].LeavesAt.Compare(s.rests[b].LeavesAt); c != 0 {
 			return c
@@ -167,13 +168,12 @@ func (s *spawner) flyOn(ctx context.Context, now time.Time) {
 		if resting.Next == 0 || resting.LeavesAt.Sub(now) > departBefore {
 			continue
 		}
-		if s.working() >= fleetCap {
-			return
-		}
-		if s.elsewhere(resting.Next, now) {
+		state, found := s.fleet.Position(id)
+		if !found || !room.has(state.Position) || s.elsewhere(resting.Next, now) {
 			continue
 		}
 		if s.boardNext(ctx, id, resting, now) {
+			room.count(state.Position)
 			s.sendAway(ctx, id, "flies_on")
 		}
 	}

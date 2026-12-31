@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/x-z7a/zoal-atc-console/internal/fleet"
 	"github.com/x-z7a/zoal-atc-console/internal/llm"
 	"github.com/x-z7a/zoal-atc-console/internal/terrain"
 	"github.com/x-z7a/zoal-atc-console/internal/timetable"
@@ -42,6 +43,7 @@ type config struct {
 	Recordings       string
 	Timetable        string
 	TimetableAt      string
+	FleetCeiling     int
 	RecordingsKeep   int
 	LogMaxMB         int
 	LogBackups       int
@@ -135,6 +137,10 @@ func parseConfig(arguments []string) (config, error) {
 		"HH:MM, UTC: fly the timetable from this time of day, whenever the console starts, so load runs are "+
 			"comparable; empty flies the wall clock's hour")
 	add("timetable-at", "TIMETABLE_AT")
+	flags.IntVar(&cfg.FleetCeiling, "fleet-ceiling", fleet.DefaultCeiling,
+		"the most AI aircraft flown at once for every pilot together; each pilot, or pilots at one field, "+
+			"get up to 50 of them")
+	add("fleet-ceiling", "FLEET_CEILING")
 	flags.IntVar(&cfg.RecordingsKeep, "recordings-keep", 5,
 		"flight recordings to keep; the oldest beyond this many are removed when a new one begins (0 keeps all)")
 	add("recordings-keep", "RECORDINGS_KEEP")

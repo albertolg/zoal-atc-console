@@ -1,6 +1,7 @@
 package navdata
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -22,6 +23,10 @@ import (
 // ClaimChannels marks the frequencies in each facility's list that a field
 // inside its airspace publishes as another position's. Only airports that
 // publish a frequency some facility lists are tested for containment.
+//
+// Where several fields publish one channel, the alphabetically first one claims
+// it: a call on that channel is routed to the claimant, so every build has to
+// name the same one.
 func ClaimChannels(facilities []Facility, airports map[string]*Airport) {
 	listed := map[contract.FrequencyHz]bool{}
 	for _, facility := range facilities {
@@ -41,7 +46,8 @@ func ClaimChannels(facilities []Facility, airports map[string]*Airport) {
 		service             Service
 	}
 	claims := map[contract.FrequencyHz][]claim{}
-	for _, airport := range airports {
+	for _, icao := range slices.Sorted(maps.Keys(airports)) {
+		airport := airports[icao]
 		if airport == nil || len(airport.Frequencies) == 0 {
 			continue
 		}

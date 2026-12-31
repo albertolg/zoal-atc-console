@@ -64,3 +64,21 @@ func TestNavigraphFillsTheServicesAFieldDoesNotPublish(t *testing.T) {
 	require.Len(t, airports["CYYZ"].Frequencies, 1, "Toronto's named ground sectors are its own")
 	assert.Equal(t, 3, added)
 }
+
+// The services are collected in a map. Listed in its order, two builds of the
+// same files stored different bytes (#1413).
+func TestAddedServicesAreAlwaysListedInOneOrder(t *testing.T) {
+	path := littleNavmap(t)
+	for range 20 {
+		airports := map[string]*navdata.Airport{"VVNB": {ICAO: "VVNB"}}
+		_, err := navdata.SupplementFrequencies(context.Background(), path, airports)
+		require.NoError(t, err)
+
+		var listed []navdata.Service
+		for _, frequency := range airports["VVNB"].Frequencies {
+			listed = append(listed, frequency.Service)
+		}
+		require.Equal(t, []navdata.Service{navdata.ServiceDelivery, navdata.ServiceGround, navdata.ServiceGround,
+			navdata.ServiceTower, navdata.ServiceApproach}, listed)
+	}
+}

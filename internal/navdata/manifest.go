@@ -16,7 +16,7 @@ import (
 //
 // It is part of the dataset identity, so a fixed parser produces a new dataset
 // from the same bytes instead of the console reusing one the old parser built.
-const ParserVersion = "navdata-parser-v46"
+const ParserVersion = "navdata-parser-v47"
 
 // SchemaVersion changes whenever a stored chunk's shape changes. A reader that
 // does not know the schema refuses the dataset rather than decoding it wrongly.

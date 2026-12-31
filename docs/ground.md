@@ -5119,3 +5119,35 @@ kden/7 to kden/9 nine in ten took 21.8 seconds or less. The 35 of SWA1661 are th
 
 **Tests.** `TestATaxiSaysToGiveWayToOneStandingAtAJunctionBeforeTheLeader`, where the pilot hears nothing after its taxi, and
 `TestATaxiFollowsPastOneStandingClearOfItsWay`. Not flown and not verified in the simulator.
+
+## G173: two aircraft were each told to give way at one junction
+
+**What happened.** At a simulated Denver (kden/10, 30 Dec) SWA1838 was told at minute 12.5 to give way to FFT2907 where Hotel meets
+Alpha Alpha. FFT2907 was through half a minute later. At 13.6 SWA4428 was told to give way to SWA1838 at the same place. The first "hold
+position" for each waited 16 seconds for the channel and was not said. Each stopped by itself, 54 metres short. The way of one passed 42
+metres from the other, and they needed 44. 33 aircraft stood there at minute 179.
+
+**Why.** A taxi that joins another's route says "give way to" that one, whatever that one was told. A pilot who gives way at a junction waits
+for whoever comes to it, and not only for the aircraft Ground named.
+
+**What changed** (`gives_way.go`). With a taxi that says "give way", Ground marks the junction among the pavement the flight holds. Another
+taxi that joins there is not told to give way to a flight with that mark. It is told to give way to the next one that has none, or to nobody.
+The mark goes with the pavement, or with the next taxi.
+
+**Why an old "give way" does not end by itself.** The pilot still has it, and Ground would count on an aircraft that stops. With SWA1838's
+taken away in the recorded minutes, the two still stood in each other's way.
+
+**What a pilot hears.** The same taxi, without "give way to the B38M" where that one gives way itself, or with another aircraft named.
+
+**Safe because** the order at the junction is still settled there, and "hold position" is still said as before. The mark refuses nobody any
+pavement. If it cannot be stored, both are told to give way, as before.
+
+**Effect.** Of 324 departure taxis of kden/9 and kden/10 asked again, 17 change: 8 name nobody and 9 another aircraft. In the taxiing model,
+24 streams of three hours against main: take-offs 41.8 to 44.6 an hour (+2.8, range -0.1 to +5.6), pairs under 15 metres 8 to 2, under 25
+metres 21 to 13, groups locked for good 18 to 5. The median taxi out is 0.25 minutes longer (0.04 to 0.47).
+
+**Limits.** The stop 50 metres short is too near at some junctions, and one aircraft that gives way can still stand in the other's way there.
+Six of 39 streams with this change still locked for good.
+
+**Tests.** `TestNobodyIsToldToGiveWayToOneThatGivesWayThere`, from the recorded places and with nothing heard after the taxi, and
+`TestTheMarkOfAGiveWayGoesWithItsTaxi`. Not flown and not verified in the simulator.

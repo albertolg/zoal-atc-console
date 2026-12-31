@@ -212,7 +212,8 @@ func (m *Module) renewRoute(ctx context.Context, rec *recorder, input contract.I
 	}
 	if !over && (known || len(held) == 0) && len(remaining) >= 2 {
 		zones, after := piece(contract.ZonesAlong(facility, flightID, "taxi", until, remaining), remaining, instruction.ReservedTo)
-		reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marked(after, "taxi")...))
+		marks := append(marked(after, "taxi"), givesWayMark(input, field, instruction, remaining)...)
+		reservation, err := m.zones.Reserve(ctx, append(slices.Clone(zones), marks...))
 		if err == nil && reservation.Granted {
 			rec.Add(eventTaxiRouteRenewed, taxiRouteRenewed{At: input.Since()})
 			return

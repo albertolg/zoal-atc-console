@@ -117,7 +117,7 @@ func TestTheSameAircraftFliesItsNextFlight(t *testing.T) {
 	assert.Equal(t, []string{id}, r.cockpit.Aboard(), "an hour before it leaves is too soon")
 
 	at := time.Now().UTC().Add(11 * time.Minute)
-	r.flyOn(t.Context(), at)
+	r.flyOn(t.Context(), at, roomAfter([]motion.Point{worldWest}, 0))
 	flightID := r.flying(2)
 	require.NotEmpty(t, flightID)
 	assert.Equal(t, []string{flightID}, r.cockpit.Aboard())
@@ -399,7 +399,7 @@ func TestARestingAircraftIsHandedOver(t *testing.T) {
 	at := time.Now().UTC().Add(11 * time.Minute)
 	require.True(t, b.boardNext(t.Context(), id, b.rests[id], at))
 	require.Len(t, b.cockpit.Aboard(), 2)
-	b.flyOn(t.Context(), at)
+	b.flyOn(t.Context(), at, roomAfter([]motion.Point{worldWest}, 0))
 	assert.Equal(t, []string{b.flying(2)}, b.cockpit.Aboard())
 	assert.True(t, b.stands["WEST"]["Gate 2"])
 }
