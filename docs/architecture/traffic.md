@@ -674,6 +674,15 @@ than that machine's sets `-fleet-ceiling` lower.
   final and has never called Approach, so it is cleared for nothing. At a simulated
   O'Hare four put there five miles out flew over the field at 2,000 feet, across the
   other finals, and landed 20 to 31 minutes later.
+- **Nobody is put in the air beside somebody else** (`internal/fleet/entry_clear.go`).
+  With another aircraft in the air within 5 NM and 1,500 feet of it, a flight is left
+  out and asked about again after fifteen seconds. Real pilots count, and so does what
+  another console flies. It holds in the bubble and in the hearing ring. An aircraft an
+  operator boards goes where the operator says. The gap below is only to arrivals for
+  one runway, so it let UAL1424 in 2.2 NM beside UAL631, on the final of the other
+  parallel, at a simulated Denver (kden/13, 31 December). They came within 1.03 NM at
+  one level. Of 251 flights put in the air there in two runs, 6 had somebody that near.
+  Where the traffic near it cannot be read, a flight waits as well.
 - **Arrivals are metered** (Approach A86). Into Washington on 13 December five
   arrivals for National were caught aloft inside one second, on every side of
   the field, and Approach's channel never recovered. A flight within 200 NM of

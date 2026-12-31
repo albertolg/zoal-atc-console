@@ -16,7 +16,8 @@ import (
 // flyAirborne boards a flight caught in the air, from its recorded track, on
 // the channel its own pilot would be on there (captureStation), with a
 // discrete code and the clearance it would already have. One with no gap to
-// land in, or whose channel is full, is left out for now (metering.go).
+// land in (metering.go), whose channel is full, or with another aircraft near it
+// (entry_clear.go) is left out for now.
 //
 // heardOn is the channel a flight outside the bubble was chosen for being
 // heard on; 0 is a flight inside it, flown whatever its channel.
@@ -69,6 +70,15 @@ func (s *spawner) flyAirborne(ctx context.Context, f timetable.Flight, p timetab
 	}
 	if with.onChannel[channel] >= channelCap {
 		s.wait(f, now, "channel_full", landing.Runway, channel)
+		return
+	}
+	// Last, because it reads every flight there is: only one that would be flown now asks.
+	if clear, err := s.clearSky(ctx, state); err != nil {
+		s.log.Warn("traffic near a flight not read", "callsign", f.Callsign, "error", err)
+		s.wait(f, now, "traffic_not_read", landing.Runway, channel)
+		return
+	} else if !clear {
+		s.wait(f, now, "traffic_near", landing.Runway, channel)
 		return
 	}
 	code := s.squawk(ctx, flightID)
