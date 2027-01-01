@@ -31,6 +31,6 @@ func (c *console) startRecording(ctx context.Context) error {
 		return err
 	}
 	c.log.Info("recording flights", "dir", c.cfg.Recordings, "keep", c.cfg.RecordingsKeep, "consumer", c.cfg.Instance)
-	go c.workers.run(ctx, "recording", recorder.Run)
+	c.workers.start(ctx, "recording", recorder.Run)
 	return nil
 }

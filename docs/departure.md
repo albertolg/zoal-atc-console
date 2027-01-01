@@ -2484,3 +2484,36 @@ contact the next position. It would not hear that either.
 **What pilots hear.** The terrain alert again, once their radio works.
 
 **Tests.** `TestAnAlertThatNeverPlaysIsGivenAgainWhileTheGroundIsAhead`. Not verified in the simulator.
+
+## P81: an aircraft cleared to climb via its SID was never climbed off the top of it
+
+**What was found.** In `kmia/2`, a simulated Miami of 1 January 2027, AAL1868 left 08R "climb via SID, expect flight level three six zero" on GLADZ4. The one altitude
+that SID names is GAYTR at or above 5,000 feet, and the aircraft stopped there. Departure said "radar contact" and nothing else. It flew level at 5,000 for a minute
+and a half, and was handed to Miami Oceanic at 13:27:35, twelve miles out, among the arrivals.
+
+`clearedAltitude` has no level for such a clearance, `climbNotPublished` leaves a SID with an altitude to the SID, and `climbOn` climbed only from a level
+somebody had assigned. So Departure never looked whether it could give the rest. The handoff itself was right: a minute before the edge of the published terminal area.
+
+59 of the 68 departures Departure handed on in that run were never given a level, 44 of them level for more than half a minute, and five were then taken down by the
+next position. In `kden/14` (138) and `kord/30` (46) there were none: those clearances carry a level. Run again over the recorded traffic, Departure's own check would have
+given 39 of the 41 that reached 4,000 feet a climb at once, 37 of them to 7,000, the top of its airspace.
+
+Four more in the same run (ROU1651, DAL1211, AAL1497, AAL1254) were stopped for traffic at 2,000 to 4,000 feet and left there, although the traffic had gone. What they were
+owed was the cruise the pilot had reported, which is not Departure's to give, and a level owed holds `climbOn` back.
+
+**What changed.** `climbOn` takes the highest altitude the SID names (`topOfSID`) as the level such an aircraft is going to, and within a thousand feet of it gives the top of this
+airspace, or as much as is separated. It waits while a fix ahead is to be crossed at, at or below, or between altitudes, because "climb and maintain" cancels that (FAA JO
+7110.65 4-3-2 e.5). A level that is another position's is no longer owed by a resolution (`replacedLevel`).
+
+**No dead end.** A climb traffic holds back is looked for again on every position report. The handoff at the boundary comes before it and waits for none of it: not the traffic, a readback that
+never comes, or a climb that did not play, which is withdrawn and decided again. No timer and no state were added.
+
+**What it costs.** One more call for nearly every departure at a field like Miami. They reach the centre sooner, and about 3,500 feet higher at the median in a
+calculation from the recorded tracks. In it two of the 41 passed inside three miles of an arrival that came down through them, with nobody reacting.
+
+**What is left.** A clearance outside the United States with a published climb (`PublishedClimb`) has the same gap. A top altitude that is only on the chart is not in the data.
+
+**What pilots hear.** "Climb and maintain seven thousand, expect higher from Miami Oceanic", as they near the top of the SID.
+
+**Tests.** `TestAnAircraftAtTheTopOfItsSIDIsClimbedToTheTopOfThisAirspace`, `TestTheClimbOffTheTopOfASIDWaitsForTrafficAndTheHandoffDoesNot`,
+`TestAClimbDoesNotCancelACrossingStillAheadOnTheSID`, `TestAClimbViaSIDStoppedForTrafficIsClimbedAgain`. Not flown, and not verified in the simulator.

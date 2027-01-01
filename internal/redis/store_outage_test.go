@@ -88,6 +88,7 @@ func TestAnOutageIsNeverReadAsAnAnswer(t *testing.T) {
 		voices      = redisstore.NewVoiceStore(client)
 		weather     = redisstore.NewWeatherStore(client, 0)
 		zones       = redisstore.NewZoneStore(client)
+		consoles    = redisstore.NewFleetConsoleStore(client)
 	)
 	ref := atcruntime.StateRef{FlightID: "flight-1", Role: contract.RoleGround}
 	menu := atcruntime.MenuEvent{FlightID: "flight-1", Role: contract.RoleGround, At: now}
@@ -95,19 +96,19 @@ func TestAnOutageIsNeverReadAsAnAnswer(t *testing.T) {
 	require.NoError(t, client.Close())
 
 	for name, ask := range map[string]func(context.Context) (any, error){
-		"save an aircraft":     func(ctx context.Context) (any, error) { return aircraft.Save(ctx, "ai-1", 1, nil, now) },
+		"save an aircraft":     func(ctx context.Context) (any, error) { return aircraft.Save(ctx, "ai-1", 1, nil, nil, now) },
 		"drop an aircraft":     func(ctx context.Context) (any, error) { return nil, aircraft.Drop(ctx, "ai-1", 1) },
 		"is an aircraft kept":  func(ctx context.Context) (any, error) { return aircraft.Kept(ctx, "ai-1") },
 		"load the fleet":       func(ctx context.Context) (any, error) { return aircraft.Load(ctx) },
 		"request of the fleet": func(ctx context.Context) (any, error) { return nil, aircraft.Request(ctx, []byte("{}")) },
-		"next fleet request": func(ctx context.Context) (any, error) {
-			body, found, err := aircraft.NextRequest(ctx)
-			assert.False(t, found)
-			return body, err
-		},
-		"claim":        func(ctx context.Context) (any, error) { return claims.Claim(ctx, "one", "console-a") },
-		"unclaim":      func(ctx context.Context) (any, error) { return nil, claims.Unclaim(ctx, "one") },
-		"wait in line": func(ctx context.Context) (any, error) { return nil, airtime.Wait(ctx, queued("tx-1", 0, now)) },
+		"list the fleet":       func(ctx context.Context) (any, error) { return aircraft.Listed(ctx) },
+		"fleet requests":       func(ctx context.Context) (any, error) { return aircraft.Requests(ctx, 8) },
+		"take a fleet request": func(ctx context.Context) (any, error) { return aircraft.TakeRequest(ctx, []byte("{}")) },
+		"fleet consoles":       func(ctx context.Context) (any, error) { return consoles.Exchange(ctx, "console-a", nil) },
+		"forget a console":     func(ctx context.Context) (any, error) { return nil, consoles.Remove(ctx, "console-a") },
+		"claim":                func(ctx context.Context) (any, error) { return claims.Claim(ctx, "one", "console-a") },
+		"unclaim":              func(ctx context.Context) (any, error) { return nil, claims.Unclaim(ctx, "one") },
+		"wait in line":         func(ctx context.Context) (any, error) { return nil, airtime.Wait(ctx, queued("tx-1", 0, now)) },
 		"stations with a line": func(ctx context.Context) (any, error) {
 			return airtime.Lined(ctx)
 		},
@@ -347,11 +348,11 @@ func TestAWriteThatDoesNotSayWhoseItIsIsRefused(t *testing.T) {
 
 	for name, write := range map[string]func(context.Context) error{
 		"an aircraft with no flight": func(ctx context.Context) error {
-			_, err := aircraft.Save(ctx, " ", 1, nil, now)
+			_, err := aircraft.Save(ctx, " ", 1, nil, nil, now)
 			return err
 		},
-		"an aircraft under no fleet lease": func(ctx context.Context) error {
-			_, err := aircraft.Save(ctx, "ai-1", 0, nil, now)
+		"an aircraft under no epoch": func(ctx context.Context) error {
+			_, err := aircraft.Save(ctx, "ai-1", 0, nil, nil, now)
 			return err
 		},
 		"a claim on nothing": func(ctx context.Context) error {

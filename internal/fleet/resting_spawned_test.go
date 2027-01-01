@@ -423,7 +423,7 @@ func TestARestingAircraftIsSavedSeldom(t *testing.T) {
 	now := time.Now().Truncate(time.Millisecond)
 	r.console.holder.savedResting = now
 	for _, step := range []struct{ after, saved time.Duration }{{0, 0}, {saveEvery, 0}, {saveRestingEvery, saveRestingEvery}} {
-		require.True(t, r.console.holder.save(t.Context(), now.Add(step.after)))
+		require.Empty(t, r.console.holder.save(t.Context(), now.Add(step.after)))
 		assert.True(t, now.Add(step.saved).Equal(savedAt()), step.after)
 	}
 }

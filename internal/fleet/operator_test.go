@@ -38,9 +38,9 @@ func TestAnOperatorsRequestToAnyConsoleIsCarriedOutByTheFleetsHolder(t *testing.
 	require.Len(t, served, 1)
 	assert.Equal(t, taxiing.FlightID, served[0].FlightID)
 	assert.NotContains(t, a.cockpit.Aboard(), taxiing.FlightID, "the aircraft left")
-	_, found, err := a.holder.store.NextRequest(ctx)
+	waiting, err := a.holder.store.Requests(ctx, 1)
 	require.NoError(t, err)
-	assert.False(t, found, "carried out once")
+	assert.Empty(t, waiting, "carried out once")
 }
 
 // An operator's aircraft needs a callsign and both ends, written the way the

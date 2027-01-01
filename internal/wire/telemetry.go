@@ -14,8 +14,8 @@ const (
 // the client omits nothing, and absent data arrives as zero rather than null.
 //
 // The cadence is the client's own, and phase-aware: 5Hz on the surface, 2Hz
-// below 5000ft AGL, 1Hz enroute. The console does not command it (see
-// TelemetryControl in outbound.go for why).
+// below 5000ft AGL, 1Hz enroute. On the surface the console asks for less (see
+// TelemetryControl in outbound.go).
 type Telemetry struct {
 	Type      string             `json:"type"`
 	SessionID string             `json:"session_id"`

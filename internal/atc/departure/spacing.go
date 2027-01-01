@@ -192,7 +192,7 @@ func (m *Module) spacing(ctx context.Context, rec *recorder, state State, input 
 	if level, climbing := m.resolution(ctx, state, input, encounter{Other: closing.other, FeetAt: closing.other.TargetFt}); level > 0 {
 		if assigned, known := assignedLevel(state); !known || assigned != level {
 			rec.Add(eventSpacingWorked, spacingWorked{TrackID: trackID, Means: "level"})
-			oweReplacedLevel(rec, state, assignedAltitude(state), level)
+			oweReplacedLevel(rec, state, m.replacedLevel(ctx, state, input), level)
 			words := m.levelWords(ctx, input, level, climbing)
 			if math.Abs(float64(level)-input.World.Ownship.AltitudeFtMSL) < levelledFt {
 				// Stopped where it is: "maintain four thousand", not a descent

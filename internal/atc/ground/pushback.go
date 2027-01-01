@@ -345,6 +345,10 @@ func (m *Module) pushback(ctx context.Context, rec *recorder, state State, input
 	if field == nil {
 		return rec.noDiagram(input, issue)
 	}
+	if yetToPark(field, state, input) {
+		rec.Add(eventPushbackRefused, pushbackRefused{Reason: "just_landed"})
+		return rec.speak(input, contract.CategoryAdvisory, pushbackNotNeededWords(callsign))
+	}
 	plan, needed := m.pushOff(ctx, field, input)
 	if !needed {
 		rec.Add(eventPushbackRefused, pushbackRefused{Reason: "not_needed"})

@@ -52,10 +52,17 @@ type crossingCancelled struct {
 	Reason    string            `json:"reason"`
 	HoldUntil time.Time         `json:"holdUntil,omitzero"`
 	Cancelled CancelledCrossing `json:"cancelled"`
+	// At is where the aircraft was told to hold, for one that stopped somewhere else than
+	// it was cleared from.
+	At *place `json:"at,omitempty"`
 }
 
-// reasonNotStarted is an aircraft that could have crossed and did not go.
-const reasonNotStarted = "not_started"
+const (
+	// reasonNotStarted is an aircraft that could have crossed and did not go.
+	reasonNotStarted = "not_started"
+	// reasonStoppedShort is one that went and stopped before its hold line (stoppedShort).
+	reasonStoppedShort = "stopped_short"
+)
 
 // reasonNothingHeard is a crossing nothing says the pilot heard, or did not.
 const reasonNothingHeard = "result_overdue"
@@ -63,10 +70,14 @@ const reasonNothingHeard = "result_overdue"
 // crossingNotStarted is a crossing aircraft still short of the runway.
 func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input contract.Input, surface contract.Surface, on pavement, crossing Crossing) (contract.Outcome, error) {
 	moving := input.World.Ownship.GroundspeedKts > stoppedKts
-	underWay := moving || crossing.IssuedAt == nil || startedOff(crossing, input.World.Ownship)
+	short := m.stoppedShort(ctx, input, surface, on, crossing)
+	underWay := moving || crossing.IssuedAt == nil || startedOff(crossing, input.World.Ownship) && !short
 	if cancelled := crossing.Cancelled; cancelled != nil && !moving &&
 		(cancelled.Heard || cancelled.NeverCleared || !underWay) {
 		return m.cancelling(ctx, rec, input, on, crossing)
+	}
+	if short && crossing.Cancelled == nil && !crossing.resultAwaited(input.Since()) {
+		return m.cancelCrossing(ctx, rec, input, on, crossing, reasonStoppedShort)
 	}
 	margin := crossingHoldMargin
 	if underWay {
@@ -78,8 +89,8 @@ func (m *Module) crossingNotStarted(ctx context.Context, rec *recorder, input co
 	}
 	until := input.Since().Add(crossingHold)
 	if underWay {
-		// On its way, stopped or not, or nothing says it is not. Never cancelled:
-		// it could be told as it enters, or stopped where it blocks the taxiway.
+		// On its way, or stopped past its hold line, or nothing says it is not. Never
+		// cancelled: it could be told as it enters, or stopped where it blocks the taxiway.
 		if _, taken, _ := m.take(ctx, input, on, purposeCrossing, crossingHold); taken {
 			rec.Add(eventCrossingRenewed, crossingRenewed{HoldUntil: until, Free: true})
 		}
@@ -123,7 +134,7 @@ func (m *Module) cancelCrossing(ctx context.Context, rec *recorder, input contra
 		rec.Add(eventRunwayReleased, runwayReleased{Pavement: on.name, Reason: "crossing_hold_ran_out"})
 	}
 	cancelled := CancelledCrossing{ClearanceHeard: crossing.Heard}
-	if reason == reasonNotStarted {
+	if reason == reasonNotStarted || reason == reasonStoppedShort {
 		cancelled.ClearAgainAt = input.Since().Add(crossingHold)
 	}
 	return m.sayCancelled(rec, input, crossing, cancelled, reason, readbacks.Cancel(crossing.Issued))
@@ -136,9 +147,11 @@ func (*Module) sayCancelled(rec *recorder, input contract.Input, crossing Crossi
 		words = cancelPassingWords(input.Flight.Callsign, crossing.Runway)
 	}
 	cancelled.saidIn(input, words)
-	rec.Add(eventCrossingCancelled, crossingCancelled{
-		Runway: crossing.Runway, Reason: reason, HoldUntil: crossing.HoldUntil, Cancelled: cancelled,
-	})
+	said := crossingCancelled{Runway: crossing.Runway, Reason: reason, HoldUntil: crossing.HoldUntil, Cancelled: cancelled}
+	if reason == reasonStoppedShort {
+		said.At = placeOf(input.World.Ownship)
+	}
+	rec.Add(eventCrossingCancelled, said)
 	if !input.OnFrequency() {
 		return rec.Silent("aircraft_not_addressable_on_tower_frequency", timers...)
 	}

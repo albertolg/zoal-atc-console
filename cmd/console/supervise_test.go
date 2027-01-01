@@ -97,6 +97,44 @@ func TestShutdownStopsTheSupervisorWithoutRestarting(t *testing.T) {
 	assert.Empty(t, supervisor.failures())
 }
 
+// The fleet hands its aircraft to another console once it is told to stop, and a console
+// that exits first leaves them unflown until their leases lapse.
+func TestAStoppingConsoleWaitsForWhatItsComponentsPutAway(t *testing.T) {
+	supervisor := newSupervisor(quiet())
+	ctx, stop := context.WithCancel(t.Context())
+	var handedOver atomic.Bool
+	flying := make(chan struct{})
+	supervisor.start(ctx, "ai simulator", func(ctx context.Context) error {
+		close(flying)
+		<-ctx.Done()
+		time.Sleep(50 * time.Millisecond)
+		handedOver.Store(true)
+		return nil
+	})
+	supervisor.start(ctx, "routing", func(ctx context.Context) error {
+		<-ctx.Done()
+		return ctx.Err()
+	})
+	<-flying
+	stop()
+	assert.Empty(t, supervisor.wait(t.Context()))
+	assert.True(t, handedOver.Load())
+}
+
+// One that does not stop is named, and holds the console up no longer than it is given.
+func TestAComponentThatDoesNotStopIsNotWaitedForForever(t *testing.T) {
+	supervisor := newSupervisor(quiet())
+	stuck := make(chan struct{})
+	defer close(stuck)
+	supervisor.start(t.Context(), "stuck", func(context.Context) error {
+		<-stuck
+		return nil
+	})
+	waiting, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	assert.Equal(t, []string{"stuck"}, supervisor.wait(waiting))
+}
+
 // A component that finishes what it was for is finished, not restarted.
 func TestAComponentThatReturnsCleanlyIsNotRestarted(t *testing.T) {
 	supervisor := newSupervisor(quiet())

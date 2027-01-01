@@ -29,12 +29,18 @@ var national = map[string][2]float64{
 	"elsewhere":             {38.850311, -77.039652},
 }
 
-func washingtonTower(t *testing.T, model contract.LanguageModel) (*scenario.Harness, *authority) {
+func washington(t *testing.T) contract.Surface {
 	t.Helper()
 	body, err := os.ReadFile("testdata/kdca_surface.json")
 	require.NoError(t, err)
 	var surface contract.Surface
 	require.NoError(t, json.Unmarshal(body, &surface))
+	return surface
+}
+
+func washingtonTower(t *testing.T, model contract.LanguageModel) (*scenario.Harness, *authority) {
+	t.Helper()
+	surface := washington(t)
 	runways := newAuthority()
 	return working(t, "KDCA", "KDCA_TWR", tower.Dependencies{
 		Model: model,

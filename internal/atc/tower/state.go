@@ -784,6 +784,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 			s.Crossing.Heard, s.Crossing.ReadBack, s.Crossing.Held = false, false, true
 			s.Crossing.HoldUntil = payload.HoldUntil
 			s.Crossing.Cancelled = &payload.Cancelled
+			if payload.At != nil {
+				s.Crossing.HeldAt = payload.At
+			}
 		}
 
 	case eventCancellationHeard, eventCancellationUnheard, eventCancellationReadBack:
@@ -1027,8 +1030,8 @@ type Crossing struct {
 	// clears the takeoff from it.
 	Intersection string `json:"intersection,omitempty"`
 	Runway       string `json:"runway"`
-	// Destination is where Ground's taxi was going, carried so the hand-back
-	// names the runway the aircraft is still heading for.
+	// Destination is where Ground's taxi was going: a runway end or a stand, by
+	// its published name. runwayTaxiedTo tells them apart.
 	Destination string `json:"destination,omitempty"`
 	// AnotherCrossing is whether Ground's route goes over another runway before
 	// it gets there, or nil where Ground did not say.

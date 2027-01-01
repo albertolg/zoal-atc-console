@@ -6,7 +6,6 @@ import (
 	"errors"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
@@ -16,7 +15,8 @@ import (
 )
 
 // Holding the fleet (docs/architecture/traffic.md, "Time"): one console at a time
-// flies the AI fleet, and any console can take it over where the last left it.
+// flies the AI fleet, or each group of pilots' part of it (sharing.go), and any console
+// can take it over where the last left it.
 //
 // The holder has the fleet lease, and while it does it spawns, saves every
 // aircraft it flies in Redis, and adopts every aircraft saved there that
@@ -72,12 +72,17 @@ type holder struct {
 	// tick and the keeper both renew.
 	keeping sync.Mutex
 	renewed time.Time
-	// lostEpoch is the epoch of a fleet lease found lost, zero for none. The
-	// keeper finds it and the tick hands the fleet over.
-	lostEpoch atomic.Uint64
+	// lost is the epoch of each lease found lost, by its name. The keeper finds
+	// it and the tick hands over what it was for. keeping guards it.
+	lost map[string]uint64
 	// elsewhere is how many saved aircraft another console was still flying
-	// when this one last looked (adopt). Only run's goroutine reads it.
+	// when this one last looked (adopt), and busy the groups they are in where
+	// the fleet is shared. Only run's goroutine reads them.
 	elsewhere int
+	busy      map[string]bool
+	// groups is the group of each aircraft aboard, where the fleet is shared. Only
+	// run's goroutine reads it. adopting is the same for the ones to be flown on.
+	groups, adopting map[string]string
 	// savedResting is when the resting aircraft last were (saveRestingEvery).
 	savedResting time.Time
 }
@@ -86,7 +91,8 @@ func newHolder(leases gateway.Ownership, aboard *roster, cockpit *aipilot.Cockpi
 	flying *sky, spawning *spawner, serve func(context.Context, fleetRequest),
 	look func(context.Context) ([]motion.Neighbour, error)) *holder {
 	return &holder{roster: aboard, leases: leases, cockpit: cockpit, pilots: pilots, fleet: flying,
-		spawner: spawning, serve: serve, look: look, now: time.Now, renewEvery: redisstore.DefaultLeaseTTL / leaseLifetimes}
+		spawner: spawning, serve: serve, look: look, now: time.Now, renewEvery: redisstore.DefaultLeaseTTL / leaseLifetimes,
+		lost: map[string]uint64{}, busy: map[string]bool{}, groups: map[string]string{}, adopting: map[string]string{}}
 }
 
 func (s *holder) run(ctx context.Context) error {
@@ -96,6 +102,9 @@ func (s *holder) run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			s.handOver(context.WithoutCancel(ctx), aipilot.ReasonConsoleStopping)
+			if s.sharing != nil {
+				s.sharing.leave(context.WithoutCancel(ctx))
+			}
 			return nil
 		case <-ticker.C:
 			s.tick(ctx)
@@ -122,81 +131,135 @@ func (s *holder) keepLease(ctx context.Context) error {
 	}
 }
 
-// renew renews the fleet lease when that is due, and reports whether Redis
-// answered. A lease found lost is noted by its epoch (lostEpoch), never
-// against a later one this console has claimed since.
+// renew renews every lease held of the fleet when that is due, and reports whether
+// Redis answered. A lease found lost is noted by its epoch, never against a later one
+// this console has claimed since.
 func (s *holder) renew(ctx context.Context, now time.Time) bool {
 	s.keeping.Lock()
 	defer s.keeping.Unlock()
-	lease, held := s.held()
-	if !held || now.Sub(s.renewed) < s.renewEvery {
+	leases := s.all()
+	if len(leases) == 0 || now.Sub(s.renewed) < s.renewEvery {
 		return true
 	}
-	lost, err := s.leases.Renew(ctx, lease)
+	lost, err := s.leases.Renew(ctx, leases...)
 	if err != nil {
 		s.log.Warn("fleet lease not renewed", "error", err)
 		return false
 	}
-	if len(lost) > 0 {
-		s.lostEpoch.Store(lease.Epoch)
+	for _, lease := range lost {
+		s.lost[lease.FlightID] = lease.Epoch
+	}
+	if len(lost) == len(leases) {
 		return true
 	}
 	s.renewed = now
 	return true
 }
 
-// claimed is the moment this console took the fleet: nothing is due yet.
+// lapsed is the leases held here that were found lost.
+func (s *holder) lapsed() []gateway.Lease {
+	s.keeping.Lock()
+	defer s.keeping.Unlock()
+	var out []gateway.Lease
+	for _, lease := range s.all() {
+		if epoch, lost := s.lost[lease.FlightID]; lost && epoch == lease.Epoch {
+			out = append(out, lease)
+		}
+	}
+	return out
+}
+
+// claimed is the moment this console took its first lease: nothing is due yet. Taken
+// beside others, a lease is renewed with them, sooner than it has to be.
 func (s *holder) claimed(now time.Time) {
 	s.keeping.Lock()
 	defer s.keeping.Unlock()
-	s.renewed = now
+	if s.renewed.IsZero() || len(s.all()) <= 1 {
+		s.renewed = now
+	}
 }
 
 func (s *holder) tick(ctx context.Context) {
 	now := s.now()
-	if !s.Holding() {
-		lease, err := s.leases.Claim(ctx, fleetLeaseID)
-		if err != nil {
-			if !errors.Is(err, gateway.ErrFlightOwned) {
-				s.log.Warn("fleet lease not claimed", "error", err)
-			}
+	if s.sharing != nil {
+		if !s.shareOut(ctx, now) {
 			return
 		}
-		s.take(lease)
-		s.claimed(now)
-		s.log.Info("this console flies the ai fleet", "epoch", lease.Epoch)
+	} else if !s.takeWhole(ctx, now) {
+		return
 	}
 	if !s.renew(ctx, now) {
 		return
 	}
-	if lease, _ := s.held(); lease.Epoch != 0 && s.lostEpoch.Load() == lease.Epoch {
-		// It lapsed, or another console has the fleet. Either way each
-		// aircraft goes as it is now, not as it was last saved: a console
-		// slow enough to lose the lease was slow to save too.
-		s.log.Warn("fleet lease lost")
-		s.handOver(context.WithoutCancel(ctx), "fleet_lost")
-		return
+	for _, lease := range s.lapsed() {
+		group, shared := groupOfLease(lease.FlightID)
+		if !shared {
+			// It lapsed, or another console has the fleet. Either way each
+			// aircraft goes as it is now, not as it was last saved: a console
+			// slow enough to lose the lease was slow to save too.
+			s.log.Warn("fleet lease lost")
+			s.handOver(context.WithoutCancel(ctx), "fleet_lost")
+			return
+		}
+		s.log.Warn("fleet group lease lost", "group", group)
+		s.giveUp(lease.FlightID)
+		s.sharing.gaveUp(group)
 	}
 	s.letGoLost(context.WithoutCancel(ctx), now)
+	if s.sharing != nil {
+		s.letGoMoved(context.WithoutCancel(ctx), now)
+	}
 	s.adopt(ctx, now)
 	s.serveRequests(ctx)
 	if now.Sub(s.saved) >= saveEvery {
-		if !s.save(ctx, now) {
+		if refused := s.save(ctx, now); len(refused) > 0 && s.sharing == nil {
 			s.log.Warn("ai fleet saved by a newer holder; handing it over")
 			s.handOver(context.WithoutCancel(ctx), "fleet_superseded")
 			return
+		} else if len(refused) > 0 {
+			s.log.Warn("ai aircraft saved by a newer holder; letting them go", "flight_ids", refused)
+			s.letGo(context.WithoutCancel(ctx), refused, "superseded", now)
 		}
 		s.saved = now
 	}
-	// Nothing new is flown while the console that had the fleet still flies
-	// its own: this one cannot count those, and would fly a second fleet
-	// beside them (113 aircraft at one field against an allowance of 50).
-	if s.spawner != nil && s.elsewhere == 0 && now.Sub(s.spawned) >= spawnEvery {
+	if s.spawner == nil || now.Sub(s.spawned) < spawnEvery {
+		return
+	}
+	// Nothing new is flown while the console that had the fleet, or the group,
+	// still flies its own: this one cannot count those, and would fly a second
+	// fleet beside them (113 aircraft at one field against an allowance of 50).
+	switch {
+	case s.sharing != nil:
+		if err := s.spawner.spawn(ctx, s.sharing.division.pilots, s.sharing.room(s.spawner.ceiling, s.busy), now.UTC()); err != nil {
+			s.log.Warn("traffic spawner tick failed", "error", err)
+		}
+	case s.elsewhere == 0:
 		if err := s.spawner.tick(ctx); err != nil {
 			s.log.Warn("traffic spawner tick failed", "error", err)
 		}
-		s.spawned = now
+	default:
+		return
 	}
+	s.spawned = now
+}
+
+// takeWhole takes the whole fleet where no console has it, and reports whether this one
+// does.
+func (s *holder) takeWhole(ctx context.Context, now time.Time) bool {
+	if s.Holding() {
+		return true
+	}
+	lease, err := s.leases.Claim(ctx, fleetLeaseID)
+	if err != nil {
+		if !errors.Is(err, gateway.ErrFlightOwned) {
+			s.log.Warn("fleet lease not claimed", "error", err)
+		}
+		return false
+	}
+	s.take(lease)
+	s.claimed(now)
+	s.log.Info("this console flies the ai fleet", "epoch", lease.Epoch)
+	return true
 }
 
 // letGoLost lets go every aircraft whose own lease the cockpit lost. Where
@@ -253,30 +316,49 @@ func (s *holder) forget(flightID string) {
 		s.spawner.forget(flightID)
 	}
 	s.drop(flightID)
+	delete(s.groups, flightID)
 }
 
 // requestsPerTick bounds how many operator requests one tick carries out, so a
 // flood of them cannot hold up renewing the lease.
 const requestsPerTick = 16
 
-// serveRequests carries out what operators asked any console for, which only
-// the fleet's holder can do.
+// requestsRead is how many requests are looked at for the ones this console can carry
+// out. Where the fleet is shared, others' stay in the line until they take them.
+const requestsRead = 256
+
+// serveRequests carries out what operators asked any console for, which only the one
+// that flies the fleet can do, or the one that flies what is asked about.
 func (s *holder) serveRequests(ctx context.Context) {
 	if s.serve == nil {
 		return
 	}
-	for range requestsPerTick {
-		body, found, err := s.store.NextRequest(ctx)
-		if err != nil {
-			s.log.Warn("operator requests not read", "error", err)
-			return
-		}
-		if !found {
+	waiting, err := s.store.Requests(ctx, requestsRead)
+	if err != nil {
+		s.log.Warn("operator requests not read", "error", err)
+		return
+	}
+	served := 0
+	for _, body := range waiting {
+		if served == requestsPerTick {
 			return
 		}
 		var request fleetRequest
-		if err := json.Unmarshal(body, &request); err != nil {
-			s.log.Warn("operator request unreadable", "error", err)
+		unread := json.Unmarshal(body, &request)
+		if unread == nil && s.sharing != nil && !s.carriesOut(ctx, request) {
+			continue
+		}
+		taken, err := s.store.TakeRequest(ctx, body)
+		if err != nil {
+			s.log.Warn("operator request not taken", "error", err)
+			return
+		}
+		if !taken {
+			continue
+		}
+		served++
+		if unread != nil {
+			s.log.Warn("operator request unreadable", "error", unread)
 			continue
 		}
 		s.serve(ctx, request)
@@ -286,11 +368,10 @@ func (s *holder) serveRequests(ctx context.Context) {
 // handOver lets the whole fleet go to whichever console claims it next, each
 // aircraft as it is now (letGo). No flight ends.
 func (s *holder) handOver(ctx context.Context, reason string) {
-	lease, held := s.held()
-	if !held {
+	leases, flying := s.all(), s.cockpit.Aboard()
+	if len(leases) == 0 && (s.sharing == nil || len(flying) == 0) {
 		return
 	}
-	flying := s.cockpit.Aboard()
 	for _, id := range s.fleet.IDs() {
 		if !slices.Contains(flying, id) {
 			flying = append(flying, id)
@@ -301,9 +382,13 @@ func (s *holder) handOver(ctx context.Context, reason string) {
 	if s.spawner != nil {
 		s.spawner.reset()
 	}
-	s.giveUp()
-	if err := s.leases.Release(ctx, lease); err != nil {
-		s.log.Warn("fleet lease not released", "error", err)
+	for _, lease := range leases {
+		s.giveUp(lease.FlightID)
+	}
+	for _, lease := range leases {
+		if err := s.leases.Release(ctx, lease); err != nil {
+			s.log.Warn("fleet lease not released", "lease", lease.FlightID, "error", err)
+		}
 	}
 	s.log.Info("ai fleet handed over", "reason", reason)
 }

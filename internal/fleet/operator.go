@@ -93,6 +93,9 @@ const (
 func serveAircraft(root context.Context, cockpit *aipilot.Cockpit, pilots *aipilot.Pilots, flying *sky, data published,
 	plans *redisstore.FlightPlanStore, aboard *roster, log *slog.Logger) *Operator {
 	var issued atomic.Uint32
+	if aboard.sharing != nil {
+		issued.Store(addressesFrom(aboard.sharing.console))
+	}
 	board := func(ctx context.Context, request BoardRequest, flightID string) (aipilot.Aircraft, error) {
 		now := time.Now().UTC()
 		parked, base, err := atStand(ctx, data, request.Airport, request.Stand, request.ICAOType, flying.occupied)
@@ -150,7 +153,7 @@ func serveAircraft(root context.Context, cockpit *aipilot.Cockpit, pilots *aipil
 		aboard.left(ctx, flightID)
 		return nil
 	}
-	return &Operator{cockpit: cockpit, roster: aboard, board: board, leave: leave, log: log}
+	return &Operator{cockpit: cockpit, roster: aboard, data: data, board: board, leave: leave, log: log}
 }
 
 // Operator is the AI fleet as the operator reaches it (internal/web
@@ -159,9 +162,26 @@ func serveAircraft(root context.Context, cockpit *aipilot.Cockpit, pilots *aipil
 type Operator struct {
 	cockpit *aipilot.Cockpit
 	roster  *roster
+	data    published
 	board   func(context.Context, BoardRequest, string) (aipilot.Aircraft, error)
 	leave   func(context.Context, string) error
 	log     *slog.Logger
+}
+
+// flies is whether this console is the one to put an aircraft there: it flies the
+// fleet, or what is at that place.
+func (o *Operator) flies(ctx context.Context, request *BoardRequest) bool {
+	if o.roster.sharing == nil {
+		return o.roster.Holding()
+	}
+	return o.roster.sharing.flies(placeOf(request, func(icao string) *motion.Point {
+		field, found, err := o.data.dataset.Airport(ctx, icao)
+		if err != nil || !found {
+			return nil
+		}
+		at := motion.At(field.LatitudeDeg, field.LongitudeDeg)
+		return &at
+	}))
 }
 
 func (o *Operator) aboard(flightID string) bool {
@@ -187,7 +207,7 @@ func (o *Operator) Aircraft(ctx context.Context) ([]string, error) {
 
 func (o *Operator) Board(ctx context.Context, request BoardRequest) (Boarded, error) {
 	flightID := fmt.Sprintf("%sop:%s:%d", aipilot.IDPrefix, request.Callsign, time.Now().UTC().UnixMilli())
-	if !o.roster.Holding() {
+	if !o.flies(ctx, &request) {
 		err := o.queue(ctx, fleetRequest{Kind: requestBoard, FlightID: flightID, Board: &request})
 		return Boarded{FlightID: flightID, Queued: true}, err
 	}
@@ -200,7 +220,14 @@ func (o *Operator) Board(ctx context.Context, request BoardRequest) (Boarded, er
 
 func (o *Operator) Leave(ctx context.Context, flightID string) (Left, error) {
 	if !o.aboard(flightID) {
-		if o.roster.Holding() {
+		flown := !o.roster.Holding()
+		if o.roster.sharing != nil {
+			var err error
+			if flown, err = o.roster.store.Kept(ctx, flightID); err != nil {
+				return Left{}, Refuse(Unavailable, err)
+			}
+		}
+		if !flown {
 			return Left{}, Refuse(NotFlown,
 				errors.New("the ai fleet does not fly "+flightID))
 		}

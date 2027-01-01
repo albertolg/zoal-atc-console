@@ -115,10 +115,11 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 			refusal = gateRefusalWords(named.Name, why)
 			destination = target{place: place{Label: other.Name}, candidates: []contract.SurfaceNode{other}}
 		}
-	case !resolved && (genericParking(said) || (askedGate && strings.TrimSpace(said) == "")):
+	case !resolved && (genericParking(said) || (askedGate && strings.TrimSpace(said) == "") ||
+		!namesAPlace(said) && state.Taxi == nil && yetToPark(field, state, input)):
 		// A pilot who asks for a gate without naming one is given one the
 		// aircraft fits rather than asked which
-		// (docs/architecture/pilot-menu.md).
+		// (docs/architecture/pilot-menu.md). So is one who has just landed and names nowhere.
 		chosen, found := m.suggestStand(ctx, rec, field, input, m.standNeeds(ctx, input), "", reach)
 		if !found {
 			return rec.speak(input, contract.CategoryAdvisory, noGateWords(callsign))

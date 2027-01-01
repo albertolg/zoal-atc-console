@@ -73,6 +73,7 @@ Terminates `GET /plugin`, owns the socket, and translates in both directions.
 | [`claim.go`](../../internal/gateway/claim.go) | Who holds a flight: claiming it, and taking it over from a silent holder. |
 | [`connection.go`](../../internal/gateway/connection.go) | One aircraft's socket: the hello, the greeting and every frame after it. |
 | [`connection_turns.go`](../../internal/gateway/connection_turns.go) | Its push-to-talk turns, from `audio_start` to the transcript. |
+| [`cadence.go`](../../internal/gateway/cadence.go) | How often a cockpit on the ground is asked to report. |
 | [`session.go`](../../internal/gateway/session.go) | One socket's write queue and write loop. |
 | [`egress.go`](../../internal/gateway/egress.go) | `Egress`, `NewEgressEnvelope` and the pump that reads a flight's egress stream and writes it to the socket. |
 
@@ -107,11 +108,39 @@ Terminates `GET /plugin`, owns the socket, and translates in both directions.
 The client never sends or answers a WebSocket ping. Liveness is judged from
 the telemetry cadence.
 
+### How often a cockpit reports
+
+Left to itself the client reports five times a second on the ground, twice below
+5,000 ft and once above. Nothing in the console looks that often: a controller is
+shown an aircraft every 2 s (`activation.WorkerConfig.WorldInterval`), the pictures and
+the panel's tiles are made once a second, and another cockpit is sent at most one
+report each 0.45 s. But five consumer groups read every report there is.
+
+- **The gateway asks for fewer on the ground** (`cadence.go`), with the
+  `telemetry_control` frame every released client obeys: two a second while the
+  aircraft moves, and one once it has stood still for 10 s. At take-off it gives the
+  client its own rate back, because a commanded rate is flat and would hold in
+  cruise. It asks only when the answer changes, and again after a reconnect, since
+  the client forgets with its socket.
+- **It publishes at most one report each 450 ms** (`DefaultTelemetryInterval`), for a
+  client that does not obey, or has not been asked yet. Under half a second, or a
+  client reporting twice a second would lose each report that came a little early.
+  This limit was written in August 2026 and never applied: the default was taken for
+  a negative interval only, and the console leaves it at zero. Until 1 January 2027
+  every report of a pilot on the ground went to every reader, and a load run put
+  a pilot on the ground at two to three times an AI aircraft's cost to Redis.
+
+Every frame is still read by the gateway itself, published or not: the radio a turn
+is heard on and the simulator's clock come from the newest. One report a second is as
+slow as it may go, because a holder that misses three is taken for a dead socket.
+What it costs is that a parked pilot's new frequency is known up to a second later.
+A turn is not affected, since each carries the channel it was keyed on.
+
 ### Inbound frame to event
 
 | Frame | Result |
 | --- | --- |
-| `telemetry` | `TelemetryReport` on `plugin-telemetry`, at most one per 500 ms per connection. |
+| `telemetry` | `TelemetryReport` on `plugin-telemetry`, at most one per 450 ms per connection. |
 | `audio_start` | Opens a turn in `turn.OpenTurns`, freezing the radio. Nothing is published. |
 | `transcript` | Closes the turn, takes its ordinal, publishes `turn.Completed` on `stt-completed`. |
 | `audio_end` | An audio-only turn: refused with a dead letter on `stt-dead-letter`. |

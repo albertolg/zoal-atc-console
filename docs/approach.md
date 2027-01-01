@@ -5661,3 +5661,27 @@ sector altitude, and on 120 streams every count is the same with the change and 
 **Left open.** The turn back out crosses the final it is on.
 
 **Tests.** `TestOneOnItsFinalAboveTheGlidepathIsNotCleared`, from the recorded position. Not verified in the simulator.
+
+
+## A197: a descent into traffic the pilot had been told about was never stopped
+
+**What happened.** Simulated Denver, 31 December 2026 (kden/14). UAL1302 was given 10,000 feet at 18:19:20, and SKW5866, 1.2 miles from it, 11,000 five seconds later. Both were turned to 200. UAL1302
+came down through SKW5866's level at about one mile (18:24:40). Two minutes before that 12,000 was free, and nobody gave it.
+
+**Why.** Each descent was looked at while the other still flew straight on, and looked clear. The loss that it led to was foreseen later, but the encounter between the two was already open: UAL1302 had
+been told about SKW5866 before either had the descent. Traffic in an open encounter was only climbed over in the last minute, or turned from (`safetyAlert`), and no heading was clear.
+On nearly one track an encounter does not end.
+
+**What changed.** An aircraft only told about the traffic is stopped short of it when it has since been given a climb or descent that leads into it, and a level is free (`stopLater`). It is the
+ordinary stop (`plannedStop`). It waits a minute after the last word about traffic, and until the level it has is read back.
+
+**What pilots hear.** "Traffic, two o'clock, one mile, one one thousand, CRJ7, descend and maintain one two thousand, expect lower."
+
+**Measured** in the arrivals model, 480 new streams against main: severe pairs 5,630 and 5,630, 0.0% [-0.6, +0.6], landings 0.0% [-0.1, +0.1], both within the limits set before (no more than 1%
+fewer landings, no more than 2% more severe pairs). Pairs closer than radar separation -0.3% [-0.6, 0.0]. It acts seldom there: 24 of the 480 streams differ at all. The model shows no harm
+and no gain; the case for it is the recorded one.
+
+**Left open.** Two that are with one position are worked through the one farther from the field (`theirsToWork`). Where the one that descends is the nearer, it is not stopped. UAL1302 was
+the farther one until 18:23:15, a minute after the loss was first foreseen.
+
+**Tests.** `stop_later_internal_test.go`. Not verified in the simulator.

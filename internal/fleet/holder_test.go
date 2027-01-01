@@ -34,22 +34,35 @@ const leaseFor = time.Second
 
 func newConsole(t *testing.T, prefix, name string) aConsole {
 	t.Helper()
+	return newConsoleFor(t, prefix, name, leaseFor)
+}
+
+// newConsoleFor is newConsole with leases that last as long as given.
+func newConsoleFor(t *testing.T, prefix, name string, lasting time.Duration) aConsole {
+	t.Helper()
 	shared, err := redisstore.Open(t.Context(), redisstore.Config{Addr: redistest.Addr(), Prefix: prefix})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = shared.Close() })
-	own, err := redisstore.NewOwnershipStore(shared, name, leaseFor)
+	own, err := redisstore.NewOwnershipStore(shared, name, lasting)
 	require.NoError(t, err)
 	store, err := redisstore.NewAIAircraftStore(shared, keptFor)
 	require.NoError(t, err)
 	streams := redisstore.NewStreams(shared)
 	flying := newSky(nil, nil)
 	pilots, cockpit, err := aipilot.NewPilots(own, streams, aipilot.CockpitConfig{Consumer: name,
-		KeepOnStop: true, Kept: store.Kept, LeaseRenew: leaseFor / 4,
+		KeepOnStop: true, Kept: store.Kept, LeaseRenew: lasting / 4,
 		Sleep: func(context.Context, time.Duration) error { return nil }},
 		aipilot.PilotsConfig{Fly: flying.obey}, slog.Default())
 	require.NoError(t, err)
+	// A killed console's too: its aircraft would go on reading a Redis that is closed,
+	// with no wait between two tries here, and slow every test after it.
+	t.Cleanup(func() {
+		for _, id := range cockpit.Aboard() {
+			_ = cockpit.Drop(context.Background(), id, aipilot.ReasonConsoleStopping)
+		}
+	})
 	holding := newHolder(own, newRoster(store, slog.Default()), cockpit, pilots, flying, nil, nil, nil)
-	holding.renewEvery = leaseFor / 4
+	holding.renewEvery = lasting / 4
 	return aConsole{cockpit: cockpit, pilots: pilots, fleet: flying, holder: holding, streams: streams}
 }
 
@@ -154,7 +167,9 @@ func TestAKilledConsolesFleetIsFlownOn(t *testing.T) {
 	noSessionEnded(t, b.streams)
 
 	// The dead console's save, arriving late, is refused.
-	written, err := a.holder.store.Save(ctx, taxiing.FlightID, a.holder.lease.Epoch, []byte(`{}`), time.Now())
+	lease, held := a.holder.held()
+	require.True(t, held)
+	written, err := a.holder.store.Save(ctx, taxiing.FlightID, lease.Epoch, []byte(`{}`), nil, time.Now())
 	require.NoError(t, err)
 	assert.False(t, written)
 	b.holder.handOver(ctx, aipilot.ReasonConsoleStopping)

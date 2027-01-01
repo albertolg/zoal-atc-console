@@ -3,6 +3,7 @@ package tower
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -89,6 +90,12 @@ func (m *Module) crossingRefusal(ctx context.Context, rec *recorder, input contr
 			Pavement: on.name, Reason: "behind_another", HeldBy: track.Callsign,
 		})
 		// The one ahead may be departing or crossing, so no reason is said.
+		return refusal{reason: "behind_another"}, true
+	}
+	if track, first := m.firstAtTheSameLine(ctx, surface, on, input, crossing); first {
+		rec.Add(eventRunwayRefused, runwayRefused{
+			Pavement: on.name, Reason: "behind_another", HeldBy: track.Callsign,
+		})
 		return refusal{reason: "behind_another"}, true
 	}
 	if track, standing := inTheWayBeyond(surface, on, input, crossing); standing {
@@ -180,11 +187,8 @@ const (
 // taxiing to, where that is a different runway close enough beyond this one
 // that the crossing ends at its hold line. Empty otherwise.
 func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing, ownship contract.AircraftState) string {
-	if strings.TrimSpace(lent.Destination) == "" {
-		return ""
-	}
-	next, resolved := runwayFor(surface, State{}, lent.Destination, "")
-	if !resolved || next.name == crossing.name || anotherFollows(surface, crossing, next, lent, ownship) {
+	next, toARunway := runwayTaxiedTo(surface, lent)
+	if !toARunway || next.name == crossing.name || anotherFollows(surface, crossing, next, lent, ownship) {
 		return ""
 	}
 	if !parallel(crossing, next) {
@@ -207,6 +211,36 @@ func departingBeyond(surface contract.Surface, crossing pavement, lent Crossing,
 		return ""
 	}
 	return next.spoken
+}
+
+// runwayTaxiedTo is the runway Ground is taxiing the crossing aircraft to. False
+// for one going to a stand, or where Ground did not say.
+//
+// Ground writes a runway as the field publishes that end, and a stand by its
+// published name. So the whole name has to match: FindRunway reads what a pilot
+// says, and takes gate A6 for runway 6. A stand can be called just that as well.
+// Ground says whether another crossing follows only on the way to a runway, and
+// where it does not say, the stand is meant.
+func runwayTaxiedTo(surface contract.Surface, lent Crossing) (pavement, bool) {
+	destination := strings.TrimSpace(lent.Destination)
+	if destination == "" || lent.AnotherCrossing == nil && hasStand(surface, destination) {
+		return pavement{}, false
+	}
+	for _, runway := range surface.Runways {
+		for _, end := range runway.Ends {
+			if strings.EqualFold(end.Ident, destination) {
+				return pavement{runway: runway, name: contract.PavementName(runway.Name()), spoken: end.Ident}, true
+			}
+		}
+	}
+	return pavement{}, false
+}
+
+// hasStand reports a stand the field publishes under this name.
+func hasStand(surface contract.Surface, name string) bool {
+	return slices.ContainsFunc(surface.Nodes, func(node contract.SurfaceNode) bool {
+		return node.Kind == contract.SurfaceParking && strings.EqualFold(strings.TrimSpace(node.Name), name)
+	})
 }
 
 // anotherFollows reports a third runway still to cross on the way to the next one.

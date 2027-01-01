@@ -112,22 +112,73 @@ func (m *Module) initialLevelHeld(ctx context.Context, input contract.Input, lev
 // here would cancel its restrictions (FAA JO 7110.65 4-3-2 e.5 note 2). With the
 // runway or the procedure unknown nobody can say which it is, and none is given.
 func (m *Module) climbNotPublished(ctx context.Context, state State, input contract.Input) int {
-	procedure, strip, found := m.clearedSID(ctx, input)
-	if !found || !strip.Cleared() || !strip.ClimbVia || state.DepartureRunway == "" {
+	legs, strip, via := m.climbingVia(ctx, state, input)
+	if !via || highestNamed(legs) > 0 {
 		return 0
 	}
-	legs := procedure.Path(state.DepartureRunway, strip.DepartureTransition)
-	if len(legs) == 0 {
-		return 0
-	}
-	for _, leg := range legs {
-		// A leg that ends on reaching an altitude (VA, CA) is climbed through, and
-		// is no restriction.
-		if leg.AltitudeFt > 0 && !strings.HasSuffix(leg.Path, "A") {
+	return goingTo(strip)
+}
+
+// topOfSID is the level a climb-via clearance stops at: the highest altitude the SID
+// names off this aircraft's runway and onto its transition. Above it nothing is
+// published, so the rest of the climb is this position's to give.
+//
+// It is zero while a fix still ahead on the SID is to be crossed at, at or below, or
+// between altitudes, because a climb given before it would cancel that (FAA JO
+// 7110.65 4-3-2 e.5 note 2).
+func (m *Module) topOfSID(ctx context.Context, state State, input contract.Input) int {
+	legs, _, _ := m.climbingVia(ctx, state, input)
+	for i, leg := range legs {
+		if leg.AltitudeFt > 0 && leg.AltitudeRule != "+" && !climbsToAnAltitude(leg) && !m.flownPast(ctx, input, legs[i:]) {
 			return 0
 		}
 	}
-	return goingTo(strip)
+	return highestNamed(legs)
+}
+
+// climbingVia is the SID an aircraft cleared to climb via it flies, off its runway and
+// onto its transition, with the strip that says so. It reports false where it is not
+// cleared so, or the runway or the procedure is not known.
+func (m *Module) climbingVia(ctx context.Context, state State, input contract.Input) ([]contract.ProcedureLeg, contract.Strip, bool) {
+	procedure, strip, found := m.clearedSID(ctx, input)
+	if !found || !strip.Cleared() || !strip.ClimbVia || state.DepartureRunway == "" {
+		return nil, strip, false
+	}
+	return procedure.Path(state.DepartureRunway, strip.DepartureTransition), strip, true
+}
+
+// highestNamed is the highest altitude these legs publish, or zero for none.
+func highestNamed(legs []contract.ProcedureLeg) int {
+	highest := 0
+	for _, leg := range legs {
+		if !climbsToAnAltitude(leg) {
+			highest = max(highest, leg.AltitudeFt)
+		}
+	}
+	return highest
+}
+
+// climbsToAnAltitude is a leg that ends on reaching an altitude (VA, CA). It is
+// climbed through, and is no restriction.
+func climbsToAnAltitude(leg contract.ProcedureLeg) bool {
+	return strings.HasSuffix(leg.Path, "A")
+}
+
+// flownPast reports that the aircraft is beyond the fix of the first of these legs. A
+// fix that is not found, or that nothing follows, is taken as still ahead.
+func (m *Module) flownPast(ctx context.Context, input contract.Input, legs []contract.ProcedureLeg) bool {
+	here, found := m.fix(ctx, input, legs[0].Fix)
+	if !found {
+		return false
+	}
+	for _, leg := range legs[1:] {
+		if leg.Fix == "" || leg.Fix == legs[0].Fix {
+			continue
+		}
+		next, found := m.fix(ctx, input, leg.Fix)
+		return found && passed(input.World.Ownship, here, next)
+	}
+	return false
 }
 
 // climbOn climbs an aircraft that is reaching the level this position gave it,
@@ -139,9 +190,11 @@ func (m *Module) climbNotPublished(ctx context.Context, state State, input contr
 // airspace sideways.
 //
 // Only a level this position or the clearance actually assigned counts, never
-// the one the pilot reported. It waits for that level to be read back, for any
-// open safety alert and any level traffic is still owed, and gives what the
-// separation check allows, owing the rest, as climbTowardOthers does.
+// the one the pilot reported. An aircraft cleared to climb via its SID has the top
+// of the SID (topOfSID): the clearance stops there. It waits for that level to be
+// read back, for any open safety alert and any level traffic is still owed, and
+// gives what the separation check allows, owing the rest, as climbTowardOthers
+// does.
 func (m *Module) climbOn(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	assigned := state.ClearedAltitudeFt
 	if climb := state.Climb; climb != nil {
@@ -149,6 +202,8 @@ func (m *Module) climbOn(ctx context.Context, rec *recorder, state State, input 
 			return contract.Outcome{}, false, nil
 		}
 		assigned = climb.AltitudeFt
+	} else if assigned <= 0 {
+		assigned = m.topOfSID(ctx, state, input)
 	}
 	if assigned <= 0 || len(state.AlertedTracks) > 0 || state.WantedFt != 0 || ownReadbackPending(state, input) {
 		return contract.Outcome{}, false, nil

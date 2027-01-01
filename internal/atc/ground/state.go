@@ -268,7 +268,10 @@ type State struct {
 	// Parked is an aircraft that taxied in to the stand it was sent to. Ground
 	// expects no call from it, so none is offered as the expected one, until
 	// the next push or taxi.
-	Parked           bool              `json:"parked,omitempty"`
+	Parked bool `json:"parked,omitempty"`
+	// Landed is the landing Tower gave this aircraft to Ground after, until it has parked or is
+	// sent out again (landed.go).
+	Landed           *landing          `json:"landed,omitempty"`
 	TaxiConversation *TaxiConversation `json:"taxiConversation,omitempty"`
 
 	Progressive     bool   `json:"progressive,omitempty"`
@@ -678,9 +681,21 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Facility != "" && s.Facility != payload.Facility {
 			// Another airport's position: everything remembered was about the
 			// field the aircraft left.
+			// Only a landing here is not: Tower tells of it before the first call.
+			arrived := s.Landed
 			*s = State{SchemaVersion: s.SchemaVersion}
+			if arrived != nil && strings.EqualFold(arrived.Facility, payload.Facility) {
+				s.Landed = arrived
+			}
 		}
 		s.Facility = payload.Facility
+
+	case eventArrivalReceived:
+		payload, err := contract.DecodeEvent[landing](contract.RoleGround, event)
+		if err != nil {
+			return err
+		}
+		s.Landed, s.Parked = &payload, false
 
 	case eventStandHeld:
 		payload, err := contract.DecodeEvent[standHeld](contract.RoleGround, event)
@@ -753,7 +768,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		approval := payload.Approval
 		s.Pushback = &approval
-		s.Parked = false
+		s.Parked, s.Landed = false, nil
 
 	case eventPushbackHeld:
 		payload, err := contract.DecodeEvent[pushbackHeld](contract.RoleGround, event)
@@ -762,7 +777,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		}
 		approval := payload.Approval
 		s.Pushback = &approval
-		s.Parked = false
+		s.Parked, s.Landed = false, nil
 
 	case eventPushbackWithdrawn:
 		payload, err := contract.DecodeEvent[pushbackWithdrawn](contract.RoleGround, event)
@@ -854,6 +869,9 @@ func (s *State) apply(event contract.DomainEvent) error {
 		instruction := payload.Instruction
 		s.Taxi = &instruction
 		s.Parked = false
+		if instruction.DestinationRunway {
+			s.Landed = nil
+		}
 		s.Unheard = nil
 		// The push is over: this is the taxi it was for.
 		s.Pushback = nil
@@ -973,7 +991,7 @@ func (s *State) apply(event contract.DomainEvent) error {
 		if s.Taxi != nil && s.Taxi.ID == payload.ID {
 			// Done: there is no instruction in force, and the next call is a
 			// new request. The stand stays held; the aircraft is on it.
-			s.Parked = !s.Taxi.DestinationRunway
+			s.Parked, s.Landed = !s.Taxi.DestinationRunway, nil
 			s.Taxi = nil
 			s.Progressive = false
 			s.ProgressiveStep = 0

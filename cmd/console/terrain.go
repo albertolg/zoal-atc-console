@@ -33,6 +33,6 @@ func (c *console) startTerrain(ctx context.Context, data published) (*terrain.Gr
 		return nil, err
 	}
 	c.log.Info("terrain ready", "scenery", scenery, "cache", c.cfg.TerrainCache)
-	go c.workers.run(ctx, "terrain watch", watch.Run)
+	c.workers.start(ctx, "terrain watch", watch.Run)
 	return ground, nil
 }

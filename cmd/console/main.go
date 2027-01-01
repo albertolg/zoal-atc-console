@@ -105,6 +105,20 @@ func run(cfg config, log *slog.Logger) error {
 		// thing here that cannot be recovered by starting again somewhere else.
 		workers: newSupervisor(log),
 	}
+	// Redis is closed after this, and a component may need it to put away what it holds.
+	stopped := make(chan []string, 1)
+	go func() {
+		<-ctx.Done()
+		waiting, cancel := context.WithTimeout(context.WithoutCancel(ctx), stopsWithin)
+		defer cancel()
+		stopped <- c.workers.wait(waiting)
+	}()
+	defer func() {
+		stop()
+		if left := <-stopped; len(left) > 0 {
+			log.Warn("components still running when the console stopped", "components", left)
+		}
+	}()
 	// A rollout builds the dataset once, before it starts a replica, because a
 	// full build outlasts the health check a replacement is given. A replica
 	// started afterwards finds the dataset built and opens it in seconds.
@@ -218,7 +232,7 @@ func run(cfg config, log *slog.Logger) error {
 			Hosts: data.directory.Host,
 		},
 		Run: func(name string, component func(context.Context) error) {
-			go c.workers.run(ctx, name, component)
+			c.workers.start(ctx, name, component)
 		},
 	}, c.log)
 	if err != nil {
@@ -227,10 +241,10 @@ func run(cfg config, log *slog.Logger) error {
 	c.log.Info("facility started",
 		"airports_with_controllers", data.dataset.Manifest().Counts["controlled"])
 
-	go c.workers.run(ctx, "pilot calls", calls.Run)
+	c.workers.start(ctx, "pilot calls", calls.Run)
 	// A Redis inside this process has never had another console to forget.
 	if !c.redis.InMemory() {
-		go c.workers.run(ctx, "consumer pruning", func(ctx context.Context) error {
+		c.workers.start(ctx, "consumer pruning", func(ctx context.Context) error {
 			return event.Prune(ctx, c.streams, event.PruneConfig{}, c.log)
 		})
 	}

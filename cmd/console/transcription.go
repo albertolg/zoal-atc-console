@@ -20,6 +20,6 @@ func (c *console) startTranscriptionContext(ctx context.Context, data published,
 	if err != nil {
 		return err
 	}
-	go c.workers.run(ctx, "transcription context", contexts.Run)
+	c.workers.start(ctx, "transcription context", contexts.Run)
 	return nil
 }

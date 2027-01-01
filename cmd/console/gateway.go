@@ -26,7 +26,7 @@ func (c *console) startGateway(ctx context.Context, own *redisstore.OwnershipSto
 	if err != nil {
 		return nil, err
 	}
-	go c.workers.run(ctx, "gateway leases", air.Run)
+	c.workers.start(ctx, "gateway leases", air.Run)
 	c.web.Aircraft, c.web.AircraftToken = air, c.cfg.Token
 
 	return air, nil

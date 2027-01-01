@@ -87,6 +87,17 @@ func (f *sky) boundFor(flightID string) (destination string, at motion.Point, fl
 	return strings.ToUpper(strings.TrimSpace(flown.destination)), flown.flight.State.Position, true
 }
 
+// whereabouts is where a flight is, for saying which group it is in.
+func (f *sky) whereabouts(flightID string, fieldAt func(string) *motion.Point) (whereabouts, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	flown, found := f.flights[flightID]
+	if !found {
+		return whereabouts{}, false
+	}
+	return placed(flown.flight.State, flown.origin, flown.destination, flown.departed, fieldAt), true
+}
+
 func newSky(places motion.Places, drawn picture) *sky {
 	return &sky{places: places, drawn: drawn, every: 250 * time.Millisecond, flights: map[string]*flown{}}
 }

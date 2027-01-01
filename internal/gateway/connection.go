@@ -47,7 +47,9 @@ type connection struct {
 	// clock maps the simulator's clock onto this console's, from every frame
 	// this socket delivers (simclock.go).
 	clock simClock
-	turns map[uint64]string
+	// cadence is how often the client has been asked to report (cadence.go).
+	cadence cadence
+	turns   map[uint64]string
 }
 
 // open claims the flight named by the first frame.
@@ -201,6 +203,7 @@ func (c *connection) handle(ctx context.Context, frame wire.Frame) {
 		}
 		c.state, c.stateAt = v.State, now
 		sampled := c.clock.stamp(v.State.NowSecs, now)
+		c.pace(ctx, v.State, now)
 		if now.Sub(c.publishedA) < s.cfg.TelemetryInterval {
 			return
 		}

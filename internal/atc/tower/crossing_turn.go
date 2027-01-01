@@ -114,6 +114,9 @@ func (m *Module) onlyDeparturesInTheWay(ctx context.Context, surface contract.Su
 	if _, queued := queuedToCross(surface, on, inThisLine(surface, on, input)); queued && !startedOff(crossing, input.World.Ownship) {
 		return false
 	}
+	if _, first := m.firstAtTheSameLine(ctx, surface, on, input, crossing); first {
+		return false
+	}
 	if _, standing := inTheWayBeyond(surface, on, input, crossing); standing {
 		return false
 	}

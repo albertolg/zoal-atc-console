@@ -78,10 +78,10 @@ const SpeakerPilot = "pilot"
 
 // TelemetryControl commands the position-report interval.
 //
-// The console does not currently send this. The client's own fallback is
-// phase-aware (5Hz on the surface, 2Hz below 5000ft AGL, 1Hz enroute), and a
-// flat commanded rate would be worse. The frame exists for a controller with a
-// reason to command a rate.
+// The client's own rate is phase-aware: 5Hz on the surface, 2Hz below 5000ft
+// AGL, 1Hz enroute. A commanded one is flat, and holds until the next command or
+// until the socket drops, so the gateway commands it on the surface only and gives
+// it back at take-off (gateway/cadence.go).
 //
 // Profile is logged by the client and otherwise ignored: only IntervalSecs
 // governs. A value of zero or less means "unset", and returns the aircraft to

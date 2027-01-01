@@ -31,7 +31,7 @@ func flownKept(t *testing.T, aircraft aipilot.Aircraft, change func(*kept)) []by
 
 func flownSave(t *testing.T, store *redisstore.AIAircraftStore, flightID string, body []byte, at time.Time) {
 	t.Helper()
-	written, err := store.Save(t.Context(), flightID, 1, body, at)
+	written, err := store.Save(t.Context(), flightID, 1, body, nil, at)
 	require.NoError(t, err)
 	require.True(t, written)
 }
@@ -154,7 +154,7 @@ func TestAnAircraftThatCannotBeSavedDoesNotStopTheRest(t *testing.T) {
 	require.NoError(t, a.cockpit.Board(t.Context(), bad, a.fleet.position(bad.FlightID)))
 	a.holder.boarded(bad)
 
-	assert.True(t, a.holder.save(t.Context(), time.Now()), "nobody newer has the fleet")
+	assert.Empty(t, a.holder.save(t.Context(), time.Now()), "nobody newer has the fleet")
 	saved, err := a.holder.store.Load(t.Context())
 	require.NoError(t, err)
 	require.Len(t, saved, 1)
@@ -166,10 +166,10 @@ func TestAnAircraftThatCannotBeSavedDoesNotStopTheRest(t *testing.T) {
 func TestAnAircraftOutOfItsCockpitIsNotKept(t *testing.T) {
 	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
 	a.flownBoard(t, scheduled)
-	_, ok := a.holder.keep(scheduled)
+	_, _, ok := a.holder.keep(scheduled)
 	require.True(t, ok)
 	require.NoError(t, a.cockpit.Drop(t.Context(), scheduled.FlightID, "lease_lost"))
-	_, ok = a.holder.keep(scheduled)
+	_, _, ok = a.holder.keep(scheduled)
 	assert.False(t, ok)
 }
 
@@ -181,7 +181,7 @@ func TestASaveThatWritesNothingDoesNotLoseTheFleet(t *testing.T) {
 	a, _ := newFlownConsole(t, prefix, "console-a")
 	a.flownBoard(t, scheduled)
 	working := a.holder.store
-	assert.True(t, a.holder.save(t.Context(), time.Now()))
+	assert.Empty(t, a.holder.save(t.Context(), time.Now()))
 	saved, err := working.Load(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, saved, "it does not hold the fleet")
@@ -193,7 +193,7 @@ func TestASaveThatWritesNothingDoesNotLoseTheFleet(t *testing.T) {
 	assert.True(t, a.holder.Holding())
 	assert.Equal(t, []string{scheduled.FlightID}, a.cockpit.Aboard())
 	a.holder.store = working
-	assert.True(t, a.holder.save(t.Context(), time.Now()))
+	assert.Empty(t, a.holder.save(t.Context(), time.Now()))
 	still, err := working.Kept(t.Context(), scheduled.FlightID)
 	require.NoError(t, err)
 	assert.True(t, still, "saved once Redis is back")

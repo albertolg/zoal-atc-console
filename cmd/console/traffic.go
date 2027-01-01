@@ -29,7 +29,7 @@ func (c *console) startTraffic(ctx context.Context, flights *flight.Flights) err
 	if err != nil {
 		return err
 	}
-	go c.workers.run(ctx, "traffic publisher", publisher.Run)
+	c.workers.start(ctx, "traffic publisher", publisher.Run)
 	c.log.Info("traffic started")
 	return nil
 }

@@ -44,6 +44,7 @@ type config struct {
 	Timetable        string
 	TimetableAt      string
 	FleetCeiling     int
+	FleetByGroup     bool
 	RecordingsKeep   int
 	LogMaxMB         int
 	LogBackups       int
@@ -138,9 +139,12 @@ func parseConfig(arguments []string) (config, error) {
 			"comparable; empty flies the wall clock's hour")
 	add("timetable-at", "TIMETABLE_AT")
 	flags.IntVar(&cfg.FleetCeiling, "fleet-ceiling", fleet.DefaultCeiling,
-		"the most AI aircraft flown at once for every pilot together; each pilot, or pilots at one field, "+
-			"get up to 50 of them")
+		"the most AI aircraft this console flies at once; each pilot, or pilots at one field, get up to 50")
 	add("fleet-ceiling", "FLEET_CEILING")
+	flags.BoolVar(&cfg.FleetByGroup, "fleet-by-group", true,
+		"share the AI aircraft out between the consoles, each flying what is around some of the pilots; "+
+			"false has one console fly them all")
+	add("fleet-by-group", "FLEET_BY_GROUP")
 	flags.IntVar(&cfg.RecordingsKeep, "recordings-keep", 5,
 		"flight recordings to keep; the oldest beyond this many are removed when a new one begins (0 keeps all)")
 	add("recordings-keep", "RECORDINGS_KEEP")

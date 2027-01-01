@@ -162,23 +162,7 @@ func beside25(along, side float64) contract.WorldView {
 // RPA4393 at O'Hare went round the end of 22L on a taxiway that is never nearer
 // it than 246 metres, to the hold line of the runway it was departing from.
 func TestACrossingRoundTheEndEndsAtTheHoldLineOfTheRunwayItIsTaxiingTo(t *testing.T) {
-	field, line := cyow(), beside25(76, 265).Ownship
-	field.Nodes = append(field.Nodes, contract.SurfaceNode{
-		ID: "line for 14", Kind: contract.SurfaceRunwayHold, Runway: "14/32",
-		LatitudeDeg: line.LatitudeDeg, LongitudeDeg: line.LongitudeDeg,
-	})
-	runways := newAuthority()
-	h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
-		Model: judging("contact", 0.95, nil), Runways: runways, Stations: stations(),
-		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
-			return field, true, nil
-		}),
-		Weather: reporting(observedAt, contract.Wind{DirectionDeg: 250, SpeedKts: 8}),
-	})
-	h.World(beside25(-164, 275))
-	_, err := h.Coordination(context.Background(), lentToCross("25", "14"))
-	require.NoError(t, err)
-	checksIn(t, h)
+	h, runways := roundTheEndOf25(t, "14")
 
 	report := func(view contract.WorldView) string {
 		out, err := h.World(view).WorldChanged(context.Background(), contract.WorldPositionReport, "")
@@ -196,4 +180,42 @@ func TestACrossingRoundTheEndEndsAtTheHoldLineOfTheRunwayItIsTaxiingTo(t *testin
 	report(beside25(76, 265))
 	_, held = runways.held("CYOW", "07/25")
 	assert.False(t, held, "the runway comes back")
+}
+
+// Gate B14 is not runway 14, and its line is not where a taxi to the gate ends. This
+// one is turned toward 25 and may still be going to cross it.
+func TestACrossingRoundTheEndToAGateDoesNotEndAtTheLineOfARunwayWithItsNumber(t *testing.T) {
+	h, runways := roundTheEndOf25(t, "B14")
+	view := beside25(76, 265)
+	view.Ownship.HeadingDeg = 180
+
+	out, err := h.World(view).WorldChanged(context.Background(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	assert.Equal(t, "tower_crossing_not_started", out.NoActionReason)
+	_, held := runways.held("CYOW", "07/25")
+	assert.True(t, held)
+}
+
+// roundTheEndOf25 is an aircraft on its way to the destination, cleared across 25 from
+// past its end. A line for 14 is beside the runway.
+func roundTheEndOf25(t *testing.T, destination string) (*scenario.Harness, *authority) {
+	t.Helper()
+	field, line := cyow(), beside25(76, 265).Ownship
+	field.Nodes = append(field.Nodes, contract.SurfaceNode{
+		ID: "line for 14", Kind: contract.SurfaceRunwayHold, Runway: "14/32",
+		LatitudeDeg: line.LatitudeDeg, LongitudeDeg: line.LongitudeDeg,
+	})
+	runways := newAuthority()
+	h := working(t, "CYOW", "CYOW_TWR", tower.Dependencies{
+		Model: judging("contact", 0.95, nil), Runways: runways, Stations: stations(),
+		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) {
+			return field, true, nil
+		}),
+		Weather: reporting(observedAt, contract.Wind{DirectionDeg: 250, SpeedKts: 8}),
+	})
+	h.World(beside25(-164, 275))
+	_, err := h.Coordination(context.Background(), lentToCross("25", destination))
+	require.NoError(t, err)
+	checksIn(t, h)
+	return h, runways
 }

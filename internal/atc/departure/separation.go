@@ -194,6 +194,18 @@ func oweReplacedLevel(rec *recorder, state State, replaced, resolution int) {
 	rec.Add(eventLevelOwed, levelOwed{AltitudeFt: replaced})
 }
 
+// replacedLevel is the level a resolution takes the aircraft from, where it is this
+// position's to give back. An aircraft climbing via a SID reports the cruise it was
+// told to expect, which is another position's. Owed that, it waited for a level that
+// could not come, and climbOn waited with it.
+func (m *Module) replacedLevel(ctx context.Context, state State, input contract.Input) int {
+	level := assignedAltitude(state)
+	if level <= 0 || !m.levelIsMine(ctx, input, level) {
+		return 0
+	}
+	return level
+}
+
 func alerted(state State, trackID string) bool {
 	return slices.Contains(state.AlertedTracks, trackID)
 }
@@ -322,7 +334,7 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		}
 		// A resolution is for one encounter: the level the aircraft was going
 		// to is owed to it once the traffic is clear.
-		oweReplacedLevel(rec, state, assignedAltitude(state), level)
+		oweReplacedLevel(rec, state, m.replacedLevel(ctx, state, input), level)
 		// What is read back, reminded and corrected is the instruction, not the
 		// alert, whose traffic position goes out of date in seconds.
 		outcome, err := m.issueAlertLevel(ctx, rec, input, category, level, climbing, text)

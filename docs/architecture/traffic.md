@@ -142,7 +142,9 @@ leaves alone a flight the fleet still keeps: that one is flown on, not ended.
 
 **The fleet moves between consoles** (`internal/fleet/holder.go`). One console
 at a time holds the fleet lease (`simulator:fleet`, an ownership lease with a
-fencing epoch), and only it spawns. Every 2 s it saves each aircraft it flies
+fencing epoch), and only it spawns. Consoles that share the fleet hold a lease for
+each group of pilots in its place ([Sharing the fleet](#sharing-the-fleet)), and
+what follows is then true of each group. Every 2 s it saves each aircraft it flies
 to `ai-aircraft` in Redis, fenced on that epoch: the motion state
 (`motion.Snapshot`, every guidance and taxi, push and final as data), the AI
 pilot's memory (`aipilot.MindSnapshot`: what it heard and still owes, the menus
@@ -155,6 +157,10 @@ steps compute the seconds nobody flew it and nothing drawn is taken back.
 - A console that stops hands over: it stops every pilot and radio, saves each
   aircraft as it then is, lets each go with a disconnect and no session end,
   and releases every lease, so the next console adopts the fleet at once.
+  The console waits up to 8 s for that, and for its other components
+  (`supervisor.wait`), before it closes Redis and exits. Until 1 January 2027 it did
+  not: of 184 consoles that stopped with a fleet, 51 exited first, and their aircraft
+  stood in the air until the leases lapsed.
 - The fleet lease is renewed on a loop of its own (`holder.keepLease`), apart from
   the tick that spawns, adopts and saves, so a tick that outlasts the lease does
   not lose the fleet. In the load run of 30 December 2026 (500 aircraft asked
@@ -179,6 +185,10 @@ steps compute the seconds nobody flew it and nothing drawn is taken back.
   such a console let its fleet go unsaved. It flew each aircraft on from a save
   36 s old (the median of 1,930 resumes), so aircraft jumped back and 112
   flights forgot something they had heard or said.
+- Every save also writes where the aircraft is to one hash (`whereabouts.go`), which
+  a console reads whole in one trip each second. It reads the whole of an aircraft
+  only when it is to fly it on. It used to read every one of them, one trip each,
+  every second.
 - What was saved is read again once the aircraft's lease is held, because the
   last console saves just before releasing it.
 - **Aircraft taken over are flown on together** (`sky.expect`, `sky.flyTo`).
@@ -202,6 +212,9 @@ steps compute the seconds nobody flew it and nothing drawn is taken back.
   cannot be read or flown on is given up, and costs the others nothing.
 - A console that is killed hands over nothing. Its leases lapse in 15 s and
   the next holder adopts from the last save.
+- The first report of an aircraft flown on is of where it is now (`holder.adopt`
+  flies it there first). It used to be of where it was saved, which put one saved
+  16 s before a mile back for two seconds.
 - A save older than 5 minutes is not flown on. Its record is dropped, and the
   sweep ends its session.
 - A transmission the last console had taken off an aircraft's egress stream and
@@ -614,14 +627,15 @@ field held it. Now up to 50 (`fleetCap`) are flown around each pilot. Pilots
 within 60 NM of each other (`sharedNM`, two bubbles that touch) share one
 allowance, because the same runways and channels work the traffic of both, and
 so do a pilot and the field they are descending to. Every aircraft flying counts
-against the pilot it is nearest, however far. All of them together stay under a
-ceiling, 300 unless `-fleet-ceiling` says otherwise; past it each group gets an
-equal part, so none is left with nothing for coming last. The 60 that rest are
-still one number for everybody.
+against the pilot it is nearest, however far. All that one console flies stay
+under a ceiling, 300 unless `-fleet-ceiling` says otherwise; past it each group gets
+an equal part, so none is left with nothing for coming last. The 60 that rest are
+still one number for each console.
 
-The ceiling is what one process flies, not what the deployment does: one console
-holds the fleet lease and flies every aircraft, whatever number run. More
-consoles share the controllers' work and not the flying. It was 150 until the
+The ceiling is what one process flies. Consoles that share the fleet fly that many
+each; where they do not, one console holds the fleet lease and flies every aircraft,
+whatever number run, and the others share only the controllers' work. It was 150
+until the
 fleet was measured past 60 flying, on 30 and 31 December: one run each, on one
 machine of 12 cores with a stub model. Redis fills first, not the console flying
 the fleet. With 287 flying at six fields on two consoles, Redis used half of its
@@ -803,6 +817,74 @@ than that machine's sets `-fleet-ceiling` lower.
 Busy fields stay busy. A real CYYZ hour has around fifty movements, and most
 of them are inside 30 NM of a pilot at the field.
 
+### Sharing the fleet
+
+The consoles divide the flying between them, unless `-fleet-by-group=false`
+(`internal/fleet/groups.go`, `sharing.go`, `holder_shared.go`). A group is what the
+allowance already goes by: pilots within 60 NM of each other, each with the field
+they are descending to. One console flies everything around one group.
+
+It is by group because what ties aircraft together inside one process is all at one
+field or around one group: the distance between taxis, arrivals spaced to a runway,
+stands taken, and the allowance. Letting any console fly any aircraft would move all
+of that to Redis and read it at every step, and Redis is what fills first.
+
+- **Every console works the groups out for itself**, every 5 s, from the same pilots
+  and from what each console says it holds (`redis.FleetConsoleStore`). A group is
+  named for the first of its pilots by flight ID, and keeps its name while any of them
+  is left, or one pilot going home would move fifty aircraft. Two pilots join at 60
+  NM and part at 70.
+- **The leases decide.** Each group has one, `simulator:fleet:<name>`. Two consoles
+  that disagree about the groups for a moment delay a claim; they do not fly one
+  group twice.
+- **A console that has said nothing for 5 s is given no group.** Just killed, it looks the
+  emptiest as its leases run out: both consoles left gave one up to it in that run.
+- **A group nobody holds goes to the console least full with it**, counting groups
+  against how many fifties its ceiling holds. A console that could give one to another
+  and be the better for it gives up the one it flies the fewest aircraft in, at most
+  every 30 s, so a console that joins gets its share. When all are full the least full
+  still takes it, and its groups share its ceiling.
+- **An aircraft is in the group whose pilot it is nearest**, and changes once another's
+  is 5 NM nearer. On the ground it goes by its field, and a field stays with the group
+  that has aircraft there: two consoles flying the taxis of one field would drive them
+  through each other. One whose group another console holds is let go and flown on
+  there, as in a rollout. One whose group nobody holds is flown on where it is.
+- **What is left between groups is read from the saves** (`others.go`): arrivals to
+  one field, aircraft on a channel heard nearby, callsigns, airframes and addresses.
+- **Nothing new is flown in a group while another console still flies aircraft there.**
+  The rest of what the console holds is not held up.
+- **A console that says nothing for 15 s takes no more groups and keeps the ones it has
+  the leases of**, under the same names. Its leases are renewed apart from its tick, and
+  a group given a second name would be flown twice.
+- **Each aircraft has an epoch of its own.** A group's lease counts its own, and an
+  aircraft that moves to a group with a lower one could not be saved there. So each
+  console that flies one on counts one further than the save it read.
+- **It can be turned on and off while consoles run.** While any console holds
+  `simulator:fleet` it flies the whole fleet, and those that share let go and wait. So
+  a rollout that changes the setting is flown by the last console that does not share
+  until it goes.
+- **An operator's request** waits in one line for the console that flies the field, or
+  the aircraft.
+
+In the load run of 1 January 2027, 369 aircraft were flown at eight fields by three
+consoles of one machine with a stub model, once shared and once not, and one console
+was killed at minute 8:
+
+| | Shared | One console flies all |
+|---|---|---|
+| Busiest console, all three up | 96% of a core | 117% |
+| All three together | 251% | 229% |
+| Redis | 39% of its thread | 37% |
+| Callsigns flown twice | none | none |
+
+The console killed had three groups and 81 aircraft. The other two flew all 81 on, 17 s
+after their last report (the median; 18 s at most), which is a lease's lifetime and
+what a killed fleet holder costs as well. The console killed in the other run flew no
+aircraft, so the two are not compared on that.
+
+It does nothing for Redis, and it needs the consoles' clocks to agree within a few
+seconds. A console with no timetable does not share.
+
 ### Between two flights
 
 An aircraft that lands does not disappear (`internal/fleet/resting.go`). It stays at
@@ -973,7 +1055,7 @@ two rules:
   "now" by interpolating between samples it already holds. It never
   extrapolates.
 - **Real pilots** (D8): relayed the moment their telemetry arrives, at most
-  once each 0.45 s (#1128: five-a-second ground telemetry is for ATC), as a
+  once each 0.45 s (#1128), as a
   partial frame holding that one target with its own report time, and
   `render_delay_ms: 1500`. The protocol already allows partial frames ("a
   target merely absent from Targets is not removed"). The console does no
@@ -1050,8 +1132,8 @@ sent where everybody was.
   flight becomes one relay, one frame, one set of tiles.
 - **One read of the picture serves a quarter of a second**
   (`PublisherConfig.PictureFor`). The picture is every aircraft, and a pilot on
-  the ground reports five times a second, so a read for each report grew with
-  the pilots times the aircraft. AI samples are two seconds ahead of the clock,
+  the ground then reported five times a second, so a read for each report grew
+  with the pilots times the aircraft. AI samples are two seconds ahead of the clock,
   so a cockpit is not shown one late for it.
 - **A relay is two trips to Redis,** however many cockpits it goes to: one to
   record it for all of them and one to send it (`Streams.PublishEach`). What each

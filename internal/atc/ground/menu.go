@@ -69,6 +69,9 @@ func (m *Module) expected(ctx context.Context, state State, input contract.Input
 		}
 		return menuTaxiOut
 	}
+	if yetToPark(field, state, input) {
+		return menuTaxiIn
+	}
 	if _, needed := m.pushOff(ctx, field, input); needed {
 		return menuPushback
 	}
@@ -145,9 +148,12 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 		offer("holding_for_traffic", "Holding for traffic", station+", "+callsign+", holding position for traffic, request instructions",
 			intentUnable, contract.Slots{"element": "traffic"})
 	}
+	arriving := false
 	if taxi == nil && state.Pushback == nil {
 		if field, issue := m.field(ctx, input); field != nil && issue == "" {
-			if _, needed := m.pushOff(ctx, field, input); needed {
+			// Neither a push nor a taxi out is offered before it has been to a stand.
+			arriving = yetToPark(field, state, input)
+			if _, needed := m.pushOff(ctx, field, input); needed && !arriving {
 				offer(menuPushback, "Request pushback", station+", "+callsign+", request pushback", intentPushback, nil)
 			}
 		}
@@ -161,7 +167,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 				station+", "+callsign+", request taxi to the gate", intentTaxiRequest,
 				contract.Slots{"destination": "gate"})
 		}
-		if inbound {
+		if inbound || arriving {
 			toGate()
 		}
 		out := station + ", " + callsign + ", request taxi"
@@ -180,6 +186,8 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 		const requestTaxi = "Request taxi"
 		key, label := "taxi_runway", "Other runway"
 		switch {
+		case arriving:
+			options = nil
 		case inUse != "":
 			offer(menuTaxiOut, requestTaxi, out+", runway "+inUse, intentTaxiRequest,
 				contract.Slots{"destination": "runway " + inUse})
@@ -193,7 +201,7 @@ func (m *Module) menu(ctx context.Context, state State, input contract.Input) (c
 		if item, ok := contract.Choose(key, label, options, acts); ok {
 			menu.Items = append(menu.Items, item)
 		}
-		if !inbound {
+		if !inbound && !arriving {
 			toGate()
 		}
 	}

@@ -67,6 +67,6 @@ func (c *console) startModelWarmer(ctx context.Context, flights *flight.Flights)
 	if err != nil {
 		return err
 	}
-	go c.workers.run(ctx, "model warmer", warmer.Run)
+	c.workers.start(ctx, "model warmer", warmer.Run)
 	return nil
 }

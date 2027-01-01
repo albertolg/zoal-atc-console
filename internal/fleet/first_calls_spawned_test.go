@@ -191,7 +191,7 @@ func TestTheCallsMissedWhileNobodyFlewAreSpreadOut(t *testing.T) {
 	}
 	saved := map[string][]byte{}
 	for _, id := range ids {
-		body, ok := r.console.holder.keep(r.roster.aircraft()[id])
+		_, body, ok := r.console.holder.keep(r.roster.aircraft()[id])
 		require.True(t, ok)
 		saved[id] = body
 	}
@@ -208,7 +208,7 @@ func TestTheCallsMissedWhileNobodyFlewAreSpreadOut(t *testing.T) {
 		}
 		body, err := json.Marshal(k)
 		require.NoError(t, err)
-		written, err := next.holder.store.Save(t.Context(), id, 1, body, died)
+		written, err := next.holder.store.Save(t.Context(), id, 1, body, nil, died)
 		require.NoError(t, err)
 		require.True(t, written)
 	}
