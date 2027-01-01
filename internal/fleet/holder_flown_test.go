@@ -276,7 +276,7 @@ func TestALeaseTheKeeperFindsLostIsHandedOverByTheTick(t *testing.T) {
 	a.holder.tick(t.Context())
 	assert.False(t, a.holder.Holding())
 	assert.Empty(t, a.cockpit.Aboard())
-	assert.Equal(t, lease.Epoch, a.holder.lostEpoch.Load(), "noted against that lease, not the next one claimed")
+	assert.Equal(t, lease.Epoch, a.holder.lost[fleetLeaseID], "noted against that lease, not the next one claimed")
 }
 
 // A console that takes the fleet while the last holder still flies its
@@ -316,7 +316,7 @@ func TestAConsoleSupersededInTheSavesHandsTheFleetOver(t *testing.T) {
 	a.holder.tick(t.Context())
 	a.board(t)
 	lease, _ := a.holder.held()
-	written, err := a.holder.store.Save(t.Context(), taxiing.FlightID, lease.Epoch+1, []byte(`{"newer":true}`), time.Now())
+	written, err := a.holder.store.Save(t.Context(), taxiing.FlightID, lease.Epoch+1, []byte(`{"newer":true}`), nil, time.Now())
 	require.NoError(t, err)
 	require.True(t, written)
 

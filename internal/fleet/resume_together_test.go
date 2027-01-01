@@ -12,6 +12,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot"
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
+	"github.com/x-z7a/zoal-atc-console/internal/gateway"
 	"github.com/x-z7a/zoal-atc-console/internal/traffic"
 	"github.com/x-z7a/zoal-atc-console/test/redistest"
 )
@@ -78,6 +79,26 @@ func TestAnAircraftTakenOverSeesTheNeighbourNotBoardedYet(t *testing.T) {
 	assert.ElementsMatch(t, a.cockpit.Aboard(), a.fleet.IDs())
 	a.fleet.flyTo(time.Now().Add(Lead))
 	assert.Greater(t, metresBetween(t, a.fleet, skw5402.FlightID, ual2771.FlightID), 50.0)
+}
+
+// The first thing said of an aircraft taken over is where it is, not where it was saved.
+// Said of one saved 16 s before, it put the aircraft back a mile for the next two seconds,
+// on every position's picture.
+func TestTheFirstReportOfAnAircraftTakenOverIsWhereItIs(t *testing.T) {
+	a, _ := newFlownConsole(t, redistest.Prefix(t), "console-a")
+	route := []motion.Point{skw5402At, motion.Destination(skw5402At, 180, 2)}
+	saveKept(t, a, skw5402, handedOver(skw5402At, 30*time.Second, route, nil))
+	require.NoError(t, a.streams.EnsureGroup(t.Context(), gateway.TelemetryStream, "first"))
+	a.holder.tick(t.Context())
+	require.Equal(t, []string{skw5402.FlightID}, a.cockpit.Aboard())
+
+	deliveries, err := a.streams.ReadNew(t.Context(), gateway.TelemetryStream, "first", "first", 1, 10*time.Second)
+	require.NoError(t, err)
+	require.Len(t, deliveries, 1)
+	var report gateway.TelemetryReport
+	require.NoError(t, json.Unmarshal(deliveries[0].Event.Payload, &report))
+	moved := motion.DistanceNM(skw5402At, motion.At(report.State.LatitudeDeg, report.State.LongitudeDeg)) * motion.MetresPerNM
+	assert.Greater(t, moved, 50.0, "it taxied on for the half minute nobody flew it")
 }
 
 // An aircraft whose own lease lapsed is out of its cockpit for as long as it

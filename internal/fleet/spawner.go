@@ -89,9 +89,12 @@ type spawner struct {
 	// flight that left, after it has: what was kept of it goes.
 	roster *roster
 	log    *slog.Logger
-	// ceiling is the most flights flown for every pilot together
-	// (allowance.go). Zero is DefaultCeiling.
+	// ceiling is the most flights this console flies (allowance.go). Zero is
+	// DefaultCeiling.
 	ceiling int
+	// others is what the other consoles fly, where the fleet is shared: counted
+	// beside this console's own where the two meet (others.go).
+	others []whereabouts
 	// shift moves the time of day the timetable is read at, so a load run
 	// can fly the same hour whenever it is made (-timetable-at). Zero is the
 	// wall clock. Only the timetable's clock moves: leases, claims and the
@@ -247,9 +250,15 @@ func (s *spawner) tick(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	return s.spawn(ctx, pilots, share(pilots, s.ceiling), now)
+}
+
+// spawn lets go what has left every pilot, and flies what there is room for around
+// them.
+func (s *spawner) spawn(ctx context.Context, pilots []realPilot, room *allowance, now time.Time) error {
 	s.letGo(ctx, pilots, now)
 	s.forgetOldCalls(now)
-	if len(pilots) == 0 {
+	if pilots = room.nearOpen(pilots); len(pilots) == 0 {
 		return nil
 	}
 	s.clearStands(ctx, now)
@@ -285,7 +294,7 @@ func (s *spawner) tick(ctx context.Context) error {
 	var beyond []string
 	for _, f := range airborne {
 		_, wasLeft := s.left[f.ID]
-		if s.flown[f.ID] && !wasLeft || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.fleet.flying(f.Callsign) || s.airframeAboard(f) {
+		if s.flown[f.ID] && !wasLeft || s.elsewhere(f.ID, now) || s.waits(f.ID, now) || s.callsignFlown(f.Callsign) || s.airframeAboard(f) {
 			continue
 		}
 		track, err := s.day.Track(ctx, f.ID)
@@ -312,7 +321,6 @@ func (s *spawner) tick(ctx context.Context) error {
 		}
 	}
 	flownNow := map[string]bool{}
-	room := share(pilots, s.ceiling)
 	for _, id := range s.fleet.IDs() {
 		if _, resting := s.rests[id]; !resting {
 			flownNow[id] = true
@@ -365,7 +373,7 @@ func (s *spawner) tick(ctx context.Context) error {
 			continue
 		}
 		field := motion.At(origin.LatitudeDeg, origin.LongitudeDeg)
-		if !room.has(field) || s.elsewhere(f.ID, now) || s.fleet.flying(f.Callsign) || s.airframeAboard(f) {
+		if !room.has(field) || s.elsewhere(f.ID, now) || s.callsignFlown(f.Callsign) || s.airframeAboard(f) {
 			continue
 		}
 		before := s.working()
@@ -439,6 +447,9 @@ func (s *spawner) nextModeS() uint32 {
 	taken := map[uint32]bool{}
 	for _, aircraft := range s.roster.aircraft() {
 		taken[aircraft.ModeS] = true
+	}
+	for _, other := range s.others {
+		taken[other.ModeS] = true
 	}
 	for {
 		s.issued++

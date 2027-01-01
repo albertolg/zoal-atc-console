@@ -129,7 +129,7 @@ internal/activation    timers, coordination and world changes as controller inpu
 internal/transmission  a committed transmission onto the right radio, and its ack
 internal/pipeline      starts the components a turn crosses, live and in replay
 
-internal/fleet         the aircraft the console flies itself: which, where and when
+internal/fleet         the aircraft the console flies itself: which, where, when, and on which console
 internal/aipilot       the pilot and cockpit of one of them
 internal/timetable     the recorded day of airline flights they are taken from
 internal/timetable/build  makes it from adsb.lol, against the navdata (cmd/timetable)

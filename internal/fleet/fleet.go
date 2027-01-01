@@ -4,8 +4,9 @@
 // is flown by an AI pilot through an AI cockpit, which reach the console the
 // way a real aircraft does.
 //
-// One console holds the fleet at a time and flies all of it; any other takes
-// it over where it was left, from what the holder kept in Redis.
+// One console holds the fleet at a time and flies all of it, or, where the consoles
+// share it (Config.ByGroup), each holds some of the groups of pilots and flies what is
+// around those. Any other takes over where one left off, from what it kept in Redis.
 package fleet
 
 import (
@@ -65,9 +66,13 @@ type Config struct {
 	TimetableAt string
 	// Traffic draws each aircraft for traffic_v1 clients.
 	Traffic bool
-	// Ceiling is the most flights flown at once for every pilot together. Zero
-	// is DefaultCeiling.
+	// Ceiling is the most flights this console flies at once. Zero is
+	// DefaultCeiling.
 	Ceiling int
+	// ByGroup shares the fleet out between the consoles that have it set, by group of
+	// pilots (sharing.go). Without it, or without a timetable, one console flies the
+	// whole of it, and any that share it stand back while it does.
+	ByGroup bool
 
 	// Consumer names this console in every consumer group and lease.
 	Consumer string
@@ -203,6 +208,9 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 	cfg.Run("ai pilots", pilots.Run)
 	plans := redisstore.NewFlightPlanStore(cfg.Shared, 0)
 	aboard := newRoster(store, log)
+	if cfg.ByGroup && day != nil {
+		aboard.sharing = newSharing(cfg.Consumer, cfg.Ceiling, redisstore.NewFleetConsoleStore(cfg.Shared), fleetLeases, log)
+	}
 	var spawning *spawner
 	if day != nil {
 		shift, err := timetableShift(cfg.TimetableAt, time.Now())
@@ -217,9 +225,12 @@ func Start(ctx context.Context, cfg Config, log *slog.Logger) (*Fleet, error) {
 			standHolds: redisstore.NewStandStore(cfg.Shared),
 			field:      field, claims: flown, away: away, console: cfg.Consumer, roster: aboard, log: log, shift: shift,
 			ceiling: cfg.Ceiling}
+		if aboard.sharing != nil {
+			spawning.issued = addressesFrom(cfg.Consumer)
+		}
 		spawning.reset()
 	}
-	// One console flies the fleet at a time, and spawns for it; any other
+	// A console flies the fleet, or its groups of it, and spawns for it; any other
 	// takes it over where it was left.
 	operator := serveAircraft(ctx, cockpit, pilots, flying, data, plans, aboard, log)
 	holding := newHolder(fleetLeases, aboard, cockpit, pilots, flying, spawning, operator.serve, lookForPilots(flights))

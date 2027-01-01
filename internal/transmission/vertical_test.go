@@ -220,11 +220,9 @@ func (a *aircraft) hear(within time.Duration) (wire.Frame, bool) {
 	}
 }
 
-// hearRadio is hear, past the console's greeting.
-//
-// Every connection opens with one pushed frame so the client's panel bridge
-// learns something is on the other end of the socket; a test asserting what
-// reached the radio wants the transmission rather than the hello.
+// hearRadio is hear, past what is not said on the radio: the console's greeting, one
+// pushed frame by which the client's panel bridge learns that something is on the
+// other end of the socket, and how often it is asked to report.
 func (a *aircraft) hearRadio(within time.Duration) (wire.Frame, bool) {
 	a.t.Helper()
 	deadline := time.Now().Add(within)
@@ -233,7 +231,8 @@ func (a *aircraft) hearRadio(within time.Duration) (wire.Frame, bool) {
 		if !spoke {
 			return nil, false
 		}
-		if _, greeting := frame.(*wire.GUIEvent); greeting {
+		switch frame.(type) {
+		case *wire.GUIEvent, *wire.TelemetryControl:
 			continue
 		}
 		return frame, true
@@ -316,7 +315,8 @@ func TestPilotIsHeardAndAnswered(t *testing.T) {
 // journal, keyed on the turn the pilot spoke.
 func assertOneTurn(t *testing.T, f *facility) {
 	t.Helper()
-	records, err := f.streams.RecentFlow(t.Context(), 200)
+	ctx := t.Context()
+	records, err := f.streams.RecentFlow(ctx, 200)
 	require.NoError(t, err)
 	var spoken string
 	for _, record := range records {
@@ -328,28 +328,25 @@ func assertOneTurn(t *testing.T, f *facility) {
 	}
 	require.NotEmpty(t, spoken, "the pilot's turn is where a chain starts")
 
-	traced, err := f.streams.TraceFlow(t.Context(), spoken, 0)
-	require.NoError(t, err)
-	crossed := map[event.Type]bool{}
-	for _, record := range traced {
-		crossed[record.Event.Type] = true
-	}
-	for _, want := range []event.Type{
-		event.TypeTurnCompleted, event.TypeControllerInput,
-		event.TypeControllerOutcome, event.TypePluginEgress,
-	} {
-		assert.True(t, crossed[want], "%s is not in the turn's trace", want)
-	}
-	// The readback included: the aircraft acknowledges by generation and knows
-	// nothing about turns, so this is the hop most easily lost.
-	inputs := 0
-	for _, record := range traced {
-		if record.Event.Type == event.TypeControllerInput {
-			inputs++
+	// An event is published first and copied to the journal after, so what this test has
+	// just read off a stream may not be in the journal yet.
+	require.EventuallyWithT(t, func(t *assert.CollectT) {
+		traced, err := f.streams.TraceFlow(ctx, spoken, 0)
+		require.NoError(t, err)
+		crossed := map[event.Type]int{}
+		for _, record := range traced {
+			crossed[record.Event.Type]++
 		}
-	}
-	assert.GreaterOrEqual(t, inputs, 2,
-		"what the pilot said and what they acknowledged are both this turn")
+		for _, want := range []event.Type{
+			event.TypeTurnCompleted, event.TypeControllerOutcome, event.TypePluginEgress,
+		} {
+			assert.NotZero(t, crossed[want], "%s is not in the turn's trace", want)
+		}
+		// The readback included: the aircraft acknowledges by generation and knows
+		// nothing about turns, so this is the hop most easily lost.
+		assert.GreaterOrEqual(t, crossed[event.TypeControllerInput], 2,
+			"what the pilot said and what they acknowledged are both this turn")
+	}, 10*time.Second, 20*time.Millisecond)
 }
 
 // TestPilotOnAnUnstaffedChannelIsNotAnswered is the other half of frequency

@@ -1981,7 +1981,8 @@ another aircraft ahead in the line. It was the next one behind, still at the lin
 
 **What changed.**
 - The place an aircraft is cleared from is recorded (`issuedAt`). One more than 20 metres from it has started
-  (`startedOff`), whatever was seen in between, and is not cancelled. Nor is one whose place is not known.
+  (`startedOff`), whatever was seen in between, and is not cancelled, unless it stops before its hold line (T134).
+  Nor is one whose place is not known.
 - While it has started and is not yet clear, the runway is taken again for it, moving or stopped, from 75
   seconds before the hold runs out, so that reports a minute apart are enough.
 - Round the end, the crossing is over when the aircraft is more than 150 metres from the line of the runway,
@@ -3407,7 +3408,7 @@ runway for three and a half.
 **What happened.** GJS4613 (T119) stood past the line of 28R for 138 minutes, and it took a look at the positions to find out why nobody left.
 
 **Decided.** An aircraft that has stopped past the line keeps the runway, because it stands where the runway is protected. No departure goes
-meanwhile, from any entry.
+meanwhile, from any entry. One that stops before the line does not (T134).
 
 **What changed** (`crossing_stopped.go`). Two minutes after it stopped the log has one warning, "aircraft on its crossing has stopped, and
 keeps the runway", with the runway, its place and the aircraft nearest to it. It is written again only when the aircraft has moved and stopped again. One
@@ -3753,3 +3754,84 @@ around: the aircraft ahead of them was going straight down the runway, at 37 and
 **Tests.** `TestAnArrivalPastTheRunwayEdgeGivesTheRunwayBack`, `TestAnArrivalThatMayNotGetPastTheLineKeepsTheRunway`, `TestAnArrivalIsClearedBehindOneThatIsClearOfTheRunway`,
 `TestAnArrivalWaitsToThreeQuartersOfAMileForOneThatWillBeClearInTime`, `TestAClearedArrivalWaitsAsLongForOneTurningOff`. Not flown and not verified in the simulator.
 
+
+## T133: an aircraft was cleared across with another stopped at the line in front of it
+
+**What happened.** Simulated Denver, 31 December 2026 (kden/15, minute 51.9). SWA1795 and UAL405 were both to cross 34R past its end, at the line where Foxtrot and Bravo November meet. UAL405 had stood at it on
+Foxtrot for 18 seconds and was still to call. SWA1795 was turning onto Bravo November, 95 metres from the line, and was cleared across. It went 23 metres and stopped, 72 short of the line. It could not get past UAL405, and
+UAL405 was not cleared because the runway was held for SWA1795. Nobody crossed 34R or departed from it again: ten minutes later two aircraft stood in the line behind them, and one lined up on the runway with two behind it.
+
+**Why.** An aircraft ahead in the line is looked for within 20 metres of the way to the hold line, or of the line itself, which is half the length of an airliner. UAL405 is a 737-900. Its middle was 21.7 metres from the line, so it was
+missed by 1.7. SWA1795 was in the turn, where the diagram shows no way ahead of it at all.
+
+**What changed** (`firstAtTheSameLine`, in `crossing_same_line.go`). A crossing is also refused while another aircraft, nearer to the hold line this one is to cross at, is stopped with its nose at it, or up to 10 metres short, or is
+taxiing straight to it. The nose is half the published length ahead of the middle, or 20 metres where the type has none. While turning, the line is the nearest one on the aircraft's side of the runway. The one at the line goes first. It does not
+count where it would itself be told to wait for the other, so two never wait for each other. One that only goes past a line on its own side (T119) is as it was.
+
+**What a pilot hears.** "Hold short of runway three four right", and the crossing without calling again once the other has gone.
+
+**Checked on.** The positions at the 116 crossings of Denver's runways given in kden/12 to kden/14 and the first 100 minutes of kden/15, compared in a script. SWA1795's is the only one that would have been
+refused. Of 137 aircraft standing at a hold line there, two had their middle farther than 21.7 metres from it, at 25.6 and 28.3.
+
+**Limits.** That Ground brought the two to one place is Ground's.
+
+**Tests.** `TestACrossingWaitsForOneStoppedAtTheSameLineOnAnotherTaxiway`, from the recorded positions, `TestACrossingWaitsForOneTaxiingUpToTheSameLineOnAnotherTaxiway` and
+`TestACrossingDoesNotWaitForOneStoppedBackFromTheSameLine`. Not flown and not verified in the simulator.
+
+## T134: a crossing stopped short of its hold line kept the runway for two hours
+
+**What happened.** The same flight, after T133. SWA1795 stood 72 metres short of the hold line with 34R held for it from minute 52.2 on, to the end of the flight at 180. (The flight is not used after minute 100.) UAL1874 had
+lined up at 53.7 and was never cleared for takeoff. The log had one warning, "aircraft on its crossing has stopped, and keeps the runway".
+
+**Why.** An aircraft more than 20 metres from where it was cleared counts as on its way (T77), and one that stops on its way keeps the runway because it is past the line (T121). Round the end of a runway an aircraft can be cleared 95
+metres before the line, so it can also stop before it.
+
+**What changed** (`stoppedShort`, in `crossing_stopped.go`). A crossing is cancelled once the aircraft has stood for a minute and is
+
+- nearer to the centreline than where it was cleared, so that it has not gone past and turned off,
+- and with its middle at least half its length farther from the centreline than the nearest hold line on its side, so that its nose is not over that line.
+
+It then goes as for one that never started: the runway goes back when the pilot has heard the cancellation and still stands, others can have it for two minutes, and the aircraft is cleared again without calling. Where it was told to
+hold is kept in the cancellation, or Tower would take it to have taxied away.
+
+**Left as it is.** One that stops past the line, or with its nose over it, keeps the runway and is logged (T121). So does one that only goes past a line (T119), and one where the diagram has no line.
+
+**The minute is a choice.** Nobody else stopped on a crossing in kden/12 to kden/15, so there is nothing to measure it by.
+
+**What a pilot hears.** "Cancel crossing clearance, hold position, hold short of runway three four right", a minute after it stopped. Later "cross runway three four right" again.
+
+**Worked out on the recording, not flown.** SWA1795 would have been told at about 53.3, and 34R was free once it had heard that. UAL1874 and UAL405 could then go.
+
+**Tests.** `TestACrossingStoppedShortOfItsLineGivesTheRunwayBack`, from the recorded positions, and `TestACrossingStoppedAtOrPastItsLineKeepsTheRunway`. Not flown and not verified in the simulator.
+
+## T135: an arrival on its way to gate A6 was cleared for takeoff on runway 06
+
+**What happened.** Simulated O'Hare, 30 and 31 December 2026 (kord/28, and the same again in kord/30). ENY4067 landed at Green Bay, asked Ground for a taxi to the gate and was given gate A6 by Delta, holding short of runway 18. Tower said to cross 18 and hold
+short of runway 06, told Ground that its taxi was over, and then cleared it for takeoff on 06. It took off.
+
+**Why.** Ground's offer of a crossing carries where the taxi goes, and for a stand that is the stand's name: "A6". `departingBeyond` read the name as it reads a runway a pilot says. That keeps the digits and the letters L, C and R and drops the
+rest, so "A6" is 06, "Gate C23" is 23C, and "19A" is 19. Where a runway of that name begins just past the one being crossed, the aircraft was kept to depart from it.
+
+**What changed** (`runwayTaxiedTo`, in `crossing.go`).
+
+- The destination is a runway only where the whole of it is the name of a runway end the field publishes. Ground writes a runway in just that way.
+- A stand can have the same name as a runway end, as 24 or 27L. Where the field publishes such a stand, the destination is the runway only if the offer also says whether another crossing follows, which Ground says for a taxi to a runway and
+  never for one to a stand (G130).
+- `atItsOwnRunway` (T68) read the destination in the same way, and could end a crossing round the end of a runway at the hold line of a runway with the gate's number. It uses the same function now.
+
+No other part of Tower reads the destination.
+
+**Left as it is.**
+
+- An offer without a destination is a plain crossing. The aircraft goes back to Ground on the other side.
+- A runway a pilot names is still read loosely, because it is said in many ways. Tower's model is told to put only a runway there.
+
+**What a pilot hears.** On the way to a gate, "cross runway one eight" without "hold short of runway zero six", and "contact Ground" on the other side.
+
+**Checked on.** The 273 different crossing offers in kord/28, kord/30, kmia/2 and kden/14. All 83 for a runway name its end and say whether another crossing follows. None of the 190 for a stand says it. No stand there has just the name of a
+runway end, so that case is only in the tests.
+
+**Limits.** An offer from a console older than G130 does not say whether another crossing follows. At a field with a stand of the same name its aircraft goes back to Ground once more than it needs to.
+
+**Tests.** `TestACrossingOnTheWayToAGateGoesBackToGround`, `TestARunwayWithAStandOfTheSameNameIsStillTheRunway`, `TestACrossingRoundTheEndToAGateDoesNotEndAtTheLineOfARunwayWithItsNumber` and
+`TestACrossingWithNoDestinationGoesBackToGround`. They are at Washington National and Ottawa, not at Green Bay. Not flown and not verified in the simulator.

@@ -20,6 +20,6 @@ func (c *console) startWeatherService(ctx context.Context) error {
 		return err
 	}
 	c.log.Info("reading X-Plane's weather service", "manifest", weather.ServiceManifest)
-	go c.workers.run(ctx, "weather service", service.Run)
+	c.workers.start(ctx, "weather service", service.Run)
 	return nil
 }

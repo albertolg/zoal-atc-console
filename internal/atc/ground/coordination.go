@@ -87,6 +87,11 @@ func (m *Module) backFromTower(ctx context.Context, rec *recorder, state State, 
 	if !ok || event.From != contract.RoleTower {
 		return rec.Silent("ground_handback_not_understood")
 	}
+	if arrived, just := landed(state, input, crossed); just {
+		// The pilot is on the way to this frequency, and makes the first call.
+		rec.Add(eventArrivalReceived, arrived)
+		return rec.Silent("ground_arrival_received")
+	}
 	if state.AwayAtTower == "" || !samePavement(nil, crossed, state.AwayAtTower) {
 		// Not lent out, or lent out for a different runway. Ground does not
 		// issue taxi instructions to an aircraft it was not expecting back.

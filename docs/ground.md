@@ -5303,3 +5303,37 @@ which can be held for a long time.
 
 **Tests.** `TestAnArrivalKeepsItsGateHoweverLongItsTaxiTakes`, with the recorded order of things, and
 `TestAnArrivalWithAnotherAircraftOnItsGateIsSentToAnotherGate`. The field is the test one, not Denver. Not flown and not verified in the simulator.
+
+## G196: arrivals were pushed back and took off again
+
+**What happened.** At a simulated Miami (kmia/2, 1 Jan 2027) 20 of the 29 arrivals off 08L made "request pushback" their first call to Ground. It was approved.
+They were pushed, taxied out to 08R and were cleared for takeoff as the same flight. AAL1593 was given to Ground at 03:45:27, asked for the push 20 seconds
+later, had its taxi at 03:48:15 and was in the air again at 03:58.
+
+**Why.** All 20 stood at the end of one exit, 11 to 27 metres from a charted stand ("Miami Tech"). Within 40 metres Ground takes an aircraft to be on
+the stand, and there it offers the push before it looks at anything else. A simulated pilot makes the first call offered. Ground was told of each landing,
+by Tower's hand-on, and only noted that it had lent nobody.
+
+**Why not before.** In kmia/1 (27 Dec) the arrivals off 08L turned off to the south, 376 metres from that stand. None was offered a push.
+
+**What changed** (`landed.go`). Tower's hand-on of an aircraft that Ground had not lent for a crossing is a landing. In kmia/2 and kden/14 that held for
+all 136 of them, and all 61 crossings were loans. Ground keeps it until the aircraft has parked. Until then the gate is the first call offered, and no
+push and no taxi out are. A push asked for in words is answered "no pushback required, advise ready to taxi". A taxi asked for without saying where to
+goes to a gate.
+
+**Parked** is stopped at the stand Ground sent it to. It is also standing on a stand more than 150 metres from where Tower gave it over, for a pilot who
+went in without asking. Of 230 arrivals none had gone more than 66 metres at the first call.
+
+**Decision.** The filed plan is not used. It can be missing, and for a pilot who comes back to the field they left it says the opposite. An aircraft
+nobody gave to Ground after a landing is offered what it was before, as at a gate where a session starts.
+
+**Decision.** A pilot who names a runway in words is still given the taxi to it. That is their own choice, and nothing offers it.
+
+**Limits.** Without a Tower nobody tells Ground of a landing. Parking by oneself within 150 metres of the exit is not seen, and the taxi to the gate settles it.
+
+**Known limit, left as it is.** Whether another aircraft is parked is still asked of its place alone (`parkedBeside`, `standingNear`, 40 metres). One that stands
+at the end of that exit, 25.80533, -80.27984, can be taken for parked, and a taxi can be planned past it. No case was seen.
+
+**Not this.** ENY4067 took off again from Green Bay (kord/28). Ground sent it to gate A6, and Tower took "A6" for runway 6 when it crossed runway 18.
+
+**Tests.** `landed_test.go`, with the place at Miami. Not flown and not verified in the simulator.

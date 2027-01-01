@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,6 +16,10 @@ type supervisor struct {
 
 	mu      sync.Mutex
 	failing map[string]failure
+	// running is every component started and not yet stopped, by name, and idle is
+	// told each time one stops.
+	running map[string]int
+	idle    chan struct{}
 }
 
 type failure struct {
@@ -32,10 +37,62 @@ const (
 	// treated as a fresh problem rather than as part of the same one. A worker
 	// that has been up for a minute and then trips has not been crash-looping.
 	settled = time.Minute
+	// stopsWithin is how long a console waits for its components once it is told to stop.
+	// It closes its sockets and its web server meanwhile. Docker kills it 10 s after
+	// asking.
+	stopsWithin = 8 * time.Second
 )
 
 func newSupervisor(log *slog.Logger) *supervisor {
-	return &supervisor{log: log, failing: map[string]failure{}}
+	return &supervisor{log: log, failing: map[string]failure{},
+		running: map[string]int{}, idle: make(chan struct{}, 1)}
+}
+
+// start runs a component beside the others, until the context ends and it has put away
+// what it holds.
+func (s *supervisor) start(ctx context.Context, name string, work func(context.Context) error) {
+	s.mu.Lock()
+	s.running[name]++
+	s.mu.Unlock()
+	go func() {
+		defer s.ended(name)
+		s.run(ctx, name, work)
+	}()
+}
+
+func (s *supervisor) ended(name string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.running[name]--; s.running[name] == 0 {
+		delete(s.running, name)
+	}
+	select {
+	case s.idle <- struct{}{}:
+	default:
+	}
+}
+
+// wait returns when every component has stopped, or the context ends, and names those
+// that had not.
+//
+// A component may have something to do once it is told to stop, and Redis is closed
+// after this: the fleet hands its aircraft to another console. Nothing waited for it,
+// and of 184 consoles that stopped with a fleet before 1 January 2027, 51 had exited
+// first. Each left its aircraft unflown until their leases lapsed, 15 s later.
+func (s *supervisor) wait(ctx context.Context) []string {
+	for {
+		s.mu.Lock()
+		left := slices.Sorted(maps.Keys(s.running))
+		s.mu.Unlock()
+		if len(left) == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return left
+		case <-s.idle:
+		}
+	}
 }
 
 // run keeps one component running until the context ends.

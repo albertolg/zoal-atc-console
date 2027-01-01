@@ -137,6 +137,7 @@ func (s *spawner) aloftNow(ctx context.Context, pilots []realPilot) *aloft {
 			out.arrivals = append(out.arrivals, arrival{Field: field, Runway: s.landingRunway(ctx, id), ToGoNM: toGo})
 		}
 	}
+	s.countOthers(ctx, pilots, out)
 	return out
 }
 

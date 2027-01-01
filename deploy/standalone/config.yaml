@@ -79,9 +79,13 @@ timetable: timetable.sqlite
 # Start the schedule at this time of day, HH:MM in UTC. Empty is the time now.
 #timetable_at: ""
 
-# The most AI aircraft flown at once, for every pilot together. Each pilot, or
-# the pilots at one field, get up to 50 of them.
+# The most AI aircraft this console flies at once. Each pilot, or the pilots at
+# one field, get up to 50 of them.
 #fleet_ceiling: 300
+
+# Share the AI aircraft out between several consoles on one Redis. It changes
+# nothing for a console running alone.
+#fleet_by_group: true
 
 # Send your simulator the aircraft near you, so that you can see them.
 #traffic: true

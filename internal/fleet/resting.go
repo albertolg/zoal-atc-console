@@ -77,7 +77,7 @@ func (s *spawner) airframeAboard(f timetable.Flight) bool {
 			return true
 		}
 	}
-	return false
+	return slices.ContainsFunc(s.others, func(other whereabouts) bool { return other.Airframe == airframe })
 }
 
 // stay leaves the aircraft of a flight that has parked at its stand, resting. It
@@ -192,7 +192,7 @@ func (s *spawner) boardNext(ctx context.Context, id string, resting rest, now ti
 	if _, aboard := s.spawned[flightID]; aboard {
 		return true
 	}
-	if s.fleet.flying(f.Callsign) {
+	if s.callsignFlown(f.Callsign) {
 		return false
 	}
 	airport, found, err := s.data.dataset.Airport(ctx, at[0])

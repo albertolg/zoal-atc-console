@@ -36,7 +36,9 @@ type Config struct {
 	// what an ownership lease is held by.
 	Console string
 
-	LeaseRenew        time.Duration
+	LeaseRenew time.Duration
+	// TelemetryInterval is the least time between two reports of one connection that
+	// are published. Zero is DefaultTelemetryInterval.
 	TelemetryInterval time.Duration
 
 	// ReconnectQuiet is how long a connection arriving for an installation
@@ -108,7 +110,7 @@ func NewServer(own Ownership, turns *turn.OpenTurns, stream event.Stream, cfg Co
 	if cfg.LeaseRenew <= 0 {
 		cfg.LeaseRenew = DefaultLeaseRenew
 	}
-	if cfg.TelemetryInterval < 0 {
+	if cfg.TelemetryInterval <= 0 {
 		cfg.TelemetryInterval = DefaultTelemetryInterval
 	}
 	if cfg.ReconnectQuiet <= 0 {
@@ -191,12 +193,14 @@ const (
 	// flights it is still serving.
 	DefaultLeaseRenew = 5 * time.Second
 	// DefaultTelemetryInterval throttles what reaches the shared event fabric.
-	// The client reports at up to 5Hz per aircraft, and every consumer of the
-	// stream pays to read each report.
-	DefaultTelemetryInterval = 500 * time.Millisecond
+	// The client reports at up to 5Hz per aircraft until it is asked for less
+	// (cadence.go), and every consumer of the stream pays to read each report. Just
+	// under half a second, so that of a client reporting at 2Hz none is dropped for
+	// arriving a little early.
+	DefaultTelemetryInterval = 450 * time.Millisecond
 	// DefaultReconnectQuiet is three of the client's slowest telemetry
-	// intervals: it reports at 1Hz in cruise, 2Hz in the terminal area and 5Hz
-	// on the surface, so a live connection is heard from well inside it.
+	// intervals: it reports at 1Hz in cruise and parked (cadence.go) and faster
+	// otherwise, so a live connection is heard from well inside it.
 	DefaultReconnectQuiet = 3 * time.Second
 	// reclaimRelease bounds the wait for a displaced connection to give its
 	// lease up once its socket has been closed.

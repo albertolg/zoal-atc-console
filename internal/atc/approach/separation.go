@@ -224,7 +224,12 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 			}
 			if alerted(state, other.Track.ID) {
 				// Already worked: stopped short of it, or told about it.
+				// Told only, it is stopped once it has somewhere to stop.
 				// Inside a minute it is climbed over, or turned.
+				if outcome, said, err := m.stopLater(ctx, rec, state, input, other, found, where, target); said || err != nil {
+					rec.turns.because(other, found, notTurnedLevel)
+					return outcome, true, err
+				}
 				if outcome, said, err := m.climbOver(ctx, rec, state, input, other, found, where); said || err != nil {
 					rec.turns.because(other, found, notTurnedLevel)
 					return outcome, true, err
@@ -361,6 +366,37 @@ func (m *Module) climbOver(ctx context.Context, rec *recorder, state State, inpu
 	return outcome, true, err
 }
 
+// stopShort is the level short of everybody in the way to target that a climb or descent is
+// stopped at, or zero where there is none.
+func (m *Module) stopShort(ctx context.Context, state State, input contract.Input, target float64) int {
+	ownship := input.World.Ownship
+	if math.Abs(target-ownship.AltitudeFtMSL) < partWayMarginFt {
+		return 0
+	}
+	stop, exact := m.clearLevel(ctx, input, int(target))
+	if exact || stop <= 0 {
+		return 0
+	}
+	level := m.stopApart(ctx, input, stop)
+	if soon, _ := m.wayAhead(ctx, state, input); float64(level) > ownship.AltitudeFtMSL && !m.clears(ctx, input, level, m.lowestAhead(ctx, state, input, soon)) {
+		// The climb is for the ground ahead, and is not stopped below it.
+		return 0
+	}
+	return level
+}
+
+// stopLater is plannedStop for traffic the aircraft was only told about, when it has since been
+// given a climb or descent that leads into it. Two on nearly one track keep an encounter open for
+// many minutes. It waits until what was said last has been read back and has had time to work.
+func (m *Module) stopLater(ctx context.Context, rec *recorder, state State, input contract.Input, other otherAircraft,
+	found encounter, where relative, target float64) (contract.Outcome, bool, error) {
+	if state.Approach != nil || awaitingReadback(state) || input.Since().Sub(state.AlertedAt) < alertHold ||
+		m.stopShort(ctx, state, input, target) == 0 {
+		return contract.Outcome{}, false, nil
+	}
+	return m.plannedStop(ctx, rec, state, input, other, found, where, target)
+}
+
 // plannedStop stops a climb or descent short of traffic predicted a minute or
 // two away, as an ordinary instruction with the traffic it is for, and calls
 // the traffic alone where no level short of it is separated. It never turns
@@ -371,16 +407,7 @@ func (m *Module) plannedStop(ctx context.Context, rec *recorder, state State, in
 
 	ownship := input.World.Ownship
 	traffic := trafficParts(where, other.Track)
-	level := 0
-	if math.Abs(target-ownship.AltitudeFtMSL) >= partWayMarginFt {
-		if stop, exact := m.clearLevel(ctx, input, int(target)); !exact && stop > 0 {
-			level = m.stopApart(ctx, input, stop)
-		}
-	}
-	if soon, _ := m.wayAhead(ctx, state, input); level > 0 && float64(level) > ownship.AltitudeFtMSL && !m.clears(ctx, input, level, m.lowestAhead(ctx, state, input, soon)) {
-		// The climb is for the ground ahead, and is not stopped below it.
-		level = 0
-	}
+	level := m.stopShort(ctx, state, input, target)
 	event := safetyAlert{
 		At: input.Since(), TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()), DistanceNM: found.Miles,
 		Kind: alertAdvised,

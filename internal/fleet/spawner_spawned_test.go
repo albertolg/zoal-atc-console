@@ -616,7 +616,7 @@ func TestAFlightThatLeftTheBubbleIsLetGoForTheDay(t *testing.T) {
 	flightID := r.flying(1)
 	require.NotEmpty(t, flightID)
 	stand := r.standOf[flightID][1]
-	require.True(t, r.console.holder.save(t.Context(), time.Now()))
+	require.Empty(t, r.console.holder.save(t.Context(), time.Now()))
 	require.NotNil(t, keptSpawned(t, r.console, flightID))
 
 	r.people.records = nil

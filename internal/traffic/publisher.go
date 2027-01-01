@@ -86,10 +86,10 @@ type PublisherConfig struct {
 	// ParticipantMaxAge drops a pilot whose aircraft has gone quiet.
 	ParticipantMaxAge time.Duration
 	// RelayInterval is the fastest one pilot's reports are relayed to the
-	// others. Telemetry is 5 Hz on the ground, which ATC needs and drawing
-	// does not: about 2 Hz draws as well (docs/architecture/traffic.md, "How
-	// often: measured"), and relays grow with the square of the pilots. Just
-	// under half a second, so a 2 Hz feed passes untouched.
+	// others. About 2 Hz draws as well as every report does
+	// (docs/architecture/traffic.md, "How often: measured"), and relays grow
+	// with the square of the pilots. Just under half a second, so a 2 Hz feed
+	// passes untouched.
 	RelayInterval time.Duration
 	// PictureFor is how long one read of every aircraft's state serves this
 	// console's reports. An AI aircraft's samples are two seconds ahead of the
@@ -268,8 +268,7 @@ func (p *Publisher) carry(ctx context.Context, report gateway.TelemetryReport) {
 }
 
 // everyone is every aircraft's state, at most PictureFor old. The picture holds
-// the whole fleet, and a pilot on the ground reports five times a second, so a
-// read for each report grew with the pilots times the aircraft
+// the whole fleet, so a read for each report grew with the pilots times the aircraft
 // (docs/architecture/traffic.md, "Keeping up").
 //
 // The lock is held across the read, so that reports arriving together wait for

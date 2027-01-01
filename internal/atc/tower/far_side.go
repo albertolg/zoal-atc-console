@@ -108,12 +108,12 @@ func wentRound(crossing Crossing, runway contract.Runway, ownship contract.Aircr
 // and now beside the runway, clear of it, and stopped at the hold line of the
 // runway it is taxiing to.
 func atItsOwnRunway(surface contract.Surface, crossing Crossing, runway contract.Runway, ownship contract.AircraftState, meters float64) bool {
-	if !crossing.IssuedPastEnd || crossing.Destination == "" || meters <= vacatedMeters ||
-		ownship.GroundspeedKts > stoppedKts || pastTheEnd(runway, ownship) || runway.Designates(crossing.Destination) {
+	if !crossing.IssuedPastEnd || meters <= vacatedMeters ||
+		ownship.GroundspeedKts > stoppedKts || pastTheEnd(runway, ownship) {
 		return false
 	}
-	own, known := runwayFor(surface, State{}, crossing.Destination, "")
-	if !known {
+	own, toARunway := runwayTaxiedTo(surface, crossing)
+	if !toARunway || samePavement(own.name, runway.Name()) {
 		return false
 	}
 	here := ownship.Position()

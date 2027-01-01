@@ -31,7 +31,7 @@ func (c *console) startPanelService(ctx context.Context, flights *flight.Flights
 	}
 	c.log.Info("panel worker started", "consumer", c.cfg.Instance,
 		"actions", strings.Join(panel.Answered(), ","), "flight_plans", c.cfg.FlightPlans)
-	go c.workers.run(ctx, "panel", answers.Run)
+	c.workers.start(ctx, "panel", answers.Run)
 
 	// The tiles. A panel is fed by push and never by polling, so without this
 	// a pilot's own altitude, radio and facility read as dashes for the whole
@@ -41,7 +41,7 @@ func (c *console) startPanelService(ctx context.Context, flights *flight.Flights
 	if err != nil {
 		return err
 	}
-	go c.workers.run(ctx, "panel tiles", tiles.Run)
+	c.workers.start(ctx, "panel tiles", tiles.Run)
 
 	// The call buttons: each position's menu, sent to the cockpit after every
 	// turn and whenever it tunes the position (docs/architecture/pilot-menu.md).
@@ -50,7 +50,7 @@ func (c *console) startPanelService(ctx context.Context, flights *flight.Flights
 	if err != nil {
 		return err
 	}
-	go c.workers.run(ctx, "panel menus", menus.Run)
+	c.workers.start(ctx, "panel menus", menus.Run)
 
 	// The lights: the taxi route Ground cleared, for a cockpit that draws it
 	// (#1041).
@@ -59,6 +59,6 @@ func (c *console) startPanelService(ctx context.Context, flights *flight.Flights
 	if err != nil {
 		return err
 	}
-	go c.workers.run(ctx, "taxi guidance", lights.Run)
+	c.workers.start(ctx, "taxi guidance", lights.Run)
 	return nil
 }

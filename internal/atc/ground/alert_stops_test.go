@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -17,10 +18,7 @@ import (
 // recordedField is Ground at a whole airport, for an aircraft taxiing in to a stand.
 func recordedField(t *testing.T, airport, runway, stand string, zones contract.SurfaceZones) *scenario.Harness {
 	t.Helper()
-	body, err := os.ReadFile("testdata/" + airport + "_surface.json")
-	require.NoError(t, err)
-	var surface contract.Surface
-	require.NoError(t, json.Unmarshal(body, &surface))
+	surface := recordedSurface(t, airport)
 	h, err := scenario.New(ground.New(ground.Dependencies{
 		Model: judging("taxi_request", 0.95, map[string]string{"destination": stand}), Zones: zones,
 		Field: contract.ConfigurationFunc(func(context.Context, string) (contract.RunwayInUse, bool, error) {
@@ -32,6 +30,26 @@ func recordedField(t *testing.T, airport, runway, stand string, zones contract.S
 	}))
 	require.NoError(t, err)
 	return h.Station(contract.StationView{ID: "GND", Facility: surface.AirportID, FrequencyHz: groundChannel}).Tune(groundChannel)
+}
+
+func recordedSurface(t *testing.T, airport string) contract.Surface {
+	t.Helper()
+	body, err := os.ReadFile("testdata/" + airport + "_surface.json")
+	require.NoError(t, err)
+	var surface contract.Surface
+	require.NoError(t, json.Unmarshal(body, &surface))
+	return surface
+}
+
+// onStand is an aircraft standing on one of the stands of a recorded field.
+func onStand(t *testing.T, airport, name string) contract.WorldView {
+	t.Helper()
+	surface := recordedSurface(t, airport)
+	at := slices.IndexFunc(surface.Nodes, func(node contract.SurfaceNode) bool {
+		return node.Kind == contract.SurfaceParking && node.Name == name
+	})
+	require.GreaterOrEqual(t, at, 0)
+	return standingAt(surface.Nodes[at].LatitudeDeg, surface.Nodes[at].LongitudeDeg)
 }
 
 // taxiingAt is an aircraft on the ground there, going that fast.

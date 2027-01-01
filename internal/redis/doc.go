@@ -45,8 +45,8 @@
 // traffic_ledger.go what a cockpit is shown, weather.go, atis.go, navdata.go,
 // and ai_aircraft.go the aircraft the console flies itself.
 //
-// Consoles between themselves: claim.go who said so first,
-// dashboard_throttle.go how often a reader has asked.
+// Consoles between themselves: claim.go who said so first, fleet_console.go what
+// each holds of the AI fleet, dashboard_throttle.go how often a reader has asked.
 //
 // A key, a stream name and a JSON field are read by consoles of the last
 // build and by recorded flights, so renaming a store never renames its keys.

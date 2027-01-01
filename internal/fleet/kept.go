@@ -46,26 +46,25 @@ func (s *holder) giveUpOn(ctx context.Context, flightID string, epoch uint64, ca
 // have the others around them, and so does an aircraft whose neighbour another
 // console is still flying: that one is where its newest save has it.
 func (s *holder) adopt(ctx context.Context, now time.Time) {
-	saved, err := s.store.Load(ctx)
-	if err != nil {
-		s.log.Warn("kept ai aircraft not read", "error", err)
-		return
-	}
 	aboard := map[string]bool{}
 	for _, id := range s.cockpit.Aboard() {
 		aboard[id] = true
 	}
 	lease, held := s.held()
-	if !held {
+	if !held && s.sharing == nil {
 		return
 	}
-	epoch := lease.Epoch
+	saved, err := s.keptForUs(ctx, aboard, now)
+	if err != nil {
+		s.log.Warn("kept ai aircraft not read", "error", err)
+		return
+	}
 	var boarding []redisstore.KeptAircraft
 	who, expected := map[string]kept{}, map[string]keptFlight{}
 	for _, record := range saved {
-		if aboard[record.FlightID] {
-			continue
-		}
+		// One nobody flies may be given up by whoever finds it so, but not one saved
+		// again since.
+		epoch := max(lease.Epoch, record.Epoch)
 		if now.Sub(record.SavedAt) > keptFor {
 			// Too long unflown to resume. Without the record the sweep finds
 			// a flight nobody flies, and ends it.
@@ -102,6 +101,7 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 	}
 	slices.SortStableFunc(boarding, func(a, b redisstore.KeptAircraft) int { return calls(a).Compare(calls(b)) })
 	s.elsewhere = 0
+	clear(s.busy)
 	for _, record := range boarding {
 		k := who[record.FlightID]
 		// What is flown on is read again once the lease is held (Resume): the
@@ -121,6 +121,8 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			if err := s.fleet.resume(newest.FlightID, &k.Flown, newest.Body); err != nil {
 				return aipilot.Radio{}, errors.Join(errCannotFlyOn, err)
 			}
+			// Now, not at the sky's next step: it reports as soon as it is boarded.
+			s.fleet.flyTo(time.Now().Add(Lead))
 			if s.spawner != nil {
 				s.spawner.callsResumed(newest.FlightID, &k, newest.SavedAt, now)
 			}
@@ -137,7 +139,7 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 			switch {
 			case errors.Is(err, errCannotFlyOn):
 				s.fleet.remove(record.FlightID)
-				s.giveUpOn(ctx, record.FlightID, epoch, err)
+				s.giveUpOn(ctx, record.FlightID, max(lease.Epoch, record.Epoch), err)
 			case errors.Is(err, errNotKept):
 				s.fleet.remove(record.FlightID)
 			case !errors.Is(err, gateway.ErrFlightOwned):
@@ -146,6 +148,9 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 				// Saved within a lease's lifetime and its own lease held: the
 				// console that had the fleet is flying it still.
 				s.elsewhere++
+				if s.sharing != nil {
+					s.busy[s.adopting[record.FlightID]] = true
+				}
 			}
 			continue
 		}
@@ -156,10 +161,67 @@ func (s *holder) adopt(ctx context.Context, now time.Time) {
 				s.carry(record.FlightID, as)
 			}
 		}
-		s.boarded(k.Aircraft)
+		s.resumed(k.Aircraft, record.Epoch)
+		if s.sharing != nil {
+			s.groups[record.FlightID] = s.adopting[record.FlightID]
+		}
 		s.log.Info("ai aircraft flown on", "flight_id", record.FlightID, "callsign", k.Aircraft.Callsign,
 			"saved_at", record.SavedAt, "saved_by_epoch", record.Epoch)
 	}
+}
+
+// keptForUs is every saved aircraft this console is to fly on and has not aboard: where
+// the fleet is shared, those in its own groups. What the others fly is told to the
+// spawner, which counts it beside its own.
+func (s *holder) keptForUs(ctx context.Context, aboard map[string]bool, now time.Time) ([]redisstore.KeptAircraft, error) {
+	listed, err := s.store.Listed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	var others []whereabouts
+	where := map[string][]byte{}
+	for id, body := range listed {
+		if aboard[id] {
+			continue
+		}
+		w, said := readWhereabouts(id, body)
+		// One that says nothing, or nothing new for so long, is read whole: it may be
+		// for nobody to fly on.
+		if s.sharing != nil && said && now.Sub(w.SavedAt) < keptFor {
+			others = append(others, w)
+			if !s.sharing.flies(&w) {
+				continue
+			}
+		}
+		ids, where[id] = append(ids, id), body
+	}
+	if s.sharing != nil {
+		s.spawner.others = others
+	}
+	clear(s.adopting)
+	saved, err := s.store.GetAll(ctx, ids)
+	if err != nil || s.sharing == nil {
+		return saved, err
+	}
+	return slices.DeleteFunc(saved, func(record redisstore.KeptAircraft) bool {
+		var k kept
+		if now.Sub(record.SavedAt) > keptFor || json.Unmarshal(record.Body, &k) != nil {
+			return false // given up below, whosever it was
+		}
+		w := s.whereKept(ctx, &k, record.SavedAt, where[record.FlightID])
+		s.adopting[record.FlightID] = s.sharing.division.belongs(&w)
+		return !s.sharing.flies(&w)
+	}), nil
+}
+
+// whereKept is where a saved aircraft is, in the group its save was listed in.
+func (s *holder) whereKept(ctx context.Context, k *kept, savedAt time.Time, listed []byte) whereabouts {
+	w := whereIs(k, savedAt, s.fieldAt(ctx))
+	if said, found := readWhereabouts(k.Aircraft.FlightID, listed); found {
+		w.Group = said.Group
+	}
+	return w
 }
 
 // spawnedRecord is what the spawner knew of a saved aircraft. One saved
@@ -177,42 +239,50 @@ func spawnedRecord(flightID string, saved *spawnedAs) (spawnedAs, bool) {
 	return spawnedAs{Timetable: id}, true
 }
 
-// save writes every aircraft aboard under the fleet epoch, the resting ones only
-// every saveRestingEvery or when they are new, and reports false
-// when a newer holder has written one: this console no longer flies the fleet.
-func (s *holder) save(ctx context.Context, now time.Time) bool {
-	if !s.Holding() {
-		return true
-	}
+// save writes every aircraft aboard, the resting ones only every saveRestingEvery or
+// when they are new, and answers the ones a newer holder has written: this console no
+// longer flies those, and where it flew the whole fleet, none of it.
+func (s *holder) save(ctx context.Context, now time.Time) []string {
 	who := s.aircraft()
 	resting := now.Sub(s.savedResting) >= saveRestingEvery
 	if resting {
 		s.savedResting = now
 	}
+	var refused []string
 	for _, id := range s.cockpit.Aboard() {
 		aircraft, known := who[id]
 		if !known || aircraft.Unattended && !resting && !s.isUnsaved(id) {
 			continue
 		}
-		if !s.saveOne(ctx, aircraft, now) {
-			return false
+		if s.saveOne(ctx, aircraft, now) {
+			continue
+		}
+		refused = append(refused, id)
+		if s.sharing == nil {
+			break
 		}
 	}
-	return true
+	return refused
 }
 
-// saveOne writes one aircraft under the fleet epoch, and reports false when a
+// saveOne writes one aircraft under its epoch (roster.epoch), and reports false when a
 // newer holder has written it. One that could not be written is logged.
 func (s *holder) saveOne(ctx context.Context, aircraft aipilot.Aircraft, now time.Time) bool {
-	lease, held := s.held()
+	epoch, held := s.epoch(aircraft.FlightID)
 	if !held {
 		return true
 	}
-	body, ok := s.keep(aircraft)
+	k, body, ok := s.keep(aircraft)
 	if !ok {
 		return true
 	}
-	written, err := s.store.Save(ctx, aircraft.FlightID, lease.Epoch, body, now)
+	w := whereIs(k, now, s.fieldAt(ctx))
+	w.Group = s.groups[aircraft.FlightID]
+	where, err := json.Marshal(w)
+	if err != nil {
+		s.log.Warn("ai aircraft's place not encoded", "flight_id", aircraft.FlightID, "error", err)
+	}
+	written, err := s.store.Save(ctx, aircraft.FlightID, epoch, body, where, now)
 	if err != nil {
 		s.log.Warn("ai aircraft not saved", "flight_id", aircraft.FlightID, "error", err)
 		return true
@@ -222,15 +292,15 @@ func (s *holder) saveOne(ctx context.Context, aircraft aipilot.Aircraft, now tim
 }
 
 // keep is one aircraft as it is kept.
-func (s *holder) keep(aircraft aipilot.Aircraft) ([]byte, bool) {
+func (s *holder) keep(aircraft aipilot.Aircraft) (*kept, []byte, bool) {
 	id := aircraft.FlightID
 	flown, ok := s.fleet.state(id)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	radio, ok := s.cockpit.Radio(id)
 	if !ok {
-		return nil, false
+		return nil, nil, false
 	}
 	k := kept{Aircraft: aircraft, Flown: flown, Radio: radio}
 	if mind, found := s.pilots.Snapshot(id); found {
@@ -249,7 +319,7 @@ func (s *holder) keep(aircraft aipilot.Aircraft) ([]byte, bool) {
 	body, err := json.Marshal(k)
 	if err != nil {
 		s.log.Warn("ai aircraft not encoded", "flight_id", id, "error", err)
-		return nil, false
+		return nil, nil, false
 	}
-	return body, true
+	return &k, body, true
 }
