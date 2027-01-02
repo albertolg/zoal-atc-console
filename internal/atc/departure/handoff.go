@@ -142,19 +142,35 @@ func (m *Module) stillHere(ctx context.Context, state State, input contract.Inpu
 // position's own sky, so a thin slice of somebody's volume is not a handoff. An
 // aircraft above its assigned level is projected level rather than descending
 // toward it.
+//
+// Where nobody knows the level it is going to, it has to be leaving both held at
+// the height it is at and climbing. A terminal area's floor rises away from the
+// field, so an aircraft just off the runway, held at its height, always looks as if
+// it is leaving under it. It is then handed on by being outside (nextPosition). Its
+// own rate does not decide it: a rate can be unreported, or still zero.
 func (m *Module) leavingAhead(ctx context.Context, state State, input contract.Input) (contract.StationView, bool) {
+	assigned := assignedAltitude(state)
+	next, leaving := m.leavingToward(ctx, input, float64(assigned))
+	if leaving && assigned <= 0 {
+		_, leaving = m.leavingToward(ctx, input, altitudeCeilingFt)
+	}
+	return next, leaving
+}
+
+// leavingToward is leavingAhead for an aircraft climbing toward a level, or held at
+// its height where it is not below it.
+func (m *Module) leavingToward(ctx context.Context, input contract.Input, targetFt float64) (contract.StationView, bool) {
 	ownship := input.World.Ownship
 	if ownship.OnGround || ownship.GroundspeedKts <= 0 {
 		return contract.StationView{}, false
 	}
-	target := float64(assignedAltitude(state))
 	var ahead contract.StationView
 	for i, lead := range handoffLead {
 		there := ownship.Ahead(lead)
 		latitude, longitude := there.LatitudeDeg, there.LongitudeDeg
 		level := ownship.AltitudeFtMSL
-		if target > level {
-			level = contract.LevelAfter(level, target, lead)
+		if targetFt > level {
+			level = contract.LevelAfter(level, targetFt, lead)
 		}
 		station, found, err := m.airspace.Controller(ctx, latitude, longitude, level)
 		if err != nil || !found || station.FrequencyHz == 0 || station.ID == input.Station.ID ||

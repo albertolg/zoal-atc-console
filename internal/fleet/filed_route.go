@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
@@ -42,12 +43,7 @@ func filedRouteFixes(ctx context.Context, finder routeFinder, from motion.Point,
 	if finder == nil {
 		return nil
 	}
-	var tokens []string
-	for token := range strings.FieldsSeq(strings.ToUpper(route)) {
-		if ident, _, _ := strings.Cut(token, "/"); ident != "" && ident != "DCT" {
-			tokens = append(tokens, ident)
-		}
-	}
+	tokens := routeTokens(route)
 	var fixes []flightplan.Fix
 	near := from
 	add := func(ident string, at motion.Point) {
@@ -74,6 +70,35 @@ func filedRouteFixes(ctx context.Context, finder routeFinder, from motion.Point,
 		add(fix.Ident, motion.At(fix.LatitudeDeg, fix.LongitudeDeg))
 	}
 	return fixes
+}
+
+// routeTokens is a route's words, without DCT and a planner's suffixes.
+func routeTokens(route string) []string {
+	var tokens []string
+	for token := range strings.FieldsSeq(strings.ToUpper(route)) {
+		if ident, _, _ := strings.Cut(token, "/"); ident != "" && ident != "DCT" {
+			tokens = append(tokens, ident)
+		}
+	}
+	return tokens
+}
+
+// flyRoute gives an aircraft the route it filed and its fixes, and the arrival the
+// route ends with, joined at the fix named beside it. Where the last word is no
+// arrival, no clearance names it and nothing comes of it.
+func flyRoute(aircraft *motion.Flight, route string, fixes []flightplan.Fix) {
+	aircraft.Route(routePoints(fixes))
+	tokens := routeTokens(route)
+	if len(tokens) < 2 {
+		return
+	}
+	name, beside := tokens[len(tokens)-1], tokens[len(tokens)-2]
+	for _, fix := range slices.Backward(fixes) {
+		if fix.Ident == beside {
+			aircraft.JoinArrival(name, motion.At(fix.LatDeg, fix.LonDeg))
+			return
+		}
+	}
 }
 
 // procedureFixes is the named procedure's fixes, where the route's first

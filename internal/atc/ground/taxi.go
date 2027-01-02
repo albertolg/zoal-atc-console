@@ -101,7 +101,7 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 	// A gate this position chooses is one the aircraft can be sent to now.
 	var reach gateReach
 	if origin, located := m.locate(field, input, request.Origin); located {
-		reach = m.reachFrom(ctx, field, input, origin)
+		reach = m.reachFrom(ctx, field, state, input, origin)
 	}
 	switch {
 	case resolved && len(destination.candidates) > 0 && destination.candidates[0].Kind == contract.SurfaceParking:
@@ -168,6 +168,7 @@ func (m *Module) planTaxi(ctx context.Context, rec *recorder, state State, input
 		return rec.speak(input, contract.CategoryAdvisory, sayDestinationWords(callsign))
 	}
 	origin, located := m.locate(field, input, request.Origin)
+	origin = startFor(field, state, input, origin, destination.candidates...)
 	if _, on, _ := field.start(input.World.Ownship); on != nil && change.On == nil {
 		change.On = on
 		if field.blockedAhead(input.World.Ownship.Position(), field.nodes[on.To]) {

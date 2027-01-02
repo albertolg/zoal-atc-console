@@ -247,11 +247,11 @@ func (f *Flight) Obey(elements []contract.Element, airport string, places Places
 			}
 		case contract.ElementClearedArrival:
 			if legs, ok := arrival(places, airport, e); ok {
-				f.FlyArrival(legs)
+				f.FlyArrival(f.clearedFrom(e.Procedure, legs))
 			}
 		case contract.ElementDescendVia:
 			legs, _ := arrival(places, airport, e)
-			f.DescendVia(legs)
+			f.DescendVia(f.clearedFrom(e.Procedure, legs))
 		case contract.ElementClearedApproach, contract.ElementClearedVisual:
 			if runway, ok := places.Runway(airport, strings.TrimSpace(e.Runway)); ok {
 				from, joined := []Leg(nil), false

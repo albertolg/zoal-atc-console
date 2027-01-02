@@ -2,6 +2,7 @@ package center
 
 import (
 	"context"
+	"iter"
 	"math"
 	"slices"
 	"time"
@@ -49,7 +50,7 @@ func (m *Module) others(ctx context.Context, input contract.Input) []otherAircra
 		return see(input.World.Ownship, track.LatitudeDeg, track.LongitudeDeg).distanceNM <= trafficConsideredNM
 	})
 	for index := range others {
-		others[index].TargetFt = trending(others[index].Track, others[index].TargetFt)
+		others[index].TargetFt = trending(others[index])
 	}
 	return others
 }
@@ -60,19 +61,22 @@ func (m *Module) others(ctx context.Context, input contract.Input) []otherAircra
 const trendingFpm = 500.0
 
 // trending is where another aircraft is going, read from what it is doing. A
-// level recorded for it that lies the way it is moving stands. Otherwise an
-// aircraft climbing or descending is taken to keep going for the alert horizon.
-// Treating it as level at each report would make the predicted encounter come
-// and go as it passes each altitude, and the resolution with it.
-func trending(track contract.Track, targetFt float64) float64 {
-	rate := track.VerticalSpeedFpm
+// level recorded for it that lies the way it is moving stands, until it is past it
+// by more than an aircraft at a level may read (atLevelFt): one about to level off
+// still has a rate, and is not going on through. Otherwise an aircraft climbing or
+// descending is taken to keep going for the alert horizon. Treating it as level at
+// each report would make the predicted encounter come and go as it passes each
+// altitude, and the resolution with it.
+func trending(other otherAircraft) float64 {
+	rate, altitude := other.Track.VerticalSpeedFpm, other.Track.AltitudeFtMSL
 	if math.Abs(rate) < trendingFpm {
-		return targetFt
+		return other.TargetFt
 	}
-	if (rate > 0 && targetFt > track.AltitudeFtMSL+100) || (rate < 0 && targetFt < track.AltitudeFtMSL-100) {
-		return targetFt
+	if other.LevelKnown && ((rate > 0 && altitude <= other.TargetFt+atLevelFt) ||
+		(rate < 0 && altitude >= other.TargetFt-atLevelFt)) {
+		return other.TargetFt
 	}
-	return max(track.AltitudeFtMSL+rate*alertHorizon.Minutes(), 0)
+	return max(altitude+rate*alertHorizon.Minutes(), 0)
 }
 
 // encounter is the first predicted loss of separation between this aircraft,
@@ -89,6 +93,41 @@ var encounters = contract.EncounterWatch{Danger: contract.EnRouteProximity, Mini
 
 // minima is the separation this position applies (5-5-4).
 var minima = contract.Separation{LateralNM: enrouteMinimumNM}
+
+// due is each encounter there is something new to do about: those encounters.Due names,
+// and then a loss half of alertHorizon away or less with an aircraft this position works
+// too and was to move instead.
+//
+// Of two aircraft it works it moves one (contract.OtherAircraft.WorkedInstead). That one
+// may have no separated level to go to, or have been moved for this traffic already, and
+// the other was then never looked at. A level given to the first is on record at once and
+// ends the predicted loss, so a loss still coming here is one it could not be moved out of.
+func due(input contract.Input, targetFt float64, others []otherAircraft, told contract.EncountersTold) iter.Seq2[encounter, bool] {
+	return func(yield func(encounter, bool) bool) {
+		for found, urgent := range encounters.Due(input, targetFt, others, told) {
+			if !yield(found, urgent) {
+				return
+			}
+		}
+		for _, other := range others {
+			if slices.Contains(told.All, other.Track.ID) || !other.WorkedInstead(input) {
+				continue
+			}
+			if found, lost := approaching(input.World.Ownship, targetFt, other, alertHorizon/2); lost && !yield(found, false) {
+				return
+			}
+		}
+	}
+}
+
+// approaching is lossWith without its rule for two in trail, which compares the levels they
+// will end at however far apart in height they are now.
+func approaching(ownship contract.AircraftState, targetFt float64, other otherAircraft, horizon time.Duration) (encounter, bool) {
+	loss, lost := minima.LossBetween(
+		contract.Projected{FromFt: ownship.AltitudeFtMSL, TargetFt: targetFt, Path: ownship.Straight()},
+		contract.Projected{FromFt: other.Track.AltitudeFtMSL, TargetFt: other.TargetFt, Path: other.Track.Straight()}, horizon)
+	return other.EncounterWith(loss), lost
+}
 
 // lossWith predicts whether this aircraft flying toward targetFt loses
 // separation with another inside the horizon (5-5-4, 4-5-1).
@@ -282,7 +321,7 @@ func (m *Module) owedLevel(ctx context.Context, rec *recorder, state State, inpu
 // inside two minutes, with a level that resolves it where there is one. It is
 // FAA JO 7110.65 2-1-6's "traffic alert ... immediately" only for unsafe
 // proximity. Any other loss is prevented with an ordinary instruction to one of
-// the pair, or the traffic is called. One of each per encounter.
+// the pair (due), or the traffic is called. One of each per encounter.
 func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, input contract.Input) (contract.Outcome, bool, error) {
 	ownship := input.World.Ownship
 	if !ownship.InFlight() {
@@ -313,10 +352,10 @@ func (m *Module) safetyAlert(ctx context.Context, rec *recorder, state State, in
 		alertsEnded(rec, state, ownship, over, others)
 	}
 	told := contract.EncountersTold{Urgent: state.UrgentTracks, All: state.AlertedTracks}
-	for found, urgent := range encounters.Due(input, target, others, told) {
+	for found, urgent := range due(input, target, others, told) {
 		other := found.Other
 		where := see(ownship, other.Track.LatitudeDeg, other.Track.LongitudeDeg)
-		resolution, verb := m.resolution(ctx, state, input, found)
+		resolution, verb := m.resolution(ctx, state, input, found, urgent)
 		event := safetyAlert{TrackID: other.Track.ID, InSeconds: int(found.After.Seconds()),
 			DistanceNM: found.Miles, Planned: !urgent, At: input.Since()}
 		if resolution == 0 && urgent {
@@ -404,20 +443,42 @@ func alerted(state State, trackID string) bool {
 // Where the way down is into the ground it is above the traffic instead: this
 // position is responsible for the minimum altitude of an aircraft off its
 // published route (terrain.go).
-func (m *Module) resolution(ctx context.Context, state State, input contract.Input, found encounter) (int, levelVerb) {
+//
+// Traffic that is not urgent is not got out of the way of by going where it is going
+// (inItsWay).
+func (m *Module) resolution(ctx context.Context, state State, input contract.Input, found encounter, urgent bool) (int, levelVerb) {
 	ownship := input.World.Ownship
 	climbing := found.FeetAt < ownship.AltitudeFtMSL-100
 	level, grounded := m.resolved(ctx, state, input, found, climbing)
 	if grounded {
 		level, _ = m.resolved(ctx, state, input, found, true)
 	}
-	if level == 0 {
+	if level == 0 || (!urgent && inItsWay(input, found, level)) {
 		return 0, verbMaintain
 	}
 	// Said as a climb or a descent from where the aircraft is, not from the
 	// traffic: an aircraft climbing in trail is stopped below its leader with a
 	// climb, not told to descend.
 	return level, verbTo(level, ownship.AltitudeFtMSL)
+}
+
+// inItsWay reports a level on the side of the traffic that the traffic is itself going to,
+// so that it has yet to come through it. An aircraft sent there is clear only as long as the
+// two fly the straight lines it was checked on.
+//
+// It counts where this position works the traffic too, and so can stop it instead: no level
+// is given then, and the traffic is asked when half of alertHorizon is left (due). With a
+// quarter left it was not stopped, and any level that is clear is given.
+func inItsWay(input contract.Input, found encounter, levelFt int) bool {
+	other, level := found.Other, float64(levelFt)
+	if other.Station == "" || other.Station != input.Station.ID || found.After <= alertHorizon/4 {
+		return false
+	}
+	minimum := contract.VerticalMinimumFt(level, other.TargetFt)
+	if level > found.FeetAt {
+		return other.TargetFt > level-minimum
+	}
+	return other.TargetFt < level+minimum
 }
 
 // resolved is the nearest level to the traffic one way from it, or zero where

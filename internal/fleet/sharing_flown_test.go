@@ -165,7 +165,9 @@ func TestAConsoleThatJoinsIsGivenItsShare(t *testing.T) {
 	}
 
 	b := s.starts(t, "console-b", false)
-	s.pass(t, 4, a, b)
+	s.pass(t, int(settled/time.Second)-2, a, b)
+	assert.Empty(t, b.groups(), "it is still starting")
+	s.pass(t, 6, a, b)
 	assert.Len(t, b.groups(), 1, "one at a time")
 	s.pass(t, 3*int(evenEvery/time.Second), a, b)
 	assert.Len(t, a.groups(), 3)
@@ -408,9 +410,45 @@ func TestNoGroupIsGivenToAConsoleThatStoppedAnswering(t *testing.T) {
 	}{{time.Second, true}, {consoleAnswers, false}, {consoleCounts - time.Second, false}} {
 		s := newSharing("console-a", 0, nil, nil, slog.New(slog.DiscardHandler))
 		s.heard = now
-		s.consoles = map[string]consoleSays{"console-a": {At: now, Seats: 6}, "console-b": {At: now.Add(-c.silent), Seats: 6}}
+		s.consoles = map[string]consoleSays{"console-a": {At: now, Seats: 6, Flying: 100}, "console-b": {At: now.Add(-c.silent), Seats: 6}}
+		s.answering = map[string]time.Time{"console-b": now.Add(-settled)}
 		s.holders = map[string]string{"east": "console-a", "west": "console-a"}
 		_, gives := s.toGive(map[string]int{"east": 50, "west": 50}, now)
 		assert.Equal(t, c.gives, gives, "silent for %s", c.silent)
+	}
+}
+
+// The consoles are evened out by aircraft, and a group is moved only where that is worth
+// its aircraft changing consoles.
+func TestAConsoleGivesUpTheGroupThatEvensThemOut(t *testing.T) {
+	now := time.Now()
+	for _, c := range []struct {
+		name   string
+		flying map[string]int
+		theirs map[string]int
+		want   string
+	}{
+		{"a whole field to a console started again", map[string]int{"boston": 75, "san-diego": 58, "p1": 3, "p2": 3, "p3": 3}, nil, "boston"},
+		{"and to one with a few groups of one pilot", map[string]int{"boston": 75, "san-diego": 58, "p1": 3}, map[string]int{"p2": 2, "p3": 2}, "san-diego"},
+		{"small groups, where the one field is all there is", map[string]int{"boston": 75, "p1": 3, "p2": 4}, map[string]int{"p3": 30}, "p2"},
+		{"nothing, where it would only turn them round", map[string]int{"boston": 75, "san-diego": 58}, map[string]int{"denver": 70}, ""},
+		{"nothing, where they are near enough", map[string]int{"boston": 50, "p1": 3}, map[string]int{"denver": 48, "p2": 2}, ""},
+		{"nothing, where it is the only one", map[string]int{"boston": 75}, nil, ""},
+		{"a group of two that have no aircraft yet", map[string]int{"east": 0, "west": 0}, nil, "east"},
+	} {
+		s := newSharing("console-a", 0, nil, nil, slog.New(slog.DiscardHandler))
+		s.heard = now
+		s.holders, s.answering = map[string]string{}, map[string]time.Time{"console-b": now.Add(-settled)}
+		for console, has := range map[string]map[string]int{"console-a": c.flying, "console-b": c.theirs} {
+			says := consoleSays{At: now, Seats: 6}
+			for group, flying := range has {
+				s.holders[group] = console
+				says.Flying += flying
+			}
+			s.consoles[console] = says
+		}
+		got, gives := s.toGive(c.flying, now)
+		assert.Equal(t, c.want, got, c.name)
+		assert.Equal(t, c.want != "", gives, c.name)
 	}
 }

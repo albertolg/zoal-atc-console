@@ -259,13 +259,14 @@ func (m *Module) suggestStand(ctx context.Context, rec *recorder, field *diagram
 // and the pavement it took to find out.
 type gateReach func(stand contract.SurfaceNode) (bool, []string)
 
-// reachFrom is gateReach for an aircraft at origin: a route to the gate, no
+// reachFrom is gateReach for an aircraft nearest to this place: a route to the gate, no
 // traffic on it to hold for, and its pavement not given to anybody else. The
 // pavement is reserved rather than only checked, because another console could
 // take it between the check and the instruction. A flight's own reservations do
 // not refuse it.
-func (m *Module) reachFrom(ctx context.Context, field *diagram, input contract.Input, origin contract.SurfaceNode) gateReach {
+func (m *Module) reachFrom(ctx context.Context, field *diagram, state State, input contract.Input, nearest contract.SurfaceNode) gateReach {
 	return func(stand contract.SurfaceNode) (bool, []string) {
+		origin := startFor(field, state, input, nearest, stand)
 		path, _, routed := field.route(origin.ID, facingOf(input.World.Ownship, origin), []contract.SurfaceNode{stand}, nil)
 		if !routed {
 			return false, nil

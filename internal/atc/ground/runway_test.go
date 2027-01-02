@@ -394,3 +394,29 @@ func TestAnArrivalIsNotTaxiedToTheRunwayInUse(t *testing.T) {
 	assert.NotContains(t, result.Transmission.Text, "runway two five",
 		"an aircraft asking for a stand is not asking for the departure runway")
 }
+
+// At a simulated Miami FFT2676 was bound for gate F12 and stopped short of runway 12 after its
+// landing. Ground offered it to Tower for departure, and it took off again.
+func TestAStandNumberedLikeTheRunwayInTheWayIsNoDeparture(t *testing.T) {
+	surface := faaComplex()
+	surface.Nodes = append(surface.Nodes, contract.SurfaceNode{ID: "FAA_COMPLEX_B14", Kind: contract.SurfaceParking, Name: "B14",
+		LatitudeDeg: 39.0100, LongitudeDeg: -103.9780})
+	surface.Edges = append(surface.Edges, contract.SurfaceEdge{From: "FAA_COMPLEX_A4", To: "FAA_COMPLEX_B14"})
+	h := groundGiven(t, ground.Dependencies{
+		Model:    judging("taxi_request", 0.95, map[string]string{"destination": "B14"}),
+		Surfaces: contract.SurfacesFunc(func(context.Context, string) (contract.Surface, bool, error) { return surface, true, nil }),
+		Stations: stations(),
+	})
+	taxi := issuedTaxi(t, h, at("a1"))
+	require.Equal(t, "B14", taxi.Destination)
+	require.False(t, taxi.DestinationRunway)
+	require.Equal(t, "14", taxi.HoldShort)
+
+	result, err := h.World(at("hold14")).WorldChanged(t.Context(), contract.WorldPositionReport, "")
+	require.NoError(t, err)
+	require.Len(t, result.Coordination, 1)
+	var asked map[string]any
+	require.NoError(t, json.Unmarshal(result.Coordination[0].Payload, &asked))
+	assert.Equal(t, "14", asked["runway"])
+	assert.Equal(t, "crossing", asked["purpose"])
+}

@@ -1,6 +1,10 @@
 package motion
 
-import "math"
+import (
+	"math"
+	"slices"
+	"strings"
+)
 
 // Joining an arrival part of the way along it.
 //
@@ -11,6 +15,49 @@ import "math"
 
 // onArrivalNM is how far from an arrival's path an aircraft is still on it.
 const onArrivalNM = 5.0
+
+// JoinArrival notes the arrival the filed route ends with and the fix it joins it at.
+// Cleared via that arrival, the aircraft flies it from there: the fixes before are on
+// the arrival's chart and not on its route.
+func (f *Flight) JoinArrival(name string, at Point) { f.now.FiledArrival, f.now.FiledJoin = name, at }
+
+// clearedFrom is the legs of an arrival from the fix the aircraft comes onto it at:
+// the one it is sent direct to, or else the one its filed route joins it at. All of
+// them where neither is on it, and for an arrival other than the one filed.
+func (f *Flight) clearedFrom(name string, legs []Leg) []Leg {
+	if direct, sent := f.steerer.(*directLeg); sent {
+		if at := legTo(legs, direct.fix); at >= 0 {
+			left := slices.Clone(legs[at:])
+			left[0].Path = "DF"
+			return left
+		}
+	}
+	if sameProcedure(name, f.now.FiledArrival) {
+		if at := legTo(legs, f.now.FiledJoin); at >= 0 {
+			return legs[at:]
+		}
+	}
+	return legs
+}
+
+// legTo is the leg that ends at a fix, -1 where none does.
+func legTo(legs []Leg, fix Point) int {
+	return slices.IndexFunc(legs, func(leg Leg) bool { return endsAtFix(leg) && DistanceNM(leg.Fix, fix) < FixPassedNM })
+}
+
+// sameProcedure is whether two names are one procedure. The number in a name is its
+// revision: a route recorded with WYNDE2 is cleared via WYNDE3.
+func sameProcedure(a, b string) bool {
+	unrevised := func(name string) string {
+		return strings.Map(func(r rune) rune {
+			if r >= '0' && r <= '9' {
+				return -1
+			}
+			return r
+		}, name)
+	}
+	return a != "" && strings.EqualFold(unrevised(a), unrevised(b))
+}
 
 // FlyArrival flies what is left of an arrival from where the aircraft is, and is
 // the legs of that.

@@ -8,6 +8,7 @@ import (
 
 	"github.com/x-z7a/zoal-atc-console/internal/aipilot/motion"
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
+	"github.com/x-z7a/zoal-atc-console/internal/flightplan"
 	"github.com/x-z7a/zoal-atc-console/internal/navdata"
 )
 
@@ -226,4 +227,29 @@ func TestARevisedProcedureIsTheOneFiled(t *testing.T) {
 	assert.True(t, found, "an unnumbered name matches only itself")
 	_, found = filedProcedure([]contract.Procedure{star("HOCKE1")}, contract.ProcedureSTAR, "HOCKE")
 	assert.False(t, found)
+}
+
+// SKW3502's route: it comes onto the HLYWD1 at AVATR, its third fix.
+func TestAnAircraftKnowsWhereItsRouteJoinsTheArrival(t *testing.T) {
+	fixes := []flightplan.Fix{
+		{Ident: "WLVRN", LatDeg: 33.799828, LonDeg: -113.803158},
+		{Ident: "AVATR", LatDeg: 34.045189, LonDeg: -116.887986},
+		{Ident: "DAAAY", LatDeg: 34.026664, LonDeg: -117.031017},
+	}
+	for route, want := range map[string]string{
+		"WLVRN DCT AVATR HLYWD1":               "HLYWD1",
+		"wlvrn dct avatr/N0450F300 dct hlywd1": "HLYWD1",
+		// An airway beside the arrival: where it joins is not known.
+		"WLVRN DCT AVATR J4 HLYWD1": "",
+		"HLYWD1":                    "",
+		"":                          "",
+	} {
+		aircraft := motion.Airborne(motion.State{Position: motion.At(33.81, -113.9), HeadingDeg: 276}, motion.PerformanceOf("E75L"))
+		flyRoute(aircraft, route, fixes)
+		known := aircraft.Snapshot()
+		assert.Equal(t, want, known.FiledArrival, route)
+		if want != "" {
+			assert.Equal(t, motion.At(34.045189, -116.887986), known.FiledJoin, route)
+		}
+	}
 }

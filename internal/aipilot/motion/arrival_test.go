@@ -142,3 +142,86 @@ func TestAnArrivalJoinedPartOfTheWayIsDescendedViaFromThere(t *testing.T) {
 	assert.InDelta(t, 11000, passing(t, f, starC), 50)
 	fliesOnTheSame(t, f, 300, nil)
 }
+
+// The HLYWD1 into Los Angeles, which aircraft from the south east come onto at AVATR.
+var (
+	hlywd  = At(34.104236, -116.298786)
+	bruen  = At(34.073153, -116.588392)
+	avatr  = At(34.045189, -116.887986)
+	hlywd1 = []Leg{
+		{Path: "IF", Fix: hlywd, HasFix: true, AltitudeFt: 32000, AltitudeRule: "-"},
+		{Path: "TF", Fix: bruen, HasFix: true, AltitudeFt: 30000, AltitudeRule: "B"},
+		{Path: "TF", Fix: avatr, HasFix: true, AltitudeFt: 24000, AltitudeRule: "B"},
+		{Path: "TF", Fix: At(34.026664, -117.031017), HasFix: true, AltitudeFt: 17000, AltitudeRule: "+"},
+		{Path: "TF", Fix: At(34.003139, -117.229119), HasFix: true, AltitudeFt: 15000, AltitudeRule: "+"},
+	}
+)
+
+// viaAvatr is an aircraft on the way from WLVRN to AVATR, which filed that arrival, as
+// the console that flies it on from a snapshot has it.
+func viaAvatr(t *testing.T, filed string, s State) *Flight {
+	t.Helper()
+	f := Airborne(s, a320)
+	f.Toward(At(33.9425, -118.408))
+	route := []Point{At(33.799828, -113.803158)}
+	for _, leg := range hlywd1[2:] {
+		route = append(route, leg.Fix)
+	}
+	f.Route(route)
+	f.JoinArrival(filed, avatr)
+	return twin(t, f)
+}
+
+func viaHLYWD1(f *Flight, kind contract.ElementKind) {
+	f.Obey([]contract.Element{{Kind: kind, Procedure: "HLYWD1"}}, "KLAX", &lakeField{legs: hlywd1})
+}
+
+// Abeam HLYWD, which was not on their route, three arrivals at a simulated Los Angeles
+// (klax/10, 1 January 2027) turned for it on "descend via the HLYWD1" and circled it.
+func TestAnArrivalIsJoinedWhereTheFiledRouteJoinsIt(t *testing.T) {
+	for name, s := range map[string]State{
+		"SKW3502": {Position: At(34.0068, -116.3327), HeadingDeg: 275, GroundspeedKts: 420, AltitudeFt: 30000},
+		"EJA507":  {Position: At(33.9977, -116.2188), HeadingDeg: 275.1, GroundspeedKts: 420, AltitudeFt: 32000},
+		"SWA2521": {Position: At(34.0071, -116.3380), HeadingDeg: 275, GroundspeedKts: 450, AltitudeFt: 29500},
+	} {
+		for _, kind := range []contract.ElementKind{contract.ElementClearedArrival, contract.ElementDescendVia} {
+			t.Run(name+" "+string(kind), func(t *testing.T) {
+				// Filed with the revision before.
+				f := viaAvatr(t, "HLYWD9", s)
+				viaHLYWD1(f, kind)
+				advance(f, 30, nil)
+				// Said again, it changes nothing.
+				viaHLYWD1(f, kind)
+				turned := 0.0
+				advance(f, 600, func(f *Flight) bool {
+					turned = max(turned, math.Abs(AngleDiff(s.HeadingDeg, f.State.HeadingDeg)))
+					return DistanceNM(f.State.Position, avatr) < 1
+				})
+				require.Less(t, DistanceNM(f.State.Position, avatr), 1.0)
+				assert.Less(t, turned, 20.0)
+				if name == "SKW3502" && kind == contract.ElementDescendVia {
+					assert.LessOrEqual(t, f.State.AltitudeFt, 24000.0, "down to what AVATR publishes")
+				}
+			})
+		}
+	}
+}
+
+// Another arrival than the one filed is flown from its start, though the filed route
+// meets it part of the way along.
+func TestAnotherArrivalThanTheOneFiledIsFlownWhole(t *testing.T) {
+	f := viaAvatr(t, "MDNYT2", State{Position: At(33.95, -115.5), HeadingDeg: 275, GroundspeedKts: 420, AltitudeFt: 32000})
+	viaHLYWD1(f, contract.ElementDescendVia)
+	for _, fix := range []Point{hlywd, bruen, avatr} {
+		passing(t, f, fix)
+	}
+}
+
+// "Proceed direct BRUEN, descend via the HLYWD1."
+func TestAnArrivalIsJoinedAtTheFixTheAircraftIsSentDirectTo(t *testing.T) {
+	f := viaAvatr(t, "HLYWD1", State{Position: At(33.99, -116.0), HeadingDeg: 275, GroundspeedKts: 420, AltitudeFt: 32000})
+	f.Direct(bruen)
+	viaHLYWD1(f, contract.ElementDescendVia)
+	assert.LessOrEqual(t, passing(t, f, bruen), 30000.0)
+	passing(t, f, avatr)
+}

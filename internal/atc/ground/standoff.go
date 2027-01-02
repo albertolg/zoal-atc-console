@@ -69,11 +69,15 @@ func waited(since time.Time, input contract.Input, inbound bool) bool {
 }
 
 // destinationSlot is a taxi's destination as a pilot asking for it again
-// would say it, so the route can be planned again from where the aircraft is.
+// would say it, so the route can be planned again from where the aircraft is. A stand is said
+// to be one: stand "14B" by its name alone is read as runway 14.
 func destinationSlot(instruction TaxiInstruction) string {
 	destination := strings.TrimSpace(instruction.Destination)
+	if destination == "" {
+		return ""
+	}
 	if !instruction.DestinationRunway {
-		return destination
+		return "gate " + destination
 	}
 	if instruction.Flow != "" && strings.Contains(destination, "/") {
 		destination = instruction.Flow

@@ -50,18 +50,43 @@ func clamp(x, lo, hi float64) float64 {
 	return x
 }
 
-// directLeg flies a direct course to a fix.
+// directLeg flies a direct course to a fix. One too near to turn to is flown on
+// from, until there is room to turn back over it: it is never left out.
 type directLeg struct {
 	fix Point
 }
 
 func (d *directLeg) Steer(s State) Steer {
 	track := BearingDeg(s.Position, d.fix)
+	if insideTurn(s, d.fix) {
+		track = s.HeadingDeg
+	}
 	done := DistanceNM(s.Position, d.fix) <= FixPassedNM
 	return Steer{
 		TrackDeg: track,
 		Done:     done,
 	}
+}
+
+// insideTurn is whether a fix lies inside the circle the aircraft flies turning to
+// it as steeply as it may. It would go round that fix and never reach it: at 420
+// knots the circle is eleven miles across.
+//
+// A turn begun is held on to: it may pass the fix by all of FixPassedNM, and one not
+// begun by half of it. Without that the small error of each step would end the turn.
+func insideTurn(s State, fix Point) bool {
+	side := 1.0
+	if AngleDiff(s.HeadingDeg, BearingDeg(s.Position, fix)) < 0 {
+		side = -1
+	}
+	rate := AirTurnRateDegPerSec(s.GroundspeedKts)
+	turning := clamp(side*s.TurnRateDegPerSec/rate, -1, 1)
+	milesPerSec := s.GroundspeedKts / 3600
+	radius := milesPerSec / rad(rate)
+	// It flies on while it rolls into the bank.
+	rolling := (1 - turning) * rate / TurnAccelDegPerSec2Kts(s.GroundspeedKts) / 2 * milesPerSec
+	centre := Destination(Destination(s.Position, s.HeadingDeg, rolling), Wrap360(s.HeadingDeg+90*side), radius)
+	return DistanceNM(centre, fix) < radius-FixPassedNM/2*(1+max(0, turning))
 }
 
 // trackLeg flies a track to a fix, cutting back onto the course.
@@ -204,7 +229,8 @@ func endsOnCourse(g Steerer) bool {
 // NewLeg is the steerer that flies one leg, begun at from: where the aircraft
 // is, or the fix of the leg before.
 //
-//   - IF, DF: direct to the fix. Done within FixPassedNM of it.
+//   - IF, DF: direct to the fix. Done within FixPassedNM of it. Straight on first
+//     while the fix is too near to turn to (insideTurn).
 //   - TF: along the great circle from `from` to the fix, cutting back onto it by
 //     InterceptPerNM up to MaxInterceptDeg. Done within FixPassedNM of the fix,
 //     or abeam or past it.

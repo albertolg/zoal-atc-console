@@ -594,6 +594,20 @@ timetable.sqlite
   caught aloft is often cleared via an arrival it is on already. It flies the
   legs still ahead, and past the last fix the heading the arrival ends on. One
   that has not come to the arrival flies all of it.
+- **An arrival is joined where the filed route joins it** (`motion.JoinArrival`). A
+  route that ends "AVATR HLYWD1" comes onto the HLYWD1 at its third fix. The clearance
+  names the arrival alone, and the aircraft used to turn for the first fix, which was
+  never on its route. Of the arrivals in the recorded day at Los Angeles, 121 file it
+  so. An aircraft sent direct to a fix on the arrival joins it at that fix. One
+  cleared via another arrival than it filed flies all of that one.
+- **A fix too near to turn to is flown on from first** (`insideTurn`,
+  `internal/aipilot/motion/legs.go`). An aircraft turning at its steepest flies a
+  circle, eleven miles across at 420 knots, and would go round a fix inside it for
+  ever. It flies straight on until there is room, and then turns back over the fix.
+  No fix is left out. At a simulated Los Angeles (klax/10, 1 January 2027) three
+  arrivals flew round HLYWD at FL290 to FL320, for 40 minutes, 65 minutes and until
+  the end. The price is one turn back, about 260 degrees and four to five minutes
+  there.
 - The timetable is hashed like a navdata source and loaded under `-timetable`.
   A missing timetable means no traffic, with a warning, and nothing else
   changes.
@@ -653,8 +667,9 @@ than that machine's sets `-fleet-ceiling` lower.
   minute before boarding; one that boarding's refit puts on another channel
   is not flown. At most 12 flights are flown on one channel
   (`traffic.ChannelCap`), nearest the pilot first, because a centre here
-  works its whole facility on one channel. One handed off the channel, or
-  past 85 NM on it, goes: it goes quiet, and a pilot hears nothing of that.
+  works its whole facility on one channel. One held out by a full channel is
+  logged once (`traffic flight left out`, `channel_full`). One handed off the
+  channel, or past 85 NM on it, goes: it goes quiet, and a pilot hears nothing of that.
   `TestMeasureHearingRing` is the measurement, over 26 cruises in the US,
   Europe and Canada, per hour:
 
@@ -831,19 +846,25 @@ of that to Redis and read it at every step, and Redis is what fills first.
 
 - **Every console works the groups out for itself**, every 5 s, from the same pilots
   and from what each console says it holds (`redis.FleetConsoleStore`). A group is
-  named for the first of its pilots by flight ID, and keeps its name while any of them
-  is left, or one pilot going home would move fifty aircraft. Two pilots join at 60
-  NM and part at 70.
+  named for the first of its pilots by flight ID. It keeps its name while any of them is
+  left, or one pilot going home would move fifty aircraft, and groups that join go by
+  the name of the one with the most pilots, or one pilot flying in would. Two pilots
+  join at 60 NM and part at 70.
 - **The leases decide.** Each group has one, `simulator:fleet:<name>`. Two consoles
   that disagree about the groups for a moment delay a claim; they do not fly one
   group twice.
 - **A console that has said nothing for 5 s is given no group.** Just killed, it looks the
   emptiest as its leases run out: both consoles left gave one up to it in that run.
-- **A group nobody holds goes to the console least full with it**, counting groups
-  against how many fifties its ceiling holds. A console that could give one to another
-  and be the better for it gives up the one it flies the fewest aircraft in, at most
-  every 30 s, so a console that joins gets its share. When all are full the least full
-  still takes it, and its groups share its ceiling.
+- **A group nobody holds goes to the console least full**, counting its aircraft, and
+  ten more for each group, against how many fifties its ceiling holds. When all are full
+  the least full still takes it, and its groups share its ceiling.
+- **A console gives one up where that clearly evens two out**, at most every 30 s, so a
+  console that joins gets its share: of the groups worth moving, the one that leaves the
+  fuller console least full. One is worth moving where the other console would have
+  less with it than this one has now, by half the group or more, and only to a console
+  that has answered for 30 s: one still starting is slow to fly the aircraft on. Until 1 January 2027
+  this went by the number of groups: a console started again was given three pilots
+  passing through, with 5 aircraft, and the other kept both fields, with 116.
 - **An aircraft is in the group whose pilot it is nearest**, and changes once another's
   is 5 NM nearer. On the ground it goes by its field, and a field stays with the group
   that has aircraft there: two consoles flying the taxis of one field would drive them

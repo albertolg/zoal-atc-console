@@ -1,6 +1,7 @@
 package ground
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -53,3 +54,22 @@ func yetToPark(field *diagram, state State, input contract.Input) bool {
 // exitMeters is how far from where Tower gave it to Ground an aircraft can still be on the
 // exit. Of 230 at Miami and O'Hare none had gone more than 66 metres at its first call.
 const exitMeters = 150.0
+
+// startFor is where a route to one of these places begins, for an aircraft nearest to origin.
+//
+// One that has landed and not parked came by a taxiway, and the stand it happens to be beside is
+// no way on: whoever is parked there would hold it for as long as they stay. Its route begins at
+// the nearest taxiway point, which may be behind it, unless it is sent to that very stand. With
+// no such point in reach it begins at the stand.
+func startFor(field *diagram, state State, input contract.Input, origin contract.SurfaceNode, to ...contract.SurfaceNode) contract.SurfaceNode {
+	here := input.World.Ownship.Position()
+	if origin.Kind != contract.SurfaceParking || !here.Usable() || !yetToPark(field, state, input) ||
+		slices.ContainsFunc(to, func(node contract.SurfaceNode) bool { return node.ID == origin.ID }) {
+		return origin
+	}
+	onTaxiway := func(node contract.SurfaceNode) bool { return node.Kind != contract.SurfaceParking }
+	if taxiway, found := field.nearestReached(here, onTaxiway); found {
+		return taxiway
+	}
+	return origin
+}

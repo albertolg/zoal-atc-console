@@ -183,6 +183,10 @@ type Progress struct {
 	Route []Point `json:"route,omitempty"`
 	// RouteFrom is where the leg to the next route point starts.
 	RouteFrom Point `json:"route_from,omitzero"`
+	// FiledArrival is the arrival the filed route ends with, and FiledJoin the fix it
+	// names beside it, where it joins the arrival.
+	FiledArrival string `json:"filed_arrival,omitempty"`
+	FiledJoin    Point  `json:"filed_join,omitzero"`
 	// Landed is a flight that has touched down: it taxis in clean.
 	Landed bool `json:"landed,omitempty"`
 	// ToStand is a taxi that ends at a stand rather than a runway, and

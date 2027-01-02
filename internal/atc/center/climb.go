@@ -92,6 +92,11 @@ func (m *Module) owedCruise(ctx context.Context, state State, input contract.Inp
 	if state.DescendVia {
 		return 0, false
 	}
+	if standing := state.Assigned; standing != nil && standing.Lowered && m.descentBegun(ctx, input, cruise) {
+		// Brought down for its destination, by this position or the one that
+		// handed it over, so the cruise is behind it.
+		return 0, false
+	}
 	if plan, planned := m.planArrival(ctx, input); planned && plan.dueInNM <= 0 {
 		// The arrival's descent is due, so the climb to cruise is no longer
 		// owed. Without this a climb and "descend via" could be given moments
@@ -134,16 +139,22 @@ func (m *Module) climbsToOnlyLevel(ctx context.Context, state State, input contr
 		// and not yet started down.
 		return false
 	}
+	return !m.descentBegun(ctx, input, strip.AltitudeFt)
+}
+
+// descentBegun reports an aircraft nearer its destination than where the
+// descent from a level begins (descent.go). Where the destination's place is
+// not known it answers no.
+func (m *Module) descentBegun(ctx context.Context, input contract.Input, levelFt int) bool {
 	_, field, _ := m.arrival(ctx, input)
 	if field.LatitudeDeg == 0 && field.LongitudeDeg == 0 {
-		return true
+		return false
 	}
-	// Nearer the destination than where the descent from that level begins
-	// (descent.go).
+	ownship := input.World.Ownship
 	position := ownship.Position()
-	descentNM := float64(max(strip.AltitudeFt-descentFloorFt, 0))/1000*milesPerThousandFt +
-		ownship.GroundspeedKts*descentLead.Hours()
-	return position.DistanceNM(field.Position()) > handoffNM+descentNM
+	descentNM := float64(max(levelFt-descentFloorFt, 0))/1000*milesPerThousandFt +
+		ownship.GroundspeedKts*descentLead.Hours() + decelerationNM(ownship, descentFloorFt-1)
+	return position.DistanceNM(field.Position()) <= handoffNM+descentNM
 }
 
 // handUpWithinFt is how far below the top of its climb here an aircraft owed
