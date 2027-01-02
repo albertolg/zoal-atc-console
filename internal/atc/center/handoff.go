@@ -58,7 +58,7 @@ func handoffOf(state State, input contract.Input, altitudeFt int) handoff {
 		DescendViaFt: state.DescendViaFt, DescendViaLanding: state.DescendViaLanding,
 		Direct: state.Direct,
 	}
-	sent.Lowered = state.Assigned != nil && state.Assigned.Lowered && state.Assigned.AltitudeFt == altitudeFt
+	sent.Lowered = loweredTo(state, altitudeFt)
 	if state.OnVector != nil {
 		sent.HeadingDeg, sent.Toward = state.OnVector.HeadingDeg, state.OnVector.Toward
 	}
@@ -67,6 +67,12 @@ func handoffOf(state State, input contract.Input, altitudeFt int) handoff {
 		sent.EmergencyAirport = state.Emergency.Airport
 	}
 	return sent
+}
+
+// loweredTo reports a level the aircraft was brought down to
+// (Assignment.Lowered).
+func loweredTo(state State, altitudeFt int) bool {
+	return state.Assigned != nil && state.Assigned.Lowered && state.Assigned.AltitudeFt == altitudeFt
 }
 
 // handOver transfers the aircraft: the record that this position handed it on,

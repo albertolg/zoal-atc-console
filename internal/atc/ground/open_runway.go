@@ -213,23 +213,31 @@ func (d *diagram) start(ownship contract.AircraftState) (at contract.SurfaceNode
 		return contract.SurfaceNode{}, nil, false
 	}
 	here := ownship.Position()
-	reaches := func(node contract.SurfaceNode) bool {
-		_, open := d.openEntry(here, []string{node.ID}, node)
-		return !open
-	}
-	if reaches(node) {
+	if d.reaches(here, node) {
 		return node, nil, true
 	}
-	if under, on := d.taxiwayUnder(ownship); on && reaches(d.nodes[under.To]) {
+	if under, on := d.taxiwayUnder(ownship); on && d.reaches(here, d.nodes[under.To]) {
 		return d.nodes[under.To], &under, true
 	}
+	at, found = d.nearestReached(here, func(contract.SurfaceNode) bool { return true })
+	return at, nil, found
+}
+
+// reaches is that no runway lies between here and a place.
+func (d *diagram) reaches(here geo.Point, node contract.SurfaceNode) bool {
+	_, open := d.openEntry(here, []string{node.ID}, node)
+	return !open
+}
+
+// nearestReached is the nearest place of a kind with no runway between, if one is near enough.
+func (d *diagram) nearestReached(here geo.Point, ofKind func(contract.SurfaceNode) bool) (at contract.SurfaceNode, found bool) {
 	best := locatedMeters + 1.0
 	for _, other := range d.surface.Nodes {
-		if away := here.SurfaceMeters(other.Position()); away < best && reaches(other) {
+		if away := here.SurfaceMeters(other.Position()); ofKind(other) && away < best && d.reaches(here, other) {
 			at, best, found = other, away, true
 		}
 	}
-	return at, nil, found
+	return at, found
 }
 
 // blockedAhead reports an aircraft to go round that stands between this one and a

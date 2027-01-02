@@ -372,18 +372,20 @@ func ownLine(instruction TaxiInstruction, purpose string) string {
 // order, so an aircraft stopped at the nearer one is answered about it. On a
 // taxi straight to a departure runway they are the same runway and give one
 // entry. A taxi that goes over that runway first has both: it is crossed at one
-// line, and departed from at another.
+// line, and departed from at another. A stand is no runway, whatever its number: an arrival
+// bound for stand F12 is only crossed over runway 12.
 func arrivalsFor(field *diagram, instruction TaxiInstruction) []arrival {
 	var out []arrival
-	own := instruction.atItsOwnCrossing(field)
+	departs := instruction.DestinationRunway && !instruction.atItsOwnCrossing(field) &&
+		sameRunway(instruction.Destination, instruction.HoldShort)
 	if instruction.HoldShort != "" {
-		purpose := handoffForDeparture
-		if own || !sameRunway(instruction.Destination, instruction.HoldShort) {
-			purpose = handoffForCrossing
+		purpose := handoffForCrossing
+		if departs {
+			purpose = handoffForDeparture
 		}
 		out = append(out, arrival{instruction.HoldShort, purpose})
 	}
-	if instruction.DestinationRunway && (own || !sameRunway(instruction.Destination, instruction.HoldShort)) {
+	if instruction.DestinationRunway && !departs {
 		// Reaching the runway they were taxied to is a departure whatever
 		// happened at the hold short.
 		out = append(out, arrival{instruction.Destination, handoffForDeparture})

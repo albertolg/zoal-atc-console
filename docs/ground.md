@@ -5337,3 +5337,59 @@ at the end of that exit, 25.80533, -80.27984, can be taken for parked, and a tax
 **Not this.** ENY4067 took off again from Green Bay (kord/28). Ground sent it to gate A6, and Tower took "A6" for runway 6 when it crossed runway 18.
 
 **Tests.** `landed_test.go`, with the place at Miami. Not flown and not verified in the simulator.
+
+## G198: an arrival bound for gate F12 was given to Tower to depart from runway 12
+
+**What happened.** At a simulated Miami (kmia/3, 1 January) FFT2676 landed, was taxied to gate F12 and stopped short of runway 12 on the way. Ground offered
+it to Tower with the purpose "departure", Tower cleared it for takeoff, and it left again. AAL3192 did the same in kmia/2, also for F12. In kmia/1, kden/13,
+kden/14, kord/28 and kord/30 there was none.
+
+**Why.** An aircraft stopped short of a runway is a departure where its taxi ends at that runway. Ground compared the name of the destination with the name
+of the runway, and read as a runway "F12" is 12. Nobody asked whether the destination was a runway at all (`arrivalsFor`).
+
+**What changed.** Only a taxi to a runway is a departure. One to a stand is offered for the crossing, whatever number the stand has.
+
+**What a pilot hears.** Such an arrival is cleared to cross, and goes on to its gate.
+
+**Tests.** `TestAStandNumberedLikeTheRunwayInTheWayIsNoDeparture`. Not flown and not verified in the simulator.
+
+## G199: a taxi to stand 14B, planned again, could go to runway 14
+
+**Not seen in a recording.** It was found by reading, on the way to G198.
+
+**What could happen.** Ground plans a taxi again when the pilot takes a wrong turn, when it is sent round traffic, when its gate is no longer free, and when
+the instruction was never heard. It asks for the destination in the words a pilot would use. For a runway it says "runway 22". For a stand it gave the
+name alone, and a stand named "22" or "14B" was then read as that runway. 1,127 stands at 822 fields of the installed data can be read so, among them at Boston
+and LaGuardia.
+
+**What changed** (`destinationSlot`). Ground says "gate" before a stand, and a place said to be a gate is never a runway. The word is left out again when
+stands are compared by name, so "gate North Ramp" is the North Ramp. A "say again" for a taxi that was never heard uses the same function.
+
+**Limit.** A pilot who says only "22" still gets the runway.
+
+**Tests.** `TestAStandPlannedAgainIsTheStandNotARunway`. Not flown and not verified in the simulator.
+
+## G200: arrivals at the end of an exit waited for an aircraft parked on the stand ahead
+
+**What happened.** At a simulated Miami (kmia/3, 1 January) AAL1448, AAL1240 and AAL2318 landed on 08L, stopped at the end of the exit and asked for the gate.
+Each was told "hold position, traffic" and stood there for 30 minutes, until its session ended. AAL2344, and the same aircraft as AAL1851 on its next flight,
+was parked on the stand ahead of them from minute 19 to 152.
+
+**Why.** A taxi begins at the charted place nearest the aircraft. Here that is the stand Miami Tech, 25 metres ahead, and the last point of the taxiway is 49
+metres behind. So the route led from the stand. An aircraft parked beside a route does not block it, except on the stand the route leads to or from, where it
+has to move first. AAL2344 stood on what Ground took for the arrival's own stand, and an aircraft that stands there with no taxi is waited for.
+Until G196 arrivals here were pushed back instead.
+
+**What changed** (`startFor`). The route of an aircraft that has landed and not parked begins at the nearest taxiway point or hold line with no runway between,
+also when a stand is nearer. Only where it is sent to that very stand does it begin there.
+
+- The point may be behind the aircraft, as here. All the charted pavement is behind it then, and the pilot turns round, as before.
+- With no such point within 250 metres the route begins at the stand as before, and waits for whoever is parked there.
+
+**A stand in the middle of a route.** Each stand of the eight recorded fields is joined to one segment only, so no route can pass over one. Nothing was changed there.
+
+**Limits.** An aircraft whose landing Ground does not know of still begins at the stand. The turn is made beside the parked aircraft, 39 metres off at Miami.
+Where several stands share a name, as the seven called Miami Tech do, asking for that name can still lead to one that is taken.
+
+**Tests.** `TestAnArrivalBesideATakenStandTaxisFromTheTaxiway`, `TestAnArrivalSentToTheStandBesideItGoesStraightThere`,
+`TestWhereTheTaxiOfAnArrivalBesideAStandBegins`. Not flown and not verified in the simulator.

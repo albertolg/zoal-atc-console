@@ -40,7 +40,22 @@ func TestAGroupKeepsItsNameWhileAnyOfItsPilotsIsLeft(t *testing.T) {
 	assert.Equal(t, []string{"a"}, parted.members("a~"))
 
 	joined := divide([]realPilot{flownBy("m", denver), flownBy("b", denver)}, was, nil)
-	assert.Equal(t, []string{"a"}, joined.groups(), "two that join go by the first of their names")
+	assert.Equal(t, []string{"a"}, joined.groups(), "two of one pilot each go by the first of their names")
+}
+
+// The aircraft of every group but one change consoles when they join. One pilot who
+// flies in to a busy field does not take the field's with them, whoever sorts first.
+func TestGroupsThatJoinGoByTheLargest(t *testing.T) {
+	was := map[string]string{"a": "a", "x": "x", "y": "x", "z": "x"}
+	arrives := []realPilot{flownBy("a", denver), flownBy("x", denver), flownBy("y", denver), flownBy("z", denver)}
+	d := divide(arrives, was, nil)
+	assert.Equal(t, []string{"x"}, d.groups())
+	assert.Len(t, d.members("x"), 4)
+
+	leaves := divide([]realPilot{flownBy("a", miami), arrives[1], arrives[2], arrives[3]},
+		map[string]string{"a": "x", "x": "x", "y": "x", "z": "x"}, nil)
+	assert.Equal(t, []string{"a", "x"}, leaves.groups())
+	assert.Equal(t, []string{"a"}, leaves.members("a"))
 }
 
 // Two pilots near the line between one group and two do not part and join with every

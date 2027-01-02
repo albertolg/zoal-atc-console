@@ -115,7 +115,7 @@ func serveAircraft(root context.Context, cockpit *aipilot.Cockpit, pilots *aipil
 			fixes = filedRouteFixes(ctx, data.dataset, parked.State.Position, request.Route,
 				routeEnds{Origin: request.Airport, Destination: request.Destination})
 		}
-		parked.Route(routePoints(fixes))
+		flyRoute(parked, request.Route, fixes)
 		if err := plans.Save(ctx, flightplan.Plan{
 			FlightID: flightID, Callsign: request.Callsign, Origin: request.Airport, Destination: request.Destination,
 			CruiseAltFt: request.CruiseFt, AircraftICAO: strings.ToUpper(request.ICAOType), Route: request.Route,

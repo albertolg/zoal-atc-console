@@ -2,6 +2,7 @@ package departure
 
 import (
 	"context"
+	"math"
 	"strings"
 
 	"github.com/x-z7a/zoal-atc-console/internal/atc/contract"
@@ -121,7 +122,8 @@ func (m *Module) climbNotPublished(ctx context.Context, state State, input contr
 
 // topOfSID is the level a climb-via clearance stops at: the highest altitude the SID
 // names off this aircraft's runway and onto its transition. Above it nothing is
-// published, so the rest of the climb is this position's to give.
+// published, so the rest of the climb is this position's to give. An aircraft that has
+// levelled lower, at another altitude the SID names, has stopped there (levelledAt).
 //
 // It is zero while a fix still ahead on the SID is to be crossed at, at or below, or
 // between altitudes, because a climb given before it would cancel that (FAA JO
@@ -133,7 +135,35 @@ func (m *Module) topOfSID(ctx context.Context, state State, input contract.Input
 			return 0
 		}
 	}
+	if at := levelledAt(input.World.Ownship, legs); at > 0 {
+		return at
+	}
 	return highestNamed(legs)
+}
+
+const (
+	// levelWithinFt is how near an altitude an aircraft's Mode C has to be for it to be at
+	// it: the tolerance 7110.65 5-2-15 validates a readout by.
+	levelWithinFt = 300.0
+	// levelWithinFpm is the rate of climb or descent below which it is holding one.
+	levelWithinFpm = 300.0
+)
+
+// levelledAt is the altitude these legs name that an aircraft is holding, or zero where
+// it is climbing, descending or between them. A SID whose transition is crossed at or
+// above 16,000 feet does not say that the climb on it stops at 5,000, and the aircraft
+// does.
+func levelledAt(ownship contract.AircraftState, legs []contract.ProcedureLeg) int {
+	if math.Abs(ownship.VerticalSpeedFpm) >= levelWithinFpm {
+		return 0
+	}
+	for _, leg := range legs {
+		if leg.AltitudeFt > 0 && !climbsToAnAltitude(leg) &&
+			math.Abs(ownship.AltitudeFtMSL-float64(leg.AltitudeFt)) < levelWithinFt {
+			return leg.AltitudeFt
+		}
+	}
+	return 0
 }
 
 // climbingVia is the SID an aircraft cleared to climb via it flies, off its runway and

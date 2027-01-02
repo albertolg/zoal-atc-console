@@ -133,3 +133,24 @@ func chooseHeard(pilots []realPilot, candidates []heardCandidate, room *allowanc
 	}
 	return out
 }
+
+// heldOutByChannel is the heard candidates left out of chosen because their channel
+// has its channelCap of aircraft: what it held before (onChannel) and the chosen.
+func heldOutByChannel(pilots []realPilot, candidates, chosen []heardCandidate, onChannel map[contract.FrequencyHz]int) []heardCandidate {
+	counts, flown := map[contract.FrequencyHz]int{}, map[string]bool{}
+	maps.Copy(counts, onChannel)
+	for _, c := range chosen {
+		counts[c.Channel]++
+		flown[c.ID] = true
+	}
+	var out []heardCandidate
+	for _, c := range candidates {
+		if flown[c.ID] || counts[c.Channel] < channelCap {
+			continue
+		}
+		if d, heard := nearestHearingNM(pilots, c.Position, c.Channel); heard && d <= hearNM {
+			out = append(out, c)
+		}
+	}
+	return out
+}

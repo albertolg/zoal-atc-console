@@ -142,3 +142,27 @@ func TestTheEndOfACrossingIsNoLanding(t *testing.T) {
 	issuedTaxi(t, h, offTheExit)
 	assert.Nil(t, groundState(t, landedOn(t, h, "08L")).Landed)
 }
+
+// At a simulated Miami three arrivals stood there for half an hour each, until their sessions
+// ended. Their taxi began at the stand ahead of them, where AAL2344 was parked. The last
+// taxiway point, n256, is 49 metres behind them.
+func TestAnArrivalBesideATakenStandTaxisFromTheTaxiway(t *testing.T) {
+	parked := stopped("AAL2344", 25.805677, -80.279808, scenarioNow)
+	parked.Identification = contract.IdentificationReported
+	world := offTheExit
+	world.Tracks = []contract.Track{parked}
+	for name, slots := range map[string]map[string]string{"a gate it names": {"destination": "D42"}, "any gate": nil} {
+		t.Run(name, func(t *testing.T) {
+			taxi := issuedTaxi(t, landedOn(t, miami(t, "taxi_request", slots, nil), "08L"), world)
+			assert.True(t, taxi.Inbound)
+			assert.Equal(t, "n256", taxi.Path[0])
+			assert.NotContains(t, taxi.Path, "s224")
+		})
+	}
+}
+
+// AAL2344 itself was sent to that stand, which was free, and rolled onto it.
+func TestAnArrivalSentToTheStandBesideItGoesStraightThere(t *testing.T) {
+	h := landedOn(t, miami(t, "taxi_request", map[string]string{"destination": "gate Miami Tech"}, nil), "08L")
+	assert.Equal(t, []string{"s224"}, issuedTaxi(t, h, offTheExit).Path)
+}

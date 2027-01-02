@@ -64,7 +64,9 @@ func rootsOf(pilots []realPilot, reachNM func(a, b *realPilot) float64) []int {
 
 // divide works the groups out. was is the group each pilot was in as the consoles
 // holding them say: two that were in one stay so until they are partedNM apart, and a
-// group keeps its name while any of its pilots is left.
+// group keeps its name while any of its pilots is left. Groups that join go by the name
+// of the one with the most pilots, since the aircraft of the others change consoles: by
+// the first of the names, one pilot flying in could have moved a whole field's.
 func divide(pilots []realPilot, was map[string]string, fields map[string]string) *division {
 	d := &division{pilots: pilots, fields: fields, names: map[int]string{}}
 	d.roots = rootsOf(pilots, func(a, b *realPilot) float64 {
@@ -86,11 +88,12 @@ func divide(pilots []realPilot, was map[string]string, fields map[string]string)
 	for _, ids := range members {
 		slices.Sort(ids)
 	}
-	taken := map[string]bool{}
-	for name, root := range heirs(members, was) {
+	taken, stoodFor := map[string]bool{}, map[int]int{}
+	for name, h := range heirs(members, was) {
 		taken[name] = true
-		if have, named := d.names[root]; !named || name < have {
-			d.names[root] = name
+		have, named := d.names[h.root]
+		if !named || h.pilots > stoodFor[h.root] || h.pilots == stoodFor[h.root] && name < have {
+			d.names[h.root], stoodFor[h.root] = name, h.pilots
 		}
 	}
 	for _, root := range slices.Sorted(maps.Keys(members)) {
@@ -113,32 +116,36 @@ func divide(pilots []realPilot, was map[string]string, fields map[string]string)
 	return d
 }
 
+// heir is the group a name goes to, how many of the pilots it stood for are in it, and
+// the first of them.
+type heir struct {
+	root, pilots int
+	first        string
+}
+
 // heirs is which group each name goes to now: the one with the most of the pilots it
 // stood for, and between two with as many, the one with the first of them.
-func heirs(members map[int][]string, was map[string]string) map[string]int {
-	type claim struct {
-		count int
-		first string
-	}
-	best, out := map[string]claim{}, map[string]int{}
+func heirs(members map[int][]string, was map[string]string) map[string]heir {
+	best := map[string]heir{}
 	for root, ids := range members {
-		have := map[string]claim{}
+		have := map[string]heir{}
 		for _, id := range ids {
 			if name := was[id]; name != "" {
-				c := have[name]
-				if c.count++; c.first == "" {
-					c.first = id
+				h, found := have[name]
+				if !found {
+					h = heir{root: root, first: id}
 				}
-				have[name] = c
+				h.pilots++
+				have[name] = h
 			}
 		}
-		for name, c := range have {
-			if b, found := best[name]; !found || c.count > b.count || c.count == b.count && c.first < b.first {
-				best[name], out[name] = c, root
+		for name, h := range have {
+			if b, found := best[name]; !found || h.pilots > b.pilots || h.pilots == b.pilots && h.first < b.first {
+				best[name] = h
 			}
 		}
 	}
-	return out
+	return best
 }
 
 // groups is every group's name, in order.

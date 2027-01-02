@@ -128,6 +128,9 @@ type spawner struct {
 	// (metering.go).
 	landing map[string]string
 	waiting map[int64]time.Time
+	// channelFull is when each flight held out of the hearing ring by a full
+	// channel was logged, which is once (metering.go).
+	channelFull map[int64]time.Time
 	// overdue is the call given to each departure put at its stand after its
 	// time to call, by flight ID (first_calls.go).
 	overdue map[string]overdueCall
@@ -153,7 +156,7 @@ const tunedFor = time.Minute
 func (s *spawner) reset() {
 	s.flown, s.spawned, s.stands, s.stopped = map[int64]bool{}, map[string]int64{}, map[string]map[string]bool{}, map[string]time.Time{}
 	s.standOf, s.refused = map[string][2]string{}, map[int64]time.Time{}
-	s.landing, s.waiting = map[string]string{}, map[int64]time.Time{}
+	s.landing, s.waiting, s.channelFull = map[string]string{}, map[int64]time.Time{}, map[int64]time.Time{}
 	s.left, s.overdue = map[int64]leftAloft{}, map[string]overdueCall{}
 	s.airframes, s.rests = map[string]string{}, map[string]rest{}
 }
@@ -356,7 +359,11 @@ func (s *spawner) spawn(ctx context.Context, pilots []realPilot, room *allowance
 		}
 	}
 	if len(heard) > 0 {
-		for _, c := range chooseHeard(pilots, heard, room, with.onChannel) {
+		chosen := chooseHeard(pilots, heard, room, with.onChannel)
+		for _, c := range heldOutByChannel(pilots, heard, chosen, with.onChannel) {
+			s.saysChannelFull(byID[c.ID], c.Channel, now)
+		}
+		for _, c := range chosen {
 			s.flyAirborne(ctx, byID[c.ID], where[c.ID], now, c.Channel, with)
 		}
 	}
@@ -517,7 +524,7 @@ func (s *spawner) board(ctx context.Context, f timetable.Flight, flightID string
 		return false
 	}
 	toward := s.airportPoint(ctx, f.Destination)
-	fl.Route(routePoints(fixes))
+	flyRoute(fl, f.Route, fixes)
 	s.fleet.add(flightID, fl, f.Origin, f.Destination, toward, base)
 	aircraft := aipilot.Aircraft{FlightID: flightID, Callsign: f.Callsign, ICAOType: f.ICAOType, ModeS: modeS}
 	if modeS == 0 {

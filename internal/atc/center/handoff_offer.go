@@ -54,9 +54,11 @@ func (m *Module) offerFirst(ctx context.Context, rec *recorder, state State, inp
 	due := handoffs.Offer(&rec.Recorder, input, next, words, checkIn)
 	if next.Role == contract.RoleCenter {
 		// The receiver needs the same cleared level to check a vertical
-		// boundary. Its strip can still carry the initial climb clearance.
+		// boundary, and whether the aircraft was brought down to it. Its strip
+		// can still carry the initial climb clearance.
 		effect := &rec.Coordination[len(rec.Coordination)-1]
-		effect.Payload, _ = json.Marshal(handoff{AltitudeFt: m.assignedAltitude(ctx, state, input)})
+		level := m.assignedAltitude(ctx, state, input)
+		effect.Payload, _ = json.Marshal(handoff{AltitudeFt: level, Lowered: loweredTo(state, level)})
 	}
 	if checkIn {
 		// The pilot called and is waiting for an answer while the next position
@@ -125,7 +127,7 @@ func (m *Module) answerOffer(ctx context.Context, state State, input contract.In
 	event := *input.Coordination
 	var offered handoff
 	_ = json.Unmarshal(event.Payload, &offered)
-	back := m.wouldHandBack(ctx, state, input, event.From, event.FromStation, offered.AltitudeFt)
+	back := m.wouldHandBack(ctx, state, input, event.From, event.FromStation, offered)
 	handoffs.Reply(&rec.Recorder, input, back)
 	if back {
 		return rec.Silent("center_handoff_refused_would_hand_back")
@@ -139,7 +141,7 @@ func (m *Module) answerOffer(ctx context.Context, state State, input contract.In
 // It asks the question the radar asks (nextOwner), with the state as it would
 // be after the handoff: handed over by the offering position and, from
 // Departure, out of the terminal area below.
-func (m *Module) wouldHandBack(ctx context.Context, state State, input contract.Input, from contract.Role, fromStation string, altitudeFt int) bool {
+func (m *Module) wouldHandBack(ctx context.Context, state State, input contract.Input, from contract.Role, fromStation string, offered handoff) bool {
 	ownshipPosition := input.World.Ownship.Position()
 	if fromStation == "" || !ownshipPosition.Usable() {
 		return false
@@ -147,9 +149,9 @@ func (m *Module) wouldHandBack(ctx context.Context, state State, input contract.
 	trial := state
 	trial.HandedTo, trial.Handoff, trial.HandedFrom = "", "", fromStation
 	trial.Offers = contract.HandoffOffers{}
-	if altitudeFt > 0 {
+	if offered.AltitudeFt > 0 {
 		trial.DescendVia = false
-		trial.Assigned = &Assignment{AltitudeFt: altitudeFt}
+		trial.Assigned = &Assignment{AltitudeFt: offered.AltitudeFt, Lowered: offered.Lowered}
 	}
 	if from == contract.RoleDeparture {
 		trial.LastCoordination = departureHandoff

@@ -207,6 +207,25 @@ func (s *spawner) wait(f timetable.Flight, now time.Time, why, runway string, ch
 		s.waiting = map[int64]time.Time{}
 	}
 	s.waiting[f.ID] = now.Add(waitFor)
+	s.leftOut(f, why, runway, channel)
+}
+
+// saysChannelFull logs, once for each day's flight, that a full channel keeps it out
+// of the hearing ring. It is asked about again every tick, so it is not logged each
+// time.
+func (s *spawner) saysChannelFull(f timetable.Flight, channel contract.FrequencyHz, now time.Time) {
+	if said, found := s.channelFull[f.ID]; found && now.Sub(said) < timetable.Day/2 {
+		return
+	}
+	if s.channelFull == nil {
+		s.channelFull = map[int64]time.Time{}
+	}
+	s.channelFull[f.ID] = now
+	s.leftOut(f, "channel_full", "", channel)
+}
+
+// leftOut logs why a flight is not flown now.
+func (s *spawner) leftOut(f timetable.Flight, why, runway string, channel contract.FrequencyHz) {
 	s.log.Debug("traffic flight left out", "callsign", f.Callsign, "destination", f.Destination,
 		"runway", runway, "frequency_hz", channel, "reason", why)
 }

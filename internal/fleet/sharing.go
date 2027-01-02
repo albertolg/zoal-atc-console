@@ -18,7 +18,7 @@ import (
 // Sharing the fleet between consoles (docs/architecture/traffic.md, "Sharing the
 // fleet"). Each group of pilots has a lease, and the console holding it flies every
 // aircraft around that group. A group nobody holds goes to the console that is least
-// full with it, and a console gives one up where another would still be less full.
+// full, and a console gives one up where that clearly evens the two out.
 const (
 	// groupLeasePrefix begins the name of a group's lease. What follows is the
 	// group's.
@@ -37,6 +37,14 @@ const (
 	// evenEvery is the least time between two groups one console gives up to another:
 	// its aircraft change consoles, which each of them notices once.
 	evenEvery = 30 * time.Second
+	// settled is how long a console answers before another gives it a group. One that is
+	// starting reads the dataset on every core: in the simulated flight of 1 January 2027
+	// a field's 19 aircraft, given to one four seconds old, were not heard for 10 s at the
+	// median, and for 2 s by one that had settled. A group nobody holds it takes at once.
+	settled = 30 * time.Second
+	// groupWeighs is how many aircraft a group counts as beside those it has: one just
+	// begun has none yet and will have, and consoles that start together take one each.
+	groupWeighs = 10
 )
 
 // groupHeld is what the console holding a group says of it, for every console to work
@@ -77,6 +85,8 @@ type sharing struct {
 	// keeps the ones it has the leases of.
 	consoles map[string]consoleSays
 	heard    time.Time
+	// answering is since when each console has answered without a break.
+	answering map[string]time.Time
 	// divided is when the groups were last worked out, and evened when this console
 	// last gave one up.
 	divided, evened time.Time
@@ -94,7 +104,7 @@ func newSharing(console string, ceiling int, said *redisstore.FleetConsoleStore,
 		ceiling = DefaultCeiling
 	}
 	return &sharing{console: console, seats: max(ceiling/fleetCap, 1), said: said, leases: leases, log: log,
-		consoles: map[string]consoleSays{}, holders: map[string]string{}}
+		consoles: map[string]consoleSays{}, answering: map[string]time.Time{}, holders: map[string]string{}}
 }
 
 func leaseOf(group string) string { return groupLeasePrefix + group }
@@ -127,10 +137,26 @@ func (s *sharing) exchange(ctx context.Context, mine consoleSays) error {
 		s.consoles[console] = says
 	}
 	s.heard = mine.At
+	s.note()
 	if err := s.said.Remove(ctx, gone...); err != nil {
 		s.log.Debug("consoles that have gone not forgotten", "error", err)
 	}
 	return nil
+}
+
+// note keeps since when each console has answered.
+func (s *sharing) note() {
+	since := map[string]time.Time{}
+	for console, says := range s.consoles {
+		if s.heard.Sub(says.At) >= consoleAnswers {
+			continue
+		}
+		since[console] = s.heard
+		if before, found := s.answering[console]; found {
+			since[console] = before
+		}
+	}
+	s.answering = since
 }
 
 // counts is whether a console has said something lately.
@@ -260,8 +286,15 @@ type load struct {
 	flying        int
 }
 
-// with is how full it would be with so many more groups.
-func (l *load) with(more int) float64 { return float64(l.groups+more) / float64(max(l.seats, 1)) }
+// with is how full it would be with so much more weight (groupWeighs), for its ceiling.
+//
+// It goes by aircraft. By the number of groups, a pilot passing through counted as much
+// as a whole field: in the simulated flight of 1 January 2027 a console that was started
+// again was given three such groups with 5 aircraft, and the other kept both fields:
+// 116.
+func (l *load) with(more float64) float64 {
+	return (float64(l.groups*groupWeighs+l.flying) + more) / float64(max(l.seats, 1))
+}
 
 // loads is how full each console is that has said something within so long.
 func (s *sharing) loads(within time.Duration) []*load {
@@ -281,11 +314,11 @@ func (s *sharing) loads(within time.Duration) []*load {
 	return out
 }
 
-// emptiest is the console a group goes to: the least full with it, then the one
-// flying the fewest aircraft, then by name, so that every console answers the same.
+// emptiest is the console a group goes to: the least full with a new one, then by name,
+// so that every console answers the same.
 func emptiest(loads []*load) *load {
 	return slices.MinFunc(loads, func(a, b *load) int {
-		return cmp.Or(cmp.Compare(a.with(1), b.with(1)), cmp.Compare(a.flying, b.flying), strings.Compare(a.console, b.console))
+		return cmp.Or(cmp.Compare(a.with(groupWeighs), b.with(groupWeighs)), strings.Compare(a.console, b.console))
 	})
 }
 
@@ -306,29 +339,44 @@ func (s *sharing) toTake() []string {
 	return out
 }
 
-// toGive is the group this console gives up so the consoles are evenly full: the one
-// it flies the fewest aircraft in, and only where another is less full with it than
-// this one is now. flying is how many aircraft it has in each group.
+// toGive is the group this console gives up so the consoles are evenly full: of those
+// worth moving, the one that leaves the fuller of the two least full. It goes to a
+// console that has settled. flying is how many aircraft this one has in each group.
+//
+// One is worth moving where the console it goes to would be less full than this one is
+// now, by half the group or more. Its aircraft are not heard for two or three seconds as
+// they change consoles, and a group that only just evened them out would soon come back.
 func (s *sharing) toGive(flying map[string]int, now time.Time) (string, bool) {
 	var own *load
-	loads := s.loads(consoleAnswers)
-	for _, l := range loads {
+	var loads []*load
+	for _, l := range s.loads(consoleAnswers) {
 		if l.console == s.console {
 			own = l
 		}
-	}
-	if own == nil || own.groups < 2 || now.Sub(s.evened) < evenEvery || emptiest(loads).with(1) >= own.with(0) {
-		return "", false
-	}
-	var held []string
-	for group, holder := range s.holders {
-		if holder == s.console {
-			held = append(held, group)
+		if since, answers := s.answering[l.console]; l.console == s.console || answers && s.heard.Sub(since) >= settled {
+			loads = append(loads, l)
 		}
 	}
+	if own == nil || own.groups < 2 || now.Sub(s.evened) < evenEvery {
+		return "", false
+	}
+	other := emptiest(loads)
+	weight := func(group string) float64 { return float64(groupWeighs + flying[group]) }
+	var worth []string
+	for group, holder := range s.holders {
+		if holder == s.console && other.with(1.5*weight(group)) <= own.with(0) {
+			worth = append(worth, group)
+		}
+	}
+	if len(worth) == 0 {
+		return "", false
+	}
+	fuller := func(group string) float64 {
+		return max(own.with(-weight(group)), other.with(weight(group)))
+	}
 	s.evened = now
-	return slices.MinFunc(held, func(a, b string) int {
-		return cmp.Or(cmp.Compare(flying[a], flying[b]), strings.Compare(a, b))
+	return slices.MinFunc(worth, func(a, b string) int {
+		return cmp.Or(cmp.Compare(fuller(a), fuller(b)), cmp.Compare(flying[a], flying[b]), strings.Compare(a, b))
 	}), true
 }
 

@@ -2494,8 +2494,8 @@ and a half, and was handed to Miami Oceanic at 13:27:35, twelve miles out, among
 `clearedAltitude` has no level for such a clearance, `climbNotPublished` leaves a SID with an altitude to the SID, and `climbOn` climbed only from a level
 somebody had assigned. So Departure never looked whether it could give the rest. The handoff itself was right: a minute before the edge of the published terminal area.
 
-59 of the 68 departures Departure handed on in that run were never given a level, 44 of them level for more than half a minute, and five were then taken down by the
-next position. In `kden/14` (138) and `kord/30` (46) there were none: those clearances carry a level. Run again over the recorded traffic, Departure's own check would have
+41 of the 48 departures Departure handed on in that run were never given a level, 45 of the 48 were level for more than half a minute, and five were then taken down by the
+next position. (First written here as 59 of 68. Twenty of those had landed and taken off again: P82.) In `kden/14` (138) and `kord/30` (46) there were none: those clearances carry a level. Run again over the recorded traffic, Departure's own check would have
 given 39 of the 41 that reached 4,000 feet a climb at once, 37 of them to 7,000, the top of its airspace.
 
 Four more in the same run (ROU1651, DAL1211, AAL1497, AAL1254) were stopped for traffic at 2,000 to 4,000 feet and left there, although the traffic had gone. What they were
@@ -2516,4 +2516,70 @@ calculation from the recorded tracks. In it two of the 41 passed inside three mi
 **What pilots hear.** "Climb and maintain seven thousand, expect higher from Miami Oceanic", as they near the top of the SID.
 
 **Tests.** `TestAnAircraftAtTheTopOfItsSIDIsClimbedToTheTopOfThisAirspace`, `TestTheClimbOffTheTopOfASIDWaitsForTrafficAndTheHandoffDoesNot`,
-`TestAClimbDoesNotCancelACrossingStillAheadOnTheSID`, `TestAClimbViaSIDStoppedForTrafficIsClimbedAgain`. Not flown, and not verified in the simulator.
+`TestAClimbDoesNotCancelACrossingStillAheadOnTheSID`, `TestAClimbViaSIDStoppedForTrafficIsClimbedAgain`. Not verified in the simulator.
+
+**Flown in `kmia/3`**, the same day and field, up to 15:04, without the aircraft that had landed and taken off again:
+
+| | `kmia/2` | `kmia/3` |
+| --- | --- | --- |
+| departures handed on | 46 | 43 |
+| given a level by Departure | 7 | 43, all 7,000 feet |
+| level flight before the handoff, median | 104 s | 0 s |
+| level for more than 30 seconds | 42 | 0 |
+| height at the handoff, median | 5,000 ft | 6,036 ft |
+| takeoff to 10,000 feet, median | 430 s | 298 s |
+
+None was climbed before it was within a thousand feet of its level, and none came within three miles and 950 feet of anybody in the fifteen minutes after passing 1,000. The two pairs in the
+calculation above did not meet again, so it is not tested. No SID at Miami has a fix to be crossed at or below an altitude, so that wait is not tested either; three at Los Angeles do. AAL3105
+and AAL2074 were given 6,000, and 7,000 six to eight seconds later.
+
+## P82: an aircraft whose level nobody knew was handed on at 500 feet
+
+**What was found.** In `kmia/3`, a simulated Miami of 1 January 2027, FFT2676 was told "radar contact" at 14:26:20 and "contact Miami Oceanic" four seconds later, at about 500 feet and two and a half miles from
+the field. It was there by a fault of Ground's: it had landed, and was cleared for takeoff where it was to cross a runway. What Departure did with it is its own fault, and was done below 1,000 feet to 15 of the 20
+aircraft in `kmia/2` that had taken off again the same way.
+
+`leavingAhead` looks one and two minutes ahead, at the height the aircraft will have reached climbing toward its level. FFT2676 had no clearance and named no level, so it was held at 507 feet. Two minutes
+on, the floor of Miami's terminal area is at 1,500 feet, and the sky under it is the map's Oceanic.
+
+A real pilot would have met the same: one without a plan, and one cleared to climb via a SID, who names no altitude on the first call. This is read from the code.
+
+**What changed** (`leavingAhead`). Where no level is known, the aircraft has to be leaving both held at its height and climbing. Under a rising floor it is not.
+
+**Why not its own rate of climb.** That was the first idea. A rate can be zero for the first seconds or not reported at all, and the aircraft would again be handed on at 500 feet.
+
+**No dead end.** It only keeps an aircraft that is still inside. Outside, under the floor, over the top or past the edge, it is handed on by where it is (`nextPosition`), which asks neither for a level nor a rate. At
+the edge both heights are outside and it goes a minute before, as it did.
+
+**What it costs.** An aircraft that does stay low, and told nobody, is handed on as it passes under the floor and not a minute before (FAA JO 7110.65 5-4-5 asks for before).
+
+**What pilots hear.** No "contact" in the first minute after takeoff, when they have not said what they are climbing to.
+
+**Tests.** `TestAnAircraftJustOffTheRunwayWithNoKnownLevelIsKept`, `TestAnAircraftWithNoKnownLevelIsHandedOnWhereverItLeaves`. Not flown, and not verified in the simulator.
+
+## P83: an aircraft that levelled on its SID was not climbed where the transition names a higher altitude
+
+**What was found.** In `klax/10`, a simulated Los Angeles of 1 January 2027 and the first there with P81, AAL2 left 25R on OSHNN1 with the BEALE transition, "climb via SID". The SID is to be crossed
+at or below 3,000 and 5,000 feet at its first two fixes, and the aircraft levelled at 5,000. It flew there for three and a half minutes with 10,000 free above it, and was handed to Los Angeles
+Center at 5,000.
+
+P81 climbs an aircraft near the highest altitude the SID names. The transition names two, CAHIL at or above 15,000 and ZOOMM at or above 16,000, far beyond this airspace. So Departure waited for
+15,000 feet, which the aircraft had no reason to climb to. All seven that flew OSHNN1 with a transition were left so (SWA1970, AAL118, FFT3156, AAL2, DAL8839, UAL1731, AAL814), level for 194
+to 326 seconds. The four without one (SWA4175, AAL583, AAL307, SKW5008) were given 10,000 as they passed 4,000, and were not level at all but for one, for 12 seconds.
+
+**What P81 did there.** 88 of the 99 departures were cleared to climb via. Those four got their level from it, and six more that had been stopped for traffic were climbed again. None of the
+88 crossed a fix above an altitude it was to be at or below. Nobody flew ZILLI5 or KYLOW1. Eight of the nine on LADYJ4 stayed at 8,000, as published, until they were handed on, for 18 to 44 seconds.
+
+**What changed** (`levelledAt`). An aircraft cleared to climb via its SID that is holding an altitude the SID names, with no fix ahead that limits it, has stopped there, and gets the top of this airspace.
+One that is climbing through is left to its SID.
+
+**No dead end.** It is looked at on every report, and the handoff at the boundary still waits for none of it.
+
+**What it costs.** One more call for those aircraft. The level is given when the aircraft has levelled, so it holds 5,000 for some seconds.
+
+**What is left.** An aircraft stopped for traffic is then climbed straight to 10,000, also with a fix ahead to be crossed at or below 5,000: five of the six, 12 to 30 seconds before the fix, which all
+passed under 2,700 feet. The sixth, UAL1850, crossed LADYJ, published at 8,000, at 9,109, just after it was handed on. The level given for the traffic had already cancelled the SID (FAA JO 7110.65 4-3-2 e.5).
+
+**What pilots hear.** "Climb and maintain one zero thousand, expect higher from Los Angeles Center", soon after levelling.
+
+**Tests.** `TestAnAircraftLevelledOnItsSIDUnderTheTopOfItIsClimbed`, `TestAnAircraftLevelledBeforeACrossingIsNotClimbedOverIt`. Not flown, and not verified in the simulator.

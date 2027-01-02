@@ -288,9 +288,7 @@ func taxiAgain(state State, input contract.Input) (judgement, bool) {
 	if state.Unheard == nil || state.Taxi != nil || !input.Transcript.SayAgain() {
 		return judgement{}, false
 	}
-	destination := state.Unheard.Destination
-	if state.Unheard.DestinationRunway {
-		destination = "runway " + destination
-	}
-	return judgement{Intent: intentTaxiRequest, Confidence: 1, Slots: contract.Slots{"destination": destination}}, true
+	return taxiTo(destinationSlot(TaxiInstruction{
+		Destination: state.Unheard.Destination, DestinationRunway: state.Unheard.DestinationRunway,
+	})), true
 }

@@ -3160,7 +3160,7 @@ aircraft were flown as they heard the old calls, so this is an estimate.
 climbing to that level hears it once more, as one with a cruise on its strip always has.
 
 **Left as it is.** A strip with a cruise beside its level does not look at the `lowered` mark: an aircraft brought down by one
-centre may still be climbed back by the next.
+centre may still be climbed back by the next. Changed by C138.
 
 **Tests.** `only_level_test.go`. Not verified in the simulator.
 
@@ -3349,3 +3349,135 @@ of the arrival ahead and "descend via"; it is offered only while such a fix is a
 **What pilots hear.** Nothing new. They see the buttons.
 
 **Tests.** `TestAWeatherDeviationIsAskedForAndEndedByButton`, `TestAnArrivalLeftForWeatherIsRejoinedByButton`. Not verified in the simulator.
+
+## C134: traffic about to level off was taken to go on through its level
+
+**What was found.** In `kmia/3`, a simulated Miami of 1 January 2027, C101 was level at 7,000 feet when Miami Oceanic took it down to 4,000 for AAL599. Approach had given AAL599 8,000, and it was at
+8,095, still descending at 1,700 feet a minute. It levelled three seconds later, a thousand feet above C101. ENY3926 was told "traffic alert ... descend and maintain four thousand
+immediately" for DAL2347, at 8,088 feet on its way to 8,000. Both lost their climb for nothing.
+
+Since C96 `trending` let a recorded level stand only until the traffic was within 100 feet of it. From there to the moment its rate fell below 500 feet a minute it was projected two minutes further on,
+3,400 feet through its level. The traffic had levelled within 100 feet, twenty seconds after the instruction, in 13 of the 111 instructions and alerts for traffic in `kmia/2`, `kmia/3`, `kden/14` and `kord/30`,
+and was a thousand feet from the aircraft that was moved for it. The level those aircraft had been given was heard on the radio for two and is taken from where they levelled for the rest.
+
+**What changed** (`trending`). A level recorded for the traffic stands until the traffic is more than 300 feet past it. Traffic with no recorded level is projected on as before.
+
+**Why 300 feet.** It is what this package already calls being at a level (`atLevelFt`), from the tolerance a Mode C readout is validated by (FAA JO 7110.65 5-2-15). Less would
+move others for an ordinary overshoot.
+
+**Traffic that busts its level.** Past the 300 feet it is projected two minutes on again, by the report it is seen on. At 1,700 feet a minute that is some 14 seconds later than before, with 700 feet left above an aircraft
+a thousand feet under it, and where the two are converging inside two and a half miles the alert comes at once (`EnRouteProximity`). Traffic that stays inside the 300 feet is judged at its recorded level, as
+before. A level recorded and since changed is the risk that was there before.
+
+**C133 was dropped.** It kept a departure still owed its climb from being descended under an arrival Approach was bringing down, written for `kmia/2`, where that was done to departures 16 times until 15:04. Departure's P81 was
+flown first: in `kmia/3` it was 5 times, on three flights. Two of the three are the fault above. The third, EJA189 under AAL1448, is what C133 was for, and came no nearer than 3.2 miles and a thousand feet. And calculated
+from the recording, with nobody reacting, C133 would have kept AAL1868 at 4,000 feet to meet AAL1020 there at 0.2 miles.
+
+**What pilots hear.** Fewer descents and alerts for traffic that is levelling off a thousand feet away.
+
+**Tests.** `TestTrafficAboutToLevelIsNotTakenToGoOnThroughItsLevel`, `TestTrafficAboutToLevelOffAClimbIsNotTakenToGoOnThroughItsLevel`, `TestTrafficThroughItsLevelOrWithNoneIsTakenToGoOn`. Not flown, and not
+verified in the simulator.
+
+## C135: where the one of a pair chosen to be moved had no level to go to, the other was never asked
+
+**What was found.** In `klax/10`, a simulated Los Angeles of 1 January 2027, AAL686 and DAL782 left on DOTSS2 and climbed together in Center's sky, DAL782 behind and
+above. AAL686 climbed 200 feet a minute faster. At 16:19:47 they were under a thousand feet apart, less than a mile from each other, and nothing was said for 39 seconds. AAL686 was stopped
+at 16:20:26, after DAL782 had been handed to the next sector, and they had come to 827 feet.
+
+Of two aircraft one position works, it moves one, and the rule names it: of two in trail the one behind. That was DAL782. Every level above AAL686 was one AAL686 was about to climb
+through, so DAL782 had none to go to. AAL686 had one, 13,000, and was never looked at, because the pair was DAL782's to solve. The same held for an aircraft that had been moved for
+this traffic once already:
+
+| Flight that could have been stopped | The one chosen | Nobody acted from | They came to |
+| --- | --- | --- | --- |
+| FDX803, climbing to 390 | JBU300, level at 330 | 15:05:39 | 2.79 NM and 557 ft |
+| DAL515, climbing to 350 | LXJ270, moved to 15,000 a minute and a half before | 15:20:05 | 2.25 NM and 37 ft |
+| UAL2743, climbing to 390 | DAL515, climbing to 350 | 15:30:49 | 3.96 NM and 572 ft |
+| AAL686, climbing to 350 | DAL782, climbing to 410 | 16:19:50 | 0.76 NM and 827 ft |
+| FDX3901, climbing to 370 | AAL335, level at 370 | 16:39:23 | 4.77 NM and 930 ft |
+
+Read again from six recordings, with neither aircraft on an arrival's published descent, a predicted loss stood a minute away or less for eight seconds or more with nobody asked 13 times:
+seven in `klax/10`, one in `klax/9`, two in `kmia/2`, three in `kden/14`, none in `kmia/3` and `kord/30`. Seven of the 13 came inside five miles and a thousand feet.
+
+**What changed** (`due`, `approaching`). A pair is still worked through the one the rule names. When the loss is a minute away or less and is still coming, the other one is looked at as well, and
+given a level if it has one. A level given to the first ends the predicted loss the moment it is given, so a loss still coming means it was not moved, or not far enough. It is the
+same half of two minutes after which this position already steps in for another one that did not act (`TheirsFirst`). Only a loss the two are flying into counts, not two final levels that are too near.
+
+**No dead end.** The level it was climbing to is owed, and comes back as after any other traffic. Where the second has no level either, the traffic is called to it once.
+
+**What it costs.** A few more calls an hour at a busy centre: at most twelve in the three hours of `klax/10`, with five on an arrival's descent, where the calculation does not know the level
+an aircraft is going to. Two reports handled in the same moment could move both, one up and one down, which are away from each other.
+
+**What is left.** DAL515 had no level in the calculation: a third aircraft was climbing under it. LXJ270 had been climbed into its way, from 13,000 to 15,000 (C136). And the check takes every aircraft to climb
+at 2,000 feet a minute, so it cannot see one overtaking another from below until they are a thousand feet apart (`contract.LevelAfter`, which is not Center's).
+
+Considered and not done: refusing a climb through the level of an aircraft in trail. It would have held 51 climbs in the same six recordings, and two of them came close.
+
+**Left on purpose.** Center's climb at check-in cancels the altitudes still ahead on the SID, which is what "climb and maintain" means (FAA JO 7110.65 4-3-2 e.5). In `klax/10` all 11 that passed
+FIXIT, published at 10,000, crossed it at 13,300 to 14,600 feet, and four passed LADYJ, published at 8,000, at 8,200 to 8,500.
+
+**What pilots hear.** "Traffic, six o'clock, one mile, one five thousand six hundred, A359, descend and maintain one three thousand", sooner, and sometimes said to the other aircraft of the two.
+
+**Tests.** `TestTheOtherOfAPairIsMovedWhereTheOneChosenWasNot`, `TestTheOtherOfAPairIsNotMovedWithoutALossComing`. Not flown, and not verified in the simulator.
+
+## C136: an aircraft was climbed into the way of traffic that was climbing through its new level
+
+**What was found.** In `klax/10` at 15:18:37 LXJ270 was level at 13,000 feet and DAL515, eight miles away, was climbing through 9,000 to flight level 350. They were to miss five miles by a little in
+a minute and a half, and Center climbed LXJ270 to 15,000. DAL515 was on its way through that level too. On the straight lines the check flies they would have been ten miles apart by then. Both
+turned onto the same route, and they met at 15,000 feet, 37 feet and 2.25 miles apart.
+
+It was not the rate of climb: DAL515 climbed at the 2,000 feet a minute the check assumes. In six recordings Center moved an aircraft five times to a level that traffic it worked too was still on its way to or through,
+with more than half a minute left and no alert:
+
+| Moved | For | They came to | Had it stayed (calculated from the recorded tracks) |
+| --- | --- | --- | --- |
+| LXJ270, 13,000 to 15,000 | DAL515, climbing to 350 | 2.25 NM and 37 ft | DAL515 could be stopped at 11,000 |
+| UAL1978, 360 to 370 | UAL2601, climbing to 370 | 4.05 NM and 734 ft | UAL2601 could be stopped at 350 |
+| AAL1919, 340 to 360 | AAL1868, climbing to 360 | 5.49 NM and 1,072 ft | AAL1868 could be stopped at 310 |
+| AAL2519, 25,100 to 22,000 | AAL1868, climbing to 360 | 6.51 NM and 1,208 ft | no loss within a minute |
+| AAL3189, 230 to 240 | C101, climbing to 400 | 11.6 NM and 1,989 ft | no loss within a minute |
+
+**What changed** (`inItsWay`). Such a level is not given where this position works the traffic too. The traffic is called, and the climbing aircraft is stopped with a minute left if the two are still coming together,
+which is C135. This needs C135.
+
+**No dead end.** With half a minute left the traffic was not stopped, and any level that is clear is given, as before. So is one in a traffic alert, and one where another position works the traffic.
+
+**What it costs.** A loss is prevented up to a minute later than before in these cases, and by the climbing aircraft, which loses some of its climb.
+
+**What pilots hear.** "Traffic, twelve o'clock, eight miles, niner thousand, A21N" without a climb after it, and the climbing one "climb and maintain one one thousand".
+
+**Tests.** `TestAnAircraftIsNotClimbedIntoTheWayOfTrafficThatIsClimbing`, `TestTheTrafficIsStoppedInsteadWithAMinuteLeft`, `TestALevelTheTrafficWillNotReachIsStillGiven`. Not flown, and not
+verified in the simulator.
+
+## C138: an arrival on its way down was climbed back to its cruise by the next position
+
+**What was found.** In `kden/14`, a simulated Denver of 1 January 2027, SKW5324 was on its way down to flight level 180 for Oklahoma City. Kansas City Center handed it to Fort Worth Center at
+18:59:13, 81 miles from the field and through 26,300 feet. Fort Worth answered its first call with "radar contact, climb and maintain flight level three seven zero", which was its cruise.
+
+A position that takes an aircraft gives it the rest of its climb at the first call. It asked whether the aircraft was under its cruise, and not whether it had been brought down for its destination.
+The position before sends a mark that says so (`lowered`, C112), and it was only looked at where the strip had no cruise of its own.
+
+In six recordings a centre position handed on an aircraft it had brought down 25 times. Eight times, on seven flights, the next one climbed it back:
+
+| Flight | For | Where | Was going down to | Climbed to | What came of it |
+| --- | --- | --- | --- | --- | --- |
+| SKW5324 | Oklahoma City | 79 NM out, 25,800 ft | FL180 | FL370 | The recording ends there |
+| SKW4759 | Sioux Falls | 139 NM out, 36,100 ft | 10,000 | FL370 | Brought down again 2:46 later, and only to FL180. Approach got it at 18,600 ft |
+| SKW571G | Lincoln | 90 NM out, 26,000 ft | 10,000 | FL310 | Descended again a second later |
+| SKW571G | Lincoln | 65 NM out, 19,500 ft | 10,000 | FL310 | The same, by the next sector |
+| UAL1045 | Omaha | 75 NM out, 19,500 ft | 10,000 | FL310 | Descended again a second later |
+| SKW5542 | Los Angeles | 59 NM out, 10,400 ft | 10,000 | 12,000 | Descended again after 47 seconds |
+| SKW6204 | O'Hare | 57 NM out, 10,000 ft | 10,000 | 16,000 | Descended again after 47 seconds |
+| SKW5783 | O'Hare | 58 NM out, 10,100 ft | 10,000 | 16,000 | Stopped at 12,000 after 31 seconds |
+
+**What changed** (`owedCruise`, `descentBegun`). The cruise is not owed to an aircraft that was brought down and is nearer its destination than where the descent from that cruise begins. The offer a centre makes
+before a handoff says it too, so the position below does not refuse an aircraft as one it would send straight back up (`wouldHandBack`).
+
+**What stays.** One brought down far from its destination still gets its cruise: SKW6099, 250 miles from Oklahoma City, was given its thousand feet back, and still is. So does every departure.
+
+**No dead end.** The aircraft keeps the level it has read back, and the rest of its descent and its handoff come as for any arrival.
+
+**What pilots hear.** "Radar contact" at the next position, where it was "radar contact, climb and maintain flight level three seven zero" in the middle of a descent.
+
+**Tests.** `TestAnArrivalOnItsWayDownIsNotClimbedBackToItsCruise`, `TestAnAircraftBroughtDownFarFromItsDestinationGetsItsCruiseBack`, `TestTheSectorBelowTakesAnOfferedAircraftOnItsWayDown`. Not flown, and not
+verified in the simulator.

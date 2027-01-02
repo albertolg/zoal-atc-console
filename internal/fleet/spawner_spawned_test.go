@@ -353,6 +353,29 @@ func TestAFlightAPilotHearsIsFlownBeyondTheBubble(t *testing.T) {
 	assert.Equal(t, worldCentre, r.cockpit.Tuned(flightID))
 }
 
+// At Denver (kden/14, 31 December) 52 arrivals were held out by a full centre
+// channel and most of that time nothing said so. It is logged once for each flight,
+// however often it is asked about, and the flight is flown when there is room.
+func TestAFlightHeldOutByAFullChannelIsLoggedOnce(t *testing.T) {
+	r := spawnedOver(t, spawnedNoon, spawnedAloft(1, motion.At(45, -76.2), 9000))
+	log := &startedLog{}
+	r.log = slog.New(slog.NewTextHandler(log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	r.pilotAt(worldWest, false, worldCentre)
+	for i := range channelCap {
+		r.others = append(r.others, whereabouts{FlightID: fmt.Sprintf("ai:other:%d", i), At: worldWest, Tuned: worldCentre})
+	}
+	for range 3 {
+		require.NoError(t, r.tick(t.Context()))
+	}
+	assert.Empty(t, r.cockpit.Aboard())
+	assert.Equal(t, 1, strings.Count(log.text.String(), "traffic flight left out"))
+	assert.True(t, log.says("callsign=ACA1", "reason=channel_full", "frequency_hz=132450000"))
+
+	r.others = r.others[1:]
+	require.NoError(t, r.tick(t.Context()))
+	assert.NotEmpty(t, r.flying(1))
+}
+
 // The channel a flight would be on is worked out from where it is once a
 // minute rather than every tick, and one nobody has asked about for a minute
 // is forgotten.
